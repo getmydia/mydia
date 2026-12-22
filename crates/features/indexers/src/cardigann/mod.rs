@@ -6,6 +6,7 @@
 //! `PARITY.toml`.
 
 pub mod charset;
+pub mod engine;
 pub mod filters;
 pub mod flaresolverr;
 pub mod login;

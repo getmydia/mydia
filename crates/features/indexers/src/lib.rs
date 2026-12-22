@@ -128,6 +128,7 @@ impl Feature for IndexersFeature {
 
     fn start(&self, state: &AppState) {
         if let Some(service) = state.services.get::<IndexersService>() {
+            service.cardigann_engines().start();
             service.spawn_health_scheduler();
         }
     }
@@ -135,6 +136,7 @@ impl Feature for IndexersFeature {
     fn stop(&self, state: &AppState) -> BoxedFuture {
         if let Some(service) = state.services.get::<IndexersService>() {
             service.stop_health_scheduler();
+            service.cardigann_engines().stop();
         }
         Box::pin(async {})
     }

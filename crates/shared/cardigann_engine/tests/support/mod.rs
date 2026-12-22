@@ -18,11 +18,15 @@ const PIN: &str = "crates/shared/cardigann_guest/ARTIFACT.toml";
 /// checkout has no compiled file. `MYDIA_REQUIRE_CARDIGANN=1` turns that into
 /// a failure, so CI can never pass by skipping.
 pub fn guest() -> Option<Guest> {
+    let path = guest_file()?;
+    let sha256 = sha256_of(&path);
+    Some(Guest::load(&path, &sha256).expect("the compiled guest loads"))
+}
+
+/// The file [`guest`] loads.
+pub fn guest_file() -> Option<PathBuf> {
     match component_path() {
-        Ok(path) => {
-            let sha256 = sha256_of(&path);
-            Some(Guest::load(&path, &sha256).expect("the compiled guest loads"))
-        }
+        Ok(path) => Some(path),
         Err(reason) => {
             assert!(
                 std::env::var("MYDIA_REQUIRE_CARDIGANN").as_deref() != Ok("1"),

@@ -29,6 +29,9 @@ mod cardigann_auth;
 #[path = "cardigann_definitions.rs"]
 mod cardigann_definitions;
 
+#[path = "cardigann_engine.rs"]
+mod cardigann_engine;
+
 #[path = "configs.rs"]
 mod configs;
 

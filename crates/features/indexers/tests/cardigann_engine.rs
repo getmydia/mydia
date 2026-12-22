@@ -1,0 +1,1118 @@
+//! Switching between the Cardigann engines while the server runs, and what
+//! searches and health checks do with the active one. Prowlarr's engine is a
+//! fake here, stepped by the test; `prowlarr_adapter.rs` covers the real one.
+//!
+//! The switching tests pause tokio's clock, and let it run during database and
+//! network work, whose own timeouts would fire otherwise.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use chrono::TimeDelta;
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::clock::Clock as _;
+use mydia_db::Backend;
+use mydia_db::harness::backends;
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_events::EventBus;
+use mydia_indexers::adapters::SearchOptions;
+use mydia_indexers::cardigann::engine::{
+    BuiltinEngine, CardigannEngineChanged, CardigannEngines, EngineSnapshot, EngineSource,
+    ProwlarrSource, Transition, TransitionState,
+};
+use mydia_indexers::cardigann::parse_definition;
+use mydia_indexers::cardigann::prowlarr::{
+    Artifact, DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
+};
+use mydia_indexers::configs::TrackerRuleInput;
+use mydia_indexers::download::ResolvedDownload;
+use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
+use mydia_indexers::error::IndexerError;
+use mydia_indexers::model::SearchResult;
+use mydia_indexers::service::{IndexersService, SearchAllOptions, SearchAllResult};
+use mydia_indexers::settings::CARDIGANN_ENGINE;
+use mydia_net::gate::AddressPolicy;
+use mydia_settings::Settings;
+use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
+use serde_json::json;
+use tokio::sync::Notify;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::time::Instant;
+use uuid::Uuid;
+
+use crate::cardigann_guest::{guest_file, sha256_of};
+use crate::common::{Env, FakeServer, capture_logs, test_env};
+
+const LANTERN: &str = include_str!("fixtures/cardigann_wasm/lantern-public.yml");
+const LANTERN_ROWS: &str = include_str!("fixtures/cardigann_wasm/lantern-search.html");
+const MB: u64 = 1024 * 1024;
+
+/// What the source does next.
+enum Step {
+    Progress(u64, Option<u64>),
+    Delivered,
+    Loaded(Arc<FakeEngine>),
+    Fail(DeliveryError),
+}
+
+struct FakeSource {
+    steps: tokio::sync::Mutex<UnboundedReceiver<Step>>,
+    deliveries: AtomicUsize,
+    loads: AtomicUsize,
+    /// Deliveries dropped before they were done.
+    cancelled: Arc<AtomicUsize>,
+    deletions: AtomicUsize,
+    /// A deletion waits for this when it is set.
+    finish_deleting: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl FakeSource {
+    fn new() -> (Arc<Self>, UnboundedSender<Step>) {
+        let (sender, steps) = unbounded_channel();
+        let source = Self {
+            steps: tokio::sync::Mutex::new(steps),
+            deliveries: AtomicUsize::new(0),
+            loads: AtomicUsize::new(0),
+            cancelled: Arc::default(),
+            deletions: AtomicUsize::new(0),
+            finish_deleting: Mutex::default(),
+        };
+        (Arc::new(source), sender)
+    }
+
+    fn deliveries(&self) -> usize {
+        self.deliveries.load(Ordering::SeqCst)
+    }
+
+    async fn step(&self) -> Step {
+        self.steps.lock().await.recv().await.unwrap()
+    }
+}
+
+struct Unfinished(Arc<AtomicUsize>, bool);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if self.1 {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+#[async_trait]
+impl EngineSource for FakeSource {
+    async fn deliver(
+        &self,
+        progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> Result<PathBuf, DeliveryError> {
+        self.deliveries.fetch_add(1, Ordering::SeqCst);
+        let mut unfinished = Unfinished(self.cancelled.clone(), true);
+        let delivered = loop {
+            match self.step().await {
+                Step::Progress(bytes, total) => progress(bytes, total),
+                Step::Delivered => break Ok(PathBuf::from("engine")),
+                Step::Fail(error) => break Err(error),
+                Step::Loaded(_) => panic!("nothing was delivered"),
+            }
+        };
+        unfinished.1 = false;
+        delivered
+    }
+
+    async fn load(&self, path: &Path) -> Result<Arc<dyn LoadedEngine>, DeliveryError> {
+        assert_eq!(path, Path::new("engine"));
+        self.loads.fetch_add(1, Ordering::SeqCst);
+        match self.step().await {
+            Step::Loaded(engine) => Ok(engine),
+            Step::Fail(error) => Err(error),
+            Step::Progress(..) | Step::Delivered => panic!("already delivered"),
+        }
+    }
+
+    fn cache_bytes(&self) -> Option<u64> {
+        Some(28 * MB)
+    }
+
+    fn delete_cache(&self) -> io::Result<()> {
+        self.deletions.fetch_add(1, Ordering::SeqCst);
+        if let Some(finish) = self.finish_deleting.lock().unwrap().take() {
+            finish.recv().unwrap();
+        }
+        Ok(())
+    }
+}
+
+/// A search the engine was asked for.
+#[derive(Debug, Clone, PartialEq)]
+struct Seen {
+    query: String,
+    interactive: bool,
+    left: Duration,
+}
+
+type Answer = Box<dyn Fn() -> EngineRun<Vec<SearchResult>> + Send + Sync>;
+
+struct FakeEngine {
+    answer: Answer,
+    /// Calls wait for this when it is set.
+    gate: Option<Arc<Notify>>,
+    seen: Arc<Mutex<Vec<Seen>>>,
+    dropped: Arc<AtomicBool>,
+}
+
+impl FakeEngine {
+    fn new(answer: impl Fn() -> EngineRun<Vec<SearchResult>> + Send + Sync + 'static) -> Self {
+        Self {
+            answer: Box::new(answer),
+            gate: None,
+            seen: Arc::default(),
+            dropped: Arc::default(),
+        }
+    }
+
+    fn empty() -> Self {
+        Self::new(|| run(Ok(Vec::new())))
+    }
+}
+
+impl Drop for FakeEngine {
+    fn drop(&mut self) {
+        self.dropped.store(true, Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl LoadedEngine for FakeEngine {
+    async fn search(
+        &self,
+        req: EngineRequest<'_>,
+        query: &str,
+        opts: &SearchOptions,
+    ) -> EngineRun<Vec<SearchResult>> {
+        self.seen.lock().unwrap().push(Seen {
+            query: query.to_owned(),
+            interactive: opts.interactive,
+            left: req.deadline - Instant::now(),
+        });
+        if let Some(gate) = &self.gate {
+            gate.notified().await;
+        }
+        (self.answer)()
+    }
+
+    async fn download(
+        &self,
+        _req: EngineRequest<'_>,
+        _url: &str,
+    ) -> Result<ResolvedDownload, GrabFailure> {
+        panic!("no test here grabs")
+    }
+}
+
+fn run(result: Result<Vec<SearchResult>, IndexerError>) -> EngineRun<Vec<SearchResult>> {
+    EngineRun {
+        engine: EngineKind::Prowlarr,
+        result,
+        promoted_link: None,
+        flaresolverr_required: false,
+        http_requests: Some(3),
+        network_ms: Some(420),
+        retry_after_ms: None,
+    }
+}
+
+struct Bench {
+    env: Env,
+    source: Arc<FakeSource>,
+    steps: UnboundedSender<Step>,
+    engines: CardigannEngines,
+    events: EventBus,
+}
+
+impl Bench {
+    async fn new(backend: Backend, vars: &[(&str, &str)]) -> Self {
+        let env = test_env(backend, vars, "").await;
+        let (source, steps) = FakeSource::new();
+        let events = EventBus::new(4096);
+        let engines = CardigannEngines::new(
+            source.clone(),
+            BuiltinEngine::new(env.db.db().clone(), env.config.clone()),
+            env.config.clone(),
+            events.clone(),
+            env.clock.clone(),
+        );
+        Self {
+            env,
+            source,
+            steps,
+            engines,
+            events,
+        }
+    }
+
+    /// With the clock paused, and Prowlarr chosen and on its way.
+    async fn switching() -> Self {
+        let bench = Self::new(Backend::Sqlite, &[]).await;
+        bench.save("prowlarr").await;
+        tokio::time::pause();
+        bench.engines.start();
+        settle().await;
+        assert_eq!(bench.source.deliveries(), 1);
+        bench
+    }
+
+    /// With `engine` active.
+    async fn active(backend: Backend, engine: FakeEngine) -> Self {
+        let bench = Self::new(backend, &[("CARDIGANN_ENGINE", "prowlarr")]).await;
+        bench.engines.reconcile();
+        bench.step(Step::Delivered).await;
+        bench.step(Step::Loaded(Arc::new(engine))).await;
+        assert_eq!(bench.engines.active(), EngineKind::Prowlarr);
+        bench
+    }
+
+    async fn step(&self, step: Step) {
+        self.steps.send(step).unwrap();
+        settle().await;
+    }
+
+    /// Saves the setting as the settings page does.
+    async fn save(&self, engine: &str) {
+        save(&self.env, &self.env.config, &self.events, engine).await;
+    }
+
+    /// [`Self::save`] while the clock is paused.
+    async fn choose(&self, engine: &str) {
+        tokio::time::resume();
+        self.save(engine).await;
+        tokio::time::pause();
+        settle().await;
+    }
+
+    fn transition(&self) -> Transition {
+        self.engines.snapshot().transition.unwrap()
+    }
+
+    /// Seconds until the next attempt.
+    fn retry_in(&self) -> Option<i64> {
+        let transition = self.transition();
+        assert_eq!(transition.state, TransitionState::Failed);
+        assert_eq!(self.engines.active(), EngineKind::Builtin);
+        let wait = transition.retry_at? - self.env.clock.now();
+        Some(wait.num_seconds())
+    }
+
+    fn service(&self) -> IndexersService {
+        IndexersService::new(
+            self.env.db.db().clone(),
+            self.env.config.clone(),
+            self.env.clock.clone(),
+            self.events.clone(),
+        )
+        .with_cardigann_engines(self.engines.clone())
+    }
+
+    async fn insert(&self, base: &str) -> cardigann_definitions::Model {
+        let yaml = LANTERN
+            .lines()
+            .map(|line| {
+                if line.trim_start().starts_with("- https://") {
+                    format!("  - {base}/")
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let parsed = parse_definition(&yaml).unwrap();
+        let now = UtcSeconds::new(self.env.clock.now());
+        cardigann_definitions::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            indexer_id: Set(parsed.id),
+            name: Set(parsed.name),
+            description: Set(None),
+            language: Set(Some("en-US".to_owned())),
+            r#type: Set("public".to_owned()),
+            encoding: Set(Some("UTF-8".to_owned())),
+            links: Set(json!({}).to_string()),
+            capabilities: Set(json!({}).to_string()),
+            definition: Set(yaml),
+            schema_version: Set("v11".to_owned()),
+            enabled: Set(true),
+            config: Set(None),
+            last_synced_at: Set(Some(now)),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+            health_status: Set(Some("unknown".to_owned())),
+            last_health_check_at: Set(None),
+            last_successful_query_at: Set(None),
+            consecutive_failures: Set(Some(0)),
+            flaresolverr_required: Set(Some(false)),
+            flaresolverr_enabled: Set(Some(false)),
+            active_link: Set(None),
+            link_status: Set(None),
+            in_library: Set(true),
+        }
+        .insert(self.env.db.db().conn())
+        .await
+        .unwrap()
+    }
+
+    async fn reload(&self, model: &cardigann_definitions::Model) -> cardigann_definitions::Model {
+        cardigann_definitions::Entity::find_by_id(model.id)
+            .one(self.env.db.db().conn())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn search_events(&self) -> Vec<indexer_search_events::Model> {
+        indexer_search_events::Entity::find()
+            .all(self.env.db.db().conn())
+            .await
+            .unwrap()
+    }
+}
+
+async fn save(env: &Env, config: &ConfigHandle, events: &EventBus, engine: &str) {
+    let registry = SettingsRegistry::new(vec![CARDIGANN_ENGINE]).unwrap();
+    Settings::new(
+        env.db.db().clone(),
+        config.clone(),
+        Arc::new(registry),
+        events.clone(),
+        env.clock.clone(),
+    )
+    .put_legacy("cardigann.engine", engine, None, "cardigann")
+    .await
+    .unwrap();
+}
+
+/// Lets every task run until it waits for something.
+async fn settle() {
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// A little more than `seconds`, since tokio rounds its timers up to the next
+/// millisecond.
+async fn advance(seconds: u64) {
+    tokio::time::advance(Duration::from_secs(seconds) + Duration::from_millis(2)).await;
+    settle().await;
+}
+
+fn offline() -> Step {
+    Step::Fail(DeliveryError::Download("connection refused".to_owned()))
+}
+
+fn in_state(state: TransitionState) -> Transition {
+    Transition {
+        state,
+        bytes: None,
+        total: None,
+        error: None,
+        retry_at: None,
+    }
+}
+
+async fn tracker(status: u16) -> FakeServer {
+    FakeServer::start(FakeServer::handler(move |_| {
+        FakeServer::text(status, LANTERN_ROWS)
+    }))
+    .await
+}
+
+fn requests(server: &FakeServer) -> usize {
+    server.requests.lock().unwrap().len()
+}
+
+async fn search(service: &IndexersService) -> SearchAllResult {
+    let opts = SearchAllOptions::default();
+    service.search_all("harbor", &opts).await.unwrap()
+}
+
+/// Searches with the active engine, outside the service.
+async fn direct(
+    engines: &CardigannEngines,
+    model: &cardigann_definitions::Model,
+    limit: Duration,
+) -> EngineRun<Vec<SearchResult>> {
+    let parsed = parse_definition(&model.definition).unwrap();
+    let request = EngineRequest {
+        model,
+        parsed: &parsed,
+        deadline: Instant::now() + limit,
+    };
+    engines
+        .search(request, "harbor", &SearchOptions::default())
+        .await
+}
+
+#[tokio::test]
+async fn boots_on_the_builtin_engine_without_waiting() {
+    let bench = Bench::switching().await;
+    let snapshot = bench.engines.snapshot();
+    assert_eq!(
+        snapshot,
+        EngineSnapshot {
+            desired: EngineKind::Prowlarr,
+            active: EngineKind::Builtin,
+            transition: Some(in_state(TransitionState::Pending)),
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(snapshot).unwrap()["transition"]["state"],
+        "pending"
+    );
+}
+
+#[tokio::test]
+async fn the_default_downloads_nothing() {
+    let bench = Bench::new(Backend::Sqlite, &[]).await;
+    bench.engines.start();
+    bench.engines.retry_now();
+    settle().await;
+    assert_eq!(bench.source.deliveries(), 0);
+    let snapshot = bench.engines.snapshot();
+    assert_eq!(snapshot.desired, EngineKind::Builtin);
+    assert_eq!(snapshot.transition, None);
+}
+
+#[tokio::test]
+async fn nothing_is_downloaded_before_the_start() {
+    let bench = Bench::new(Backend::Sqlite, &[("CARDIGANN_ENGINE", "prowlarr")]).await;
+    settle().await;
+    assert_eq!(bench.source.deliveries(), 0);
+    assert_eq!(bench.engines.active(), EngineKind::Builtin);
+}
+
+#[tokio::test]
+async fn cuts_over_only_once_loaded() {
+    let bench = Bench::switching().await;
+    let mut events = bench.events.subscribe::<CardigannEngineChanged>();
+    bench.step(Step::Progress(3 * MB, Some(28 * MB))).await;
+    let downloading = Transition {
+        bytes: Some(3 * MB),
+        total: Some(28 * MB),
+        ..in_state(TransitionState::Downloading)
+    };
+    assert_eq!(bench.transition(), downloading);
+    assert_eq!(bench.engines.active(), EngineKind::Builtin);
+
+    bench.step(Step::Delivered).await;
+    assert_eq!(bench.transition(), in_state(TransitionState::Loading));
+    assert_eq!(bench.engines.active(), EngineKind::Builtin);
+
+    bench
+        .step(Step::Loaded(Arc::new(FakeEngine::empty())))
+        .await;
+    let done = EngineSnapshot {
+        desired: EngineKind::Prowlarr,
+        active: EngineKind::Prowlarr,
+        transition: None,
+    };
+    assert_eq!(bench.engines.snapshot(), done);
+    assert_eq!(bench.source.loads.load(Ordering::SeqCst), 1);
+
+    let mut published = Vec::new();
+    while let Ok(CardigannEngineChanged(snapshot)) = events.try_recv() {
+        published.push(snapshot);
+    }
+    let states: Vec<_> = published
+        .iter()
+        .map(|snapshot| snapshot.transition.clone())
+        .collect();
+    let loading = in_state(TransitionState::Loading);
+    assert_eq!(states, [Some(downloading), Some(loading), None]);
+    assert_eq!(published.last(), Some(&done));
+
+    // A change of some other setting starts nothing over.
+    bench.engines.reconcile();
+    settle().await;
+    assert_eq!(bench.source.deliveries(), 1);
+}
+
+#[tokio::test]
+async fn progress_is_published_four_times_a_second() {
+    let bench = Bench::switching().await;
+    let mut events = bench.events.subscribe::<CardigannEngineChanged>();
+    for chunk in 1..=100 {
+        bench.step(Step::Progress(chunk * MB, None)).await;
+        tokio::time::advance(Duration::from_millis(10)).await;
+    }
+    // The snapshot is never behind.
+    assert_eq!(bench.transition().bytes, Some(100 * MB));
+    bench.step(Step::Delivered).await;
+    let mut published = Vec::new();
+    while let Ok(CardigannEngineChanged(snapshot)) = events.try_recv() {
+        published.push(snapshot.transition.unwrap().state);
+    }
+    assert_eq!(published.pop(), Some(TransitionState::Loading));
+    assert!((3..=5).contains(&published.len()), "{published:?}");
+}
+
+#[tokio::test]
+async fn network_failures_back_off() {
+    let bench = Bench::switching().await;
+    tokio::time::resume();
+    let server = tracker(200).await;
+    let model = bench.insert(&server.base).await;
+    tokio::time::pause();
+    let waits = [30, 60, 120, 240, 480, 960, 1800, 1800];
+    for (failures, wait) in (1..).zip(waits) {
+        bench.step(offline()).await;
+        assert_eq!(bench.retry_in(), i64::try_from(wait).ok());
+        assert_eq!(
+            bench.transition().error.as_deref(),
+            Some("could not download the Cardigann engine: connection refused")
+        );
+        tokio::time::resume();
+        let run = direct(&bench.engines, &model, Duration::from_mins(1)).await;
+        tokio::time::pause();
+        assert_eq!(run.engine, EngineKind::Builtin);
+        assert_eq!(run.result.unwrap().len(), 2);
+
+        assert_eq!(bench.source.deliveries(), failures);
+        // The searches let some real time pass, so stop well short.
+        advance(wait - 10).await;
+        assert_eq!(bench.source.deliveries(), failures);
+        advance(10).await;
+        assert_eq!(bench.source.deliveries(), failures + 1);
+        assert_eq!(bench.transition(), in_state(TransitionState::Pending));
+    }
+
+    // A success starts the count over.
+    bench.step(Step::Delivered).await;
+    bench
+        .step(Step::Loaded(Arc::new(FakeEngine::empty())))
+        .await;
+    bench.choose("builtin").await;
+    bench.choose("prowlarr").await;
+    bench.step(offline()).await;
+    assert_eq!(bench.retry_in(), Some(30));
+}
+
+#[tokio::test]
+async fn write_failures_are_shown_and_retried() {
+    let bench = Bench::switching().await;
+    let full = || Step::Fail(DeliveryError::Write("no space left on device".to_owned()));
+    bench.step(full()).await;
+    assert_eq!(bench.retry_in(), Some(30));
+    let error = bench.transition().error.unwrap();
+    assert!(error.contains("no space left on device"), "{error}");
+
+    // The same goes for a file that cannot be read back.
+    advance(30).await;
+    bench.step(Step::Delivered).await;
+    bench.step(full()).await;
+    assert_eq!(bench.retry_in(), Some(60));
+    advance(59).await;
+    assert_eq!(bench.source.deliveries(), 2);
+    advance(1).await;
+    assert_eq!(bench.source.deliveries(), 3);
+}
+
+#[tokio::test]
+async fn permanent_failures_wait_for_a_person() {
+    let bench = Bench::switching().await;
+    let errors = [
+        DeliveryError::NoPin,
+        DeliveryError::UnsupportedPlatform("riscv64".to_owned()),
+        DeliveryError::ChecksumMismatch("cardigann-new.cwasm".to_owned()),
+        DeliveryError::Incompatible("wrong wasmtime".to_owned()),
+    ];
+    for (attempts, error) in (1..).zip(errors) {
+        // Only loading can find that a file does not run here.
+        if matches!(error, DeliveryError::Incompatible(_)) {
+            bench.step(Step::Delivered).await;
+        }
+        let text = error.to_string();
+        bench.step(Step::Fail(error)).await;
+        assert_eq!(bench.retry_in(), None);
+        assert_eq!(bench.transition().error, Some(text));
+
+        advance(3600).await;
+        bench.engines.reconcile();
+        settle().await;
+        assert_eq!(bench.source.deliveries(), attempts);
+
+        bench.engines.retry_now();
+        settle().await;
+        assert_eq!(bench.source.deliveries(), attempts + 1);
+        assert_eq!(bench.transition(), in_state(TransitionState::Pending));
+        // Nothing failed now, so there is nothing to repeat.
+        bench.engines.retry_now();
+        settle().await;
+        assert_eq!(bench.source.deliveries(), attempts + 1);
+    }
+}
+
+#[tokio::test]
+async fn retrying_now_replaces_the_wait() {
+    let bench = Bench::switching().await;
+    bench.step(offline()).await;
+    bench.engines.retry_now();
+    settle().await;
+    assert_eq!(bench.source.deliveries(), 2);
+    advance(40).await;
+    assert_eq!(bench.source.deliveries(), 2);
+    // Still failing, so the waits keep growing.
+    bench.step(offline()).await;
+    assert_eq!(bench.retry_in(), Some(60));
+}
+
+#[tokio::test]
+async fn switching_back_mid_download_cancels_it() {
+    let bench = Bench::switching().await;
+    bench.step(Step::Progress(MB, None)).await;
+    bench.choose("builtin").await;
+    assert_eq!(bench.source.cancelled.load(Ordering::SeqCst), 1);
+    let snapshot = bench.engines.snapshot();
+    assert_eq!(snapshot.desired, EngineKind::Builtin);
+    assert_eq!(snapshot.transition, None);
+    advance(7200).await;
+    assert_eq!(bench.source.deliveries(), 1);
+
+    // During the load too, and the next switch starts from the beginning.
+    bench.choose("prowlarr").await;
+    bench.step(Step::Delivered).await;
+    assert_eq!(bench.transition().state, TransitionState::Loading);
+    bench.choose("builtin").await;
+    bench.choose("prowlarr").await;
+    assert_eq!(bench.source.deliveries(), 3);
+    assert_eq!(bench.transition(), in_state(TransitionState::Pending));
+}
+
+#[tokio::test]
+async fn switching_back_lets_running_calls_finish() {
+    let mut engine = FakeEngine::empty();
+    let gate = Arc::new(Notify::new());
+    engine.gate = Some(gate.clone());
+    let (seen, dropped) = (engine.seen.clone(), engine.dropped.clone());
+    let bench = Bench::new(Backend::Sqlite, &[]).await;
+    bench.save("prowlarr").await;
+    let model = bench.insert("http://127.0.0.1:9").await;
+    bench.engines.start();
+    settle().await;
+    bench.step(Step::Delivered).await;
+    bench.step(Step::Loaded(Arc::new(engine))).await;
+
+    let engines = bench.engines.clone();
+    let call = tokio::spawn(async move { direct(&engines, &model, Duration::from_mins(1)).await });
+    settle().await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    bench.save("builtin").await;
+    settle().await;
+    assert_eq!(bench.engines.active(), EngineKind::Builtin);
+    assert!(!dropped.load(Ordering::SeqCst));
+
+    gate.notify_one();
+    let run = call.await.unwrap();
+    assert_eq!(run.engine, EngineKind::Prowlarr);
+    assert_eq!(run.result, Ok(Vec::new()));
+    assert!(dropped.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn stopping_ends_the_download_and_the_watching() {
+    let bench = Bench::switching().await;
+    bench.engines.stop();
+    settle().await;
+    assert_eq!(bench.source.cancelled.load(Ordering::SeqCst), 1);
+    bench.choose("prowlarr").await;
+    advance(3600).await;
+    assert_eq!(bench.source.deliveries(), 1);
+}
+
+#[tokio::test]
+async fn the_cache_is_only_removed_when_idle() {
+    let bench = Bench::switching().await;
+    let conflict = async || {
+        let error = bench.engines.remove_cache().await.unwrap_err();
+        assert_eq!(error.kind_name(), "conflict");
+        assert_eq!(bench.source.deletions.load(Ordering::SeqCst), 0);
+    };
+    conflict().await;
+    bench.step(offline()).await;
+    conflict().await;
+    advance(30).await;
+    bench.step(Step::Delivered).await;
+    bench
+        .step(Step::Loaded(Arc::new(FakeEngine::empty())))
+        .await;
+    conflict().await;
+    bench.choose("builtin").await;
+    assert_eq!(bench.engines.cache_bytes().await, Some(28 * MB));
+    bench.engines.remove_cache().await.unwrap();
+    assert_eq!(bench.source.deletions.load(Ordering::SeqCst), 1);
+}
+
+/// A download that started during the deletion would lose its file.
+#[tokio::test]
+async fn a_switch_during_the_removal_starts_after_it() {
+    let bench = Bench::new(Backend::Sqlite, &[]).await;
+    bench.engines.start();
+    let (finish, wait) = std::sync::mpsc::channel();
+    *bench.source.finish_deleting.lock().unwrap() = Some(wait);
+    let engines = bench.engines.clone();
+    let removal = tokio::spawn(async move { engines.remove_cache().await });
+    while bench.source.deletions.load(Ordering::SeqCst) == 0 {
+        tokio::task::yield_now().await;
+    }
+    bench.save("prowlarr").await;
+    settle().await;
+    assert_eq!(bench.transition(), in_state(TransitionState::Pending));
+    assert_eq!(bench.source.deliveries(), 0);
+    finish.send(()).unwrap();
+    removal.await.unwrap().unwrap();
+    settle().await;
+    assert_eq!(bench.source.deliveries(), 1);
+}
+
+#[tokio::test]
+async fn an_upgrade_offline_keeps_the_old_file() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("cardigann");
+    std::fs::create_dir(&dir).unwrap();
+    let old = dir.join("cardigann-old-linux-x86_64.cwasm");
+    std::fs::write(&old, b"the previous version").unwrap();
+    let data_dir = root.path().to_str().unwrap();
+    let vars = [
+        ("CARDIGANN_ENGINE", "prowlarr"),
+        ("MYDIA_DATA_DIR", data_dir),
+    ];
+    let env = test_env(Backend::Sqlite, &vars, "").await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    let artifact = Artifact {
+        file_name: "cardigann-new-linux-x86_64.cwasm".to_owned(),
+        url: format!("http://{address}/engine.gz"),
+        sha256: "0".repeat(64),
+    };
+    let (db, config, clock) = (env.db.db(), &env.config, env.clock.clone());
+    let source = ProwlarrSource::new(Ok(artifact), db.clone(), config.clone(), clock.clone());
+    let engines = CardigannEngines::new(
+        Arc::new(source),
+        BuiltinEngine::new(db.clone(), config.clone()),
+        config.clone(),
+        EventBus::new(16),
+        clock,
+    );
+    engines.start();
+    let failed = async {
+        loop {
+            let transition = engines.snapshot().transition.unwrap();
+            if transition.state == TransitionState::Failed {
+                break transition;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let failed = tokio::time::timeout(Duration::from_secs(20), failed);
+    let failed = failed.await.unwrap();
+    assert!(failed.retry_at.is_some());
+    let error = failed.error.unwrap();
+    assert!(!error.contains("engine.gz"), "{error}");
+    assert!(!error.contains(data_dir), "{error}");
+    assert_eq!(engines.active(), EngineKind::Builtin);
+    assert_eq!(std::fs::read(&old).unwrap(), b"the previous version");
+    engines.stop();
+}
+
+/// The real engine, from the operator's file to a search.
+#[tokio::test]
+async fn an_offline_file_is_loaded_and_searches() {
+    let Some(file) = guest_file() else { return };
+    let root = tempfile::tempdir().unwrap();
+    let vars = [
+        ("CARDIGANN_ENGINE", "prowlarr"),
+        ("CARDIGANN_ENGINE_PATH", file.to_str().unwrap()),
+        ("MYDIA_DATA_DIR", root.path().to_str().unwrap()),
+    ];
+    let mut bench = Bench::new(Backend::Sqlite, &vars).await;
+    let artifact = Artifact {
+        file_name: "cardigann-new-linux-x86_64.cwasm".to_owned(),
+        url: "http://127.0.0.1:9/engine.gz".to_owned(),
+        sha256: sha256_of(&file),
+    };
+    let (db, config) = (bench.env.db.db().clone(), bench.env.config.clone());
+    let source = ProwlarrSource::new(
+        Ok(artifact),
+        db.clone(),
+        config.clone(),
+        bench.env.clock.clone(),
+    )
+    .with_address_policy(AddressPolicy::Approved);
+    bench.engines = CardigannEngines::new(
+        Arc::new(source),
+        BuiltinEngine::new(db, config.clone()),
+        config,
+        bench.events.clone(),
+        bench.env.clock.clone(),
+    );
+    bench.engines.start();
+    let loaded = async {
+        while bench.engines.active() == EngineKind::Builtin {
+            let state = bench.transition().state;
+            assert_ne!(state, TransitionState::Failed, "{:?}", bench.transition());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let loaded = tokio::time::timeout(Duration::from_mins(1), loaded);
+    loaded.await.unwrap();
+
+    let server = tracker(200).await;
+    bench.insert(&server.base).await;
+    let found = search(&bench.service()).await;
+    assert!(!found.results.is_empty(), "{:?}", found.indexer_errors);
+    let events = bench.search_events().await;
+    assert_eq!(events[0].engine.as_deref(), Some("prowlarr"));
+    assert_eq!(events[0].http_requests, Some(1));
+    assert!(file.is_file());
+    assert!(!root.path().join("cardigann").exists());
+}
+
+#[tokio::test]
+async fn the_environment_wins() {
+    let bench = Bench::new(Backend::Sqlite, &[("CARDIGANN_ENGINE", "prowlarr")]).await;
+    // Saved before the variable was set.
+    let empty = tempfile::tempdir().unwrap();
+    let opts = LoadOptions {
+        config_file: empty.path().join("config.yml"),
+        env: std::collections::HashMap::new(),
+    };
+    let db = bench.env.db.db();
+    let without = ConfigHandle::new(load(&opts, db).await.unwrap(), opts);
+    save(&bench.env, &without, &bench.events, "builtin").await;
+    bench.env.config.reload(db).await.unwrap();
+
+    bench.engines.start();
+    settle().await;
+    assert_eq!(bench.engines.snapshot().desired, EngineKind::Prowlarr);
+    assert_eq!(bench.source.deliveries(), 1);
+}
+
+#[tokio::test]
+async fn the_old_path_variable_is_ignored_with_a_warning() {
+    for (value, warned) in [("/srv/cardigann.wasm", true), ("", false)] {
+        let bench = Bench::new(Backend::Sqlite, &[("CARDIGANN_WASM_PATH", value)]).await;
+        let ((), log) = capture_logs(async {
+            bench.engines.start();
+            bench.engines.start();
+        })
+        .await;
+        let lines = log.matches("CARDIGANN_ENGINE_PATH").count();
+        assert_eq!(lines, usize::from(warned), "{log}");
+        assert!(!log.contains("/srv"), "{log}");
+        assert_eq!(bench.engines.snapshot().desired, EngineKind::Builtin);
+    }
+}
+
+#[tokio::test]
+async fn searches_and_probes_use_the_active_engine() {
+    for backend in backends() {
+        let engine = FakeEngine::new(|| EngineRun {
+            promoted_link: Some("https://second.invalid/".to_owned()),
+            flaresolverr_required: true,
+            ..run(Ok(Vec::new()))
+        });
+        let seen = engine.seen.clone();
+        let bench = Bench::active(backend, engine).await;
+        let server = tracker(200).await;
+        let model = bench.insert(&server.base).await;
+        let service = bench.service();
+        let found = search(&service).await;
+        assert!(
+            found.indexer_errors.is_empty(),
+            "{:?}",
+            found.indexer_errors
+        );
+        let after = bench.reload(&model).await;
+        assert_eq!(
+            after.active_link.as_deref(),
+            Some("https://second.invalid/")
+        );
+        assert_eq!(after.flaresolverr_required, Some(true));
+        let events = bench.search_events().await;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].engine.as_deref(), Some("prowlarr"));
+        assert_eq!(events[0].outcome, "ok");
+        assert_eq!(events[0].http_requests, Some(3));
+        assert_eq!(events[0].network_ms, Some(420));
+
+        let id = model.id.0.to_string();
+        let health = service.test_cardigann_definition(&id).await.unwrap();
+        assert!(health.success, "{health:?}");
+        assert_eq!(health.message, "Search parsed no rows");
+        assert_eq!(health.network_ms, Some(420));
+
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0].query, "harbor");
+        assert!(!seen[0].interactive);
+        // `search_all` gives every indexer the same two minutes.
+        assert!(seen[1].interactive);
+        for call in &seen {
+            let limit = Duration::from_mins(2);
+            assert!(call.left <= limit && call.left > limit / 2, "{call:?}");
+        }
+        assert_eq!(requests(&server), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_failed_probe_reads_like_the_builtin_ones() {
+    let failures: [(IndexerError, &str, &str); 3] = [
+        (
+            IndexerError::LoginRequired("sign in".to_owned()),
+            "needs_login",
+            "",
+        ),
+        (
+            IndexerError::AuthenticationFailed("wrong password".to_owned()),
+            "degraded",
+            "Login failed",
+        ),
+        (
+            IndexerError::search_failed("no rows element"),
+            "degraded",
+            "Search failed",
+        ),
+    ];
+    for (error, status, message) in failures {
+        let text = error.to_string();
+        let parked = matches!(error, IndexerError::LoginRequired(_));
+        let engine = FakeEngine::new(move || EngineRun {
+            flaresolverr_required: true,
+            ..run(Err(error.clone()))
+        });
+        let bench = Bench::active(Backend::Sqlite, engine).await;
+        let model = bench.insert("http://127.0.0.1:9").await;
+        let id = model.id.0.to_string();
+        let health = bench.service().test_cardigann_definition(&id).await;
+        let health = health.unwrap();
+        assert!(!health.success);
+        assert_eq!(health.status, status);
+        let after = bench.reload(&model).await;
+        assert_eq!(after.flaresolverr_required, Some(true));
+        if parked {
+            // The engine parks the definition itself.
+            assert_eq!(after.health_status.as_deref(), Some("unknown"));
+            assert_eq!(after.consecutive_failures, Some(0));
+        } else {
+            assert_eq!(health.message, message);
+            assert_eq!(health.error, Some(text));
+            assert_eq!(after.health_status.as_deref(), Some(status));
+            assert_eq!(after.consecutive_failures, Some(1));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_tracker_failure_is_not_retried_on_the_other_engine() {
+    let engine = FakeEngine::new(|| run(Err(IndexerError::search_failed_status("HTTP 503", 503))));
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    let server = tracker(200).await;
+    bench.insert(&server.base).await;
+    let found = search(&bench.service()).await;
+    assert!(found.results.is_empty());
+    assert_eq!(found.indexer_errors.len(), 1);
+    assert_eq!(found.indexer_errors[0].error, "HTTP 503");
+    assert_eq!(requests(&server), 0);
+    let events = bench.search_events().await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].engine.as_deref(), Some("prowlarr"));
+    assert_eq!(events[0].http_requests, Some(3));
+}
+
+#[tokio::test]
+async fn a_deadline_is_recorded_for_the_engine_that_ran() {
+    let mut engine = FakeEngine::empty();
+    engine.gate = Some(Arc::default());
+    let prowlarr = Bench::active(Backend::Sqlite, engine).await;
+    let builtin = Bench::new(Backend::Sqlite, &[]).await;
+    let answer = FakeServer::handler(|_| FakeServer::text(200, LANTERN_ROWS));
+    let slow = FakeServer::start_delayed(Duration::from_secs(20), answer).await;
+    for (bench, kind) in [(prowlarr, "prowlarr"), (builtin, "builtin")] {
+        bench.insert(&slow.base).await;
+        let opts = SearchAllOptions {
+            deadline_ms: 300,
+            ..SearchAllOptions::default()
+        };
+        let found = bench.service().search_all("harbor", &opts).await.unwrap();
+        assert_eq!(found.indexer_errors.len(), 1);
+        assert_eq!(found.indexer_errors[0].error_type, "deadline");
+        let events = bench.search_events().await;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].outcome, "deadline");
+        assert_eq!(events[0].engine.as_deref(), Some(kind));
+        assert_eq!(events[0].http_requests, None);
+    }
+}
+
+#[tokio::test]
+async fn cooldowns_and_query_limits_still_apply() {
+    // The wait is only in what the engine measured, as when a login was
+    // refused before the search.
+    let engine = FakeEngine::new(|| EngineRun {
+        retry_after_ms: Some(900_000),
+        ..run(Err(IndexerError::rate_limited(
+            "Rate limit exceeded",
+            None,
+            None,
+            None,
+        )))
+    });
+    let seen = engine.seen.clone();
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    bench.insert("http://127.0.0.1:9").await;
+    let service = bench.service();
+    let calls = || seen.lock().unwrap().len();
+    search(&service).await;
+    assert_eq!(calls(), 1);
+    bench.env.clock.advance(TimeDelta::seconds(899));
+    search(&service).await;
+    assert_eq!(calls(), 1);
+    let events = bench.search_events().await;
+    let skipped = events
+        .iter()
+        .find(|event| event.outcome == "skipped_cooldown")
+        .unwrap();
+    assert_eq!(skipped.engine.as_deref(), Some("prowlarr"));
+    assert_eq!(skipped.http_requests, Some(0));
+    bench.env.clock.advance(TimeDelta::seconds(2));
+    search(&service).await;
+    assert_eq!(calls(), 2);
+
+    // An absurd wait counts as a day.
+    let runtime = service.runtime();
+    runtime.note_retry_after("other", i64::MAX);
+    let until = runtime.record_rate_limited("other", None);
+    assert_eq!(until - bench.env.clock.now(), TimeDelta::days(1));
+
+    let engine = FakeEngine::empty();
+    let seen = engine.seen.clone();
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    let model = bench.insert("http://127.0.0.1:9").await;
+    let service = bench.service();
+    let rule = TrackerRuleInput {
+        tracker: Some(model.name),
+        query_limit: Some(1),
+        ..TrackerRuleInput::default()
+    };
+    service.configs().create_tracker_rule(rule).await.unwrap();
+    search(&service).await;
+    search(&service).await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}

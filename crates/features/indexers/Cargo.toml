@@ -27,6 +27,7 @@ mydia-library = { path = "../library" }
 mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 mydia-net = { path = "../../kernel/net" }
 mydia-quality = { path = "../quality" }
+mydia-settings = { path = "../settings" }
 mydia-system = { path = "../system" }
 regex.workspace = true
 roxmltree.workspace = true

@@ -343,6 +343,8 @@ impl RuntimeState {
         if ms < 0 {
             return;
         }
+        // A tracker can ask for a wait that overflows the clock.
+        let ms = ms.min(MAX_RETRY_AFTER_SECONDS * 1000);
         let now = self.now();
         let mut inner = self
             .rate

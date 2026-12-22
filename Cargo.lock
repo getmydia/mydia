@@ -4221,6 +4221,7 @@ dependencies = [
  "mydia-net",
  "mydia-quality",
  "mydia-release-parser",
+ "mydia-settings",
  "mydia-system",
  "regex",
  "roxmltree",
