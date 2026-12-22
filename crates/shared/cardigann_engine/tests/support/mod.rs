@@ -2,12 +2,17 @@
 
 #![allow(clippy::expect_used, clippy::print_stderr, reason = "test support")]
 
+use std::collections::BTreeMap;
+use std::env::consts::{ARCH, OS};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use mydia_cardigann_engine::Guest;
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
+
+const PIN: &str = "crates/shared/cardigann_guest/ARTIFACT.toml";
 
 /// The guest under test, or `None` (with the reason printed) when this
 /// checkout has no compiled file. `MYDIA_REQUIRE_CARDIGANN=1` turns that into
@@ -38,14 +43,55 @@ pub fn sha256_of(path: &Path) -> String {
     hex
 }
 
-/// `MYDIA_CARDIGANN_CWASM`, else the only `.cwasm` in `target/cardigann`.
-/// Several files there are an error: picking one could test a stale build.
+/// `crates/shared/cardigann_guest/ARTIFACT.toml`: which published files this
+/// checkout uses.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pin {
+    pub guest: String,
+    pub wasmtime: String,
+    pub config: u32,
+    /// By platform, of the uncompressed file.
+    pub sha256: BTreeMap<String, String>,
+}
+
+/// `None` when nothing is pinned.
+pub fn pin() -> Option<Pin> {
+    let text = fs::read_to_string(repo_root().join(PIN)).ok()?;
+    Some(toml::from_str(&text).expect("ARTIFACT.toml has the pin's format"))
+}
+
+pub fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// `MYDIA_CARDIGANN_CWASM`, else the pinned file for this platform, else (when
+/// nothing is pinned) the only `.cwasm` in `target/cardigann`.
 fn component_path() -> Result<PathBuf, String> {
     if let Some(path) = std::env::var_os("MYDIA_CARDIGANN_CWASM") {
         return Ok(PathBuf::from(path));
     }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/cardigann");
-    let mut found: Vec<PathBuf> = fs::read_dir(&dir)
+    let dir = repo_root().join("target/cardigann");
+    let Some(pin) = pin() else {
+        return only_component_in(&dir);
+    };
+    let path = dir.join(format!(
+        "cardigann-{}-wasmtime{}-cfg{}-{OS}-{ARCH}.cwasm",
+        pin.guest, pin.wasmtime, pin.config
+    ));
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(format!(
+            "{} is missing, run crates/shared/cardigann_guest/scripts/fetch-cwasm.sh",
+            path.display()
+        ))
+    }
+}
+
+/// Several files are an error: picking one could test a stale build.
+fn only_component_in(dir: &Path) -> Result<PathBuf, String> {
+    let mut found: Vec<PathBuf> = fs::read_dir(dir)
         .map_err(|error| format!("{}: {error}", dir.display()))?
         .filter_map(|entry| Some(entry.ok()?.path()))
         .filter(|path| {

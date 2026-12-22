@@ -18,6 +18,7 @@ than `README.md`.
 | `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
 | `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:next-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
+| `cardigann-guest.yml` | Builds the Cardigann guest, compiles it for every server platform and tests each file there, on pull requests that touch it. Dispatched with `publish=true`, it also releases the files. |
 | `ci-player.yml` | What Nix does not cover for the player. |
 | `ci-nix.yml`, `ci-security.yml` | Generated files and pins, dependency scans. |
 
@@ -52,6 +53,19 @@ then points `:next` at the digest `Docker` already published.
   `test (n)` jobs each run a slice of it, so another shard costs a runner but no
   compile time. Each uploads its own JUnit report, and `parity check` reads them
   all.
+
+### The pinned Cardigann engine
+
+`Server / test (n)` and `Server / test-macos-latest` and `-windows-latest` download
+the compiled Cardigann engine that `crates/shared/cardigann_guest/ARTIFACT.toml`
+pins (`scripts/fetch-cwasm.sh` in that directory) and set
+`MYDIA_REQUIRE_CARDIGANN=1`, so its tests cannot pass by being skipped. A pull
+request that moves wasmtime or the engine configuration fails
+`the_pin_matches_this_workspace` until it carries a new pin.
+
+The release is made from the branch, before the merge, so nothing has to run on a
+push to `next`. `crates/shared/cardigann_guest/README.md`, "Publishing a new
+version", has the steps.
 
 ### The Actions cache budget
 
@@ -285,9 +299,9 @@ The devenv CLI in CI comes from that same nixpkgs (`--inputs-from .`), so it
 moves too.
 
 Every check a nix bump needs runs on its pull request, because the gate's
-merge starts no workflows on master (the trap that left the Cardigann guest
-unpublished). `flake.lock` moving changes the toolchain under every flake
-check, so the whole `ci.yml` check matrix reruns; and the
+merge starts no workflows on master (the trap that once left the Cardigann
+guest, then published on master pushes, unpublished). `flake.lock` moving
+changes the toolchain under every flake check, so the whole `ci.yml` check matrix reruns; and the
 fixup touches nothing under
 `.github/workflows/`, which the gate could not merge. `nixpkgs-android` is
 ignored: it moves by hand, with Flutter.

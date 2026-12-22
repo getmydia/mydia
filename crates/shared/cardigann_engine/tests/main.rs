@@ -12,3 +12,5 @@ mod support;
 
 #[path = "guest.rs"]
 mod guest;
+#[path = "pin.rs"]
+mod pin;

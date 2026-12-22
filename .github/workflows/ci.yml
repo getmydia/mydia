@@ -355,6 +355,7 @@ jobs:
         shell: bash
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
+      MYDIA_REQUIRE_CARDIGANN: "1"
     steps:
       - uses: actions/checkout@v4
       # Installs the toolchain rust-toolchain.toml names.
@@ -376,6 +377,8 @@ jobs:
         run: |
           cargo nextest run --workspace --exclude mydia-relay --profile ci --no-run
           echo CACHE_ON_FAILURE=true >> "$GITHUB_ENV"
+      - name: Fetch the Cardigann engine
+        run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
       - name: Test
         run: cargo nextest run --workspace --exclude mydia-relay --profile ci
 
