@@ -136,7 +136,7 @@ The service is configured entirely via environment variables for maximum flexibi
 | Variable          | Required | Default            | Description                                                                                                             |
 | ----------------- | -------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `PORT`            | No       | `4001`             | HTTP port the server listens on                                                                                         |
-| `SQLITE_DB_PATH`  | No       | `./metadata_relay.db` | Path to the SQLite database file                                                                                     |
+| `SQLITE_DB_PATH`  | No       | `./metadata_relay.db` | Path to the SQLite database file (`metadata-relay/docker-compose.yml` sets `/app/data/metadata_relay.db` directly, so update Compose if overriding it in Docker) |
 | `DASHBOARD_USERNAME` | Yes (prod) | `admin` (dev/test) | Basic Auth username for the `/errors`, `/feedback`, `/logs`, and `/installs` dashboards. Blank values are rejected in production |
 | `DASHBOARD_PASSWORD` | Yes (prod) | `admin` (dev/test) | Basic Auth password for the `/errors`, `/feedback`, `/logs`, and `/installs` dashboards. Blank values are rejected in production |
 | `RENDEZVOUS_MASTER_PEPPER` | Yes (prod) | -         | Master pepper secret required at boot in production                                                                     |
