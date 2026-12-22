@@ -49,12 +49,7 @@ let
     targets = [ "wasm32-wasip2" "wasm32-unknown-unknown" ];
   };
 
-  # nixpkgs' rqbit lists only openssl, so aws-lc-sys finds no AWS-LC and the
-  # build panics. Drop this once nixpkgs' rqbit carries aws-lc itself.
-  rqbit = pkgs.rqbit.overrideAttrs (old: {
-    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.pkg-config ];
-    buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.aws-lc ];
-  });
+  rqbit = import ./nix/packages/rqbit.nix { inherit pkgs; };
 in
 {
   packages = [

@@ -155,6 +155,15 @@ else
   echo "note: nix not on PATH, skipping the player/pubspec.lock.json half of this check" >&2
 fi
 
+# --- nix/packages/web-deps.json: the web UI's dependencies for Nix ----------
+#
+# The Nix package fetches web/pnpm-lock.yaml's packages against a hash. The file
+# also names the lock that hash is for, so this needs no download.
+if ! grep -qF "\"$(sha256sum web/pnpm-lock.yaml | cut -d' ' -f1)\"" nix/packages/web-deps.json; then
+  fail "nix/packages/web-deps.json is stale for web/pnpm-lock.yaml.
+  Run ./scripts/regenerate-derived.sh and commit the result."
+fi
+
 if [ "$status" -eq 0 ]; then
   echo "Generated artifacts agree with their manifests."
 fi

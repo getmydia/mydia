@@ -13,12 +13,16 @@
 #   player/pubspec.lock.json
 #                  yq's JSON form of player/pubspec.lock, which nix/ci/player.nix
 #                  reads with lib.importJSON (Nix has no YAML parser)
+#   nix/packages/web-deps.json
+#                  the hash of the web UI's npm dependencies, for the Nix
+#                  package, and the sha256 of the web/pnpm-lock.yaml it is for
 #
 # The flutter_rust_bridge bindings are not regenerated here;
 # .github/dependabot.yml ignores the dependency that would move them.
 #
 # No tool here executes dependency code: `cargo metadata`
-# resolves without running build scripts. dependabot-fixup.yml runs
+# resolves without running build scripts, and the npm dependencies are fetched
+# with --ignore-scripts. dependabot-fixup.yml runs
 # this on Dependabot branches and relies on that.
 #
 # Needs nix and cargo on PATH. Idempotent: on a fresh tree it changes nothing.
@@ -48,6 +52,23 @@ done
 echo "player/pubspec.lock.json <- player/pubspec.lock"
 nixpkgs_run yq-go -o json player/pubspec.lock > player/pubspec.lock.json.tmp
 mv player/pubspec.lock.json.tmp player/pubspec.lock.json
+
+# Fetching with an empty hash fails, naming the right one.
+web_lock="$(sha256sum web/pnpm-lock.yaml | cut -d' ' -f1)"
+if ! grep -qF "\"$web_lock\"" nix/packages/web-deps.json; then
+  echo "nix/packages/web-deps.json <- web/pnpm-lock.yaml"
+  write_web_deps() { printf '{\n  "lock": "%s",\n  "hash": "%s"\n}\n' "$web_lock" "$1" > nix/packages/web-deps.json; }
+  write_web_deps ""
+  log="$(nix build --no-link .#mydia.webDeps 2>&1)" || true
+  hash="$(sed -n 's/^ *got: *\(sha256-.*\)$/\1/p' <<<"$log")"
+  if [ -z "$hash" ]; then
+    git checkout -- nix/packages/web-deps.json
+    echo "could not fetch the web UI's dependencies:" >&2
+    printf '%s\n' "$log" >&2
+    exit 1
+  fi
+  write_web_deps "$hash"
+fi
 
 echo "devenv.lock nixpkgs <- flake.lock nixpkgs"
 scripts/sync-devenv-nixpkgs.sh
