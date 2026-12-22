@@ -328,16 +328,12 @@ fn alternative_titles(data: &Value, translations: &Value, name: Option<&str>) ->
 /// Drops `~r/\s*\((19|20)\d{2}\)\s*$/`.
 fn strip_year_suffix(name: &str) -> String {
     let trimmed = name.trim_end();
-    let bytes = trimmed.as_bytes();
-    if bytes.len() >= 6 && bytes[bytes.len() - 1] == b')' {
-        let open = bytes.len() - 6;
-        let digits = &trimmed[open + 1..bytes.len() - 1];
-        if bytes[open] == b'('
-            && digits.bytes().all(|b| b.is_ascii_digit())
-            && (digits.starts_with("19") || digits.starts_with("20"))
-        {
-            return trimmed[..open].trim_end().to_owned();
-        }
+    // On bytes: the six last ones may start inside a character.
+    if let Some((head, [b'(', digits @ .., b')'])) = trimmed.as_bytes().split_last_chunk::<6>()
+        && digits.iter().all(u8::is_ascii_digit)
+        && (digits.starts_with(b"19") || digits.starts_with(b"20"))
+    {
+        return trimmed[..head.len()].trim_end().to_owned();
     }
     name.to_owned()
 }
@@ -353,6 +349,10 @@ mod tests {
         assert_eq!(strip_year_suffix("Name (2012)  "), "Name");
         assert_eq!(strip_year_suffix("Name (1850)"), "Name (1850)");
         assert_eq!(strip_year_suffix("Name"), "Name");
+        assert_eq!(strip_year_suffix("नाम (2012)"), "नाम");
+        // The last six bytes start inside a character.
+        assert_eq!(strip_year_suffix("नाम (नाम)"), "नाम (नाम)");
+        assert_eq!(strip_year_suffix("名)"), "名)");
     }
 
     #[test]
