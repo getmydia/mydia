@@ -136,8 +136,13 @@ The service is configured entirely via environment variables for maximum flexibi
 | Variable          | Required | Default            | Description                                                                                                             |
 | ----------------- | -------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `PORT`            | No       | `4001`             | HTTP port the server listens on                                                                                         |
+| `SQLITE_DB_PATH`  | No       | `./metadata_relay.db` | Path to the SQLite database file                                                                                     |
+| `DASHBOARD_USERNAME` | Yes (prod) | `admin` (dev/test) | Basic Auth username for the `/errors`, `/feedback`, `/logs`, and `/installs` dashboards. Blank values are rejected in production |
+| `DASHBOARD_PASSWORD` | Yes (prod) | `admin` (dev/test) | Basic Auth password for the `/errors`, `/feedback`, `/logs`, and `/installs` dashboards. Blank values are rejected in production |
+| `RENDEZVOUS_MASTER_PEPPER` | Yes (prod) | -         | Master pepper secret required at boot in production                                                                     |
 | `TMDB_API_KEY`    | Yes      | -                  | API key for The Movie Database. Get one at https://www.themoviedb.org/settings/api                                      |
 | `TVDB_API_KEY`    | Yes      | -                  | API key for TheTVDB. Get one at https://thetvdb.com/api-information                                                     |
+| `SUBDL_API_KEY`   | No       | -                  | API key for SubDL subtitle support. Get one at https://subdl.com/panel/api                                              |
 | `REDIS_URL`       | No       | -                  | Redis connection URL for persistent caching. Format: `redis://[password@]host:port`. If not set, uses in-memory caching |
 | `FEEDBACK_EMAIL_TO` | No     | -                  | Email address that receives a notification for each new feedback submission. Notifications are disabled when unset       |
 | `FEEDBACK_EMAIL_FROM` | No   | `metadata-relay@localhost` | Sender address for feedback notification emails                                                                   |
