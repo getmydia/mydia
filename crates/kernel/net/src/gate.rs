@@ -3,6 +3,12 @@
 //! URL forms, validate every resolved address, and pin the connection to the
 //! validated one so a second DNS answer cannot redirect it, never following
 //! redirects. Callers keep their own allowlists, proxy choice and errors.
+//!
+//! The pin covers direct connections only: an HTTP proxy is given the host
+//! name and resolves it itself, so behind one the address that was checked may
+//! not be the address reached. Send a [`Target`] whose address is not public
+//! with [`Client::direct`](crate::Client::direct): a proxy cannot reach the
+//! operator's network, or takes loopback for its own.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
@@ -44,7 +50,12 @@ pub struct Target {
 }
 
 impl Target {
-    /// Pins the connection to `addr`, turns redirects off, keeps the Host header.
+    /// Pins the connection to `addr`, turns redirects off and sets the Host
+    /// header. Drop any Host header of your own: headers are appended, so the
+    /// server would get both.
+    ///
+    /// A redirect answer names a new destination, which needs its own
+    /// [`parse_url`] and [`resolve`].
     pub fn request(&self, method: Method, timeout: Duration) -> RawRequest {
         let mut request = RawRequest::method(method, self.url.as_str(), timeout).no_redirects();
         if self.host.parse::<IpAddr>().is_err() {
@@ -111,6 +122,9 @@ fn raw_authority_host(url: &str) -> String {
 
 /// Resolves the host of `url`, validates every address against `policy` and
 /// returns the one to pin the connection to.
+///
+/// `url` must come from [`parse_url`]: the scheme, userinfo and numeric host
+/// checks happen there, on the text as written, and are not repeated here.
 pub async fn resolve(url: &Url, policy: AddressPolicy) -> Result<Target, GateError> {
     let host = url.host_str().ok_or_else(|| invalid_url("missing host"))?;
     let port = url

@@ -232,7 +232,8 @@ async fn perform_request(
     let mut request = target
         .request(method, Duration::from_millis(opts.timeout_ms))
         .max_bytes(opts.max_bytes);
-    // The target's Host header goes after the caller's headers.
+    // Host goes after the caller's headers, the order plugins' requests have
+    // always had on the wire.
     let host_header = std::mem::take(&mut request.headers);
     for (name, value) in &opts.headers {
         reqwest::header::HeaderName::from_bytes(name.as_bytes())

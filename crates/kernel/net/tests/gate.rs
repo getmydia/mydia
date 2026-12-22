@@ -112,6 +112,15 @@ fn a_target_request_is_pinned_and_does_not_redirect() {
 }
 
 #[tokio::test]
+async fn a_private_literal_is_refused_when_only_public_is_allowed() {
+    let url = parse_url("http://10.0.0.1/").unwrap();
+    assert_eq!(
+        resolve(&url, AddressPolicy::PublicOnly).await.unwrap_err(),
+        GateError::Blocked("destination resolves to a private/blocked IP: 10.0.0.1".to_owned())
+    );
+}
+
+#[tokio::test]
 async fn an_ipv6_literal_target_has_a_bare_host_and_no_override() {
     let url = parse_url("http://[::1]:9/").unwrap();
     let target = resolve(&url, AddressPolicy::Any).await.unwrap();
