@@ -1982,7 +1982,7 @@ async fn a_refused_form_names_the_site_in_a_grab_and_a_logged_out_search() {
     let model = bench.insert(&yaml, credentials()).await;
     assert_eq!(bench.search(&model).await.result, Err(not_sent_to(&other)));
 
-    // A download that has to say thanks first. The guest goes on without that.
+    // A download that has to say thanks first.
     let thanks = format!(
         "  before:\n    path: {}/thanks?passkey=p4sskey\n    method: post\n    \
          inputs: {{id: \"201\"}}\n",

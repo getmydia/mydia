@@ -181,8 +181,8 @@ pub struct HostReport {
     /// How the proxy failed, from the last exchange only.
     pub proxy_error: Option<String>,
     /// The `host` or `host:port` that was not sent a body, which may only go to
-    /// the definition's own sites. Kept for the whole call: the guest goes on
-    /// after a form that has to be sent before a download.
+    /// the definition's own sites. A later answer does not undo it, but an
+    /// address refused later does: the last refusal is the one to report.
     pub refused_site: Option<String>,
     /// The tracker's last answer. `None` when the last exchange got none.
     pub last_status: Option<u16>,
@@ -271,7 +271,7 @@ impl GuestHost {
         let target = timeout_at(deadline, gateway.resolve(&request.url, self.options.policy))
             .await
             .map_err(|_| timed_out())?
-            .map_err(gate_failure)?;
+            .map_err(|error| self.gate_failure(error))?;
         let direct;
         let net = if public_ip(target.addr.ip()) {
             gateway
@@ -419,8 +419,18 @@ impl GuestHost {
                     definition = %self.options.definition_id,
                     "Dropped the page FlareSolverr ended on: {error}"
                 );
-                gate_failure(error)
+                self.gate_failure(error)
             })
+    }
+
+    fn gate_failure(&self, error: GateError) -> HttpError {
+        match error {
+            GateError::InvalidUrl(message) | GateError::Blocked(message) => {
+                self.update(|report| report.refused_site = None);
+                HttpError::Blocked(message)
+            }
+            GateError::Unresolvable(message) => HttpError::Connect(message),
+        }
     }
 
     fn net_failure(&self, net: &Client, request: &Request, error: &NetError) -> HttpError {
@@ -453,7 +463,7 @@ impl Host for GuestHost {
             report.last_status.take()
         });
         let definition = &self.options.definition_id;
-        let request = Request::new(req)?;
+        let request = Request::new(req, self)?;
         let mut logins = self.options.login_urls.iter();
         let to_login = logins.any(|login| is_login(login, &request.url));
         throttle_definition(definition, self.options.request_delay_ms).await;
@@ -545,7 +555,7 @@ struct Request {
 }
 
 impl Request {
-    fn new(req: HttpReq) -> Result<Self, HttpError> {
+    fn new(req: HttpReq, host: &GuestHost) -> Result<Self, HttpError> {
         let (method, method_name) = match req.method.to_ascii_uppercase().as_str() {
             "GET" => (Method::Get, "GET"),
             "HEAD" => (Method::Head, "HEAD"),
@@ -556,7 +566,7 @@ impl Request {
             "OPTIONS" => (Method::Options, "OPTIONS"),
             _ => return Err(HttpError::Other("unsupported HTTP method".to_owned())),
         };
-        let url = gate::parse_url(&req.url).map_err(gate_failure)?;
+        let url = gate::parse_url(&req.url).map_err(|error| host.gate_failure(error))?;
         let mut headers = Vec::new();
         for Header { name, value } in &req.headers {
             // The gate sets Host from the URL it checked, and the HTTP client
@@ -682,13 +692,6 @@ fn drop_encoding_headers(reply: &mut RawReply) {
 
 fn timed_out() -> HttpError {
     HttpError::Timeout("connection or receive timed out".to_owned())
-}
-
-fn gate_failure(error: GateError) -> HttpError {
-    match error {
-        GateError::InvalidUrl(message) | GateError::Blocked(message) => HttpError::Blocked(message),
-        GateError::Unresolvable(message) => HttpError::Connect(message),
-    }
 }
 
 /// `text` without any word that could be part of a URL, whose path and query

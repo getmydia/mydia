@@ -1079,6 +1079,17 @@ async fn a_body_for_another_site_is_not_sent() {
     assert_eq!(host.report().requests, 0);
     assert!(other.seen().is_empty() && solver.seen().is_empty());
 
+    // An address refused later is what stopped the call then, whichever check
+    // refuses it.
+    for refused in ["http://169.254.169.254/", "ftp://lantern.invalid/"] {
+        let form = request("POST", &other.url("/"), &[], Some(b"password=hunter2"));
+        host.http_request(form).await.unwrap_err();
+        assert!(host.report().refused_site.is_some());
+        let result = host.http_request(request("GET", refused, &[], None)).await;
+        assert!(matches!(result, Err(HttpError::Blocked(_))), "{result:?}");
+        assert_eq!(host.report().refused_site, None, "{refused}");
+    }
+
     // Without one there is nothing to keep, and the length is still needed.
     let empty = request("POST", &other.url("/"), &[], Some(b""));
     host.http_request(empty).await.unwrap();
