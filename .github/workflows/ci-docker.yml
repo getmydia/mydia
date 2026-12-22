@@ -1,17 +1,18 @@
 name: CI / Docker
 
 on:
-  # Push builds and publishes the full image. release.yml rebuilds from
-  # ./Dockerfile across its db and arch matrix rather than retagging :master,
-  # so release is an independent second net.
-  push:
-    branches: [master]
-  # Pull requests build only the flutter-builder stage and run the VPN netns
-  # e2e (vpn-netns-e2e), and only when one of their inputs changes.
-  # Full-image PR builds were dropped for costing 25 minutes per PR; nothing else builds this stage before merge (the player
-  # checks and the player-e2e VM test use the Nix player tree, not the
-  # Dockerfile), and #1444 merged a path dependency the stage did not copy,
-  # which broke every release build after it.
+  # ci.yml calls this for a push to next, once every check has passed, to build
+  # and publish the image. release.yml rebuilds from ./Dockerfile rather than
+  # retagging, so a release is an independent second net.
+  workflow_call:
+  # Republishing by hand, from next.
+  workflow_dispatch:
+  # Pull requests build the flutter-builder and server stages and run the VPN
+  # netns e2e (vpn-netns-e2e), and only when one of their inputs changes. The
+  # full image is not built per PR (it cost 25 minutes); nothing else builds
+  # these stages before merge, and #1444 merged a path dependency the
+  # flutter-builder stage did not copy, which broke every release build after
+  # it.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     # Mirrors the COPY lines of the Dockerfile's flutter-builder stage, one
@@ -28,27 +29,28 @@ on:
       - 'player/l10n.yaml'
       - 'player/rust_builder/**'
       - 'player/assets/**'
-      - 'priv/graphql/schema.graphql'
+      - 'parity/graphql/schema.graphql'
       # The vpn-netns-e2e job's inputs: its script, the root loop it sources,
       # vpn-exec, and the gluetun and passt stages. A change here also runs the
-      # flutter-builder build, which the layer cache keeps short.
+      # stage builds, which the layer cache keeps short.
       - 'docker/vpn-*'
       - 'vendor/gluetun/**'
       - 'vendor/passt/**'
+      # The server stage: what a dependency or layout change can break. Source
+      # edits are left to the native build in ci-server.yml.
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'web/package.json'
+      - 'web/pnpm-lock.yaml'
+      - '.dockerignore'
 
-# Keyed to the commit, not the ref. A concurrency group holds at most one
-# PENDING run and cancels the previous one when a new run enters, so a burst of
-# master merges silently discards its own queue: on 2026-08-29 the runs for
-# #577, #612 and #613 were all superseded and never executed, and #613 was the
-# commit that broke the image. Per-SHA groups mean nothing supersedes anything
-# and every commit gets a real verdict. Re-runs of the same SHA still dedupe,
-# which is the only thing the ref-keyed group was buying.
-#
-# Pull requests key on the ref instead (their github.sha is a fresh merge
-# commit on every push) and cancel in progress, so a newer push to the branch
-# supersedes the old build. Push runs never cancel.
+# Pull requests cancel in progress, so a newer push supersedes the old build.
+# Publishing runs are keyed to the commit: a group holds at most one pending run
+# and drops the previous one, so a ref-keyed group silently skipped commits in a
+# burst of merges (2026-08-29: #577, #612 and #613 never built).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: docker-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -56,19 +58,13 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # One image for both databases, amd64 only: `:next` for whoever follows the
+  # branch, `:next-<sha>` to pin or roll back to.
   build:
-    name: Build / ${{ matrix.db }}
-    if: github.event_name == 'push'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - db: sqlite
-            tag: master
-          - db: postgres
-            tag: master-pg
-
+    name: Build and publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
     runs-on: ubuntu-latest
+    timeout-minutes: 150
     permissions:
       contents: read
       packages: write
@@ -76,6 +72,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -87,33 +88,53 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build ${{ matrix.db }}
+      - name: Tags
+        id: tags
+        run: echo "sha=next-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      # The smoke test needs the image locally before anything is published.
+      # Layer cache lives in a registry tag on the public GHCR package, not the
+      # 10 GB Actions cache it used to crowd out (see .github/ci.md).
+      - name: Build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
           build-args: |
-            DATABASE_TYPE=${{ matrix.db }}
             BUILD_COMMIT=${{ github.sha }}
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.tag }}
-          # Layer cache lives in a registry tag on the public GHCR package, not
-          # the 10 GB Actions cache it used to crowd out (see .github/ci.md).
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.db }}
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.db }},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
+          load: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:next
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.tags.outputs.sha }}
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
+
+      - name: Smoke test
+        run: scripts/docker-smoke.sh "$REGISTRY/$IMAGE_NAME:next"
+
+      - name: Publish
+        env:
+          SHA_TAG: ${{ steps.tags.outputs.sha }}
+        run: |
+          docker push "$REGISTRY/$IMAGE_NAME:$SHA_TAG"
+          docker push "$REGISTRY/$IMAGE_NAME:next"
 
   # Not a required context, and named apart from the push matrix so it can
   # never collide with one. Needs no secrets: the layer cache is a tag on the
   # public GHCR package, which an anonymous pull reads, so a fork PR builds the
   # same way. Read-only: no login, no push, no cache export, so a PR never
-  # overwrites the master cache that the push job and release.yml write.
-  flutter-builder-pr:
-    name: Docker / flutter-builder (PR)
+  # overwrites the cache the publishing job writes.
+  stages-pr:
+    name: Docker / ${{ matrix.stage }} (PR)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [flutter-builder, server]
 
     steps:
       - name: Checkout
@@ -124,23 +145,21 @@ jobs:
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Build the flutter-builder stage
+      - name: Build the ${{ matrix.stage }} stage
         uses: docker/build-push-action@v7
         with:
           context: .
-          target: flutter-builder
+          target: ${{ matrix.stage }}
           platforms: linux/amd64
           push: false
-          # The stage is shared by both databases; the sqlite cache is the one
-          # the amd64 release build also writes.
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-sqlite
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
 
   # The VPN kill switch end to end, on the runner's real kernel and with no
   # VPN account: docker/vpn-netns-e2e.sh brings up the `vpn` namespace, its nft
   # table and pasta through vpn-preflight's own functions and checks that
   # nothing but root leaves it. Host networking, so the snapshots around the
   # run prove the container left the runner's routes, rules and nft ruleset as
-  # it found them. Same read-only cache as flutter-builder-pr: no login, no
+  # it found them. Same read-only cache as stages-pr: no login, no
   # push, no secrets.
   vpn-netns-e2e:
     name: Docker / VPN netns e2e
@@ -167,7 +186,7 @@ jobs:
           push: false
           load: true
           tags: mydia-vpn-test
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-sqlite
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
 
       # nft -s leaves out the counters, which move on their own.
       - name: Snapshot the runner's network state

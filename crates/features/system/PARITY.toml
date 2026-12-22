@@ -1,0 +1,225 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "cron:0 2 * * 0 Mydia.Jobs.EventCleanup"
+status = "verified"
+evidence = [
+    "mydia-system::integration::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::integration::jobs::event_cleanup_deletes_events_older_than_90_days",
+]
+
+[[entry]]
+id = "cron:0 6 * * 1 Mydia.Jobs.UpdateCheck"
+status = "verified"
+evidence = [
+    "mydia-system::integration::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::integration::jobs::update_check_schedules_spread_and_fetches_latest",
+]
+
+[[entry]]
+id = "gql:Query.serverCompatibility"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::integration::graphql::sdl_matches_elixir_for_system_types",
+]
+
+[[entry]]
+id = "gql:ServerCompatibility.instanceId"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::integration::graphql::sdl_matches_elixir_for_system_types",
+]
+
+[[entry]]
+id = "gql:ServerCompatibility.minPlayerVersion"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::integration::graphql::sdl_matches_elixir_for_system_types",
+]
+
+[[entry]]
+id = "gql:ServerCompatibility.recommendedPlayerVersion"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::integration::graphql::sdl_matches_elixir_for_system_types",
+]
+
+[[entry]]
+id = "gql:ServerCompatibility.version"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::integration::graphql::sdl_matches_elixir_for_system_types",
+]
+
+[[entry]]
+id = "job:Mydia.Jobs.EventCleanup"
+status = "verified"
+evidence = [
+    "mydia-system::integration::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::integration::jobs::event_cleanup_deletes_events_older_than_90_days",
+]
+notes = "Deletes events older than 90 days (queue: maintenance, max_attempts: 3)."
+
+[[entry]]
+id = "job:Mydia.Jobs.UpdateCheck"
+status = "verified"
+evidence = [
+    "mydia-system::integration::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::integration::jobs::update_check_schedules_spread_and_fetches_latest",
+    "mydia-system::integration::jobs::update_check_reuses_adopted_install_id_from_config_settings",
+    "mydia-system::integration::jobs::update_check_persists_new_install_id_through_hook",
+    "mydia-system::integration::jobs::update_check_enqueue_after_boot_schedules_job",
+    "mydia-settings::integration::system_hooks::install_id_store_writes_config_settings_and_reloads_config",
+]
+notes = "Reads `update_check.install_id` from `config_settings` (adopted Elixir installs), and a newly generated id is persisted there through the `InstallIdStore` hook that `settings` implements (writing the row and reloading the config); `error_tracker_meta` remains a read/write fallback without the hook or when it fails. Schedules the boot check (601..3600s) in after_start, weekly cron spreads within 24h, posts {install_id, version, arch, db} to METADATA_RELAY_URL/update-check, enforces https:// release URLs, and caches newer releases in UpdateCheckSlot."
+
+[[entry]]
+id = "page:/activity"
+status = "verified"
+evidence = [
+    "system.spec.ts::activity_lists_media_update",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+    "library.spec.ts::toggle_episode_monitoring_and_see_activity",
+]
+notes = "Expandable details cover the ported presentation types, including `job.failed` and `search.skipped_unavailable` (recorded by the jobs kernel and MovieSearch), the upgrade events (`media_file.upgraded`/`upgrade_rejected`), `media_item.duplicate_provider_id`, `download.auto_reject_suppressed` and `download.adopted` (recorded by the downloads monitor's untracked-torrent adoption); `media_file.returned_to_review` is recorded by the duplicates send-to-review action. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
+
+[[entry]]
+id = "page:/admin/dashboard"
+status = "ported"
+evidence = [
+    "streaming.spec.ts::dashboard_shows_active_hls_session",
+    "mydia-streaming::integration::dashboard::dashboard_lists_live_session_and_queued_job",
+    "mydia-streaming::integration::dashboard::dashboard_lists_direct_and_remux_sessions",
+    "mydia-streaming::integration::dashboard::dashboard_lists_jobs_and_cancels_one",
+]
+notes = "Active HLS, direct play and remux sessions (title, user, mode, plan, progress; direct play has no plan), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset). SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
+
+[[entry]]
+id = "page:/admin/jobs"
+status = "ported"
+evidence = [
+    "mydia-system::integration::jobs_admin::jobs_routes_require_admin_auth",
+    "mydia-system::integration::jobs_admin::jobs_list_filters_counts_and_actions_on_both_backends",
+    "mydia-system::integration::jobs_admin::schedule_lists_the_crontab_with_latest_runs_and_stats",
+    "mydia-system::integration::jobs_admin::trigger_enqueues_the_entry_with_its_args",
+    "system.spec.ts::admin_jobs_page_lists_jobs",
+]
+notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented and covered by a component test (`AdminJobsPage.test.tsx`) and Playwright e2e. The Scheduled Jobs table lists every feature's cron entries from the kernel `Crontab` service with next run, latest run and stats, and \"Trigger now\" enqueues an entry with its declared args (`GET /api/v1/system/jobs/schedule`, `POST /api/v1/system/jobs/trigger`); the page's chrome, tables and dialogs follow `JobsLive` (the queue-stats, worker, retry and discard widgets this port had before are gone, as Elixir has none). The \"failed\" history filter, which Elixir offers though no job has that state, lists nothing."
+
+[[entry]]
+id = "page:/admin/status"
+status = "ported"
+evidence = [
+    "system.spec.ts::status_page_shows_database",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+]
+notes = "The page follows `AdminSystemLive`: hub tabs, System, Database and Configuration sections, the version linking to /changelog with the update-available badge. Download client and indexer counts come from the downloads and indexers APIs. SIMPLIFIED: the runtime stat reads \"Rust\" with the compiler version where Elixir shows its Elixir version, and the stuck-upgrades alert is not ported."
+
+[[entry]]
+id = "page:/changelog"
+status = "verified"
+evidence = [
+    "mydia-system::integration::changelog::changelog_lists_bundled_entries_and_unseen_flag",
+    "mydia-system::integration::changelog::changelog_reads_and_updates_last_seen_version_through_hook",
+    "mydia-system::integration::changelog::markdown_renderer_matches_earmark_for_blockquote_fence_and_ordered_list",
+    "system.spec.ts::changelog_page_lists_releases",
+]
+notes = "Bundled release notes (44 entries from priv/changelog/*.md) are rendered with comrak (CommonMark + GFM) configured to Earmark's options: strikethrough, tables, bare-URL autolinks, smart punctuation and escaped raw HTML; its HTML structure and text match Earmark's for the proof inputs. Deliberate deviations: comrak emits canonical HTML without Earmark's indentation, keeps `...` literal in autolink text where Earmark's smartypants makes an ellipsis, writes fenced-code languages as a `language-<lang>` class where Earmark uses the bare language class, and escapes block-level raw HTML (Earmark 1.4.50's `escape: true` escapes inline HTML but passes HTML blocks through). The /changelog SPA page and user last-seen persistence are ported: `GET /api/v1/system/changelog` reads and advances `user.last_seen_changelog_version` (stored in the user's preferences through the `ChangelogSeen` hook implemented by accounts), with `?since=` still accepted as an explicit override."
+
+[[entry]]
+id = "route:FORWARD /admin/errors"
+status = "verified"
+evidence = [
+    "mydia-system::integration::errors::errors_require_admin_auth",
+    "mydia-system::integration::errors::error_tracker_lifecycle_on_both_backends",
+    "mydia-system::integration::errors::the_reporter_stores_reports_grouped_by_kind_and_failure_site",
+    "system.spec.ts::admin_errors_page_renders",
+]
+notes = "Served as an SPA page at /admin/errors (admin guard in the router) with list/filter/detail/resolve/unresolve/mute/unmute/delete backed by /api/v1/system/errors; the system browser routes no longer intercept /admin/errors so the SPA fallback serves it. The tracker is fed through the kernel `mydia_core::error_report::ErrorReporter` hook (registered by the system slice): failed job attempts as `ErrorTracker.Integrations.Oban` reports them (`Oban.PerformError` or `RuntimeError` at the worker's `perform/2` frame, with the `job.*` context), the per-item rescues of MetadataRefresh and AiringEpisodeRefresh, and HTTP 500s grouped under the error type's name. Deliberate deviations: Rust has no stack traces or exception module names, so panics are `RuntimeError` at the synthesized worker frame and typed HTTP errors are named `<crate>.<Type>`; Elixir's UntrackedMatcher report waits for untracked-torrent matching, which the downloads slice has not ported."
+
+[[entry]]
+id = "route:GET /admin"
+status = "verified"
+evidence = [
+    "mydia-server::integration::system_api::admin_redirects_by_role",
+]
+
+[[entry]]
+id = "route:GET /admin/transcodes"
+status = "verified"
+evidence = [
+    "mydia-system::integration::browser::admin_transcodes_redirect_by_role",
+]
+
+[[entry]]
+id = "route:GET /health"
+status = "verified"
+evidence = [
+    "mydia-system::integration::status::health_shape",
+    "mydia-server::integration::system_api::admin_redirects_by_role",
+]
+notes = "Reports `Mydia.System.app_version/0` (`BUILD_VERSION`, `0.0.0-dev` when unset, plus `*<first 7 of BUILD_COMMIT>`), as `/api/v1/health` and `mydia_build_info` do; never the crate version."
+
+[[entry]]
+id = "route:GET /metrics"
+status = "ported"
+evidence = [
+    "mydia-system::integration::browser::metrics_disabled_returns_404",
+    "mydia-system::integration::browser::metrics_enabled_matches_elixir_exact_env_strings",
+    "mydia-system::integration::browser::metrics_enabled_exports_prometheus_text_on_both_backends",
+    "mydia-system::integration::browser::metrics_exports_oban_job_duration_and_failures_like_elixir",
+]
+notes = "SIMPLIFIED: serves mydia_uptime_seconds, mydia_build_info, mydia_vm_memory_bytes (VmRSS as kind=total), and mydia_oban_jobs (zero-filled across all 16 queues and 4 pending states) in Prometheus 0.0.4 text format when MYDIA_METRICS_ENABLED is exactly `true`, `1`, `yes` or `on` (untrimmed, case-sensitive, as runtime.exs) and MYDIA_CLI_MODE is not exactly `true`, returning 404 otherwise; the Oban job duration histogram (mydia_oban_job_duration_milliseconds, with Elixir's job buckets and Peep's `le` labels) and failure counter (mydia_oban_job_failures_total) are exported from the jobs engine's in-process recorder, while HTTP, library, downloads, streaming, and indexer metrics require a shared kernel metrics registry or cross-slice hooks. The `mydia_build_info` version label is the same app version (`server_version`), not the crate version."
+
+[[entry]]
+id = "table:error_tracker_errors"
+status = "verified"
+evidence = [
+    "mydia-system::integration::entities::entities_load_from_baseline",
+    "mydia-system::integration::errors::error_tracker_lifecycle_on_both_backends",
+]
+
+[[entry]]
+id = "table:error_tracker_meta"
+status = "verified"
+evidence = [
+    "mydia-system::integration::entities::entities_load_from_baseline",
+    "mydia-system::integration::jobs::update_check_schedules_spread_and_fetches_latest",
+]
+
+[[entry]]
+id = "table:error_tracker_occurrences"
+status = "verified"
+evidence = [
+    "mydia-system::integration::entities::entities_load_from_baseline",
+    "mydia-system::integration::errors::error_tracker_lifecycle_on_both_backends",
+]
+
+[[entry]]
+id = "table:events"
+status = "verified"
+evidence = [
+    "mydia-system::integration::entities::entities_load_from_baseline",
+    "mydia-system::integration::activity::recorder_persists_records_with_elixir_encoding",
+    "mydia-system::integration::activity::record_activity_in_stores_row_in_the_callers_transaction",
+    "mydia-system::integration::activity::activity_pagination_has_more",
+    "mydia-server::integration::system_api::library_edit_is_recorded_in_the_feed",
+    "mydia-system::integration::activity::recorder_keeps_every_record_of_a_burst_while_inserts_are_slow",
+    "mydia-system::integration::activity::recorder_drops_the_oldest_beyond_5000_pending",
+    "mydia-system::integration::activity::recorder_shutdown_stores_pending_records",
+]
+notes = "Rows are written from activity.record events in batches (100 rows or 200 ms) by a writer separate from the bus reader, so a slow insert never makes the reader lag; changes that must be atomic with their event use `System::record_activity_in` to insert the row on the caller's transaction and publish `ActivityCreated` after it commits (Elixir's `create_event/1` inside `Repo.transaction/2`). The activity.record channel holds 10 000 records (Elixir's @max_mailbox); at most 5000 wait to be stored, beyond which the oldest are dropped and counted (Elixir's @max_buffer). Pending rows are stored at shutdown (Feature::stop, 10 s, Elixir's terminate/2)."

@@ -62,7 +62,7 @@ commit's `player/` and re-running.
 ## Inline Dart GraphQL strings skip schema validation
 
 graphql_codegen validates player documents against
-`player/lib/graphql/schema.graphql` (a symlink to `priv/graphql/schema.graphql`),
+`player/lib/graphql/schema.graphql` (a symlink to `parity/graphql/schema.graphql`),
 but only documents living in `.graphql` files. Operations written as inline Dart
 string literals (`const String fooQuery = r'''query Foo { ... }'''`) are invisible
 to it and get zero schema checking.

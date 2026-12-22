@@ -1,0 +1,70 @@
+[package]
+name = "mydia-accounts"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[features]
+# Cheap password and API-key hashing parameters (bcrypt cost 4, Argon2 m=256
+# t=1), mirroring Elixir's config/test.exs. Enabled only by this crate's own
+# dev-dependency below, so tests get it and normal builds never do.
+fast-hash = []
+
+[dependencies]
+async-graphql.workspace = true
+argon2.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+axum-extra.workspace = true
+base64.workspace = true
+bcrypt.workspace = true
+chacha20poly1305.workspace = true
+chrono.workspace = true
+futures-core.workspace = true
+hmac.workspace = true
+jsonwebtoken.workspace = true
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
+mydia-graphql = { path = "../../kernel/graphql" }
+mydia-http = { path = "../../kernel/http" }
+mydia-net = { path = "../../kernel/net" }
+mydia-quality = { path = "../quality" }
+mydia-settings = { path = "../settings" }
+mydia-system = { path = "../system" }
+url.workspace = true
+p256.workspace = true
+pbkdf2.workspace = true
+rand.workspace = true
+regex.workspace = true
+rsa.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["time"] }
+tracing.workspace = true
+utoipa.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+x509-parser.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+mydia-accounts = { path = ".", features = ["fast-hash"] }
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+rcgen.workspace = true
+sea-orm.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

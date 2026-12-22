@@ -1,36 +1,39 @@
 name: CI
 
-# The backend's checks are flake checks (nix/ci/), built as derivations and
-# cached in niks3 (cache.mydia.dev); see .github/ci.md, "ci.yml: the
-# flake-check graph".
+# Two halves:
+#
+# - The player, the plugin guests and the crates outside the root Cargo
+#   workspace are flake checks (nix/ci/), built as derivations and cached in
+#   niks3 (cache.mydia.dev); see .github/ci.md, "ci.yml: the flake-check graph".
+# - The server, the relay and the SPA run cargo and pnpm in the devenv shell:
+#   the `server` job calls ci-server.yml.
 #
 #   plan          nix-eval-jobs --check-cache-status: which checks the cache lacks
 #   inputs        ciInternal derivations two or more of those checks need, built once
 #   checks        one job per uncached check; inputs come from the cache by now
-#   nixos         the NixOS module VM tests, the same way but non-blocking;
-#                 master pushes, workflow_dispatch and Dependabot PRs only
 #   Nix / Checks  the aggregator of plan, inputs and checks
 #   pins          master only: refresh the master-<name> pin of every output
+#   server        ci-server.yml
 #   Build / Android  outside the sandbox; runs when the plan finds no
 #                 ciAndroid.stamp for this run's Android inputs
+#   docker        push to next only: ci-docker.yml, once everything passed
 #
-# A run where nothing changed what the checks read plans two empty matrices,
-# skips both build jobs and finishes in the time it takes to evaluate. There
-# is no path filter: the derivation graph is the filter.
+# A run where nothing changed what the flake checks read plans two empty
+# matrices and skips both build jobs. There is no path filter: the derivation
+# graph is the filter.
 #
-# Four jobs stay outside the sandbox: Guards (yq over this file), Lint /
-# Ratchet (reads git history), Rust / SMB integration (needs a root smbd)
-# and Build / Android (Gradle has no lockfile Nix could fetch from; the plan
-# still decides whether it runs, through nix/ci/android.nix's stamp). The
-# required checks Test, Test / PostgreSQL, Test / E2E Browser, Test / Player,
-# Test / Player E2E, Build / Web, Build / Linux and Check / Web icons sit on
-# aggregators at the end; the player ones gate on the player-* checks
-# through Nix / Checks.
+# Three jobs stay outside the sandbox: Guards (yq over this file), Rust / SMB
+# integration (needs a root smbd) and Build / Android (Gradle has no lockfile
+# Nix could fetch from; the plan still decides whether it runs, through
+# nix/ci/android.nix's stamp). The required checks Test, Test / PostgreSQL,
+# Test / E2E Browser, Test / Player, Test / Player E2E, Build / Web, Build /
+# Linux and Check / Web icons sit on aggregators at the end.
 
 on:
   push:
     branches:
       - master
+      - next
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
@@ -98,7 +101,6 @@ jobs:
     outputs:
       inputs: ${{ steps.plan.outputs.inputs }}
       checks: ${{ steps.plan.outputs.checks }}
-      nixos: ${{ steps.plan.outputs.nixos }}
       android: ${{ steps.plan.outputs.android }}
       all: ${{ steps.plan.outputs.all }}
     steps:
@@ -124,14 +126,12 @@ jobs:
         id: plan
         env:
           CI_PLAN_WORKERS: '4'
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           plan="$RUNNER_TEMP/plan.json"
           scripts/ci-plan.sh > "$plan"
           {
             echo "inputs=$(jq -c .inputs "$plan")"
             echo "checks=$(jq -c .checks "$plan")"
-            echo "nixos=$(jq -c .nixos "$plan")"
             echo "android=$(jq -c .android "$plan")"
             echo "all=$(jq -c .all "$plan")"
           } >> "$GITHUB_OUTPUT"
@@ -139,21 +139,16 @@ jobs:
           {
             echo "### Nix plan"
             echo
-            nixos_note="to build"
-            if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$PR_AUTHOR" != 'dependabot[bot]' ]; then
-              nixos_note="uncached, not built on non-Dependabot pull requests"
-            fi
-            echo "$(jq '.inputs | length' "$plan") inputs and $(jq '.checks | length' "$plan") checks to build, $(jq '.nixos | length' "$plan") NixOS VM tests (non-blocking) $nixos_note; everything else is cached."
+            echo "$(jq '.inputs | length' "$plan") inputs and $(jq '.checks | length' "$plan") checks to build; everything else is cached."
             if [ "$(jq .android "$plan")" = true ]; then
               echo "Build / Android runs: no APK has built from these Android inputs yet."
             else
               echo "Build / Android is skipped: an APK already built from these Android inputs."
             fi
             echo
-            jq -r --arg note "$nixos_note" '
+            jq -r '
               (.inputs | map("- input `\(.name)`")),
-              (.checks | map("- `\(.name)` (\(.group))")),
-              (.nixos | map("- `\(.name)` (nixos, non-blocking, \($note))"))
+              (.checks | map("- `\(.name)` (\(.group))"))
               | .[]' "$plan"
           } >> "$GITHUB_STEP_SUMMARY"
           jq 'del(.all)' "$plan"
@@ -231,69 +226,9 @@ jobs:
           pin: master-${{ matrix.name }}
 
       # player-e2e is a NixOS VM test that blocks (Test / Player E2E is
-      # required), so it builds here rather than in the nixos job below.
+      # required), so its job needs KVM.
       - name: Enable KVM access
         if: matrix.name == 'player-e2e'
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Build
-        env:
-          ATTR: ${{ matrix.attr }}
-        run: ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths"
-
-      - name: Push to the cache
-        run: |
-          mapfile -t paths < "$RUNNER_TEMP/out-paths"
-          "$NIX_CI_PUSH" "${paths[@]}"
-
-  # The NixOS module VM tests (nixos-module, nixos-module-postgres): same
-  # build and push as `checks`, but outside the Nix / Checks verdict, so they
-  # block nothing. A QEMU boot on a shared runner is the slowest and flakiest
-  # build in the set. The package they boot used to take the whole repo as
-  # its source, so they reran on every commit and cost ~28 runner-minutes on
-  # every PR, a docs-only one included. It now takes the `mydiaPackage` file
-  # set (nix/ci/sources.nix), so a docs-only PR would find them cached, but
-  # the PR policy below predates that and is unchanged: on
-  # pull_request they run only for Dependabot's PRs: the Dependabot gate
-  # merges with GITHUB_TOKEN, which starts no master run, so the PR run is
-  # the only one a dependency bump gets, and the gate requires it to pass.
-  # Otherwise they run on master pushes and manual dispatches. For pre-merge
-  # results on a .nix, flake.lock or packaging change, dispatch this workflow
-  # on the branch: gh workflow run ci.yml --ref <branch>. Master pins include
-  # them.
-  nixos:
-    name: Nix / NixOS (${{ matrix.name }})
-    needs: [plan, inputs]
-    if: >-
-      ${{ !cancelled()
-      && (github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]')
-      && needs.plan.result == 'success'
-      && needs.plan.outputs.nixos != '[]' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.nixos) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Nix
-        uses: ./.github/actions/nix-ci
-        with:
-          pin: master-${{ matrix.name }}
-
-      # The NixOS module tests boot a QEMU VM.
-      - name: Enable KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -317,9 +252,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # A skipped build job means an empty matrix (everything was cached) or,
-      # for inputs, a run that cannot push. Pins and the nixos-* module VM
-      # tests (the nixos job) are not part of the verdict; the player-e2e VM
-      # test builds in the checks matrix, so it is.
+      # for inputs, a run that cannot push. Pins are not part of the verdict.
       - name: Assert every planned build succeeded
         env:
           PLAN: ${{ needs.plan.result }}
@@ -348,7 +281,7 @@ jobs:
   # warns, never fails the run, and the aggregators ignore it.
   pins:
     name: Nix / Pins
-    needs: [plan, inputs, checks, nixos]
+    needs: [plan, inputs, checks]
     if: always() && needs.plan.result == 'success' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -372,50 +305,12 @@ jobs:
           printf '%s' "$ALL" > "$RUNNER_TEMP/all.json"
           ./scripts/ci-nix-pin.sh "$RUNNER_TEMP/all.json"
 
-  # Blocks new complexity, nesting and module-size debt relative to the merge
-  # base (see "Ratchets" in CONTRIBUTING.md). It reads git history, so it is
-  # a job rather than a check, but it does not compile the app: it lays the
-  # cached test build over the checkout (scripts/ci-restore-test-build.sh,
-  # which needs the checkout at /build/source), and Mix recompiles only a
-  # handful of files (about 14). It waits for the inputs wave,
-  # which builds and pushes that test build when the run changed it.
-  ratchet:
-    name: Lint / Ratchet
-    needs: [plan, inputs]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # mix mydia.ratchet compares against the merge base with origin/master.
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Nix
-        uses: ./.github/actions/nix-ci
-        with:
-          push: 'false'
-          free-disk: 'false'
-
-      # Bind-mounts the checkout at /build/source; later steps run there.
-      - name: Restore the cached test build
-        run: scripts/ci-restore-test-build.sh --mount
-
-      - name: Ratchet
-        working-directory: /build/source
-        run: nix develop .#ci -c mix mydia.ratchet --from-git-merge-base origin/master
-
-      # Advisory dead-code report (non-blocking; see CONTRIBUTING.md "Quality
-      # gates"). It recompiles every file a second time for output nothing is
-      # gated on (.github/ci.md: mix_unused is advisory by design and must
-      # not be promoted to blocking), so pull requests skip it and master
-      # pushes still produce the report.
-      - name: Unused-code report (advisory)
-        if: github.event_name == 'push'
-        working-directory: /build/source
-        run: nix develop .#ci -c env UNUSED_CHECK=true mix compile --force || true
+  # The server, the relay and the SPA: cargo and pnpm in the devenv shell.
+  server:
+    name: Server
+    uses: ./.github/workflows/ci-server.yml
+    permissions:
+      contents: read
 
   # mydia_smb's Samba integration tests need a root smbd, which the Nix
   # sandbox cannot provide: rust-mydia_smb-test runs the crate's tests with
@@ -467,7 +362,7 @@ jobs:
   # still unpacked on each run. No pub or Gradle cache: both fetch each run.
   #
   # The Build APK step drives cargokit, which cross-compiles
-  # player/rust/mydia_player_p2p (and native/mydia_p2p_core under it) against
+  # player/rust/mydia_player_p2p (and crates/shared/mydia_p2p_core under it) against
   # the NDK, so this is what keeps the Rust/Dart FFI boundary under PR
   # coverage on Android. `flutter pub run`, not `dart run`: a bare `dart run`
   # re-checks the resolution without Flutter's SDK and fails.
@@ -531,15 +426,15 @@ jobs:
   # concludes success or failure, never `skipped` (whether the ruleset counts
   # `skipped` as passing is configuration-dependent, .github/ci-flakes.md).
   # Each accepts `success` or `skipped` from what it needs. `Guards`
-  # enforces the always() condition. All of them gate on the whole Nix matrix
-  # through Nix / Checks (Test / E2E Browser for the e2e-browser check, Test /
-  # Player for player-test, player-test-web, player-analyze and
+  # enforces the always() condition. Test / PostgreSQL and Test / E2E Browser gate on
+  # the whole `server` workflow (its rust and web jobs). The others gate on the
+  # whole Nix matrix through Nix / Checks (Test / Player for player-test, player-test-web, player-analyze and
   # player-l10n-test, Test / Player E2E for the player-e2e VM test, Build /
   # Web for player-web, Build / Linux for player-linux, Check / Web icons for
   # player-icons): a matrix leg's result is not addressable through `needs`.
   test:
     name: Test
-    needs: [guards, nix-result, ratchet, smb]
+    needs: [guards, nix-result, server, smb]
     if: always()
     permissions: {}
     runs-on: ubuntu-latest
@@ -553,7 +448,7 @@ jobs:
 
   test-postgres-result:
     name: Test / PostgreSQL
-    needs: [nix-result]
+    needs: [server]
     if: always()
     permissions: {}
     runs-on: ubuntu-latest
@@ -567,7 +462,7 @@ jobs:
 
   test-e2e-result:
     name: Test / E2E Browser
-    needs: [nix-result]
+    needs: [server]
     if: always()
     permissions: {}
     runs-on: ubuntu-latest
@@ -650,3 +545,14 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
+
+  # The image, from a tree every check above passed on. `:next` is what people
+  # run, so unlike master's :master tag it is never published from a red commit.
+  docker:
+    name: Docker
+    needs: [guards, nix-result, server, smb]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/next' && needs.guards.result == 'success' && needs.nix-result.result == 'success' && needs.server.result == 'success' && needs.smb.result == 'success' }}
+    uses: ./.github/workflows/ci-docker.yml
+    permissions:
+      contents: read
+      packages: write

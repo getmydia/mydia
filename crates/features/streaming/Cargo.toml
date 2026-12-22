@@ -1,0 +1,51 @@
+[package]
+name = "mydia-streaming"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-graphql.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+axum.workspace = true
+chrono.workspace = true
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
+mydia-graphql = { path = "../../kernel/graphql" }
+mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-media = { path = "../../kernel/media" }
+mydia-subtitles = { path = "../subtitles" }
+md-5.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
+tokio-stream.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+mydia-library = { path = "../library", features = ["test-support"] }
+http-body-util = "0.1"
+mydia-media = { path = "../../kernel/media", features = ["test-support"] }
+tower.workspace = true
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

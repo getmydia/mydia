@@ -11,10 +11,11 @@ name: CI / Player Desktop
 # The paths are what these builds read:
 #
 #   player/**                      the app itself
-#   native/**                      cargokit compiles player/rust/mydia_player_p2p,
-#                                  which depends on ../../native/mydia_p2p_core
+#   crates/shared/mydia_{p2p_core,media_names}/**
+#                                  cargokit compiles player/rust/mydia_player_p2p,
+#                                  which depends on ../../crates/shared/mydia_p2p_core
 #                                  by relative path
-#   priv/graphql/schema.graphql    build_runner runs graphql_codegen against it;
+#   parity/graphql/schema.graphql    build_runner runs graphql_codegen against it;
 #                                  player/lib/graphql/schema.graphql is a
 #                                  symlink to it, so filtering on the symlink's
 #                                  own path would never fire
@@ -36,12 +37,14 @@ on:
   push:
     branches:
       - master
+      - next
     paths:
       - 'player/**'
       - '!player/lib/l10n/app_*.arb'
       - 'player/lib/l10n/app_en.arb'
-      - 'native/**'
-      - 'priv/graphql/schema.graphql'
+      - 'crates/shared/mydia_p2p_core/**'
+      - 'crates/shared/mydia_media_names/**'
+      - 'parity/graphql/schema.graphql'
       - 'rust-toolchain.toml'
       - 'scripts/generate-hdr-fixtures.sh'
       - 'screenshots/player-*.png'
@@ -53,8 +56,9 @@ on:
       - 'player/**'
       - '!player/lib/l10n/app_*.arb'
       - 'player/lib/l10n/app_en.arb'
-      - 'native/**'
-      - 'priv/graphql/schema.graphql'
+      - 'crates/shared/mydia_p2p_core/**'
+      - 'crates/shared/mydia_media_names/**'
+      - 'parity/graphql/schema.graphql'
       - 'rust-toolchain.toml'
       - 'scripts/generate-hdr-fixtures.sh'
       - 'screenshots/player-*.png'

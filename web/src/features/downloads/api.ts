@@ -1,0 +1,474 @@
+import { queryOptions } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import type { components } from "../../api/schema";
+import { registerEventInvalidations } from "../../app/events";
+import { ApiFailure, check } from "../accounts/adminUi";
+import { errorMessage } from "../accounts/messages";
+
+export type DownloadView = components["schemas"]["DownloadView"];
+export type DownloadResponse = components["schemas"]["DownloadResponse"];
+export type ClientSummary = components["schemas"]["ClientSummary"];
+export type ClientView = components["schemas"]["ClientView"];
+export type ClientConfigInput = components["schemas"]["ClientConfigInput"];
+export type ClientType = components["schemas"]["ClientType"];
+export type HealthResult = components["schemas"]["HealthResult"];
+export type PathMappingView = components["schemas"]["PathMappingView"];
+export type PathMappingInput = components["schemas"]["PathMappingInput"];
+export type PathMappingSuggestion = components["schemas"]["PathMappingSuggestion"];
+export type ApplyPathMappingResult = components["schemas"]["ApplyPathMappingResponse"];
+export type ReleaseBlacklistView = components["schemas"]["ReleaseBlacklistView"];
+export type ReleaseBlacklistInput = components["schemas"]["ReleaseBlacklistInput"];
+export type RematchDownloadRequest = components["schemas"]["RematchDownloadRequest"];
+export type RematchDownloadResponse = components["schemas"]["RematchDownloadResponse"];
+export type RematchOutcome = components["schemas"]["RematchOutcome"];
+
+export type DownloadViewFilter = "active" | "imported" | "all";
+export type RemovalKind = "cancel" | "clear" | "reject";
+export type RetryKind = "import" | "regrab";
+
+export const BLACKLIST_PAGE_SIZE = 25;
+
+export const downloadsKeys = {
+  all: ["downloads"] as const,
+  lists: () => [...downloadsKeys.all, "list"] as const,
+  list: (view: DownloadViewFilter) => [...downloadsKeys.all, "list", view] as const,
+  clients: () => [...downloadsKeys.all, "clients"] as const,
+  client: (id: string) => [...downloadsKeys.all, "clients", "detail", id] as const,
+  pathMappings: () => [...downloadsKeys.all, "path-mappings"] as const,
+  pathMappingSuggestions: () => [...downloadsKeys.all, "path-mappings", "suggestions"] as const,
+  blacklist: (failureReason: string, page: number) =>
+    [...downloadsKeys.all, "release-blacklist", failureReason, page] as const,
+};
+
+/** A manual grab's background outcome (`DownloadGrabCompleted`/`Failed`/`Duplicate`). */
+export const GRAB_EVENT_TOPICS = [
+  "download.grab_completed",
+  "download.grab_failed",
+  "download.grab_duplicate",
+] as const;
+export type GrabEventTopic = (typeof GRAB_EVENT_TOPICS)[number];
+
+/**
+ * The payload of a `download.grab_*` event: the optimistic row's id, plus the
+ * failure message (`grab_failed`) or `duplicate_download`/`already_have_files`
+ * (`grab_duplicate`).
+ */
+export interface GrabEventPayload {
+  download_id: string;
+  reason?: string;
+}
+
+/**
+ * The `download.*` topics the downloads slice publishes on the event bus
+ * (`crates/features/downloads/src/events.rs`), Elixir's `"downloads"` PubSub
+ * topic split by lifecycle stage.
+ */
+export const DOWNLOAD_EVENT_TOPICS = [
+  "download.started",
+  "download.updated",
+  "download.completed",
+  "download.failed",
+  "download.imported",
+  ...GRAB_EVENT_TOPICS,
+] as const;
+
+/** Reads a `download.grab_*` payload, or null when it lacks a download id. */
+export function grabEventPayload(payload: unknown): GrabEventPayload | null {
+  if (typeof payload !== "object" || payload === null) {
+    return null;
+  }
+  const { download_id, reason } = payload as Record<string, unknown>;
+  if (typeof download_id !== "string") {
+    return null;
+  }
+  return typeof reason === "string" ? { download_id, reason } : { download_id };
+}
+
+// Download activity changes the queue (and its sidebar badge), every library
+// query that reads the downloads hook (listing statuses, calendar in-flight
+// marks, detail availability/downloads, home stats and counts), and downloads
+// whose import set `imported_at`. Elixir's `MediaLive.Index`, `CalendarLive`,
+// `DashboardLive`, `MediaLive.Show` and `DownloadsLive.Index` all subscribe to
+// `"downloads"` and reload the same data. A manual grab's background outcome
+// (`download.grab_*`) attaches, fails or deletes its optimistic row, so those
+// topics refresh the same queries.
+for (const topic of DOWNLOAD_EVENT_TOPICS) {
+  registerEventInvalidations(topic, [
+    downloadsKeys.lists(),
+    ["nav", "downloads-active"],
+    ["library"],
+  ]);
+}
+
+export function downloadsListQuery(view: DownloadViewFilter) {
+  return queryOptions({
+    queryKey: downloadsKeys.list(view),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/", {
+        params: { query: { filter: view } },
+      });
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load downloads");
+      }
+      return data.data;
+    },
+    // Row changes arrive live as `download.*` events; the client's synthesized
+    // progress and status are not persisted, so keep polling while work is in
+    // flight (Elixir's `@progress_refresh_interval_ms`).
+    refetchInterval: (query) => {
+      const rows = query.state.data ?? [];
+      return rows.some(
+        (row) =>
+          row.imported_at == null &&
+          ["downloading", "seeding", "checking", "paused", "queued", "grabbing"].includes(
+            row.status,
+          ),
+      )
+        ? 3000
+        : false;
+    },
+  });
+}
+
+export function clientsQuery() {
+  return queryOptions({
+    queryKey: downloadsKeys.clients(),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/clients");
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load download clients");
+      }
+      return data.data;
+    },
+  });
+}
+
+export function clientQuery(id: string) {
+  return queryOptions({
+    queryKey: downloadsKeys.client(id),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/clients/{id}", {
+        params: { path: { id } },
+      });
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load download client");
+      }
+      return data.data;
+    },
+  });
+}
+
+export function pathMappingsQuery() {
+  return queryOptions({
+    queryKey: downloadsKeys.pathMappings(),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/path-mappings");
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load path mappings");
+      }
+      return data.data;
+    },
+  });
+}
+
+export function pathMappingSuggestionsQuery(enabled = true) {
+  return queryOptions({
+    queryKey: downloadsKeys.pathMappingSuggestions(),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET(
+        "/api/v1/downloads/path-mappings/suggestions",
+      );
+      check(response.ok, error);
+      return data?.data ?? [];
+    },
+    enabled,
+  });
+}
+
+export function blacklistQuery(failureReason: string, page: number) {
+  return queryOptions({
+    queryKey: downloadsKeys.blacklist(failureReason, page),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/release-blacklist", {
+        params: {
+          query: {
+            ...(failureReason ? { failure_reason: failureReason } : {}),
+            limit: String(BLACKLIST_PAGE_SIZE),
+            offset: String((page - 1) * BLACKLIST_PAGE_SIZE),
+          },
+        },
+      });
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load release blacklist");
+      }
+      return data;
+    },
+  });
+}
+
+const downloadPath = (id: string) => ({ params: { path: { id } } });
+const clientPath = (id: string) => ({ params: { path: { id } } });
+const mappingPath = (id: string) => ({ params: { path: { id } } });
+const blacklistPath = (id: string) => ({ params: { path: { id } } });
+
+export async function pauseDownload(id: string): Promise<DownloadView> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/{id}/pause",
+    downloadPath(id),
+  );
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not pause download");
+  }
+  return data.data;
+}
+
+export async function resumeDownload(id: string): Promise<DownloadView> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/{id}/resume",
+    downloadPath(id),
+  );
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not resume download");
+  }
+  return data.data;
+}
+
+export async function removeDownload(
+  id: string,
+  kind: RemovalKind,
+  deleteFiles: boolean,
+): Promise<DownloadView> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/remove", {
+    ...downloadPath(id),
+    body: { kind, delete_files: deleteFiles },
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not request removal");
+  }
+  return data.data;
+}
+
+export async function rejectDownload(id: string): Promise<DownloadView> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/reject", {
+    ...downloadPath(id),
+    body: {},
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not reject release");
+  }
+  return data.data;
+}
+
+export async function retryDownload(id: string, kind: RetryKind): Promise<DownloadView> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/retry", {
+    ...downloadPath(id),
+    body: { kind },
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not retry download");
+  }
+  return data.data;
+}
+
+export async function retryRemoval(id: string): Promise<DownloadView> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/{id}/retry-removal",
+    downloadPath(id),
+  );
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not retry removal");
+  }
+  return data.data;
+}
+
+export async function dismissDownload(id: string): Promise<void> {
+  const { error, response } = await api.DELETE("/api/v1/downloads/{id}", downloadPath(id));
+  check(response.ok, error);
+}
+
+export async function clearCompleted(deleteFiles: boolean): Promise<number> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/clear-completed", {
+    body: { delete_files: deleteFiles },
+  });
+  check(response.ok, error);
+  return data?.cleared ?? 0;
+}
+
+/** `Downloads.clear_downloads_for_removed_client/1`: the Issues tab's "Clear them". */
+export async function clearRemovedClient(client: string): Promise<number> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/removed-clients/clear", {
+    body: { client },
+  });
+  check(response.ok, error);
+  return data?.cleared ?? 0;
+}
+
+export async function createClient(input: ClientConfigInput): Promise<ClientView> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/clients", { body: input });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not create download client");
+  }
+  return data.data;
+}
+
+export async function updateClient(id: string, input: ClientConfigInput): Promise<ClientView> {
+  const { data, error, response } = await api.PATCH("/api/v1/downloads/clients/{id}", {
+    ...clientPath(id),
+    body: input,
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not update download client");
+  }
+  return data.data;
+}
+
+export async function deleteClient(id: string): Promise<void> {
+  const { error, response } = await api.DELETE("/api/v1/downloads/clients/{id}", clientPath(id));
+  check(response.ok, error);
+}
+
+export async function testClient(id: string): Promise<HealthResult> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/clients/{id}/test",
+    clientPath(id),
+  );
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not test download client");
+  }
+  return data.data;
+}
+
+export async function refreshClients(): Promise<string> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/clients/refresh");
+  check(response.ok, error);
+  return data?.message ?? "";
+}
+
+export async function createPathMapping(input: PathMappingInput): Promise<PathMappingView> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/path-mappings", {
+    body: input,
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not create path mapping");
+  }
+  return data.data;
+}
+
+/** `ApiFailure` carrying the HTTP status, so callers can tell 403 from 409/422. */
+export class StatusFailure extends ApiFailure {
+  constructor(
+    readonly status: number,
+    message: string | undefined,
+    cause: unknown,
+  ) {
+    super(message, cause);
+  }
+}
+
+/**
+ * `apply_mapping_and_retry` (`DownloadsLive.Index`): creates the mapping and
+ * re-runs every failed import under its remote prefix. Returns how many
+ * downloads were re-queued.
+ */
+export async function applyPathMapping(input: PathMappingInput): Promise<ApplyPathMappingResult> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/path-mappings/apply", {
+    body: input,
+  });
+  if (!response.ok || !data) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
+  return data;
+}
+
+export async function updatePathMapping(
+  id: string,
+  input: PathMappingInput,
+): Promise<PathMappingView> {
+  const { data, error, response } = await api.PATCH("/api/v1/downloads/path-mappings/{id}", {
+    ...mappingPath(id),
+    body: input,
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not update path mapping");
+  }
+  return data.data;
+}
+
+export async function deletePathMapping(id: string): Promise<void> {
+  const { error, response } = await api.DELETE(
+    "/api/v1/downloads/path-mappings/{id}",
+    mappingPath(id),
+  );
+  check(response.ok, error);
+}
+
+export async function createBlacklist(input: ReleaseBlacklistInput): Promise<ReleaseBlacklistView> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/release-blacklist", {
+    body: input,
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not add release to blacklist");
+  }
+  return data.data;
+}
+
+export async function deleteBlacklist(id: string): Promise<void> {
+  const { error, response } = await api.DELETE(
+    "/api/v1/downloads/release-blacklist/{id}",
+    blacklistPath(id),
+  );
+  check(response.ok, error);
+}
+
+export async function blockBlacklistForever(id: string): Promise<ReleaseBlacklistView> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/downloads/release-blacklist/{id}/block-forever",
+    blacklistPath(id),
+  );
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not block release forever");
+  }
+  return data.data;
+}
+
+export async function cleanupBlacklist(): Promise<number> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/release-blacklist/cleanup");
+  check(response.ok, error);
+  return data?.deleted ?? 0;
+}
+
+/**
+ * `DownloadsLive.Index`'s post-import rematch (`Queue.rematch_imported_download/3`).
+ * Refusals carry Elixir's error code as the message on a 422.
+ */
+export async function rematchDownload(
+  id: string,
+  body: RematchDownloadRequest,
+): Promise<RematchDownloadResponse> {
+  const { data, error, response } = await api.POST("/api/v1/downloads/{id}/rematch", {
+    ...downloadPath(id),
+    body,
+  });
+  if (!response.ok || !data) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
+  return data;
+}

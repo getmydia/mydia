@@ -1,6 +1,6 @@
 name: Cardigann guest
 
-# Builds the Cardigann wasm guest (native/cardigann_guest) and publishes it as a
+# Builds the Cardigann wasm guest (crates/shared/cardigann_guest) and publishes it as a
 # release asset named by the hash of its sources. Everything else (mix, Docker,
 # Nix) downloads it by that name, so nobody needs .NET locally.
 #
@@ -20,7 +20,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - "native/cardigann_guest/**"
+      - "crates/shared/cardigann_guest/**"
       - ".github/workflows/cardigann-guest.yml"
   push:
     branches: [master]
@@ -50,7 +50,7 @@ jobs:
       # (artifact_test.exs) fails when this script and the Elixir drift.
       - name: Compute source hash
         id: hash
-        run: echo "hash=$(native/cardigann_guest/scripts/source-hash.sh)" >> "$GITHUB_OUTPUT"
+        run: echo "hash=$(crates/shared/cardigann_guest/scripts/source-hash.sh)" >> "$GITHUB_OUTPUT"
 
       # Each hash has its own release, published only once every asset is on it,
       # so a non-draft release means this hash is done. A draft is a failed run.
@@ -75,24 +75,24 @@ jobs:
             ~/.cache/mydia-cardigann-nuget
             ~/.cache/mydia-cardigann-nuget-wasi-sdk
             ~/.cache/mydia-cardigann-cargo
-          key: cardigann-guest-${{ runner.os }}-${{ hashFiles('native/cardigann_guest/PROWLARR_REF', 'native/cardigann_guest/CardigannGuest.csproj', 'native/cardigann_guest/deny/Cargo.lock', 'native/cardigann_guest/scripts/rust-tools.sh') }}
+          key: cardigann-guest-${{ runner.os }}-${{ hashFiles('crates/shared/cardigann_guest/PROWLARR_REF', 'crates/shared/cardigann_guest/CardigannGuest.csproj', 'crates/shared/cardigann_guest/deny/Cargo.lock', 'crates/shared/cardigann_guest/scripts/rust-tools.sh') }}
           restore-keys: |
             cardigann-guest-${{ runner.os }}-
 
       - name: Test on plain .NET
         if: steps.exists.outputs.exists != 'true'
-        run: native/cardigann_guest/build.sh test
+        run: crates/shared/cardigann_guest/build.sh test
 
       - name: Build component
         if: steps.exists.outputs.exists != 'true'
-        run: native/cardigann_guest/build.sh wasm
+        run: crates/shared/cardigann_guest/build.sh wasm
 
       - name: Upload for this run
         if: steps.exists.outputs.exists != 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cardigann-guest
-          path: native/cardigann_guest/out/cardigann.wasm
+          path: crates/shared/cardigann_guest/out/cardigann.wasm
           retention-days: 7
 
   publish:
@@ -134,8 +134,8 @@ jobs:
           name="cardigann-$hash.wasm"
           cp out/cardigann.wasm "$name"
           sha256sum "$name" | cut -d' ' -f1 > "$name.sha256"
-          cp native/cardigann_guest/LICENSE "$name.LICENSE"
-          { cat native/cardigann_guest/NOTICE; printf '\nBuilt from %s\n' "$GITHUB_SHA"; } > "$name.NOTICE"
+          cp crates/shared/cardigann_guest/LICENSE "$name.LICENSE"
+          { cat crates/shared/cardigann_guest/NOTICE; printf '\nBuilt from %s\n' "$GITHUB_SHA"; } > "$name.NOTICE"
           # Re-read inside the concurrency group: two queued runs can build the
           # same hash, and the first to publish wins.
           state=$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null || true)
@@ -148,7 +148,7 @@ jobs:
           fi
           gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Cardigann guest $hash" \
-            --notes "Prebuilt Cardigann wasm guest for source hash $hash, built from native/cardigann_guest at $GITHUB_SHA." \
+            --notes "Prebuilt Cardigann wasm guest for source hash $hash, built from crates/shared/cardigann_guest at $GITHUB_SHA." \
             "$name" "$name.sha256" "$name.LICENSE" "$name.NOTICE"
           gh release edit "$tag" --draft=false --prerelease --latest=false
           echo "Published $tag/$name"

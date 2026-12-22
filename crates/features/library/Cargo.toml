@@ -1,0 +1,70 @@
+[package]
+name = "mydia-library"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[features]
+# `test_support::fake_s3`, an in-process S3 server for tests in this and
+# other crates.
+test-support = ["tokio/net"]
+
+[dependencies]
+async-graphql = { workspace = true, features = ["dataloader"] }
+async-trait.workspace = true
+axum.workspace = true
+bytes = "1"
+chrono = { workspace = true, features = ["serde"] }
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
+mydia-graphql = { path = "../../kernel/graphql" }
+mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-media = { path = "../../kernel/media" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
+mydia-quality = { path = "../quality" }
+mydia-system = { path = "../system" }
+rand.workspace = true
+futures = "0.3"
+# S3 client: SigV4 with ring; reqwest's rustls without a bundled provider
+# (the process installs ring's, as `mydia-net` does).
+object_store = { version = "0.14", default-features = false, features = ["aws-base", "reqwest", "ring"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+regex.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+md-5 = "0.11"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "rt", "io-util", "process", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+unicode-normalization.workspace = true
+utoipa.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[target.'cfg(not(unix))'.dependencies]
+same-file.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+hostname.workspace = true
+
+[dev-dependencies]
+mydia-library = { path = ".", features = ["test-support"] }
+mydia-media = { path = "../../kernel/media", features = ["test-support"] }
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tower.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

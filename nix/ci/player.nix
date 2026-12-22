@@ -31,9 +31,20 @@
 { ... }:
 
 {
-  perSystem = { pkgs, lib, ci, ciRust, ciTests, ... }:
+  perSystem = { pkgs, lib, ci, ciRust, ... }:
     let
-      mixLib = import ./mix-lib.nix { inherit pkgs lib; };
+      checkLib = import ./check-lib.nix { inherit pkgs; };
+
+      # RustFS, the S3 server player-test runs against. nixpkgs' build is
+      # missing aws-lc and zstd, and full LTO makes it take an hour.
+      rustfs = pkgs.rustfs.overrideAttrs (old: {
+        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.pkg-config ];
+        buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.aws-lc pkgs.zstd ];
+        env = (old.env or { }) // {
+          CARGO_PROFILE_RELEASE_LTO = "false";
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+        };
+      });
 
       flutter = import ../../player/flutter-version.nix { inherit pkgs; };
 
@@ -167,7 +178,7 @@
         dontFixup = true;
         buildPhase = ''
           runHook preBuild
-          ${mixLib.setupHome}
+          ${checkLib.setupHome}
           ${flutterEnv}
           ${enterPlayer}
           flutter pub get --offline --enforce-lockfile
@@ -242,14 +253,14 @@
         ${enterPlayer}
       '';
 
-      # mixLib.mkLogCheck's shape, on setupPlayerTree's tree, running `script`
+      # checkLib.mkLogCheck's shape, on setupPlayerTree's tree, running `script`
       # in player/ with PUB_CACHE and HOME set, and `flutter` resolving to
       # flutterShim. The output is the log, $out/log.
       #
       # `extraSource`, a source tree (ci.sources.toSource), is copied over
       # the codegen tree for files only that check reads.
       mkPlayerCheck = { name, nativeBuildInputs ? [ ], extraSource ? null, script }:
-        (mixLib.mkLogCheck {
+        (checkLib.mkLogCheck {
           inherit name;
           src = null;
           env = { };
@@ -476,7 +487,7 @@
 
       # Test / Player: the VM suite, the television tier and the S3 tests.
       #
-      # The S3 server s3_integration_test.dart runs against is ciTests.rustfs,
+      # The S3 server s3_integration_test.dart runs against is rustfs,
       # the same RustFS build as the backend test shards and devenv. It listens
       # on 127.0.0.1:9000 with its data under $TMPDIR. CI is set, as on GitHub, so that test
       # fails on a dead server instead of skipping itself.
@@ -492,7 +503,7 @@
       # Bumping very_good_cli means re-reading those two files.
       playerTest = mkPlayerCheck {
         name = "player-test";
-        nativeBuildInputs = nativeapiBuildInputs ++ [ ciTests.rustfs pkgs.curl pkgs.perl ];
+        nativeBuildInputs = nativeapiBuildInputs ++ [ rustfs pkgs.curl pkgs.perl ];
         # android/, ios/ and macos/ are not in player-codegen; these tests
         # read a manifest, two plists and the Xcode project from them.
         extraSource = ci.sources.toSource ci.sources.playerTestReads;
@@ -664,7 +675,7 @@
       # flutter_rust_bridge codegen install (player/tool/build_web.sh), which
       # is too much for every player PR. The split is deliberate rather than
       # lazy: the rust-p2p-core-wasm check already compiles
-      # native/mydia_p2p_core for wasm32-unknown-unknown, so the crate
+      # crates/shared/mydia_p2p_core for wasm32-unknown-unknown, so the crate
       # reaching wasm is covered, and what stays uncovered here is wasm-pack's
       # packaging step, whose inputs are pinned toolchain versions that move
       # only on a deliberate bump. Dart source, which every PR touches, is

@@ -1,0 +1,220 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useT } from "../../i18n";
+import { type Flash, Modal } from "../accounts/adminUi";
+import { listLogs, type PluginConfig, pluginErrorMessage, pluginsKeys, testInvoke } from "./api";
+import {
+  asMap,
+  asStringList,
+  formatLogFullTime,
+  formatLogTime,
+  logLevelLabel,
+  logRowClass,
+  sourceTag,
+} from "./presentation";
+
+const LEVELS = ["debug", "info", "warn", "error"] as const;
+
+// SIMPLIFIED(page:/admin/plugins): the Logs modal omits Elixir's Network tab (plugin.http_request rows are not listable: the activity feed hides them and no route filters events by type or actor) and has no live tail (there is no plugin log event topic); rows load when the modal opens or the filters change.
+export function PluginLogsModal({
+  plugin,
+  onClose,
+  onFlash,
+}: {
+  plugin: PluginConfig;
+  onClose: () => void;
+  onFlash: (flash: Flash) => void;
+}) {
+  const t = useT();
+  const [tab, setTab] = useState<"activity" | "test">("activity");
+  const [level, setLevel] = useState("debug");
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const logs = useQuery({
+    queryKey: pluginsKeys.logs(plugin.slug, level, debouncedQuery),
+    queryFn: () => listLogs(plugin.slug, level, debouncedQuery, 200),
+  });
+
+  const testMutation = useMutation({
+    mutationFn: (event: string) => testInvoke(plugin.slug, event),
+    onSuccess: (_result, event) => {
+      onFlash({
+        kind: "info",
+        text: t("Test %{event} dispatched to %{slug}.", { event, slug: plugin.slug }),
+      });
+    },
+    onError: (err) => {
+      const message = pluginErrorMessage(err, "");
+      if (message.includes("no enabled instance") || message.includes("no instance to test")) {
+        onFlash({
+          kind: "error",
+          text: t("%{slug} has no enabled instance to test.", { slug: plugin.slug }),
+        });
+      } else {
+        onFlash({
+          kind: "error",
+          text: t("%{slug} is not running — enable it first.", { slug: plugin.slug }),
+        });
+      }
+    },
+  });
+
+  const testEvents = asStringList(asMap(plugin.granted_capabilities)["events:subscribe"]);
+  const rows = logs.data ?? [];
+
+  return (
+    <Modal
+      id="plugin-logs-modal"
+      title={t("%{name} logs", { name: plugin.name })}
+      onClose={onClose}
+    >
+      <div role="tablist" className="tabs tabs-lift">
+        <button
+          type="button"
+          role="tab"
+          id="logs-tab-activity"
+          aria-selected={tab === "activity"}
+          className={`tab ${tab === "activity" ? "tab-active" : ""}`}
+          onClick={() => setTab("activity")}
+        >
+          {t("Activity")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="logs-tab-test"
+          aria-selected={tab === "test"}
+          className={`tab ${tab === "test" ? "tab-active" : ""}`}
+          onClick={() => setTab("test")}
+        >
+          {t("Test")}
+        </button>
+      </div>
+
+      {tab === "activity" && (
+        <div role="tabpanel" className="mt-4 rounded-box border border-base-300 bg-base-100 p-4">
+          <div id="log-filter-form" className="mb-2 flex items-center gap-2">
+            <h4 className="mr-auto font-semibold">{t("Activity log")}</h4>
+            <input
+              id="log-search"
+              type="search"
+              name="query"
+              className="input input-bordered input-xs w-40"
+              placeholder={t("Search messages…")}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <select
+              id="log-level-filter"
+              name="level"
+              className="select select-bordered select-xs"
+              value={level}
+              onChange={(event) => setLevel(event.target.value)}
+            >
+              {LEVELS.map((option) => (
+                <option key={option} value={option}>
+                  {logLevelLabel(option)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div
+            id="plugin-logs"
+            className="space-y-1 rounded bg-base-200 p-2 font-mono text-xs sm:max-h-[28rem] sm:overflow-y-auto"
+          >
+            {logs.isSuccess && rows.length === 0 && (
+              <p id="plugin-logs-empty" className="text-base-content/60">
+                {t("No activity yet — add media or use Run test to confirm it works.")}
+              </p>
+            )}
+            {rows.map((log) => (
+              <div key={log.id} className={`flex items-baseline gap-2 ${logRowClass(log.level)}`}>
+                <span
+                  className="shrink-0 tabular-nums opacity-40"
+                  title={formatLogFullTime(log.inserted_at)}
+                >
+                  {formatLogTime(log.inserted_at)}
+                </span>
+                <span className="w-5 shrink-0 opacity-50" title={log.source}>
+                  {sourceTag(log.source)}
+                </span>
+                <span className="flex-1 break-all">{log.message}</span>
+                {log.test_run && (
+                  <span className="badge badge-warning badge-xs shrink-0">{t("test")}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === "test" && (
+        <div role="tabpanel" className="mt-4 rounded-box border border-base-300 bg-base-100 p-4">
+          <h4 className="mb-2 font-semibold">{t("Test")}</h4>
+          {plugin.enabled && testEvents.length > 0 ? (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                const selected = String(data.get("event") ?? testEvents[0] ?? "");
+                testMutation.mutate(selected);
+              }}
+            >
+              <select
+                id="test-event"
+                name="event"
+                className="select select-bordered select-sm flex-1"
+                defaultValue={testEvents[0]}
+              >
+                {testEvents.map((event) => (
+                  <option key={event} value={event}>
+                    {event}
+                  </option>
+                ))}
+              </select>
+              <button
+                id="test-plugin"
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={testMutation.isPending}
+              >
+                {t("Run test")}
+              </button>
+            </form>
+          ) : (
+            <p className="text-sm text-base-content/60">
+              {!plugin.enabled
+                ? t("Enable this plugin to send it a test event.")
+                : t("This plugin does not subscribe to any events, so there is nothing to test.")}
+            </p>
+          )}
+          {plugin.enabled && testEvents.length > 0 && (
+            <p className="mt-2 text-xs text-base-content/60">
+              {t(
+                "Fires a synthetic event so you can confirm the plugin works without waiting for real media. Watch the Activity tab for the resulting log lines.",
+              )}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-6 flex justify-end">
+        <button
+          id="close-plugin-logs"
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={onClose}
+        >
+          {t("Close")}
+        </button>
+      </div>
+    </Modal>
+  );
+}

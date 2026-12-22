@@ -6,8 +6,7 @@
 
     # Dedicated, separately pinned nixpkgs for the Android dev shell only
     # (nix/devShells). Keeping it off the main nixpkgs means adopting that shell
-    # does not re-evaluate the production package, the NixOS module or
-    # nix/checks, and does not silently move the Android SDK, NDK or Flutter.
+    # does not re-evaluate nix/checks and does not silently move the Android SDK, NDK or Flutter.
     # It moves deliberately and together with the main nixpkgs when Flutter
     # must: player/.fvmrc is resolved against both, so they must ship the same
     # Flutter. Last moved to the main nixpkgs rev of 2026-11-21.
@@ -34,10 +33,8 @@
       # Android SDK/NDK, and it has to live in this flake rather than under
       # player/ so it can read the repo's rust-toolchain.toml (#252).
       imports = [
-        ./nix/packages/flake-module.nix
         ./nix/checks/flake-module.nix
         ./nix/ci/flake-module.nix
-        ./nix/modules/flake-module.nix
         ./nix/devShells/flake-module.nix
       ];
     };

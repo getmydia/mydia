@@ -64,7 +64,7 @@ niks3 binary cache.
   reads `.github/workflows`, is left out of the shards and runs alone in
   `ci-workflow-triggers`, so a workflow edit reruns that check instead of
   all seven shards. The shards carry the Cardigann guest pinned in
-  `native/cardigann_guest/ARTIFACT_SHA256` (the app's own pin), installed
+  `crates/shared/cardigann_guest/ARTIFACT_SHA256` (the app's own pin), installed
   only while its source hash matches the guest sources;
   `ci-cardigann-hash` proves the Nix-side hash equals
   `mix mydia.cardigann_guest hash`. What the sandbox means for tests: `test/README.md`,
@@ -134,7 +134,7 @@ its inputs changes. The intermediate derivations are `ciInternal` entries.
     Wasmex crates, nix/wasmex-Cargo.lock  ─► wasmexNif
     mixDepsSrc, wasmexNif                 ─► mixDepsCompiled-{sqlite,postgres}
     mixDepsCompiled                       ─► dialyzer-plt, elixir-format
-    native/mydia_p2p, native/mydia_subsync ─► nifs-mydia_p2p, nifs-mydia_subsync
+    crates/shared/mydia_p2p, crates/shared/mydia_subsync ─► nifs-mydia_p2p, nifs-mydia_subsync
     plugins/                              ─► pluginWasm
     mixDepsCompiled, NIFs, pluginWasm,
       lib/, config/, priv/, test/support  ─► mydiaTestBuild-{sqlite,postgres}
@@ -149,7 +149,7 @@ its inputs changes. The intermediate derivations are `ciInternal` entries.
     each crate                            ─► cargoDeps-<crate>
                                              ─► rust-<crate>-{clippy,test}
     player/rust/mydia_player_p2p,
-      native/mydia_p2p_core               ─► player-p2p-so
+      crates/shared/mydia_p2p_core               ─► player-p2p-so
     player/pubspec.lock.json              ─► player-pub-cache
     player/ (playerCodegen), the GraphQL
       schema, player-pub-cache            ─► player-codegen
@@ -177,7 +177,7 @@ incremental `.dart_tool`.
 `player-e2e` reruns when its closure changes: `packages.default` (the
 `mydiaPackage` file set: `lib/`, `config/`, `priv/`, `mix.exs`, `mix.lock`,
 `assets/`, the p2p and subsync NIF crates, `plugins/` with the plugin SDK,
-`native/cardigann_guest/`, the root `.cargo/config.toml`), the relay package
+`crates/shared/cardigann_guest/`, the root `.cargo/config.toml`), the relay package
 (`metadata-relay/`'s app files), `player-codegen`, `player-p2p-so`, or the
 test itself (`nix/tests/player-e2e.nix`, `scripts/e2e/`, and the count guard
 `scripts/ci/assert-test-count.sh`). So a backend or

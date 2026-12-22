@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Seeds a new git worktree's target/ from the main checkout's, so its first
+# build compiles only what differs between the two checkouts instead of every
+# crate (measured: 17 units instead of 565 for `cargo build -p mydia-server`).
+# Cargo hashes path dependencies relative to the workspace root, so even the
+# workspace crates' artifacts carry over.
+#
+# Runs as the devenv task mydia:seed-target on shell entry (not in CI). Does
+# nothing unless this is a linked worktree with no target/ and the main
+# checkout has a target/debug. Copies target/debug with `cp --reflink=auto`:
+# on a copy-on-write filesystem (btrfs, XFS) the copy is instant and shares
+# disk blocks until a crate is rebuilt; elsewhere it is an ordinary copy, still
+# faster than compiling. The copy is taken under cargo's own lock on that
+# directory, so it never sees a half-written build; it waits up to
+# MYDIA_SEED_WAIT seconds (default 120) for a running build there to finish,
+# then gives up and the worktree builds from scratch.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+[ -e "$root/target" ] && exit 0
+common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
+main="$(cd "$common/.." && pwd)"
+[ "$main" = "$root" ] && exit 0
+src="$main/target/debug"
+[ -d "$src" ] || exit 0
+
+tmp="$root/target.seeding"
+rm -rf "$tmp"
+mkdir -p "$tmp"
+trap 'rm -rf "$tmp"' EXIT
+
+echo "Seeding target/ from $main/target (copy-on-write where the filesystem allows)"
+start=$SECONDS
+# Cargo locks target/debug/.cargo-lock for the whole of a build.
+if ! flock -w "${MYDIA_SEED_WAIT:-120}" "$src/.cargo-lock" cp -a --reflink=auto "$src" "$tmp/debug"; then
+  echo "mydia: seed-target: $main/target/debug stayed locked by a build (or the copy failed); this worktree builds from scratch" >&2
+  exit 0
+fi
+[ -f "$main/target/CACHEDIR.TAG" ] && cp "$main/target/CACHEDIR.TAG" "$tmp/"
+mv -T "$tmp" "$root/target"
+trap - EXIT
+echo "Seeded in $((SECONDS - start))s"

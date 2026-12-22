@@ -27,7 +27,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-mydia-plugin-sdk = { path = "../../../../../native/mydia_plugin_sdk" }
+mydia-plugin-sdk = { path = "../../../../../shared/mydia_plugin_sdk" }
 tinyjson = "2"
 
 [profile.release]

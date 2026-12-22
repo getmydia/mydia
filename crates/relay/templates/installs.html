@@ -1,0 +1,77 @@
+{#- MetadataRelayWeb.InstallsLive.Index (its inline render/1). -#}
+{% extends "app.html" %}
+{% block content %}
+      <section id="installs-dashboard" class="space-y-6">
+        <header class="space-y-2">
+          <div class="badge badge-primary badge-lg">Maintainer dashboard</div>
+          <h1 class="text-4xl font-semibold tracking-tight">Installs</h1>
+          <p class="text-base leading-7 text-base-content/70">
+            Distinct Mydia installs that checked for updates, per ISO week. An install
+            checks at boot and weekly, so a week is complete once it has ended.
+          </p>
+        </header>
+
+        {% if weeks.is_empty() %}
+        <p id="installs-empty" class="text-sm text-base-content/60">
+          No install has checked for updates yet.
+        </p>
+        {% else %}
+        <div class="grid gap-6 lg:grid-cols-2">
+          <section class="card border border-base-300 bg-base-100 shadow-sm">
+            <div class="card-body gap-4">
+              <h2 class="card-title text-lg">Per week</h2>
+              <table id="installs-weeks" class="table">
+                <thead>
+                  <tr>
+                    <th>Week of</th>
+                    <th class="text-right">Installs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in weeks %}
+                  <tr id="installs-week-{{ row.date }}">
+                    <td>
+                      {{ row.date }}
+                      {% if row.current %}
+                      <span class="badge badge-ghost badge-sm ml-2">
+                        in progress
+                      </span>
+                      {% endif %}
+                    </td>
+                    <td class="text-right font-mono">{{ row.installs }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {% for breakdown in breakdowns %}
+          <section
+            id="installs-by-{{ breakdown.id }}"
+            class="card border border-base-300 bg-base-100 shadow-sm"
+          >
+            <div class="card-body gap-4">
+              <h2 class="card-title text-lg">
+                {{ breakdown.title }}
+                <span class="text-sm font-normal text-base-content/60">
+                  week of {{ latest }}
+                </span>
+              </h2>
+              <table class="table">
+                <tbody>
+                  {% for (value, count) in breakdown.rows %}
+                  <tr>
+                    <td class="font-mono">{{ value }}</td>
+                    <td class="text-right font-mono">{{ count }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </section>
+{% endblock %}

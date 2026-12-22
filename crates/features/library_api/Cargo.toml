@@ -1,0 +1,54 @@
+[package]
+name = "mydia-library-api"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-graphql.workspace = true
+async-graphql-parser.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+mydia-accounts = { path = "../accounts" }
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-downloads = { path = "../downloads" }
+mydia-graphql = { path = "../../kernel/graphql" }
+mydia-events = { path = "../../kernel/events" }
+mydia-http = { path = "../../kernel/http" }
+mydia-indexers = { path = "../indexers" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-metadata = { path = "../metadata" }
+mydia-quality = { path = "../quality" }
+mydia-system = { path = "../system" }
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+tokio = { workspace = true, features = ["time"] }
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+async-graphql-parser.workspace = true
+axum.workspace = true
+chrono.workspace = true
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+mydia-events = { path = "../../kernel/events" }
+mydia-graphql = { path = "../../kernel/graphql" }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tower.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

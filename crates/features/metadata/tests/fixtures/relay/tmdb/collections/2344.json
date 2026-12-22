@@ -1,0 +1,26 @@
+{
+ "id": 2344,
+ "name": "The Matrix Collection",
+ "overview": "The Matrix franchise",
+ "poster_path": "/coll.jpg",
+ "backdrop_path": "/collb.jpg",
+ "parts": [
+  {
+   "id": 603,
+   "title": "The Matrix",
+   "original_title": "The Matrix",
+   "release_date": "1999-03-30",
+   "vote_average": 8.2
+  },
+  {
+   "id": 604,
+   "title": "The Matrix Reloaded",
+   "release_date": "2003-05-15"
+  },
+  {
+   "id": 624860,
+   "title": "The Matrix Resurrections",
+   "release_date": ""
+  }
+ ]
+}

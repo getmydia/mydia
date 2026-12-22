@@ -12,13 +12,8 @@ import tomllib
 SKIP_DIRS = {"target", ".git", "node_modules", "build", ".dart_tool", ".claude", "deps", "_build", ".devenv", ".direnv"}
 
 # Lint roots: (manifest, table) where table is "lints" or "workspace.lints".
-WORKSPACE = "server/Cargo.toml"
-GLOBS = ["native/*/Cargo.toml", "player/rust/*/Cargo.toml", "plugins/*/Cargo.toml", "plugins-extra/*/Cargo.toml"]
-EXCLUDE = {
-    "native/cardigann_guest/Cargo.toml",
-    # A doc example for the plugin SDK, never linted by check-rust.sh.
-    "native/mydia_plugin_sdk/examples/minimal/Cargo.toml",
-}
+WORKSPACE = "Cargo.toml"
+GLOBS = ["crates/shared/*/Cargo.toml", "player/rust/*/Cargo.toml", "plugins/*/Cargo.toml", "plugins-extra/*/Cargo.toml"]
 
 
 def walk(root):
@@ -55,15 +50,19 @@ def main():
 
     ws = load(root / WORKSPACE)
     check_table(WORKSPACE, ws.get("workspace", {}).get("lints", {}), canonical, errors)
-    for member in sorted((root / "server/crates").glob("*/Cargo.toml")):
+    for name in ws.get("workspace", {}).get("members", []):
+        member = root / name / "Cargo.toml"
         rel = member.relative_to(root).as_posix()
+        # Copied from master with tables of their own; GLOBS covers those.
+        if name.startswith("crates/shared/") and "workspace" not in load(member).get("lints", {}):
+            continue
         if load(member).get("lints") != {"workspace": True}:
             errors.append(f"{rel}: needs `[lints]` with only `workspace = true`")
 
     for pattern in GLOBS:
         for manifest in sorted(root.glob(pattern)):
             rel = manifest.relative_to(root).as_posix()
-            if rel in EXCLUDE:
+            if load(manifest).get("lints") == {"workspace": True}:
                 continue
             check_table(rel, load(manifest).get("lints", {}), canonical, errors)
 

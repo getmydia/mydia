@@ -1,0 +1,192 @@
+[workspace]
+resolver = "3"
+# Explicit list: every new crate must be added here.
+members = [
+    "crates/features/accounts",
+    "crates/features/collections",
+    "crates/features/downloads",
+    "crates/features/import_lists",
+    "crates/features/indexers",
+    "crates/features/library",
+    "crates/features/library_api",
+    "crates/features/media_servers",
+    "crates/features/metadata",
+    "crates/features/plugins",
+    "crates/features/quality",
+    "crates/features/remote_access",
+    "crates/features/requests",
+    "crates/features/settings",
+    "crates/features/streaming",
+    "crates/features/subtitles",
+    "crates/features/system",
+    "crates/features/vpn",
+    "crates/kernel/config",
+    "crates/kernel/core",
+    "crates/kernel/db",
+    "crates/kernel/events",
+    "crates/kernel/graphql",
+    "crates/kernel/http",
+    "crates/kernel/jobs",
+    "crates/kernel/media",
+    "crates/kernel/net",
+    "crates/relay",
+    "crates/server",
+    "crates/shared/mydia_p2p_core",
+    "crates/shared/mydia_release_parser",
+    "crates/shared/mydia_subsync",
+    "crates/shared/mydia_plugin_sdk",
+    "crates/shared/mydia_plugin_macros",
+    "parity",
+]
+# Crates below the root that are not part of the server: each has its own lock
+# file, target and profile. An unlisted one would fail with "current package
+# believes it's in a workspace when it's not".
+exclude = [
+    "crates/features/plugins/tests/fixture-crates",
+    "crates/shared/cardigann_guest",
+    "crates/shared/mydia_media_names",
+    "crates/shared/mydia_plugin_sdk/examples",
+    "player",
+    "plugins",
+    "plugins-extra",
+]
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-or-later"
+
+[workspace.dependencies]
+askama = "0.16"
+bytes = "1"
+ed25519-dalek = "3"
+ego-tree = "0.11"
+encoding_rs = "0.8"
+flate2 = "1"
+html5ever = "0.40"
+ipnet = "2"
+lettre = { version = "0.11", default-features = false }
+redis = { version = "1", default-features = false }
+zip = { version = "9", default-features = false }
+zstd = "0.13"
+arc-swap = "1"
+argon2 = "0.6"
+async-graphql = { version = "7", default-features = false }
+async-graphql-parser = "7"
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query", "form"] }
+axum-extra = { version = "0.12", default-features = false, features = ["cookie"] }
+base64 = "0.22"
+blake2 = "0.11"
+bcrypt = "0.19"
+chacha20poly1305 = { version = "0.11", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono-tz = "0.10"
+comrak = { version = "1.4", default-features = false }
+figment = { version = "0.10", default-features = false, features = ["yaml"] }
+futures-core = "0.3"
+hmac = "0.13"
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+p256 = "0.14"
+rand = "0.9"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+ring = "0.17"
+regex = "1"
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+roxmltree = "0.21"
+russh = { version = "0.66", default-features = false, features = [
+    "flate2",
+    "ring",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "key-ecdsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+russh-sftp = "4.0"
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+scraper = "0.29"
+serde_yaml = "0.9"
+sea-orm = { version = "2.0.4", default-features = false, features = [
+    "macros",
+    "with-json",
+    "with-chrono",
+    "with-uuid",
+    "sqlx-sqlite",
+    "sqlx-postgres",
+    "runtime-tokio-rustls",
+    "sqlite-use-returning-for-3_35",
+] }
+sea-orm-migration = { version = "2.0.4", default-features = false, features = [
+    "sqlx-sqlite",
+    "sqlx-postgres",
+    "runtime-tokio-rustls",
+] }
+md-5 = { version = "0.11", default-features = false }
+same-file = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+hostname = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+subtle = { version = "2", default-features = false }
+tar = "0.4"
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", default-features = false }
+tokio = { version = "1", features = ["rt", "macros", "sync"] }
+tokio-util = { version = "0.7", default-features = false, features = ["io"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tracing = "0.1"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+tower = { version = "0.5", default-features = false, features = ["util"] }
+tower-http = { version = "0.6", default-features = false, features = ["trace"] }
+url = "2"
+utoipa = { version = "5", default-features = false, features = ["macros", "uuid", "chrono"] }
+uuid = { version = "1", features = ["v4"] }
+wasmtime = { version = "51.0.0", default-features = false, features = ["async", "component-model", "cranelift", "runtime", "std"] }
+wasmtime-wasi = { version = "51.0.0", default-features = false, features = ["p2"] }
+x509-parser = { version = "0.18", default-features = false }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints we opt out of.
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# Panic-free non-test code.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Hygiene.
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+undocumented_unsafe_blocks = "warn"
+allow_attributes_without_reason = "warn"
+
+# Line tables keep backtraces' file:line while cutting target/ size by 2-3x.
+# Full debug info on demand: CARGO_PROFILE_DEV_DEBUG=true.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

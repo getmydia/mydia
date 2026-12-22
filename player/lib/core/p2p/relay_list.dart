@@ -46,7 +46,7 @@ class RelayListResult {
 /// successful fetch from storage, then the compiled-in default.
 ///
 /// iroh's own public relays are appended underneath whatever this returns, by
-/// `build_relay_mode` in `native/mydia_p2p_core/src/lib.rs`.
+/// `build_relay_mode` in `crates/shared/mydia_p2p_core/src/lib.rs`.
 ///
 /// `lib/mydia/p2p/relay_list.ex` is the Elixir twin of this function and
 /// implements the same four levels and the same validation.

@@ -1,16 +1,21 @@
 #!/bin/sh
-# Mydia CLI - Thin wrapper around mix tasks for production containers
+# The Mydia CLI in the container: `docker exec <container> mydia-cli user list`.
+#
+# `docker exec` runs as root, so this drops to the server's user first: a
+# database file root created would be unreadable to the running server.
 set -e
 
 MYDIA_BIN="${MYDIA_BIN:-/app/bin/mydia}"
 
-# Allow MYDIA_BIN to be a command with arguments
-run_mydia() {
-    $MYDIA_BIN "$@"
-}
-
-show_help() {
-    cat << 'EOF'
+case "${1:-help}" in
+    user | plugin | --version)
+        if [ "$(id -u)" = 0 ] && command -v su-exec >/dev/null 2>&1; then
+            exec su-exec mydia "$MYDIA_BIN" "$@"
+        fi
+        exec "$MYDIA_BIN" "$@"
+        ;;
+    help | --help | -h)
+        cat << 'EOF'
 Mydia CLI
 
 Usage: mydia-cli <command> [args...]
@@ -19,9 +24,6 @@ Commands:
     user <subcommand>     User management (list, add, delete, reset-password, set-role, reset-2fa)
     plugin install <wasm> <manifest> [--approve]
                           Install a plugin that is not in the index
-    eval <code>           Evaluate Elixir code
-    rpc <code>            Run code via RPC on running node
-    remote                Connect to running node via IEx
 
 Examples:
     mydia-cli user list
@@ -32,73 +34,14 @@ Examples:
     mydia-cli user set-role admin admin
     mydia-cli user reset-2fa admin
     mydia-cli plugin install /config/assistant_openai.wasm /config/manifest.json
-    mydia-cli eval 'IO.puts("hello")'
-    mydia-cli remote
 EOF
-}
-
-run_user_command() {
-    run_mydia eval "Mix.Tasks.Mydia.User.run($(elixir_args "$@"))"
-}
-
-# Runs over rpc on the live node, so the plugin starts without a restart. File
-# arguments are made absolute here because the node's working directory is not
-# the caller's.
-run_plugin_command() {
-    for arg in "$@"; do
-        shift
-        if [ -f "$arg" ]; then
-            arg=$(realpath "$arg")
-        fi
-        set -- "$@" "$arg"
-    done
-    run_mydia rpc "Mydia.Plugins.CLI.run!($(elixir_args "$@"))"
-}
-
-# Prints the arguments as an Elixir list of strings
-elixir_args() {
-    args="["
-    first=true
-    for arg in "$@"; do
-        if [ "$first" = true ]; then
-            first=false
-        else
-            args="$args, "
-        fi
-        # Escape backslashes, quotes and interpolation, so the argument stays a
-        # literal string when the node evaluates the expression
-        escaped=$(printf '%s' "$arg" | sed 's/\\/\\\\/g; s/"/\\"/g; s/#{/\\#{/g')
-        args="$args\"$escaped\""
-    done
-    printf '%s]' "$args"
-}
-
-case "${1:-help}" in
-    user)
-        shift
-        run_user_command "$@"
         ;;
-    plugin)
-        shift
-        run_plugin_command "$@"
-        ;;
-    eval)
-        shift
-        run_mydia eval "$@"
-        ;;
-    rpc)
-        shift
-        run_mydia rpc "$@"
-        ;;
-    remote)
-        run_mydia remote
-        ;;
-    help|--help|-h)
-        show_help
+    eval | rpc | remote)
+        echo "Error: '$1' ran Elixir code; the Rust server has no equivalent." >&2
+        exit 1
         ;;
     *)
-        echo "Error: Unknown command '$1'"
-        show_help
+        echo "Error: Unknown command '$1' (see mydia-cli help)" >&2
         exit 1
         ;;
 esac

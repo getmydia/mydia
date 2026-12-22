@@ -10,10 +10,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'plugins-extra/**'
-      - 'native/mydia_plugin_sdk/**'
-      - 'native/mydia_plugin_macros/**'
-      - 'scripts/build_plugin_index.exs'
-      - 'priv/plugin_index/**'
+      - 'crates/shared/mydia_plugin_sdk/**'
+      - 'crates/shared/mydia_plugin_macros/**'
+      - 'scripts/build_plugin_index.py'
       - '.github/workflows/plugins-publish.yml'
   workflow_dispatch:
 
@@ -39,17 +38,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read version pins
-        run: |
-          echo "ELIXIR_VERSION=$(cat .elixir-version)" >> "$GITHUB_ENV"
-          echo "OTP_VERSION=$(cat .otp-version)" >> "$GITHUB_ENV"
-
-      - name: Setup Elixir
-        uses: erlef/setup-beam@v1
-        with:
-          elixir-version: ${{ env.ELIXIR_VERSION }}
-          otp-version: ${{ env.OTP_VERSION }}
-
       # rustup reads rust-toolchain.toml (channel and the wasm32-wasip2 target).
       # Do not pass a toolchain here: a guest built with a newer Rust emits a
       # WASI version the host cannot link (see plugins/README.md).
@@ -74,10 +62,10 @@ jobs:
           done
 
       - name: Build index
-        run: elixir scripts/build_plugin_index.exs --wasm-dir build/wasm --out build/site
+        run: scripts/build_plugin_index.py --wasm-dir build/wasm --out build/site
 
       # Mydia refuses an unsigned catalog. The secret key exists only as this
-      # repo secret; the public half is priv/plugin_index/official.pub.
+      # repo secret; the public half is plugins-extra/official.pub.
       - name: Sign index
         if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/plugins-v')
         env:
@@ -93,7 +81,7 @@ jobs:
           # stdin is not a terminal in Actions.
           printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
           minisign -S -s "$key" -m build/site/index.json -t "mydia plugin index ${GITHUB_REF_NAME}"
-          minisign -V -p priv/plugin_index/official.pub -m build/site/index.json
+          minisign -V -p plugins-extra/official.pub -m build/site/index.json
 
       - name: Deploy to Cloudflare Pages
         if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/plugins-v')

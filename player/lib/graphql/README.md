@@ -9,7 +9,7 @@ Mydia instance sends these documents through its own `MydiaClient` (see
 
 ```
 lib/graphql/
-├── schema.graphql -> ../../../priv/graphql/schema.graphql  # symlink to the server schema
+├── schema.graphql -> ../../../parity/graphql/schema.graphql  # symlink to the server schema
 ├── fragments/   # reusable fragments
 ├── queries/     # queries (and the Mydia browse documents)
 ├── mutations/   # mutations

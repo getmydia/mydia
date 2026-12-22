@@ -1,0 +1,159 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:media_servers.enabled"
+status = "ported"
+evidence = [
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
+]
+notes = "`media_servers:` YAML and `MEDIA_SERVER_<N>_*` env entries are cast (name/type/url required, type jellyfin, enabled defaults true) and merged as read-only entries; invalid declared entries fail config load with the changeset errors. No SettingDef is registered because Elixir's media_servers section is an embedded list, not a scalar settings key."
+
+[[entry]]
+id = "config:media_servers.name"
+status = "ported"
+evidence = [
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
+]
+notes = "Required for declared entries (a missing or blank name fails config load with `name can't be blank`) and on stored rows, where duplicates return 409."
+
+[[entry]]
+id = "config:media_servers.token"
+status = "ported"
+evidence = [
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
+]
+notes = "Invalid declared entries fail config load with the changeset errors."
+
+[[entry]]
+id = "config:media_servers.type"
+status = "ported"
+evidence = [
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
+]
+notes = "Only `jellyfin` is accepted; a declared type outside `[:jellyfin]` fails config load with `type is invalid`. Deprecated `plex` entries are translated into Plex plugin instances by the plugins slice (config:plugin_instances.legacy_source) and excluded here without a warning."
+
+[[entry]]
+id = "config:media_servers.url"
+status = "ported"
+evidence = [
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+    "mydia-media-servers::integration::config_links::yaml_media_servers_are_loaded_after_schema_casts",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_fail_config_load",
+    "mydia-media-servers::integration::config_links::invalid_declared_media_servers_in_env_fail_config_load",
+]
+notes = "A declared entry without an addressable url fails config load with `url can't be blank`."
+
+[[entry]]
+id = 'cron:*/30 * * * * Mydia.Jobs.MediaServerWatchedSync {"mode":"all_enabled"}'
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::watched_sync_worker_fanout_skips_and_real_sync",
+]
+notes = "Registered on MediaServersFeature::cron with args {\"mode\":\"all_enabled\"}."
+
+[[entry]]
+id = "cron:0 4 * * * Mydia.Jobs.SyncRunCleanup"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::sync_run_cleanup_prunes_only_old_runs",
+]
+
+[[entry]]
+id = "job:Mydia.Jobs.MediaServerLinkSeed"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::link_seed_worker_seeds_and_records_outcomes",
+    "mydia-media-servers::integration::jobs::link_seed_worker_noop_for_runtime_and_missing_token",
+]
+notes = "Queue integrations, max_attempts 3, unique period 120 on config_id. Seeds by case-insensitive username, stamps plex_links_seeded_at on conclusive passes, records no_matching_users/link_seeding_failed skips and enqueues server-mode watched sync after links are added."
+
+[[entry]]
+id = "job:Mydia.Jobs.MediaServerWatchedSync"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::watched_sync_worker_fanout_skips_and_real_sync",
+    "mydia-media-servers::integration::jobs::watched_sync_worker_restores_mapping_refresh_on_failure_and_skips_misconfigured",
+    "mydia-media-servers::integration::watch_sync::remote_watch_imports_local_unwatch_exports_and_unmatched_counts",
+    "mydia-media-servers::integration::watch_sync::multi_copy_items_fold_copies_and_push_to_every_copy",
+    "mydia-media-servers::integration::watch_sync::mapping_refresh_crawl_rules_and_cursor",
+    "mydia-media-servers::integration::watch_sync::imported_progress_is_authoritative_with_remote_timestamp_and_duration",
+]
+notes = "Individual modes, skip reasons, fan-out, mapping-refresh claim/restore, Jellyfin HTTP sync and local writes mirror Elixir: `Playback::save_authoritative` keeps the remote watched flag (no 90% auto-mark) and remote `last_watched_at`, and `duration_for` reads any user's stored progress duration (`Playback::progress_duration`) before falling back to the position."
+
+[[entry]]
+id = "job:Mydia.Jobs.SyncRunCleanup"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::jobs::feature_registers_workers_and_cron",
+    "mydia-media-servers::integration::jobs::sync_run_cleanup_prunes_only_old_runs",
+]
+notes = "Queue maintenance, max_attempts 3; prunes sync_runs inserted more than 30 days ago (default retention, with_retention_days for non-default; Elixir's Application env hook is not exposed through config)."
+
+[[entry]]
+id = "page:/admin/media-servers"
+status = "ported"
+notes = "SIMPLIFIED: timestamps render in the user's `time_zone` preference, else UTC, because the instance TZ is not exposed to the SPA (see web/src/features/small_admin/timeDisplay.ts). SPA `/admin/media-servers` page ported: server list with health/read-only/badges, create/edit/test/delete, refresh, accounts modal with remote mapping and user-link CRUD, watched-sync toggle/trigger, sync runs and sync-now; component tests in web/src/features/media_servers/MediaServersPage.test.tsx. Missing: the plugin media-server tab; account discovery has no dedicated API route (the accounts modal lists remote accounts and maps them through `GET /configs/{id}/accounts` and `PUT /configs/{id}/mapping`)."
+
+[[entry]]
+id = "table:media_server_configs"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::config_links::config_crud_validation_and_runtime_merge",
+]
+
+[[entry]]
+id = "table:media_server_user_links"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::config_links::user_links_claim_rules_replace_and_runtime_refusal",
+    "mydia-media-servers::integration::config_links::apply_mapping_and_discovery",
+]
+
+[[entry]]
+id = "table:remote_item_mappings"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::watch_sync::multi_copy_items_fold_copies_and_push_to_every_copy",
+    "mydia-media-servers::integration::watch_sync::mapping_refresh_crawl_rules_and_cursor",
+]
+
+[[entry]]
+id = "table:sync_runs"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::jobs::sync_run_cleanup_prunes_only_old_runs",
+    "mydia-server::integration::media_servers_api::media_servers_api_gates_and_operations",
+]
+
+[[entry]]
+id = "table:watch_sync_states"
+status = "verified"
+evidence = [
+    "mydia-media-servers::integration::entities::entities_load_from_baseline",
+    "mydia-media-servers::integration::watch_sync::remote_watch_imports_local_unwatch_exports_and_unmatched_counts",
+    "mydia-media-servers::integration::watch_sync::mapping_refresh_crawl_rules_and_cursor",
+]

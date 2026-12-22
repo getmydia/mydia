@@ -6,6 +6,12 @@
 [![TestFlight](https://img.shields.io/badge/TestFlight-Install%20on%20iOS-0D96F6?logo=apple&logoColor=white)](https://testflight.apple.com/join/KFSYxaQP)
 [![Translation status](https://hosted.weblate.org/widget/mydia/svg-badge.svg)](https://hosted.weblate.org/engage/mydia/)
 
+> [!NOTE]
+> This is the `next` branch: Mydia Server rewritten in Rust. It reads the same
+> database, configuration and volumes as the current release and is published as
+> `ghcr.io/getmydia/mydia:next`. See
+> [Switching to the next image](docs/using/how-to/try-next.md) before trying it.
+
 Mydia is two open-source apps for movies and TV shows:
 
 - **[Mydia Server](#mydia-server)** is a self-hosted library manager and
@@ -193,10 +199,9 @@ Documentation is hosted at **[docs.mydia.dev](https://docs.mydia.dev)**:
 ## Contributing
 
 ```bash
-./dev up -d              # Start development environment
-./dev mix ecto.migrate   # Run migrations
-./dev mix test           # Run tests
-./dev mix precommit      # Run all checks
+devenv up                             # Postgres, the server and the web UI
+cargo nextest run --workspace         # server tests
+pnpm -C web test                      # web UI tests
 ```
 
 See the [Development Guide](https://docs.mydia.dev/latest/contributing/setup/)

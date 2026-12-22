@@ -64,6 +64,14 @@ jobs:
       sha: ${{ steps.get_version.outputs.sha }}
       testflight_notes: ${{ steps.testflight_notes.outputs.notes }}
     steps:
+      # Releases, and every store and updater feed behind them, are cut from
+      # master until next replaces it. A rehearsal from next is fine.
+      - name: Refuse a release from next
+        if: ${{ github.ref == 'refs/heads/next' && !inputs.dry_run }}
+        run: |
+          echo "::error::next publishes the :next image only; dispatch releases from master."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -160,13 +168,14 @@ jobs:
               IS_PRERELEASE=false
             fi
 
-            # Bundled release notes. The app compiles priv/changelog/<version>.md
+            # Bundled release notes. The server embeds
+            # crates/features/system/priv/changelog/<version>.md
             # into the image and shows it to users after they upgrade, so a
             # stable release without one ships a version nobody can read about.
             # Checked against the pinned SHA rather than the checkout, because
             # the draft may target an older commit than the default branch.
             if [ "$IS_PRERELEASE" != "true" ]; then
-              NOTES_PATH="priv/changelog/${VERSION_NUM}.md"
+              NOTES_PATH="crates/features/system/priv/changelog/${VERSION_NUM}.md"
               if ! git cat-file -e "${SHA}:${NOTES_PATH}" 2>/dev/null; then
                 echo "::error::$TAG has no bundled release notes at ${NOTES_PATH} in commit ${SHA:0:12}. Add the file, merge it, re-pin the draft, and dispatch again." >&2
                 exit 1
@@ -229,7 +238,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   docker-build:
-    name: Docker / ${{ matrix.db }} / ${{ matrix.arch }}
+    name: Docker / ${{ matrix.arch }}
     needs: prepare
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -237,26 +246,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - db: sqlite
-            arch: amd64
+          - arch: amd64
             runner: ubuntu-latest
             platform: linux/amd64
-            tag_suffix: ""
-          - db: sqlite
-            arch: arm64
+          - arch: arm64
             runner: ubuntu-24.04-arm
             platform: linux/arm64
-            tag_suffix: ""
-          - db: postgres
-            arch: amd64
-            runner: ubuntu-latest
-            platform: linux/amd64
-            tag_suffix: "-pg"
-          - db: postgres
-            arch: arm64
-            runner: ubuntu-24.04-arm
-            platform: linux/arm64
-            tag_suffix: "-pg"
 
     permissions:
       contents: read
@@ -301,22 +296,20 @@ jobs:
           # A rehearsal proves the image builds without writing to ghcr.
           push: ${{ !inputs.dry_run }}
           build-args: |
-            DATABASE_TYPE=${{ matrix.db }}
             BUILD_VERSION=${{ needs.prepare.outputs.version }}
             BUILD_COMMIT=${{ needs.prepare.outputs.sha }}
-            CARDIGANN_REQUIRE_PIN=true
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.version }}${{ matrix.tag_suffix }}-${{ matrix.arch }}
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.version }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
             org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
-          # The layer cache is a registry tag (buildcache-<db>) on the public
+          # The layer cache is a registry tag (buildcache-next) on the public
           # image package, shared with ci-docker.yml, not the 10 GB Actions
           # cache (see .github/ci.md).
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.db }}
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
           # Only amd64 writes cache to avoid arm64 overwriting with different layers.
           # A rehearsal writes nothing to ghcr, the cache tag included.
-          cache-to: ${{ (matrix.arch == 'amd64' && !inputs.dry_run) && format('type=registry,ref={0}/{1}:buildcache-{2},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.REGISTRY, env.IMAGE_NAME, matrix.db) || '' }}
+          cache-to: ${{ (matrix.arch == 'amd64' && !inputs.dry_run) && format('type=registry,ref={0}/{1}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.REGISTRY, env.IMAGE_NAME) || '' }}
 
   docker-merge:
     name: Docker / ${{ matrix.db }} / Merge
@@ -370,7 +363,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          SOURCES="${IMAGE}:${VERSION}${SUFFIX}-amd64 ${IMAGE}:${VERSION}${SUFFIX}-arm64"
+          # One image serves both databases; the -pg names stay for the
+          # installs that follow them.
+          SOURCES="${IMAGE}:${VERSION}-amd64 ${IMAGE}:${VERSION}-arm64"
 
           # The exact version tag is always applied. Floating tags are only
           # applied when this release is the newest of its class, so that

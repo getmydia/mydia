@@ -149,7 +149,7 @@ server boots, so this needs one-time setup:
    checkout:
 
     ```bash
-    native/mydia_plugin_sdk/sideload.sh /path/to/my-plugin --name my-plugin
+    crates/shared/mydia_plugin_sdk/sideload.sh /path/to/my-plugin --name my-plugin
     ```
 
     It builds the crate and copies the component to

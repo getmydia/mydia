@@ -2,8 +2,8 @@
 #
 #   guards          the file-only steps of ci.yml's old `Guards` job: the Rust
 #                   toolchain pin, the Rust lint tables, the Docker
-#                   build-identity placement, the pre-migration backup task
-#                   and shell-entry purity. The step that runs yq over the
+#                   build-identity placement and the rule that no Elixir
+#                   code comes back outside parity/. The step that runs yq over the
 #                   workflows (the required-check aggregators) stays in the
 #                   `Guards` job: a check over .github/workflows would rerun
 #                   on every workflow edit for no gain.
@@ -27,10 +27,10 @@
       fs = lib.fileset;
       root = ../..;
 
-      mixLib = import ./mix-lib.nix { inherit pkgs lib; };
+      checkLib = import ./check-lib.nix { inherit pkgs; };
 
       check = { name, set, script, inputs ? [ ] }:
-        mixLib.mkLogCheck {
+        checkLib.mkLogCheck {
           inherit name script;
           env = { LANG = "C.UTF-8"; };
           src = sources.toSource set;
@@ -43,8 +43,16 @@
         (f: f.name == "Cargo.toml" || f.name == "clippy.toml" || f.name == ".clippy.toml")
         root;
 
+      # Elixir belongs to master. What a parity tool needs to drive master's
+      # code lives under parity/; a merge from master that brings anything else
+      # back lands here.
+      elixirFiles = fs.intersection (fs.gitTracked root) (fs.fileFilter
+        (f: f.hasExt "ex" || f.hasExt "exs" || f.hasExt "heex" || f.hasExt "eex" || f.hasExt "leex"
+          || f.name == "mix.lock")
+        root);
+
       nixCrateList = pkgs.writeText "rust-nix-crate-dirs" (lib.concatLines (lib.filter
-        (d: lib.hasPrefix "native/" d || lib.hasPrefix "player/rust/" d)
+        (d: lib.hasPrefix "crates/shared/" d || lib.hasPrefix "player/rust/" d)
         ciRust.crateDirs));
     in
     {
@@ -56,7 +64,7 @@
           (root + "/nix/devShells/flake-module.nix")
           (root + "/player/flatpak")
           (root + "/player/appimage")
-          (root + "/lib/mix/tasks/mydia.backup_before_migrate.ex")
+          elixirFiles
           (root + "/rust-lints.toml")
           (root + "/scripts/check-rust-lints.sh")
           (root + "/scripts/check_rust_lints.py")
@@ -69,7 +77,7 @@
 
           # The Rust version lives in rust-toolchain.toml alone. Each
           # pattern matches one mechanism that used to hold a hand-copied
-          # pin. Keep them narrow; these files are full of unrelated Elixir,
+          # pin. Keep them narrow; these files are full of unrelated
           # NDK and build-tools versions. See issue #252.
           echo "==> Rust toolchain pin"
           if grep -nE -- '--default-toolchain[[:space:]]+[0-9]' Dockerfile; then
@@ -105,95 +113,40 @@
           scripts/test-check-rust-lints.sh || FAIL=1
 
           # BUILD_COMMIT's value changes on every commit, and BuildKit folds
-          # a RUN's environment into its ExecOp cache key while a COPY is a
-          # FileOp that ignores it. Declared above the dependency layers it
-          # therefore leaves `mix deps.get` and `mix deps.compile`
-          # permanently uncacheable across commits, in both ci-docker.yml
-          # and release.yml, while the build log still reports the COPY
-          # above them as CACHED.
-          #
-          # Below `mix compile` is wrong for the opposite reason: Mydia.System
-          # captures BUILD_COMMIT into a module attribute, `mix release`
-          # recompiles nothing, and the commit suffix would disappear from
-          # the version and from crash reports with no build or test failure.
-          # Both bounds are checked. Comments are blanked rather than deleted,
-          # so line numbers survive: the Dockerfile comment explaining this
-          # rule quotes every string the guard searches for.
+          # a RUN's environment into its cache key. Declared above the layer
+          # that compiles the dependencies it makes that layer uncacheable;
+          # declared below the server's own build it never reaches the binary,
+          # and the version silently loses its commit. Comments are blanked
+          # rather than deleted, so line numbers survive.
           echo "==> Docker build-identity placement"
           scrub="$TMPDIR/Dockerfile.scrubbed"
           sed 's/^[[:space:]]*#.*//' Dockerfile > "$scrub"
 
           find_line() { grep -nE "$1" "$scrub" | head -1 | cut -d: -f1 || true; }
 
-          deps=$(find_line '^[[:space:]]*mix deps\.compile$')
-          comp=$(find_line '^[[:space:]]*mix compile$')
+          deps=$(find_line '^RUN cargo chef cook')
+          comp=$(find_line '^RUN cargo build --release --locked -p mydia-server')
           argline=$(find_line '^ARG BUILD_COMMIT')
           envline=$(find_line '^ENV BUILD_COMMIT')
 
-          anchors=1
-          for a in "mix deps.compile:$deps" "mix compile:$comp" \
-                   "ARG BUILD_COMMIT:$argline" "ENV BUILD_COMMIT:$envline"; do
-            if [ -z "''${a##*:}" ]; then
-              echo "::error::Docker build-identity guard lost its anchor (''${a%%:*}); update the guard in nix/ci/guards.nix"
-              FAIL=1
-              anchors=0
-            fi
-          done
-          if [ "$anchors" = 1 ]; then
-            for pair in "ARG:$argline" "ENV:$envline"; do
-              kind=''${pair%%:*}
-              line=''${pair##*:}
-              if [ "$line" -lt "$deps" ]; then
-                echo "::error file=Dockerfile,line=$line::$kind BUILD_COMMIT sits above 'mix deps.compile' (line $deps). Its value changes on every commit, so every RUN below it misses cache in ci-docker.yml and release.yml. Keep it beside BUILD_VERSION, just above 'mix compile'."
-                FAIL=1
-              fi
-              if [ "$line" -gt "$comp" ]; then
-                echo "::error file=Dockerfile,line=$line::$kind BUILD_COMMIT sits below 'mix compile' (line $comp). Mydia.System captures it into a module attribute at compile time and 'mix release' recompiles nothing, so the commit suffix would silently vanish from the version and from crash reports."
+          if [ -z "$deps" ] || [ -z "$comp" ] || [ -z "$argline" ] || [ -z "$envline" ]; then
+            echo "::error::Docker build-identity guard lost an anchor (cook:$deps build:$comp ARG:$argline ENV:$envline); update the guard in nix/ci/guards.nix"
+            FAIL=1
+          else
+            for line in "$argline" "$envline"; do
+              if [ "$line" -lt "$deps" ] || [ "$line" -gt "$comp" ]; then
+                echo "::error file=Dockerfile,line=$line::BUILD_COMMIT must be declared between 'cargo chef cook' (line $deps) and the server's 'cargo build' (line $comp)"
                 FAIL=1
               fi
             done
           fi
 
-          # This task runs from devenv's mydia:ecto against a database that
-          # may have no tables yet. Booting the supervision tree there is
-          # fatal, because ClientHealth.init/1 queries
-          # download_client_configs synchronously, and the failure leaves
-          # fresh worktrees unmigrated forever rather than retrying. It needs
-          # the repo and nothing else.
-          echo "==> Pre-migration backup task"
-          if grep -vE '^[[:space:]]*#' lib/mix/tasks/mydia.backup_before_migrate.ex | grep -nE 'app\.start'; then
-            echo "::error::mydia.backup_before_migrate must not start the application; use Ecto.Migrator.with_repo/2"
-            FAIL=1
-          fi
-
-          # Shell entry must not boot the app or start a service. mydia:ecto
-          # does both: it runs the backup task and, under Postgres, needs a
-          # live server. Attaching it to enterShell is what made every fresh
-          # worktree fail on entry and what spawned a second postmaster
-          # beside `./dev up -d`. It belongs to processes.phoenix.after and
-          # `./dev db.setup`, and nothing else stops someone deleting that
-          # `after`, which would silently restore the original crash
-          # (phoenix booting against an unmigrated database) with CI green,
-          # so the positive invariant is guarded too.
-          echo "==> Shell-entry purity"
-          BLOCK=$(awk '/"mydia:ecto" = \{/,/^    \};/' devenv.nix | grep -vE '^[[:space:]]*#' || true)
-          if [ -z "$BLOCK" ]; then
-            echo "::error::guard could not locate the mydia:ecto block in devenv.nix"
-            FAIL=1
-          else
-            if echo "$BLOCK" | grep -n 'before = onEnterShell'; then
-              echo "::error::mydia:ecto must not run on shell entry; it belongs to processes.phoenix.after"
-              FAIL=1
-            fi
-            if echo "$BLOCK" | grep -n 'devenv:processes:postgres'; then
-              echo "::error::mydia:ecto must not depend on the postgres process; a task dependency starts a second postmaster"
-              FAIL=1
-            fi
-          fi
-          # Full-line comments dropped, so a commented-out `after` fails.
-          if ! grep -vE '^[[:space:]]*#' devenv.nix \
-            | grep -q 'processes\.phoenix\.after = \[ "mydia:ecto@succeeded" \]'; then
-            echo "::error::phoenix must wait for mydia:ecto@succeeded, or it boots against an unmigrated database"
+          echo "==> No Elixir outside parity/"
+          stray=$(find . -path ./parity -prune -o -path ./.git -prune -o -type f \
+            \( -name '*.ex' -o -name '*.exs' -o -name '*.heex' -o -name '*.eex' -o -name '*.leex' -o -name mix.lock \) -print)
+          if [ -n "$stray" ]; then
+            echo "$stray"
+            echo "::error::Elixir files outside parity/ (listed above). The server is Rust on this branch; port the change instead."
             FAIL=1
           fi
 
@@ -202,13 +155,11 @@
       };
 
       # The two lists, one directory per line, compared as sorted text.
-      # server/ is not in the script's glob and is left out of rust.nix's
-      # side; it is a workspace with checks of its own.
       ciChecks.ci-crate-list = check {
         name = "ci-crate-list";
         set = fs.unions [
           (root + "/scripts/check-rust.sh")
-          (fs.fileFilter (f: f.name == "Cargo.toml") (root + "/native"))
+          (fs.fileFilter (f: f.name == "Cargo.toml") (root + "/crates/shared"))
           (fs.fileFilter (f: f.name == "Cargo.toml") (root + "/player/rust"))
         ];
         script = ''

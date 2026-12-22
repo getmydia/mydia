@@ -1,7 +1,7 @@
 # Using CI builds
 
 Every push to `master` or `main`, and every pull request, that touches `player/`,
-`native/`, `priv/graphql/schema.graphql`, `rust-toolchain.toml` or
+`native/`, `parity/graphql/schema.graphql`, `rust-toolchain.toml` or
 `.github/workflows/ci-player.yml` produces downloadable Windows and macOS player
 builds from the `ci-player.yml` workflow. A change that only edits translations
 (`player/lib/l10n/app_*.arb` other than `app_en.arb`) does not trigger it, and

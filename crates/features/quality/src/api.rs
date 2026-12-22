@@ -1,0 +1,440 @@
+//! REST under `/api/v1/quality` (admins only). Thin: everything goes through
+//! [`QualityService`].
+#![allow(
+    unused_qualifications,
+    reason = "the `utoipa::path` expansion qualifies query/path types"
+)]
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use mydia_http::auth::AdminUser;
+use mydia_http::{ApiError, AppState};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, OpenApi, ToSchema};
+use uuid::Uuid;
+
+use crate::attrs::{CanonicalAttrs, HdrBase, MediaType};
+use crate::custom_formats::{
+    CustomFormatScoreResult, MatchedFormatDetail, PatternMatchStatus, PatternTestResult,
+};
+use crate::parser::ParsedQuality;
+use crate::service::{
+    CustomFormatInput, CustomFormatPatch, CustomFormatView, ParsedQualitySummary,
+    ProfileFormatScore, QualityProfileInput, QualityProfilePatch, QualityProfileView,
+    QualityService, ScoreReleaseRequest, ScoreReleaseResponse,
+};
+use crate::standards::{ComponentScores, QualityScoreResult, QualityStandards};
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/profiles", get(list_profiles).post(create_profile))
+        .route(
+            "/profiles/{id}",
+            get(get_profile)
+                .patch(update_profile)
+                .delete(delete_profile),
+        )
+        .route("/profiles/{id}/scores", put(set_profile_scores))
+        .route(
+            "/custom-formats",
+            get(list_custom_formats).post(create_custom_format),
+        )
+        .route(
+            "/custom-formats/{id}",
+            get(get_custom_format)
+                .patch(update_custom_format)
+                .delete(delete_custom_format),
+        )
+        .route("/score", post(score_release))
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        list_profiles,
+        create_profile,
+        get_profile,
+        update_profile,
+        delete_profile,
+        set_profile_scores,
+        list_custom_formats,
+        create_custom_format,
+        get_custom_format,
+        update_custom_format,
+        delete_custom_format,
+        score_release
+    ),
+    components(schemas(
+        QualityProfileView,
+        QualityProfileInput,
+        QualityProfilePatch,
+        QualityStandards,
+        ProfileFormatScore,
+        SetProfileScoresRequest,
+        CustomFormatView,
+        CustomFormatInput,
+        CustomFormatPatch,
+        ScoreReleaseRequest,
+        ScoreReleaseResponse,
+        ParsedQualitySummary,
+        ParsedQuality,
+        CanonicalAttrs,
+        HdrBase,
+        MediaType,
+        QualityScoreResult,
+        ComponentScores,
+        CustomFormatScoreResult,
+        MatchedFormatDetail,
+        PatternTestResult,
+        PatternMatchStatus,
+        ErrorBody,
+        ErrorDetail
+    )),
+    tags((name = "quality", description = "Quality profiles, custom formats, and release scoring"))
+)]
+pub(crate) struct Doc;
+
+/// The kernel error shape, for the `OpenAPI` document.
+#[derive(Serialize, ToSchema)]
+#[schema(as = QualityErrorBody)]
+pub(crate) struct ErrorBody {
+    error: ErrorDetail,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = QualityErrorDetail)]
+pub(crate) struct ErrorDetail {
+    code: String,
+    message: String,
+}
+
+/// Optional query parameters for `DELETE /profiles/{id}`.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct DeleteProfileParams {
+    /// Force deletion even when the profile is assigned to media items.
+    force: Option<bool>,
+}
+
+/// Request body for `PUT /profiles/{id}/scores`.
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct SetProfileScoresRequest {
+    pub scores: Vec<ProfileFormatScore>,
+}
+
+/// Lists every quality profile ordered by name.
+#[utoipa::path(
+    get,
+    path = "/profiles",
+    operation_id = "quality_list_profiles",
+    tag = "quality",
+    responses(
+        (status = 200, description = "Quality profiles", body = [QualityProfileView]),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn list_profiles(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<Vec<QualityProfileView>>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state).list_profiles().await?,
+    ))
+}
+
+/// Creates a new quality profile.
+#[utoipa::path(
+    post,
+    path = "/profiles",
+    operation_id = "quality_create_profile",
+    tag = "quality",
+    request_body = QualityProfileInput,
+    responses(
+        (status = 201, description = "Created quality profile", body = QualityProfileView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Validation error", body = ErrorBody)
+    )
+)]
+pub(crate) async fn create_profile(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(input): Json<QualityProfileInput>,
+) -> Result<(StatusCode, Json<QualityProfileView>), ApiError> {
+    let created = QualityService::from_state(&state)
+        .create_profile(input)
+        .await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+/// Fetches a single quality profile by UUID.
+#[utoipa::path(
+    get,
+    path = "/profiles/{id}",
+    operation_id = "quality_get_profile",
+    tag = "quality",
+    params(("id" = Uuid, Path, description = "Quality profile id")),
+    responses(
+        (status = 200, description = "Quality profile", body = QualityProfileView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Quality profile not found", body = ErrorBody)
+    )
+)]
+pub(crate) async fn get_profile(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<QualityProfileView>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state).get_profile(id).await?,
+    ))
+}
+
+/// Updates an existing quality profile.
+#[utoipa::path(
+    patch,
+    path = "/profiles/{id}",
+    operation_id = "quality_update_profile",
+    tag = "quality",
+    params(("id" = Uuid, Path, description = "Quality profile id")),
+    request_body = QualityProfilePatch,
+    responses(
+        (status = 200, description = "Updated quality profile", body = QualityProfileView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Quality profile not found", body = ErrorBody),
+        (status = 422, description = "Validation error", body = ErrorBody)
+    )
+)]
+pub(crate) async fn update_profile(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<Uuid>,
+    Json(patch): Json<QualityProfilePatch>,
+) -> Result<Json<QualityProfileView>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state)
+            .update_profile(id, patch)
+            .await?,
+    ))
+}
+
+/// Deletes a quality profile. Refuses with 409 if in use unless `?force=true`.
+#[utoipa::path(
+    delete,
+    path = "/profiles/{id}",
+    operation_id = "quality_delete_profile",
+    tag = "quality",
+    params(
+        ("id" = Uuid, Path, description = "Quality profile id"),
+        DeleteProfileParams
+    ),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Quality profile not found", body = ErrorBody),
+        (status = 409, description = "Quality profile is in use", body = ErrorBody)
+    )
+)]
+pub(crate) async fn delete_profile(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<Uuid>,
+    Query(params): Query<DeleteProfileParams>,
+) -> Result<StatusCode, ApiError> {
+    QualityService::from_state(&state)
+        .delete_profile(id, params.force.unwrap_or(false))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Replaces a quality profile's custom format score assignments.
+#[utoipa::path(
+    put,
+    path = "/profiles/{id}/scores",
+    operation_id = "quality_set_profile_scores",
+    tag = "quality",
+    params(("id" = Uuid, Path, description = "Quality profile id")),
+    request_body = SetProfileScoresRequest,
+    responses(
+        (status = 200, description = "Updated quality profile with new scores", body = QualityProfileView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Quality profile not found", body = ErrorBody),
+        (status = 422, description = "Validation error", body = ErrorBody)
+    )
+)]
+pub(crate) async fn set_profile_scores(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<SetProfileScoresRequest>,
+) -> Result<Json<QualityProfileView>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state)
+            .set_profile_scores(id, req.scores)
+            .await?,
+    ))
+}
+
+/// Lists all custom formats (built-ins merged with overrides, then operator formats).
+#[utoipa::path(
+    get,
+    path = "/custom-formats",
+    operation_id = "quality_list_custom_formats",
+    tag = "quality",
+    responses(
+        (status = 200, description = "Custom formats", body = [CustomFormatView]),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn list_custom_formats(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<Vec<CustomFormatView>>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state)
+            .list_custom_formats()
+            .await?,
+    ))
+}
+
+/// Creates a new operator-defined custom format.
+#[utoipa::path(
+    post,
+    path = "/custom-formats",
+    operation_id = "quality_create_custom_format",
+    tag = "quality",
+    request_body = CustomFormatInput,
+    responses(
+        (status = 201, description = "Created custom format", body = CustomFormatView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Validation error", body = ErrorBody)
+    )
+)]
+pub(crate) async fn create_custom_format(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(input): Json<CustomFormatInput>,
+) -> Result<(StatusCode, Json<CustomFormatView>), ApiError> {
+    let created = QualityService::from_state(&state)
+        .create_custom_format(input)
+        .await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+/// Fetches a single custom format by UUID or slug.
+#[utoipa::path(
+    get,
+    path = "/custom-formats/{id}",
+    operation_id = "quality_get_custom_format",
+    tag = "quality",
+    params(("id" = String, Path, description = "Custom format UUID or slug")),
+    responses(
+        (status = 200, description = "Custom format", body = CustomFormatView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Custom format not found", body = ErrorBody)
+    )
+)]
+pub(crate) async fn get_custom_format(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<CustomFormatView>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state)
+            .get_custom_format(&id)
+            .await?,
+    ))
+}
+
+/// Updates an operator custom format, or creates/updates an override for a built-in format.
+#[utoipa::path(
+    patch,
+    path = "/custom-formats/{id}",
+    operation_id = "quality_update_custom_format",
+    tag = "quality",
+    params(("id" = String, Path, description = "Custom format UUID or slug")),
+    request_body = CustomFormatPatch,
+    responses(
+        (status = 200, description = "Updated custom format", body = CustomFormatView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Custom format not found", body = ErrorBody),
+        (status = 422, description = "Validation error", body = ErrorBody)
+    )
+)]
+pub(crate) async fn update_custom_format(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+    Json(patch): Json<CustomFormatPatch>,
+) -> Result<Json<CustomFormatView>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state)
+            .update_custom_format(&id, patch)
+            .await?,
+    ))
+}
+
+/// Deletes an operator custom format, or resets an overridden built-in format.
+#[utoipa::path(
+    delete,
+    path = "/custom-formats/{id}",
+    operation_id = "quality_delete_custom_format",
+    tag = "quality",
+    params(("id" = String, Path, description = "Custom format UUID or slug")),
+    responses(
+        (status = 204, description = "Deleted or reset"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Custom format not found", body = ErrorBody),
+        (status = 422, description = "Built-in format cannot be deleted", body = ErrorBody)
+    )
+)]
+pub(crate) async fn delete_custom_format(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    QualityService::from_state(&state)
+        .delete_custom_format(&id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Parses and scores a release name against an optional quality profile (and
+/// optionally tests raw custom format regex patterns).
+#[utoipa::path(
+    post,
+    path = "/score",
+    operation_id = "quality_score_release",
+    tag = "quality",
+    request_body = ScoreReleaseRequest,
+    responses(
+        (status = 200, description = "Parsed quality and score breakdown", body = ScoreReleaseResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Quality profile not found", body = ErrorBody),
+        (status = 422, description = "Validation error", body = ErrorBody)
+    )
+)]
+pub(crate) async fn score_release(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(req): Json<ScoreReleaseRequest>,
+) -> Result<Json<ScoreReleaseResponse>, ApiError> {
+    Ok(Json(
+        QualityService::from_state(&state)
+            .score_release(req)
+            .await?,
+    ))
+}

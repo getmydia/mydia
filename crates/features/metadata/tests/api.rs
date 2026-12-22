@@ -1,0 +1,1184 @@
+//! REST `/api/v1/metadata` against the fake relay: discover categories and
+//! filters, search, library and ignore status, genres, details, the ignore
+//! list, restricted callers and auth.
+#![allow(
+    clippy::unwrap_used,
+    clippy::too_many_lines,
+    clippy::similar_names,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use crate::common;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use common::{FakeRelay, config, now};
+use mydia_config::SettingsRegistry;
+use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::media_auth::MediaAuthFailure;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_metadata::MetadataFeature;
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+const TS: &str = "2026-08-18T21:01:36Z";
+
+/// Session cookie = user id.
+#[derive(Default)]
+struct Fake {
+    users: Mutex<HashMap<Uuid, Principal>>,
+}
+
+#[async_trait]
+impl Authenticator for Fake {
+    async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        let Some(cookie) = c.session.as_deref() else {
+            return Ok(None);
+        };
+        let id = Uuid::parse_str(cookie).map_err(|_| AuthFailure::InvalidToken)?;
+        self.users
+            .lock()
+            .unwrap()
+            .get(&id)
+            .cloned()
+            .map(Some)
+            .ok_or(AuthFailure::InvalidToken)
+    }
+
+    async fn calendar_feed(
+        &self,
+        _token: &str,
+        _ip: std::net::IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+
+    async fn media_token(
+        &self,
+        _token: &str,
+        _permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure> {
+        Err(MediaAuthFailure::Invalid)
+    }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+}
+
+struct Env {
+    db: TestDb,
+    relay: FakeRelay,
+    router: Router,
+    fake: Arc<Fake>,
+}
+
+#[derive(Default)]
+struct FakePaths {
+    paths: Mutex<Vec<LibraryPathData>>,
+}
+
+#[async_trait]
+impl LibraryPathDirectory for FakePaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(self.paths.lock().unwrap().clone())
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self
+            .paths
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned())
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(self
+            .paths
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|p| {
+                let id = Uuid::parse_str(&p.id).ok()?;
+                ids.contains(&id).then(|| (id, p.path.clone()))
+            })
+            .collect())
+    }
+}
+
+fn library_path(source: Option<&str>) -> LibraryPathData {
+    LibraryPathData {
+        id: Uuid::new_v4().to_string(),
+        path: "/tv".to_owned(),
+        r#type: "series".to_owned(),
+        monitored: true,
+        scan_interval: None,
+        last_scan_at: None,
+        auto_organize: false,
+        auto_import: false,
+        write_nfo: false,
+        auto_rename: false,
+        tv_metadata_source: source.map(str::to_owned),
+    }
+}
+
+impl Env {
+    async fn new(db: TestDb) -> Env {
+        Env::with_paths(db, None).await
+    }
+
+    async fn with_paths(db: TestDb, paths: Option<Arc<dyn LibraryPathDirectory>>) -> Env {
+        let relay = FakeRelay::start().await;
+        let config = config(&db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+        let fake = Arc::new(Fake::default());
+        let mut services = ServicesBuilder::default();
+        services.insert::<dyn Authenticator>(fake.clone()).unwrap();
+        MetadataFeature
+            .provide(
+                &ProvideCtx {
+                    db: db.db().clone(),
+                    events: events.clone(),
+                    clock: clock.clone(),
+                    config: config.clone(),
+                },
+                &mut services,
+            )
+            .unwrap();
+        if let Some(paths) = paths {
+            services.insert::<dyn LibraryPathDirectory>(paths).unwrap();
+        }
+        let state = AppState {
+            db: db.db().clone(),
+            events,
+            config,
+            clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::default()),
+        };
+        let router = Router::new()
+            .nest("/api/v1/metadata", MetadataFeature.routes())
+            .with_state(state);
+        Env {
+            db,
+            relay,
+            router,
+            fake,
+        }
+    }
+
+    async fn sql(&self, statements: &[String]) {
+        let refs: Vec<&str> = statements.iter().map(String::as_str).collect();
+        execute_all(self.db.db(), &refs).await;
+    }
+
+    async fn user(&self, restrictions: Restrictions) -> Principal {
+        let p = Principal::new(
+            Uuid::new_v4(),
+            Role::User,
+            restrictions,
+            None,
+            AuthMethod::Session,
+        );
+        self.sql(&[format!(
+            "INSERT INTO users (id, role, inserted_at, updated_at) VALUES ('{}', 'user', '{TS}', '{TS}')",
+            p.user_id
+        )])
+        .await;
+        self.fake.users.lock().unwrap().insert(p.user_id, p.clone());
+        p
+    }
+
+    async fn item(&self, kind: &str, title: &str, tmdb: Option<i64>, tvdb: Option<i64>) -> Uuid {
+        let id = Uuid::new_v4();
+        let num = |v: Option<i64>| v.map_or_else(|| "NULL".to_owned(), |v| v.to_string());
+        self.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, tmdb_id, tvdb_id, monitored, inserted_at, updated_at) \
+             VALUES ('{id}', '{kind}', '{title}', {}, {}, TRUE, '{TS}', '{TS}')",
+            num(tmdb),
+            num(tvdb)
+        )])
+        .await;
+        id
+    }
+
+    async fn call(
+        &self,
+        method: Method,
+        uri: &str,
+        who: Option<&Principal>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut req = Request::builder().method(method).uri(uri);
+        if let Some(p) = who {
+            req = req
+                .header("cookie", format!("mydia_session={}", p.user_id))
+                .header("x-mydia-csrf", "1");
+        }
+        let body = match body {
+            Some(b) => {
+                req = req.header("content-type", "application/json");
+                Body::from(b.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, json)
+    }
+
+    async fn get(&self, uri: &str, who: &Principal) -> Value {
+        let (status, body) = self.call(Method::GET, uri, Some(who), None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        body
+    }
+}
+
+fn ids(page: &Value) -> Vec<String> {
+    page["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["provider_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// A TMDB movie details answer based on the recorded Matrix fixture, with
+/// its own id, title and US certification.
+fn movie_detail(id: i64, title: &str, certification: &str) -> Value {
+    let mut body: Value =
+        serde_json::from_str(include_str!("fixtures/relay/tmdb/movies/603.json")).unwrap();
+    body["id"] = json!(id);
+    body["title"] = json!(title);
+    body["original_title"] = json!(title);
+    body["release_dates"] = json!({
+        "results": [{
+            "iso_3166_1": "US",
+            "release_dates": [{
+                "certification": certification,
+                "type": 3,
+                "release_date": "2000-01-01T00:00:00.000Z"
+            }]
+        }]
+    });
+    body
+}
+
+/// One TMDB movie list hit with the signals `RemoteFilter` classifies from.
+fn hit(id: i64, title: &str, genre_ids: &[i64], language: &str) -> Value {
+    json!({
+        "id": id,
+        "title": title,
+        "original_title": title,
+        "release_date": "2000-01-01",
+        "overview": format!("{title} overview"),
+        "poster_path": format!("/p{id}.jpg"),
+        "backdrop_path": format!("/b{id}.jpg"),
+        "popularity": 10.0,
+        "vote_average": 7.0,
+        "vote_count": 100,
+        "genre_ids": genre_ids,
+        "original_language": language,
+        "adult": false
+    })
+}
+
+#[tokio::test]
+async fn discover_lists_curated_titles_with_library_and_ignore_status() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let who = env.user(Restrictions::default()).await;
+        let owned = env.item("movie", "The Matrix", Some(603), None).await;
+        // A show sharing the TMDB id is not the movie.
+        env.item("tv_show", "Other", Some(27205), None).await;
+        let (status, _) = env
+            .call(
+                Method::POST,
+                "/api/v1/metadata/ignores",
+                Some(&who),
+                Some(json!({"media_type": "movie", "ref": "tmdb:27205"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        // Default: movie trending.
+        let page = env.get("/api/v1/metadata/discover", &who).await;
+        assert_eq!(page["category"], "trending");
+        assert_eq!(page["media_type"], "movie");
+        assert_eq!(
+            (page["page"].as_u64(), page["total_pages"].as_u64()),
+            (Some(1), Some(2))
+        );
+        assert_eq!(page["restricted"], false);
+        let results = page["results"].as_array().unwrap();
+        let matrix = results.iter().find(|r| r["provider_id"] == "603").unwrap();
+        assert_eq!(matrix["library_item_id"], owned.to_string());
+        assert_eq!(matrix["ignored"], false);
+        assert_eq!(matrix["title"], "The Matrix");
+        assert_eq!(matrix["provider"], "tmdb");
+        let inception = results
+            .iter()
+            .find(|r| r["provider_id"] == "27205")
+            .unwrap();
+        assert_eq!(inception["library_item_id"], Value::Null);
+        assert_eq!(inception["ignored"], true);
+        assert_eq!(
+            env.relay.seen().last().unwrap().path,
+            "/tmdb/movies/trending"
+        );
+
+        // Page 2, and the TV lists.
+        let page = env.get("/api/v1/metadata/discover?page=2", &who).await;
+        assert_eq!(page["page"], 2);
+        for (category, path) in [
+            ("popular", "/tmdb/tv/popular"),
+            ("on_the_air", "/tmdb/tv/on_the_air"),
+            ("airing_today", "/tmdb/tv/airing_today"),
+            // A movie-only list on TV falls back to trending.
+            ("upcoming", "/tmdb/tv/trending"),
+        ] {
+            let page = env
+                .get(
+                    &format!("/api/v1/metadata/discover?type=tv_show&category={category}"),
+                    &who,
+                )
+                .await;
+            assert_eq!(page["media_type"], "tv_show");
+            assert_eq!(env.relay.seen().last().unwrap().path, path, "{category}");
+        }
+        for (category, path) in [
+            ("upcoming", "/tmdb/movies/upcoming"),
+            ("now_playing", "/tmdb/movies/now_playing"),
+        ] {
+            let page = env
+                .get(
+                    &format!("/api/v1/metadata/discover?category={category}"),
+                    &who,
+                )
+                .await;
+            assert!(!ids(&page).is_empty(), "{category}");
+            assert_eq!(env.relay.seen().last().unwrap().path, path, "{category}");
+        }
+        // An unknown category is trending (answered from the cache).
+        let page = env
+            .get("/api/v1/metadata/discover?category=bogus", &who)
+            .await;
+        assert_eq!(page["category"], "trending");
+    }
+}
+
+#[tokio::test]
+async fn discover_home_category_is_parsed_and_keeps_the_home_tab() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    // `category=home` with a usable saved home country is `:home`, not an
+    // unknown category falling back to the curated trending list.
+    let page = env
+        .get("/api/v1/metadata/discover?category=home&country=CA", &who)
+        .await;
+    assert_eq!(page["category"], "home");
+
+    // Filters stay on the home tab instead of switching the response to Custom.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&country=CA&genre=28&year_from=2020&year_to=2020&rating=7",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+
+    // A source only applies on the home tab; another category ignores it.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=popular&source=in_cinemas&country=CA",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "popular");
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/popular"
+    );
+
+    // The home tab works for TV as well.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&category=home&country=CA",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+    assert_eq!(page["media_type"], "tv_show");
+}
+
+#[tokio::test]
+async fn discover_home_landing_serves_the_country_tab_without_a_discover_call() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let before = env.relay.seen().len();
+
+    // `landing?/1`: a usable home country with no source is the country tab's
+    // landing view. It has no grid — each row is its own `source` request —
+    // so nothing goes to TMDB discover.
+    for query in [
+        "category=home&country=CA",
+        "category=home&country=CA&genre=28&year_from=2020&year_to=2020&rating=7",
+        "type=tv_show&category=home&country=CA",
+        // A source that is no row of the country's list finds nothing, so it
+        // is the landing view too.
+        "category=home&country=CA&source=bogus",
+    ] {
+        let page = env
+            .get(&format!("/api/v1/metadata/discover?{query}"), &who)
+            .await;
+        assert_eq!(page["category"], "home", "{query}");
+        assert_eq!(page["results"], json!([]), "{query}");
+        assert_eq!(env.relay.seen().len(), before, "{query}");
+    }
+
+    // The row itself is the source request.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=CA",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/discover"
+    );
+    assert_eq!(env.relay.seen().len(), before + 1);
+}
+
+#[tokio::test]
+async fn discover_home_without_a_home_country_falls_back_to_trending() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    // `handle_params` rewrites `:home` to `:trending` when there is no saved
+    // home country: an old link loads the curated trending list with no
+    // discover call.
+    let page = env
+        .get("/api/v1/metadata/discover?category=home", &who)
+        .await;
+    assert_eq!(page["category"], "trending");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/trending"
+    );
+    assert!(env.relay.hits("/tmdb/movies/discover").is_empty());
+
+    // A stale country code is not a usable home country either, and the home
+    // tab's source does not apply.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=XX",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "trending");
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/trending"
+    );
+    assert!(env.relay.hits("/tmdb/movies/discover").is_empty());
+
+    // Filters fall back the same way an unknown category does: Custom.
+    let page = env
+        .get("/api/v1/metadata/discover?category=home&genre=28", &who)
+        .await;
+    assert_eq!(page["category"], "discover");
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    let q: HashMap<_, _> = seen.query.into_iter().collect();
+    assert_eq!(q["with_genres"], "28");
+}
+
+#[tokio::test]
+async fn discover_filters_go_to_tmdb_discover() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?genre=28,%2012,&language=en&year_from=2010&year_to=1999&rating=7.5&sort=vote_average.desc",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "discover");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    let q: HashMap<_, _> = seen.query.into_iter().collect();
+    assert_eq!(q["with_genres"], "28,12");
+    assert_eq!(q["with_original_language"], "en");
+    // A reversed range is the range meant.
+    assert_eq!(q["primary_release_date.gte"], "1999-01-01");
+    assert_eq!(q["primary_release_date.lte"], "2010-12-31");
+    assert_eq!(q["vote_average.gte"], "7.5");
+    assert_eq!(q["sort_by"], "vote_average.desc");
+
+    // `category=discover` with no filter; a movie sort on TV and junk values
+    // fall back to defaults.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&category=discover&sort=primary_release_date.asc&year_from=12&rating=11&page=0",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "discover");
+    assert_eq!(page["page"], 1);
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/tv/discover");
+    let q: HashMap<_, _> = seen.query.into_iter().collect();
+    assert_eq!(q["sort_by"], "popularity.desc");
+    assert!(!q.contains_key("vote_average.gte"));
+    assert!(!q.keys().any(|k| k.contains("date")));
+}
+
+#[tokio::test]
+async fn discover_search_marks_tvdb_shows_in_the_library() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let show = env.item("tv_show", "Breaking Bad", None, Some(81189)).await;
+
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&q=breaking%20bad&category=popular",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "search");
+    assert_eq!(page["total_pages"], 1);
+    let first = &page["results"][0];
+    assert_eq!(first["provider"], "tvdb");
+    assert_eq!(first["provider_id"], "81189");
+    assert_eq!(first["library_item_id"], show.to_string());
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tvdb/search");
+
+    let page = env.get("/api/v1/metadata/discover?q=matrix", &who).await;
+    assert_eq!(ids(&page), ["603", "604"]);
+}
+
+#[tokio::test]
+async fn restricted_callers_see_only_the_titles_their_category_limit_allows() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    env.relay.answer(
+        "/tmdb/genre/movie",
+        json!({"genres": [
+            {"id": 28, "name": "Action"},
+            {"id": 16, "name": "Animation"},
+        ]}),
+    );
+    env.relay.answer(
+        "/tmdb/movies/trending",
+        json!({
+            "page": 1,
+            "total_pages": 1,
+            "results": [
+                hit(603, "The Matrix", &[28], "en"),
+                hit(900, "Spirited Away", &[16], "ja"),
+                hit(901, "Toy Story", &[16], "en"),
+            ]
+        }),
+    );
+
+    let movies_only = env
+        .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+        .await;
+    let page = env.get("/api/v1/metadata/discover", &movies_only).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["603"], "anime and cartoon movies are refused");
+    // The hits carried their own signals, so no title detail was fetched.
+    for id in ["603", "900", "901"] {
+        assert!(
+            env.relay.hits(&format!("/tmdb/movies/{id}")).is_empty(),
+            "{id}: {:?}",
+            env.relay.seen()
+        );
+    }
+    assert_eq!(env.relay.hits("/tmdb/genre/movie").len(), 1);
+
+    // A limit allowing only anime keeps only the anime title (the genre names
+    // are cached from the first page).
+    let anime_only = env
+        .user(Restrictions::new(
+            Some(vec!["anime_movie".to_owned()]),
+            None,
+        ))
+        .await;
+    let page = env.get("/api/v1/metadata/discover", &anime_only).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["900"]);
+    assert_eq!(env.relay.hits("/tmdb/genre/movie").len(), 1);
+
+    // The movie limit hides every show.
+    let page = env
+        .get("/api/v1/metadata/discover?type=tv_show", &movies_only)
+        .await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(page["results"], json!([]));
+    assert_eq!(env.relay.hits("/tmdb/tv/trending").len(), 1);
+}
+
+#[tokio::test]
+async fn restricted_callers_see_only_the_titles_their_age_limit_allows() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    // The Matrix fixture stays R (17); the other two trending titles get a G
+    // and a PG-13 certification.
+    env.relay
+        .answer("/tmdb/movies/27205", movie_detail(27205, "Inception", "G"));
+    env.relay.answer(
+        "/tmdb/movies/155",
+        movie_detail(155, "The Dark Knight", "PG-13"),
+    );
+
+    let twelve = env.user(Restrictions::new(None, Some(12))).await;
+    let page = env.get("/api/v1/metadata/discover", &twelve).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["27205"], "R and PG-13 are over the limit");
+    assert_eq!(page["results"][0]["title"], "Inception");
+    assert_eq!(page["results"][0]["content_rating"], "G");
+    let lookups = |env: &Env| -> Vec<String> {
+        let mut paths: Vec<String> = env
+            .relay
+            .seen()
+            .into_iter()
+            .map(|s| s.path)
+            .filter(|p| {
+                p.strip_prefix("/tmdb/movies/")
+                    .is_some_and(|id| id.parse::<u64>().is_ok())
+            })
+            .collect();
+        paths.sort();
+        paths
+    };
+    assert_eq!(
+        lookups(&env),
+        ["/tmdb/movies/155", "/tmdb/movies/27205", "/tmdb/movies/603"],
+        "one certification lookup per title"
+    );
+    assert_eq!(
+        env.relay.hits("/tmdb/movies/603")[0].param("append_to_response"),
+        Some("release_dates")
+    );
+
+    // A higher limit keeps the PG-13 title too; the cached signals decide,
+    // with no second lookup.
+    let fourteen = env.user(Restrictions::new(None, Some(14))).await;
+    let page = env.get("/api/v1/metadata/discover", &fourteen).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(ids(&page), ["27205", "155"]);
+    assert_eq!(page["results"][1]["content_rating"], "PG-13");
+    assert_eq!(lookups(&env).len(), 3);
+}
+
+#[tokio::test]
+async fn details_filters_titles_outside_the_callers_restrictions() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    env.relay
+        .answer("/tmdb/movies/27205", movie_detail(27205, "Inception", "G"));
+
+    // The Matrix is R (17): hidden under a 12 age limit, allowed at 18.
+    let twelve = env.user(Restrictions::new(None, Some(12))).await;
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tmdb:603",
+            Some(&twelve),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:27205", &twelve)
+        .await;
+    assert_eq!(details["title"], "Inception");
+    // Breaking Bad is TV-MA (17).
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tvdb:81189?type=tv_show",
+            Some(&twelve),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let eighteen = env.user(Restrictions::new(None, Some(18))).await;
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:603", &eighteen)
+        .await;
+    assert_eq!(details["title"], "The Matrix");
+
+    // Category limits apply too: a TV-only account gets no movie details but
+    // keeps shows, and a movie account the reverse.
+    let tv_only = env
+        .user(Restrictions::new(Some(vec!["tv_show".to_owned()]), None))
+        .await;
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tmdb:603",
+            Some(&tv_only),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let details = env
+        .get("/api/v1/metadata/details/tvdb:81189?type=tv_show", &tv_only)
+        .await;
+    assert_eq!(details["title"], "Breaking Bad");
+    let movies_only = env
+        .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+        .await;
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:603", &movies_only)
+        .await;
+    assert_eq!(details["title"], "The Matrix");
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tvdb:81189?type=tv_show",
+            Some(&movies_only),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn details_resolves_a_tmdb_show_through_the_derived_tv_source() {
+    for backend in backends() {
+        // Default derivation is TVDB: the TMDB show resolves through its
+        // TVDB cross-reference and returns the TVDB metadata.
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let who = env.user(Restrictions::default()).await;
+        let details = env
+            .get("/api/v1/metadata/details/tmdb:1396?type=tv_show", &who)
+            .await;
+        assert_eq!(details["provider"], "tvdb", "{backend:?}");
+        assert_eq!(details["provider_id"], "81189", "{backend:?}");
+        assert_eq!(details["title"], "Breaking Bad", "{backend:?}");
+        assert_eq!(
+            details["genres"],
+            json!(["Drama", "Thriller"]),
+            "{backend:?}"
+        );
+        assert_eq!(
+            env.relay.hits("/tvdb/series/81189/extended").len(),
+            1,
+            "{backend:?}"
+        );
+
+        // A :tmdb derivation returns the TMDB metadata with no TVDB lookup.
+        let paths = FakePaths::default();
+        paths.paths.lock().unwrap().push(library_path(Some("tmdb")));
+        let env = Env::with_paths(TestDb::migrated(backend).await, Some(Arc::new(paths))).await;
+        let who = env.user(Restrictions::default()).await;
+        let details = env
+            .get("/api/v1/metadata/details/tmdb:1396?type=tv_show", &who)
+            .await;
+        assert_eq!(details["provider"], "tmdb", "{backend:?}");
+        assert_eq!(details["provider_id"], "1396", "{backend:?}");
+        assert_eq!(details["title"], "Breaking Bad", "{backend:?}");
+        assert!(
+            env.relay.hits("/tvdb/series/81189/extended").is_empty(),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn details_resolves_a_tmdb_show_by_tvdb_title_search_without_a_cross_reference() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let mut body: Value =
+        serde_json::from_str(include_str!("fixtures/relay/tmdb/tv/shows/1396.json")).unwrap();
+    body["id"] = json!(1397);
+    body["external_ids"] = json!({"imdb_id": "tt0903747"});
+    env.relay.answer("/tmdb/tv/shows/1397", body);
+    let who = env.user(Restrictions::default()).await;
+    let details = env
+        .get("/api/v1/metadata/details/tmdb:1397?type=tv_show", &who)
+        .await;
+    assert_eq!(details["provider"], "tvdb");
+    assert_eq!(details["provider_id"], "81189");
+    assert_eq!(details["title"], "Breaking Bad");
+    let search = env.relay.hits("/tvdb/search");
+    assert_eq!(search.len(), 1);
+    assert_eq!(search[0].param("query"), Some("Breaking Bad"));
+    assert_eq!(search[0].param("year"), Some("2008"));
+}
+
+#[tokio::test]
+async fn genres_details_and_relay_errors() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    let genres = env.get("/api/v1/metadata/genres", &who).await;
+    assert!(
+        genres
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["name"] == "Action")
+    );
+    assert_eq!(env.relay.seen().last().unwrap().path, "/tmdb/genre/movie");
+    env.get("/api/v1/metadata/genres?type=tv_show", &who).await;
+    assert_eq!(env.relay.seen().last().unwrap().path, "/tmdb/genre/tv");
+
+    let details = env.get("/api/v1/metadata/details/tmdb:603", &who).await;
+    assert_eq!(details["title"], "The Matrix");
+    assert!(!details["cast"].as_array().unwrap().is_empty());
+    let details = env
+        .get("/api/v1/metadata/details/tvdb:81189?type=tv_show", &who)
+        .await;
+    assert_eq!(details["title"], "Breaking Bad");
+
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/imdb:1",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tmdb:999999",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    env.relay.fail("/tmdb/movies/popular", 503);
+    let (status, body) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/discover?category=popular",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+}
+
+#[tokio::test]
+async fn ignore_list_round_trips_over_rest() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    for body in [
+        json!({"media_type": "tv_show", "ref": "tvdb:81189"}),
+        json!({"media_type": "movie", "ref": "tmdb:603"}),
+        json!({"media_type": "movie", "ref": "tmdb:603"}),
+    ] {
+        let (status, _) = env
+            .call(
+                Method::POST,
+                "/api/v1/metadata/ignores",
+                Some(&who),
+                Some(body),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(
+        env.get("/api/v1/metadata/ignores", &who).await,
+        json!([
+            {"media_type": "movie", "ref": "tmdb:603"},
+            {"media_type": "tv_show", "ref": "tvdb:81189"},
+        ])
+    );
+    let (status, _) = env
+        .call(
+            Method::DELETE,
+            "/api/v1/metadata/ignores/movie/tmdb:603",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        env.get("/api/v1/metadata/ignores", &who).await,
+        json!([{"media_type": "tv_show", "ref": "tvdb:81189"}])
+    );
+
+    let (status, _) = env
+        .call(
+            Method::POST,
+            "/api/v1/metadata/ignores",
+            Some(&who),
+            Some(json!({"media_type": "movie", "ref": "603"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = env
+        .call(
+            Method::DELETE,
+            "/api/v1/metadata/ignores/person/tmdb:1",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Every route needs a signed-in user.
+    for (method, uri) in [
+        (Method::GET, "/api/v1/metadata/discover"),
+        (Method::GET, "/api/v1/metadata/genres"),
+        (Method::GET, "/api/v1/metadata/details/tmdb:603"),
+        (Method::GET, "/api/v1/metadata/ignores"),
+        (Method::DELETE, "/api/v1/metadata/ignores/movie/tmdb:603"),
+    ] {
+        let (status, _) = env.call(method, uri, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn people_lists_popular_and_matching_people() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    let page = env.get("/api/v1/metadata/people", &who).await;
+    assert_eq!(page["page"], 1);
+    assert_eq!(page["total_pages"], 2);
+    assert_eq!(page["results"][0]["name"], "Keanu Reeves");
+    assert_eq!(
+        page["results"][0]["known_for"],
+        json!(["The Matrix", "Breaking Bad"])
+    );
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/person/popular"
+    );
+
+    let page = env
+        .get("/api/v1/metadata/people?q=Keanu&page=2", &who)
+        .await;
+    assert_eq!(page["page"], 2);
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/person/search");
+    assert_eq!(seen.param("query"), Some("Keanu"));
+    assert_eq!(seen.param("page"), Some("2"));
+
+    // A blank query is the popular list (page 1 is cached from above).
+    let searches = env.relay.hits("/tmdb/person/search").len();
+    let page = env.get("/api/v1/metadata/people?q=%20%20", &who).await;
+    assert_eq!(page["results"][0]["name"], "Keanu Reeves");
+    assert_eq!(env.relay.hits("/tmdb/person/search").len(), searches);
+
+    // Restricted callers keep the people but lose what they are known for.
+    let kid = env
+        .user(Restrictions::new(Some(vec!["kids".to_owned()]), Some(7)))
+        .await;
+    let page = env.get("/api/v1/metadata/people", &kid).await;
+    assert_eq!(page["results"][0]["name"], "Keanu Reeves");
+    assert_eq!(page["results"][0]["known_for"], json!([]));
+
+    let (status, _) = env
+        .call(Method::GET, "/api/v1/metadata/people", None, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn regional_services_merge_movie_and_tv_lists() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    let services = env
+        .get("/api/v1/metadata/regional/services?country=ca", &who)
+        .await;
+    let names: Vec<&str> = services
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["Netflix", "Disney Plus", "Prime"]);
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.param("watch_region"), Some("CA"));
+
+    for uri in [
+        "/api/v1/metadata/regional/services",
+        "/api/v1/metadata/regional/services?country=CAN",
+        "/api/v1/metadata/regional/services?country=1a",
+    ] {
+        let (status, _) = env.call(Method::GET, uri, Some(&who), None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn discover_country_sources_query_tmdb_with_the_source_and_filters() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    // The cinema row: the source's own dates and sort, the user's filters on top.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=ca&genre=28",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    assert_eq!(seen.param("region"), Some("CA"));
+    assert_eq!(seen.param("with_release_type"), Some("2|3"));
+    // A region switches TMDB to the regional release dates.
+    assert_eq!(seen.param("release_date.gte"), Some("2026-11-04"));
+    assert_eq!(seen.param("release_date.lte"), Some("2026-12-16"));
+    assert_eq!(seen.param("with_genres"), Some("28"));
+    assert_eq!(seen.param("sort_by"), Some("popularity.desc"));
+
+    // A picked sort overrides the source's, and the page is passed on.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=coming_soon&country=CA&sort=popularity.desc&page=2",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    assert_eq!(seen.param("sort_by"), Some("popularity.desc"));
+    assert_eq!(seen.param("page"), Some("2"));
+    assert_eq!(seen.param("release_date.gte"), Some("2026-12-17"));
+
+    // A service has TV rows too, keyed on the watch region and provider.
+    env.get(
+        "/api/v1/metadata/discover?type=tv_show&category=home&source=service-8&country=CA",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/tv/discover");
+    assert_eq!(seen.param("watch_region"), Some("CA"));
+    assert_eq!(seen.param("with_watch_providers"), Some("8"));
+
+    // The default TV service sort is the newest first-air date.
+    assert_eq!(seen.param("sort_by"), Some("first_air_date.desc"));
+
+    // Cinemas have no TV: no request is made.
+    let before = env.relay.seen().len();
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&category=home&source=coming_soon&country=CA",
+            &who,
+        )
+        .await;
+    assert_eq!(page["results"], json!([]));
+    assert_eq!(env.relay.seen().len(), before);
+
+    // A source without a country (or an unknown source) is plain discover.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=popular&source=in_cinemas",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "popular");
+    assert_eq!(
+        env.relay.seen().last().unwrap().path,
+        "/tmdb/movies/popular"
+    );
+
+    // Restricted callers get the source's titles their limits allow.
+    let movies_only = env
+        .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+        .await;
+    let before = env.relay.seen().len();
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?category=home&source=in_cinemas&country=CA",
+            &movies_only,
+        )
+        .await;
+    assert_eq!(page["category"], "home");
+    assert_eq!(page["restricted"], true);
+    assert!(ids(&page).contains(&"603".to_owned()));
+    assert!(env.relay.seen().len() > before);
+}
+
+#[tokio::test]
+async fn discover_regional_year_filter_intersects_the_source_window() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let release_dates = |seen: &common::Seen| {
+        (
+            seen.param("release_date.gte").map(str::to_owned),
+            seen.param("release_date.lte").map(str::to_owned),
+        )
+    };
+
+    // `coming_soon` is 2026-12-17..2027-03-16 at the frozen test clock
+    // (2026-12-16). The user's 2027 narrows gte to 2027-01-01 while the
+    // source's lte still caps the range at 2027-03-16.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=coming_soon&country=CA&year_from=2027&year_to=2027",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(
+        release_dates(&seen),
+        (Some("2027-01-01".to_owned()), Some("2027-03-16".to_owned()))
+    );
+
+    // A wider user range never widens the source window.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=coming_soon&country=CA&year_from=2020&year_to=2030",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(
+        release_dates(&seen),
+        (Some("2026-12-17".to_owned()), Some("2027-03-16".to_owned()))
+    );
+
+    // `in_cinemas` is 2026-11-04..2026-12-16. A 2010..2025 range leaves the
+    // source's gte alone and tightens lte to 2025-12-31.
+    env.get(
+        "/api/v1/metadata/discover?category=home&source=in_cinemas&country=CA&year_from=2010&year_to=2025",
+        &who,
+    )
+    .await;
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(
+        release_dates(&seen),
+        (Some("2026-11-04".to_owned()), Some("2025-12-31".to_owned()))
+    );
+}

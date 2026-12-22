@@ -53,7 +53,7 @@ authors never hand-write the generated binding boilerplate.
 
 A plugin is a Wasm **component** built for `wasm32-wasip2` against the
 canonical WIT contract `mydia:plugin@1.8.0`, living at
-`native/mydia_plugin_sdk/wit/plugin.wit`.
+`crates/shared/mydia_plugin_sdk/wit/plugin.wit`.
 
 It **exports** handlers the host calls (events, schedules, the setup wizard,
 health checks, pages, shelves) and **imports** the host's capabilities (HTTP,

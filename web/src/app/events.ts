@@ -1,0 +1,98 @@
+import { type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+
+/**
+ * Live updates: `GET /api/v1/events` streams the server's event bus as SSE,
+ * one SSE event name per topic. Feature folders say which queries a topic
+ * makes stale; `resync` (the server dropped events for this client) makes
+ * everything stale. A page that needs the event itself (not just a refetch)
+ * subscribes to its payload with `useEventPayload`.
+ */
+const registry = new Map<string, QueryKey[]>();
+const subscribers = new Map<string, Set<(payload: unknown) => void>>();
+const onRegister = new Set<(topic: string) => void>();
+
+/** Invalidate `queryKeys` whenever an event on `topic` arrives. */
+export function registerEventInvalidations(topic: string, queryKeys: QueryKey[]) {
+  registry.set(topic, [...(registry.get(topic) ?? []), ...queryKeys]);
+  for (const fn of onRegister) {
+    fn(topic);
+  }
+}
+
+/** Calls `fn` with each event's payload on `topic`; returns the unsubscribe. */
+export function subscribeEvent(topic: string, fn: (payload: unknown) => void): () => void {
+  const set = subscribers.get(topic) ?? new Set();
+  subscribers.set(topic, set.add(fn));
+  for (const attach of onRegister) {
+    attach(topic);
+  }
+  return () => {
+    set.delete(fn);
+  };
+}
+
+/** `subscribeEvent` for the life of a component; `fn` may change between renders. */
+export function useEventPayload(topic: string, fn: (payload: unknown) => void) {
+  const latest = useRef(fn);
+  useEffect(() => {
+    latest.current = fn;
+  });
+  useEffect(() => subscribeEvent(topic, (payload) => latest.current(payload)), [topic]);
+}
+
+/** The `payload` of an SSE envelope (`{topic, at, payload}`), or undefined when unreadable. */
+function payloadOf(e: Event): unknown {
+  try {
+    return (JSON.parse((e as MessageEvent<string>).data) as { payload?: unknown }).payload;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Opens the stream; returns a function that closes it. */
+export function startLiveEvents(queryClient: QueryClient): () => void {
+  if (typeof EventSource === "undefined") {
+    return () => {};
+  }
+  const source = new EventSource("/api/v1/events");
+  const attached = new Set<string>();
+  const attach = (topic: string) => {
+    if (attached.has(topic)) {
+      return;
+    }
+    attached.add(topic);
+    source.addEventListener(topic, (e) => {
+      for (const queryKey of registry.get(topic) ?? []) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      const fns = subscribers.get(topic);
+      if (fns?.size) {
+        const payload = payloadOf(e);
+        if (payload !== undefined) {
+          for (const fn of fns) {
+            fn(payload);
+          }
+        }
+      }
+    });
+  };
+  for (const topic of registry.keys()) {
+    attach(topic);
+  }
+  for (const topic of subscribers.keys()) {
+    attach(topic);
+  }
+  onRegister.add(attach);
+  source.addEventListener("resync", () => void queryClient.invalidateQueries());
+  return () => {
+    onRegister.delete(attach);
+    source.close();
+  };
+}
+
+/** One stream per tab: mount once, in the authenticated `Shell`. */
+export function useLiveEvents() {
+  const queryClient = useQueryClient();
+  useEffect(() => startLiveEvents(queryClient), [queryClient]);
+}

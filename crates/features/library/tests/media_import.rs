@@ -1,0 +1,1023 @@
+//! `Mydia.Jobs.MediaImport` on both backends against real temporary
+//! directories and a fake download importer.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    clippy::await_holding_lock,
+    clippy::cast_possible_wrap,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use crate::common;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use chrono::{DateTime, TimeZone as _, Utc};
+use common::fakes::{FakeImporter, RecordingNotifier, TestPaths};
+use common::{Episode, Fixture, Item, TS};
+use mydia_core::clock::FixedClock;
+use mydia_db::Db;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_jobs::{Job, JobState, JobState as State, Jobs, Outcome, UniqueStates, Worker as _};
+use mydia_library::Library;
+use mydia_library::hooks::{
+    DownloadRecord, DownloadSourceFile, EpisodeSeasonKey, UpgradeDownloadInfo, UpgradeDownloads,
+};
+use mydia_library::imports::{MEDIA_IMPORT, MEDIA_REMATCH, MediaImportWorker};
+use mydia_media::synth::{self, Synth};
+use sea_orm::{ConnectionTrait as _, Statement};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+fn now() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap()
+}
+
+fn job(args: Value, attempt: i32, max_attempts: i32) -> Job {
+    Job {
+        id: 1,
+        state: JobState::Executing,
+        queue: "default".into(),
+        worker: "Mydia.Jobs.MediaImport".into(),
+        args,
+        meta: json!({}),
+        tags: Vec::new(),
+        errors: Vec::new(),
+        attempt,
+        max_attempts,
+        priority: 0,
+        inserted_at: now(),
+        scheduled_at: now(),
+        attempted_at: Some(now()),
+        attempted_by: Vec::new(),
+        cancelled_at: None,
+        completed_at: None,
+        discarded_at: None,
+    }
+}
+
+fn record(id: Uuid, media_item_id: Option<Uuid>, episode_id: Option<Uuid>) -> DownloadRecord {
+    DownloadRecord {
+        id,
+        media_item_id,
+        episode_id,
+        library_path_id: None,
+        title: "Release.Title.2024.1080p".into(),
+        download_client: Some("TestClient".into()),
+        download_client_id: Some("abc123".into()),
+        completed_at: Some(now()),
+        imported_at: None,
+        removal_requested_at: None,
+        match_status: None,
+        metadata: Some(json!({})),
+        path_mapping_remote_prefix: None,
+        path_mapping_local_prefix: None,
+        download_directory: None,
+        job_folder_client: false,
+    }
+}
+
+#[derive(Clone, Default)]
+struct UpgradeDownloadsFixture {
+    redundant_calls: Arc<std::sync::Mutex<Vec<(Uuid, Uuid)>>>,
+}
+
+#[async_trait::async_trait]
+impl UpgradeDownloads for UpgradeDownloadsFixture {
+    async fn occupying_media_item_ids(&self) -> Result<std::collections::HashSet<Uuid>, String> {
+        Ok(std::collections::HashSet::new())
+    }
+
+    async fn occupying_episode_ids(&self) -> Result<std::collections::HashSet<Uuid>, String> {
+        Ok(std::collections::HashSet::new())
+    }
+
+    async fn episodes_in_active_season_packs(
+        &self,
+        _episodes: &[EpisodeSeasonKey],
+    ) -> Result<std::collections::HashSet<Uuid>, String> {
+        Ok(std::collections::HashSet::new())
+    }
+
+    async fn upgrade_download(
+        &self,
+        _download_id: Uuid,
+    ) -> Result<Option<UpgradeDownloadInfo>, String> {
+        Ok(None)
+    }
+
+    async fn blacklist_upgrade_release(
+        &self,
+        _download_id: Uuid,
+        _media_file_id: Option<Uuid>,
+    ) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    async fn blacklist_redundant_upgrade(
+        &self,
+        download_id: Uuid,
+        target_media_file_id: Uuid,
+    ) -> Result<bool, String> {
+        self.redundant_calls
+            .lock()
+            .unwrap()
+            .push((download_id, target_media_file_id));
+        Ok(true)
+    }
+}
+
+struct Env {
+    _test_db: TestDb,
+    db: Db,
+    _root: tempfile::TempDir,
+    lp_id: Uuid,
+    library_root: PathBuf,
+    download_dir: PathBuf,
+    importer: FakeImporter,
+    upgrade: UpgradeDownloadsFixture,
+    notifier: RecordingNotifier,
+    lib: Library,
+    jobs: Jobs,
+}
+
+async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
+    env_at(backend, kind, None).await
+}
+
+/// `s3`: the library path is `s3://wasabi/media` on that fake server.
+async fn env_at(
+    backend: mydia_db::Backend,
+    kind: &str,
+    s3: Option<&mydia_library::test_support::FakeS3>,
+) -> Env {
+    let test_db = TestDb::migrated(backend).await;
+    let db = test_db.db().clone();
+    let root = tempfile::tempdir().unwrap();
+    let library_root = root.path().join("library");
+    let download_dir = root.path().join("downloads");
+    std::fs::create_dir_all(&library_root).unwrap();
+    std::fs::create_dir_all(&download_dir).unwrap();
+    let lp_id = Uuid::new_v4();
+    let library_path = if s3.is_some() {
+        "s3://wasabi/media".to_owned()
+    } else {
+        library_root.display().to_string()
+    };
+    execute_all(
+        &db,
+        &[&format!(
+            "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+             VALUES ('{lp_id}', '{library_path}', '{kind}', TRUE, '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+    let paths = Arc::new(TestPaths::new(vec![TestPaths::lp(
+        lp_id,
+        &library_path,
+        kind,
+    )]));
+    let importer = FakeImporter::default();
+    let upgrade = UpgradeDownloadsFixture::default();
+    let notifier = RecordingNotifier::default();
+    let clock = Arc::new(FixedClock::new(now()));
+    let lib = Library::new(db.clone(), clock.clone(), EventBus::new(16))
+        .with_library_paths(paths)
+        .with_download_importer(Arc::new(importer.clone()))
+        .with_upgrade_downloads(Arc::new(upgrade.clone()))
+        .with_media_server_notifier(Arc::new(notifier.clone()));
+    let lib = match s3 {
+        Some(fake) => lib.with_storage_backends(vec![fake.backend("wasabi")]),
+        None => lib,
+    };
+    let jobs = Jobs::new(db.clone(), clock);
+    Env {
+        _test_db: test_db,
+        db,
+        _root: root,
+        lp_id,
+        library_root,
+        download_dir,
+        importer,
+        upgrade,
+        notifier,
+        lib,
+        jobs,
+    }
+}
+
+impl Env {
+    async fn perform(&self, args: Value, attempt: i32, max_attempts: i32) -> Outcome {
+        let worker = MediaImportWorker::new(self.lib.clone()).with_jobs(self.jobs.clone());
+        worker.perform(&job(args, attempt, max_attempts)).await
+    }
+
+    async fn query(&self, sql: &str) -> Vec<std::collections::HashMap<String, String>> {
+        let rows = self
+            .db
+            .conn()
+            .query_all_raw(Statement::from_string(
+                self.db.conn().get_database_backend(),
+                sql,
+            ))
+            .await
+            .unwrap();
+        rows.into_iter()
+            .map(|row| {
+                let mut map = std::collections::HashMap::new();
+                for (i, col) in row.column_names().iter().enumerate() {
+                    let value: Option<String> = row
+                        .try_get_by_index::<Option<mydia_db::types::DbUuid>>(i)
+                        .ok()
+                        .flatten()
+                        .map(|u| u.0.to_string())
+                        .or_else(|| row.try_get_by_index::<Option<String>>(i).ok().flatten())
+                        .or_else(|| {
+                            row.try_get_by_index::<Option<i64>>(i)
+                                .ok()
+                                .flatten()
+                                .map(|n| n.to_string())
+                        })
+                        .or_else(|| {
+                            row.try_get_by_index::<Option<bool>>(i)
+                                .ok()
+                                .flatten()
+                                .map(|b| b.to_string())
+                        });
+                    map.insert(col.clone(), value.unwrap_or_default());
+                }
+                map
+            })
+            .collect()
+    }
+}
+
+fn write_source(env: &Env, relative: &str, bytes: &[u8]) -> DownloadSourceFile {
+    let path = env.download_dir.join(relative);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+    }
+    std::fs::write(&path, bytes).unwrap();
+    DownloadSourceFile {
+        path: path.display().to_string(),
+        size: Some(i64::try_from(bytes.len()).unwrap()),
+    }
+}
+
+#[tokio::test]
+async fn upgrade_import_resolves_supersedes_and_blacklists_redundant_target() {
+    for backend in backends() {
+        // Movie upgrade: no scorable current file, so the download's
+        // upgrade_target_media_file_id is the fallback superseded pointer.
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx
+            .insert_movie(Item::new("The Matrix").year(1999).library(e.lp_id))
+            .await;
+        let old_id = Uuid::new_v4();
+        execute_all(
+            &e.db,
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, inserted_at, updated_at)                  VALUES ('{old_id}', '{movie}', '{}', 'f/old.mkv', 5, '{TS}', '{TS}')",
+                e.lp_id
+            )],
+        )
+        .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.title = "The.Matrix.1999.1080p.BluRay".into();
+        rec.metadata = Some(json!({"upgrade_target_media_file_id": old_id.to_string()}));
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e, "The.Matrix.1999.1080p.x264.mkv", b"fresh-encode");
+        e.importer.set_files(vec![source]);
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let rows = e
+            .query("SELECT id, supersedes_media_file_id FROM media_files")
+            .await;
+        assert_eq!(rows.len(), 2, "{backend:?}");
+        assert!(
+            rows.iter().any(|row| row["id"] != old_id.to_string()
+                && row["supersedes_media_file_id"] == old_id.to_string()),
+            "{rows:?}"
+        );
+
+        // Episode upgrade: per-file lookup only, never the shared target.
+        let e2 = env(backend, "series").await;
+        let fx2 = Fixture::new(&e2.db);
+        let show = fx2.insert_show(Item::new("Silo").library(e2.lp_id)).await;
+        let episode = fx2
+            .insert_episode_with(show, &Episode::new(1, 1).title("Pilot"))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(show), Some(episode));
+        rec.metadata = Some(json!({"upgrade_target_media_file_id": old_id.to_string()}));
+        e2.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e2, "Silo.S01E01.Pilot.1080p.mkv", b"episode-one-payload");
+        e2.importer.set_files(vec![source]);
+        let outcome = e2
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let rows = e2
+            .query("SELECT id, supersedes_media_file_id FROM media_files")
+            .await;
+        assert_eq!(rows.len(), 1, "{backend:?}");
+        assert_eq!(rows[0]["supersedes_media_file_id"], "", "{rows:?}");
+
+        // Redundant upgrade import onto the target at the same size:
+        // blacklists the release and reuses the existing row.
+        let e3 = env(backend, "movies").await;
+        let fx3 = Fixture::new(&e3.db);
+        let movie = fx3
+            .insert_movie(Item::new("The Matrix").year(1999).library(e3.lp_id))
+            .await;
+        let target_id = Uuid::new_v4();
+        let rel = "The Matrix (1999)/The.Matrix.1999.1080p.x264.mkv";
+        let target_path = e3.library_root.join(rel);
+        std::fs::create_dir_all(target_path.parent().unwrap()).unwrap();
+        std::fs::write(&target_path, b"same-bytes").unwrap();
+        execute_all(
+            &e3.db,
+            &[&format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, inserted_at, updated_at)                  VALUES ('{target_id}', '{movie}', '{}', '{rel}', 10, '{TS}', '{TS}')",
+                e3.lp_id
+            )],
+        )
+        .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.title = "The.Matrix.1999.1080p.BluRay".into();
+        rec.metadata = Some(json!({"upgrade_target_media_file_id": target_id.to_string()}));
+        e3.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e3, "The.Matrix.1999.1080p.x264.mkv", b"same-bytes");
+        e3.importer.set_files(vec![source]);
+        let outcome = e3
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        assert_eq!(
+            e3.upgrade.redundant_calls.lock().unwrap().as_slice(),
+            &[(download_id, target_id)],
+            "{backend:?}"
+        );
+        let rows = e3.query("SELECT id FROM media_files").await;
+        assert_eq!(rows.len(), 1, "{backend:?}");
+        assert_eq!(rows[0]["id"], target_id.to_string());
+    }
+}
+
+/// `Paths.build_destination_path/2` with `prefer_file_id: upgrade_target_id/1`:
+/// a movie upgrade lands in the folder the replaced file occupies, while any
+/// other import of the movie goes to the item's fullest folder.
+#[tokio::test]
+async fn upgrade_import_chooses_the_replaced_files_folder_over_the_fullest_one() {
+    const FULL: &str = "The Matrix (1999)";
+    const OLD: &str = "The Matrix (1999) [tmdbid-603]";
+    for backend in backends() {
+        for (upgrade, expected) in [(false, FULL), (true, OLD)] {
+            let e = env(backend, "movies").await;
+            let fx = Fixture::new(&e.db);
+            let movie = fx
+                .insert_movie(Item::new("The Matrix").year(1999).library(e.lp_id))
+                .await;
+            let target_id = Uuid::new_v4();
+            // Two files in the fullest folder, the file to replace alone in the other.
+            for (id, rel) in [
+                (Uuid::new_v4(), format!("{FULL}/The.Matrix.1999.720p.mkv")),
+                (Uuid::new_v4(), format!("{FULL}/The.Matrix.1999.480p.mkv")),
+                (target_id, format!("{OLD}/The.Matrix.1999.1080p.mkv")),
+            ] {
+                execute_all(
+                    &e.db,
+                    &[&format!(
+                        "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, inserted_at, updated_at) \
+                         VALUES ('{id}', '{movie}', '{}', '{rel}', 5, '{TS}', '{TS}')",
+                        e.lp_id
+                    )],
+                )
+                .await;
+            }
+            let download_id = Uuid::new_v4();
+            let mut rec = record(download_id, Some(movie), None);
+            rec.title = "The.Matrix.1999.2160p.BluRay".into();
+            rec.metadata = Some(if upgrade {
+                json!({"upgrade_target_media_file_id": target_id.to_string()})
+            } else {
+                json!({})
+            });
+            e.importer.state.lock().unwrap().record = Some(rec);
+            let source = write_source(&e, "The.Matrix.1999.2160p.x265.mkv", b"fresh-encode");
+            e.importer.set_files(vec![source]);
+            let outcome = e
+                .perform(
+                    json!({"download_id": download_id, "partial": false}),
+                    1,
+                    1000,
+                )
+                .await;
+            assert_eq!(outcome, Outcome::Ok, "{backend:?} upgrade={upgrade}");
+            let rows = e
+                .query("SELECT relative_path FROM media_files WHERE relative_path LIKE '%2160p%'")
+                .await;
+            assert_eq!(rows.len(), 1, "{backend:?} upgrade={upgrade}: {rows:?}");
+            assert_eq!(
+                rows[0]["relative_path"]
+                    .rsplit_once('/')
+                    .map(|(dir, _)| dir),
+                Some(expected),
+                "{backend:?} upgrade={upgrade}"
+            );
+        }
+    }
+}
+
+#[test]
+fn worker_defs_match_elixir() {
+    assert_eq!(MEDIA_IMPORT.name, "Mydia.Jobs.MediaImport");
+    assert_eq!(MEDIA_IMPORT.queue, "default");
+    assert_eq!(MEDIA_IMPORT.max_attempts, 1000);
+    let unique = MEDIA_IMPORT.unique.expect("unique");
+    assert_eq!(unique.period, mydia_jobs::Period::Seconds(600));
+    assert_eq!(unique.keys, &["download_id", "partial"]);
+    assert_eq!(unique.states, UniqueStates::Incomplete);
+
+    assert_eq!(MEDIA_REMATCH.name, "Mydia.Jobs.MediaRematch");
+    assert_eq!(MEDIA_REMATCH.queue, "default");
+    assert_eq!(MEDIA_REMATCH.max_attempts, 10);
+    let unique = MEDIA_REMATCH.unique.expect("unique");
+    assert_eq!(unique.period, mydia_jobs::Period::Infinity);
+    assert_eq!(unique.keys, &["download_id"]);
+    assert_eq!(
+        unique.states,
+        UniqueStates::List(&[
+            State::Suspended,
+            State::Available,
+            State::Scheduled,
+            State::Retryable,
+            State::Executing,
+        ])
+    );
+}
+
+#[tokio::test]
+async fn movie_import_places_file_and_updates_download() {
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx
+            .insert_movie(Item::new("The Matrix").year(1999).library(e.lp_id))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.title = "The.Matrix.1999.1080p.BluRay".into();
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e, "The.Matrix.1999.1080p.x264.mkv", b"video-bytes");
+        e.importer.set_files(vec![source.clone()]);
+
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        let rel = "The Matrix (1999)/The.Matrix.1999.1080p.x264.mkv";
+        assert!(
+            e.library_root.join(rel).exists(),
+            "{backend:?} destination missing"
+        );
+        assert!(
+            std::path::Path::new(&source.path).exists(),
+            "seeding torrent source kept"
+        );
+        let files = e
+            .query(
+                "SELECT relative_path, media_item_id, episode_id, size, resolution, codec, metadata \
+                 FROM media_files",
+            )
+            .await;
+        assert_eq!(files.len(), 1, "{backend:?}");
+        assert_eq!(files[0]["relative_path"], rel);
+        assert_eq!(files[0]["media_item_id"], movie.to_string());
+        assert_eq!(files[0]["episode_id"], "");
+        assert_eq!(files[0]["size"], source.size.unwrap().to_string());
+        assert_eq!(files[0]["resolution"], "1080p");
+        assert_eq!(files[0]["codec"], "x264");
+        let metadata: Value = serde_json::from_str(&files[0]["metadata"]).unwrap();
+        assert_eq!(
+            metadata["imported_from_download_id"],
+            json!(download_id.to_string())
+        );
+        assert_eq!(metadata["download_client"], json!("TestClient"));
+
+        let state = e.importer.state.lock().unwrap();
+        assert_eq!(state.successes.len(), 1, "{backend:?}");
+        let success = &state.successes[0];
+        assert_eq!(success.imported_at, now());
+        assert_eq!(success.match_status, None);
+        assert!(success.clear_retry);
+        assert_eq!(
+            success.metadata.as_ref().unwrap()["import_placement"],
+            json!({"method": "hardlink"})
+        );
+        assert!(state.removed_from_client, "{backend:?}");
+        assert!(state.failures.is_empty());
+        // `MediaImport.finish_import/6` ends with `MediaServerNotifier.notify_all()`.
+        assert_eq!(e.notifier.calls(), vec![None], "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn tv_episode_resolves_and_unresolved_files_are_flagged() {
+    for backend in backends() {
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = fx.insert_show(Item::new("Silo").library(e.lp_id)).await;
+        let episode = fx
+            .insert_episode_with(show, &Episode::new(1, 1).title("Pilot"))
+            .await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record =
+            Some(record(download_id, Some(show), Some(episode)));
+        let source = write_source(&e, "Silo.S01E01.Pilot.1080p.mkv", b"episode-one-payload");
+        e.importer.set_files(vec![source]);
+
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let files = e
+            .query("SELECT relative_path, episode_id, media_item_id FROM media_files")
+            .await;
+        assert_eq!(files.len(), 1, "{backend:?}");
+        assert_eq!(
+            files[0]["relative_path"],
+            "Silo/Season 01/Silo.S01E01.Pilot.1080p.mkv"
+        );
+        assert_eq!(files[0]["episode_id"], episode.to_string());
+        assert_eq!(files[0]["media_item_id"], "");
+        let links = e
+            .query("SELECT media_file_id, episode_id FROM media_file_episodes")
+            .await;
+        assert_eq!(links.len(), 1, "{backend:?}");
+        assert_eq!(links[0]["episode_id"], episode.to_string());
+
+        // A file naming an episode the show lacks is unresolved.
+        let e2 = env(backend, "series").await;
+        let fx = Fixture::new(&e2.db);
+        let show = fx
+            .insert_show(Item::new("Quiet Harbor").library(e2.lp_id))
+            .await;
+        let download_id = Uuid::new_v4();
+        e2.importer.state.lock().unwrap().record = Some(record(download_id, Some(show), None));
+        let source = write_source(&e2, "Quiet.Harbor.S02E05.1080p.WEB.mkv", b"episode-payload");
+        e2.importer.set_files(vec![source]);
+        let outcome = e2
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Error(":all_files_unresolved".into()));
+        assert!(e2.query("SELECT id FROM media_files").await.is_empty());
+        let state = e2.importer.state.lock().unwrap();
+        assert_eq!(state.unresolved_updates.len(), 1, "{backend:?}");
+        let metadata = &state.unresolved_updates[0].1;
+        let unresolved = metadata["unresolved_files"].as_array().unwrap();
+        assert_eq!(unresolved.len(), 1);
+        assert_eq!(unresolved[0]["name"], "Quiet.Harbor.S02E05.1080p.WEB.mkv");
+        assert_eq!(unresolved[0]["parsed_season"], 2);
+        assert_eq!(unresolved[0]["parsed_episode"], 5);
+        let snapshot = &state.metadata_updates.last().unwrap().1;
+        assert_eq!(snapshot["import_candidates"][0]["skip_reason"], Value::Null);
+        assert!(snapshot["import_candidates_at"].is_string());
+        assert_eq!(state.successes.len(), 0);
+        assert!(!state.failures.last().unwrap().1.terminal);
+    }
+}
+
+#[tokio::test]
+async fn failures_classify_terminal_and_record_reason() {
+    for backend in backends() {
+        // Path mapping mismatch is terminal on the first attempt.
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx.insert_movie(Item::new("Film").library(e.lp_id)).await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+        e.importer
+            .set_list_error("path_mapping_mismatch:/no/such/path");
+        let outcome = e
+            .perform(json!({"download_id": download_id}), 1, 1000)
+            .await;
+        assert_eq!(
+            outcome,
+            Outcome::Cancel("{:path_mapping_mismatch, \"/no/such/path\"}".into())
+        );
+        let state = e.importer.state.lock().unwrap();
+        let failure = &state.failures[0].1;
+        assert!(failure.terminal);
+        assert_eq!(failure.attempt, 1);
+        assert_eq!(
+            failure.failure_reason.as_deref(),
+            Some("path_mapping_mismatch")
+        );
+        assert_eq!(failure.reported_path.as_deref(), Some("/no/such/path"));
+        assert!(failure.message.contains("can't access the download path"));
+        drop(state);
+
+        // No importable files: terminal, snapshot candidates stored.
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx.insert_movie(Item::new("Film").library(e.lp_id)).await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+        let source = write_source(&e, "Movie.2024.1080p.exe", b"not video");
+        e.importer.set_files(vec![source]);
+        let outcome = e
+            .perform(json!({"download_id": download_id}), 1, 1000)
+            .await;
+        assert_eq!(outcome, Outcome::Cancel(":no_importable_files".into()));
+        let state = e.importer.state.lock().unwrap();
+        let failure = &state.failures[0].1;
+        assert!(failure.terminal);
+        assert_eq!(
+            failure.failure_reason.as_deref(),
+            Some("no_importable_files")
+        );
+        assert!(
+            failure
+                .message
+                .starts_with("No importable files found for movie")
+        );
+        let snapshot = &state.metadata_updates.last().unwrap().1;
+        assert_eq!(
+            snapshot["import_candidates"][0]["skip_reason"],
+            "not_video_extension"
+        );
+        assert!(snapshot["import_candidates"][0].get("probe").is_none());
+        drop(state);
+
+        // path_not_found retries until attempt 3, then cancels.
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx.insert_movie(Item::new("Film").library(e.lp_id)).await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+        e.importer.set_list_error("path_not_found:/missing/leaf");
+        let first = e
+            .perform(json!({"download_id": download_id}), 1, 1000)
+            .await;
+        assert_eq!(
+            first,
+            Outcome::Error("{:path_not_found, \"/missing/leaf\"}".into())
+        );
+        let second = e
+            .perform(json!({"download_id": download_id}), 3, 1000)
+            .await;
+        assert_eq!(
+            second,
+            Outcome::Cancel("{:path_not_found, \"/missing/leaf\"}".into())
+        );
+        let state = e.importer.state.lock().unwrap();
+        assert!(!state.failures[0].1.terminal);
+        assert!(state.failures[1].1.terminal);
+        assert!(
+            state.failures[0]
+                .1
+                .message
+                .contains("Download path not found")
+        );
+        drop(state);
+
+        // Snooze retry scheduling for incomplete downloads.
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx.insert_movie(Item::new("Film").library(e.lp_id)).await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.completed_at = None;
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok);
+        let scheduled = e
+            .jobs
+            .history(&mydia_jobs::HistoryFilter {
+                worker: Some("Mydia.Jobs.MediaImport".into()),
+                state: Some(State::Scheduled),
+                limit: 10,
+                offset: 0,
+            })
+            .await
+            .unwrap();
+        assert_eq!(scheduled.len(), 1, "{backend:?}");
+        assert_eq!(scheduled[0].arg("snooze_count"), Some(&json!(1)));
+        assert_eq!(scheduled[0].arg("partial"), Some(&json!(false)));
+        assert_eq!(scheduled[0].queue, "default");
+
+        // 12th snooze marks failure and errors.
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "snooze_count": 12}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Error(":download_not_completed".into()));
+        let state = e.importer.state.lock().unwrap();
+        let failure = &state.failures[0].1;
+        assert_eq!(
+            failure.failure_reason.as_deref(),
+            Some("download_not_completed")
+        );
+        assert!(!failure.terminal);
+        assert!(failure.message.contains("not yet complete"));
+    }
+}
+
+#[tokio::test]
+async fn extension_rejected_video_file_records_content_probe_verdict() {
+    let Some(_tools) = synth::require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx.insert_movie(Item::new("Film").library(e.lp_id)).await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+
+        let generated = synth::video(
+            &e.download_dir,
+            "payload",
+            &Synth {
+                container: "mp4",
+                ..Synth::default()
+            },
+        );
+        let rejected = e.download_dir.join("Obfuscated.Release.bin");
+        std::fs::rename(&generated, &rejected).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&rejected)
+            .unwrap()
+            .set_len(10_485_761)
+            .unwrap();
+        let size = i64::try_from(std::fs::metadata(&rejected).unwrap().len()).unwrap();
+        e.importer.set_files(vec![DownloadSourceFile {
+            path: rejected.display().to_string(),
+            size: Some(size),
+        }]);
+
+        let outcome = e
+            .perform(json!({"download_id": download_id}), 1, 1000)
+            .await;
+        assert_eq!(
+            outcome,
+            Outcome::Cancel(":no_importable_files".into()),
+            "{backend:?}"
+        );
+        let state = e.importer.state.lock().unwrap();
+        let snapshot = &state.metadata_updates.last().unwrap().1;
+        let candidate = &snapshot["import_candidates"][0];
+        assert_eq!(
+            candidate["skip_reason"], "not_video_extension",
+            "{backend:?}"
+        );
+        assert_eq!(candidate["probe"]["status"], "media", "{backend:?}");
+        assert_eq!(
+            candidate["probe"]["detail"], "mov,mp4,m4a,3gp,3g2,mj2, 0:02, h264",
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn targeted_and_early_imports_use_target_files() {
+    for backend in backends() {
+        // Targeted import: bypasses the extension filter and clears retry metadata.
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = fx.insert_show(Item::new("Silo").library(e.lp_id)).await;
+        let episode = fx
+            .insert_episode_with(show, &Episode::new(1, 1).title("Pilot"))
+            .await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(show), None));
+        let source = write_source(&e, "A1B2C3.bin", b"obfuscated-payload");
+        let outcome = e
+            .perform(
+                json!({
+                    "download_id": download_id,
+                    "target_files": [{"path": source.path, "episode_id": episode}],
+                    "use_hardlinks": true,
+                }),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let files = e
+            .query("SELECT relative_path, episode_id FROM media_files")
+            .await;
+        assert_eq!(files.len(), 1, "{backend:?}");
+        assert_eq!(files[0]["relative_path"], "Silo/Season 01/A1B2C3.bin");
+        assert_eq!(files[0]["episode_id"], episode.to_string());
+        let state = e.importer.state.lock().unwrap();
+        assert_eq!(state.successes.len(), 1);
+        let metadata = state.successes[0].metadata.as_ref().unwrap();
+        assert!(metadata.get("unresolved_files").is_none());
+        assert!(metadata.get("import_candidates").is_none());
+        drop(state);
+        // A targeted import notifies the media servers too.
+        assert_eq!(e.notifier.calls(), vec![None], "{backend:?}");
+
+        // Partial (early) import: places files, keeps imported_at nil and
+        // records early_imported metadata.
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = fx.insert_show(Item::new("Silo").library(e.lp_id)).await;
+        let ep1 = fx
+            .insert_episode_with(show, &Episode::new(1, 1).title("Pilot"))
+            .await;
+        let ep2 = fx
+            .insert_episode_with(show, &Episode::new(1, 2).title("Second"))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(show), None);
+        rec.completed_at = None;
+        rec.metadata = Some(json!({"season_pack": true, "season_number": 1}));
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e, "Silo.S01E01.Pilot.1080p.mkv", b"early-episode-payload");
+        let missing = e
+            .download_dir
+            .join("Silo.S01E02.gone.mkv")
+            .display()
+            .to_string();
+        let outcome = e
+            .perform(
+                json!({
+                    "download_id": download_id,
+                    "target_files": [
+                        {"path": source.path, "episode_id": ep1},
+                        {"path": missing, "episode_id": ep2},
+                    ],
+                    "partial": true,
+                    "use_hardlinks": true,
+                }),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        let state = e.importer.state.lock().unwrap();
+        assert!(state.successes.is_empty());
+        assert_eq!(state.metadata_updates.len(), 1, "{backend:?}");
+        let metadata = &state.metadata_updates[0].1;
+        assert_eq!(metadata["early_imported_paths"], json!([source.path]));
+        assert_eq!(
+            metadata["early_imported_episode_ids"],
+            json!([ep1.to_string()])
+        );
+        assert_eq!(metadata["early_import_failed_paths"], json!([missing]));
+        assert_eq!(metadata["season_pack"], true);
+        drop(state);
+        // A partial import that placed a file notifies once.
+        assert_eq!(e.notifier.calls(), vec![None], "{backend:?}");
+        assert!(std::path::Path::new(&source.path).exists());
+        assert_eq!(e.query("SELECT id FROM media_files").await.len(), 1);
+        assert_eq!(
+            e.query("SELECT episode_id FROM media_files").await[0]["episode_id"],
+            ep1.to_string()
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_partial_import_that_places_nothing_does_not_notify_media_servers() {
+    for backend in backends() {
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = fx.insert_show(Item::new("Silo").library(e.lp_id)).await;
+        let ep1 = fx
+            .insert_episode_with(show, &Episode::new(1, 1).title("Pilot"))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(show), None);
+        rec.completed_at = None;
+        rec.metadata = Some(json!({"season_pack": true, "season_number": 1}));
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let missing = e
+            .download_dir
+            .join("Silo.S01E01.gone.mkv")
+            .display()
+            .to_string();
+        let outcome = e
+            .perform(
+                json!({
+                    "download_id": download_id,
+                    "target_files": [{"path": missing, "episode_id": ep1}],
+                    "partial": true,
+                    "use_hardlinks": true,
+                }),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        // `if placed != [], do: MediaServerNotifier.notify_all()`.
+        assert!(e.notifier.calls().is_empty(), "{backend:?}");
+    }
+}
+
+/// Placement into an `s3://` library: the file is copied to the object
+/// store under the item folder (no local directory is made), the row names
+/// the library path and relative path, and the source stays for a seeding
+/// client.
+#[tokio::test]
+async fn movie_import_places_file_into_an_s3_library() {
+    for backend in backends() {
+        let fake = mydia_library::test_support::FakeS3::start("media").await;
+        let e = env_at(backend, "movies", Some(&fake)).await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx
+            .insert_movie(Item::new("The Matrix").year(1999).library(e.lp_id))
+            .await;
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(movie), None);
+        rec.title = "The.Matrix.1999.1080p.BluRay".into();
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let source = write_source(&e, "The.Matrix.1999.1080p.x264.mkv", b"video-bytes");
+        e.importer.set_files(vec![source.clone()]);
+
+        let outcome = e
+            .perform(
+                json!({"download_id": download_id, "partial": false}),
+                1,
+                1000,
+            )
+            .await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+
+        let rel = "The Matrix (1999)/The.Matrix.1999.1080p.x264.mkv";
+        let key = format!("media/{rel}");
+        assert_eq!(
+            fake.get(&key).as_deref(),
+            Some(&b"video-bytes"[..]),
+            "{backend:?}: object missing, keys {:?}",
+            fake.keys()
+        );
+        assert!(std::path::Path::new(&source.path).exists());
+        assert!(!e.library_root.join(rel).exists());
+        let files = e
+            .query("SELECT relative_path, library_path_id, media_item_id, size FROM media_files")
+            .await;
+        assert_eq!(files.len(), 1, "{backend:?}");
+        assert_eq!(files[0]["relative_path"], rel);
+        assert_eq!(files[0]["library_path_id"], e.lp_id.to_string());
+        assert_eq!(files[0]["media_item_id"], movie.to_string());
+        assert_eq!(files[0]["size"], source.size.unwrap().to_string());
+        let state = e.importer.state.lock().unwrap();
+        assert_eq!(state.successes.len(), 1, "{backend:?}");
+        assert!(state.failures.is_empty(), "{:?}", state.failures);
+        // An object copy has no local hardlink/copy summary to report.
+        assert!(
+            state.successes[0]
+                .metadata
+                .as_ref()
+                .is_none_or(|m| m.get("import_placement").is_none()),
+            "{backend:?}"
+        );
+    }
+}

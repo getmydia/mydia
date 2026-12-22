@@ -1,0 +1,1281 @@
+//! `Mydia.Downloads.Seedbox` + `Seedbox.Fetcher` + `Seedbox.Connection`:
+//! intercepts a remote torrent client's completed/seeding torrents for configs
+//! with `connection_settings["remote_fetch"]["enabled"]`, pulls the payload
+//! from the seedbox over SFTP into the local download directory, and holds the
+//! download at `queued` / `downloading` / `error` until the local copy is
+//! ready. `Download.metadata["save_path"]` is set to the local path on
+//! completion; `completed_at` is deliberately left nil for `DownloadMonitor`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use mydia_db::types::{DbUuid, UtcMicros, UtcSeconds};
+use russh::keys::PrivateKeyWithHashAlg;
+use russh::keys::PublicKeyOrCertificate;
+use russh_sftp::client::SftpSession;
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _, AsyncWriteExt as _};
+use uuid::Uuid;
+
+use crate::entities::downloads;
+use crate::model::{ClientConfig, DownloadState, DownloadStatus};
+use crate::service::Downloads;
+
+const MAX_RETRIES: u32 = 3;
+const RETRY_DELAY_BASE_MS: u64 = 5_000;
+const CHUNK_SIZE: usize = 1_048_576;
+const DEFAULT_MAX_CONCURRENT_TRANSFERS: usize = 2;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// One remote path's kind, as `File.Stat` reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteEntry {
+    File { size: u64 },
+    Dir,
+    Other,
+}
+
+/// A reader over one remote file.
+#[async_trait]
+pub trait RemoteReader: Send {
+    async fn seek(&mut self, offset: u64) -> Result<(), String>;
+    async fn read_chunk(&mut self, len: usize) -> Result<Option<Vec<u8>>, String>;
+    async fn close(self: Box<Self>) -> Result<(), String>;
+}
+
+/// The SFTP operations the fetcher needs; the production implementation talks
+/// to `SftpSession`, tests use an in-memory fake.
+#[async_trait]
+pub trait RemoteFs: Send + Sync {
+    async fn metadata(&self, path: &str) -> Result<RemoteEntry, String>;
+    async fn list_dir(&self, path: &str) -> Result<Vec<String>, String>;
+    async fn open_read(&self, path: &str) -> Result<Box<dyn RemoteReader>, String>;
+    async fn delete_file(&self, path: &str) -> Result<(), String>;
+    async fn delete_dir(&self, path: &str) -> Result<(), String>;
+}
+
+/// Registry of running seedbox fetchers keyed by download id (Elixir's
+/// `Registry` `{:seedbox_fetcher, download_id}` with `client_name` as value).
+#[derive(Default)]
+pub struct SeedboxState {
+    running: Mutex<HashMap<Uuid, String>>,
+}
+
+struct RunningGuard {
+    state: Arc<SeedboxState>,
+    download_id: Uuid,
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        self.state.release(self.download_id);
+    }
+}
+
+impl SeedboxState {
+    pub(crate) fn is_running(&self, download_id: Uuid) -> bool {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(&download_id)
+    }
+
+    pub(crate) fn count_running(&self, client_name: &str) -> usize {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .filter(|name| name.as_str() == client_name)
+            .count()
+    }
+
+    fn claim(self: &Arc<Self>, download_id: Uuid, client_name: &str) -> bool {
+        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        if running.contains_key(&download_id) {
+            return false;
+        }
+        running.insert(download_id, client_name.to_owned());
+        true
+    }
+
+    fn guard(self: &Arc<Self>, download_id: Uuid) -> RunningGuard {
+        RunningGuard {
+            state: Arc::clone(self),
+            download_id,
+        }
+    }
+
+    fn release(&self, download_id: Uuid) {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&download_id);
+    }
+}
+
+fn remote_fetch_config(config: &ClientConfig) -> Option<Value> {
+    let remote_fetch = config.connection_settings.get("remote_fetch")?;
+    let enabled = remote_fetch.get("enabled")?;
+    if enabled == &Value::Bool(true) || enabled.as_str() == Some("true") {
+        Some(remote_fetch.clone())
+    } else {
+        None
+    }
+}
+
+fn max_concurrent_transfers(remote_fetch: &Value) -> usize {
+    match remote_fetch.get("max_concurrent_transfers") {
+        None | Some(Value::Null) => DEFAULT_MAX_CONCURRENT_TRANSFERS,
+        Some(value) => normalize_max_concurrent(value),
+    }
+}
+
+fn normalize_max_concurrent(value: &Value) -> usize {
+    match value {
+        Value::Number(number) => number
+            .as_u64()
+            .or_else(|| number.as_i64().and_then(|v| u64::try_from(v).ok()))
+            .and_then(|v| usize::try_from(v).ok())
+            .unwrap_or(DEFAULT_MAX_CONCURRENT_TRANSFERS),
+        Value::String(text) => text
+            .parse::<usize>()
+            .unwrap_or(DEFAULT_MAX_CONCURRENT_TRANSFERS),
+        _ => DEFAULT_MAX_CONCURRENT_TRANSFERS,
+    }
+}
+
+fn delete_after_transfer(remote_fetch: &Value) -> bool {
+    remote_fetch
+        .get("delete_after_transfer")
+        .is_some_and(|value| value == &Value::Bool(true) || value.as_str() == Some("true"))
+}
+
+fn remote_path(status: &DownloadStatus, remote_fetch: &Value) -> String {
+    match remote_fetch
+        .get("remote_path_prefix")
+        .and_then(Value::as_str)
+    {
+        Some(prefix) if !prefix.is_empty() => status
+            .save_path
+            .strip_prefix(prefix)
+            .unwrap_or(&status.save_path)
+            .to_owned(),
+        _ => status.save_path.clone(),
+    }
+}
+
+fn row_metadata(row: &downloads::Model) -> Value {
+    row.metadata
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+fn local_save_path(row: &downloads::Model) -> Option<String> {
+    row_metadata(row)
+        .get("save_path")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+}
+
+impl Downloads {
+    /// `Seedbox.maybe_apply_remote_fetch/3`: intercept completed/seeding
+    /// torrents of a `remote_fetch` client. `None`/disabled configs and rows
+    /// with no matching download are left untouched.
+    pub(crate) fn apply_remote_fetch(
+        &self,
+        config: &ClientConfig,
+        torrents: &mut HashMap<String, DownloadStatus>,
+        rows: &[downloads::Model],
+    ) {
+        let Some(remote_fetch) = remote_fetch_config(config) else {
+            return;
+        };
+        let client_name = config.name.clone();
+        let download_directory = config.download_directory.clone();
+        let rows_by_id: HashMap<&str, &downloads::Model> = rows
+            .iter()
+            .filter(|row| row.download_client.as_deref() == Some(config.name.as_str()))
+            .filter_map(|row| {
+                row.download_client_id
+                    .as_deref()
+                    .map(|client_id| (client_id, row))
+            })
+            .collect();
+        let max_concurrent = max_concurrent_transfers(&remote_fetch);
+        let torrents_snapshot: Vec<String> = torrents.keys().cloned().collect();
+        for id in torrents_snapshot {
+            let Some(row) = rows_by_id.get(id.as_str()).copied() else {
+                continue;
+            };
+            let Some(status) = torrents.get_mut(&id) else {
+                continue;
+            };
+            if let Some(local_save_path) = local_save_path(row) {
+                status.save_path = local_save_path;
+            } else if !matches!(
+                status.state,
+                DownloadState::Completed | DownloadState::Seeding
+            ) {
+                // Remote torrent still downloading/paused: keep its status.
+            } else if row.import_failed_at.is_some() {
+                status.state = DownloadState::Error;
+            } else if self.seedbox.is_running(row.id.0) {
+                let bytes = row.bytes_pulled.unwrap_or(0);
+                let progress = if status.size > 0 {
+                    bytes as f64 / status.size as f64 * 100.0
+                } else {
+                    0.0
+                };
+                status.state = DownloadState::Downloading;
+                status.downloaded = bytes;
+                status.progress = progress;
+            } else {
+                if self.seedbox.count_running(&client_name) < max_concurrent {
+                    let remote = remote_path(status, &remote_fetch);
+                    if self.seedbox.claim(row.id.0, &client_name) {
+                        let state = FetchState {
+                            download_id: row.id.0,
+                            client_name: client_name.clone(),
+                            remote_fetch: remote_fetch.clone(),
+                            remote_path: remote,
+                            download_directory: download_directory.clone(),
+                            max_retries: MAX_RETRIES,
+                            retry_delay_base_ms: RETRY_DELAY_BASE_MS,
+                        };
+                        let guard = self.seedbox.guard(row.id.0);
+                        let downloads = self.clone();
+                        tokio::spawn(async move {
+                            let _guard = guard;
+                            run_fetcher(&downloads, state).await;
+                        });
+                    }
+                }
+                status.state = DownloadState::Queued;
+                status.progress = 0.0;
+                status.downloaded = 0;
+            }
+        }
+    }
+
+    /// `Seedbox.Connection.open/1` probe for the admin page's Test button.
+    pub async fn test_seedbox_connection(remote_fetch: &Value) -> Result<(), String> {
+        let _remote = open_remote(remote_fetch).await?;
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct FetchState {
+    download_id: Uuid,
+    #[allow(dead_code, reason = "kept with the Elixir fetcher state shape")]
+    client_name: String,
+    remote_fetch: Value,
+    remote_path: String,
+    download_directory: Option<String>,
+    max_retries: u32,
+    retry_delay_base_ms: u64,
+}
+
+enum Attempt {
+    Done,
+    Deleted,
+    Failed(String),
+}
+
+async fn run_fetcher(downloads: &Downloads, state: FetchState) {
+    let mut retries_left = state.max_retries;
+    loop {
+        match run_attempt(downloads, &state).await {
+            Attempt::Done | Attempt::Deleted => return,
+            Attempt::Failed(reason) => {
+                if retries_left > 0 {
+                    tracing::warn!(
+                        download_id = %state.download_id,
+                        retries_left,
+                        reason = %reason,
+                        "Seedbox fetch attempt failed"
+                    );
+                    let retry_ms =
+                        u64::from(state.max_retries - retries_left + 1) * state.retry_delay_base_ms;
+                    tokio::time::sleep(Duration::from_millis(retry_ms)).await;
+                    retries_left -= 1;
+                    continue;
+                }
+                fail_download(downloads, state.download_id, &reason).await;
+                return;
+            }
+        }
+    }
+}
+
+async fn run_attempt(downloads: &Downloads, state: &FetchState) -> Attempt {
+    let Some(download_directory) = state.download_directory.as_deref() else {
+        return Attempt::Failed("missing download_directory".to_owned());
+    };
+    let remote = match open_remote(&state.remote_fetch).await {
+        Ok(remote) => remote,
+        Err(error) => return Attempt::Failed(error),
+    };
+    match transfer_all(remote.as_ref(), state, downloads).await {
+        Ok(()) => {
+            maybe_delete_remote(remote.as_ref(), state).await;
+            finalize(downloads, state, download_directory).await
+        }
+        Err(error) => Attempt::Failed(error),
+    }
+}
+
+async fn finalize(downloads: &Downloads, state: &FetchState, download_directory: &str) -> Attempt {
+    let Ok(Some(row)) = downloads.get_download(state.download_id).await else {
+        return Attempt::Deleted;
+    };
+    let save_path = local_download_dir(download_directory, state.download_id)
+        .to_string_lossy()
+        .into_owned();
+    let mut metadata = row_metadata(&row);
+    if let Some(object) = metadata.as_object_mut() {
+        object.insert("save_path".to_owned(), json!(save_path));
+    } else {
+        metadata = json!({"save_path": save_path});
+    }
+    let metadata_text = metadata.to_string();
+    match downloads
+        .update_download(row, |active| {
+            active.metadata = sea_orm::Set(Some(metadata_text));
+        })
+        .await
+    {
+        Ok(_) => Attempt::Done,
+        Err(error) => match downloads.get_download(state.download_id).await {
+            Ok(None) => Attempt::Deleted,
+            _ => Attempt::Failed(format!("finalize_failed: {error}")),
+        },
+    }
+}
+
+async fn fail_download(downloads: &Downloads, download_id: Uuid, reason: &str) {
+    tracing::warn!(download_id = %download_id, reason, "Seedbox fetch failed");
+    let Ok(Some(row)) = downloads.get_download(download_id).await else {
+        return;
+    };
+    let now = UtcSeconds::new(downloads.now());
+    let error = format!("seedbox_fetch_failed: {reason:?}");
+    let _ = downloads
+        .update_download(row, |active| {
+            active.import_failed_at = sea_orm::Set(Some(now));
+            active.import_last_error = sea_orm::Set(Some(error));
+        })
+        .await;
+}
+
+async fn transfer_all(
+    remote: &dyn RemoteFs,
+    state: &FetchState,
+    downloads: &Downloads,
+) -> Result<(), String> {
+    match remote.metadata(&state.remote_path).await? {
+        RemoteEntry::File { size } => {
+            let filename = Path::new(&state.remote_path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| "remote path has no filename".to_owned())?;
+            let local_path = local_final_path(state, filename)?;
+            transfer_file(
+                remote,
+                &state.remote_path,
+                &local_path,
+                size,
+                state,
+                downloads,
+            )
+            .await
+        }
+        RemoteEntry::Dir => {
+            let entries =
+                list_files_recursive(remote, &state.remote_path, &state.remote_path).await?;
+            for (remote_file, relative_path, size) in entries {
+                let local_path = local_final_path(state, &relative_path)?;
+                transfer_file(remote, &remote_file, &local_path, size, state, downloads).await?;
+            }
+            Ok(())
+        }
+        RemoteEntry::Other => Err("unsupported remote path type".to_owned()),
+    }
+}
+
+async fn list_files_recursive(
+    remote: &dyn RemoteFs,
+    dir: &str,
+    root: &str,
+) -> Result<Vec<(String, String, u64)>, String> {
+    let mut out = Vec::new();
+    for name in remote.list_dir(dir).await? {
+        if name == "." || name == ".." {
+            continue;
+        }
+        let entry_path = join_remote(dir, &name);
+        match remote.metadata(&entry_path).await? {
+            RemoteEntry::Dir => {
+                out.extend(Box::pin(list_files_recursive(remote, &entry_path, root)).await?);
+            }
+            RemoteEntry::File { size } => {
+                let relative = entry_path
+                    .strip_prefix(root)
+                    .unwrap_or(&entry_path)
+                    .trim_start_matches('/')
+                    .to_owned();
+                out.push((entry_path, relative, size));
+            }
+            RemoteEntry::Other => {}
+        }
+    }
+    Ok(out)
+}
+
+fn join_remote(dir: &str, name: &str) -> String {
+    if dir.ends_with('/') {
+        format!("{dir}{name}")
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+async fn transfer_file(
+    remote: &dyn RemoteFs,
+    remote_path: &str,
+    local_path: &Path,
+    expected_size: u64,
+    state: &FetchState,
+    downloads: &Downloads,
+) -> Result<(), String> {
+    if already_complete(local_path, expected_size) {
+        update_bytes_pulled(
+            downloads,
+            state.download_id,
+            i64::try_from(expected_size).unwrap_or(i64::MAX),
+        )
+        .await;
+        return Ok(());
+    }
+    if let Some(parent) = local_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|error| format!("create_dir_failed: {error}"))?;
+    }
+    let part_path = PathBuf::from(format!("{}.part", local_path.display()));
+    let offset = prepare_part(&part_path, downloads, state.download_id).await?;
+    let mut reader = remote.open_read(remote_path).await?;
+    if offset > 0 {
+        reader.seek(offset).await?;
+    }
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&part_path)
+        .await
+        .map_err(|error| format!("part_open_failed: {error}"))?;
+    let mut total = offset;
+    while let Some(data) = reader.read_chunk(CHUNK_SIZE).await? {
+        file.write_all(&data)
+            .await
+            .map_err(|error| format!("part_write_failed: {error}"))?;
+        total += data.len() as u64;
+        update_bytes_pulled(
+            downloads,
+            state.download_id,
+            i64::try_from(total).unwrap_or(i64::MAX),
+        )
+        .await;
+    }
+    file.flush()
+        .await
+        .map_err(|error| format!("part_flush_failed: {error}"))?;
+    drop(file);
+    reader.close().await?;
+    let actual = tokio::fs::metadata(&part_path)
+        .await
+        .map_err(|error| format!("part_stat_failed: {error}"))?
+        .len();
+    if actual != expected_size {
+        return Err(format!(
+            "size_mismatch: expected: {expected_size}, actual: {actual}"
+        ));
+    }
+    tokio::fs::rename(&part_path, local_path)
+        .await
+        .map_err(|error| format!("rename_failed: {error}"))
+}
+
+fn already_complete(local_path: &Path, expected_size: u64) -> bool {
+    std::fs::metadata(local_path)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() == expected_size)
+}
+
+async fn prepare_part(
+    part_path: &Path,
+    downloads: &Downloads,
+    download_id: Uuid,
+) -> Result<u64, String> {
+    match tokio::fs::metadata(part_path).await {
+        Ok(metadata) if metadata.is_file() => {
+            let size = metadata.len();
+            update_bytes_pulled(
+                downloads,
+                download_id,
+                i64::try_from(size).unwrap_or(i64::MAX),
+            )
+            .await;
+            Ok(size)
+        }
+        _ => {
+            tokio::fs::write(part_path, b"")
+                .await
+                .map_err(|error| format!("part_create_failed: {error}"))?;
+            update_bytes_pulled(downloads, download_id, 0).await;
+            Ok(0)
+        }
+    }
+}
+
+async fn update_bytes_pulled(downloads: &Downloads, download_id: Uuid, bytes: i64) {
+    let now = UtcMicros::new(downloads.now());
+    let _ = downloads::Entity::update_many()
+        .col_expr(downloads::Column::BytesPulled, Expr::value(Some(bytes)))
+        .col_expr(downloads::Column::LastProgressAt, Expr::value(Some(now)))
+        .col_expr(downloads::Column::LastKnownBytes, Expr::value(Some(bytes)))
+        .filter(downloads::Column::Id.eq(DbUuid(download_id)))
+        .exec(downloads.db.conn())
+        .await;
+}
+
+async fn maybe_delete_remote(remote: &dyn RemoteFs, state: &FetchState) {
+    if !delete_after_transfer(&state.remote_fetch) {
+        return;
+    }
+    if let Err(error) = delete_remote_recursive(remote, &state.remote_path).await {
+        tracing::warn!(
+            download_id = %state.download_id,
+            %error,
+            "Seedbox remote cleanup failed (local transfer already verified)"
+        );
+    }
+}
+
+async fn delete_remote_recursive(remote: &dyn RemoteFs, path: &str) -> Result<(), String> {
+    match remote.metadata(path).await? {
+        RemoteEntry::Dir => {
+            for name in remote.list_dir(path).await? {
+                if name == "." || name == ".." {
+                    continue;
+                }
+                Box::pin(delete_remote_recursive(remote, &join_remote(path, &name))).await?;
+            }
+            remote.delete_dir(path).await
+        }
+        RemoteEntry::File { .. } => remote.delete_file(path).await,
+        RemoteEntry::Other => Ok(()),
+    }
+}
+
+fn local_download_dir(download_directory: &str, download_id: Uuid) -> PathBuf {
+    Path::new(download_directory).join(download_id.to_string())
+}
+
+fn local_final_path(state: &FetchState, filename: &str) -> Result<PathBuf, String> {
+    let directory = state
+        .download_directory
+        .as_deref()
+        .ok_or_else(|| "missing download_directory".to_owned())?;
+    Ok(local_download_dir(directory, state.download_id).join(filename))
+}
+
+// ── SFTP connection (`Seedbox.Connection`) ────────────────────────────────
+
+struct SeedboxClient;
+
+impl russh::client::Handler for SeedboxClient {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        _server_public_key: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        // Operator-configured host; `silently_accept_hosts: true` in Elixir.
+        Ok(true)
+    }
+}
+
+struct RealRemote {
+    sftp: tokio::sync::Mutex<SftpSession>,
+    _session: tokio::sync::Mutex<russh::client::Handle<SeedboxClient>>,
+}
+
+#[async_trait]
+impl RemoteFs for RealRemote {
+    async fn metadata(&self, path: &str) -> Result<RemoteEntry, String> {
+        let sftp = self.sftp.lock().await;
+        let meta = sftp
+            .metadata(path)
+            .await
+            .map_err(|error| error.to_string())?;
+        if meta.is_dir() {
+            Ok(RemoteEntry::Dir)
+        } else if meta.is_regular() {
+            Ok(RemoteEntry::File { size: meta.len() })
+        } else {
+            Ok(RemoteEntry::Other)
+        }
+    }
+
+    async fn list_dir(&self, path: &str) -> Result<Vec<String>, String> {
+        let sftp = self.sftp.lock().await;
+        let entries = sftp
+            .read_dir(path)
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(entries
+            .map(|entry| entry.file_name())
+            .filter(|name| name != "." && name != "..")
+            .collect())
+    }
+
+    async fn open_read(&self, path: &str) -> Result<Box<dyn RemoteReader>, String> {
+        let sftp = self.sftp.lock().await;
+        let file = sftp.open(path).await.map_err(|error| error.to_string())?;
+        Ok(Box::new(RealReader { file }))
+    }
+
+    async fn delete_file(&self, path: &str) -> Result<(), String> {
+        let sftp = self.sftp.lock().await;
+        sftp.remove_file(path)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    async fn delete_dir(&self, path: &str) -> Result<(), String> {
+        let sftp = self.sftp.lock().await;
+        sftp.remove_dir(path)
+            .await
+            .map_err(|error| error.to_string())
+    }
+}
+
+struct RealReader {
+    file: russh_sftp::client::fs::File,
+}
+
+#[async_trait]
+impl RemoteReader for RealReader {
+    async fn seek(&mut self, offset: u64) -> Result<(), String> {
+        self.file
+            .seek(tokio::io::SeekFrom::Start(offset))
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    async fn read_chunk(&mut self, len: usize) -> Result<Option<Vec<u8>>, String> {
+        let mut buffer = vec![0u8; len];
+        let read = self
+            .file
+            .read(&mut buffer)
+            .await
+            .map_err(|error| error.to_string())?;
+        if read == 0 {
+            Ok(None)
+        } else {
+            buffer.truncate(read);
+            Ok(Some(buffer))
+        }
+    }
+
+    async fn close(self: Box<Self>) -> Result<(), String> {
+        let reader = *self;
+        reader.file.close().await.map_err(|error| error.to_string())
+    }
+}
+
+fn required_string<'a>(remote_fetch: &'a Value, field: &str) -> Result<&'a str, String> {
+    remote_fetch
+        .get(field)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("missing_field: {field}"))
+}
+
+fn port_of(remote_fetch: &Value) -> Result<u16, String> {
+    match remote_fetch.get("port") {
+        None | Some(Value::Null) => Ok(22),
+        Some(Value::Number(number)) => number
+            .as_u64()
+            .and_then(|v| u16::try_from(v).ok())
+            .ok_or_else(|| "invalid_port".to_owned()),
+        Some(Value::String(text)) => text.parse::<u16>().map_err(|_| "invalid_port".to_owned()),
+        Some(_) => Err("invalid_port".to_owned()),
+    }
+}
+
+async fn open_remote(remote_fetch: &Value) -> Result<Box<dyn RemoteFs>, String> {
+    let auth_method = required_string(remote_fetch, "auth_method")?;
+    match auth_method {
+        "password" => {
+            required_string(remote_fetch, "host")?;
+            required_string(remote_fetch, "username")?;
+            required_string(remote_fetch, "password")?;
+        }
+        "ssh_key" => {
+            required_string(remote_fetch, "host")?;
+            required_string(remote_fetch, "username")?;
+            required_string(remote_fetch, "private_key")?;
+        }
+        _ => return Err("missing_field: auth_method".to_owned()),
+    }
+    let host = required_string(remote_fetch, "host")?.to_owned();
+    let username = required_string(remote_fetch, "username")?.to_owned();
+    let port = port_of(remote_fetch)?;
+    let config = russh::client::Config {
+        inactivity_timeout: Some(Duration::from_secs(30)),
+        nodelay: true,
+        ..russh::client::Config::default()
+    };
+    let mut session = tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        russh::client::connect(Arc::new(config), (host.as_str(), port), SeedboxClient),
+    )
+    .await
+    .map_err(|_| "connect_timeout".to_owned())?
+    .map_err(|error| error.to_string())?;
+    match auth_method {
+        "password" => {
+            let password = required_string(remote_fetch, "password")?.to_owned();
+            let result = session
+                .authenticate_password(username, password)
+                .await
+                .map_err(|error| error.to_string())?;
+            if !result.success() {
+                return Err("authentication_failed".to_owned());
+            }
+        }
+        "ssh_key" => {
+            let private_key = required_string(remote_fetch, "private_key")?;
+            let passphrase = remote_fetch
+                .get("passphrase")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty());
+            let key = russh::keys::decode_secret_key(private_key, passphrase)
+                .map_err(|error| error.to_string())?;
+            let hash_alg = session
+                .best_supported_rsa_hash()
+                .await
+                .map_err(|error| error.to_string())?
+                .flatten();
+            let result = session
+                .authenticate_publickey(
+                    username,
+                    PrivateKeyWithHashAlg::new(Arc::new(key), hash_alg),
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+            if !result.success() {
+                return Err("authentication_failed".to_owned());
+            }
+        }
+        _ => return Err("missing_field: auth_method".to_owned()),
+    }
+    let channel = session
+        .channel_open_session()
+        .await
+        .map_err(|error| error.to_string())?;
+    channel
+        .request_subsystem(true, "sftp")
+        .await
+        .map_err(|error| error.to_string())?;
+    let sftp = SftpSession::new(channel.into_stream())
+        .await
+        .map_err(|error| error.to_string())?;
+    sftp.set_timeout(30);
+    Ok(Box::new(RealRemote {
+        sftp: tokio::sync::Mutex::new(sftp),
+        _session: tokio::sync::Mutex::new(session),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::float_cmp,
+        clippy::too_many_lines,
+        reason = "test: a setup or assertion failure must fail the test"
+    )]
+
+    use std::collections::HashMap as StdHashMap;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use chrono::{DateTime, Utc};
+    use mydia_config::{ConfigHandle, LoadOptions, load};
+    use mydia_core::clock::{Clock as _, FixedClock};
+    use mydia_db::harness::TestDb;
+    use mydia_events::EventBus;
+    use mydia_jobs::Jobs;
+    use sea_orm::Set;
+
+    use super::*;
+
+    async fn service() -> (Downloads, TestDb, Arc<FixedClock>) {
+        let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env: HashMap::new(),
+        };
+        let config = ConfigHandle::new(load(&opts, test_db.db()).await.unwrap(), opts);
+        let clock = Arc::new(FixedClock::new(
+            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
+        ));
+        let events = EventBus::new(64);
+        let jobs = Jobs::new(test_db.db().clone(), clock.clone());
+        let service =
+            Downloads::new(test_db.db().clone(), config, clock.clone(), events).with_jobs(jobs);
+        (service, test_db, clock)
+    }
+
+    fn status(id: &str, state: DownloadState, save_path: &str) -> DownloadStatus {
+        let mut status = DownloadStatus::new(id, id, state);
+        status.save_path = save_path.to_owned();
+        status.size = 200;
+        status
+    }
+
+    fn client_config(remote_fetch: &Value) -> ClientConfig {
+        ClientConfig {
+            id: "c1".to_owned(),
+            name: "qbit".to_owned(),
+            client_type: crate::model::ClientType::Qbittorrent,
+            enabled: true,
+            priority: 1,
+            host: Some("qbit.local".to_owned()),
+            port: Some(8080),
+            use_ssl: false,
+            url_base: None,
+            web_ui_url: None,
+            username: None,
+            password: None,
+            api_key: None,
+            category: None,
+            categories: json!({}),
+            priority_profile: json!({}),
+            incomplete_grace_minutes: 60,
+            download_directory: None,
+            connection_settings: json!({"remote_fetch": remote_fetch}),
+            remove_completed: false,
+            external_torrents: "auto".to_owned(),
+            updated_by_id: None,
+            inserted_at: None,
+            updated_at: None,
+            runtime: false,
+        }
+    }
+
+    #[test]
+    fn remote_fetch_config_and_transfer_limits_match_elixir() {
+        assert!(remote_fetch_config(&client_config(&json!({"enabled": false}))).is_none());
+        assert!(remote_fetch_config(&client_config(&json!({"enabled": "false"}))).is_none());
+        assert!(remote_fetch_config(&client_config(&json!({"enabled": "maybe"}))).is_none());
+        assert!(remote_fetch_config(&client_config(&json!({"host": "x"}))).is_none());
+        assert!(remote_fetch_config(&client_config(&json!({"enabled": "true"}))).is_some());
+        assert!(remote_fetch_config(&client_config(&json!({"enabled": true}))).is_some());
+
+        assert_eq!(max_concurrent_transfers(&json!({})), 2);
+        assert_eq!(
+            max_concurrent_transfers(&json!({"max_concurrent_transfers": 5})),
+            5
+        );
+        // Form params round-trip as strings, and garbage falls back to 2.
+        assert_eq!(
+            max_concurrent_transfers(&json!({"max_concurrent_transfers": "3"})),
+            3
+        );
+        assert_eq!(
+            max_concurrent_transfers(&json!({"max_concurrent_transfers": "nope"})),
+            2
+        );
+        assert!(!delete_after_transfer(&json!({})));
+        assert!(delete_after_transfer(
+            &json!({"delete_after_transfer": "true"})
+        ));
+
+        let mut status = status("x", DownloadState::Completed, "/jail/downloads/complete/X");
+        assert_eq!(
+            remote_path(&status, &json!({"remote_path_prefix": "/jail"})),
+            "/downloads/complete/X"
+        );
+        assert_eq!(
+            remote_path(&status, &json!({"remote_path_prefix": ""})),
+            "/jail/downloads/complete/X"
+        );
+        status.save_path = "/downloads/complete/Y".to_owned();
+        assert_eq!(
+            remote_path(&status, &json!({"remote_path_prefix": "/jail"})),
+            "/downloads/complete/Y"
+        );
+    }
+
+    #[tokio::test]
+    async fn remote_fetch_intercepts_statuses_like_elixir() {
+        let (service, _db, clock) = service().await;
+        let now = clock.now();
+        let local = service
+            .create_download(crate::history::NewDownload {
+                title: "Local".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("local".to_owned()),
+                metadata: Some(json!({"save_path": "/local/done"})),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let failed = service
+            .create_download(crate::history::NewDownload {
+                title: "Failed".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("failed".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(failed.clone(), |active| {
+                active.import_failed_at = Set(Some(UtcSeconds::new(now)));
+            })
+            .await
+            .unwrap();
+        let done = service
+            .create_download(crate::history::NewDownload {
+                title: "Done".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("done".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let downloading = service
+            .create_download(crate::history::NewDownload {
+                title: "Downloading".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("downloading".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let running = service
+            .create_download(crate::history::NewDownload {
+                title: "Running".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("running".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(running.clone(), |active| {
+                active.bytes_pulled = Set(Some(50));
+            })
+            .await
+            .unwrap();
+        service.seedbox.claim(running.id.0, "qbit");
+        let rows = service.list_downloads().await.unwrap();
+        let config = client_config(&json!({
+            "enabled": "true",
+            "max_concurrent_transfers": "0"
+        }));
+        let mut torrents: HashMap<String, DownloadStatus> = HashMap::new();
+        torrents.insert(
+            "local".to_owned(),
+            status("local", DownloadState::Completed, "/remote/local"),
+        );
+        torrents.insert(
+            "failed".to_owned(),
+            status("failed", DownloadState::Seeding, "/remote/failed"),
+        );
+        torrents.insert(
+            "done".to_owned(),
+            status("done", DownloadState::Seeding, "/remote/done"),
+        );
+        torrents.insert(
+            "downloading".to_owned(),
+            status(
+                "downloading",
+                DownloadState::Downloading,
+                "/remote/downloading",
+            ),
+        );
+        torrents.insert(
+            "running".to_owned(),
+            status("running", DownloadState::Completed, "/remote/running"),
+        );
+        service.apply_remote_fetch(&config, &mut torrents, &rows);
+
+        assert_eq!(torrents["local"].save_path, "/local/done");
+        assert_eq!(torrents["local"].state, DownloadState::Completed);
+        assert_eq!(torrents["failed"].state, DownloadState::Error);
+        // max_concurrent_transfers 0 suppresses the claim but still holds the
+        // torrent in queued until a slot exists.
+        assert_eq!(torrents["done"].state, DownloadState::Queued);
+        assert_eq!(torrents["done"].progress, 0.0);
+        assert_eq!(torrents["done"].downloaded, 0);
+        assert!(!service.seedbox.is_running(done.id.0));
+        assert_eq!(torrents["downloading"].state, DownloadState::Downloading);
+        assert_eq!(torrents["downloading"].save_path, "/remote/downloading");
+        assert_eq!(torrents["running"].state, DownloadState::Downloading);
+        assert_eq!(torrents["running"].downloaded, 50);
+        assert_eq!(torrents["running"].progress, 25.0);
+        assert_eq!(service.seedbox.count_running("qbit"), 1);
+        let _ = (local, downloading);
+    }
+
+    struct FakeRemote {
+        files: Mutex<StdHashMap<String, Vec<u8>>>,
+        dirs: Mutex<StdHashMap<String, Vec<String>>>,
+        deleted: Mutex<Vec<String>>,
+    }
+
+    impl FakeRemote {
+        fn new(files: &[(&str, &[u8])], dirs: &[(&str, &[&str])]) -> Self {
+            Self {
+                files: Mutex::new(
+                    files
+                        .iter()
+                        .map(|(path, data)| ((*path).to_owned(), data.to_vec()))
+                        .collect(),
+                ),
+                dirs: Mutex::new(
+                    dirs.iter()
+                        .map(|(path, names)| {
+                            (
+                                (*path).to_owned(),
+                                names.iter().map(|n| (*n).to_owned()).collect(),
+                            )
+                        })
+                        .collect(),
+                ),
+                deleted: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    struct FakeReader {
+        data: Vec<u8>,
+        position: usize,
+    }
+
+    #[async_trait]
+    impl RemoteReader for FakeReader {
+        async fn seek(&mut self, offset: u64) -> Result<(), String> {
+            self.position = usize::try_from(offset).unwrap();
+            Ok(())
+        }
+
+        async fn read_chunk(&mut self, len: usize) -> Result<Option<Vec<u8>>, String> {
+            if self.position >= self.data.len() {
+                return Ok(None);
+            }
+            let end = (self.position + len).min(self.data.len());
+            let chunk = self.data[self.position..end].to_vec();
+            self.position = end;
+            Ok(Some(chunk))
+        }
+
+        async fn close(self: Box<Self>) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[async_trait]
+    impl RemoteFs for FakeRemote {
+        async fn metadata(&self, path: &str) -> Result<RemoteEntry, String> {
+            if let Some(data) = self.files.lock().unwrap().get(path) {
+                return Ok(RemoteEntry::File {
+                    size: data.len() as u64,
+                });
+            }
+            if self.dirs.lock().unwrap().contains_key(path) {
+                return Ok(RemoteEntry::Dir);
+            }
+            Err(format!("no such path: {path}"))
+        }
+
+        async fn list_dir(&self, path: &str) -> Result<Vec<String>, String> {
+            self.dirs
+                .lock()
+                .unwrap()
+                .get(path)
+                .cloned()
+                .ok_or_else(|| format!("no such dir: {path}"))
+        }
+
+        async fn open_read(&self, path: &str) -> Result<Box<dyn RemoteReader>, String> {
+            let data = self
+                .files
+                .lock()
+                .unwrap()
+                .get(path)
+                .cloned()
+                .ok_or_else(|| format!("no such file: {path}"))?;
+            Ok(Box::new(FakeReader { data, position: 0 }))
+        }
+
+        async fn delete_file(&self, path: &str) -> Result<(), String> {
+            self.files.lock().unwrap().remove(path);
+            self.deleted.lock().unwrap().push(path.to_owned());
+            Ok(())
+        }
+
+        async fn delete_dir(&self, path: &str) -> Result<(), String> {
+            self.dirs.lock().unwrap().remove(path);
+            self.deleted.lock().unwrap().push(path.to_owned());
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn transfers_directory_resumes_part_files_and_finalizes_save_path() {
+        let (service, _db, _clock) = service().await;
+        let dir = tempfile::tempdir().unwrap();
+        let download = service
+            .create_download(crate::history::NewDownload {
+                title: "Release".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("hash".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let local_dir = dir.path().join(download.id.0.to_string());
+        std::fs::create_dir_all(local_dir.join("sub")).unwrap();
+        // Resume: a `.part` with the first five bytes already present.
+        std::fs::write(local_dir.join("sub/a.mkv.part"), b"hello").unwrap();
+        let state = FetchState {
+            download_id: download.id.0,
+            client_name: "qbit".to_owned(),
+            remote_fetch: json!({"enabled": true, "delete_after_transfer": true}),
+            remote_path: "/remote/Release".to_owned(),
+            download_directory: Some(dir.path().display().to_string()),
+            max_retries: 0,
+            retry_delay_base_ms: 0,
+        };
+        let remote = FakeRemote::new(
+            &[
+                ("/remote/Release/sub/a.mkv", b"hello world"),
+                ("/remote/Release/b.mkv", b"second"),
+            ],
+            &[
+                ("/remote/Release", &["sub", "b.mkv"]),
+                ("/remote/Release/sub", &["a.mkv"]),
+            ],
+        );
+        transfer_all(&remote, &state, &service).await.unwrap();
+        assert_eq!(
+            std::fs::read(local_dir.join("sub/a.mkv")).unwrap(),
+            b"hello world"
+        );
+        assert!(!local_dir.join("sub/a.mkv.part").exists());
+        assert_eq!(std::fs::read(local_dir.join("b.mkv")).unwrap(), b"second");
+        let row = service.get_download(download.id.0).await.unwrap().unwrap();
+        assert_eq!(row.bytes_pulled, Some(6));
+
+        maybe_delete_remote(&remote, &state).await;
+        let deleted = remote.deleted.lock().unwrap().clone();
+        assert!(deleted.contains(&"/remote/Release/sub/a.mkv".to_owned()));
+        assert!(deleted.contains(&"/remote/Release/b.mkv".to_owned()));
+        assert!(deleted.contains(&"/remote/Release/sub".to_owned()));
+        assert!(deleted.contains(&"/remote/Release".to_owned()));
+
+        let outcome = finalize(&service, &state, &dir.path().display().to_string()).await;
+        assert!(matches!(outcome, Attempt::Done));
+        let row = service.get_download(download.id.0).await.unwrap().unwrap();
+        let metadata = row_metadata(&row);
+        assert_eq!(
+            metadata["save_path"],
+            json!(local_dir.display().to_string())
+        );
+        // Finalize deliberately leaves completed_at nil for DownloadMonitor.
+        assert!(row.completed_at.is_none());
+    }
+
+    #[tokio::test]
+    async fn size_mismatch_fails_transfer_keeps_part_and_fail_download_records_error() {
+        let (service, _db, _clock) = service().await;
+        let dir = tempfile::tempdir().unwrap();
+        let download = service
+            .create_download(crate::history::NewDownload {
+                title: "Mismatch".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("hash".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let state = FetchState {
+            download_id: download.id.0,
+            client_name: "qbit".to_owned(),
+            remote_fetch: json!({"enabled": true}),
+            remote_path: "/remote/file.mkv".to_owned(),
+            download_directory: Some(dir.path().display().to_string()),
+            max_retries: 0,
+            retry_delay_base_ms: 0,
+        };
+        let remote = FakeRemote::new(&[("/remote/file.mkv", b"short")], &[]);
+        // Report a larger size than the body streams.
+        remote
+            .files
+            .lock()
+            .unwrap()
+            .insert("/remote/file.mkv".to_owned(), b"short".to_vec());
+        let local_path = dir.path().join(download.id.0.to_string()).join("file.mkv");
+        let error = transfer_file(
+            &remote,
+            "/remote/file.mkv",
+            &local_path,
+            100,
+            &state,
+            &service,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("size_mismatch"), "{error}");
+        assert!(
+            dir.path()
+                .join(download.id.0.to_string())
+                .join("file.mkv.part")
+                .exists()
+        );
+        assert!(!local_path.exists());
+
+        fail_download(&service, download.id.0, &error).await;
+        let row = service.get_download(download.id.0).await.unwrap().unwrap();
+        assert!(row.import_failed_at.is_some());
+        assert!(
+            row.import_last_error
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("seedbox_fetch_failed:")
+        );
+        assert!(matches!(
+            finalize(&service, &state, &dir.path().display().to_string()).await,
+            Attempt::Done
+        ));
+        // A row that vanished mid-pull is terminal, not retryable.
+        let deleted = service.get_download(Uuid::new_v4()).await.unwrap();
+        assert!(deleted.is_none());
+    }
+}

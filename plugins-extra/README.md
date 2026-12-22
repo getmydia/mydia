@@ -24,7 +24,7 @@ package, so an extra plugin needs no nix vendoring block.
 Each plugin is its own cargo crate:
 
     plugins-extra/<crate>/
-      Cargo.toml       # cdylib, depends on ../../native/mydia_plugin_sdk
+      Cargo.toml       # cdylib, depends on ../../crates/shared/mydia_plugin_sdk
       Cargo.lock
       manifest.json    # the plugin manifest (docs/plugins/reference/manifest.md)
       src/lib.rs

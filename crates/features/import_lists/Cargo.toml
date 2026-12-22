@@ -1,0 +1,57 @@
+[package]
+name = "mydia-import-lists"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+mydia-collections = { path = "../collections" }
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
+mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-metadata = { path = "../metadata" }
+mydia-net = { path = "../../kernel/net" }
+mydia-quality = { path = "../quality" }
+mydia-settings = { path = "../settings" }
+regex.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "time"] }
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+axum.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
+mydia-config = { path = "../../kernel/config" }
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+mydia-events = { path = "../../kernel/events" }
+mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-metadata = { path = "../metadata" }
+mydia-quality = { path = "../quality" }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tower.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

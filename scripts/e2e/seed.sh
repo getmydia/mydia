@@ -11,44 +11,11 @@ ADMIN_EMAIL="${E2E_ADMIN_EMAIL:-admin@test.local}"
 ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD:-testpassword123}"
 VIDEO_PATH="/media/movies/e2e-test-video.mp4"
 SCRIPT_DIR="$(dirname "$0")"
-# `bin/mydia rpc` against the running node, wrapped by player-e2e.nix.
-MYDIA_CLI=mydia-e2e-cli
+: "${DATABASE_PATH:?the server's SQLite database}"
 
 echo "E2E: creating admin user $ADMIN_EMAIL"
-$MYDIA_CLI rpc "
-    case Mydia.Accounts.get_user_by_email(\"$ADMIN_EMAIL\") do
-        nil ->
-            case Mydia.Accounts.create_user(%{
-                username: \"e2e_admin\",
-                email: \"$ADMIN_EMAIL\",
-                password: \"$ADMIN_PASSWORD\",
-                role: \"admin\"
-            }) do
-                {:ok, user} -> IO.puts(\"Admin user created: #{user.email}\")
-                {:error, changeset} -> raise \"create_user failed: #{inspect(changeset.errors)}\"
-            end
-        user ->
-            IO.puts(\"Admin user already exists: #{user.email}\")
-    end
-"
-
-echo "E2E: initializing remote access"
-$MYDIA_CLI rpc "
-    # Mydia.RemoteAccess.Provision creates this at boot; initialize_config/0
-    # returns the existing row, so this only covers a boot that skipped it.
-    case Mydia.RemoteAccess.initialize_config() do
-      {:ok, _config} -> :ok
-      {:error, reason} -> raise \"initialize_config failed: #{inspect(reason)}\"
-    end
-
-    # ENABLE_REMOTE_ACCESS in nix/tests/player-e2e.nix switches remote access on
-    # and locks the admin toggle, so there is nothing to turn on here.
-    unless Mydia.Player.remote_access_enabled?() do
-      raise \"remote access is off; check ENABLE_PLAYER and ENABLE_REMOTE_ACCESS\"
-    end
-
-    IO.puts(\"Remote access enabled\")
-"
+# As the server's user, so no file in its data directory ends up root's.
+runuser -u mydia -- mydia user add "$ADMIN_EMAIL" e2e_admin --password="$ADMIN_PASSWORD" --role=admin
 
 echo "E2E: generating test video"
 mkdir -p /media/movies
@@ -61,52 +28,29 @@ ffmpeg -y -f lavfi -i testsrc2=duration=5:size=1280x720:rate=24 \
        "$VIDEO_PATH"
 chown mydia:mydia "$VIDEO_PATH"
 
-# The file is pinned as an operator decision (`extra_source: :operator` below).
-# The clip is 5 seconds and the seeded movie carries no published runtime, so
-# `ExtraClassifier` reaches its absolute floor for a movie, 600 seconds, and
-# correctly calls the file a sample. It then demotes it to an extra, which
-# removes it from `MediaFile.versions/0` and empties `movie.files`, and every
-# streaming test fails on a null file id. The rescue that normally keeps one
-# version does not fire, by design: a folder holding only a short clip must
-# still report the movie as not owned.
-#
-# An operator decision is the honest fixture here, since the seed is asserting
-# this file IS the feature. The alternative, a clip longer than the 600 second
-# floor, would put a ten minute video in every E2E run.
+# The file is pinned as an operator decision (`extra_source = 'operator'`
+# below). The clip is 5 seconds and the seeded movie carries no published
+# runtime, so the extra classifier would correctly call it a sample and demote
+# it, which empties `movie.files`, and every streaming test would fail on a
+# null file id. An operator decision is the honest fixture: the seed asserts
+# this file IS the feature.
 echo "E2E: seeding library entries"
-$MYDIA_CLI rpc "
-    alias Mydia.{Settings, Media, Library, Repo}
-    alias Mydia.Settings.LibraryPath
-
-    file_size = File.stat!(\"$VIDEO_PATH\").size
-
-    lib_path =
-      case Repo.get_by(LibraryPath, path: \"/media/movies\") do
-        nil ->
-          case Settings.create_library_path(%{path: \"/media/movies\", type: :movies}) do
-            {:ok, lp} -> lp
-            {:error, reason} -> raise \"create_library_path failed: #{inspect(reason)}\"
-          end
-        existing -> existing
-      end
-
-    with {:ok, movie} <- Media.create_media_item(Mydia.Accounts.Scope.system(), %{type: \"movie\", title: \"E2E Test Movie\", year: 2025}, skip_episode_refresh: true),
-         {:ok, _file} <- Library.create_media_file(%{
-           media_item_id: movie.id,
-           library_path_id: lib_path.id,
-           relative_path: \"e2e-test-video.mp4\",
-           size: file_size,
-           resolution: \"720p\",
-           codec: \"h264\",
-           audio_codec: \"aac\",
-           metadata: %{\"duration\" => 5.0},
-           extra_source: :operator
-         }) do
-      IO.puts(\"Test media seeded: E2E Test Movie (#{file_size} bytes)\")
-    else
-      {:error, reason} -> raise \"seed media failed: #{inspect(reason)}\"
-    end
-"
+file_size=$(stat -c %s "$VIDEO_PATH")
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+runuser -u mydia -- sqlite3 -bail -cmd '.timeout 10000' "$DATABASE_PATH" <<SQL
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+INSERT INTO library_paths (id, path, type, inserted_at, updated_at)
+  VALUES ('00000000-0000-4000-8000-0000000e2e01', '/media/movies', 'movies', '$now', '$now');
+INSERT INTO media_items (id, type, title, year, monitored, category, inserted_at, updated_at)
+  VALUES ('00000000-0000-4000-8000-0000000e2e02', 'movie', 'E2E Test Movie', 2025, 1, 'movie', '$now', '$now');
+INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, size, resolution,
+    codec, audio_codec, metadata, extra_source, inserted_at, updated_at)
+  VALUES ('00000000-0000-4000-8000-0000000e2e03', '00000000-0000-4000-8000-0000000e2e02',
+    '00000000-0000-4000-8000-0000000e2e01', 'e2e-test-video.mp4', $file_size, '720p',
+    'h264', 'aac', '{"duration":5.0}', 'operator', '$now', '$now');
+COMMIT;
+SQL
 
 sh "$SCRIPT_DIR/assert-seeded.sh"
 echo "E2E setup complete."

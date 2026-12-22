@@ -982,7 +982,7 @@ crate it actually compiled against.
 `Dockerfile` builds `mydia_p2p` and `mydia_subsync` in a `nifs` stage that
 copies only those crates (plus `mydia_p2p_core`), and the bundled WASM plugin
 guests (`plex`, `simkl_sync`, `webhook_notifier`) in a parallel `plugins` stage
-that copies only `native/mydia_plugin_sdk/`, `native/mydia_plugin_macros/`,
+that copies only `crates/shared/mydia_plugin_sdk/`, `crates/shared/mydia_plugin_macros/`,
 and `plugins/`. `builder` copies the
 two `.so` files into `priv/native/` and the `.wasm` files into `priv/plugins/`,
 and sets `ENV MYDIA_PREBUILT_NIFS=1` and `ENV MYDIA_PREBUILT_PLUGINS=1` so

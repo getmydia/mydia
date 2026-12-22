@@ -2,7 +2,7 @@
 
 The functions a plugin exports for the host to call, as defined in the
 `handler` and `page` interfaces of the WIT contract
-(`native/mydia_plugin_sdk/wit/plugin.wit`, package `mydia:plugin@1.8.0`). The
+(`crates/shared/mydia_plugin_sdk/wit/plugin.wit`, package `mydia:plugin@1.8.0`). The
 functions a plugin may call are in [Host functions](host-functions.md).
 
 A guest implements `on-event` and any of the others it needs. The
@@ -21,7 +21,7 @@ Every export returns a `result`. An `Err` string is surfaced as a plugin error
 and recorded in the plugin's activity log. Each call runs in a fresh component
 instance, and the timeouts are in [Limits](limits.md#runtime).
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:670-716; lib/mydia/plugins/host.ex:585-640 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:670-716; lib/mydia/plugins/host.ex:585-640 -->
 
 ## on-event
 
@@ -37,7 +37,7 @@ Return a small JSON object string, for example `{"delivered":true,"status":204}`
 The host reads it as the call's result. An `Err` string is surfaced as a plugin
 error. The call is killed when it exceeds the event timeout.
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:58-68,676-679; lib/mydia/plugins/notifier/delivery.ex:67 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:58-68,676-679; lib/mydia/plugins/notifier/delivery.ex:67 -->
 
 ## on-schedule
 
@@ -66,7 +66,7 @@ A run that outlasts one interval is fine. The next tick is skipped while it
 runs, so ticks never overlap, and a run killed by the timeout stops without
 warning, so checkpoint progress to the store as you go.
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:240-247,681-685; lib/mydia/jobs/plugin_scheduler.ex:109-135; docs/plugins/reference/manifest.md -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:240-247,681-685; lib/mydia/jobs/plugin_scheduler.ex:109-135; docs/plugins/reference/manifest.md -->
 
 ## on-http
 
@@ -128,7 +128,7 @@ Page calls lock per user and run alongside the plugin's event and schedule
 calls. Because a page call and an event call can overlap, keep page state in
 per-user store keys.
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:305-328,702-708; lib/mydia_web/controllers/plugin_page_controller.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:305-328,702-708; lib/mydia_web/controllers/plugin_page_controller.ex -->
 
 ### Page response headers
 
@@ -236,7 +236,7 @@ may resolve to a private address, but never to a link-local one. Nothing a
 guest sends outside these screens adds an approved endpoint. See
 [`http-request`](host-functions.md#http-request).
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:444-499,687-690; lib/mydia/plugins/setup.ex; lib/mydia/plugins/host.ex:601-625,992 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-499,687-690; lib/mydia/plugins/setup.ex; lib/mydia/plugins/host.ex:601-625,992 -->
 
 ## check-health
 
@@ -269,7 +269,7 @@ guest while rendering a page. Results the host derives itself:
 | The instance is disabled | `disabled`. The guest is not called. |
 | No result yet | `unknown`. |
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:444-450,692-693; lib/mydia/plugins/instance_health.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-450,692-693; lib/mydia/plugins/instance_health.ex -->
 
 ## fill-shelf
 
@@ -359,4 +359,4 @@ timeout ([Limits](limits.md#runtime)). A failing shelf is listed on the
 plugin's row in Admin > System > Plugins, with the last error the plugin
 returned.
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:501-535,695-699; lib/mydia/plugins/shelves.ex; lib/mydia/plugins/shelves/verifier.ex; lib/mydia/plugins/page_context.ex:9-42 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:501-535,695-699; lib/mydia/plugins/shelves.ex; lib/mydia/plugins/shelves/verifier.ex; lib/mydia/plugins/page_context.ex:9-42 -->

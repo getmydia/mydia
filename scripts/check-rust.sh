@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# Lint every host Rust crate under native/ and player/rust/: cargo fmt --check
+# Lint every host Rust crate outside the root workspace: cargo fmt --check
 # and cargo clippy --all-targets -D warnings.
 #
 # Crates are discovered by glob, so a new crate is gated by the pre-commit hook
@@ -17,14 +17,12 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Every host crate under native/ and player/rust/. cardigann_guest is a .NET
-# wasm guest with its own pipeline (cardigann-guest.yml), not a cargo crate we
-# lint here. server/ has its own rust-server-* checks in nix/ci/rust.nix and
-# its own hooks; the wasm plugins are linted by scripts/check-plugins.sh.
+# The crates outside the root Cargo workspace. The workspace has cargo fmt and
+# clippy of its own (ci-server.yml), its mydia_plugin_sdk example is a doc
+# example, and the wasm plugins are linted by scripts/check-plugins.sh.
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 MANIFESTS=()
-for manifest in "$ROOT_DIR"/native/*/Cargo.toml "$ROOT_DIR"/player/rust/*/Cargo.toml; do
-  case "$manifest" in */native/cardigann_guest/*) continue ;; esac
+for manifest in "$ROOT_DIR"/crates/shared/mydia_media_names/Cargo.toml "$ROOT_DIR"/player/rust/*/Cargo.toml; do
   [ -e "$manifest" ] || continue
   MANIFESTS+=("$manifest")
 done

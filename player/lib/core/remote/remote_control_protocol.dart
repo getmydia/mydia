@@ -2,7 +2,7 @@
 /// controller (`MydiaCastBackend` sends this on every `Hello`) and as a
 /// target (`RemoteControlReceiver` reports this on every `Welcome`).
 ///
-/// Mirrors `PROTOCOL_VERSION` in `native/mydia_p2p_core/src/remote_control.rs`:
+/// Mirrors `PROTOCOL_VERSION` in `crates/shared/mydia_p2p_core/src/remote_control.rs`:
 /// bump when a command's meaning changes, never when one is merely added —
 /// `FlutterTargetCapabilities` is how a target declines a command it does
 /// not implement.

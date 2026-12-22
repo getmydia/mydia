@@ -1,0 +1,94 @@
+[package]
+name = "mydia-server"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+default-run = "mydia"
+autotests = false
+
+[lib]
+name = "mydia_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mydia"
+path = "src/main.rs"
+
+# The Elixir image ships `mydia-cli`, a wrapper over the release binary.
+[[bin]]
+name = "mydia-cli"
+path = "src/main.rs"
+
+[dependencies]
+async-graphql = { workspace = true, features = ["graphiql"] }
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+clap = { version = "4", features = ["derive", "string"] }
+mydia-accounts = { path = "../features/accounts" }
+mydia-collections = { path = "../features/collections" }
+mydia-config = { path = "../kernel/config" }
+mydia-core = { path = "../kernel/core" }
+mydia-db = { path = "../kernel/db" }
+mydia-downloads = { path = "../features/downloads" }
+mydia-events = { path = "../kernel/events" }
+mydia-graphql = { path = "../kernel/graphql" }
+mydia-http = { path = "../kernel/http" }
+mydia-import-lists = { path = "../features/import_lists" }
+mydia-indexers = { path = "../features/indexers" }
+mydia-jobs = { path = "../kernel/jobs" }
+mydia-library = { path = "../features/library" }
+mydia-library-api = { path = "../features/library_api" }
+mydia-media-servers = { path = "../features/media_servers" }
+mydia-metadata = { path = "../features/metadata" }
+mydia-net = { path = "../kernel/net" }
+mydia-plugins = { path = "../features/plugins" }
+mydia-quality = { path = "../features/quality" }
+mydia-remote-access = { path = "../features/remote_access" }
+mydia-requests = { path = "../features/requests" }
+mydia-settings = { path = "../features/settings" }
+mydia-streaming = { path = "../features/streaming" }
+mydia-subtitles = { path = "../features/subtitles" }
+mydia-system = { path = "../features/system" }
+mydia-vpn = { path = "../features/vpn" }
+rand.workspace = true
+rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal", "time", "io-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+tower-http = { workspace = true, features = ["cors", "catch-panic"] }
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+url.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+assert_cmd = "2"
+chrono.workspace = true
+# Cheap hashing for sign-in in tests, as `mydia-accounts`' own dev-dependency.
+mydia-accounts = { path = "../features/accounts", features = ["fast-hash"] }
+mydia-db = { path = "../kernel/db", features = ["harness"] }
+mydia-library = { path = "../features/library", features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time"] }
+sea-orm.workspace = true
+regex.workspace = true
+tempfile.workspace = true
+tower.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

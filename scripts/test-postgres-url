@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# test-postgres-url [<root>]
+#
+# Prints the Postgres admin URL database tests can use, or exits 1 printing
+# nothing when no server answers:
+#
+#   1. MYDIA_TEST_POSTGRES_URL when a server answers there (an explicit
+#      override, or CI's own server, always wins).
+#   2. This worktree's own server (MYDIA_PG_PORT, else the port devenv.nix
+#      derives from the worktree path) when it answers.
+#   3. Another worktree's server (the main checkout included) when it answers,
+#      so a worktree that has not run `devenv up` still runs its database tests
+#      on Postgres instead of silently on SQLite only.
+#
+# A MYDIA_TEST_POSTGRES_URL naming a server outside this repository's
+# worktrees is never replaced: the caller chose that server.
+set -uo pipefail
+
+root="${1:-${DEVENV_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null)}}"
+[ -n "$root" ] && [ -d "$root" ] || exit 1
+root="$(cd "$root" && pwd -P)" || exit 1
+
+answers() { [ -n "${1-}" ] && pg_isready -q -d "$1" -t 1 >/dev/null 2>&1; }
+
+# The Postgres port devenv.nix derives for the worktree at $1:
+# 20000 + (first 8 hex digits of sha256(path) mod 400) * 10 + 2.
+derived_pg_port() {
+  local id
+  id="$(printf %s "$1" | sha256sum | cut -c1-8)" || return 1
+  printf '%s\n' "$((20000 + (0x$id % 400) * 10 + 2))"
+}
+
+url_for_port() { printf 'postgres://postgres@127.0.0.1:%s/postgres\n' "$1"; }
+
+requested="${MYDIA_TEST_POSTGRES_URL-}"
+if answers "$requested"; then
+  printf '%s\n' "$requested"
+  exit 0
+fi
+
+# URLs this repository's worktrees can own, this worktree first.
+candidates=()
+if [ -n "${MYDIA_PG_PORT-}" ] && [ -n "${DEVENV_ROOT-}" ] &&
+  [ "$(cd "$DEVENV_ROOT" 2>/dev/null && pwd -P)" = "$root" ]; then
+  candidates+=("$(url_for_port "$MYDIA_PG_PORT")")
+fi
+candidates+=("$(url_for_port "$(derived_pg_port "$root")")")
+# Other worktrees of the same repository. A devenv.local.nix override changes a
+# worktree's ports, so also try the URL its cached agent exports name.
+while IFS= read -r wt; do
+  [ -n "$wt" ] && [ -d "$wt" ] || continue
+  [ "$wt" = "$root" ] && continue
+  candidates+=("$(url_for_port "$(derived_pg_port "$wt")")")
+  exports="$wt/.devenv/agent-exports.sh"
+  if [ -f "$exports" ]; then
+    cached="$(sed -n 's/^export MYDIA_TEST_POSTGRES_URL=//p' "$exports" | head -n1 | tr -d "'\"")"
+    [ -n "$cached" ] && candidates+=("$cached")
+  fi
+done < <(git -C "$root" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+
+# An explicitly named server outside this repository's worktrees is kept.
+if [ -n "$requested" ]; then
+  known=0
+  for url in "${candidates[@]}"; do
+    [ "$url" = "$requested" ] && known=1
+  done
+  [ "$known" = 1 ] || exit 1
+fi
+
+for url in "${candidates[@]}"; do
+  if answers "$url"; then
+    printf '%s\n' "$url"
+    exit 0
+  fi
+done
+exit 1

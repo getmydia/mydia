@@ -1,73 +1,19 @@
-# The directory Mix will write compiled artifacts to.
-/_build/
-
-# If you run "mix test --cover", coverage assets end up here.
-/cover/
-
-# The directory Mix downloads your dependencies sources to.
-/deps/
-
-# Local Hex/Mix cache directories
-/.hex/
-/.mix/
-
-# Nix development environment cache directories
-/.nix-hex/
-/.nix-mix/
-**/.nix-mix/
-**/.nix-hex/
-
 # Nix build result symlinks (./dev player e2e links result-player-e2e)
 /result
 /result-*
 
-# Where 3rd-party dependencies like ExDoc output generated docs.
-/doc/
-
-# Ignore .fetch files in case you like to edit your project deps locally.
-/.fetch
-
-# If the VM crashes, it generates a dump, let's ignore it too.
-erl_crash.dump
-
-# Also ignore archive artifacts (built via "mix archive.build").
-*.ez
-
 # Temporary files, for example, from tests.
 /tmp/
-
-# Ignore package tarball (built via "mix hex.build").
-mydia-*.tar
-
-# Ignore assets that are produced by build tools.
-/priv/static/assets/
-
-# Flutter player web build output (built via CI/CD)
-/priv/static/player/
-
-# Ignore digested assets cache.
-/priv/static/cache_manifest.json
-
-# Ignore Phoenix digest artifacts (fingerprinted and gzipped files)
-/priv/static/**/*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].*
-/priv/static/**/*.gz
 
 # macOS
 .DS_Store
 
 # In case you use Node.js/npm, you want to ignore these.
 npm-debug.log
-/assets/node_modules/
-/test/mock_services/*/node_modules/
-
-# Playwright E2E test results
-/assets/e2e-results/
-/assets/test-results/
 
 # Database files
 *.db
 *.db-*
-/priv/repo/structure.sql
 
 # Docker Compose override files (personal dev environment customization)
 compose.override.yml
@@ -85,15 +31,8 @@ compose.override.yml
 # Backlog.md task management (managed via MCP)
 /backlog/
 
-# Generated media (covers, sprites, VTT files)
-/priv/generated/
-
 # MkDocs build output
 /_site/
-
-# Metadata relay logs
-/metadata-relay/logs/
-/metadata-relay/player_logs/
 
 # Python virtual environment
 .venv/
@@ -101,28 +40,6 @@ docs/.venv/
 
 # Rust build artifacts
 **/target/
-
-# Compiled Rust NIFs (built by Rustler during compilation)
-/priv/native/
-
-# Dialyzer PLTs (mix.exs dialyzer: plt_core_path / plt_local_path)
-/priv/plts/
-
-# Compiled WASM plugin guests (built by the :plugins mix compiler during
-# compilation). The manifests (priv/plugins/*.json) stay tracked; only the
-# build-produced .wasm is ignored — source under plugins/*/ is the truth.
-/priv/plugins/*.wasm
-/priv/cardigann/*.wasm
-/priv/cardigann/*.wasm.sha256
-/priv/cardigann/*.wasm.cwasm
-/priv/cardigann/*.cwasm.sha256
-/priv/cardigann/.unavailable-*
-
-# Runtime caches a dev server writes under priv/: the precompiled Cardigann
-# guest (Cardigann.Wasm.Artifact.cache_dir/0, `<data_dir>/cardigann`) and the
-# p2p relay list cached beside the dev keypair (P2p.RelayList).
-/priv/data/cardigann/
-/priv/relays.json
 
 # Cookie jars (from HTTP clients)
 cookie.jar
@@ -146,7 +63,6 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
-
 
 .claude/worktrees/
 .opencode/
@@ -181,11 +97,22 @@ live-repo/
 dryrun-live/
 dryrun-dest/
 repofiles/
-bench/cardigann/data/
-
-# The demo seed's local title list (mix mydia.demo_seed). Real titles stay out
-# of the repository.
-/.demo-titles.local
 
 # Generated HDR test clips (scripts/generate-hdr-fixtures.sh). Never committed.
 test/fixtures/hdr/
+
+# Server (Rust workspace and web/)
+junit.xml
+/web/dist
+/web/node_modules
+/web/openapi.json
+/web/test-results
+/web/playwright-report
+/web/visual/out
+/.devenv.flake.nix
+# The per-worktree state of the old scripts/dev-env shell
+/.dev
+# Server state written by `mydia serve` run from the repo root (p2p keypair,
+# the default SQLite database)
+/priv/
+/mydia_dev.db*

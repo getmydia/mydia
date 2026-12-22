@@ -54,6 +54,10 @@ jobs:
     permissions:
       contents: read
 
+    # devenv.nix leaves the player's tools out in CI unless asked.
+    env:
+      MYDIA_DEVENV_PLAYER: "1"
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,13 +66,10 @@ jobs:
           # whichever ref was picked, so this matches the previous behaviour.
           ref: ${{ inputs.ref || github.sha }}
 
-      # The devenv/Cachix/Nix steps below were copied from ci.yml's former
-      # `rust` job; CI now builds native/mydia_p2p_core for
-      # wasm32-unknown-unknown in the rust-p2p-core-wasm flake check. This
-      # build needs the same pinned Rust
-      # toolchain, the same wasm32 target, and the same Flutter SDK devenv.nix
-      # resolves from player/.fvmrc. CI's player-web check builds the same
-      # bundle without the wasm module, so it never installs that toolchain.
+      # This build needs the pinned Rust toolchain with its wasm32 target and
+      # the Flutter SDK devenv.nix resolves from player/.fvmrc. CI's player-web
+      # check builds the same bundle without the wasm module, so it never
+      # installs that toolchain.
       - name: Install Nix
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:

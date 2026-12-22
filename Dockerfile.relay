@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1.4
+# The metadata relay (`mydia-relay`): a static musl binary on distroless.
+#
+#   docker build -f Dockerfile.relay -t mydia-relay:local .
+#
+# The build stage always runs on the build host's architecture and
+# cross-compiles with cargo-zigbuild: zig is the C toolchain for the C
+# dependencies (zstd-sys, ring, libsqlite3-sys) on musl, for amd64 and arm64
+# alike, so a multi-arch buildx build needs no QEMU.
+FROM --platform=$BUILDPLATFORM rust:1.97-bookworm AS builder
+
+ARG TARGETARCH
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3-pip pkg-config && \
+    rm -rf /var/lib/apt/lists/* && \
+    pip install --break-system-packages cargo-zigbuild
+
+WORKDIR /src
+COPY . .
+
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) target=x86_64-unknown-linux-musl ;; \
+      arm64) target=aarch64-unknown-linux-musl ;; \
+      *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    rustup target add "$target"; \
+    cargo zigbuild --release --locked -p mydia-relay --target "$target"; \
+    install -D "target/$target/release/mydia-relay" /out/mydia-relay; \
+    mkdir -p /out/data /out/app
+
+FROM gcr.io/distroless/static-debian12
+
+# The Elixir image's layout, so an existing volume mounts unchanged: uid/gid
+# 1000, the SQLite database and its sibling player_logs/ and backup/ under
+# /data (the deployment sets SQLITE_DB_PATH), working directory /app.
+COPY --from=builder --chown=1000:1000 /out/data /data
+COPY --from=builder --chown=1000:1000 /out/app /app
+COPY --from=builder /out/mydia-relay /usr/local/bin/mydia-relay
+
+WORKDIR /app
+
+# Enables the production boot checks (dashboard credentials, pairing pepper).
+ENV MYDIA_RELAY_ENV=prod
+ENV PORT=4001
+
+USER 1000:1000
+EXPOSE 4001
+
+# No HEALTHCHECK: distroless has no shell or curl; probe GET /health from the
+# orchestrator. There is no migration step either: the binary adopts or
+# installs the schema baseline itself on boot.
+ENTRYPOINT ["/usr/local/bin/mydia-relay"]

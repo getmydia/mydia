@@ -1,0 +1,60 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "page:/admin/custom-formats"
+status = "verified"
+evidence = [
+    "quality.spec.ts::custom_formats_page_creates_tests_and_deletes_format",
+]
+notes = "SPA page (web/src/features/quality/CustomFormatsPage.tsx), router route, Vitest tests (QualityPages.test.tsx) and Playwright e2e (web/e2e/quality.spec.ts) implemented: built-in manifest list, create/edit/delete operator formats, reset built-ins, live regex pattern tester and release scoring are ported."
+
+[[entry]]
+id = "page:/admin/quality"
+status = "ported"
+evidence = [
+    "quality.spec.ts::quality_profiles_page_creates_scores_and_deletes_profile",
+]
+notes = "SPA page (web/src/features/quality/QualityProfilesPage.tsx), router route, Vitest tests (QualityPages.test.tsx) and Playwright e2e (web/e2e/quality.spec.ts) implemented: profile list, create/edit/duplicate/delete (with in-use force confirmation), default-profile select, standards and per-format score editor, custom format scores and release scorer are ported. SIMPLIFIED: the import-by-URL modal, per-profile JSON export menu and community preset browser are deferred (marked in QualityProfilesPage.tsx)."
+
+[[entry]]
+id = "table:custom_formats"
+status = "ported"
+evidence = [
+    "mydia-quality::integration::entities::entities_load_from_baseline",
+    "mydia-quality::integration::service::custom_formats_builtins_overrides_scores_and_release_scoring",
+    "mydia-quality::integration::scoring::custom_formats_match_pcre_lookaround_and_backreferences",
+    "mydia-quality::integration::scoring::custom_formats_support_pcre_recursion_and_literal_quoting",
+    "mydia-quality::integration::scoring::catastrophic_custom_format_pattern_is_bounded_and_misses",
+    "mydia-quality::integration::scoring::custom_format_classes_and_boundaries_are_ascii_like_pcre_without_ucp",
+    "mydia-quality::integration::service::custom_format_pcre_lookaround_rejects_a_release",
+    "mydia-quality::integration::api::quality_rest_api_roundtrip_on_all_backends",
+]
+notes = "Full CRUD, built-in manifest merge, overrides, resets, and PCRE2 regex validation/matching (PCRE2 via pcre2-sys: lookaround, lookbehind, backreferences, recursion and subroutine calls, `\\Q..\\E` literal quoting, case-insensitive UTF without UCP, Elixir's 10,000 match and depth limits with aborts treated as a miss) verified on SQLite and Postgres. Invalid patterns are rejected with Elixir's `reason at position N` message shape. `\\d`, `\\w`, `\\s`, `\\b` and their negations are ASCII-only like Elixir's `[:unicode, :caseless]` compile without `:ucp`."
+
+[[entry]]
+id = "table:quality_profile_custom_formats"
+status = "verified"
+evidence = [
+    "mydia-quality::integration::entities::entities_load_from_baseline",
+    "mydia-quality::integration::service::custom_formats_builtins_overrides_scores_and_release_scoring",
+    "mydia-quality::integration::api::quality_rest_api_roundtrip_on_all_backends",
+]
+notes = "Per-profile score and reject assignments verified on SQLite and Postgres."
+
+[[entry]]
+id = "table:quality_profiles"
+status = "verified"
+evidence = [
+    "mydia-quality::integration::entities::entities_load_from_baseline",
+    "mydia-quality::integration::service::quality_profiles_crud_validation_and_seeding_on_all_backends",
+    "mydia-quality::integration::service::quality_directory_and_default_profile_from_config",
+    "mydia-quality::integration::service::null_upgrade_until_score_preserves_null_on_read_and_update",
+    "mydia-quality::integration::scoring::comparator_language_verdicts_and_reasons",
+    "mydia-quality::integration::scoring::release_and_file_languages_match_elixir_vocabulary",
+    "mydia-quality::integration::api::quality_rest_api_roundtrip_on_all_backends",
+]
+notes = "Full CRUD, legacy source folding, standards validation, default profile seeding (boot seeds the 8 profiles and stores the seeded Any profile in `media.default_quality_profile_id` when no row exists, leaving an operator's chosen or cleared row alone), scoring, and upgrade cutoff/margin checks verified on SQLite and Postgres. A NULL `upgrade_until_score` stays NULL on read and when other fields are patched (Elixir keeps the Ecto nil; grab delay treats a missing cutoff as below it); an explicit `null` in a PATCH clears the cutoff while an omitted key keeps it (`QualityProfilePatch.upgrade_until_score` is tri-state). The comparator also evaluates the audio-language verdict first (AudioLanguagePolicy/ReleaseLanguages/FileLanguages): language wins return UpgradeVerdict::LanguageUpgrade, worse candidates DropsLanguage, equal ranks fall through to quality only when :quality is a reason and otherwise SameLanguage, with assumed detections discounted unless the file carries none of the preferred languages."
