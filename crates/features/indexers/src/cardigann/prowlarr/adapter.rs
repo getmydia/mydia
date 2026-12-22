@@ -196,7 +196,8 @@ impl ProwlarrAdapter {
     /// A login by hand goes to the first link tried too. So only that one can
     /// ask for a person or refuse the login; on another, either is one more
     /// failed link. The first link's failure is the one reported, since the
-    /// others matter only because of it.
+    /// others matter only because of it. A rate limit is the exception: it has
+    /// to pause the indexer, whichever link asked for that.
     async fn search_mirrors(
         &self,
         req: &EngineRequest<'_>,
@@ -241,7 +242,7 @@ impl ProwlarrAdapter {
                 Err(error) => {
                     tally.challenged |= is_cloudflare(&error);
                     log_engine_failure(req, &error);
-                    return Err(failure.unwrap_or_else(|| codec::call_failure(&error, &report)));
+                    return Err(reported(failure, codec::call_failure(&error, &report)));
                 }
             };
             let after = codec::session_cookies(out.session);
@@ -272,12 +273,11 @@ impl ProwlarrAdapter {
                         status = out.failed_status,
                         "A Cardigann mirror failed"
                     );
-                    if failure.is_none() {
-                        if worth_storing {
-                            save_session(sessions, req.model, &mut stored, &after).await;
-                        }
-                        failure = Some(codec::tracker_failure(out.failed_status, &report));
+                    if failure.is_none() && worth_storing {
+                        save_session(sessions, req.model, &mut stored, &after).await;
                     }
+                    let error = codec::tracker_failure(out.failed_status, &report);
+                    failure = Some(reported(failure, error));
                     continue;
                 }
             }
@@ -435,6 +435,24 @@ impl Tally {
         self.retry_after_ms = self.retry_after_ms.max(report.retry_after_ms);
         report
     }
+}
+
+/// Which of two links' failures a search reports.
+fn reported(first: Option<IndexerError>, later: IndexerError) -> IndexerError {
+    let Some(first) = first else {
+        return later;
+    };
+    let longer = match (&first, &later) {
+        (
+            IndexerError::RateLimited { retry_after, .. },
+            IndexerError::RateLimited {
+                retry_after: other, ..
+            },
+        ) => other > retry_after,
+        (_, IndexerError::RateLimited { .. }) => true,
+        _ => false,
+    };
+    if longer { later } else { first }
 }
 
 fn check_login(req: &EngineRequest<'_>) -> Result<(), IndexerError> {

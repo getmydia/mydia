@@ -659,6 +659,36 @@ async fn failures_name_the_cause() {
     assert!(!message.contains("hush"), "{message}");
 }
 
+/// Otherwise the next search would ask the tracker that just refused.
+#[tokio::test]
+async fn a_rate_limit_on_any_link_is_reported() {
+    let Some(guest) = guest() else { return };
+    let limited = async |seconds: &'static str| {
+        let headers = vec![("retry-after".to_owned(), seconds.to_owned())];
+        serve(move |_| (429, headers.clone(), b"slow down".to_vec())).await
+    };
+    let blocked = always(403, "blocked").await;
+    let (short, long) = (limited("120").await, limited("900").await);
+    let open = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let search = async |links: &[&str]| {
+        let id = format!("id: 'lantern-{}'", Uuid::new_v4());
+        let yaml = linked(LANTERN, links).replace("id: lantern", &id);
+        bench.search(&bench.insert(&yaml, json!({})).await).await
+    };
+    for (links, wait) in [
+        ([&blocked.base, &short.base, &blocked.base], 120_000),
+        ([&short.base, &blocked.base, &long.base], 900_000),
+        ([&long.base, &short.base, &blocked.base], 900_000),
+    ] {
+        let run = search(&links.map(String::as_str)).await;
+        let error = IndexerError::rate_limited("Rate limit exceeded", Some(wait), None, None);
+        assert_eq!(run.result, Err(error));
+    }
+    let run = search(&[&short.base, &open.base]).await;
+    assert_eq!(titles(&run).len(), 2);
+}
+
 #[tokio::test]
 async fn a_challenge_asks_for_flaresolverr() {
     let Some(guest) = guest() else { return };
