@@ -8,6 +8,7 @@
 //! images keep.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
 
@@ -33,11 +34,18 @@ pub fn data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
 pub struct GeneratedMediaBase(pub PathBuf);
 
 /// The generated-media base (`GeneratedMedia.base_path/0`), holding covers,
-/// sprites, hosted posters and avatars: release builds use Elixir's production
-/// value, `/data/generated`; debug builds Elixir's development default,
-/// `priv/generated`.
+/// sprites, hosted posters and avatars: `MYDIA_GENERATED_DIR` when non-empty
+/// (installs without the container's `/data`, such as the NixOS module);
+/// otherwise release builds use Elixir's production value, `/data/generated`,
+/// and debug builds Elixir's development default, `priv/generated`.
 pub fn generated_media_base() -> PathBuf {
-    if cfg!(debug_assertions) {
+    generated_media_base_from(std::env::var_os("MYDIA_GENERATED_DIR"))
+}
+
+fn generated_media_base_from(dir: Option<OsString>) -> PathBuf {
+    if let Some(dir) = dir.filter(|dir| !dir.is_empty()) {
+        PathBuf::from(dir)
+    } else if cfg!(debug_assertions) {
         PathBuf::from("priv/generated")
     } else {
         PathBuf::from("/data/generated")
@@ -128,6 +136,16 @@ mod tests {
         assert!(root.is_dir());
         // An existing directory is left alone.
         ensure_data_root(&root).unwrap();
+    }
+
+    #[test]
+    fn generated_media_base_follows_its_variable_when_set() {
+        let default = generated_media_base_from(None);
+        assert_eq!(
+            generated_media_base_from(Some("/srv/generated".into())),
+            PathBuf::from("/srv/generated")
+        );
+        assert_eq!(generated_media_base_from(Some("".into())), default);
     }
 
     #[test]

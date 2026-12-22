@@ -10,7 +10,8 @@ settings and the same player as the Elixir server, which ends with version 0.21.
   PostgreSQL as the default database.
 - `next`, the tag the Rust server was previewed under, still works and is the
   same image as `master`.
-- There is no NixOS module yet. See [NixOS deployment](nixos.md).
+- On NixOS, the flake's module runs the Rust server. The steps are in
+  [NixOS deployment](nixos.md#upgrade-from-021).
 
 ## Before you switch
 

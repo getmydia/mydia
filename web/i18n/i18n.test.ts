@@ -63,24 +63,29 @@ it("offers translators the label of every setting on the settings page", () => {
 
 const placeholders = (text: string): string[] => [...new Set(text.match(/%\{\w+\}/g) ?? [])].sort();
 
+/** `en` is the source language: its file has no plural formula to read. */
 const pluralForm = (locale: string): ((n: number) => number) =>
-  new Function("n", `return Number(${pluralExpression(locale)})`) as (n: number) => number;
+  locale === "en"
+    ? (n) => (n === 1 ? 0 : 1)
+    : (new Function("n", `return Number(${pluralExpression(locale)})`) as (n: number) => number);
 
-/** Whether `locale` has a plural form for 1 and no other count: that form may spell it out. */
-function hasFormForOneOnly(locale: string): boolean {
+type FormForOne = { index: number; onlyForOne: boolean };
+
+/** The plural form `locale` uses for 1. One used for no other count may spell it out. */
+function formForOne(locale: string): FormForOne {
   const form = pluralForm(locale);
-  return [...Array(1001).keys()].every((n) => n === 1 || form(n) !== form(1));
+  const index = form(1);
+  return { index, onlyForOne: [...Array(1001).keys()].every((n) => n === 1 || form(n) !== index) };
 }
 
 /** Whether a translation lacks or invents a placeholder. */
-function wrongPlaceholders(m: Message, locale: string): boolean {
+function wrongPlaceholders(m: Message, one: FormForOne): boolean {
   const expected = placeholders(m.plural ?? m.msgid);
   // Where the English for one has no %{count}, a translator cannot know to add it.
-  const mayOmitCount =
-    m.plural !== null && (hasFormForOneOnly(locale) || !m.msgid.includes("%{count}"));
+  const mayOmitCount = m.plural !== null && (one.onlyForOne || !m.msgid.includes("%{count}"));
   return m.msgstr.some((text, i) => {
     const found = placeholders(text);
-    const omits = mayOmitCount && i === pluralForm(locale)(1) && !found.includes("%{count}");
+    const omits = mayOmitCount && i === one.index && !found.includes("%{count}");
     return found.join() !== expected.filter((p) => !omits || p !== "%{count}").join();
   });
 }
@@ -94,7 +99,8 @@ describe.each(directories)("the %s translations", (locale) => {
   const messages = files.flatMap(readMessages).filter((m) => m.msgid !== "");
 
   it("keep every placeholder", () => {
-    const wrong = messages.filter((m) => isTranslated(m) && wrongPlaceholders(m, locale));
+    const one = formForOne(locale);
+    const wrong = messages.filter((m) => isTranslated(m) && wrongPlaceholders(m, one));
     expect(wrong.map((m) => [m.msgid, ...m.msgstr])).toEqual([]);
   });
 
@@ -169,7 +175,7 @@ it("lets only a form used for one alone leave the count out", () => {
         msgstr: locale === "sr" ? [one, "%{count} b", "%{count} c"] : [one, "%{count} b"],
         fuzzy: false,
       },
-      locale,
+      formForOne(locale),
     );
   expect(files("es", "un archivo")).toBe(false);
   expect(files("sr", "a")).toBe(true);
