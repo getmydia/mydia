@@ -65,7 +65,7 @@ pub struct PluginsService {
     pub(crate) hooks: Arc<dyn PlatformHooks>,
     dispatcher: Arc<StdMutex<Option<tokio::task::JoinHandle<()>>>>,
     pub(crate) health: Arc<crate::health::InstanceHealthState>,
-    pub(crate) setup_sessions: Arc<StdMutex<HashMap<Uuid, crate::setup::SetupSession>>>,
+    pub(crate) setup_sessions: Arc<StdMutex<HashMap<Uuid, crate::setup::SetupSlot>>>,
 }
 
 impl std::fmt::Debug for PluginsService {

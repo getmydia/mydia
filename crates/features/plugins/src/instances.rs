@@ -398,14 +398,19 @@ pub async fn approve_endpoints(
 pub async fn replace_endpoints(
     db: &Db,
     instance: &InstanceRecord,
-    mut endpoints: Vec<Endpoint>,
+    endpoints: Vec<Endpoint>,
 ) -> Result<InstanceRecord, PluginError> {
-    endpoints.dedup();
+    let mut wanted: Vec<Endpoint> = Vec::with_capacity(endpoints.len());
+    for endpoint in endpoints {
+        if !wanted.contains(&endpoint) {
+            wanted.push(endpoint);
+        }
+    }
     update(
         db,
         instance,
         InstanceChanges {
-            approved_endpoints: Some(endpoints),
+            approved_endpoints: Some(wanted),
             ..InstanceChanges::default()
         },
     )
