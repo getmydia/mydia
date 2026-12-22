@@ -28,8 +28,13 @@ pub(super) struct Instance {
     guard_task: JoinHandle<()>,
 }
 
-/// Ends a task and waits until everything it held is dropped.
+/// Ends a task and waits until everything it held is dropped. A finished one
+/// may have given its result to [`Instance::failed`], and awaiting it again
+/// would panic.
 async fn end(task: JoinHandle<()>) {
+    if task.is_finished() {
+        return;
+    }
     task.abort();
     let _ = task.await;
 }
@@ -193,5 +198,17 @@ impl Ports for ManagedPorts {
             .resume_torrent(&self.adapter_config()?, id)
             .await
             .map_err(|error| message(&error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn ending_a_task_whose_result_was_taken_does_not_panic() {
+        let mut task = tokio::spawn(async {});
+        (&mut task).await.unwrap();
+        end(task).await;
     }
 }
