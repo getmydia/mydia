@@ -23,6 +23,7 @@ use tokio::time::timeout;
 use url::Url;
 
 use super::Artifact;
+use super::source::ENGINE_PATH_VAR;
 
 /// For the whole download: 28 MB at 32 KB/s.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
@@ -54,6 +55,10 @@ const PART: &str = ".part-";
 /// younger than this. No download takes this long.
 const PART_MAX_AGE: Duration = Duration::from_hours(1);
 
+/// The reason given when work on a file panicked, whose own text may be
+/// anything. The panic hook logs that.
+pub(super) const STOPPED: &str = "it stopped unexpectedly";
+
 /// Why there is no engine to load. The text is for people; what a variant
 /// carries, unless the text has it, is for the log and never names a URL or a
 /// directory.
@@ -69,6 +74,13 @@ pub enum DeliveryError {
          Mydia needs."
     )]
     ChecksumMismatch(String),
+    /// Like [`Self::ChecksumMismatch`], for the file the operator put in place.
+    #[error(
+        "The file set in {} is damaged, or is not the Prowlarr-based engine this version of Mydia \
+         needs.",
+        ENGINE_PATH_VAR
+    )]
+    OwnFileMismatch(String),
     #[error(
         "The Prowlarr-based engine does not match this version of Mydia or this server's processor."
     )]
@@ -82,6 +94,16 @@ pub enum DeliveryError {
          available or refused the connection."
     )]
     Proxy(String),
+    #[error(
+        "A secure connection to the server that has the Prowlarr-based engine could not be made. \
+         Check this server's clock, and any proxy that inspects traffic."
+    )]
+    Insecure(String),
+    #[error(
+        "The server that has the Prowlarr-based engine redirected the download too often, or to \
+         an address that cannot be used."
+    )]
+    Redirected(String),
     #[error("Downloading the Prowlarr-based engine took too long or stalled.")]
     Stalled(String),
     #[error("The connection was lost while downloading the Prowlarr-based engine.")]
@@ -90,6 +112,9 @@ pub enum DeliveryError {
     Damaged(String),
     #[error("The file of the Prowlarr-based engine could not be read: {}.", plain(.0))]
     Read(String),
+    /// Like [`Self::Read`], for the file the operator put in place.
+    #[error("The file set in {} could not be read: {}.", ENGINE_PATH_VAR, plain(.0))]
+    OwnFileUnreadable(String),
     #[error("The file of the Prowlarr-based engine could not be written: {}.", plain(.0))]
     Write(String),
 }
@@ -101,14 +126,18 @@ impl DeliveryError {
             Self::NoPin
             | Self::UnsupportedPlatform(_)
             | Self::ChecksumMismatch(_)
+            | Self::OwnFileMismatch(_)
             | Self::Incompatible(_) => true,
             Self::Unreachable(_)
             | Self::Status(_)
             | Self::Proxy(_)
+            | Self::Insecure(_)
+            | Self::Redirected(_)
             | Self::Stalled(_)
             | Self::Interrupted(_)
             | Self::Damaged(_)
             | Self::Read(_)
+            | Self::OwnFileUnreadable(_)
             | Self::Write(_) => false,
         }
     }
@@ -118,13 +147,17 @@ impl DeliveryError {
         match self {
             Self::NoPin | Self::UnsupportedPlatform(_) | Self::Status(_) => None,
             Self::ChecksumMismatch(cause)
+            | Self::OwnFileMismatch(cause)
             | Self::Incompatible(cause)
             | Self::Unreachable(cause)
             | Self::Proxy(cause)
+            | Self::Insecure(cause)
+            | Self::Redirected(cause)
             | Self::Stalled(cause)
             | Self::Interrupted(cause)
             | Self::Damaged(cause)
             | Self::Read(cause)
+            | Self::OwnFileUnreadable(cause)
             | Self::Write(cause) => Some(cause),
         }
     }
@@ -202,26 +235,18 @@ impl Delivery {
         progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
     ) -> Result<PathBuf, DeliveryError> {
         if let Some(path) = &self.offline {
-            let name = || {
-                let name = path.file_name().unwrap_or_default();
-                name.to_string_lossy().into_owned()
-            };
             return match self.verify(path).await? {
                 Ok(()) => Ok(path.clone()),
-                Err(ToolError::ChecksumMismatch { .. }) => {
-                    Err(DeliveryError::ChecksumMismatch(name()))
-                }
-                Err(ToolError::Io(error)) => Err(DeliveryError::Read(error)),
-                Err(error) => Err(DeliveryError::Read(error.to_string())),
+                Err(ToolError::ChecksumMismatch { .. }) => Err(self.mismatch(path)),
+                Err(ToolError::Io(error)) => Err(self.unreadable(error)),
+                Err(error) => Err(self.unreadable(error.to_string())),
             };
         }
         let target = self.dir.join(&self.artifact.file_name);
         match self.verify(&target).await? {
             Ok(()) => {
                 let dir = self.dir.clone();
-                spawn_blocking(move || make_private(&dir))
-                    .await
-                    .map_err(stopped)?;
+                self.check(move || make_private(&dir)).await?;
                 return Ok(target);
             }
             Err(ToolError::ChecksumMismatch { .. }) => tracing::warn!(
@@ -242,13 +267,37 @@ impl Delivery {
         Ok(target)
     }
 
-    /// Hashing over 100 MB takes long enough to need its own thread.
+    /// Reading over 100 MB takes long enough to need its own thread.
+    async fn check<T: Send + 'static>(
+        &self,
+        read: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, DeliveryError> {
+        let checked = spawn_blocking(read).await;
+        checked.map_err(|_| self.unreadable(STOPPED.to_owned()))
+    }
+
+    pub(super) fn mismatch(&self, path: &Path) -> DeliveryError {
+        let name = path.file_name().unwrap_or_default();
+        let name = name.to_string_lossy().into_owned();
+        if self.offline.is_some() {
+            DeliveryError::OwnFileMismatch(name)
+        } else {
+            DeliveryError::ChecksumMismatch(name)
+        }
+    }
+
+    pub(super) fn unreadable(&self, reason: String) -> DeliveryError {
+        if self.offline.is_some() {
+            DeliveryError::OwnFileUnreadable(reason)
+        } else {
+            DeliveryError::Read(reason)
+        }
+    }
+
     async fn verify(&self, path: &Path) -> Result<Result<(), ToolError>, DeliveryError> {
         let path = path.to_owned();
         let sha256 = self.artifact.sha256.clone();
-        spawn_blocking(move || verify_sha256(&path, &sha256))
-            .await
-            .map_err(stopped)
+        self.check(move || verify_sha256(&path, &sha256)).await
     }
 
     async fn download(
@@ -334,9 +383,15 @@ impl Delivery {
                     .is_ok_and(|url| self.net.describe_proxy_error(&url, error).is_some())
         };
         match error {
+            // One the client did not follow.
+            NetError::Status(300..=399) => DeliveryError::Redirected(cause),
             NetError::Status(status) => DeliveryError::Status(*status),
             NetError::ProxyUnavailable => DeliveryError::Proxy(cause),
             _ if timed_out(&cause) => DeliveryError::Stalled(cause),
+            _ if redirected(&cause) => DeliveryError::Redirected(cause),
+            // Not the proxy's doing as far as anyone can tell: the handshake
+            // runs with the site, inside the tunnel.
+            _ if insecure(&cause) => DeliveryError::Insecure(cause),
             _ if proxied() => DeliveryError::Proxy(cause),
             _ => DeliveryError::Unreachable(cause),
         }
@@ -484,6 +539,32 @@ fn timed_out(cause: &str) -> bool {
     cause.contains("timed out")
 }
 
+fn redirected(cause: &str) -> bool {
+    // The second is a redirect to something other than http and https: the
+    // address asked for first is always https.
+    ["error following redirect", "URL scheme is not allowed"]
+        .iter()
+        .any(|text| cause.contains(text))
+}
+
+/// Whether the TLS handshake failed, in the words of rustls.
+fn insecure(cause: &str) -> bool {
+    [
+        "certificate",
+        "received fatal alert",
+        "received corrupt message",
+        "received unexpected",
+        "peer is incompatible",
+        "peer misbehaved",
+        "peer doesn't support",
+        "peer sent excess",
+        "cannot decrypt peer's message",
+        "tls handshake eof",
+    ]
+    .iter()
+    .any(|text| cause.contains(text))
+}
+
 /// Unpacks and hashes the download into `part`, and renames it to `target` if
 /// it is the pinned file. A rename, because a running engine may have the old
 /// file mapped into memory.
@@ -589,9 +670,8 @@ fn write_error(error: io::Error) -> DeliveryError {
     })
 }
 
-/// The panic itself is logged by the panic hook, and its text may be anything.
 fn stopped(_error: JoinError) -> DeliveryError {
-    DeliveryError::Write("it stopped unexpectedly".to_owned())
+    DeliveryError::Write(STOPPED.to_owned())
 }
 
 fn too_large(limit: u64) -> DeliveryError {
@@ -601,11 +681,18 @@ fn too_large(limit: u64) -> DeliveryError {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
 mod tests {
+    use std::sync::Arc;
+
     use axum::Router;
     use axum::body::Body;
     use flate2::Compression;
     use flate2::write::GzEncoder;
-    use tokio::net::TcpListener;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, copy_bidirectional};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio_rustls::TlsAcceptor;
+    use tokio_rustls::rustls::ServerConfig;
+    use tokio_rustls::rustls::crypto::ring;
+    use tokio_rustls::rustls::pki_types::PrivateKeyDer;
     use tokio_stream::{StreamExt as _, iter};
 
     use super::*;
@@ -670,29 +757,150 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_request_that_got_no_answer_says_what_was_in_the_way() {
+    /// Answers one TLS connection after another with a certificate nobody
+    /// trusts.
+    async fn untrusted_site() -> u16 {
+        let certified = rcgen::generate_simple_self_signed(["localhost".to_owned()]).unwrap();
+        let key = PrivateKeyDer::try_from(certified.signing_key.serialize_der()).unwrap();
+        #[allow(deprecated, reason = "the ring provider the rest of the binary uses")]
+        let provider = Arc::new(ring::default_provider());
+        let config = ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![certified.cert.der().clone()], key)
+            .unwrap();
+        let acceptor = TlsAcceptor::from(Arc::new(config));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                // The client hangs up.
+                let _ = acceptor.accept(socket).await;
+            }
+        });
+        port
+    }
+
+    #[tokio::test]
+    async fn a_check_that_dies_did_not_write_anything() {
         let artifact = Artifact {
             file_name: String::new(),
-            url: "https://files.example.invalid/engine.gz".to_owned(),
+            url: String::new(),
             sha256: String::new(),
         };
-        let delivery = Delivery::new(Client::direct(), artifact, PathBuf::new(), None);
-        let refused = |error| delivery.refused(&error);
-        let request = |text: &str| NetError::Request(text.to_owned());
-        assert!(matches!(
-            refused(NetError::ProxyUnavailable),
-            DeliveryError::Proxy(_)
-        ));
-        assert!(matches!(
-            refused(request("client error (Connect): operation timed out")),
-            DeliveryError::Stalled(_)
-        ));
-        assert!(matches!(
-            refused(request("client error (Connect): dns error")),
-            DeliveryError::Unreachable(_)
-        ));
-        assert_eq!(refused(NetError::Status(503)), DeliveryError::Status(503));
+        let mut texts = Vec::new();
+        for offline in [None, Some(PathBuf::from("by-hand.cwasm"))] {
+            let delivery =
+                Delivery::new(Client::direct(), artifact.clone(), PathBuf::new(), offline);
+            let died: Result<(), _> = delivery.check(|| panic!("secret detail")).await;
+            let error = died.unwrap_err();
+            texts.push(error.to_string());
+        }
+        assert_eq!(
+            texts,
+            [
+                "The file of the Prowlarr-based engine could not be read: it stopped unexpectedly.",
+                "The file set in CARDIGANN_ENGINE_PATH could not be read: it stopped unexpectedly.",
+            ]
+        );
+    }
+
+    /// Speaks no TLS at all.
+    async fn plain_site() -> u16 {
+        let url = Url::parse(&serve(b"hello".to_vec()).await).unwrap();
+        url.port().unwrap()
+    }
+
+    /// Opens every tunnel it is asked for.
+    async fn open_proxy() -> Url {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            loop {
+                let (mut client, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut request = [0; 1024];
+                    let read = client.read(&mut request).await.unwrap();
+                    let request = String::from_utf8_lossy(&request[..read]).into_owned();
+                    let site = request.split(' ').nth(1).unwrap();
+                    let mut site = TcpStream::connect(site).await.unwrap();
+                    let _ = client.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await;
+                    let _ = copy_bidirectional(&mut client, &mut site).await;
+                });
+            }
+        });
+        Url::parse(&url).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_request_that_got_no_answer_says_what_was_in_the_way() {
+        const INSECURE: &str = "A secure connection to the server that has the Prowlarr-based \
+             engine could not be made. Check this server's clock, and any proxy that inspects \
+             traffic.";
+        const STALLED: &str = "Downloading the Prowlarr-based engine took too long or stalled.";
+        const UNREACHABLE: &str =
+            "The server that has the Prowlarr-based engine could not be reached.";
+        const PROXY: &str = "The Prowlarr-based engine could not be downloaded, because the proxy \
+             or VPN is not available or refused the connection.";
+
+        let through = |net: &Client, port: u16| {
+            let artifact = Artifact {
+                file_name: "cardigann-new.cwasm".to_owned(),
+                url: format!("https://localhost:{port}/engine.gz"),
+                sha256: String::new(),
+            };
+            Delivery::new(net.clone(), artifact, PathBuf::new(), None)
+        };
+        let direct = Client::direct();
+        let proxied = Client::for_proxy(&open_proxy().await, &[]);
+        let mut wrong = Vec::new();
+        for port in [untrusted_site().await, plain_site().await] {
+            for net in [&direct, &proxied] {
+                let dir = tempfile::tempdir().unwrap();
+                let delivery = Delivery {
+                    dir: dir.path().to_owned(),
+                    ..through(net, port)
+                };
+                let error = delivery.ensure(&|_, _| {}).await.unwrap_err();
+                assert!(!error.permanent());
+                if error.to_string() != INSECURE {
+                    wrong.push(format!("{error:?}"));
+                }
+            }
+        }
+        for (cause, without, with) in [
+            ("invalid peer certificate: Expired", INSECURE, INSECURE),
+            ("received fatal alert: HandshakeFailure", INSECURE, INSECURE),
+            (
+                "received corrupt message of type Handshake(Other)",
+                INSECURE,
+                INSECURE,
+            ),
+            ("peer is incompatible: Tls12NotOffered", INSECURE, INSECURE),
+            (
+                "peer misbehaved: IllegalMiddleboxChangeCipherSpec",
+                INSECURE,
+                INSECURE,
+            ),
+            ("tls handshake eof", INSECURE, INSECURE),
+            ("operation timed out", STALLED, STALLED),
+            ("dns error", UNREACHABLE, PROXY),
+        ] {
+            let error = NetError::Request(format!(
+                "error sending request: client error (Connect): {cause}"
+            ));
+            for (net, wanted) in [(&direct, without), (&proxied, with)] {
+                let told = through(net, 1).refused(&error).to_string();
+                if told != wanted {
+                    wrong.push(format!("{cause}: {told}"));
+                }
+            }
+        }
+        let unavailable = through(&proxied, 1).refused(&NetError::ProxyUnavailable);
+        assert_eq!(unavailable.to_string(), PROXY);
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[tokio::test]

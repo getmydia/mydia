@@ -15,7 +15,7 @@ use mydia_net::gate::AddressPolicy;
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 
-use super::delivery::AnnounceChange;
+use super::delivery::{AnnounceChange, STOPPED};
 use super::{Artifact, Delivery, DeliveryError, LoadedEngine, ProwlarrAdapter};
 use crate::cardigann::engine::EngineSource;
 
@@ -91,14 +91,14 @@ impl EngineSource for ProwlarrSource {
                 delivery.prune();
             }
             guest.map_err(|error| match error {
-                LoadError::Io(error) => DeliveryError::Read(error.to_string()),
-                LoadError::ChecksumMismatch => DeliveryError::ChecksumMismatch(artifact.file_name),
+                LoadError::Io(error) => delivery.unreadable(error.to_string()),
+                LoadError::ChecksumMismatch => delivery.mismatch(&path),
                 LoadError::Incompatible(reason) => DeliveryError::Incompatible(reason),
             })
         });
         let guest = guest
             .await
-            .map_err(|_| DeliveryError::Read("it stopped unexpectedly".to_owned()))??;
+            .map_err(|_| DeliveryError::Read(STOPPED.to_owned()))??;
         Ok(Arc::new(
             ProwlarrAdapter::new(
                 guest,

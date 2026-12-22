@@ -363,7 +363,7 @@ async fn a_failure_is_told_in_plain_words() {
         ));
         texts.push((
             ensure(&offline).await.unwrap_err().to_string(),
-            "The file of the Prowlarr-based engine could not be read: No such file or directory.",
+            "The file set in CARDIGANN_ENGINE_PATH could not be read: No such file or directory.",
         ));
     }
     let unknown = Artifact::from_pin(PIN, "freebsd", "x86_64").unwrap_err();
@@ -402,29 +402,39 @@ async fn follows_redirects_without_repeating_their_target() {
     std::fs::remove_file(dir.join(FILE_NAME)).unwrap();
 
     let (gone, _) = serve(StatusCode::FORBIDDEN, Vec::new()).await;
-    for target in [
-        format!("{}?sig=s3cret", refused_url().await),
-        format!("{gone}?sig=s3cret"),
-        "ftp://files.example.invalid/engine.gz?sig=s3cret".to_owned(),
-        "http://[bad/engine.gz?sig=s3cret".to_owned(),
+    let unusable = "The server that has the Prowlarr-based engine redirected the download too \
+                    often, or to an address that cannot be used.";
+    let mut wrong = Vec::new();
+    for (target, wanted) in [
+        (
+            format!("{}?sig=s3cret", refused_url().await),
+            "The server that has the Prowlarr-based engine could not be reached.",
+        ),
+        (
+            format!("{gone}?sig=s3cret"),
+            "The server that has the Prowlarr-based engine answered with HTTP error 403.",
+        ),
+        (
+            "ftp://files.example.invalid/engine.gz?sig=s3cret".to_owned(),
+            unusable,
+        ),
+        ("http://[bad/engine.gz?sig=s3cret".to_owned(), unusable),
         // Redirects to itself until the client gives up.
-        "/engine.gz?sig=s3cret".to_owned(),
+        ("/engine.gz?sig=s3cret".to_owned(), unusable),
     ] {
         let url = redirect_to(target.clone()).await;
         let error = ensure(&delivery(&url, sha256(&data), &dir))
             .await
             .unwrap_err();
-        assert!(
-            matches!(
-                error,
-                DeliveryError::Unreachable(_) | DeliveryError::Status(302 | 403)
-            ),
-            "{error:?}"
-        );
+        assert!(!error.permanent());
+        if error.to_string() != wanted {
+            wrong.push(format!("{target}: {error:?}"));
+        }
         let text = format!("{error} {error:?}");
         assert!(!text.contains("sig"), "{target}: {text}");
         assert!(!text.contains("engine.gz"), "{target}: {text}");
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[tokio::test]
@@ -557,10 +567,13 @@ async fn an_offline_file_is_verified_and_never_deleted() {
 
     std::fs::write(&offline, b"another engine").unwrap();
     let error = ensure(&delivery).await.unwrap_err();
-    assert!(
-        matches!(&error, DeliveryError::ChecksumMismatch(name) if name == "cardigann-by-hand.cwasm"),
-        "{error:?}"
+    assert_eq!(
+        error.to_string(),
+        "The file set in CARDIGANN_ENGINE_PATH is damaged, or is not the Prowlarr-based engine \
+         this version of Mydia needs."
     );
+    assert_eq!(error.cause(), Some("cardigann-by-hand.cwasm"));
+    assert!(error.permanent());
     delivery.prune();
     assert_eq!(delivery.cache_bytes().unwrap(), None);
     delivery.delete_cache().unwrap();

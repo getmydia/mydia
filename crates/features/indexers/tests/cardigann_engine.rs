@@ -987,6 +987,35 @@ async fn the_cached_size_is_published_when_it_changes() {
     assert_eq!(removed, idle(EngineKind::Builtin, EngineKind::Builtin));
 }
 
+/// The file can change between the check and the load. With the real source.
+#[tokio::test]
+async fn a_load_that_fails_blames_the_operators_own_file() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("by-hand.cwasm");
+    let vars = [
+        ("MYDIA_DATA_DIR", root.path().to_str().unwrap()),
+        ("CARDIGANN_ENGINE_PATH", file.to_str().unwrap()),
+    ];
+    let env = test_env(Backend::Sqlite, &vars, "").await;
+    let (db, config, clock) = (env.db.db().clone(), env.config.clone(), env.clock.clone());
+    let artifact = artifact("http://127.0.0.1:9", "0".repeat(64));
+    let source = ProwlarrSource::new(Ok(artifact), db, config, clock);
+
+    let missing = source.load(&file).await.err().unwrap();
+    std::fs::write(&file, b"another engine").unwrap();
+    let wrong = source.load(&file).await.err().unwrap();
+    for error in [&missing, &wrong] {
+        let text = error.to_string();
+        assert!(
+            text.starts_with("The file set in CARDIGANN_ENGINE_PATH "),
+            "{text}"
+        );
+        assert!(!text.contains(root.path().to_str().unwrap()), "{text}");
+    }
+    assert!(!missing.permanent());
+    assert!(wrong.permanent());
+}
+
 /// Dropping the future that started it does not stop work on the disk, so the
 /// source has to say when that is over. With the real source.
 #[tokio::test]
