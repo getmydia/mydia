@@ -209,25 +209,38 @@ jobs:
           name: cardigann-cwasm
           path: out
 
-      # The checksum goes into the pin, so it has to be the one of the file
-      # tested here. macOS has shasum, Git Bash on Windows and Linux sha256sum.
-      - name: Unpack this platform's file
+      # This run's ARTIFACT.toml takes the pin's place, and its files are served
+      # the way a release serves them, so the script that every other CI job and
+      # developer runs is tested on each platform before anything is published.
+      # The script checks the file against the checksum in ARTIFACT.toml, and
+      # fails when this platform has none. PLATFORM must come out of it too:
+      # otherwise a runner of another architecture would test the wrong file.
+      # Served over HTTP because Git Bash may rewrite a path inside a file:// URL.
+      - name: Fetch this platform's file
         env:
           PLATFORM: ${{ matrix.platform }}
+          TAG: ${{ needs.precompile.outputs.tag }}
         run: |
-          gzip -dc out/*-"$PLATFORM".cwasm.gz > guest.cwasm
-          expected="$(sed -n "s/^$PLATFORM = \"\(.*\)\"\$/\1/p" out/ARTIFACT.toml)"
-          if command -v sha256sum > /dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
-          actual="$("${sum[@]}" < guest.cwasm | cut -c1-64)"
-          echo "expected $expected, got $actual"
-          [ -n "$expected" ] && [ "$actual" = "$expected" ]
+          mkdir -p "served/$TAG"
+          cp out/*.cwasm.gz "served/$TAG/"
+          cp out/ARTIFACT.toml crates/shared/cardigann_guest/ARTIFACT.toml
 
-      # The pin test is left out: it compares the committed pin, which this run
-      # may be about to replace.
+          python="$(command -v python || command -v python3)"
+          "$python" -m http.server 18765 --bind 127.0.0.1 --directory served > /dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:18765/
+
+          fetch=crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
+          CARDIGANN_CWASM_BASE_URL=http://127.0.0.1:18765 "$fetch"
+          test -s "target/cardigann/cardigann-${TAG#cardigann-cwasm-}-$PLATFORM.cwasm"
+          # The file is there now, so a second run must not need the network.
+          CARDIGANN_CWASM_BASE_URL=http://127.0.0.1:1 "$fetch"
+
+      # The tests find the file through the pin put in place above.
       - name: Test
-        run: |
-          MYDIA_CARDIGANN_CWASM="$PWD/guest.cwasm" \
-            cargo nextest run --locked -p mydia-cardigann-engine --no-fail-fast -E 'not test(/^pin::/)'
+        run: cargo nextest run --locked -p mydia-cardigann-engine --no-fail-fast
 
   publish:
     name: Publish
@@ -245,16 +258,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.precompile.outputs.tag }}
     steps:
-      # The release has to come from a commit people can find: a branch here,
-      # not a tag, and not a branch deleted since the dispatch.
-      - name: Require a branch of this repository
-        run: |
-          if [ "$GITHUB_REF_TYPE" != branch ] ||
-            ! gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME"; then
-            echo "::error::$GITHUB_REF is not a branch of $GITHUB_REPOSITORY; dispatch the workflow on one"
-            exit 1
-          fi
-
       # Only for LICENSE and NOTICE; no repository script runs in this job.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -266,6 +269,27 @@ jobs:
         with:
           name: cardigann-cwasm
           path: out
+
+      # The release has to name a commit people can find, so the commit must
+      # still be on a branch here. Newer commits on top are fine; a tag, a
+      # deleted branch or a force-push that dropped the commit is not. Last
+      # before publishing, because the run takes long enough for that to happen.
+      - name: Require the commit on a branch of this repository
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "::error::$1; dispatch the workflow on a branch of $GITHUB_REPOSITORY"
+            exit 1
+          }
+          [ "$GITHUB_REF_TYPE" = branch ] || refuse "$GITHUB_REF is not a branch"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" ||
+            refuse "the branch $GITHUB_REF_NAME was not found"
+          order="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$head?per_page=1" --jq .status)" ||
+            refuse "$GITHUB_SHA could not be compared with $GITHUB_REF_NAME"
+          case "$order" in
+            identical | ahead) ;;
+            *) refuse "$GITHUB_SHA is no longer on $GITHUB_REF_NAME" ;;
+          esac
 
       # Immutable releases are on for this repo: a published release takes no
       # uploads, and its assets can never be replaced. So each combination of
@@ -281,12 +305,27 @@ jobs:
             exit 1
           fi
           version="${TAG#cardigann-cwasm-}"
+          test -s out/ARTIFACT.toml || { echo "::error::out/ARTIFACT.toml is missing"; exit 1; }
+          pinned() { sed -n "s/^$1 = \"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" out/ARTIFACT.toml; }
+
+          # A published pin can never be corrected, so it has to describe
+          # exactly this release and these files.
+          named="$(pinned guest)-wasmtime$(pinned wasmtime)-cfg$(pinned config)"
+          if [ "$named" != "$version" ]; then
+            echo "::error::ARTIFACT.toml describes $named, not $version"
+            exit 1
+          fi
           assets=(out/ARTIFACT.toml)
           for platform in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
-            assets+=("out/cardigann-$version-$platform.cwasm.gz")
-          done
-          for asset in "${assets[@]}"; do
+            asset="out/cardigann-$version-$platform.cwasm.gz"
             test -s "$asset" || { echo "::error::$asset is missing"; exit 1; }
+            expected="$(pinned "$platform")"
+            actual="$(gzip -dc "$asset" | sha256sum | cut -c1-64)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$asset has SHA-256 $actual, ARTIFACT.toml says '$expected'"
+              exit 1
+            fi
+            assets+=("$asset")
           done
           cp crates/shared/cardigann_guest/LICENSE out/LICENSE
           { cat crates/shared/cardigann_guest/NOTICE; printf '\nBuilt from %s\n' "$GITHUB_SHA"; } > out/NOTICE

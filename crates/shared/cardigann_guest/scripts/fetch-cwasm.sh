@@ -64,7 +64,9 @@ partial="$(mktemp -d "$out/fetch.XXXXXX")"
 trap 'rm -rf "$partial"' EXIT
 
 url="$base_url/cardigann-cwasm-$version/$name.gz"
+# The speed limit gives up on a stalled transfer, which has no timeout of its own.
 curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
+  --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
   --output "$partial/$name.gz" "$url" || fail "could not download $url"
 gzip -d "$partial/$name.gz" || fail "$url is not a valid gzip file"
 actual="$(sha256 "$partial/$name")"

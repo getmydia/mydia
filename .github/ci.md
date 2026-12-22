@@ -301,10 +301,9 @@ moves too.
 Every check a nix bump needs runs on its pull request, because the gate's
 merge starts no workflows on master (the trap that once left the Cardigann
 guest, then published on master pushes, unpublished). `flake.lock` moving
-changes the toolchain under every flake check, so the whole `ci.yml` check matrix reruns; and the
-fixup touches nothing under
-`.github/workflows/`, which the gate could not merge. `nixpkgs-android` is
-ignored: it moves by hand, with Flutter.
+changes the toolchain under every flake check, so the whole `ci.yml` check matrix
+reruns; and the fixup touches nothing under `.github/workflows/`, which the gate
+could not merge. `nixpkgs-android` is ignored: it moves by hand, with Flutter.
 
 If anything changed, the workflow pushes one commit,
 `chore(deps): regenerate derived files`, with the App token. A push made with
