@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearch } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
 import { canEditMedia, useMe } from "../../app/auth";
-import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
@@ -34,29 +34,9 @@ import {
   StatusFailure,
 } from "./api";
 import { LowDiskAlert } from "./BuiltInPanel";
+import { DetailDrawer } from "./DetailDrawer";
 import { ExternalTab } from "./ExternalTab";
-import { FilesPanel } from "./FilesPanel";
-import type { Translate } from "./format";
-import {
-  displayStatus,
-  displayTitle,
-  failureReasonLabel,
-  formatDuration,
-  formatFileSize,
-  formatNextRetry,
-  formatProgress,
-  formatRatio,
-  formatSpeed,
-  importIssue,
-  importIssueLabel,
-  isRemoving,
-  progressValue,
-  rowState,
-  softStalled,
-  stallElapsedSeconds,
-  statusLabel,
-  summaryOf,
-} from "./format";
+import { displayTitle, importIssue, isRemoving, rowState, statusLabel, summaryOf } from "./format";
 import { HeroIcon } from "./heroIcons";
 import {
   buildIssues,
@@ -201,22 +181,6 @@ function sortRows(rows: DownloadView[], sortBy: string): DownloadView[] {
     default:
       return copy.sort((a, b) => compare(b.inserted_at, a.inserted_at));
   }
-}
-
-function metadataValue(metadata: unknown, key: string): unknown {
-  return metadata && typeof metadata === "object"
-    ? (metadata as Record<string, unknown>)[key]
-    : undefined;
-}
-
-function showValue(value: unknown): string | null {
-  if (value === null || value === undefined || value === false || value === "") {
-    return null;
-  }
-  if (typeof value === "string" || typeof value === "number") {
-    return String(value);
-  }
-  return JSON.stringify(value);
 }
 
 function failureMessage(e: unknown, fallback: string): string {
@@ -839,149 +803,21 @@ export function DownloadsPage() {
   };
   const toggleSearch = (id: string) => setSearchOpenFor((open) => (open === id ? null : id));
 
-  const actionsFor = (download: DownloadView, context: "row" | "drawer") => {
-    if (isRemoving(download)) {
-      return null;
-    }
-    const issue = importIssue(download);
-    const queue = download.imported_at == null;
-    const failed = ["failed", "missing"].includes(download.status) || issue != null;
-    const stalled = softStalled(download);
-    return (
-      <div
-        className="flex flex-wrap items-center justify-end gap-1"
-        id={`${context}-actions-${download.id}`}
-      >
-        {context === "row" && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs"
-            id={`download-details-${download.id}`}
-            onClick={() => setDetailId(download.id)}
-          >
-            {t("Details")}
-          </button>
-        )}
-        {queue && (
-          <>
-            {download.status === "paused" ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                id={`${context}-resume-${download.id}`}
-                disabled={resume.isPending}
-                onClick={() => resume.mutate(download.id)}
-              >
-                {t("Resume download")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                id={`${context}-pause-${download.id}`}
-                disabled={pause.isPending}
-                onClick={() => pause.mutate(download.id)}
-              >
-                {t("Pause download")}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs text-error"
-              id={`${context}-cancel-${download.id}`}
-              onClick={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
-            >
-              {t("Cancel download")}
-            </button>
-            {issue != null && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                id={`${context}-retry-import-${download.id}`}
-                disabled={retry.isPending}
-                onClick={() => retry.mutate({ id: download.id, kind: "import" })}
-              >
-                {t("Retry import")}
-              </button>
-            )}
-            {(issue != null || failed || stalled) && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                id={`${context}-regrab-${download.id}`}
-                disabled={retry.isPending}
-                onClick={() => retry.mutate({ id: download.id, kind: "regrab" })}
-              >
-                {t("Retry")}
-              </button>
-            )}
-            {(failed || stalled || context === "drawer") && (
-              <button
-                type="button"
-                className="btn btn-warning btn-xs"
-                id={`${context}-reject-${download.id}`}
-                onClick={() => setRejectTarget(download)}
-              >
-                {t("Reject release")}
-              </button>
-            )}
-          </>
-        )}
-        {queue && canEdit && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs"
-            id={`${context}-change-match-${download.id}`}
-            onClick={() => openRematch(download, "inflight")}
-          >
-            {t("Change match")}
-          </button>
-        )}
-        {!queue && canEdit && rematchEligible(download) && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs"
-            id={`${context}-rematch-${download.id}`}
-            title={t("Re-match to the correct title")}
-            onClick={() => openRematch(download, "postimport")}
-          >
-            {t("Change match")}
-          </button>
-        )}
-        {!queue && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs text-error"
-            id={`${context}-clear-${download.id}`}
-            onClick={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
-          >
-            {t("Clear completed download")}
-          </button>
-        )}
-        {download.removal_error && (
-          <button
-            type="button"
-            className="btn btn-warning btn-xs"
-            id={`${context}-retry-removal-${download.id}`}
-            disabled={retryRemove.isPending}
-            onClick={() => retryRemove.mutate(download.id)}
-          >
-            {t("Retry removal")}
-          </button>
-        )}
-        {(failed || !queue || context === "drawer" || !download.download_client) && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs"
-            id={`${context}-dismiss-${download.id}`}
-            onClick={() => setDismissTarget(download)}
-          >
-            {t("Dismiss")}
-          </button>
-        )}
-      </div>
-    );
-  };
+  const actionsFor = (download: DownloadView, context: "row" | "drawer") => (
+    <DownloadActions
+      download={download}
+      context={context}
+      onDetails={context === "row" ? () => setDetailId(download.id) : undefined}
+      onPause={() => pause.mutate(download.id)}
+      onResume={() => resume.mutate(download.id)}
+      onCancel={() => setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })}
+      onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
+      onRematch={
+        canEdit && rematchEligible(download) ? () => openRematch(download, "postimport") : undefined
+      }
+      onChangeMatch={canEdit ? () => openRematch(download, "inflight") : undefined}
+    />
+  );
 
   const sortOptions = SORT_OPTIONS[view];
   const selectButton =
@@ -1241,24 +1077,7 @@ export function DownloadsPage() {
                 onOpen={() => setDetailId(download.id)}
                 onRejectStalled={() => setRejectTarget(download)}
                 onKeepWaiting={() => wait.mutate(download.id)}
-                actions={
-                  <DownloadActions
-                    download={download}
-                    onDetails={() => setDetailId(download.id)}
-                    onPause={() => pause.mutate(download.id)}
-                    onResume={() => resume.mutate(download.id)}
-                    onCancel={() =>
-                      setRemoveConfirm({ download, kind: "cancel", deleteFiles: true })
-                    }
-                    onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
-                    onRematch={
-                      canEdit && rematchEligible(download)
-                        ? () => openRematch(download, "postimport")
-                        : undefined
-                    }
-                    onChangeMatch={canEdit ? () => openRematch(download, "inflight") : undefined}
-                  />
-                }
+                actions={actionsFor(download, "row")}
               />
             ))}
           </ul>
@@ -1344,21 +1163,16 @@ export function DownloadsPage() {
       </TabBar>
 
       {detailDownload && (
-        <Modal
-          id="download-detail"
-          title={t("Download Details")}
-          subtitle={detailDownload.title}
+        <DetailDrawer
+          download={detailDownload}
+          clientUrl={
+            detailDownload.download_client ? clientUrls[detailDownload.download_client] : undefined
+          }
+          actions={isRemoving(detailDownload) ? null : actionsFor(detailDownload, "drawer")}
+          onApplyMapping={applyMappingAction(detailDownload.path_mapping_suggestion)}
+          applyingMapping={applyMapping.isPending}
           onClose={() => setDetailId(null)}
-        >
-          <DownloadDetail
-            t={t}
-            download={detailDownload}
-            actions={actionsFor(detailDownload, "drawer")}
-            onApplyMapping={applyMappingAction(detailDownload.path_mapping_suggestion)}
-            applyingMapping={applyMapping.isPending}
-            onClose={() => setDetailId(null)}
-          />
-        </Modal>
+        />
       )}
 
       {removeConfirm && (
@@ -1592,271 +1406,5 @@ export function DownloadsPage() {
         />
       )}
     </div>
-  );
-}
-
-function DownloadDetail({
-  t,
-  download,
-  actions,
-  onApplyMapping,
-  applyingMapping,
-  onClose,
-}: {
-  t: Translate;
-  download: DownloadView;
-  actions: ReactNode;
-  onApplyMapping?: () => void;
-  applyingMapping?: boolean;
-  onClose: () => void;
-}) {
-  const display = useTimeDisplay();
-  const badge = displayStatus(t, download);
-  const issue = importIssue(download);
-  const quality = showValue(metadataValue(download.metadata, "quality"));
-  const protocol = showValue(metadataValue(download.metadata, "download_protocol"));
-  const events = [
-    ["grabbed", t("Grabbed"), download.inserted_at],
-    ["last-progress", t("Last progress"), download.last_progress_at],
-    ["stalled", t("Stalled since"), download.stalled_since],
-    ["completed", t.pt("download", "Completed"), download.completed_at ?? download.db_completed_at],
-    ["imported", t.pt("download", "Imported"), download.imported_at],
-  ].filter(
-    (entry): entry is [string, string, string] => typeof entry[2] === "string" && entry[2] !== "",
-  );
-
-  return (
-    <div id="download-detail-body" className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`badge badge-sm ${badge.badgeClass}`}>{badge.label}</span>
-        {download.indexer && <span className="badge badge-ghost badge-sm">{download.indexer}</span>}
-        {download.download_client && (
-          <span className="badge badge-ghost badge-sm">{download.download_client}</span>
-        )}
-        {download.match_status && (
-          <span className="badge badge-outline badge-sm">{download.match_status}</span>
-        )}
-      </div>
-
-      {download.status === "downloading" && (
-        <div className="flex items-center gap-2">
-          <progress
-            className="progress progress-primary h-2 flex-1"
-            value={progressValue(download.progress)}
-            max={100}
-          />
-          <span className="text-xs tabular-nums">{formatProgress(download.progress)}%</span>
-        </div>
-      )}
-
-      {softStalled(download) && (
-        <div role="alert" className="alert alert-warning alert-soft text-sm">
-          <span>
-            {t("No progress for %{duration}.", {
-              duration: formatDuration(t, stallElapsedSeconds(download)),
-            })}
-          </span>
-        </div>
-      )}
-
-      {issue != null && (
-        <div
-          role="alert"
-          className="alert alert-error alert-soft items-start"
-          id="download-detail-import-error"
-        >
-          <Icon name="exclamation-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium">{importIssueLabel(t, issue)}</p>
-            {download.import_last_error && (
-              <pre className="mt-1 whitespace-pre-wrap break-words text-xs">
-                {download.import_last_error}
-              </pre>
-            )}
-          </div>
-        </div>
-      )}
-
-      {download.import_failed_at != null &&
-        download.import_failure_reason === "path_mapping_mismatch" && (
-          <div
-            role="note"
-            className="alert alert-warning alert-soft items-start text-sm"
-            id="drawer-path-mapping"
-          >
-            <Icon name="folder" className="mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0">
-              <p>
-                {t(
-                  "Mydia can't see the download client's path. This usually means its volume isn't mounted into the Mydia container at the same path.",
-                )}
-              </p>
-              {download.path_mapping_suggestion ? (
-                <>
-                  <p className="mt-2 break-all font-mono text-xs">
-                    {download.path_mapping_suggestion.remote_prefix} →{" "}
-                    {download.path_mapping_suggestion.local_prefix}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <button
-                      id={`drawer-apply-mapping-${download.id}`}
-                      type="button"
-                      className="btn btn-warning btn-xs"
-                      disabled={applyingMapping || !onApplyMapping}
-                      aria-label={t("Apply mapping %{remote} to %{local} and retry", {
-                        remote: download.path_mapping_suggestion.remote_prefix,
-                        local: download.path_mapping_suggestion.local_prefix,
-                      })}
-                      onClick={onApplyMapping}
-                    >
-                      {applyingMapping ? t("Applying…") : t("Apply mapping & retry")}
-                    </button>
-                    {download.path_mapping_affected_count ? (
-                      <span className="text-xs opacity-70">
-                        {t.nt(
-                          "Retries %{count} download",
-                          "Retries %{count} downloads",
-                          download.path_mapping_affected_count,
-                        )}
-                      </span>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
-                <Link to="/admin/path-mappings" className="link link-warning mt-2 inline-block">
-                  {t("Add a path mapping")}
-                </Link>
-              )}
-            </div>
-          </div>
-        )}
-
-      {download.removal_error && (
-        <div
-          role="alert"
-          className="alert alert-error alert-soft items-start"
-          id="download-detail-removal-error"
-        >
-          <Icon name="exclamation-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
-          <pre className="whitespace-pre-wrap break-words text-xs">
-            {t("Couldn't remove from %{client}: %{error}", {
-              client: download.download_client ?? "",
-              error: download.removal_error,
-            })}
-          </pre>
-        </div>
-      )}
-
-      <fieldset id="download-detail-release" className="fieldset">
-        <legend className="fieldset-legend">{t.pt("release", "Release")}</legend>
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-          <DetailRow label={t("Title")} value={download.title} />
-          <DetailRow label={t("Quality")} value={quality} />
-          <DetailRow label={t("Protocol")} value={protocol} />
-          <DetailRow label={t("Size")} value={formatFileSize(download.size)} />
-          <DetailRow label={t("Seeders")} value={showValue(download.seeders)} />
-          <DetailRow label={t("Leechers")} value={showValue(download.leechers)} />
-          <DetailRow label={t("Status")} value={statusLabel(t, download.status)} />
-          <DetailRow label={t("Match status")} value={download.match_status} />
-          {download.client_failure_category && (
-            <DetailRow
-              label={t("Failure reason")}
-              value={failureReasonLabel(t, download.client_failure_category)}
-            />
-          )}
-          <DetailRow label={t("Error")} value={download.error_message} />
-          <DetailRow label={t("Client error detail")} value={download.client_error_detail} />
-        </dl>
-      </fieldset>
-
-      {download.download_client && (
-        <fieldset id="download-detail-client" className="fieldset">
-          <legend className="fieldset-legend">{t("Client")}</legend>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-            <DetailRow label={t("Name")} value={download.download_client} />
-            <DetailRow label={t("Client ID")} value={download.download_client_id} mono />
-            <DetailRow label={t("Save path")} value={download.save_path} mono />
-            <DetailRow label={t("Downloaded")} value={formatFileSize(download.downloaded)} />
-            <DetailRow label={t("Uploaded")} value={formatFileSize(download.uploaded)} />
-            <DetailRow label={t("Share ratio")} value={formatRatio(download.ratio)} />
-            <DetailRow label={t("Download speed")} value={formatSpeed(download.download_speed)} />
-            <DetailRow label={t("Upload speed")} value={formatSpeed(download.upload_speed)} />
-          </dl>
-        </fieldset>
-      )}
-
-      {download.download_client && <FilesPanel key={download.id} download={download} />}
-
-      <fieldset id="download-detail-timeline" className="fieldset">
-        <legend className="fieldset-legend">{t("Timeline")}</legend>
-        <ul className="timeline timeline-vertical timeline-compact">
-          {events.map(([slug, label, at]) => (
-            <li key={slug} id={`download-detail-event-${slug}`}>
-              <div className="timeline-middle">
-                <Icon name="check-circle" className="h-4 w-4" />
-              </div>
-              <div className="timeline-end timeline-box text-sm">
-                <span className="font-medium">{label}</span>
-                <span className="ml-1 text-base-content/60">
-                  {formatDisplay(at, "datetime", display)}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
-
-      {(download.import_reported_path ||
-        (download.import_retry_count ?? 0) > 0 ||
-        download.import_next_retry_at ||
-        download.import_failure_reason) && (
-        <fieldset id="download-detail-import" className="fieldset">
-          <legend className="fieldset-legend">{t.pt("import", "Import")}</legend>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-            <DetailRow label={t("Reported path")} value={download.import_reported_path} mono />
-            <DetailRow label={t("Failure")} value={download.import_failure_reason} />
-            <DetailRow
-              label={t("Attempts")}
-              value={download.import_retry_count ? String(download.import_retry_count) : null}
-            />
-            <DetailRow
-              label={t("Next retry")}
-              value={
-                download.import_next_retry_at
-                  ? formatNextRetry(t, download.import_next_retry_at)
-                  : null
-              }
-            />
-          </dl>
-        </fieldset>
-      )}
-
-      <div className="modal-action mt-auto flex-wrap">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-          {t("Close")}
-        </button>
-        {actions}
-      </div>
-    </div>
-  );
-}
-
-function DetailRow({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: string | null | undefined;
-  mono?: boolean;
-}) {
-  if (value === null || value === undefined || value === "" || value === "false") {
-    return null;
-  }
-  return (
-    <>
-      <dt className="text-base-content/60">{label}</dt>
-      <dd className={`break-all ${mono ? "font-mono text-xs" : ""}`}>{value}</dd>
-    </>
   );
 }

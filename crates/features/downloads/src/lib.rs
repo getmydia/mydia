@@ -19,6 +19,7 @@ mod client_adoption;
 pub mod client_configs;
 pub mod client_removal;
 pub mod clients;
+pub mod directories;
 pub mod disk_guard;
 mod early_import;
 pub mod entities;

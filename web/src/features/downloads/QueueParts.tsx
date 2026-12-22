@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import type { TimeDisplay } from "../../app/timeDisplay";
+import { cx } from "../../components/AppLink";
 import { useT } from "../../i18n";
 import { RowAction, RowActions } from "./AdminList";
 import { AdminLink } from "./AdminPage";
@@ -14,6 +15,7 @@ import {
   formatNextRetry,
   formatProgress,
   formatProtocol,
+  formatQuality,
   formatRatio,
   formatRelativeTime,
   formatSpeed,
@@ -517,9 +519,10 @@ export function ActiveFilters({
   );
 }
 
-/** `ListComponents.download_actions/1`: the icon strip of one in-flight or imported row. */
+/** `ListComponents.download_actions/1`: the icon strip of one in-flight or imported download, on its row or in the detail drawer. */
 export function DownloadActions({
   download,
+  context,
   onDetails,
   onPause,
   onResume,
@@ -529,7 +532,9 @@ export function DownloadActions({
   onChangeMatch,
 }: {
   download: DownloadView;
-  onDetails: () => void;
+  context: "row" | "drawer";
+  /** Only a row has a Details action. */
+  onDetails?: () => void;
   onPause: () => void;
   onResume: () => void;
   onCancel: () => void;
@@ -539,38 +544,44 @@ export function DownloadActions({
 }) {
   const t = useT();
   const queue = download.imported_at == null;
-  const menu = `row-menu-list-${download.id}`;
+  const menu = `${context}-menu-list-${download.id}`;
   return (
     <div
-      id={`row-actions-${download.id}`}
-      className="flex items-center gap-2 shrink-0 max-sm:row-start-2 max-sm:col-span-full max-sm:justify-end max-sm:-mt-2"
+      id={`${context}-actions-${download.id}`}
+      className={cx(
+        "flex items-center gap-2 shrink-0",
+        context === "row" &&
+          "max-sm:row-start-2 max-sm:col-span-full max-sm:justify-end max-sm:-mt-2",
+      )}
     >
-      <RowActions id={`row-action-strip-${download.id}`}>
-        <RowAction
-          id={`download-details-${download.id}`}
-          icon="information-circle"
-          title={t("Details")}
-          onClick={onDetails}
-        />
+      <RowActions id={`${context}-action-strip-${download.id}`}>
+        {onDetails && (
+          <RowAction
+            id={`download-details-${download.id}`}
+            icon="information-circle"
+            title={t("Details")}
+            onClick={onDetails}
+          />
+        )}
         {queue ? (
           <>
             {download.status === "paused" ? (
               <RowAction
-                id={`row-resume-${download.id}`}
+                id={`${context}-resume-${download.id}`}
                 icon="play"
                 title={t("Resume download")}
                 onClick={onResume}
               />
             ) : (
               <RowAction
-                id={`row-pause-${download.id}`}
+                id={`${context}-pause-${download.id}`}
                 icon="pause"
                 title={t("Pause download")}
                 onClick={onPause}
               />
             )}
             <RowAction
-              id={`row-cancel-${download.id}`}
+              id={`${context}-cancel-${download.id}`}
               icon="x-mark"
               title={t("Cancel download")}
               destructive
@@ -581,14 +592,14 @@ export function DownloadActions({
           <>
             {onRematch && (
               <RowAction
-                id={`row-rematch-${download.id}`}
+                id={`${context}-rematch-${download.id}`}
                 icon="arrow-path"
                 title={t("Re-match to the correct title")}
                 onClick={onRematch}
               />
             )}
             <RowAction
-              id={`row-clear-${download.id}`}
+              id={`${context}-clear-${download.id}`}
               icon="trash"
               title={t("Clear completed download")}
               destructive
@@ -600,11 +611,11 @@ export function DownloadActions({
       {queue && onChangeMatch && (
         <>
           <button
-            id={`row-menu-${download.id}`}
+            id={`${context}-menu-${download.id}`}
             type="button"
             className="btn btn-sm btn-ghost btn-square"
             popoverTarget={menu}
-            style={anchor(`--row-menu-${download.id}`)}
+            style={anchor(`--${context}-menu-${download.id}`)}
             aria-label={t("More actions")}
           >
             <HeroIcon name="ellipsis-vertical" className="size-4" />
@@ -613,12 +624,12 @@ export function DownloadActions({
             id={menu}
             popover="auto"
             className="dropdown dropdown-end menu w-48 rounded-box bg-base-200 p-2 shadow"
-            style={anchored(`--row-menu-${download.id}`)}
+            style={anchored(`--${context}-menu-${download.id}`)}
           >
             <li>
               <button
                 type="button"
-                id={`row-change-match-${download.id}`}
+                id={`${context}-change-match-${download.id}`}
                 onClick={closing(menu, onChangeMatch)}
               >
                 <HeroIcon name="pencil-square" className="size-4" /> {t("Change match")}
@@ -691,7 +702,7 @@ export function DownloadRow({
   const title = displayTitle(download);
   const details = episodeDetails(t, download);
   const metadata = (download.metadata ?? {}) as Record<string, unknown>;
-  const quality = typeof metadata.quality === "string" ? metadata.quality : null;
+  const quality = formatQuality(metadata.quality);
   const protocol = formatProtocol(metadata.download_protocol);
   const seeders = metadata.seeders;
   const adopted = metadata.matched_from_client === true;

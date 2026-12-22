@@ -280,6 +280,52 @@ test("downloads_page_shows_import_problems_and_detail", async () => {
   fireEvent.click(within(detail).getByRole("button", { name: "Close" }));
 });
 
+test("downloads_detail_drawer_shows_quality_placement_and_the_client_link", async () => {
+  const imported = download({
+    id: D3,
+    title: "The.Glass.Harbor.2019.2160p",
+    status: "imported",
+    imported_at: "2026-12-15T12:00:00Z",
+    media_title: "The Glass Harbor",
+    metadata: {
+      quality: {
+        resolution: "2160p",
+        source: "BluRay",
+        codec: "x265",
+        hdr_format: "hdr10",
+        dolby_vision: true,
+        proper: true,
+      },
+      import_placement: { method: "copy", reason: "link_refused" },
+    },
+  });
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [imported] } },
+      "GET /api/v1/downloads/clients": {
+        body: { data: [clientSummary({ name: "qbit", web_ui_url: "http://qbit.local:8080/" })] },
+      },
+    }),
+  );
+  renderApp("/downloads?view=imported");
+  const quality = "2160p BluRay x265 Dolby Vision PROPER";
+  const row = (await screen.findByText(quality)).closest("li") as HTMLElement;
+  fireEvent.click(within(row).getByRole("button", { name: "Details" }));
+
+  const drawer = within(await screen.findByRole("dialog", { name: "The Glass Harbor" }));
+  expect(drawer.getByText(quality)).toBeInTheDocument();
+  expect(drawer.getByText("Copied instead of hardlinked")).toBeInTheDocument();
+  expect(drawer.getByText(/on the same disk but reached/)).toBeInTheDocument();
+  expect(await drawer.findByRole("link", { name: "Open in qbit" })).toHaveAttribute(
+    "href",
+    "http://qbit.local:8080/",
+  );
+  expect(drawer.getByRole("button", { name: "Clear completed download" })).toBeInTheDocument();
+  expect(drawer.queryByRole("progressbar")).toBeNull();
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 test("downloads_path_mapping_issue_applies_the_suggestion_and_retries", async () => {
   const mismatch = download({
     id: D1,
@@ -1228,6 +1274,14 @@ test("admin_path_mappings_lists_suggests_creates_edits_and_deletes", async () =>
     baseRoutes({
       "GET /api/v1/downloads/path-mappings": { body: { data: [runtimeMapping, dbMapping] } },
       "GET /api/v1/downloads/path-mappings/suggestions": { body: { data: ["/seedbox/complete"] } },
+      "GET /api/v1/downloads/path-mappings/directories": (call: Call) => ({
+        body: {
+          data:
+            new URL(call.path, "http://x").searchParams.get("path") === "/data/c"
+              ? ["/data/complete"]
+              : ["/data"],
+        },
+      }),
       "POST /api/v1/downloads/path-mappings": { status: 201, body: { data: created } },
       [`PATCH /api/v1/downloads/path-mappings/${MAPPING_ID}`]: { body: { data: updated } },
       [`DELETE /api/v1/downloads/path-mappings/${MAPPING_ID}`]: { status: 204 },
@@ -1258,6 +1312,13 @@ test("admin_path_mappings_lists_suggests_creates_edits_and_deletes", async () =>
   fireEvent.change(within(dialog).getByLabelText("Remote prefix"), {
     target: { value: "/seedbox/complete" },
   });
+  expect(document.querySelector('#local-prefix-suggestions option[value="/data"]')).toBeTruthy();
+  fireEvent.change(within(dialog).getByLabelText("Local prefix"), { target: { value: "/data/c" } });
+  await waitFor(() =>
+    expect(
+      document.querySelector('#local-prefix-suggestions option[value="/data/complete"]'),
+    ).toBeTruthy(),
+  );
   fireEvent.change(within(dialog).getByLabelText("Local prefix"), {
     target: { value: "/data/complete" },
   });
@@ -1569,8 +1630,7 @@ test("downloads_change_match_from_detail_enqueues_a_movie_rematch", async () => 
   fireEvent.click(within(row).getByRole("button", { name: "Details" }));
   await screen.findByRole("dialog");
   const change = document.getElementById(`drawer-rematch-${D3}`)!;
-  expect(change).toHaveTextContent("Change match");
-  expect(change).toHaveAttribute("title", "Re-match to the correct title");
+  expect(change).toHaveAccessibleName("Re-match to the correct title");
   fireEvent.click(change);
 
   const dialog = await screen.findByRole("dialog", { name: "Re-match download" });

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { useDebouncedValue } from "../library/useDebouncedValue";
 import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
 import { AdminPage } from "./AdminPage";
 import {
@@ -9,6 +10,7 @@ import {
   deletePathMapping,
   downloadsKeys,
   type PathMappingView,
+  pathMappingDirectoriesQuery,
   pathMappingSuggestionsQuery,
   pathMappingsQuery,
   updatePathMapping,
@@ -165,6 +167,7 @@ function PathMappingModal({
   const [remotePrefix, setRemotePrefix] = useState(mapping?.remote_prefix ?? "");
   const [localPrefix, setLocalPrefix] = useState(mapping?.local_prefix ?? "");
   const [error, setError] = useState<string | null>(null);
+  const directories = useQuery(pathMappingDirectoriesQuery(useDebouncedValue(localPrefix, 200)));
 
   const save = useMutation({
     mutationFn: async () => {
@@ -246,11 +249,17 @@ function PathMappingModal({
               type="text"
               label={t("Local prefix")}
               placeholder="/data/torrents/complete"
+              list="local-prefix-suggestions"
               autoComplete="off"
               required
               value={localPrefix}
               onChange={(e) => setLocalPrefix(e.target.value)}
             />
+            <datalist id="local-prefix-suggestions">
+              {(directories.data ?? []).map((value) => (
+                <option key={value} value={value} />
+              ))}
+            </datalist>
             <p className="text-xs text-base-content/60 mt-1">
               {t("As you type, Mydia suggests matching directories on its own filesystem.")}
             </p>

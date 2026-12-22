@@ -68,6 +68,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/path-mappings/apply", post(apply_path_mapping))
         .route("/path-mappings/suggestions", get(path_mapping_suggestions))
+        .route("/path-mappings/directories", get(path_mapping_directories))
         .route(
             "/path-mappings/{id}",
             get(show_path_mapping)
@@ -127,6 +128,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         clear_removed_client,
         list_path_mappings,
         path_mapping_suggestions,
+        path_mapping_directories,
         create_path_mapping,
         apply_path_mapping,
         show_path_mapping,
@@ -1401,6 +1403,34 @@ pub(crate) async fn path_mapping_suggestions(
     Ok(Json(PathMappingSuggestionsResponse {
         data: service(&state).list_failed_remote_paths().await?,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct DirectoriesQuery {
+    #[serde(default)]
+    path: String,
+}
+
+/// Lists the directories on Mydia's own filesystem a partly typed local
+/// prefix may mean.
+#[utoipa::path(
+    get,
+    path = "/path-mappings/directories",
+    operation_id = "downloads_list_path_mapping_directories",
+    tag = "downloads",
+    params(("path" = Option<String>, Query, description = "The path typed so far")),
+    responses(
+        (status = 200, description = "Matching directories", body = PathMappingSuggestionsResponse)
+    )
+)]
+pub(crate) async fn path_mapping_directories(
+    AtLeast(_): AdminUser,
+    Query(query): Query<DirectoriesQuery>,
+) -> Result<Json<PathMappingSuggestionsResponse>, ApiError> {
+    let data = tokio::task::spawn_blocking(move || crate::directories::suggest(&query.path))
+        .await
+        .unwrap_or_default();
+    Ok(Json(PathMappingSuggestionsResponse { data }))
 }
 
 /// Creates a path mapping.

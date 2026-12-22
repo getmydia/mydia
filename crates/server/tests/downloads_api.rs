@@ -513,6 +513,19 @@ async fn path_mapping_and_blacklist_routes() {
             .status,
             StatusCode::FORBIDDEN
         );
+        // The local prefix suggests directories of Mydia's own filesystem.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("torrents")).unwrap();
+        let root = mydia_core::paths::to_stored(dir.path());
+        let directories = format!("/api/v1/downloads/path-mappings/directories?path={root}/to");
+        let found = app.call("GET", &directories, None, &admin).await;
+        assert_eq!(found.status, StatusCode::OK);
+        assert_eq!(found.body["data"], json!([format!("{root}/torrents")]));
+        assert_eq!(
+            app.call("GET", &directories, None, &user).await.status,
+            StatusCode::FORBIDDEN
+        );
+
         // Suggestions come from failed mismatch downloads.
         let failed = service
             .create_download(NewDownload {

@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
@@ -48,6 +48,8 @@ export const downloadsKeys = {
   clients: () => [...downloadsKeys.all, "clients"] as const,
   client: (id: string) => [...downloadsKeys.all, "clients", "detail", id] as const,
   pathMappings: () => [...downloadsKeys.all, "path-mappings"] as const,
+  pathMappingDirectories: (path: string) =>
+    [...downloadsKeys.all, "path-mappings", "directories", path] as const,
   pathMappingSuggestions: () => [...downloadsKeys.all, "path-mappings", "suggestions"] as const,
   builtIn: () => [...downloadsKeys.all, "built-in"] as const,
   builtInDisk: () => [...downloadsKeys.all, "built-in-disk"] as const,
@@ -285,6 +287,22 @@ export function pathMappingSuggestionsQuery(enabled = true) {
       return data?.data ?? [];
     },
     enabled,
+  });
+}
+
+/** Directories on Mydia's own filesystem that `path`, as typed so far, may mean. */
+export function pathMappingDirectoriesQuery(path: string) {
+  return queryOptions({
+    queryKey: downloadsKeys.pathMappingDirectories(path),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET(
+        "/api/v1/downloads/path-mappings/directories",
+        { params: { query: { path } } },
+      );
+      check(response.ok, error);
+      return data?.data ?? [];
+    },
+    placeholderData: keepPreviousData,
   });
 }
 

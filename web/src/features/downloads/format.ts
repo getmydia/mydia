@@ -190,6 +190,45 @@ export function episodeDetails(t: Translate, download: DownloadView): string | n
   return null;
 }
 
+/** `Hdr.from_release_token/1` read back as `Hdr.display/1` prints it. */
+const HDR_LABELS: Record<string, string> = {
+  dv: "Dolby Vision",
+  dovi: "Dolby Vision",
+  dolbyvision: "Dolby Vision",
+  "hdr10+": "HDR10+",
+  hdr10plus: "HDR10+",
+  hdr10: "HDR10",
+  hdr: "HDR10",
+  hlg: "HLG",
+};
+
+/**
+ * A download's `metadata.quality` as text (`Quality.format/1`): a grab stores
+ * the parsed release quality, an adopted torrent only its resolution.
+ */
+export function formatQuality(value: unknown): string | null {
+  if (typeof value === "string") {
+    return value || null;
+  }
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const quality = value as Record<string, unknown>;
+  const hdr = String(quality.hdr_format ?? "")
+    .toLowerCase()
+    .replace(/[\s._-]/g, "");
+  const parts = [
+    quality.resolution,
+    quality.source,
+    quality.codec,
+    quality.audio,
+    quality.dolby_vision === true ? "Dolby Vision" : HDR_LABELS[hdr],
+    quality.proper === true ? "PROPER" : null,
+    quality.repack === true ? "REPACK" : null,
+  ];
+  return parts.filter((part) => typeof part === "string" && part !== "").join(" ") || null;
+}
+
 /** `ListView.display_title/1`: the library title when known, else the release title. */
 export function displayTitle(download: DownloadView): string {
   return download.media_title ?? download.title;
