@@ -170,8 +170,9 @@ RUN mkdir -p /out && \
 
 # ── gluetun: upstream, pinned by vendor/gluetun/VERSION ──────────────────────
 # With vendor/gluetun/patches/ applied: one so gluetun can be told not to
-# write the container's /etc/resolv.conf, and an upstream fix for public IP
-# lookups that stop once ipinfo is rate-limited (vendor/gluetun/README.md).
+# write the container's /etc/resolv.conf, an upstream fix for public IP
+# lookups that stop once ipinfo is rate-limited, and one that asks PIA for a
+# new forwarded port once it rejects the saved one (vendor/gluetun/README.md).
 FROM golang:1.26-alpine AS gluetun
 RUN apk add --no-cache git
 COPY vendor/gluetun /vendor-gluetun

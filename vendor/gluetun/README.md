@@ -52,6 +52,18 @@ to run them, `go get go.uber.org/mock` in the patched clone first.
 Drop it when `VERSION` names a tag that contains `769ca760`
 (`git merge-base --is-ancestor 769ca760 <tag>`). v3.41.4-rc2 does not.
 
+## 0003: a rejected PIA port signature
+
+gluetun saves the port forward data PIA signs and reuses it for the two
+months it is valid. When the gateway answers `401 "bad signature"` to
+binding it, v3.41.3 fails the VPN but keeps the file, so every restart reads
+the same data back and fails again: the tunnel never stays up, and torrents
+stay stopped until the container is recreated. The patch removes the file on
+a 401, so the next attempt asks for a new port. Other failures (a timeout, a
+5xx) keep it, because the port is still ours.
+
+Not sent upstream. Drop it when upstream stops reusing rejected data.
+
 ## Updating
 
 Set `VERSION` to the new tag, refresh `Mydia.Vpn.Providers` (its test

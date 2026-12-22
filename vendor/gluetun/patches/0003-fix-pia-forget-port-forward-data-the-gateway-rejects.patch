@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mydia <build@localhost>
+Date: Tue, 22 Dec 2026 02:10:36 -0500
+Subject: [PATCH] fix(pia): forget port forward data the gateway rejects
+
+bindPort answers 401 "bad signature" when the saved signature is not
+valid on the gateway. The saved data stayed on disk, so every restart of
+the VPN read it back and failed again until it expired two months later.
+Remove it, so the next attempt asks for a new port.
+---
+ .../privateinternetaccess/portforward.go      | 12 ++++++
+ .../privateinternetaccess/portforward_test.go | 41 +++++++++++++++++++
+ 2 files changed, 53 insertions(+)
+
+diff --git a/internal/provider/privateinternetaccess/portforward.go b/internal/provider/privateinternetaccess/portforward.go
+index e5055ef..0821f80 100644
+--- a/internal/provider/privateinternetaccess/portforward.go
++++ b/internal/provider/privateinternetaccess/portforward.go
+@@ -89,6 +89,14 @@ func (p *Provider) PortForward(ctx context.Context,
+ 		if err == nil {
+ 			break
+ 		} else if !errors.Is(err, errPortBusy) {
++			if errors.Is(err, errPortDataRejected) {
++				// Without this every later attempt reads the same rejected
++				// data back, until it expires two months later.
++				removeErr := os.Remove(p.portForwardPath)
++				if removeErr != nil && !os.IsNotExist(removeErr) {
++					err = errors.Join(err, removeErr)
++				}
++			}
+ 			return nil, fmt.Errorf("binding port: %w", err)
+ 		}
+ 		logger.Warn("refreshing port forward data and trying again because " + err.Error())
+@@ -419,6 +427,8 @@ func fetchPortForwardData(ctx context.Context, client *http.Client, apiIP netip.
+ var (
+ 	ErrBadResponse = errors.New("bad response received")
+ 	errPortBusy    = errors.New("port is busy")
++	// errPortDataRejected is a 401 on bindPort, such as "bad signature".
++	errPortDataRejected = errors.New("saved port forward data rejected")
+ )
+ 
+ var (
+@@ -466,6 +476,8 @@ func bindPort(ctx context.Context, client *http.Client, apiIPAddress netip.Addr,
+ 
+ 	switch response.StatusCode {
+ 	case http.StatusOK, http.StatusConflict:
++	case http.StatusUnauthorized:
++		return fmt.Errorf("%w: %w", errPortDataRejected, makeNOKStatusError(response, errSubstitutions))
+ 	default:
+ 		return makeNOKStatusError(response, errSubstitutions)
+ 	}
+diff --git a/internal/provider/privateinternetaccess/portforward_test.go b/internal/provider/privateinternetaccess/portforward_test.go
+index 371c926..474bd9a 100644
+--- a/internal/provider/privateinternetaccess/portforward_test.go
++++ b/internal/provider/privateinternetaccess/portforward_test.go
+@@ -1,9 +1,14 @@
+ package privateinternetaccess
+ 
+ import (
++	"context"
+ 	"encoding/base64"
+ 	"encoding/json"
+ 	"errors"
++	"io"
++	"net/http"
++	"net/netip"
++	"strings"
+ 	"testing"
+ 	"time"
+ 
+@@ -103,3 +108,39 @@ func Test_replaceInString(t *testing.T) {
+ 		})
+ 	}
+ }
++
++type roundTripFunc func(r *http.Request) (*http.Response, error)
++
++func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
++
++func Test_bindPort_rejectedData(t *testing.T) {
++	t.Parallel()
++
++	testCases := map[string]struct {
++		status   int
++		rejected bool
++	}{
++		"bad signature": {status: http.StatusUnauthorized, rejected: true},
++		"server error":  {status: http.StatusInternalServerError},
++	}
++
++	for name, testCase := range testCases {
++		t.Run(name, func(t *testing.T) {
++			t.Parallel()
++
++			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
++				return &http.Response{
++					StatusCode: testCase.status,
++					Body:       io.NopCloser(strings.NewReader(`{"status":"ERROR","message":"bad signature"}`)),
++					Request:    r,
++				}, nil
++			})}
++
++			err := bindPort(context.Background(), client, netip.MustParseAddr("192.0.2.1"),
++				piaPortForwardData{Port: 1, Token: "token", Signature: "signature"})
++
++			require.ErrorIs(t, err, ErrHTTPStatusCodeNotOK)
++			assert.Equal(t, testCase.rejected, errors.Is(err, errPortDataRejected))
++		})
++	}
++}
+-- 
+2.56.1
+
