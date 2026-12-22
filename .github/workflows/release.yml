@@ -628,6 +628,21 @@ jobs:
             echo "note=${NOTE}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Checkout release scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      # The installer carries a GPLv3 libmpv-2.dll. Publishing it needs its
+      # source to be downloadable, and a published release is immutable, so
+      # this runs before anything is uploaded.
+      - name: Require the libmpv source
+        if: needs.player-windows.result == 'success'
+        env:
+          LIBMPV_SOURCE_URL: ${{ needs.player-windows.outputs.libmpv_source_url }}
+        run: scripts/release-libmpv-source.sh check "$LIBMPV_SOURCE_URL"
+
       - name: Download artifacts
         uses: actions/download-artifact@v8
         with:
@@ -755,6 +770,8 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           SHA: ${{ needs.prepare.outputs.sha }}
           WAIVER: ${{ steps.gate.outputs.note }}
+          # Empty when the Windows build was waived: no installer, no link.
+          LIBMPV_SOURCE_URL: ${{ needs.player-windows.outputs.libmpv_source_url }}
         run: |
           set -euo pipefail
 
@@ -764,6 +781,13 @@ jobs:
           if [ -n "$WAIVER" ]; then
             BODY=$(gh release view "$TAG" --repo "$REPO" --json body --jq '.body')
             printf '%s\n\n---\n\n> **Incomplete release.** %s\n' "$BODY" "$WAIVER" \
+              | gh release edit "$TAG" --repo "$REPO" --notes-file -
+          fi
+
+          if [ -n "$LIBMPV_SOURCE_URL" ]; then
+            BODY=$(gh release view "$TAG" --repo "$REPO" --json body --jq '.body')
+            printf '%s\n' "$BODY" \
+              | scripts/release-libmpv-source.sh notes "$LIBMPV_SOURCE_URL" \
               | gh release edit "$TAG" --repo "$REPO" --notes-file -
           fi
 
