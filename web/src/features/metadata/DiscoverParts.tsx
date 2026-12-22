@@ -6,6 +6,13 @@ import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
+import { ShowStatusBadge } from "../library/PosterCard";
+import { formatDate } from "../library/SeasonList";
+import { SHOW_STATUS } from "../library/showStatus";
+import { CastPerson } from "./CastPerson";
+import type { PersonStub } from "./PersonModal";
+import { TrailerPlayer } from "./TrailerPlayer";
+import type { IgnoreControls } from "./titles";
 
 export type Item = components["schemas"]["DiscoverItem"];
 export type Person = components["schemas"]["PersonSearchResult"];
@@ -232,21 +239,28 @@ export function RailSkeleton({ id, count = 10 }: { id: string; count?: number })
  */
 export function TitleCard({
   item,
-  ignored,
+  ignored = false,
   actions,
   onIgnore,
   onUnignore,
   onSelect,
+  linkOwned = false,
+  current = false,
   scope,
   posterSize = "w500",
   eager = false,
 }: {
   item: Item;
-  ignored: boolean;
+  ignored?: boolean;
   actions?: ItemActionsConfig;
-  onIgnore: () => void;
-  onUnignore: () => void;
+  /** Without one the card has no ignore button. */
+  onIgnore?: () => void;
+  onUnignore?: () => void;
   onSelect?: (item: Item) => void;
+  /** The poster of an owned title links to its page. */
+  linkOwned?: boolean;
+  /** The title whose page this is: a ring, and nothing to click. */
+  current?: boolean;
   /** The rail's id, so a title in two rails still has unique ids. */
   scope?: string;
   posterSize?: string;
@@ -269,7 +283,7 @@ export function TitleCard({
   );
   return (
     <div
-      className={`card group relative h-full bg-base-100 shadow-lg transition-shadow hover:shadow-xl ${
+      className={`card group relative h-full bg-base-100 shadow-lg transition-shadow hover:shadow-xl ${current ? "ring-2 ring-primary" : ""} ${
         ignored ? "[&_figure]:opacity-50 [&_figure]:grayscale" : ""
       }`}
     >
@@ -281,7 +295,7 @@ export function TitleCard({
           </span>
         </div>
       )}
-      {!owned && !ignored && (
+      {!owned && !ignored && !current && onIgnore && (
         <button
           id={`discover-ignore-${domId}`}
           type="button"
@@ -301,8 +315,40 @@ export function TitleCard({
           </div>
         </div>
       )}
+      {owned && (
+        <div className="absolute top-2 right-2 z-10">
+          {item.library_monitored === false ? (
+            <div
+              role="img"
+              aria-label={t("Unmonitored")}
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-base-300 shadow-md"
+            >
+              <HeroIcon name="minus-small" className="h-4 w-4 text-base-content/60" />
+            </div>
+          ) : (
+            <div
+              role="img"
+              aria-label={t("In library")}
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-success shadow-md"
+            >
+              <HeroIcon name="check-mini" className="h-4 w-4 text-success-content" />
+            </div>
+          )}
+        </div>
+      )}
       <div>
-        {onSelect ? (
+        {current ? (
+          figure
+        ) : linkOwned && owned ? (
+          <Link
+            to={item.media_type === "movie" ? "/movies/$id" : "/tv/$id"}
+            params={{ id: owned }}
+            className="block"
+            aria-label={title}
+          >
+            {figure}
+          </Link>
+        ) : onSelect ? (
           <button
             type="button"
             className="block w-full cursor-pointer text-left"
@@ -321,62 +367,125 @@ export function TitleCard({
         </h3>
         <div className="mt-auto flex flex-col gap-2">
           {item.year && <p className="text-xs text-base-content/60">{item.year}</p>}
-          <ItemActions
-            item={item}
-            actions={actions}
-            ignored={ignored}
-            onUnignore={onUnignore}
-            unignoreId={`discover-unignore-${domId}`}
-          />
+          {!current && (
+            <ItemActions
+              item={item}
+              actions={actions}
+              ignored={ignored}
+              onUnignore={onUnignore}
+              unignoreId={`discover-unignore-${domId}`}
+            />
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-/** `media_rail/1` without its header (the rows draw their own). */
+/** `media_rail/1`. */
 export function MediaRail({
   id,
   items,
+  header,
+  open = true,
   actions,
-  isIgnored,
-  onIgnore,
-  onUnignore,
+  ignore,
   onSelect,
+  linkOwned,
+  isCurrent,
 }: {
   id: string;
   items: Item[];
+  /** The heading row. */
+  header?: ReactNode;
+  /** Whether the titles show, for a rail that can be folded. */
+  open?: boolean;
   actions?: ItemActionsConfig;
-  isIgnored: (item: Item) => boolean;
-  onIgnore: (item: Item) => void;
-  onUnignore: (item: Item) => void;
+  ignore?: IgnoreControls;
   onSelect?: (item: Item) => void;
+  linkOwned?: boolean;
+  isCurrent?: (item: Item) => boolean;
 }) {
   if (items.length === 0) {
     return null;
   }
   return (
     <div id={id} className="mb-6 md:mb-8">
-      <PosterRail id={`${id}-items`}>
-        {items.map((item) => (
-          <div
-            key={`${item.media_type}:${refOf(item)}`}
-            id={`${id}-item-${item.provider_id}${item.media_type === "movie" ? "" : `-${item.media_type}`}`}
-            className="w-36 flex-shrink-0 snap-start"
-          >
-            <TitleCard
-              item={item}
-              actions={actions}
-              scope={id}
-              posterSize="w342"
-              ignored={isIgnored(item)}
-              onIgnore={() => onIgnore(item)}
-              onUnignore={() => onUnignore(item)}
-              onSelect={onSelect}
-            />
-          </div>
-        ))}
-      </PosterRail>
+      {header}
+      {open && (
+        <PosterRail id={`${id}-items`}>
+          {items.map((item) => (
+            <div
+              key={`${item.media_type}:${refOf(item)}`}
+              id={`${id}-item-${item.provider_id}${item.media_type === "movie" ? "" : `-${item.media_type}`}`}
+              className="w-36 flex-shrink-0 snap-start"
+            >
+              <TitleCard
+                item={item}
+                actions={actions}
+                scope={id}
+                posterSize="w342"
+                ignored={ignore?.isIgnored(item)}
+                onIgnore={ignore && (() => ignore.onIgnore(item))}
+                onUnignore={ignore && (() => ignore.onUnignore(item))}
+                onSelect={onSelect}
+                linkOwned={linkOwned}
+                current={isCurrent?.(item)}
+              />
+            </div>
+          ))}
+        </PosterRail>
+      )}
+    </div>
+  );
+}
+
+const RAIL_HEADING = "truncate text-lg font-semibold md:text-xl";
+
+/** A rail's heading, with a badge beside it. */
+export function RailHeading({ title, badge }: { title: string; badge?: ReactNode }) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className={RAIL_HEADING}>{title}</h2>
+      {badge && <div className="flex-shrink-0">{badge}</div>}
+    </div>
+  );
+}
+
+/** The heading of a rail that folds. */
+export function FoldingRailHeading({
+  id,
+  title,
+  count,
+  open,
+  onToggle,
+}: {
+  /** The rail's id. */
+  id: string;
+  title: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className="min-w-0">
+        <button
+          type="button"
+          id={`${id}-toggle`}
+          className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left"
+          aria-expanded={open}
+          aria-controls={open ? `${id}-items` : undefined}
+          onClick={onToggle}
+        >
+          <HeroIcon
+            name={open ? "chevron-down" : "chevron-right"}
+            className="h-4 w-4 shrink-0 text-base-content/40"
+          />
+          <span className={RAIL_HEADING}>{title}</span>
+          <span className="badge badge-ghost badge-sm shrink-0">{count}</span>
+        </button>
+      </h2>
     </div>
   );
 }
@@ -409,9 +518,10 @@ export function DiscoverDetailModal({
   loading,
   error,
   actions,
-  ignored,
-  onUnignore,
-  onIgnore,
+  ignore,
+  recommendations,
+  onSelect,
+  onOpenPerson,
   onClose,
 }: {
   item: Item;
@@ -419,12 +529,15 @@ export function DiscoverDetailModal({
   loading: boolean;
   error: boolean;
   actions?: ItemActionsConfig;
-  ignored: boolean;
-  onUnignore: () => void;
-  onIgnore: () => void;
+  ignore?: IgnoreControls;
+  recommendations: Item[];
+  /** Moves the dialog on to a recommended title. */
+  onSelect: (item: Item) => void;
+  onOpenPerson: (person: PersonStub) => void;
   onClose: () => void;
 }) {
   const t = useT();
+  const ignored = ignore?.isIgnored(item) ?? false;
   const title = metadata?.title ?? titleOf(item);
   const year = metadata?.year ?? item.year;
   const vote = metadata?.vote_average ?? item.vote_average;
@@ -433,9 +546,15 @@ export function DiscoverDetailModal({
   const overview = metadata?.overview ?? item.overview;
   const genres = metadata?.genres ?? [];
   const runtime = formatRuntime(t, metadata?.runtime);
-  const videos = (metadata?.videos ?? []).filter(
-    (v) => v.key && (v.site == null || v.site.toLowerCase() === "youtube"),
+  const videos = (metadata?.videos ?? []).flatMap((v) =>
+    v.key && (v.site == null || v.site.toLowerCase() === "youtube")
+      ? [{ key: v.key, name: v.name }]
+      : [],
   );
+  const show = metadata?.media_type === "tv_show";
+  const release = show ? metadata?.first_air_date : metadata?.release_date;
+  const status = show && metadata?.status ? SHOW_STATUS[metadata.status] : undefined;
+  const seasons = metadata?.number_of_seasons ?? 0;
   return (
     <div
       id="trending-detail-modal"
@@ -489,6 +608,12 @@ export function DiscoverDetailModal({
                       {metadata.content_rating}
                     </span>
                   )}
+                  {release && (
+                    <span id="trending-detail-release-date" className="badge badge-ghost">
+                      {formatDate(release, t)}
+                    </span>
+                  )}
+                  {status && <ShowStatusBadge status={status} />}
                   {typeof vote === "number" && vote > 0 && (
                     <span className="badge badge-warning gap-1">
                       <HeroIcon name="star-solid" className="h-3 w-3" />
@@ -496,6 +621,11 @@ export function DiscoverDetailModal({
                     </span>
                   )}
                   {runtime && <span className="badge badge-ghost">{runtime}</span>}
+                  {seasons > 0 && (
+                    <span className="badge badge-ghost">
+                      {t.nt("%{count} season", "%{count} seasons", seasons)}
+                    </span>
+                  )}
                   {genres.map((genre) => (
                     <span key={genre} className="badge badge-outline">
                       {genre}
@@ -510,16 +640,16 @@ export function DiscoverDetailModal({
                     item={item}
                     actions={actions}
                     ignored={ignored}
-                    onUnignore={onUnignore}
+                    onUnignore={() => ignore?.onUnignore(item)}
                     unignoreId="detail-unignore"
                     className=""
                   />
-                  {!item.library_item_id && !ignored && (
+                  {ignore && !item.library_item_id && !ignored && (
                     <button
                       id="detail-ignore"
                       type="button"
                       className="btn btn-outline btn-sm"
-                      onClick={onIgnore}
+                      onClick={() => ignore.onIgnore(item)}
                     >
                       <HeroIcon name="eye-slash" className="h-4 w-4" /> {t("Ignore")}
                     </button>
@@ -545,20 +675,7 @@ export function DiscoverDetailModal({
                 {videos.length > 0 && (
                   <div>
                     <h3 className="mb-3 text-lg font-semibold">{t("Trailer")}</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {videos.map((video) => (
-                        <a
-                          key={video.key}
-                          className="btn btn-sm btn-soft btn-primary gap-1.5"
-                          href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.key ?? "")}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <HeroIcon name="play" className="h-4 w-4" />
-                          {video.name ?? t("Trailer")}
-                        </a>
-                      ))}
-                    </div>
+                    <TrailerPlayer videos={videos} />
                   </div>
                 )}
                 {overview && (
@@ -571,38 +688,29 @@ export function DiscoverDetailModal({
                   <div>
                     <h3 className="mb-3 text-lg font-semibold">{t("Cast")}</h3>
                     <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
-                      {(metadata?.cast ?? []).slice(0, 6).map((member, index) => {
-                        const photo = profileUrl(member.profile_path);
-                        return (
-                          <div
-                            // biome-ignore lint/suspicious/noArrayIndexKey: cast entries carry no id and name/character can repeat; the index disambiguates a fixed, read-only slice
-                            key={`${member.name ?? ""}|${member.character ?? ""}|${index}`}
-                            className="min-w-0 text-center text-xs"
-                          >
-                            {photo ? (
-                              <img
-                                src={photo}
-                                alt=""
-                                className="mx-auto mb-1 h-20 w-20 rounded-full object-cover"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <div className="mx-auto mb-1 h-20 w-20 rounded-full bg-base-300" />
-                            )}
-                            <div className="truncate font-medium">{member.name}</div>
-                            {member.character && (
-                              <div className="truncate text-base-content/60">
-                                {member.character}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                      {(metadata?.cast ?? []).slice(0, 6).map((member, index) => (
+                        <CastPerson
+                          // biome-ignore lint/suspicious/noArrayIndexKey: an actor credited twice is listed twice
+                          key={`${member.name ?? ""}|${member.character ?? ""}|${index}`}
+                          member={member}
+                          index={index}
+                          onOpen={onOpenPerson}
+                        />
+                      ))}
                     </div>
                   </div>
                 )}
               </div>
             )}
+          </div>
+          <div className="px-4 pb-4 md:px-6">
+            <MediaRail
+              id="detail-recommendations"
+              header={<RailHeading title={t("More like this")} />}
+              items={recommendations}
+              actions={actions}
+              onSelect={onSelect}
+            />
           </div>
         </div>
       </div>
@@ -678,11 +786,13 @@ export function PeopleResults({
   loading,
   error,
   onRetry,
+  onOpen,
 }: {
   people: Person[];
   loading: boolean;
   error: boolean;
   onRetry: () => void;
+  onOpen: (person: PersonStub) => void;
 }) {
   const t = useT();
   if (loading) {
@@ -729,10 +839,18 @@ export function PeopleResults({
         const knownFor =
           person.known_for.length > 0 ? person.known_for.join(", ") : person.known_for_department;
         return (
-          <div
+          <button
             key={person.tmdb_id}
             id={`discover-person-${person.tmdb_id}`}
-            className="group min-w-0 self-start text-center"
+            type="button"
+            className="group min-w-0 cursor-pointer self-start text-center"
+            onClick={() =>
+              onOpen({
+                id: person.tmdb_id,
+                name: person.name,
+                profilePath: person.profile_path ?? null,
+              })
+            }
           >
             {person.profile_path ? (
               <img
@@ -748,7 +866,7 @@ export function PeopleResults({
             )}
             <p className="line-clamp-1 text-sm font-medium">{person.name}</p>
             {knownFor && <p className="line-clamp-2 text-xs text-base-content/60">{knownFor}</p>}
-          </div>
+          </button>
         );
       })}
     </div>

@@ -4612,6 +4612,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/items/{id}/franchise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The franchise a library movie belongs to
+         * @description `null` for a show, and for a movie in no franchise or alone in it.
+         */
+        get: operations["metadata_get_franchise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/items/{id}/refresh": {
         parameters: {
             query?: never;
@@ -4686,6 +4706,46 @@ export interface paths {
          *     with content restrictions get no known-for titles.
          */
         get: operations["metadata_list_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A TMDB person and the titles they appear in
+         * @description Titles outside the caller's restrictions are left out.
+         */
+        get: operations["metadata_get_person"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/recommendations/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Up to twelve titles TMDB recommends for one, best rated first
+         * @description Empty for a `tvdb:` ref: only TMDB recommends.
+         */
+        get: operations["metadata_list_recommendations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7784,6 +7844,8 @@ export interface components {
              * @description The library item with this provider id and type, if any.
              */
             library_item_id?: string | null;
+            /** @description Whether that library item is monitored. */
+            library_monitored?: boolean | null;
         };
         /** @description One page of discover results. */
         DiscoverPage: {
@@ -8309,6 +8371,17 @@ export interface components {
          *     and `contains_any`.
          */
         FormValue: string | string[];
+        /** @description The movies of a TMDB collection, in release order. */
+        Franchise: {
+            entries: components["schemas"]["FranchiseEntry"][];
+            name?: string | null;
+            owned_count: number;
+            total_count: number;
+        };
+        FranchiseEntry: components["schemas"]["DiscoverItem"] & {
+            /** @description The movie the franchise was asked for. */
+            current: boolean;
+        };
         /** @description The general settings page. */
         GeneralSettings: {
             categories: components["schemas"]["SettingsCategory"][];
@@ -10870,6 +10943,20 @@ export interface components {
             /** @description The account has an authenticator app (the code form is shown). */
             totp_enabled: boolean;
         };
+        /** @description A person with the titles they appear in, best known first. */
+        PersonDetails: {
+            biography?: string | null;
+            /** @description ISO 8601 date. */
+            birthday?: string | null;
+            known_for_department?: string | null;
+            movies: components["schemas"]["PersonTitle"][];
+            name: string;
+            place_of_birth?: string | null;
+            profile_path?: string | null;
+            shows: components["schemas"]["PersonTitle"][];
+            /** Format: int64 */
+            tmdb_id: number;
+        };
         /** @description One page of TMDB people (`PersonPage`). */
         PersonPage: {
             /** Format: int32 */
@@ -10886,6 +10973,12 @@ export interface components {
             profile_path?: string | null;
             /** Format: int64 */
             tmdb_id: number;
+        };
+        PersonTitle: components["schemas"]["DiscoverItem"] & {
+            /** @description Every character played, joined with ` / `. */
+            character?: string | null;
+            /** Format: int64 */
+            episode_count?: number | null;
         };
         /** @description Pin options. */
         PinBody: {
@@ -24396,6 +24489,49 @@ export interface operations {
             };
         };
     };
+    metadata_get_franchise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The franchise, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["Franchise"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     metadata_refresh_item: {
         parameters: {
             query?: never;
@@ -24567,6 +24703,97 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_get_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description TMDB person id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDetails"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_list_recommendations: {
+        parameters: {
+            query?: {
+                /** @description `movie` (default) or `tv_show`. */
+                type?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Provider ref, `tmdb:<id>` or `tvdb:<id>` */
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Titles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverItem"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad ref */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

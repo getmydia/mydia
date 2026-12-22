@@ -29,6 +29,35 @@ fn movie_types() -> [&'static str; 2] {
 }
 
 impl Library {
+    /// `Franchises.persist_pointer/3`: writes the TMDB collection a movie
+    /// belongs to onto its metadata. Silent: it runs on page views and
+    /// during adds. A movie without metadata, or that has it, is left alone.
+    pub async fn store_franchise(
+        &self,
+        item: media_items::Model,
+        collection_id: i64,
+        collection_name: Option<&str>,
+    ) -> Result<(), LibraryError> {
+        let Some(raw) = item.metadata.as_deref() else {
+            return Ok(());
+        };
+        let Ok(Value::Object(mut map)) = serde_json::from_str::<Value>(raw) else {
+            return Ok(());
+        };
+        if map.get("collection_id").and_then(Value::as_i64) == Some(collection_id) {
+            return Ok(());
+        }
+        map.insert("collection_id".into(), json!(collection_id));
+        if let Some(name) = collection_name {
+            map.insert("collection_name".into(), json!(name));
+        }
+        let mut active = item.into_active_model();
+        active.metadata = Set(Some(Value::Object(map).to_string()));
+        active.updated_at = Set(UtcSeconds::new(self.clock.now()));
+        active.update(self.db.conn()).await?;
+        Ok(())
+    }
+
     /// Picks the library most of a TMDB collection's siblings live in
     /// (`FranchiseLibrary.library_for_collection/3`). `part_tmdb_ids` are the
     /// TMDB ids of the collection's parts and `collection_name` is its name.
@@ -76,27 +105,9 @@ impl Library {
             .filter(|row| seen.insert(row.id.0))
             .collect();
 
-        let now = UtcSeconds::new(self.clock.now());
         for sibling in &siblings {
-            // `Franchises.persist_pointer/3`: write the pointer back onto an
-            // owned part that lacks it. A missing metadata blob is a no-op.
-            let Some(raw) = sibling.metadata.as_deref() else {
-                continue;
-            };
-            let Ok(Value::Object(mut map)) = serde_json::from_str::<Value>(raw) else {
-                continue;
-            };
-            if map.get("collection_id").and_then(Value::as_i64) == Some(collection_id) {
-                continue;
-            }
-            map.insert("collection_id".into(), json!(collection_id));
-            if let Some(name) = collection_name {
-                map.insert("collection_name".into(), json!(name));
-            }
-            let mut active = sibling.clone().into_active_model();
-            active.metadata = Set(Some(Value::Object(map).to_string()));
-            active.updated_at = Set(now);
-            active.update(self.db.conn()).await?;
+            self.store_franchise(sibling.clone(), collection_id, collection_name)
+                .await?;
         }
 
         let paths = match &self.paths {

@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { profileUrl } from "../../../app/media";
 import { useT } from "../../../i18n";
+import { CastPerson } from "../../metadata/CastPerson";
+import type { PersonStub } from "../../metadata/PersonModal";
+import { TrailerPlayer } from "../../metadata/TrailerPlayer";
 import { HeroIcon } from "../HeroIcon";
 import { PosterRail } from "../Rails";
 import type { Detail } from "./model";
@@ -11,12 +12,6 @@ type Video = Detail["videos"][number];
 /** `Modals.trailer_modal/1`, with a button per trailer when there are several. */
 function TrailerModal({ videos, onClose }: { videos: Video[]; onClose: () => void }) {
   const t = useT();
-  const [index, setIndex] = useState(0);
-  const video = videos[index] ?? videos[0];
-  if (!video) {
-    return null;
-  }
-  const label = (v: Video, i: number) => v.name || t("Trailer %{number}", { number: i + 1 });
   return (
     <div className="modal modal-open" role="dialog" aria-modal="true" aria-label={t("Trailer")}>
       <div className="modal-box relative max-w-4xl overflow-hidden bg-black p-0">
@@ -28,43 +23,7 @@ function TrailerModal({ videos, onClose }: { videos: Video[]; onClose: () => voi
         >
           <HeroIcon name="x-mark" className="h-5 w-5 text-white" />
         </button>
-        <div className="space-y-2">
-          <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
-            <iframe
-              key={video.key}
-              className="h-full w-full"
-              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.key)}?autoplay=1&rel=0`}
-              title={label(video, index)}
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allowFullScreen
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
-            {videos.length > 1 &&
-              videos.map((v, i) => (
-                <button
-                  key={v.key}
-                  type="button"
-                  title={label(v, i)}
-                  aria-pressed={i === index}
-                  className={`btn btn-xs max-w-48 ${i === index ? "btn-primary" : "btn-ghost text-white/80 hover:bg-white/10 hover:text-white"}`}
-                  onClick={() => setIndex(i)}
-                >
-                  <span className="truncate">{label(v, i)}</span>
-                </button>
-              ))}
-            <a
-              href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.key)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-ghost btn-xs ml-auto text-white/80 hover:bg-white/10 hover:text-white"
-            >
-              <HeroIcon name="arrow-top-right-on-square" className="h-3 w-3" />{" "}
-              {t("Open on YouTube")}
-            </a>
-          </div>
-        </div>
+        <TrailerPlayer videos={videos} autoplay onDark />
       </div>
       {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
       {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
@@ -73,39 +32,14 @@ function TrailerModal({ videos, onClose }: { videos: Video[]; onClose: () => voi
   );
 }
 
-const POP =
-  "relative origin-bottom motion-safe:transition-[scale,box-shadow] duration-300 ease-out group-hover:scale-135 group-hover:z-10 group-hover:shadow-2xl group-hover:ring-2 group-hover:ring-primary group-focus-visible:scale-135 group-focus-visible:z-10 group-focus-visible:shadow-2xl group-focus-visible:ring-2 group-focus-visible:ring-primary";
-const AVATAR = "mx-auto mt-5 mb-2 h-16 w-16 rounded-full md:h-20 md:w-20";
-
-/** `PersonComponents.cast_person/1` as a card linking to the person search. */
-function CastPerson({ member, index }: { member: Detail["cast"][number]; index: number }) {
-  const t = useT();
-  const photo = profileUrl(member.profile_path);
-  return (
-    <Link
-      id={`media-cast-person-${index}`}
-      to="/discover"
-      search={{ type: "person", q: member.name }}
-      className="group block w-full text-center"
-      title={t("Search for %{name}", { name: member.name })}
-    >
-      {photo ? (
-        <img src={photo} alt="" loading="lazy" className={`${AVATAR} object-cover ${POP}`} />
-      ) : (
-        <div className={`${AVATAR} flex items-center justify-center bg-base-300 ${POP}`}>
-          <HeroIcon name="user" className="h-8 w-8 text-base-content/30" />
-        </div>
-      )}
-      <p className="line-clamp-1 text-sm font-medium">{member.name}</p>
-      {member.character && (
-        <p className="line-clamp-1 text-xs text-base-content/60">{member.character}</p>
-      )}
-    </Link>
-  );
-}
-
 /** `OverviewComponents.overview_section/1`. */
-export function Overview({ item }: { item: Detail }) {
+export function Overview({
+  item,
+  onOpenPerson,
+}: {
+  item: Detail;
+  onOpenPerson: (person: PersonStub) => void;
+}) {
   const t = useT();
   const [trailer, setTrailer] = useState(false);
   return (
@@ -163,7 +97,12 @@ export function Overview({ item }: { item: Detail }) {
               role="listitem"
               className="w-24 shrink-0 snap-start"
             >
-              <CastPerson member={c} index={index} />
+              <CastPerson
+                member={c}
+                index={index}
+                idPrefix="media-cast-person"
+                onOpen={onOpenPerson}
+              />
             </div>
           ))}
         </PosterRail>

@@ -136,6 +136,8 @@ pub struct DiscoverItem {
     pub result: SearchResult,
     /// The library item with this provider id and type, if any.
     pub library_item_id: Option<Uuid>,
+    /// Whether that library item is monitored.
+    pub library_monitored: Option<bool>,
     /// On the caller's ignore list.
     pub ignored: bool,
 }
@@ -217,7 +219,7 @@ fn regional_param(params: &DiscoverParams) -> Option<(RegionalSource, String)> {
     Some((source, country))
 }
 
-fn kind_param(s: Option<&str>) -> MediaKind {
+pub(crate) fn kind_param(s: Option<&str>) -> MediaKind {
     if s == Some("tv_show") {
         MediaKind::TvShow
     } else {
@@ -304,7 +306,7 @@ fn filtered(opts: &DiscoverOptions) -> bool {
 }
 
 /// Adds library and ignore status to `results` of `kind`.
-async fn enrich(
+pub(crate) async fn enrich(
     state: &AppState,
     metadata: &Metadata,
     p: &Principal,
@@ -323,13 +325,13 @@ async fn enrich(
     let status = Library::from_state(state)
         .library_status(p, kind.as_str(), &movie_db, &tv_db)
         .await?;
-    let mut owned: HashMap<Ref, Uuid> = HashMap::new();
+    let mut owned: HashMap<Ref, (Uuid, bool)> = HashMap::new();
     for s in status {
         if let Some(id) = s.tmdb_id {
-            owned.entry(Ref::tmdb(id)).or_insert(s.id);
+            owned.entry(Ref::tmdb(id)).or_insert((s.id, s.monitored));
         }
         if let Some(id) = s.tvdb_id {
-            owned.entry(Ref::tvdb(id)).or_insert(s.id);
+            owned.entry(Ref::tvdb(id)).or_insert((s.id, s.monitored));
         }
     }
     let ignored = metadata.ignored(p.user_id).await?;
@@ -339,9 +341,10 @@ async fn enrich(
         // A title repeated across a page boundary keeps its first sighting.
         .filter(|r| seen.insert((r.provider, r.provider_id.clone())))
         .map(|result| {
-            let r = Ref::from_search_result(&result);
+            let held = Ref::from_search_result(&result).and_then(|r| owned.get(&r));
             DiscoverItem {
-                library_item_id: r.and_then(|r| owned.get(&r).copied()),
+                library_item_id: held.map(|(id, _)| *id),
+                library_monitored: held.map(|(_, monitored)| *monitored),
                 ignored: IgnoreKey::for_result(&result).is_some_and(|k| ignored.contains(&k)),
                 result,
             }
@@ -459,7 +462,7 @@ pub(crate) struct KindParams {
     /// `movie` (default) or `tv_show`.
     #[serde(rename = "type")]
     #[param(rename = "type")]
-    media_type: Option<String>,
+    pub(crate) media_type: Option<String>,
 }
 
 /// TMDB's genres for a media type, for the discover filters.
@@ -569,7 +572,7 @@ fn invalid(message: String) -> ApiError {
     ApiError::new(ErrorKind::Invalid, "invalid", message)
 }
 
-fn parse_ref(s: &str) -> Result<Ref, ApiError> {
+pub(crate) fn parse_ref(s: &str) -> Result<Ref, ApiError> {
     s.parse::<Ref>()
         .map_err(|()| invalid(format!("invalid provider ref `{s}`")))
 }

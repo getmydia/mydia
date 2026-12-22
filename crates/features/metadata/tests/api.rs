@@ -1331,3 +1331,259 @@ async fn a_show_is_switched_to_another_episode_ordering() {
         assert_eq!(body["result"], "refused", "{body}");
     }
 }
+
+/// A TMDB movie answer carrying recommendations and similar titles.
+fn with_pools(recommendations: &[Value], similar: &[Value]) -> Value {
+    json!({
+        "id": 900,
+        "title": "Glass Harbor",
+        "recommendations": {"page": 1, "total_pages": 1, "results": recommendations},
+        "similar": {"page": 1, "total_pages": 1, "results": similar}
+    })
+}
+
+#[tokio::test]
+async fn recommendations_are_ranked_and_marked_with_library_status() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let who = env.user(Restrictions::default()).await;
+        let owned = env.item("movie", "Paper Comet", Some(902), None).await;
+        let mut favorite = hit(902, "Paper Comet", &[18], "en");
+        favorite["vote_average"] = json!(9.0);
+        env.relay.answer(
+            "/tmdb/movies/900",
+            with_pools(
+                &[hit(901, "Salt Ledger", &[18], "en"), favorite],
+                &[hit(903, "Quiet Orbit", &[18], "en")],
+            ),
+        );
+
+        let rail = env
+            .get("/api/v1/metadata/recommendations/tmdb:900?type=movie", &who)
+            .await;
+        let rail = rail.as_array().unwrap();
+        // The similar title only fills in for refused ones.
+        assert_eq!(rail.len(), 2);
+        assert_eq!(rail[0]["provider_id"], "902");
+        assert_eq!(rail[0]["library_item_id"], owned.to_string());
+        assert_eq!(rail[0]["library_monitored"], true);
+        assert_eq!(rail[1]["title"], "Salt Ledger");
+        assert_eq!(rail[1]["library_item_id"], Value::Null);
+
+        // Only TMDB recommends, and a title it does not know has none.
+        for r in ["tvdb:900", "tmdb:4040"] {
+            let rail = env
+                .get(&format!("/api/v1/metadata/recommendations/{r}"), &who)
+                .await;
+            assert_eq!(rail, json!([]), "{r}");
+        }
+        let (status, _) = env
+            .call(
+                Method::GET,
+                "/api/v1/metadata/recommendations/nonsense",
+                Some(&who),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+#[tokio::test]
+async fn a_restricted_callers_recommendations_are_topped_up_with_similar_titles() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let kid = env
+        .user(Restrictions::new(
+            Some(vec!["cartoon_movie".to_owned()]),
+            None,
+        ))
+        .await;
+    env.relay.answer(
+        "/tmdb/genre/movie",
+        json!({"genres": [{"id": 16, "name": "Animation"}, {"id": 18, "name": "Drama"}]}),
+    );
+    env.relay.answer(
+        "/tmdb/movies/900",
+        with_pools(
+            &[
+                hit(901, "Salt Ledger", &[18], "en"),
+                hit(902, "Button Parade", &[16], "en"),
+            ],
+            &[
+                hit(902, "Button Parade", &[16], "en"),
+                hit(903, "Quiet Orbit", &[18], "en"),
+                hit(904, "Tin Meadow", &[16], "en"),
+            ],
+        ),
+    );
+    let rail = env
+        .get("/api/v1/metadata/recommendations/tmdb:900", &kid)
+        .await;
+    let titles: Vec<&str> = rail
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Button Parade", "Tin Meadow"]);
+}
+
+#[tokio::test]
+async fn a_movies_franchise_is_found_through_its_details_and_remembered() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let who = env.user(Restrictions::default()).await;
+        let first = env.item("movie", "Lantern Road", Some(910), None).await;
+        let third = env.item("movie", "Lantern Road III", Some(912), None).await;
+        env.sql(&[format!(
+            "UPDATE media_items SET metadata = '{{\"title\": \"Lantern Road\"}}' WHERE id = '{first}'"
+        )])
+        .await;
+        let mut details = movie_detail(910, "Lantern Road", "PG");
+        details["belongs_to_collection"] = json!({"id": 77, "name": "Lantern Road Collection"});
+        env.relay.answer("/tmdb/movies/910", details);
+        env.relay.answer(
+            "/tmdb/collections/77",
+            json!({
+                "id": 77,
+                "name": "Lantern Road Collection",
+                "parts": [
+                    {"id": 913, "title": "Lantern Road IV", "release_date": ""},
+                    {"id": 912, "title": "Lantern Road III", "release_date": "2012-05-01"},
+                    {"id": 910, "title": "Lantern Road", "release_date": "2004-05-01"},
+                    {"id": 911, "title": "Lantern Road II", "release_date": "2008-05-01"}
+                ]
+            }),
+        );
+
+        let uri = format!("/api/v1/metadata/items/{first}/franchise");
+        let franchise = env.get(&uri, &who).await;
+        assert_eq!(franchise["name"], "Lantern Road Collection");
+        assert_eq!(franchise["owned_count"], 2);
+        assert_eq!(franchise["total_count"], 4);
+        let entries: Vec<(&str, bool, bool)> = franchise["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                (
+                    e["provider_id"].as_str().unwrap(),
+                    e["current"].as_bool().unwrap(),
+                    !e["library_item_id"].is_null(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                ("910", true, true),
+                ("911", false, false),
+                ("912", false, true),
+                ("913", false, false)
+            ]
+        );
+        assert_eq!(
+            franchise["entries"][2]["library_item_id"],
+            third.to_string()
+        );
+        assert_eq!(franchise["entries"][1]["year"], 2008);
+
+        // The pointer is stored, so the details are not asked for again.
+        let before = env.relay.hits("/tmdb/movies/910").len();
+        env.get(&uri, &who).await;
+        assert_eq!(env.relay.hits("/tmdb/movies/910").len(), before);
+    }
+}
+
+#[tokio::test]
+async fn a_title_without_a_franchise_answers_null() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let show = env.item("tv_show", "Copper Tide", Some(920), None).await;
+    let loner = env.item("movie", "Copper Tide", Some(921), None).await;
+    let unknown = env.item("movie", "Copper Ghost", Some(922), None).await;
+    let mut details = movie_detail(921, "Copper Tide", "PG");
+    details["belongs_to_collection"] = Value::Null;
+    env.relay.answer("/tmdb/movies/921", details);
+    for id in [show, loner, unknown] {
+        let franchise = env
+            .get(&format!("/api/v1/metadata/items/{id}/franchise"), &who)
+            .await;
+        assert_eq!(franchise, Value::Null);
+    }
+    let (status, _) = env
+        .call(
+            Method::GET,
+            &format!("/api/v1/metadata/items/{}/franchise", Uuid::new_v4()),
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_person_comes_with_the_titles_the_caller_may_see() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let owned = env.item("tv_show", "Night Ferry", Some(931), None).await;
+    let credit = |id: i64, kind: &str, title: &str, genre: i64, votes: i64| {
+        let (name, date) = if kind == "movie" {
+            ("title", "release_date")
+        } else {
+            ("name", "first_air_date")
+        };
+        json!({
+            "id": id, "media_type": kind, name: title, date: "2010-01-01",
+            "character": "The Captain", "vote_count": votes, "genre_ids": [genre],
+            "original_language": "en", "episode_count": 4
+        })
+    };
+    env.relay.answer(
+        "/tmdb/genre/movie",
+        json!({"genres": [{"id": 16, "name": "Animation"}, {"id": 18, "name": "Drama"}]}),
+    );
+    env.relay.answer(
+        "/tmdb/person/55",
+        json!({
+            "id": 55,
+            "name": "Ilse Marrow",
+            "biography": "Born at sea.",
+            "birthday": "1970-02-03",
+            "place_of_birth": "Port Vell",
+            "known_for_department": "Acting",
+            "profile_path": "/ilse.jpg",
+            "combined_credits": {"cast": [
+                credit(930, "movie", "Salt Ledger", 18, 5),
+                credit(932, "movie", "Button Parade", 16, 50),
+                credit(931, "tv", "Night Ferry", 18, 10)
+            ]}
+        }),
+    );
+
+    let person = env.get("/api/v1/metadata/people/55", &who).await;
+    assert_eq!(person["name"], "Ilse Marrow");
+    assert_eq!(person["birthday"], "1970-02-03");
+    assert_eq!(person["movies"][0]["title"], "Button Parade");
+    assert_eq!(person["movies"][1]["title"], "Salt Ledger");
+    assert_eq!(person["movies"][1]["character"], "The Captain");
+    assert_eq!(person["shows"][0]["library_item_id"], owned.to_string());
+    assert_eq!(person["shows"][0]["episode_count"], 4);
+
+    let kid = env
+        .user(Restrictions::new(
+            Some(vec!["cartoon_movie".to_owned()]),
+            None,
+        ))
+        .await;
+    let person = env.get("/api/v1/metadata/people/55", &kid).await;
+    assert_eq!(person["movies"].as_array().unwrap().len(), 1);
+    assert_eq!(person["movies"][0]["title"], "Button Parade");
+    assert_eq!(person["movies"][0]["character"], "The Captain");
+    assert_eq!(person["shows"], json!([]));
+
+    let (status, _) = env
+        .call(Method::GET, "/api/v1/metadata/people/56", Some(&who), None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

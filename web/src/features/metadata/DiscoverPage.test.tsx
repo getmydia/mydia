@@ -1141,7 +1141,7 @@ test("discover_detail_modal_adds_and_requests_from_its_actions", async () => {
   const dialog = await screen.findByRole("dialog", { name: "The Matrix" });
   expect(await within(dialog).findByText("A hacker learns the truth.")).toBeInTheDocument();
   expect(within(dialog).getByText("Trinity")).toBeInTheDocument();
-  expect(within(dialog).getByRole("link", { name: "Trailer" })).toHaveAttribute(
+  expect(within(dialog).getByRole("link", { name: "Open on YouTube" })).toHaveAttribute(
     "href",
     "https://www.youtube.com/watch?v=abc",
   );

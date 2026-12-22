@@ -17,6 +17,7 @@ pub mod matcher;
 pub mod nfo;
 mod options;
 pub mod regional_sources;
+mod related;
 mod relay;
 pub mod remote_filter;
 mod service;
@@ -67,12 +68,15 @@ impl Feature for MetadataFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        api::routes().merge(item_actions::routes())
+        api::routes()
+            .merge(item_actions::routes())
+            .merge(related::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         let mut doc = api::Doc::openapi();
         doc.merge(item_actions::Doc::openapi());
+        doc.merge(related::Doc::openapi());
         doc
     }
 

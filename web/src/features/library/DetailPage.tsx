@@ -16,6 +16,7 @@ import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { flashNext } from "../collections/flash";
 import { ManualSearchModal, type ManualSearchTarget } from "../indexers/ManualSearchModal";
+import { useTitles } from "../metadata/titles";
 import { nextUpQuery } from "../streaming/queries";
 import { episodeSearchMessage, itemSearchMessage, seasonSearchMessage } from "./autoSearch";
 import {
@@ -36,6 +37,7 @@ import { MediaFilesSection } from "./detail/MediaFiles";
 import { MoveDialog } from "./detail/MoveDialog";
 import { bestFile, playerUrl } from "./detail/model";
 import { Overview } from "./detail/Overview";
+import { FranchiseSection, Recommendations } from "./detail/RelatedTitles";
 import { RenameModal } from "./detail/RenameModal";
 import { SeasonOrderControls } from "./detail/SeasonOrder";
 import { SegmentRow, SegmentsUnavailable, useSegments } from "./detail/Segments";
@@ -47,11 +49,11 @@ import { libraryKey } from "./ListingPage";
 import { CategoryBadge, categoryLabel, formatFileSize, ShowStatusBadge } from "./PosterCard";
 import { EpisodeMonitoringMenu, formatDate, presetLabel, SeasonList } from "./SeasonList";
 import { SmartSpaceOverrideModal, smartSpaceMenuLabel, useShowSmartSpace } from "./SmartSpaceCard";
+import { SHOW_STATUS } from "./showStatus";
 import { usePageTitle } from "./usePageTitle";
 
 type Detail = components["schemas"]["LibraryMediaDetail"];
 type Preset = components["schemas"]["LibraryMonitoringPreset"];
-type ShowStatus = components["schemas"]["ShowStatus"];
 type MediaFile = components["schemas"]["LibraryMediaFile"];
 
 const detailKey = (id: string) => [...libraryKey, "item", id] as const;
@@ -71,19 +73,6 @@ const detailQuery = (id: string) => ({
     return data;
   },
 });
-
-/** `ShowStatus.normalize/1`: TMDB and TVDB's words for the same four states. */
-const SHOW_STATUS: Record<string, ShowStatus> = {
-  "Returning Series": "continuing",
-  Continuing: "continuing",
-  Ended: "ended",
-  Canceled: "canceled",
-  Cancelled: "canceled",
-  "In Production": "upcoming",
-  Planned: "upcoming",
-  Pilot: "upcoming",
-  Upcoming: "upcoming",
-};
 
 /** `Helpers.get_runtime/1`: `2h 15m`, `2h`, `45m`. */
 export function formatRuntime(minutes: number | null | undefined): string | null {
@@ -697,6 +686,16 @@ function Detail({ item }: { item: Detail }) {
   const [renameOpen, setRenameOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const actions = useItemActions(item, () => setFixMatchOpen(true));
+  const titles = useTitles({
+    inherit: {
+      mediaType: item.type,
+      config: {
+        monitored: item.monitored,
+        qualityProfileId: item.quality_profile_id,
+        searchNow: false,
+      },
+    },
+  });
   const [searchTarget, setSearchTarget] = useState<ManualSearchTarget | null>(null);
   const openManualSearch = (target: ManualSearchTarget) => setSearchTarget(target);
 
@@ -918,7 +917,9 @@ function Detail({ item }: { item: Detail }) {
               )}
             </div>
 
-            <Overview item={item} />
+            <Overview item={item} onOpenPerson={titles.openPerson} />
+
+            {item.type === "tv_show" && <Recommendations item={item} titles={titles} />}
 
             {item.type === "tv_show" && episodes.length > 0 && (
               <section
@@ -1080,6 +1081,9 @@ function Detail({ item }: { item: Detail }) {
               canEdit={canEdit}
               onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
             />
+
+            <FranchiseSection item={item} titles={titles} />
+            {item.type === "movie" && <Recommendations item={item} titles={titles} />}
           </div>
 
           {showHistory && (
@@ -1092,6 +1096,7 @@ function Detail({ item }: { item: Detail }) {
           )}
         </div>
       </div>
+      {titles.dialogs}
       {categoryOpen && (
         <CategoryModal
           item={item}
