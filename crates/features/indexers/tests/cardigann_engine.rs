@@ -34,7 +34,7 @@ use mydia_indexers::cardigann::prowlarr::{
     Artifact, DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
     ProwlarrSource,
 };
-use mydia_indexers::configs::{IndexerConfigInput, TrackerRuleInput};
+use mydia_indexers::configs::TrackerRuleInput;
 use mydia_indexers::download::{CardigannDownloadResolution, ResolvedDownload};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
 use mydia_indexers::error::IndexerError;
@@ -1323,7 +1323,7 @@ async fn a_magnet_skips_the_engine() {
 }
 
 /// Prowlarr and Jackett put the tracker's name on their releases, and the
-/// library lists the same trackers.
+/// library lists the same trackers. Only the link tells where one came from.
 #[tokio::test]
 async fn releases_of_other_indexers_skip_the_engine() {
     for backend in backends() {
@@ -1331,39 +1331,31 @@ async fn releases_of_other_indexers_skip_the_engine() {
         let grabbed = engine.grabbed.clone();
         let bench = Bench::active(backend, engine).await;
         let model = bench.insert("https://lantern.invalid").await;
-        let service = bench.service();
-        for (name, url) in [
-            ("Some Torznab", "http://jackett.invalid:9117"),
-            ("Prowlarr", "http://prowlarr.invalid:9696/sub"),
-        ] {
-            let input = IndexerConfigInput {
-                name: Some(name.to_owned()),
-                kind: Some("jackett".to_owned()),
-                base_url: Some(url.to_owned()),
-                api_key: Some("key".to_owned()),
-                ..IndexerConfigInput::default()
-            };
-            service.create_indexer(input).await.unwrap();
-        }
         let resolve = async |name: &str, url: &str| {
             let answer = bench.engines.resolve_download(name, url).await;
             answer.unwrap()
         };
         let skipped = CardigannDownloadResolution::NotApplicable;
-        let tracker_link = "https://files.invalid/dl/1";
-        let proxied = "http://Prowlarr.invalid:9696/1/download?link=x";
-        assert_eq!(resolve("Some Torznab", tracker_link).await, skipped);
-        assert_eq!(resolve(LANTERN_NAME, proxied).await, skipped);
+        let own = "https://lantern.invalid/dl/1";
+        assert_eq!(resolve("Some Torznab", own).await, skipped);
+        for foreign in [
+            "http://prowlarr.invalid:9696/1/download?link=x",
+            "https://files.invalid/dl/1",
+            "http://lantern.invalid/dl/1",
+            "https://lantern.invalid:8443/dl/1",
+        ] {
+            assert_eq!(resolve(LANTERN_NAME, foreign).await, skipped, "{foreign}");
+        }
         assert_eq!(grabbed.lock().unwrap().len(), 0);
 
         let resolved = CardigannDownloadResolution::Resolved(engine_magnet());
-        assert_eq!(resolve(LANTERN_NAME, tracker_link).await, resolved);
+        assert_eq!(resolve(LANTERN_NAME, own).await, resolved);
 
         // Every known tracker has a definition, most of them never enabled.
         let mut disabled: cardigann_definitions::ActiveModel = model.into();
         disabled.enabled = Set(false);
         disabled.update(bench.env.db.db().conn()).await.unwrap();
-        assert_eq!(resolve(LANTERN_NAME, tracker_link).await, skipped);
+        assert_eq!(resolve(LANTERN_NAME, own).await, skipped);
         assert_eq!(grabbed.lock().unwrap().len(), 1);
     }
 }

@@ -283,9 +283,10 @@ impl Fetcher {
                         return classify_body(&body).map_err(fetch_failed);
                     }
                 },
-                // Fetching the link would ask the tracker again.
+                // The tracker refused, and fetching the link would ask it again.
+                // Or it could not be asked, and the error says why.
                 Ok(CardigannDownloadResolution::Failed(error)) => {
-                    tracing::warn!(indexer = %name, %error, "The tracker did not hand out the file");
+                    tracing::warn!(indexer = %name, %error, "Could not get the file with the Cardigann engine");
                     return Err(fetch_failed(error.to_string()));
                 }
                 Err(error) => {

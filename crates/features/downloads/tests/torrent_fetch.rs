@@ -24,7 +24,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use common::{ctx, ctx_with_env, spawn_router};
+use common::{capture_logs, ctx, ctx_with_env, spawn_router};
 use mydia_config::SettingsRegistry;
 use mydia_core::clock::Clock as _;
 use mydia_db::Backend;
@@ -40,6 +40,7 @@ use mydia_indexers::cardigann::engine::{BuiltinEngine, CardigannEngines, EngineS
 use mydia_indexers::cardigann::prowlarr::{
     DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
 };
+use mydia_indexers::configs::IndexerConfigInput;
 use mydia_indexers::download::ResolvedDownload;
 use mydia_indexers::entities::{cardigann_definitions, cardigann_search_sessions};
 use mydia_indexers::model::SearchResult;
@@ -822,8 +823,10 @@ async fn engine_magnet_is_used() {
     assert_eq!(bench.requests(), 0);
 }
 
+/// Prowlarr's engine only hands out torrents it could read. Its bytes are
+/// checked like a fetched body anyway, should that change.
 #[tokio::test]
-async fn engine_bytes_can_be_an_nzb() {
+async fn engine_bytes_are_checked_like_a_fetched_body() {
     let nzb = b"<?xml version=\"1.0\"?><nzb></nzb>";
     let engine = FakeEngine::bytes(nzb);
     let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[], "").await;
@@ -833,6 +836,14 @@ async fn engine_bytes_can_be_an_nzb() {
         Some(mydia_downloads::model::Protocol::Nzb)
     );
     assert_eq!(prepared.input, TorrentInput::File(nzb.to_vec()));
+
+    let html = b"<html>login</html>";
+    let engine = FakeEngine::bytes(html);
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[], "").await;
+    assert_eq!(bench.grab("/dl/1").await.unwrap_err(), NOT_A_TORRENT);
+    assert_eq!(bench.requests(), 0);
+    let builtin = GrabBench::new(Backend::Sqlite, None, &[("/dl/1", 200, &[], html)], "").await;
+    assert_eq!(builtin.grab("/dl/1").await.unwrap_err(), NOT_A_TORRENT);
 }
 
 #[tokio::test]
@@ -880,16 +891,62 @@ async fn a_tracker_failure_is_final() {
     }
 }
 
+/// What Prowlarr's engine makes of an HTML page.
 #[tokio::test]
 async fn an_html_page_is_not_a_torrent() {
-    let html = b"<html>login</html>";
-    let engine = FakeEngine::bytes(html);
-    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[], "").await;
-    assert_eq!(bench.grab("/dl/1").await.unwrap_err(), NOT_A_TORRENT);
+    let engine = FakeEngine::new(|| {
+        let error = IndexerError::search_failed("The tracker did not answer with a torrent");
+        Err(GrabFailure::Tracker(error))
+    });
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[TORRENT_ROUTE], "").await;
+    assert_eq!(
+        bench.grab("/dl/1").await.unwrap_err(),
+        "download_failed: The tracker did not answer with a torrent"
+    );
     assert_eq!(bench.requests(), 0);
+}
 
-    let builtin = GrabBench::new(Backend::Sqlite, None, &[("/dl/1", 200, &[], html)], "").await;
-    assert_eq!(builtin.grab("/dl/1").await.unwrap_err(), NOT_A_TORRENT);
+/// Jackett can hand out links on another address than the one Mydia knows it
+/// by, and names a tracker the library has too. Prowlarr's engine refuses a
+/// private address, which would be final.
+#[tokio::test]
+async fn a_jackett_link_on_another_address_is_fetched_as_before() {
+    for backend in backends() {
+        let engine = FakeEngine::new(|| {
+            let error = IndexerError::ConnectionFailed(
+                "The Prowlarr engine may not connect to this address".to_owned(),
+            );
+            Err(GrabFailure::Tracker(error))
+        });
+        let bench = GrabBench::new(backend, Some(&engine), &[TORRENT_ROUTE], "").await;
+        let input = IndexerConfigInput {
+            name: Some("Jackett".to_owned()),
+            kind: Some("jackett".to_owned()),
+            base_url: Some("http://jackett.invalid:9117".to_owned()),
+            api_key: Some("key".to_owned()),
+            ..IndexerConfigInput::default()
+        };
+        let indexers = bench.state.services.get::<IndexersService>().unwrap();
+        indexers.create_indexer(input).await.unwrap();
+        let jackett = spawn_site(MockSite::new(&[TORRENT_ROUTE])).await;
+        let link = format!("{jackett}/dl/1");
+        let grab = bench.downloads.prepare_torrent_input(&link, Some("Harbor"));
+        assert!(matches!(grab.await.unwrap().input, TorrentInput::File(_)));
+        assert_eq!(engine.grabs(), 0, "{backend:?}");
+    }
+}
+
+/// The failure can have come before anything was sent to the tracker.
+#[tokio::test]
+async fn a_final_failure_is_logged_without_blaming_the_tracker() {
+    let text = "Timed out waiting for other Cardigann calls. The tracker was not asked";
+    let engine =
+        FakeEngine::new(|| Err(GrabFailure::Tracker(IndexerError::Timeout(text.to_owned()))));
+    let bench = GrabBench::new(Backend::Sqlite, Some(&engine), &[], "").await;
+    let (grab, logs) = capture_logs(bench.grab("/dl/1")).await;
+    assert_eq!(grab.unwrap_err(), format!("download_failed: {text}"));
+    assert!(logs.contains(text), "{logs}");
+    assert!(!logs.contains("did not hand out"), "{logs}");
 }
 
 #[tokio::test]

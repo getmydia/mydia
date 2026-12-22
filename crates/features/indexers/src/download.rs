@@ -24,7 +24,6 @@ use crate::cardigann::template::render;
 use crate::cardigann::{
     FieldSpec, ParsedDefinition, TemplateContext, parse_definition, value_to_string,
 };
-use crate::configs::ConfigStore;
 use crate::entities::{cardigann_definitions, cardigann_search_sessions};
 use crate::error::IndexerError;
 
@@ -113,36 +112,18 @@ async fn definition_by_name(
     Ok(row.map(DefinitionRow::from_model))
 }
 
-/// The enabled definition a release came from, or `None` when it came from
-/// another indexer.
-///
-/// Prowlarr and Jackett name the tracker as their release's indexer, and that
-/// can be the name of a definition here. Their links lead back to them, and the
-/// tracker's session has no business there, so the link decides.
-pub(crate) async fn release_definition(
+/// The enabled definition with the name a release gives as its indexer.
+/// Prowlarr and Jackett name the tracker there too, so the name alone does not
+/// make it this definition's release.
+pub(crate) async fn enabled_definition(
     db: &mydia_db::Db,
-    config: &ConfigHandle,
     name: &str,
-    download_url: &str,
 ) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
-    let definition = cardigann_definitions::Entity::find()
+    Ok(cardigann_definitions::Entity::find()
         .filter(cardigann_definitions::Column::Name.eq(name))
         .filter(cardigann_definitions::Column::Enabled.eq(true))
         .one(db.conn())
-        .await?;
-    if definition.is_none() {
-        return Ok(None);
-    }
-    let origin = scope::origin_of(download_url);
-    let indexers = ConfigStore::new(db.clone(), config.clone())
-        .list_indexers()
-        .await?;
-    let from_another = origin.is_some()
-        && indexers
-            .iter()
-            .filter_map(|indexer| indexer.resolved().base_url)
-            .any(|base| scope::origin_of(&base) == origin);
-    Ok(definition.filter(|_| !from_another))
+        .await?)
 }
 
 fn parse_cookies(raw: &str) -> Vec<String> {
@@ -381,29 +362,30 @@ async fn fetch_download_response(
     loop {
         if remaining == 0 {
             return Err(IndexerError::search_failed(format!(
-                "Too many redirects resolving download URL {current}"
+                "Too many redirects resolving a download from {}",
+                site_of(&current)
             )));
         }
         let request = raw_request(net, parsed, config, cookies, &current, method, inputs).await?;
         if (300..400).contains(&request.status) {
             let Some(location) = request.header("location").map(str::to_owned) else {
                 return Err(IndexerError::search_failed(format!(
-                    "Redirect with no Location header for {current}"
+                    "Redirect with no Location header from {}",
+                    site_of(&current)
                 )));
             };
             if location.starts_with("magnet:") {
                 return Ok(FetchResult::Magnet(location));
             }
+            let next = scope::resolve_page(&current, &location);
             if !parsed.follow_redirect {
                 return Err(IndexerError::search_failed(format!(
-                    "Redirected (HTTP {}) to {location} and the redirect was not followed",
-                    request.status
+                    "Redirected (HTTP {}) to {} and the redirect was not followed",
+                    request.status,
+                    site_of(&next)
                 )));
             }
-            current = url::Url::parse(&current)
-                .and_then(|base| base.join(&location))
-                .map(|next| next.to_string())
-                .unwrap_or(location);
+            current = next;
             remaining -= 1;
             continue;
         }
@@ -412,6 +394,11 @@ async fn fetch_download_response(
             &parsed.encoding,
         )));
     }
+}
+
+/// Links carry passkeys, and errors are logged.
+fn site_of(url: &str) -> String {
+    scope::origin_of(url).unwrap_or_else(|| "an unknown address".to_owned())
 }
 
 fn map_net_error(error: mydia_net::NetError) -> IndexerError {

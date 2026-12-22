@@ -127,3 +127,29 @@ pub(crate) fn resolve_page(page_url: &str, reference: &str) -> String {
         .map(|url| url.to_string())
         .unwrap_or_else(|_| reference.to_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
+
+    use serde_json::json;
+
+    use super::super::parse_definition;
+    use super::*;
+
+    const LANTERN: &str = include_str!("../../tests/fixtures/cardigann_wasm/lantern-public.yml");
+
+    #[test]
+    fn a_downgrade_to_http_is_another_origin_unless_it_is_listed() {
+        let allowed = |yaml: &str, url: &str| {
+            let parsed = parse_definition(yaml).unwrap();
+            allows(&trusted_origins(&parsed, &json!({})), url)
+        };
+        assert!(allowed(LANTERN, "https://lantern.invalid/dl"));
+        assert!(!allowed(LANTERN, "http://lantern.invalid/dl"));
+        let own = "  - https://lantern.invalid/\n";
+        let both = LANTERN.replace(own, &format!("{own}  - http://lantern.invalid/\n"));
+        assert!(allowed(&both, "https://lantern.invalid/dl"));
+        assert!(allowed(&both, "http://lantern.invalid/dl"));
+    }
+}

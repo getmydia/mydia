@@ -6,6 +6,7 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -100,8 +101,8 @@ fn respond(status: u16, headers: &[(&str, &str)], body: impl Into<Body>) -> Resp
     response.body(body.into()).unwrap()
 }
 
-/// Reaches local servers. The id keeps the process-wide `requestDelay` slots
-/// of the tests apart.
+/// Reaches local servers, none of which is the definition's own. The id keeps
+/// the process-wide `requestDelay` slots of the tests apart.
 fn options(definition_id: &str) -> HostOptions {
     HostOptions {
         net: Client::direct(),
@@ -112,8 +113,16 @@ fn options(definition_id: &str) -> HostOptions {
             definition_enabled: false,
             settings: FlareSolverrSettings::default(),
         },
+        trusted_origins: HashSet::new(),
         login_urls: Vec::new(),
     }
+}
+
+/// The definition's own sites.
+fn trusting(bases: &[&str]) -> HashSet<String> {
+    let bases = bases.iter();
+    let origins = bases.map(|base| base.split_once("://").unwrap().1.to_owned());
+    origins.collect()
 }
 
 fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> HttpReq {
@@ -177,7 +186,10 @@ async fn a_private_address_is_refused() {
 #[tokio::test]
 async fn a_request_refused_before_sending_is_not_counted() {
     let server = Server::start(|_| respond(200, &[], "ok")).await;
-    let host = GuestHost::new(options("lantern-refused"));
+    let host = GuestHost::new(HostOptions {
+        trusted_origins: trusting(&[&server.base]),
+        ..options("lantern-refused")
+    });
     let url = server.url("/");
     for (req, blocked) in [
         (get("file:///etc/passwd"), true),
@@ -225,7 +237,10 @@ async fn headers_and_bodies_pass_through() {
         )
     })
     .await;
-    let host = GuestHost::new(options("lantern-headers"));
+    let host = GuestHost::new(HostOptions {
+        trusted_origins: trusting(&[&server.base]),
+        ..options("lantern-headers")
+    });
     let response = host
         .http_request(request(
             "post",
@@ -277,7 +292,10 @@ async fn a_post_without_a_body_says_so() {
 #[tokio::test]
 async fn duplicate_request_headers_fold() {
     let server = Server::start(|_| respond(200, &[], "ok")).await;
-    let host = GuestHost::new(options("lantern-fold"));
+    let host = GuestHost::new(HostOptions {
+        trusted_origins: trusting(&[&server.base]),
+        ..options("lantern-fold")
+    });
     host.http_request(request(
         "GET",
         &server.url("/"),
@@ -738,6 +756,7 @@ async fn flaresolverr_solves_a_challenge_when_enabled() {
     let solver = flaresolverr("earned", "rendered").await;
     let host = GuestHost::new(HostOptions {
         flaresolverr: solving(&solver),
+        trusted_origins: trusting(&[&tracker.base]),
         ..options("lantern-solve")
     });
     let url = tracker.url("/search");
@@ -898,6 +917,7 @@ async fn nothing_secret_is_logged() {
     .await;
     let host = GuestHost::new(HostOptions {
         flaresolverr: solving(&solver),
+        trusted_origins: trusting(&[&tracker.base, &guarded.base]),
         ..options("lantern-logs")
     });
     let refused = format!("http://{}/p4sskey", closed_port().await);
@@ -977,4 +997,141 @@ async fn guest_log_lines_lose_every_form_of_a_url() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.concat());
+}
+
+/// Another port is another site here, as it is for a tracker behind a proxy.
+#[tokio::test]
+async fn credentials_stay_on_the_definitions_own_sites() {
+    const SECRETS: [&str; 6] = [
+        "cookie",
+        "authorization",
+        "proxy-authorization",
+        "x-api-key",
+        "referer",
+        "range",
+    ];
+    const PLAIN: [&str; 5] = [
+        "user-agent",
+        "accept",
+        "accept-language",
+        "accept-encoding",
+        "content-type",
+    ];
+    let own = Server::start(|_| respond(200, &[], "ok")).await;
+    let other = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(HostOptions {
+        trusted_origins: trusting(&[&own.base]),
+        ..options("lantern-sites")
+    });
+    let names: Vec<_> = SECRETS
+        .iter()
+        .chain(&PLAIN)
+        .map(|name| name.to_ascii_uppercase())
+        .collect();
+    let headers: Vec<_> = names.iter().map(|name| (name.as_str(), "s3cret")).collect();
+    let ((), logs) = capture_logs(async {
+        for server in [&own, &other] {
+            let url = server.url("/dl?passkey=p4sskey");
+            let answer = host.http_request(request("GET", &url, &headers, None));
+            assert_eq!(answer.await.unwrap().status, 200);
+        }
+    })
+    .await;
+    let (own_seen, other_seen) = (own.seen(), other.seen());
+    for name in SECRETS {
+        assert_eq!(own_seen[0].all(name), ["s3cret"], "{name}");
+        assert!(other_seen[0].all(name).is_empty(), "{name}");
+    }
+    for name in PLAIN {
+        assert_eq!(own_seen[0].all(name), ["s3cret"], "{name}");
+        assert_eq!(other_seen[0].all(name), ["s3cret"], "{name}");
+    }
+    let origin = other.base.trim_start_matches("http://");
+    let line = logs.lines().find(|line| line.contains("withheld")).unwrap();
+    assert!(line.contains("DEBUG") && line.contains(origin), "{line}");
+    assert_eq!(logs.matches("withheld").count(), 1, "{logs}");
+    assert!(
+        !logs.contains("s3cret") && !logs.contains("p4sskey"),
+        "{logs}"
+    );
+}
+
+#[tokio::test]
+async fn a_body_for_another_site_is_not_sent() {
+    let other = Server::start(|_| respond(200, &[], "ok")).await;
+    let solver = flaresolverr("earned", "rendered").await;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: solving(&solver),
+        ..options("lantern-body")
+    });
+    for method in ["POST", "PUT", "GET"] {
+        let req = request(method, &other.url("/"), &[], Some(b"password=hunter2"));
+        let result = host.http_request(req).await;
+        let Err(HttpError::Blocked(text)) = result else {
+            panic!("{method}: {result:?}");
+        };
+        assert!(!text.contains("127.0.0.1"), "{text}");
+    }
+    assert_eq!(host.report().requests, 0);
+    assert!(other.seen().is_empty() && solver.seen().is_empty());
+
+    // Without one there is nothing to keep, and the length is still needed.
+    let empty = request("POST", &other.url("/"), &[], Some(b""));
+    host.http_request(empty).await.unwrap();
+    assert_eq!(other.seen()[0].all("content-length"), ["0"]);
+}
+
+/// The clearance was earned from the other site, and the repeat after the
+/// solve is filtered like the first try.
+#[tokio::test]
+async fn another_sites_clearance_is_all_it_gets() {
+    let other = guarded_tracker().await;
+    let solver = flaresolverr("earned", "rendered").await;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: solving(&solver),
+        ..options("lantern-other-clearance")
+    });
+    let headers = [("Cookie", "sid=abc123"), ("X-Api-Key", "abc123")];
+    let req = request("GET", &other.url("/dl"), &headers, None);
+    assert_eq!(host.http_request(req).await.unwrap().body, b"rows");
+    let seen = other.seen();
+    assert_eq!(seen.len(), 2);
+    assert!(seen[0].all("cookie").is_empty());
+    assert_eq!(seen[1].all("cookie"), ["cf_clearance=earned"]);
+    assert!(seen.iter().all(|seen| seen.all("x-api-key").is_empty()));
+    let asked = String::from_utf8(solver.seen()[0].body.to_vec()).unwrap();
+    assert!(!asked.contains("abc123"), "{asked}");
+}
+
+/// Clearances are kept by host name, so a site under another name never gets
+/// the tracker's.
+#[tokio::test]
+async fn the_trackers_clearance_stays_with_it() {
+    let tracker = guarded_tracker().await;
+    let solver = flaresolverr("earned", "rendered").await;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: solving(&solver),
+        trusted_origins: trusting(&[&tracker.base]),
+        ..options("lantern-own-clearance")
+    });
+    host.http_request(get(&tracker.url("/dl"))).await.unwrap();
+    assert!(clearance_lookup(&tracker.base, chrono::Utc::now().timestamp()).is_some());
+
+    let (seen, heard) = tokio::sync::oneshot::channel();
+    let listener = TcpListener::bind("localhost:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = Arc::new(Mutex::new(Some(seen)));
+    let router = Router::new().fallback(move |req: Request| {
+        let seen = seen.lock().unwrap().take().unwrap();
+        seen.send(req.headers().clone()).unwrap();
+        async { "ok" }
+    });
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    // As the guest would after a redirect, with the cookies the tracker set.
+    let headers = [("Cookie", "cf_clearance=earned")];
+    let url = format!("http://localhost:{port}/file");
+    host.http_request(request("GET", &url, &headers, None))
+        .await
+        .unwrap();
+    assert!(heard.await.unwrap().get("cookie").is_none());
 }

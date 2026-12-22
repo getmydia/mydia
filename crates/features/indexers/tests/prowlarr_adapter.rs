@@ -11,9 +11,12 @@
 )]
 
 use std::future::Future;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
@@ -23,15 +26,17 @@ use mydia_cardigann_engine::{Guest, Setting};
 use mydia_db::Backend;
 use mydia_db::harness::backends;
 use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_events::EventBus;
 use mydia_indexers::adapters::SearchOptions;
+use mydia_indexers::cardigann::engine::{BuiltinEngine, CardigannEngines, EngineSource};
 use mydia_indexers::cardigann::login::LoginSession;
 use mydia_indexers::cardigann::prowlarr::{
-    EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine as _, ProwlarrAdapter, Slots,
-    guest_settings,
+    DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
+    ProwlarrAdapter, Slots, guest_settings,
 };
 use mydia_indexers::cardigann::session::SessionManager;
 use mydia_indexers::cardigann::{ParsedDefinition, parse_definition};
-use mydia_indexers::download::ResolvedDownload;
+use mydia_indexers::download::{CardigannDownloadResolution, ResolvedDownload};
 use mydia_indexers::entities::{cardigann_definitions, cardigann_search_sessions};
 use mydia_indexers::error::IndexerError;
 use mydia_indexers::model::{SearchResult, TrackerTerms};
@@ -1789,4 +1794,299 @@ async fn a_login_on_the_first_link_does_not_start_another_round() {
     assert_eq!(bench.cookies().await, ["sid=abc123"]);
     let health = bench.reload(&model).await.health_status;
     assert_ne!(health.as_deref(), Some("needs_login"));
+}
+
+/// A site under another name than the trackers here: the guest scopes cookies
+/// by host and not by port.
+struct Elsewhere {
+    base: String,
+    seen: Arc<Mutex<Vec<axum::http::HeaderMap>>>,
+}
+
+impl Elsewhere {
+    async fn start(body: &'static [u8]) -> Self {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let requests = seen.clone();
+        let router = Router::new().fallback(move |req: Request| {
+            requests.lock().unwrap().push(req.headers().clone());
+            async move { body }
+        });
+        let listener = TcpListener::bind("localhost:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let base = format!("http://localhost:{port}");
+        Self { base, seen }
+    }
+
+    /// The cookie and key headers of each request.
+    fn credentials(&self) -> Vec<[Option<String>; 3]> {
+        let seen = self.seen.lock().unwrap();
+        let read = |headers: &axum::http::HeaderMap| {
+            ["cookie", "x-download-key", "x-search-key"].map(|name| {
+                let value = headers.get(name)?;
+                Some(value.to_str().unwrap().to_owned())
+            })
+        };
+        seen.iter().map(read).collect()
+    }
+}
+
+/// Quill with a key in the headers of its searches and downloads, and
+/// `download` added to its `download:` block.
+fn quill_with_keys(links: &[&str], download: &str) -> String {
+    let headers =
+        |name: &str| format!("  headers:\n    {name}: [\"{{{{ .Config.password }}}}\"]\n");
+    linked(QUILL, links).replace(
+        "search:\n  paths:\n    - path: search\n",
+        &format!(
+            "download:\n{download}{}search:\n{}  paths:\n    - path: search\n      \
+             followredirect: true\n",
+            headers("X-Download-Key"),
+            headers("X-Search-Key")
+        ),
+    )
+}
+
+/// [`quill_with_keys`], logged in.
+async fn keyed_bench(guest: &Guest, yaml: &str) -> (Bench, cardigann_definitions::Model) {
+    let bench = Bench::new(guest, Backend::Sqlite, &[]).await;
+    let model = bench.insert(yaml, credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+    (bench, model)
+}
+
+fn requested(server: &FakeServer) -> RequestRecord {
+    server.requests.lock().unwrap()[0].clone()
+}
+
+/// Trackers hand downloads to file hosts. What proves who is asking stays with
+/// the tracker.
+#[tokio::test]
+async fn a_download_from_another_host_takes_no_credentials_there() {
+    let Some(guest) = guest() else { return };
+    let picks = "  selectors:\n    - {selector: a.torrent, attribute: href}\n";
+    for (download, redirected) in [("", true), (picks, false)] {
+        let files = Elsewhere::start(TORRENT).await;
+        let target = format!("{}/file.torrent", files.base);
+        let tracker = serve(move |_| {
+            if redirected {
+                redirect(&target)
+            } else {
+                let page = format!("<html><a class=\"torrent\" href=\"{target}\">x</a></html>");
+                FakeServer::text(200, page)
+            }
+        })
+        .await;
+        let yaml = quill_with_keys(&[&tracker.base], download);
+        let (bench, model) = keyed_bench(&guest, &yaml).await;
+        let got = bench
+            .download(&model, &format!("{}/dl/201", tracker.base))
+            .await;
+        assert_eq!(got.unwrap(), ResolvedDownload::Torrent(TORRENT.to_vec()));
+        let asked = requested(&tracker).headers;
+        assert_eq!(asked["cookie"], "sid=abc123");
+        assert_eq!(asked["x-download-key"], "pw");
+        let given = files.credentials();
+        assert!(!given.is_empty());
+        assert!(
+            given.iter().all(|given| *given == [None, None, None]),
+            "{given:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_search_redirected_to_another_host_takes_no_credentials_there() {
+    let Some(guest) = guest() else { return };
+    let other = Elsewhere::start(fixture!("quill-search.html").as_bytes()).await;
+    let target = format!("{}/results", other.base);
+    let tracker = serve(move |_| redirect(&target)).await;
+    let yaml = quill_with_keys(&[&tracker.base], "");
+    let (bench, model) = keyed_bench(&guest, &yaml).await;
+    let run = bench.search(&model).await;
+    assert!(!titles(&run).is_empty());
+    let asked = requested(&tracker).headers;
+    assert_eq!(asked["cookie"], "sid=abc123");
+    assert_eq!(asked["x-search-key"], "pw");
+    assert_eq!(other.credentials(), [[None, None, None]]);
+}
+
+/// A 307 or 308 has the guest send the same body again, wherever it leads.
+#[tokio::test]
+async fn a_body_is_not_sent_on_to_another_host() {
+    let Some(guest) = guest() else { return };
+    let search = "    - path: search\n";
+    let post = format!("{search}      method: post\n      followredirect: true\n");
+    for status in [307, 308] {
+        for login in [true, false] {
+            let other = Elsewhere::start(NO_ROWS.as_bytes()).await;
+            let target = format!("{}/taken", other.base);
+            let from = if login { "/takelogin.php" } else { "/search" };
+            let tracker = serve(move |seen| {
+                if seen.path == from {
+                    let (_, headers, body) = redirect(&target);
+                    (status, headers, body)
+                } else {
+                    quill(seen)
+                }
+            })
+            .await;
+            let yaml = linked(QUILL, &[&tracker.base]);
+            let yaml = if login {
+                yaml
+            } else {
+                yaml.replace(search, &post)
+            };
+            let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+            let model = bench.insert(&yaml, credentials()).await;
+            if !login {
+                store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+            }
+            let run = bench.search(&model).await;
+            assert!(run.result.is_err(), "{status} {login}: {run:?}");
+            assert_eq!(paths(&tracker, "POST"), [from]);
+            assert_eq!(other.seen.lock().unwrap().len(), 0, "{status} {login}");
+        }
+    }
+}
+
+/// `links:` and an absolute search path name the sites a definition trusts.
+#[tokio::test]
+async fn a_definitions_own_hosts_get_its_credentials() {
+    let Some(guest) = guest() else { return };
+    let rows = fixture!("quill-search.html").as_bytes();
+    let api = Elsewhere::start(rows).await;
+    let tracker = always(200, LOGGED_OUT).await;
+    let yaml = quill_with_keys(&[&tracker.base], "")
+        .replace("- path: search\n", &format!("- path: {}/api\n", api.base));
+    let (bench, model) = keyed_bench(&guest, &yaml).await;
+    assert!(!titles(&bench.search(&model).await).is_empty());
+    let [cookie, _, key] = api.credentials().remove(0);
+    assert_eq!(cookie.as_deref(), Some("sid=abc123"));
+    assert_eq!(key.as_deref(), Some("pw"));
+
+    let mirror = Elsewhere::start(rows).await;
+    let down = always(503, "no").await;
+    let yaml = quill_with_keys(&[&down.base, &mirror.base], "");
+    let (bench, model) = keyed_bench(&guest, &yaml).await;
+    let run = bench.search(&model).await;
+    assert_eq!(run.promoted_link.as_ref(), Some(&mirror.base));
+    let [cookie, _, key] = mirror.credentials().remove(0);
+    assert_eq!(cookie.as_deref(), Some("sid=abc123"));
+    assert_eq!(key.as_deref(), Some("pw"));
+}
+
+/// Hands out an adapter that is ready.
+struct Ready(Arc<ProwlarrAdapter>);
+
+#[async_trait]
+impl EngineSource for Ready {
+    async fn deliver(
+        &self,
+        _progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> Result<PathBuf, DeliveryError> {
+        Ok(PathBuf::from("engine"))
+    }
+
+    async fn load(&self, _path: &Path) -> Result<Arc<dyn LoadedEngine>, DeliveryError> {
+        Ok(self.0.clone())
+    }
+
+    fn cache_bytes(&self) -> Option<u64> {
+        None
+    }
+
+    fn delete_cache(&self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Anyone who can name an indexer picks the link: a feed, or a request to grab.
+#[tokio::test]
+async fn only_links_on_the_definitions_own_sites_are_grabbed_by_the_engine() {
+    let Some(guest) = guest() else { return };
+    let vars = [("CARDIGANN_ENGINE", "prowlarr")];
+    let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+    let tracker = serve(|_| (200, Vec::new(), TORRENT.to_vec())).await;
+    let mirror = Elsewhere::start(TORRENT).await;
+    let foreign = serve(|_| (200, Vec::new(), TORRENT.to_vec())).await;
+    let yaml = linked(QUILL, &[&tracker.base, &mirror.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+
+    // The adapter itself, were it ever asked.
+    let link = format!("{}/dl/1", foreign.base);
+    bench.download(&model, &link).await.unwrap();
+    assert!(!requested(&foreign).headers.contains_key("cookie"));
+
+    let (db, config) = (bench.env.db.db().clone(), bench.env.config.clone());
+    let clock = bench.env.clock.clone();
+    let engines = CardigannEngines::new(
+        Arc::new(Ready(Arc::new(bench.adapter))),
+        BuiltinEngine::new(db, config.clone()),
+        config,
+        EventBus::new(16),
+        clock,
+    );
+    engines.reconcile();
+    while engines.active() != EngineKind::Prowlarr {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let resolved = engines.resolve_download(&model.name, &link).await;
+    assert_eq!(
+        resolved.unwrap(),
+        CardigannDownloadResolution::NotApplicable
+    );
+    assert_eq!(count(&foreign), 1);
+
+    for base in [&tracker.base, &mirror.base] {
+        let link = format!("{base}/dl/1");
+        let resolved = engines.resolve_download(&model.name, &link).await;
+        let torrent = ResolvedDownload::Torrent(TORRENT.to_vec());
+        assert_eq!(
+            resolved.unwrap(),
+            CardigannDownloadResolution::Resolved(torrent)
+        );
+    }
+    assert_eq!(requested(&tracker).headers["cookie"], "sid=abc123");
+    assert_eq!(mirror.credentials()[0][0].as_deref(), Some("sid=abc123"));
+}
+
+/// Neither case sends the tracker anything, and the text says so.
+#[tokio::test]
+async fn a_grab_that_never_reached_the_tracker_says_why() {
+    let Some(guest) = guest() else { return };
+    let server = always(200, "no").await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL, &[&server.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    let parsed = parse_definition(&model.definition).unwrap();
+    let url = format!("{}/dl/1", server.base);
+    let far = Instant::now() + Duration::from_mins(1);
+    let first = bench.slots.acquire(far).await.unwrap();
+    let second = bench.slots.acquire(far).await.unwrap();
+    let short = request(&model, &parsed, Duration::from_millis(50));
+    let waited = bench.adapter.download(short, &url).await;
+    let Err(GrabFailure::Tracker(IndexerError::Timeout(text))) = &waited else {
+        panic!("{waited:?}");
+    };
+    assert_eq!(
+        text,
+        "Timed out waiting for other Cardigann calls. The tracker was not asked"
+    );
+    drop((first, second));
+
+    let conn = bench.env.db.db().conn();
+    sea_orm::ConnectionTrait::execute_unprepared(conn, "DROP TABLE cardigann_search_sessions")
+        .await
+        .unwrap();
+    let unread = bench.download(&model, &url).await;
+    let Err(GrabFailure::Tracker(IndexerError::Internal(text))) = &unread else {
+        panic!("{unread:?}");
+    };
+    assert_eq!(
+        text,
+        "Could not read the stored login session. The tracker was not asked"
+    );
+    assert_eq!(count(&server), 0);
 }

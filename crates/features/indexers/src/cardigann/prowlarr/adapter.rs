@@ -79,8 +79,9 @@ pub struct EngineRequest<'a> {
 pub enum GrabFailure {
     /// The engine broke, so another one may still get the file.
     Engine(String),
-    /// The tracker refused or did not answer. Asking again would only send
-    /// another request to it.
+    /// The tracker refused or did not answer, so asking again would only send
+    /// another request to it. Or Mydia could not ask it at all, which another
+    /// engine does not change.
     Tracker(IndexerError),
 }
 
@@ -145,6 +146,7 @@ impl ProwlarrAdapter {
             definition_id: req.parsed.id.clone(),
             request_delay_ms: req.parsed.request_delay_ms,
             flaresolverr: FlareSolverrOptions::for_definition(req.model, &self.config),
+            trusted_origins: scope::trusted_origins(req.parsed, &parse_config(req.model)),
             login_urls: login_urls(req),
         })
     }
@@ -300,11 +302,24 @@ impl ProwlarrAdapter {
     ) -> Result<ResolvedDownload, GrabFailure> {
         check_login(req).map_err(GrabFailure::Tracker)?;
         let slot = self.slots.acquire(req.deadline).await;
-        let _slot = slot.map_err(GrabFailure::Tracker)?;
+        let _slot = slot.map_err(|_| {
+            GrabFailure::Tracker(IndexerError::Timeout(
+                "Timed out waiting for other Cardigann calls. The tracker was not asked".to_owned(),
+            ))
+        })?;
         let net = self.net();
         let sessions = SessionManager::new(&self.db, &net, self.clock.now());
         let stored = stored_session(&sessions, req.model).await;
-        let mut stored = stored.map_err(GrabFailure::Tracker)?;
+        let mut stored = stored.map_err(|error| {
+            tracing::warn!(
+                indexer = %req.model.indexer_id,
+                %error,
+                "Could not read the Cardigann session for a grab"
+            );
+            GrabFailure::Tracker(IndexerError::Internal(
+                "Could not read the stored login session. The tracker was not asked".to_owned(),
+            ))
+        })?;
         let host = self.host(req, &net);
         let mirror = mirrors(req).into_iter().next();
         let call = Call {

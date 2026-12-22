@@ -30,7 +30,8 @@ use super::parse_definition;
 use super::prowlarr::{
     DeliveryError, ENGINE_PATH_VAR, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
 };
-use super::session::SessionManager;
+use super::scope;
+use super::session::{SessionManager, parse_config};
 use crate::adapters::SearchOptions;
 use crate::adapters::cardigann::{
     CardigannConfig, SearchOutcome, search_defined, search_defined_with_session,
@@ -535,14 +536,21 @@ impl CardigannEngines {
         url: &str,
     ) -> Result<Option<CardigannDownloadResolution>, IndexerError> {
         let deadline = Instant::now() + CALL_TIMEOUT;
-        let BuiltinEngine { db, config } = &self.0.builtin;
-        let Some(model) = download::release_definition(db, config, name, url).await? else {
+        let db = &self.0.builtin.db;
+        let Some(model) = download::enabled_definition(db, name).await? else {
             return Ok(None);
         };
         // The built-in engine logs this, and has the link fetched as it is.
         let Ok(parsed) = parse_definition(&model.definition) else {
             return Ok(None);
         };
+        // The engine sends the tracker's session to the link, and refuses
+        // private addresses. Links to anywhere else come from Prowlarr, Jackett
+        // or a feed that names the same tracker.
+        let own = scope::trusted_origins(&parsed, &parse_config(&model));
+        if !scope::allows(&own, url) {
+            return Ok(None);
+        }
         let request = EngineRequest {
             model: &model,
             parsed: &parsed,

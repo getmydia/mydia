@@ -10,14 +10,20 @@
 //! whose name resolves to one address for the check and another for Chrome
 //! (DNS rebinding) can have a page from that network returned.
 //!
-//! Each request is a single exchange: the guest follows redirects itself and
-//! scopes its cookies to their hosts, so the host never carries a Cookie
-//! header anywhere the guest did not send it. The host also keeps the
-//! definition's `requestDelay` and solves Cloudflare challenges.
+//! Each request is a single exchange: the guest follows redirects itself. It
+//! sends the same headers and body again wherever a redirect or a link on a
+//! page leads, for a download the tracker's cookies among them. Prowlarr does
+//! the same, but there a person picked the tracker, while a feed can name any
+//! link here. So a request to a site that is not the definition's own keeps
+//! only the headers in [`PLAIN_HEADERS`], and one with a body is refused.
+//!
+//! The host also keeps the definition's `requestDelay` and solves Cloudflare
+//! challenges.
 //!
 //! Bodies, header values and URL paths and queries carry credentials. Only the
 //! method, host and status of a request are logged.
 
+use std::collections::HashSet;
 use std::io::Read as _;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -35,6 +41,7 @@ use crate::adapters::cardigann::{
 };
 use crate::adapters::newznab::retry_after_ms;
 use crate::cardigann::flaresolverr::{self, FlareSolverrFailure, SolveRequest, SolvedResponse};
+use crate::cardigann::scope;
 
 /// What Prowlarr's own HTTP client allows a request. Slow trackers take 30 to
 /// 50 seconds to answer. The limit is per send: a guest request that meets a
@@ -45,6 +52,18 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(100);
 /// The largest response body, compressed or not.
 const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
 
+/// The request headers any site may get. The others can carry credentials:
+/// definitions put API keys in headers of their choice, and a `Referer` can be
+/// a tracker URL with a passkey. `Content-Length` is the host's own.
+const PLAIN_HEADERS: [&str; 6] = [
+    "user-agent",
+    "accept",
+    "accept-language",
+    "accept-encoding",
+    "content-type",
+    "content-length",
+];
+
 /// What a [`GuestHost`] needs to serve one call.
 pub struct HostOptions {
     /// The indexers-category client.
@@ -54,6 +73,9 @@ pub struct HostOptions {
     pub definition_id: String,
     pub request_delay_ms: Option<u64>,
     pub flaresolverr: FlareSolverrOptions,
+    /// The `host:port` of every site that may see this definition's
+    /// credentials (`scope::trusted_origins`).
+    pub trusted_origins: HashSet<String>,
     /// The definition's login path and submitpath, on each of its links.
     pub login_urls: Vec<Url>,
 }
@@ -286,10 +308,15 @@ impl GuestHost {
         }
     }
 
-    /// The guest's headers plus the clearance cached for the host. Its user
-    /// agent replaces the guest's, because Cloudflare binds one to the other.
+    /// The guest's headers, without what only the definition's own sites may
+    /// see, plus the clearance cached for the host. Its user agent replaces the
+    /// guest's, because Cloudflare binds one to the other. A clearance belongs
+    /// to the host it was earned from, so it is added on any site.
     fn headers(&self, request: &Request) -> Result<Vec<(String, String)>, HttpError> {
         let mut headers = request.headers.clone();
+        if !scope::allows(&self.options.trusted_origins, request.url.as_str()) {
+            self.withhold_credentials(request, &mut headers)?;
+        }
         if self.solves()
             && let Some(clearance) =
                 flaresolverr::clearance_lookup(request.url.as_str(), now_seconds())
@@ -313,6 +340,31 @@ impl GuestHost {
             }
         }
         Ok(headers)
+    }
+
+    fn withhold_credentials(
+        &self,
+        request: &Request,
+        headers: &mut Vec<(String, String)>,
+    ) -> Result<(), HttpError> {
+        let definition = &self.options.definition_id;
+        let origin = scope::origin_of(request.url.as_str()).unwrap_or_default();
+        // A login form, or a search with a key in it.
+        if request.body.as_ref().is_some_and(|body| !body.is_empty()) {
+            tracing::debug!(%definition, origin, "Refused to send a Cardigann form to another site");
+            return Err(HttpError::Blocked(
+                "a request with a body may only go to the tracker's own sites".to_owned(),
+            ));
+        }
+        let given = headers.len();
+        headers.retain(|(name, _)| {
+            let mut plain = PLAIN_HEADERS.iter();
+            plain.any(|plain| name.eq_ignore_ascii_case(plain))
+        });
+        if headers.len() < given {
+            tracing::debug!(%definition, origin, "Cardigann credentials withheld from another site");
+        }
+        Ok(())
     }
 
     /// Whether this definition uses FlareSolverr and there is one to use.
