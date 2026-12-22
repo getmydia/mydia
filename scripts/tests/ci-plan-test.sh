@@ -181,7 +181,8 @@ expect_json "forced input, one consumer" '{
               "also":["ciInternal.package-mix-deps"]}],
   "checks": [
     {"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"},
-    {"name":"player-e2e","attr":"checks.x86_64-linux.player-e2e","group":"other"}
+    {"name":"player-e2e","attr":"checks.x86_64-linux.player-e2e","group":"other",
+     "also":["ciInternal.e2e-binaries-deps","ciInternal.player-e2e-bundle"]}
   ],
   "nixos": []
 }' "$(matrices "$out")"

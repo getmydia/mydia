@@ -188,5 +188,9 @@ allow_attributes_without_reason = "warn"
 [profile.dev]
 debug = "line-tables-only"
 
+# Dependencies are optimized even in dev builds: unoptimized, Cranelift takes
+# most of a minute to compile the bundled plugins at every server boot, and
+# argon2 seconds per hash. They are compiled once and then reused.
 [profile.dev.package."*"]
 debug = false
+opt-level = 1

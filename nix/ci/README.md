@@ -132,6 +132,11 @@ output closure, which build-time inputs are not. So an expensive build-time
 input that several checks share belongs in `ciInternal`; exposing an
 existing derivation there does not change any check's derivation path.
 
+A single check with expensive build-time inputs of its own lists them under
+`also` in `ci-plan.sh`, and its job then pushes them too. `player-e2e` does this
+for `e2e-binaries-deps`, the server's compiled dependencies, and
+`player-e2e-bundle`: a server edit recompiles only the workspace crates.
+
 ## Pins
 
 niks3 garbage-collects unpinned paths after 14 days. A PR's run pushes its

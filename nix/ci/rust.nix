@@ -166,30 +166,31 @@
       # The server and the relay for the player-e2e VM test
       # (nix/tests/player-e2e.nix): a dev-profile build, so the server embeds
       # its placeholder SPA (crates/server/build.rs) and nobody ships it. The
-      # image is what ships (Dockerfile). opt-level 1 because argon2 and the
-      # wasm engine are unusably slow without it.
-      e2eBinaries =
-        let
-          common = {
-            pname = "mydia-e2e-binaries";
-            version = "0";
-            src = sources.toSource sources.workspace;
-            strictDeps = true;
-            nativeBuildInputs = [ pkgs.cmake pkgs.perl ];
-            dontUseCmakeConfigure = true;
-            CARGO_PROFILE = "";
-            CARGO_PROFILE_DEV_OPT_LEVEL = "1";
-            cargoExtraArgs = "--locked -p mydia-server -p mydia-relay --bin mydia --bin mydia-relay";
-            doCheck = false;
-          };
-        in
-        craneLib.buildPackage (common // {
-          cargoArtifacts = craneLib.buildDepsOnly common;
-          installPhaseCommand = ''
-            install -D target/debug/mydia $out/bin/mydia
-            install -D target/debug/mydia-relay $out/bin/mydia-relay
-          '';
-        });
+      # image is what ships (Dockerfile). The dependencies are their own
+      # derivation, which player-e2e's job pushes (scripts/ci-plan.sh, `also`),
+      # so a server edit compiles the workspace crates alone.
+      e2eCommon = {
+        pname = "mydia-e2e-binaries";
+        version = "0";
+        src = sources.toSource sources.workspace;
+        strictDeps = true;
+        nativeBuildInputs = [ pkgs.cmake pkgs.perl ];
+        dontUseCmakeConfigure = true;
+        CARGO_PROFILE = "";
+        cargoExtraArgs = "--locked -p mydia-server -p mydia-relay --bin mydia --bin mydia-relay";
+        doCheck = false;
+      };
+      # crane's default also runs `cargo check`, whose output only clippy uses.
+      e2eDeps = craneLib.buildDepsOnly (e2eCommon // {
+        buildPhaseCargoCommand = "cargoWithProfile build ${e2eCommon.cargoExtraArgs}";
+      });
+      e2eBinaries = craneLib.buildPackage (e2eCommon // {
+        cargoArtifacts = e2eDeps;
+        installPhaseCommand = ''
+          install -D target/debug/mydia $out/bin/mydia
+          install -D target/debug/mydia-relay $out/bin/mydia-relay
+        '';
+      });
 
       # The player's flutter_rust_bridge library, release profile, at
       # lib/libmydia_player_p2p.so, as cargokit builds it for `flutter build
@@ -239,6 +240,7 @@
       ciInternal = crateDeps // {
         player-p2p-so = playerP2pSo;
         e2e-binaries = e2eBinaries;
+        e2e-binaries-deps = e2eDeps;
       };
     };
 }
