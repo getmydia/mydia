@@ -687,6 +687,7 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         let token = res.body["frame_token"].as_str().unwrap().to_owned();
+        let frame_url = res.body["frame_url"].as_str().unwrap().to_owned();
         let session_id = res.body["session_id"].as_str().unwrap().to_owned();
         assert_eq!(res.body["title"], json!("Test Page"));
         assert_eq!(res.body["icon"], json!("hero-film"));
@@ -911,6 +912,22 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
         let call = app.runtime.last_call();
         assert_eq!(call.payload["path"], json!("/"));
         assert_eq!(call.payload["body"], json!("root body"));
+
+        // The URL the page session hands to the iframe reaches the guest's root,
+        // not the SPA shell.
+        app.runtime.push_page(200, vec![], "frame ok");
+        let res = app
+            .send(
+                Request::builder()
+                    .method("GET")
+                    .uri(&frame_url)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK);
+        assert_eq!(res.body, json!("frame ok"));
+        assert_eq!(app.runtime.last_call().payload["path"], json!("/"));
 
         // A token for one slug is refused under another, and a disabled plugin
         // is a 404.
