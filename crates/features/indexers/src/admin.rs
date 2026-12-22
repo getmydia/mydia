@@ -120,7 +120,8 @@ pub struct CardigannEngineStatus {
     pub active: EngineKind,
     /// Disk space the downloaded engine takes, `null` when there is none.
     pub cache_bytes: Option<u64>,
-    /// Set until the chosen engine is active.
+    /// Set until the chosen engine is active. `null` while Cardigann indexers
+    /// are switched off: the choice is kept for when they are on.
     pub transition: Option<Transition>,
 }
 

@@ -326,7 +326,7 @@ impl Bench {
     }
 
     /// With the real source for `artifact`.
-    fn with_artifact(mut self, artifact: Artifact) -> Self {
+    pub(crate) fn with_artifact(mut self, artifact: Artifact) -> Self {
         let (db, config) = (self.env.db.db().clone(), self.env.config.clone());
         let clock = self.env.clock.clone();
         let source = ProwlarrSource::new(Ok(artifact), db.clone(), config.clone(), clock.clone())
@@ -504,7 +504,7 @@ fn idle(desired: EngineKind, active: EngineKind) -> CardigannEngineStatus {
     }
 }
 
-fn artifact(base: &str, sha256: String) -> Artifact {
+pub(crate) fn artifact(base: &str, sha256: String) -> Artifact {
     Artifact {
         file_name: "cardigann-new-linux-x86_64.cwasm".to_owned(),
         url: format!("{base}/engine.gz"),
@@ -512,14 +512,14 @@ fn artifact(base: &str, sha256: String) -> Artifact {
     }
 }
 
-async fn tracker(status: u16) -> FakeServer {
+pub(crate) async fn tracker(status: u16) -> FakeServer {
     FakeServer::start(FakeServer::handler(move |_| {
         FakeServer::text(status, LANTERN_ROWS)
     }))
     .await
 }
 
-fn requests(server: &FakeServer) -> usize {
+pub(crate) fn requests(server: &FakeServer) -> usize {
     server.requests.lock().unwrap().len()
 }
 

@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -20,6 +21,7 @@ use mydia_http::auth::Authenticator;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, api_router};
 use mydia_indexers::IndexersFeature;
+use mydia_indexers::cardigann::engine::CardigannEngineChanged;
 use mydia_indexers::cardigann::prowlarr::{DeliveryError, EngineKind};
 use mydia_indexers::settings::CARDIGANN_ENGINE;
 use mydia_settings::Settings;
@@ -28,7 +30,9 @@ use tokio_stream::StreamExt as _;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
-use crate::cardigann_engine::{Bench, FakeEngine, MB, Step, offline, settle};
+use crate::cardigann_engine::{
+    Bench, FakeEngine, MB, Step, artifact, offline, requests, settle, tracker,
+};
 use crate::manual::StubAuth;
 
 const ENGINE: &str = "/api/v1/indexers/cardigann/engine";
@@ -43,7 +47,10 @@ struct Api {
 
 impl Api {
     async fn new(backend: Backend, vars: &[(&str, &str)]) -> Self {
-        let bench = Bench::new(backend, vars).await;
+        Self::over(Bench::new(backend, vars).await).await
+    }
+
+    async fn over(bench: Bench) -> Self {
         // The user behind every token of the stub, whom the setting's row names.
         let user = Uuid::from_u128(1);
         let sql = format!(
@@ -227,6 +234,53 @@ async fn only_a_retry_repeats_a_failed_switch() {
     assert_eq!(body["transition"]["state"], "pending");
     settle().await;
     assert_eq!(api.bench.source.deliveries(), 2);
+}
+
+/// Nothing would use the engine, so choosing it only saves the choice. With the
+/// real source.
+#[tokio::test]
+async fn no_engine_is_fetched_while_cardigann_is_disabled() {
+    let root = tempfile::tempdir().unwrap();
+    let vars = [
+        ("ENABLE_CARDIGANN", "false"),
+        ("MYDIA_DATA_DIR", root.path().to_str().unwrap()),
+    ];
+    let server = tracker(404).await;
+    let bench = Bench::new(Backend::Sqlite, &vars).await;
+    let bench = bench.with_artifact(artifact(&server.base, "0".repeat(64)));
+    let api = Api::over(bench).await;
+    let mut events = api.bench.events.subscribe::<CardigannEngineChanged>();
+    let chosen = json!({
+        "enabled": false,
+        "locked": false,
+        "desired": "prowlarr",
+        "active": "builtin",
+        "cache_bytes": null,
+        "transition": null,
+    });
+
+    let (status, body) = api.choose("prowlarr").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, chosen);
+    let event = events.try_recv().unwrap();
+    assert_eq!(serde_json::to_value(event).unwrap(), chosen);
+    // The start, a change of the configuration, and a retry.
+    api.bench.engines.start();
+    api.bench.save("prowlarr").await;
+    assert_eq!(api.ok("POST", RETRY).await, chosen);
+    // Enough for a request to a server on this machine.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(api.ok("GET", ENGINE).await, chosen);
+    assert_eq!(requests(&server), 0);
+    assert!(!root.path().join("cardigann").exists());
+
+    // Left from before it was disabled.
+    let dir = root.path().join("cardigann");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("cardigann-old-linux-x86_64.cwasm"), b"12345").unwrap();
+    assert_eq!(api.ok("GET", ENGINE).await["cache_bytes"], 5);
+    assert_eq!(api.ok("DELETE", CACHE).await, chosen);
+    assert!(!dir.exists());
 }
 
 #[tokio::test]

@@ -362,7 +362,8 @@ impl CardigannEngines {
 
     /// Makes the engine the setting names the active one: the built-in at once,
     /// Prowlarr's in the background. Does nothing when that is already so or
-    /// under way.
+    /// under way. While library indexers are disabled nothing would use
+    /// Prowlarr's, so the built-in one is active whatever the setting says.
     pub fn reconcile(&self) {
         // Dropped after the lock: this can free the engine.
         let _replaced = {
@@ -370,15 +371,30 @@ impl CardigannEngines {
             // Read under the lock. Before it, a caller that then had to wait for
             // another one would bring back what the setting was before that
             // one. Reading takes no lock and never waits.
-            state.desired = desired(&self.0.config);
-            self.settle(&mut state)
+            let desired = desired(&self.0.config);
+            let chosen = std::mem::replace(&mut state.desired, desired) != desired;
+            self.settle(&mut state, chosen)
         };
     }
 
-    fn settle(&self, state: &mut State) -> Option<Arc<dyn LoadedEngine>> {
-        match state.desired {
+    /// The engine that should be active.
+    fn wanted(&self, state: &State) -> EngineKind {
+        if cardigann_enabled(&self.0.config) {
+            state.desired
+        } else {
+            EngineKind::Builtin
+        }
+    }
+
+    /// `chosen` when the setting changed, which is published even when it
+    /// changes nothing else.
+    fn settle(&self, state: &mut State, chosen: bool) -> Option<Arc<dyn LoadedEngine>> {
+        match self.wanted(state) {
             EngineKind::Builtin => {
                 if state.loaded.is_none() && state.transition.is_none() {
+                    if chosen {
+                        self.publish(state);
+                    }
                     return None;
                 }
                 state.cancel();
@@ -423,7 +439,7 @@ impl CardigannEngines {
     pub async fn remove_cache(&self) -> Result<(), IndexerError> {
         {
             let mut state = self.state();
-            let builtin = state.desired == EngineKind::Builtin && state.loaded.is_none();
+            let builtin = self.wanted(&state) == EngineKind::Builtin && state.loaded.is_none();
             if !builtin || state.transition.is_some() || state.removing {
                 return Err(IndexerError::Conflict(
                     "Switch to the built-in engine before removing the cached one".to_owned(),
@@ -757,7 +773,7 @@ impl Drop for Removal {
         let mut state = self.0.state();
         state.removing = false;
         if state.transition.is_some() {
-            self.0.settle(&mut state);
+            self.0.settle(&mut state, false);
         }
     }
 }
