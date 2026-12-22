@@ -62,7 +62,7 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 const MEASURE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Shown for a panic, whose own text is not meant for people.
-const PANICKED: &str = "getting the Cardigann engine ready failed unexpectedly";
+const PANICKED: &str = "Getting the Prowlarr-based engine ready failed unexpectedly.";
 
 /// Delivery and loading, faked in tests.
 #[async_trait]
@@ -690,10 +690,15 @@ impl CardigannEngines {
             let attempt = catch_panic(self.attempt(generation)).await;
             let failed = match attempt {
                 Ok(Ok(())) => return,
-                Ok(Err(error)) => self.fail(generation, error.to_string(), error.permanent()),
+                Ok(Err(error)) => self.fail(
+                    generation,
+                    error.to_string(),
+                    error.cause(),
+                    error.permanent(),
+                ),
                 // Without this the switch would stay where it was for good,
                 // with nothing to retry.
-                Err(_) => self.fail(generation, PANICKED.to_owned(), false),
+                Err(_) => self.fail(generation, PANICKED.to_owned(), None, false),
             };
             let Some(wait) = failed else {
                 return;
@@ -766,8 +771,15 @@ impl CardigannEngines {
         self.publish(&state);
     }
 
-    /// How long to wait before the next attempt, or `None` for no attempt.
-    fn fail(&self, generation: u64, error: String, permanent: bool) -> Option<Duration> {
+    /// `error` is shown to people, `cause` only logged. Returns how long to
+    /// wait before the next attempt, or `None` for no attempt.
+    fn fail(
+        &self,
+        generation: u64,
+        error: String,
+        cause: Option<&str>,
+        permanent: bool,
+    ) -> Option<Duration> {
         let mut state = self.state();
         if state.generation != generation {
             return None;
@@ -776,6 +788,7 @@ impl CardigannEngines {
         state.failures = state.failures.saturating_add(1);
         tracing::warn!(
             %error,
+            cause,
             retry_in_seconds = wait.map(|wait| wait.as_secs()),
             "Cardigann: the Prowlarr engine is not available, the built-in one keeps serving"
         );

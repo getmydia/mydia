@@ -91,14 +91,14 @@ impl EngineSource for ProwlarrSource {
                 delivery.prune();
             }
             guest.map_err(|error| match error {
-                LoadError::Io(error) => DeliveryError::Write(error.to_string()),
+                LoadError::Io(error) => DeliveryError::Read(error.to_string()),
                 LoadError::ChecksumMismatch => DeliveryError::ChecksumMismatch(artifact.file_name),
                 LoadError::Incompatible(reason) => DeliveryError::Incompatible(reason),
             })
         });
         let guest = guest
             .await
-            .map_err(|_| DeliveryError::Write("loading it stopped".to_owned()))??;
+            .map_err(|_| DeliveryError::Read("it stopped unexpectedly".to_owned()))??;
         Ok(Arc::new(
             ProwlarrAdapter::new(
                 guest,

@@ -18,6 +18,7 @@ use axum::http::{StatusCode, header};
 use axum::response::IntoResponse as _;
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use mydia_db::Backend;
 use mydia_indexers::cardigann::prowlarr::{Artifact, Delivery, DeliveryError};
 use mydia_net::Client;
 use sha2::{Digest as _, Sha256};
@@ -26,7 +27,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
-use crate::common::capture_logs;
+use crate::common::{capture_logs, test_env};
 
 const FILE_NAME: &str = "cardigann-new-linux-x86_64.cwasm";
 const PIN: &str = r#"
@@ -250,14 +251,13 @@ async fn a_truncated_download_is_retried_later() {
         let error = ensure(&delivery(&url, sha256(&data), &dir))
             .await
             .unwrap_err();
-        assert!(matches!(error, DeliveryError::Download(_)), "{error:?}");
-        assert!(!error.permanent());
+        assert!(!error.permanent(), "{error:?}");
         assert!(names(&dir).is_empty());
     }
 }
 
 #[tokio::test]
-async fn a_404_and_a_refused_connection_are_download_errors() {
+async fn a_404_and_a_refused_connection_are_retried_later() {
     let (missing, _) = serve(StatusCode::NOT_FOUND, Vec::new()).await;
     let root = TempDir::new().unwrap();
     let dir = cache_dir(&root);
@@ -265,14 +265,122 @@ async fn a_404_and_a_refused_connection_are_download_errors() {
     let error = ensure(&delivery(&missing, sha256(b"x"), &dir))
         .await
         .unwrap_err();
-    assert!(matches!(&error, DeliveryError::Download(why) if why.contains("404")));
+    assert!(matches!(error, DeliveryError::Status(404)), "{error:?}");
+    assert!(!error.permanent());
 
     let error = ensure(&delivery(&refused_url().await, sha256(b"x"), &dir))
         .await
         .unwrap_err();
-    assert!(matches!(error, DeliveryError::Download(_)), "{error:?}");
+    assert!(matches!(error, DeliveryError::Unreachable(_)), "{error:?}");
     assert!(!error.permanent());
     assert!(names(&dir).is_empty());
+}
+
+/// What people read on the settings page.
+#[tokio::test]
+async fn a_failure_is_told_in_plain_words() {
+    let data = payload();
+    let packed = gzip(&data);
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+        packed.len()
+    );
+    let cut_off = [head.as_bytes(), &packed[..packed.len() / 2]].concat();
+    let refusing_proxy = serve_raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec(), false).await;
+    let missing_proxy = refused_url().await;
+    let proxied = async |proxy: &str| {
+        let env = test_env(Backend::Sqlite, &[("MYDIA_PROXY_URL", proxy)], "").await;
+        Client::new(&env.config.current())
+    };
+    let site = "https://files.example.invalid/engine.gz".to_owned();
+    let proxy_text = "The Prowlarr-based engine could not be downloaded, because the proxy or VPN \
+                      is not available or refused the connection.";
+    let damaged = "The downloaded file of the Prowlarr-based engine is damaged or incomplete.";
+    let cases = [
+        (
+            Client::direct(),
+            serve(StatusCode::NOT_FOUND, Vec::new()).await.0,
+            "The server that has the Prowlarr-based engine answered with HTTP error 404.",
+        ),
+        (
+            Client::direct(),
+            refused_url().await,
+            "The server that has the Prowlarr-based engine could not be reached.",
+        ),
+        (
+            Client::direct(),
+            serve_raw(cut_off, false).await,
+            "The connection was lost while downloading the Prowlarr-based engine.",
+        ),
+        (
+            Client::direct(),
+            serve(StatusCode::OK, packed[..packed.len() / 2].to_vec())
+                .await
+                .0,
+            damaged,
+        ),
+        (
+            Client::direct(),
+            serve(StatusCode::OK, b"<html>Sign in</html>".to_vec())
+                .await
+                .0,
+            damaged,
+        ),
+        (
+            Client::direct(),
+            serve(StatusCode::OK, gzip(b"another engine")).await.0,
+            "The file of the Prowlarr-based engine is damaged, or is not the one this version of \
+             Mydia needs.",
+        ),
+        (proxied(&refusing_proxy).await, site.clone(), proxy_text),
+        (proxied(&missing_proxy).await, site, proxy_text),
+    ];
+    let mut texts = Vec::new();
+    for (net, url, text) in cases {
+        let root = TempDir::new().unwrap();
+        let artifact = Artifact {
+            file_name: FILE_NAME.to_owned(),
+            url,
+            sha256: sha256(&data),
+        };
+        let error = ensure(&Delivery::new(net, artifact, cache_dir(&root), None))
+            .await
+            .unwrap_err();
+        texts.push((error.to_string(), text));
+    }
+
+    // The system's reason, in its own words.
+    let root = TempDir::new().unwrap();
+    let missing = root.path().join("by-hand.cwasm");
+    let offline = offline_delivery("", String::new(), root.path(), Some(missing));
+    let file = root.path().join("file");
+    std::fs::write(&file, b"").unwrap();
+    let blocked = delivery("", String::new(), &file.join("cardigann"));
+    if cfg!(unix) {
+        texts.push((
+            ensure(&blocked).await.unwrap_err().to_string(),
+            "The file of the Prowlarr-based engine could not be written: Not a directory.",
+        ));
+        texts.push((
+            ensure(&offline).await.unwrap_err().to_string(),
+            "The file of the Prowlarr-based engine could not be read: No such file or directory.",
+        ));
+    }
+    let unknown = Artifact::from_pin(PIN, "freebsd", "x86_64").unwrap_err();
+    texts.push((
+        unknown.to_string(),
+        "There is no Prowlarr-based engine for this platform (freebsd-x86_64).",
+    ));
+    texts.push((
+        DeliveryError::NoPin.to_string(),
+        "This build of Mydia has no Prowlarr-based engine.",
+    ));
+    texts.push((
+        DeliveryError::Incompatible("compiled with wasmtime 1".to_owned()).to_string(),
+        "The Prowlarr-based engine does not match this version of Mydia or this server's processor.",
+    ));
+    texts.retain(|(text, wanted)| text != wanted);
+    assert!(texts.is_empty(), "{texts:#?}");
 }
 
 /// GitHub answers with a redirect to a signed URL.
@@ -306,7 +414,13 @@ async fn follows_redirects_without_repeating_their_target() {
         let error = ensure(&delivery(&url, sha256(&data), &dir))
             .await
             .unwrap_err();
-        assert!(matches!(error, DeliveryError::Download(_)), "{error:?}");
+        assert!(
+            matches!(
+                error,
+                DeliveryError::Unreachable(_) | DeliveryError::Status(302 | 403)
+            ),
+            "{error:?}"
+        );
         let text = format!("{error} {error:?}");
         assert!(!text.contains("sig"), "{target}: {text}");
         assert!(!text.contains("engine.gz"), "{target}: {text}");

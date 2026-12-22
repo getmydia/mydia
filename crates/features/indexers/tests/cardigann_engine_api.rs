@@ -178,7 +178,7 @@ async fn engine_status_has_the_documented_shape() {
             "state": "failed",
             "bytes": null,
             "total": null,
-            "error": "could not download the Cardigann engine: connection refused",
+            "error": "The server that has the Prowlarr-based engine could not be reached.",
             "retry_at": "2026-01-01T12:00:30Z",
         })
     );

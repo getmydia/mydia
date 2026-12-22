@@ -493,7 +493,7 @@ async fn advance(seconds: u64) {
 }
 
 pub(crate) fn offline() -> Step {
-    Step::Fail(DeliveryError::Download("connection refused".to_owned()))
+    Step::Fail(DeliveryError::Unreachable("connection refused".to_owned()))
 }
 
 fn in_state(state: TransitionState) -> Transition {
@@ -690,7 +690,7 @@ async fn network_failures_back_off() {
         assert_eq!(bench.retry_in(), i64::try_from(wait).ok());
         assert_eq!(
             bench.transition().error.as_deref(),
-            Some("could not download the Cardigann engine: connection refused")
+            Some("The server that has the Prowlarr-based engine could not be reached.")
         );
         tokio::time::resume();
         let run = direct(&bench.engines, &model, Duration::from_mins(1)).await;
@@ -716,6 +716,14 @@ async fn network_failures_back_off() {
     bench.choose("prowlarr").await;
     bench.step(offline()).await;
     assert_eq!(bench.retry_in(), Some(30));
+}
+
+#[tokio::test]
+async fn the_technical_cause_goes_to_the_log() {
+    let bench = Bench::switching().await;
+    let ((), log) = capture_logs(bench.step(offline())).await;
+    assert!(log.contains("could not be reached"), "{log}");
+    assert!(log.contains("connection refused"), "{log}");
 }
 
 #[tokio::test]
@@ -776,7 +784,7 @@ async fn permanent_failures_wait_for_a_person() {
 #[tokio::test]
 async fn a_panic_is_a_failure_like_any_other() {
     let bench = Bench::switching().await;
-    let text = "getting the Cardigann engine ready failed unexpectedly";
+    let text = "Getting the Prowlarr-based engine ready failed unexpectedly.";
     bench.step(Step::Panic).await;
     assert_eq!(bench.retry_in(), Some(30));
     assert_eq!(bench.transition().error.as_deref(), Some(text));

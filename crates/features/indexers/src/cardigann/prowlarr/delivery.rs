@@ -20,6 +20,7 @@ use tempfile::NamedTempFile;
 use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinError, spawn_blocking};
 use tokio::time::timeout;
+use url::Url;
 
 use super::Artifact;
 
@@ -53,22 +54,43 @@ const PART: &str = ".part-";
 /// younger than this. No download takes this long.
 const PART_MAX_AGE: Duration = Duration::from_hours(1);
 
-/// Why there is no engine to load.
+/// Why there is no engine to load. The text is for people; what a variant
+/// carries, unless the text has it, is for the log and never names a URL or a
+/// directory.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DeliveryError {
-    #[error("this build has no published Cardigann engine")]
+    #[error("This build of Mydia has no Prowlarr-based engine.")]
     NoPin,
-    #[error("there is no Cardigann engine for {0}")]
+    #[error("There is no Prowlarr-based engine for this platform ({0}).")]
     UnsupportedPlatform(String),
-    /// Carries the file's name, never its path.
-    #[error("{0} does not match the checksum in this build")]
+    /// Carries the file's name.
+    #[error(
+        "The file of the Prowlarr-based engine is damaged, or is not the one this version of \
+         Mydia needs."
+    )]
     ChecksumMismatch(String),
-    #[error("the Cardigann engine does not run on this server: {0}")]
+    #[error(
+        "The Prowlarr-based engine does not match this version of Mydia or this server's processor."
+    )]
     Incompatible(String),
-    #[error("could not download the Cardigann engine: {0}")]
-    Download(String),
-    /// Reading an existing file counts too.
-    #[error("could not use the Cardigann engine's file: {0}")]
+    #[error("The server that has the Prowlarr-based engine could not be reached.")]
+    Unreachable(String),
+    #[error("The server that has the Prowlarr-based engine answered with HTTP error {0}.")]
+    Status(u16),
+    #[error(
+        "The Prowlarr-based engine could not be downloaded, because the proxy or VPN is not \
+         available or refused the connection."
+    )]
+    Proxy(String),
+    #[error("Downloading the Prowlarr-based engine took too long or stalled.")]
+    Stalled(String),
+    #[error("The connection was lost while downloading the Prowlarr-based engine.")]
+    Interrupted(String),
+    #[error("The downloaded file of the Prowlarr-based engine is damaged or incomplete.")]
+    Damaged(String),
+    #[error("The file of the Prowlarr-based engine could not be read: {}.", plain(.0))]
+    Read(String),
+    #[error("The file of the Prowlarr-based engine could not be written: {}.", plain(.0))]
     Write(String),
 }
 
@@ -80,17 +102,39 @@ impl DeliveryError {
             | Self::UnsupportedPlatform(_)
             | Self::ChecksumMismatch(_)
             | Self::Incompatible(_) => true,
-            Self::Download(_) | Self::Write(_) => false,
+            Self::Unreachable(_)
+            | Self::Status(_)
+            | Self::Proxy(_)
+            | Self::Stalled(_)
+            | Self::Interrupted(_)
+            | Self::Damaged(_)
+            | Self::Read(_)
+            | Self::Write(_) => false,
+        }
+    }
+
+    /// What the text for people leaves out.
+    pub fn cause(&self) -> Option<&str> {
+        match self {
+            Self::NoPin | Self::UnsupportedPlatform(_) | Self::Status(_) => None,
+            Self::ChecksumMismatch(cause)
+            | Self::Incompatible(cause)
+            | Self::Unreachable(cause)
+            | Self::Proxy(cause)
+            | Self::Stalled(cause)
+            | Self::Interrupted(cause)
+            | Self::Damaged(cause)
+            | Self::Read(cause)
+            | Self::Write(cause) => Some(cause),
         }
     }
 }
 
-/// [`NetError`] leaves URLs out, which matters here: GitHub redirects to a
-/// signed one.
-impl From<NetError> for DeliveryError {
-    fn from(error: NetError) -> Self {
-        Self::Download(error.to_string())
-    }
+/// The system's reason without its error number.
+fn plain(reason: &str) -> &str {
+    reason
+        .split_once(" (os error")
+        .map_or(reason, |(reason, _)| reason)
 }
 
 #[derive(Clone, Copy)]
@@ -167,7 +211,8 @@ impl Delivery {
                 Err(ToolError::ChecksumMismatch { .. }) => {
                     Err(DeliveryError::ChecksumMismatch(name()))
                 }
-                Err(error) => Err(DeliveryError::Write(format!("{}: {error}", name()))),
+                Err(ToolError::Io(error)) => Err(DeliveryError::Read(error)),
+                Err(error) => Err(DeliveryError::Read(error.to_string())),
             };
         }
         let target = self.dir.join(&self.artifact.file_name);
@@ -222,7 +267,10 @@ impl Delivery {
             .map_err(write_error)?;
 
         let request = self.net.get_stream(&self.artifact.url, DOWNLOAD_TIMEOUT);
-        let body = self.unless_idle(request).await?;
+        let body = self
+            .unless_idle(request)
+            .await?
+            .map_err(|error| self.refused(&error))?;
         // The part file belongs to the thread that writes it, which removes it
         // unless it receives the end of the download.
         let (chunks, received) = mpsc::channel(QUEUED_CHUNKS);
@@ -252,7 +300,14 @@ impl Delivery {
             return Err(too_large(limit));
         }
         let mut received = 0;
-        while let Some(chunk) = self.unless_idle(body.chunk()).await? {
+        while let Some(chunk) = self.unless_idle(body.chunk()).await?.map_err(|error| {
+            let cause = error.to_string();
+            if timed_out(&cause) {
+                DeliveryError::Stalled(cause)
+            } else {
+                DeliveryError::Interrupted(cause)
+            }
+        })? {
             received += chunk.len() as u64;
             if received > limit {
                 return Err(too_large(limit));
@@ -267,17 +322,31 @@ impl Delivery {
         Ok(())
     }
 
-    /// Fails when the server is silent for too long.
-    async fn unless_idle<T>(
-        &self,
-        answer: impl Future<Output = Result<T, NetError>>,
-    ) -> Result<T, DeliveryError> {
-        match timeout(self.limits.idle, answer).await {
-            Ok(answer) => Ok(answer?),
-            Err(_) => Err(DeliveryError::Download(
-                "the server stopped answering".to_owned(),
-            )),
+    /// Why there was no answer to read a body from. [`NetError`] leaves URLs
+    /// out, which matters here: GitHub redirects to a signed one.
+    fn refused(&self, error: &NetError) -> DeliveryError {
+        let cause = error.to_string();
+        // Of a request that never got through, the client says no more than
+        // whether it goes through a proxy.
+        let proxied = || {
+            cause.contains("client error (Connect)")
+                && Url::parse(&self.artifact.url)
+                    .is_ok_and(|url| self.net.describe_proxy_error(&url, error).is_some())
+        };
+        match error {
+            NetError::Status(status) => DeliveryError::Status(*status),
+            NetError::ProxyUnavailable => DeliveryError::Proxy(cause),
+            _ if timed_out(&cause) => DeliveryError::Stalled(cause),
+            _ if proxied() => DeliveryError::Proxy(cause),
+            _ => DeliveryError::Unreachable(cause),
         }
+    }
+
+    /// Fails when the server is silent for too long.
+    async fn unless_idle<T>(&self, answer: impl Future<Output = T>) -> Result<T, DeliveryError> {
+        timeout(self.limits.idle, answer)
+            .await
+            .map_err(|_| DeliveryError::Stalled("the server stopped answering".to_owned()))
     }
 
     /// Deletes what other versions of the server left behind, keeping the
@@ -410,6 +479,11 @@ fn make_private(dir: &Path) {
 #[cfg(not(unix))]
 fn make_private(_dir: &Path) {}
 
+/// The client passes its errors on as text only.
+fn timed_out(cause: &str) -> bool {
+    cause.contains("timed out")
+}
+
 /// Unpacks and hashes the download into `part`, and renames it to `target` if
 /// it is the pinned file. A rename, because a running engine may have the old
 /// file mapped into memory.
@@ -439,7 +513,7 @@ fn save(
                 }
             }
             Some(Chunk::End) => break,
-            None => return Err(DeliveryError::Download("it was stopped".to_owned())),
+            None => return Err(DeliveryError::Interrupted("it was stopped".to_owned())),
         }
     }
     file.write(&decoder.finish().map_err(damaged)?)?;
@@ -499,7 +573,7 @@ fn older_than(metadata: &Metadata, age: Duration) -> bool {
     reason = "the signature `map_err` calls"
 )]
 fn damaged(error: io::Error) -> DeliveryError {
-    DeliveryError::Download(format!("the file arrived damaged: {error}"))
+    DeliveryError::Damaged(error.to_string())
 }
 
 #[allow(
@@ -515,16 +589,13 @@ fn write_error(error: io::Error) -> DeliveryError {
     })
 }
 
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "the signature `map_err` calls"
-)]
-fn stopped(error: JoinError) -> DeliveryError {
-    DeliveryError::Write(error.to_string())
+/// The panic itself is logged by the panic hook, and its text may be anything.
+fn stopped(_error: JoinError) -> DeliveryError {
+    DeliveryError::Write("it stopped unexpectedly".to_owned())
 }
 
 fn too_large(limit: u64) -> DeliveryError {
-    DeliveryError::Download(format!("it is larger than {} MB", limit / (1024 * 1024)))
+    DeliveryError::Damaged(format!("it is larger than {} MB", limit / (1024 * 1024)))
 }
 
 #[cfg(test)]
@@ -592,10 +663,36 @@ mod tests {
                 result.unwrap();
             } else {
                 let error = result.unwrap_err();
-                assert!(error.to_string().contains("larger than"), "{error}");
+                assert!(matches!(&error, DeliveryError::Damaged(_)), "{error:?}");
+                assert!(error.cause().unwrap().contains("larger than"), "{error:?}");
                 assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
             }
         }
+    }
+
+    #[test]
+    fn a_request_that_got_no_answer_says_what_was_in_the_way() {
+        let artifact = Artifact {
+            file_name: String::new(),
+            url: "https://files.example.invalid/engine.gz".to_owned(),
+            sha256: String::new(),
+        };
+        let delivery = Delivery::new(Client::direct(), artifact, PathBuf::new(), None);
+        let refused = |error| delivery.refused(&error);
+        let request = |text: &str| NetError::Request(text.to_owned());
+        assert!(matches!(
+            refused(NetError::ProxyUnavailable),
+            DeliveryError::Proxy(_)
+        ));
+        assert!(matches!(
+            refused(request("client error (Connect): operation timed out")),
+            DeliveryError::Stalled(_)
+        ));
+        assert!(matches!(
+            refused(request("client error (Connect): dns error")),
+            DeliveryError::Unreachable(_)
+        ));
+        assert_eq!(refused(NetError::Status(503)), DeliveryError::Status(503));
     }
 
     #[tokio::test]
@@ -630,7 +727,7 @@ mod tests {
             };
             let ensured = timeout(Duration::from_secs(20), delivery.ensure(&|_, _| {}));
             let error = ensured.await.unwrap().unwrap_err();
-            assert!(matches!(&error, DeliveryError::Download(_)), "{error:?}");
+            assert!(matches!(&error, DeliveryError::Stalled(_)), "{error:?}");
             assert!(!error.permanent());
             assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
         }
