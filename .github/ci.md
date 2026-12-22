@@ -461,7 +461,7 @@ or `CI / Nix` runs finishing. They are a separate signal and
 waiting on them just stalls the release.
 
 Prerelease versus stable is inferred from the tag (`-beta`, `-rc`, `-alpha`).
-Prereleases skip three things: the bundled `priv/changelog/<version>.md` check is
+Prereleases skip three things: the bundled `crates/features/system/priv/changelog/<version>.md` check is
 stable-only, so a beta needs no changelog commit and `testflight-notes.sh` falls
 back to player commit subjects; `Deploy Docs` and `Deploy Web Player` are both
 skipped, the latter because web.mydia.dev has no staging copy; and Docker gets

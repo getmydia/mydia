@@ -7,8 +7,8 @@ published as its own image tag: `ghcr.io/getmydia/mydia:next`.
 It is a preview. Expect bugs, and keep a backup you can go back to.
 
 - The image is for x86-64 (amd64) only.
-- One image covers both databases. There is no `next-pg`: set
-  `DATABASE_TYPE=postgres` as you do today.
+- One image covers both databases. There is no `next-pg`: with PostgreSQL,
+  `DATABASE_TYPE=postgres` must be set, even if your `-pg` image worked without.
 - `next` moves with every change that passes its tests. To stay on one build,
   use its `next-<commit>` tag.
 
@@ -26,6 +26,10 @@ It is a preview. Expect bugs, and keep a backup you can go back to.
     loads, then stop it. If you skip this step the next server refuses to start
     and says which migrations are missing. It does not change the database.
 
+    `master` can also be ahead of `next` for a while. The next server then
+    refuses to start and says the database was migrated by a newer Mydia: wait
+    for the next `next` build.
+
 2. **Back up `/config` while Mydia is stopped.** With PostgreSQL, also dump the
    database. See [Backup and restore](backup-restore.md).
 
@@ -40,6 +44,20 @@ Run the next server on the copy, on another port, with your own server stopped
 or its download client and automatic searches turned off in the copy. Two
 servers with the same settings would both download and import.
 
+```bash
+cp -a ./config/mydia-before-next ./config/mydia-copy
+```
+
+!!! danger "PostgreSQL: copy the database too"
+    Copying `/config` does not copy a PostgreSQL database. With your usual
+    `DATABASE_NAME` the next server would upgrade and use your real one. Restore
+    your dump into a second database first, and give the copy its name:
+
+    ```bash
+    docker compose exec postgres createdb -U mydia mydia_next
+    docker compose exec -T postgres psql -U mydia mydia_next < mydia.sql
+    ```
+
 ```yaml
 services:
   mydia-next:
@@ -48,6 +66,9 @@ services:
       # Everything your current service has, including both secrets
       - SECRET_KEY_BASE=...
       - GUARDIAN_SECRET_KEY=...
+      # PostgreSQL only: the second database, never your real one
+      # - DATABASE_TYPE=postgres
+      # - DATABASE_NAME=mydia_next
     volumes:
       - ./config/mydia-copy:/config
       - /path/to/media:/media:ro

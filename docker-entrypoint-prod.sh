@@ -5,6 +5,14 @@ set -e
 PUID=${PUID:-1000}
 PGID=${PGID:-1000}
 
+# The old -pg images used PostgreSQL without being told. This one image serves
+# both databases, and would otherwise open a new, empty SQLite database.
+if [ -n "$DATABASE_HOST" ] && [ -z "$DATABASE_TYPE" ] && [ -z "$DATABASE_URL" ]; then
+    echo "DATABASE_HOST is set but DATABASE_TYPE is not." >&2
+    echo "Set DATABASE_TYPE=postgres to use that server, or DATABASE_TYPE=sqlite for SQLite." >&2
+    exit 1
+fi
+
 echo "
 ────────────────────────────────────────
     __  ___          ___

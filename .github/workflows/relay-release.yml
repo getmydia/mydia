@@ -25,6 +25,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # This image is production's: a tag on another branch would deploy it.
+      - name: Require a commit on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
 
       - name: Extract version
         id: version

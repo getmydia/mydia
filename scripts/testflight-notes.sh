@@ -136,7 +136,9 @@ source_label=""
 # --- Source 1: the bundled `## Player` section --------------------------------
 # Read from the pinned commit, not the working tree: a draft release can target
 # a commit older than the ref this runs on.
-notes_path="priv/changelog/${VERSION}.md"
+notes_path="crates/features/system/priv/changelog/${VERSION}.md"
+# Commits from before the Rust server keep the notes at the root.
+git cat-file -e "${SHA}:${notes_path}" 2>/dev/null || notes_path="priv/changelog/${VERSION}.md"
 if git cat-file -e "${SHA}:${notes_path}" 2>/dev/null; then
   notes="$(git show "${SHA}:${notes_path}" | extract_player_section | to_plain_text)"
   [ -n "$notes" ] && source_label="bundled"

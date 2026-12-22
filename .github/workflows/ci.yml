@@ -546,7 +546,9 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
 
-  # The image, from a tree every check above passed on. `:next` is what people
+  # The image, from a tree every check of what it holds passed on. Android, the
+  # desktop players and the repo contracts (ci-nix.yml) are not in it, so they
+  # do not hold it back. `:next` is what people
   # run, so unlike master's :master tag it is never published from a red commit.
   docker:
     name: Docker

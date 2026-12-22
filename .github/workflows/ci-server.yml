@@ -94,18 +94,7 @@ jobs:
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
-      # The relay replay's recorded upstream answers have `?` in their file
-      # names, which Windows cannot check out; no test here reads them. Git
-      # for Windows refuses such paths in the index even when sparse checkout
-      # leaves them out, unless core.protectNTFS is off.
-      - if: runner.os == 'Windows'
-        run: git config --global core.protectNTFS false
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/parity/relay/upstream/
       # Installs the toolchain rust-toolchain.toml names.
       - run: rustup toolchain install
       # About 1 GB each, so only `next` writes them; pull requests read them.
@@ -242,10 +231,10 @@ jobs:
           commit=$(sed -n 's/^tracked_mydia_commit = "\(.*\)"$/\1/p' parity/slices.toml)
           test -n "$commit"
           # The Elixir server is on master; the tracked commit is in its history.
-          git clone --no-checkout --filter=blob:none https://github.com/getmydia/mydia.git ../mydia
-          git -C ../mydia checkout --detach "$commit"
+          git clone --no-checkout --filter=blob:none https://github.com/getmydia/mydia.git "$RUNNER_TEMP/elixir"
+          git -C "$RUNNER_TEMP/elixir" checkout --detach "$commit"
       - name: Regenerate inventory
-        run: cargo run -p mydia-parity -- inventory --mydia ../mydia
+        run: cargo run -p mydia-parity -- inventory --mydia "$RUNNER_TEMP/elixir"
       - name: Inventory is current
         run: git diff --exit-code parity/inventory.json
 

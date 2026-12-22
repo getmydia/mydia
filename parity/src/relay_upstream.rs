@@ -13,7 +13,8 @@
 //!
 //! A request `METHOD /<upstream>/<a>/<b>/<last>?<query>` is answered from
 //! three files under the recordings directory, sharing the stem
-//! `<upstream>/<METHOD>/<a>/<b>/<last>?<canonical query>`:
+//! `<upstream>/<METHOD>/<a>/<b>/<last>@<canonical query>` (`@` for `?`, which
+//! Windows does not allow in a file name):
 //!
 //! - `<stem>.status`: the status code (default 200);
 //! - `<stem>.headers`: response headers, one `name: value` per line
@@ -23,10 +24,10 @@
 //! The canonical query is the query's pairs, decoded, without the redacted
 //! parameters (`api_key` and `apikey` by default: the relays' credentials
 //! never reach a file name), sorted, and re-encoded as
-//! `application/x-www-form-urlencoded`; `?` and the query are left out when
+//! `application/x-www-form-urlencoded`; `@` and the query are left out when
 //! nothing remains. A path segment that is empty (or a path with no segment
 //! after the upstream) is `_`. A stem longer than [`MAX_STEM`] bytes ends in
-//! `?#<16 hex digits of sha256(canonical query)>` instead. With neither
+//! `@#<16 hex digits of sha256(canonical query)>` instead. With neither
 //! `.status` nor `.body`, the request is a miss: 404, `x-fake-upstream:
 //! miss`, and it is listed in [`Counts::missed`].
 //!
@@ -189,12 +190,12 @@ impl Key {
         }
         let mut file = last.clone();
         if !self.query.is_empty() {
-            file.push('?');
+            file.push('@');
             file.push_str(&self.query);
         }
         if file.len() > MAX_STEM {
             let hash = crate::keys::sha256_hex(self.query.as_bytes());
-            file = format!("{last}?#{}", &hash[..16]);
+            file = format!("{last}@#{}", &hash[..16]);
         }
         path.push(file);
         path

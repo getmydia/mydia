@@ -251,20 +251,20 @@ fn client() -> reqwest::Client {
 #[tokio::test]
 async fn fake_upstream_counts_per_side() {
     let dir = tempfile::tempdir().unwrap();
-    let stem = dir.path().join("tmdb/GET/movie/550?language=en");
+    let stem = dir.path().join("tmdb/GET/movie/550@language=en");
     std::fs::create_dir_all(stem.parent().unwrap()).unwrap();
     std::fs::write(
-        dir.path().join("tmdb/GET/movie/550?language=en.status"),
+        dir.path().join("tmdb/GET/movie/550@language=en.status"),
         "200\n",
     )
     .unwrap();
     std::fs::write(
-        dir.path().join("tmdb/GET/movie/550?language=en.headers"),
+        dir.path().join("tmdb/GET/movie/550@language=en.headers"),
         "content-type: application/json; charset=utf-8\nx-upstream: tmdb\n",
     )
     .unwrap();
     std::fs::write(
-        dir.path().join("tmdb/GET/movie/550?language=en.body"),
+        dir.path().join("tmdb/GET/movie/550@language=en.body"),
         r#"{"id":550}"#,
     )
     .unwrap();
@@ -395,7 +395,7 @@ async fn fake_upstream_records_misses() {
         );
     }
     assert_eq!(hits.load(Ordering::SeqCst), 1, "the second side replays");
-    let stem = "tvdb/GET/series/1?a=x+y&b=2";
+    let stem = "tvdb/GET/series/1@a=x+y&b=2";
     assert_eq!(
         std::fs::read_to_string(dir.path().join(format!("{stem}.status"))).unwrap(),
         "201\n"

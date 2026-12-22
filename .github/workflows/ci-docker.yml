@@ -4,9 +4,9 @@ on:
   # ci.yml calls this for a push to next, once every check has passed, to build
   # and publish the image. release.yml rebuilds from ./Dockerfile rather than
   # retagging, so a release is an independent second net.
+  # To republish, re-run that ci.yml run: there is no dispatch here, because it
+  # would publish a commit whose checks failed.
   workflow_call:
-  # Republishing by hand, from next.
-  workflow_dispatch:
   # Pull requests build the flutter-builder and server stages and run the VPN
   # netns e2e (vpn-netns-e2e), and only when one of their inputs changes. The
   # full image is not built per PR (it cost 25 minutes); nothing else builds
@@ -62,6 +62,8 @@ jobs:
   # branch, `:next-<sha>` to pin or roll back to.
   build:
     name: Build and publish
+    # Never publish an image whose VPN kill switch leaks.
+    needs: [vpn-netns-e2e]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
     runs-on: ubuntu-latest
     timeout-minutes: 150

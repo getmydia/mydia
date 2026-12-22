@@ -369,17 +369,7 @@ jobs:
             echo "::error::Expected PROCESSOR_ARCHITECTURE=AMD64, got '${PROCESSOR_ARCHITECTURE:-}'"
             exit 1
           fi
-      # The relay replay's recorded upstream answers have `?` in their file
-      # names, which Windows cannot check out; no build step here reads them.
-      # Git for Windows refuses such paths even when sparse checkout leaves
-      # them out, unless core.protectNTFS is off (same as ci.yml's native job).
-      - run: git config --global core.protectNTFS false
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/parity/relay/upstream/
       - uses: actions/download-artifact@v4
         with:
           name: web-dist
