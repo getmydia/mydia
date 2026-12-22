@@ -44,8 +44,10 @@ ENABLE_CARDIGANN=false
 ```
 
 This turns library indexers off whichever engine is chosen, and nothing is
-downloaded for the Prowlarr-based one. You can still choose an engine on the
-page. The choice applies once you enable Cardigann again and restart Mydia.
+downloaded for the Prowlarr-based one. An engine you choose meanwhile is used
+once you enable Cardigann again and restart Mydia. The page offers the choice
+only if you have library indexers, have chosen the Prowlarr-based engine or have
+its file cached.
 
 ## Using the Prowlarr-based engine (experimental)
 
@@ -123,9 +125,8 @@ The variable wins over the page and locks the choice there. Use `builtin` or
   addresses. Use the built-in engine for those trackers. It logs in only over
   `https://`.
 - **Memory.** MEMORY-TBD
-- **Speed.** Searches are slightly slower than with the built-in engine. Two
-  searches or grabs run at a time and the others wait their turn, so a search
-  over many indexers takes longer to finish.
+- **Two at a time.** Two searches or grabs run at a time and the others wait
+  their turn, so a search over many indexers takes longer to finish.
 - **Dead links.** When a tracker's address is down or blocked, a search moves on
   to the next one its definition lists, three at most, and remembers the one
   that worked.
@@ -140,7 +141,8 @@ your Mydia version needs, for the platform your server runs on.
 
 1. Choose the Prowlarr-based engine. The download fails, and the line with
    `Cardigann engine: downloading` in Mydia's log names the file it needs:
-   `cardigann-<build>-<platform>.cwasm`.
+   `cardigann-<build>-<platform>.cwasm`. The line is written at the `info` level,
+   so it is missing while `LOG_LEVEL` is `warning` or `error`.
 2. On a computer with internet access, open Mydia's
    [releases on GitHub](https://github.com/getmydia/mydia/releases) and find the
    one tagged `cardigann-cwasm-<build>`. Download the file with that name and
@@ -208,8 +210,11 @@ for an **API key**. Generate one in your account settings on the tracker's
 website, usually under a "Security" or "API key" tab, and paste it in. Mydia
 sends it with every search. There is no session to expire; if the key is
 revoked, searches fail with an authentication error until you paste a new one.
-With the Prowlarr-based engine, a search with a wrong or revoked key can come back
-empty instead of showing that error.
+The Prowlarr-based engine cannot tell a refused key from an empty search on
+trackers whose definition logs in at the address it also searches, such as most
+with a NexusPHP or Torznab API. There, a wrong or revoked key can look like a
+search without results. UNIT3D definitions log in at another address, so the
+error is shown.
 
 ### Username and password
 
