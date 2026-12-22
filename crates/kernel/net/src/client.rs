@@ -12,6 +12,7 @@ use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use url::Url;
 
+use crate::gate::{self, AddressPolicy, GateError, Target};
 use crate::proxy::{self, Egress, ProxyRule};
 use crate::vpn;
 
@@ -313,6 +314,21 @@ impl Client {
     /// down) is [`NetError::ProxyUnavailable`].
     pub fn check_url(&self, url: &str) -> Result<(), NetError> {
         self.url(url).map(|_| ())
+    }
+
+    /// [`gate::resolve`] for a request this client will send. When the
+    /// built-in VPN carries it, the name is looked up through the VPN, which
+    /// keeps it from the resolver outside; if the VPN is down or its resolver
+    /// does not answer, that is an error and no other resolver is asked.
+    pub async fn resolve(&self, url: &Url, policy: AddressPolicy) -> Result<Target, GateError> {
+        self.check_url(url.as_str()).map_err(|error| {
+            GateError::Unresolvable(vpn::blocking_message().unwrap_or_else(|| error.to_string()))
+        })?;
+        let vpn_proxy = self
+            .rule
+            .as_ref()
+            .and_then(|rule| rule.vpn_proxy_for(self.category, url));
+        gate::resolve_with(url, policy, vpn_proxy).await
     }
 
     /// How the proxy that carried a request for `url` failed it

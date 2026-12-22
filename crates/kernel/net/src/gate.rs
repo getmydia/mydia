@@ -16,6 +16,7 @@ use std::time::Duration;
 use url::Url;
 
 use crate::raw::{Method, RawRequest};
+use crate::tunnel_dns;
 
 /// Which addresses a destination may resolve to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,12 +126,26 @@ fn raw_authority_host(url: &str) -> String {
 ///
 /// `url` must come from [`parse_url`]: the scheme, userinfo and numeric host
 /// checks happen there, on the text as written, and are not repeated here.
+///
+/// The name goes to the system resolver, whatever carries the request after:
+/// one the built-in VPN carries is still seen by the resolver outside it.
+/// [`Client::resolve`](crate::Client::resolve) looks it up through the VPN.
 pub async fn resolve(url: &Url, policy: AddressPolicy) -> Result<Target, GateError> {
+    resolve_with(url, policy, None).await
+}
+
+/// [`resolve`], looking the name up through the built-in VPN when `vpn_proxy`
+/// is its proxy.
+pub(crate) async fn resolve_with(
+    url: &Url,
+    policy: AddressPolicy,
+    vpn_proxy: Option<&Url>,
+) -> Result<Target, GateError> {
     let host = url.host_str().ok_or_else(|| invalid_url("missing host"))?;
     let port = url
         .port_or_known_default()
         .ok_or_else(|| invalid_url("missing port"))?;
-    let addrs = lookup(host, port).await?;
+    let addrs = lookup(host, port, vpn_proxy).await?;
     let ip = validate_resolved(&addrs, policy)?;
     Ok(Target {
         url: url.clone(),
@@ -139,10 +154,13 @@ pub async fn resolve(url: &Url, policy: AddressPolicy) -> Result<Target, GateErr
     })
 }
 
-async fn lookup(host: &str, port: u16) -> Result<Vec<IpAddr>, GateError> {
+async fn lookup(host: &str, port: u16, vpn_proxy: Option<&Url>) -> Result<Vec<IpAddr>, GateError> {
     let trimmed = host.trim_matches(|c| c == '[' || c == ']');
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
         return Ok(vec![ip]);
+    }
+    if let Some(proxy) = vpn_proxy {
+        return tunnel_dns::lookup(proxy, host).await;
     }
     match tokio::net::lookup_host((host, port)).await {
         Ok(addrs) => {

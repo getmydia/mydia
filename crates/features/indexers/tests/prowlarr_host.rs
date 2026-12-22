@@ -536,6 +536,40 @@ async fn a_request_the_vpn_cannot_carry_is_refused_before_dns() {
 }
 
 #[tokio::test]
+async fn a_request_the_vpn_carries_has_its_name_looked_up_there() {
+    // gluetun's proxy with its resolver down, which must not send the lookup
+    // to the system resolver.
+    let proxy = Server::start(|_| respond(503, &[], "")).await;
+    let port = Url::parse(&proxy.base).unwrap().port().unwrap();
+    let authorization = "Basic bGFudGVybjpodXNo";
+    let headers = vec![("proxy-authorization".to_owned(), authorization.to_owned())];
+    vpn::put_state(true, headers, None);
+    let host = GuestHost::new(HostOptions {
+        net: proxied_client(&[
+            ("MYDIA_PROXY_TARGET", "vpn"),
+            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
+            ("MYDIA_VPN_PROXY_PORT", &port.to_string()),
+        ])
+        .await,
+        policy: AddressPolicy::PublicOnly,
+        ..options("lantern-vpn-dns")
+    });
+    let result = host.http_request(get("http://lantern.invalid/")).await;
+    let Err(HttpError::Connect(message)) = &result else {
+        panic!("{result:?}");
+    };
+    assert!(message.contains("the VPN's resolver"), "{message}");
+    let seen = proxy.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(
+        (seen[0].method.as_str(), seen[0].uri.as_str()),
+        ("CONNECT", "127.0.0.1:53")
+    );
+    assert_eq!(seen[0].all("proxy-authorization"), [authorization]);
+    assert_eq!(host.report().requests, 0);
+}
+
+#[tokio::test]
 async fn the_login_form_is_noticed() {
     let server = Server::start(|_| respond(200, &[], "ok")).await;
     let other = Server::start(|_| respond(200, &[], "ok")).await;

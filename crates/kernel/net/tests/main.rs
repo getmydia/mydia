@@ -16,3 +16,6 @@ mod download;
 
 #[path = "gate.rs"]
 mod gate;
+
+#[path = "tunnel_dns.rs"]
+mod tunnel_dns;

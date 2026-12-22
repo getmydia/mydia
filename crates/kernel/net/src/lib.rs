@@ -8,6 +8,7 @@ mod client;
 pub mod gate;
 mod proxy;
 mod raw;
+mod tunnel_dns;
 pub mod vpn;
 
 pub use client::{Client, JsonReply, NetError, user_agent};

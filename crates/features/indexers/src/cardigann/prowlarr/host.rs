@@ -140,12 +140,12 @@ impl GuestHost {
         let deadline = Instant::now() + REQUEST_TIMEOUT;
         let headers = self.headers(request)?;
         let gateway = &self.options.net;
-        // A request the proxy cannot carry is refused before the DNS lookup,
-        // which would leak the tracker's name.
+        // Before the lookup, which refuses it too but as a name that does not
+        // resolve.
         gateway
             .check_url(request.url.as_str())
             .map_err(|error| self.net_failure(gateway, request, &error))?;
-        let target = timeout_at(deadline, gate::resolve(&request.url, self.options.policy))
+        let target = timeout_at(deadline, gateway.resolve(&request.url, self.options.policy))
             .await
             .map_err(|_| timed_out())?
             .map_err(gate_failure)?;
