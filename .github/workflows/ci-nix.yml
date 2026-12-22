@@ -73,6 +73,9 @@ jobs:
       - name: Assert the flake-check planner against its fixtures
         run: ./scripts/tests/ci-plan-test.sh
 
+      - name: Assert which superseded runs get canceled
+        run: ./scripts/tests/ci-supersede-test.sh
+
       - name: Assert the master pin refresh against its stubs
         run: ./scripts/tests/ci-nix-pin-test.sh
 

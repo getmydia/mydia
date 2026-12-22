@@ -20,6 +20,7 @@ name: CI
 #                 ciAndroid.stamp for this run's Android inputs
 #   docker        push to next only: ci-docker.yml, in parallel with the checks,
 #                 publishes the smoke-tested image as :next-<sha>
+#   supersede     push to next only: cancels the runs this push made pointless
 #   publish-next  push to next only: moves :next to that image once every Linux
 #                 check passed
 #
@@ -49,11 +50,12 @@ on:
 # refreshes the pins. GitHub still replaces a pending (queued) master run when
 # a newer one joins the group; the newer run then pins the newer closure.
 #
-# A newer push to next cancels the run before it. publish-next is safe from
-# that: a job whose `if` still holds (always()) is not canceled.
+# Every push to next is a group of its own, and the `supersede` job cancels the
+# runs a newer push made pointless. A shared group would cancel them all, and
+# :next would not move while pushes arrive faster than a run finishes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next') }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job reads the repository and nothing more. id-token: write (the niks3
 # OIDC token) is granted per job, only to the jobs that push.
@@ -627,6 +629,25 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
 
+  # Keeps the oldest run that can still move :next, cancels the others before
+  # this one (scripts/ci-supersede.sh).
+  supersede:
+    name: Cancel superseded runs
+    if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-supersede.sh "$GITHUB_RUN_ID"
+
   # The image, built while the checks run and published as :next-<sha> only.
   docker:
     name: Docker
@@ -643,8 +664,10 @@ jobs:
   # desktop players and the repo contracts (ci-nix.yml) are not in the image, so
   # they do not hold it back.
   #
-  # always() keeps a newer push from canceling the job; the results are
-  # therefore checked one by one, and a canceled check is not a success.
+  # always() keeps a newer run from canceling the job; the results are
+  # therefore checked one by one, and a canceled check is not a success. Two
+  # runs can overlap and an old one can be re-run, so the job never moves :next
+  # back to an ancestor of the commit it is at (the image's revision label).
   publish-next:
     name: Publish :next
     needs: [guards, nix-result, server, smb, docker]
@@ -658,7 +681,11 @@ jobs:
       && needs.docker.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: publish-next
+      cancel-in-progress: false
     permissions:
+      contents: read
       packages: write
     steps:
       - name: Login to registry
@@ -674,8 +701,18 @@ jobs:
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           DIGEST: ${{ needs.docker.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           test -n "$DIGEST"
+          current="$(docker buildx imagetools inspect "$IMAGE:next" --format '{{json .Image}}' |
+            jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' || true)"
+          if [ -n "$current" ]; then
+            order="$(gh api "repos/$GITHUB_REPOSITORY/compare/$current...$GITHUB_SHA" --jq .status)"
+            if [ "$order" = behind ]; then
+              echo "::notice::$IMAGE:next is already at $current, which contains this commit"
+              exit 0
+            fi
+          fi
           docker buildx imagetools create --prefer-index=false --tag "$IMAGE:next" "$IMAGE@$DIGEST"
           published="$(docker buildx imagetools inspect "$IMAGE:next" --format '{{.Manifest.Digest}}')"
           test "$published" = "$DIGEST"

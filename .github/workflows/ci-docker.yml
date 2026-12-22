@@ -116,6 +116,7 @@ jobs:
           context: .
           platforms: linux/amd64
           provenance: false
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
             SERVER_PROFILE=next
             BUILD_COMMIT=${{ github.sha }}

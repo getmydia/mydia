@@ -41,10 +41,13 @@ then points `:next` at the digest `Docker` already published.
   (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
   units, because the last compile of the release profile alone takes over 20
   minutes. `release-build` keeps the release profile compiling.
-- **A newer push cancels the run before it**, except `Publish :next`: GitHub does
-  not cancel a job whose condition is still true, and that one starts with
-  `always()`. A commit superseded before its checks finish is therefore never
-  `:next`; the newer one is. `master` runs are not canceled.
+- **A newer push cancels the runs before it, except the oldest that can still
+  publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:next`
+  where it is for as long as pushes arrive faster than a run finishes. A run that
+  has published, or whose Linux checks failed, is canceled even if macOS or
+  Windows are still going. `Publish :next` itself is never canceled (its condition
+  starts with `always()`), and never moves the tag back to an older commit.
+  `master` runs are not canceled.
 - **Tests compile once.** `test-build` makes a `cargo nextest archive` and the
   `test (n)` jobs each run a slice of it, so another shard costs a runner but no
   compile time. Each uploads its own JUnit report, and `parity check` reads them
