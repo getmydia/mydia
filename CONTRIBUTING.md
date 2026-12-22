@@ -39,5 +39,6 @@ that input comes from, and what breaks for a user if it is removed.
 ## Translations
 
 Interface translations are written on Weblate, not in pull requests: see
-[`TRANSLATING.md`](TRANSLATING.md). The web UI's files under
-`web/src/i18n/locales` are generated; [`AGENTS.md`](AGENTS.md) says how.
+[`TRANSLATING.md`](TRANSLATING.md). When you change text in the web UI, run
+`pnpm -C web i18n:extract`; [`web/i18n/README.md`](web/i18n/README.md) has the
+conventions.
