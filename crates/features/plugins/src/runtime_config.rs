@@ -194,7 +194,7 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
                     .and_then(string_map)
                     .unwrap_or_default();
                 out.plugin_settings.push(PluginSettingsDecl {
-                    slug: crate::renamed::current_slug(slug).to_owned(),
+                    slug: slug.to_owned(),
                     settings,
                 });
             }
@@ -364,7 +364,7 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
     for (index, _key) in indices {
         let slug = env
             .get(&format!("PLUGIN_{index}_SLUG"))
-            .map(|slug| crate::renamed::current_slug(slug).to_owned())
+            .cloned()
             .unwrap_or_default();
         let raw = env
             .get(&format!("PLUGIN_{index}_SETTINGS"))

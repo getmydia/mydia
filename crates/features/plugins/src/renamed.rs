@@ -3,7 +3,7 @@
 //! The Assistant was published as `assistant-openai`, though it works with any
 //! provider. Its installed rows move to the new slug once, in [`migrations`].
 //! [`current_slug`] keeps the old one working where it still arrives from
-//! outside: a published index, a saved manifest, or a declared setting.
+//! outside: a published index, a sideloaded manifest or a declared setting.
 
 use mydia_db::Migration;
 use sea_orm::{ConnectionTrait, DbErr, Statement};
@@ -19,6 +19,11 @@ pub fn current_slug(slug: &str) -> &str {
     } else {
         slug
     }
+}
+
+/// The slug a plugin was installed under before it was renamed.
+pub fn previous_slug(slug: &str) -> Option<&'static str> {
+    (slug == ASSISTANT).then_some(OLD_ASSISTANT)
 }
 
 pub fn migrations() -> Vec<Migration> {
@@ -57,12 +62,16 @@ impl MigrationTrait for RenameAssistant {
         let taken = conn
             .query_one_raw(Statement::from_string(
                 conn.get_database_backend(),
-                format!("SELECT slug FROM plugin_configs WHERE slug = '{ASSISTANT}'"),
+                format!(
+                    "SELECT slug FROM plugin_configs WHERE slug = '{ASSISTANT}' \
+                     UNION SELECT plugin_slug FROM plugin_instances \
+                     WHERE plugin_slug = '{ASSISTANT}'"
+                ),
             ))
             .await?;
         if taken.is_some() {
             tracing::warn!(
-                "a plugin named {ASSISTANT} is already installed; leaving {OLD_ASSISTANT} as it is"
+                "another plugin already uses the slug {ASSISTANT}; leaving {OLD_ASSISTANT} as it is"
             );
             return Ok(());
         }
