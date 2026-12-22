@@ -352,11 +352,13 @@ impl CardigannEngines {
     /// Prowlarr's in the background. Does nothing when that is already so or
     /// under way.
     pub fn reconcile(&self) {
-        let desired = desired(&self.0.config);
         // Dropped after the lock: this can free the engine.
         let _replaced = {
             let mut state = self.state();
-            state.desired = desired;
+            // Read under the lock. Before it, a caller that then had to wait for
+            // another one would bring back what the setting was before that
+            // one. Reading takes no lock and never waits.
+            state.desired = desired(&self.0.config);
             self.settle(&mut state)
         };
     }
@@ -646,4 +648,90 @@ fn retry_wait(earlier_failures: u32) -> Duration {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
+
+    use std::collections::HashMap;
+    use std::thread;
+
+    use mydia_config::{LoadOptions, load};
+    use mydia_core::clock::SystemClock;
+    use mydia_db::Backend;
+    use mydia_db::harness::TestDb;
+    use tokio::runtime::Runtime;
+
+    use super::*;
+
+    struct NoSource;
+
+    #[async_trait]
+    impl EngineSource for NoSource {
+        async fn deliver(
+            &self,
+            _progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+        ) -> Result<PathBuf, DeliveryError> {
+            std::future::pending().await
+        }
+
+        async fn load(&self, _path: &Path) -> Result<Arc<dyn LoadedEngine>, DeliveryError> {
+            std::future::pending().await
+        }
+
+        fn cache_bytes(&self) -> Option<u64> {
+            None
+        }
+
+        fn delete_cache(&self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A caller that had to wait for another one must not bring back the
+    /// setting from before that one.
+    #[test]
+    fn a_late_caller_applies_the_setting_as_it_is_by_then() {
+        let runtime = Runtime::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.yml");
+        let write = |engine: &str| {
+            std::fs::write(&file, format!("cardigann:\n  engine: {engine}\n")).unwrap();
+        };
+        write("prowlarr");
+        let opts = LoadOptions {
+            config_file: file.clone(),
+            env: HashMap::new(),
+        };
+        let test_db = runtime.block_on(TestDb::migrated(Backend::Sqlite));
+        let db = test_db.db();
+        let config = runtime.block_on(load(&opts, db)).unwrap();
+        let config = ConfigHandle::new(config, opts);
+        let engines = CardigannEngines::new(
+            Arc::new(NoSource),
+            BuiltinEngine::new(db.clone(), config.clone()),
+            config.clone(),
+            EventBus::new(16),
+            Arc::new(SystemClock),
+        );
+        assert_eq!(engines.snapshot().desired, EngineKind::Prowlarr);
+
+        thread::scope(|scope| {
+            let state = engines.state();
+            let late = scope.spawn(|| {
+                let _runtime = runtime.enter();
+                engines.reconcile();
+            });
+            // Long enough to reach the lock. Being slower than that cannot
+            // fail the test, only make it prove less.
+            thread::sleep(Duration::from_millis(200));
+            write("builtin");
+            runtime.block_on(config.reload(db)).unwrap();
+            drop(state);
+            late.join().unwrap();
+        });
+        assert_eq!(engines.snapshot().desired, EngineKind::Builtin);
+        assert_eq!(engines.snapshot().transition, None);
+    }
 }
