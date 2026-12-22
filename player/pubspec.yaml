@@ -35,7 +35,7 @@ dependencies:
   convert: ^3.1.2
   flutter_riverpod: ^3.5.0
   riverpod_annotation: ^4.0.8
-  go_router: ^18.1.4
+  go_router: ^18.2.1
   collection: ^1.19.1
   # HCT colour space plus the quantizer and scorer the ambient tint uses.
   # Pinned to the version Flutter's SDK resolves, so it never forces a solve.
@@ -53,12 +53,12 @@ dependencies:
   cached_network_image_platform_interface: ^5.0.4
   # ArtworkImage builds on this directly; it is what CachedNetworkImage wraps.
   octo_image: ^2.3.0
-  flutter_cache_manager: ^3.5.0
+  flutter_cache_manager: ^3.6.0
   # 1.5.0 added AbortableRequest, which the crash reporter uses to cancel a
   # send that timed out instead of leaving it running.
-  http: ^1.6.0
+  http: ^1.7.0
   # WebDAV multistatus responses (files library backend).
-  xml: ^7.1.0
+  xml: ^7.2.0
   shimmer: ^4.0.0
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
@@ -84,7 +84,7 @@ dependencies:
   web: ^1.1.2
   crypto: ^3.0.8
   cryptography: ^2.9.0
-  uuid: ^4.6.0
+  uuid: ^4.7.0
   connectivity_plus: ^7.3.2
   device_info_plus: ^13.3.0
   local_auth: ^3.0.2
@@ -93,7 +93,7 @@ dependencies:
   # resolved transitively; declared so the import is not an undeclared
   # dependency.
   stack_trace: ^1.12.2
-  mobile_scanner: ^7.5.0
+  mobile_scanner: ^7.5.1
   url_launcher: ^6.3.3
   # Google Drive backup sign-in on Android phones and iOS
   # (core/backup/cloud/google_auth.dart). Desktop and TV use plain OAuth.
@@ -103,7 +103,7 @@ dependencies:
     path: rust_builder
   flutter_foreground_task: ^11.0.3
   hive_ce: ^2.24.0
-  hive_ce_flutter: ^2.6.0
+  hive_ce_flutter: ^2.6.2
   freezed_annotation: ^3.1.0
   # window_manager and screen_retriever sit on nativeapi, whose cnativeapi
   # build hook compiles a C++ core from source for every target, Android and
@@ -111,16 +111,16 @@ dependencies:
   # build environment, `flutter test` too; Nix shells and checks get them
   # through nativeapi-pkg-config.nix. lib/core/window/ uses the native API,
   # never the deprecated legacy.dart bridge.
-  window_manager: ^0.7.1
+  window_manager: ^0.7.2
   # Direct, not transitive: window geometry restore needs the display work
   # areas to decide whether a saved rect is still reachable.
-  screen_retriever: ^0.4.1
+  screen_retriever: ^0.4.2
   # The folder picker of Add folder (files libraries, desktop).
   file_selector: ^1.1.0
   # Keeps qr on 3.x: qr_flutter 4.1.0, the latest, requires qr ^3.0.1.
   qr_flutter: ^4.1.0
-  material_ui: 1.12.0
-  cupertino_ui: ^1.1.7
+  material_ui: 1.14.0
+  cupertino_ui: ^1.1.8
   # The glyph font behind CupertinoIcons (the Apple settings tiles).
   cupertino_icons: ^1.0.9
   # Liquid Glass: the lens shader, glass surfaces and controls, and the
