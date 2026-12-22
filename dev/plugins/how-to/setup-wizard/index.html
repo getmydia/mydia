@@ -687,6 +687,8 @@
       
         
       
+        
+      
     
     
     
@@ -1456,6 +1458,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../using/how-to/upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3736,8 +3766,7 @@ Mydia users. Their records are under <a href="../../reference/guest-exports/#scr
 <p>Build the component and install it with the manifest from step 1. The
 <a href="../test-and-iterate/">Test and iterate</a> guide covers this loop in full:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>--target<span class="w"> </span>wasm32-wasip2
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>./dev<span class="w"> </span>mix<span class="w"> </span>mydia.plugin<span class="w"> </span>install<span class="w"> </span>target/wasm32-wasip2/release/tallyho.wasm<span class="w"> </span>manifest.json<span class="w"> </span>--approve
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>./dev<span class="w"> </span>restart
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>./dev<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>target/wasm32-wasip2/release/tallyho.wasm<span class="w"> </span>manifest.json<span class="w"> </span>--approve
 </code></pre></div>
 <h2 id="6-add-an-instance">6. Add an instance</h2>
 <p>Open <strong>Admin &gt; Configuration &gt; Media Servers</strong>, choose <strong>Add server</strong>, and pick <strong>Tallyho</strong>. The

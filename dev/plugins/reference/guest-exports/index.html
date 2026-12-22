@@ -687,6 +687,8 @@
       
         
       
+        
+      
     
     
     
@@ -1456,6 +1458,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../using/how-to/upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3627,7 +3657,7 @@
 <h1 id="guest-exports">Guest exports</h1>
 <p>The functions a plugin exports for the host to call, as defined in the
 <code>handler</code> and <code>page</code> interfaces of the WIT contract
-(<code>native/mydia_plugin_sdk/wit/plugin.wit</code>, package <code>mydia:plugin@1.8.0</code>). The
+(<code>crates/shared/mydia_plugin_sdk/wit/plugin.wit</code>, package <code>mydia:plugin@1.8.0</code>). The
 functions a plugin may call are in <a href="../host-functions/">Host functions</a>.</p>
 <p>A guest implements <code>on-event</code> and any of the others it needs. The
 <code>#[mydia_plugin_sdk::plugin]</code> macro wires them up from plain functions:</p>
@@ -3689,7 +3719,7 @@ functions a plugin may call are in <a href="../host-functions/">Host functions</
 <p>Every export returns a <code>result</code>. An <code>Err</code> string is surfaced as a plugin error
 and recorded in the plugin's activity log. Each call runs in a fresh component
 instance, and the timeouts are in <a href="../limits/#runtime">Limits</a>.</p>
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:670-716; lib/mydia/plugins/host.ex:585-640 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:670-716; lib/mydia/plugins/host.ex:585-640 -->
 
 <h2 id="on-event">on-event</h2>
 <p>Contract 1.0.</p>
@@ -3700,7 +3730,7 @@ enabled instance. The <code>event</code> record and the <code>metadata-json</cod
 <p>Return a small JSON object string, for example <code>{"delivered":true,"status":204}</code>.
 The host reads it as the call's result. An <code>Err</code> string is surfaced as a plugin
 error. The call is killed when it exceeds the event timeout.</p>
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:58-68,676-679; lib/mydia/plugins/notifier/delivery.ex:67 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:58-68,676-679; lib/mydia/plugins/notifier/delivery.ex:67 -->
 
 <h2 id="on-schedule">on-schedule</h2>
 <p>Contract 1.1.</p>
@@ -3742,7 +3772,7 @@ those of this instance.</p>
 <p>A run that outlasts one interval is fine. The next tick is skipped while it
 runs, so ticks never overlap, and a run killed by the timeout stops without
 warning, so checkpoint progress to the store as you go.</p>
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:240-247,681-685; lib/mydia/jobs/plugin_scheduler.ex:109-135; docs/plugins/reference/manifest.md -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:240-247,681-685; lib/mydia/jobs/plugin_scheduler.ex:109-135; docs/plugins/reference/manifest.md -->
 
 <h2 id="on-http">on-http</h2>
 <p>Contract 1.4. Interface <code>page</code>.</p>
@@ -3885,7 +3915,7 @@ that user, and <code>http-request</code> gets the larger page budget
 <p>Page calls lock per user and run alongside the plugin's event and schedule
 calls. Because a page call and an event call can overlap, keep page state in
 per-user store keys.</p>
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:305-328,702-708; lib/mydia_web/controllers/plugin_page_controller.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:305-328,702-708; lib/mydia_web/controllers/plugin_page_controller.ex -->
 
 <h3 id="page-response-headers">Page response headers</h3>
 <p>The host serves every page response with its own headers, so a plugin cannot
@@ -4134,7 +4164,7 @@ to one remote account only.</p>
 may resolve to a private address, but never to a link-local one. Nothing a
 guest sends outside these screens adds an approved endpoint. See
 <a href="../host-functions/#http-request"><code>http-request</code></a>.</p>
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:444-499,687-690; lib/mydia/plugins/setup.ex; lib/mydia/plugins/host.ex:601-625,992 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-499,687-690; lib/mydia/plugins/setup.ex; lib/mydia/plugins/host.ex:601-625,992 -->
 
 <h2 id="check-health">check-health</h2>
 <p>Contract 1.5. The host calls it for every enabled instance of a plugin that
@@ -4203,7 +4233,7 @@ guest while rendering a page. Results the host derives itself:</p>
 </tr>
 </tbody>
 </table>
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:444-450,692-693; lib/mydia/plugins/instance_health.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-450,692-693; lib/mydia/plugins/instance_health.ex -->
 
 <h2 id="fill-shelf">fill-shelf</h2>
 <p>Contract 1.6. Needs <code>surfaces:shelf</code> and a <code>shelves</code> list in the manifest.</p>
@@ -4396,7 +4426,7 @@ none, so the instance-scoped functions (the store functions and
 timeout (<a href="../limits/#runtime">Limits</a>). A failing shelf is listed on the
 plugin's row in Admin &gt; System &gt; Plugins, with the last error the plugin
 returned.</p>
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:501-535,695-699; lib/mydia/plugins/shelves.ex; lib/mydia/plugins/shelves/verifier.ex; lib/mydia/plugins/page_context.ex:9-42 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:501-535,695-699; lib/mydia/plugins/shelves.ex; lib/mydia/plugins/shelves/verifier.ex; lib/mydia/plugins/page_context.ex:9-42 -->
 
 
 

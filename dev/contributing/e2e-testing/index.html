@@ -687,6 +687,8 @@
       
         
       
+        
+      
     
     
     
@@ -1456,6 +1458,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using/how-to/upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3209,17 +3239,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#running" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Running
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#what-belongs-in-a-browser-test" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3235,28 +3254,6 @@
     <span class="md-ellipsis">
       
         Never sleep
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#geometry-assertions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Geometry assertions
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#writing-a-test" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Writing a test
       
     </span>
   </a>
@@ -3390,17 +3387,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#running" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Running
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#what-belongs-in-a-browser-test" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3416,28 +3402,6 @@
     <span class="md-ellipsis">
       
         Never sleep
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#geometry-assertions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Geometry assertions
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#writing-a-test" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Writing a test
       
     </span>
   </a>
@@ -3465,145 +3429,25 @@
 
 
 <h1 id="browser-testing">Browser Testing</h1>
-<p>Mydia's browser tests use <a href="https://hexdocs.pm/wallaby">Wallaby</a>, which drives a real
-headless Chrome from ExUnit. Tests are written in Elixir and run inside the Ecto
-sandbox, so each one gets a transaction that is rolled back afterwards.</p>
-<p>There is no Playwright test suite. An earlier one existed under <code>assets/e2e/</code>; it
-depended on <code>/api/test/*</code> seeding endpoints that were never built, and it was
-removed. <code>@playwright/test</code> remains in <code>assets/package.json</code> for
-<code>screenshots.js</code> and <code>populate-media.js</code>.</p>
-<h2 id="running">Running</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>./dev<span class="w"> </span>feature-test<span class="w">                                            </span><span class="c1"># the whole suite</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>./dev<span class="w"> </span>feature-test<span class="w"> </span>test/mydia_web/features/dock_nav_test.exs<span class="w"> </span>--include<span class="w"> </span>feature
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nv">WALLABY_HEADLESS</span><span class="o">=</span><span class="nb">false</span><span class="w"> </span>./dev<span class="w"> </span>feature-test<span class="w">                     </span><span class="c1"># watch it run</span>
+<p>The web UI's browser tests use <a href="https://playwright.dev">Playwright</a> and live in
+<code>web/e2e/</code>. They start the real <code>mydia</code> binary on a temporary SQLite database.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>./dev<span class="w"> </span>web-e2e<span class="w">                       </span><span class="c1"># build the web UI and run everything</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>./dev<span class="w"> </span>web-e2e<span class="w"> </span>smoke.spec.ts<span class="w"> </span>--headed
 </code></pre></div>
-<p>Pass <code>--include feature</code> only alongside a file path. On its own it runs the entire
-project suite rather than just the browser tests, which takes about ten minutes.
-Plain <code>./dev feature-test</code> with no arguments is the way to run all browser tests.</p>
-<p>Assets must be built or every test fails for an unrelated reason: a worktree with
-no <code>priv/static/assets/</code> serves a 404 for <code>app.js</code>, so the LiveView socket never
-connects. CI does this before running the suite; do it once locally too.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>./dev<span class="w"> </span>mix<span class="w"> </span>compile<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>./dev<span class="w"> </span>mix<span class="w"> </span>assets.deploy
-</code></pre></div>
-<p>Feature tests are excluded from <code>./dev test</code> by the <code>:feature</code> tag, because they
-need chromedriver. devenv provides chromium and chromedriver in-shell and sets
-<code>CHROME_PATH</code> / <code>CHROMEDRIVER_PATH</code>, so no extra setup is required.</p>
-<p>A failing test does not take a screenshot by itself: call <code>take_screenshot/2</code>
-where you want one, and it lands in <code>tmp/wallaby_screenshots/</code>. CI runs the suite
-as the <code>e2e-browser</code> Nix check and uploads no screenshots. To get them from that
-check, run it locally with
-<code>nix build .#checks.x86_64-linux.e2e-browser --keep-failed</code> and look under the
-path it prints on failure, inside the kept build directory.</p>
+<p>The dev shell provides Chromium. The <code>setup</code> project creates the first admin,
+<code>seed</code> loads <code>web/e2e/fixtures/library.sql</code>, and <code>app</code> runs the specs signed in
+as that admin.</p>
 <h2 id="what-belongs-in-a-browser-test">What belongs in a browser test</h2>
-<p>Browser tests are the slowest tests in the repo. A test earns its place here only
-if it exercises something no other layer can reach.</p>
-<p><strong>Put it in the browser when it depends on client-side JavaScript.</strong> The
-<code>phx-hook</code> modules in <code>assets/js/</code> are the clearest case: <code>DockNav</code>,
-<code>ThemeToggle</code>, <code>PersistedCheckbox</code>, <code>VideoPlayer</code>, <code>ExternalAuthPopup</code>, <code>DownloadFile</code>.
-<code>Phoenix.LiveViewTest</code> never executes them.</p>
-<p><strong>Put it in the browser when it is about layout.</strong> Whether one element is painted
-over another, or clipped by its scroll container, is only answerable by a real
-rendering engine. See "Geometry assertions" below.</p>
-<p><strong>Do not put it in the browser to check who can reach which URL.</strong> That is decided
-by a plug and an <code>on_mount</code> hook. <code>test/mydia_web/route_authorization_test.exs</code>
-covers the whole route/role matrix in milliseconds. Add a row there instead.</p>
-<p><strong>Do not put it in the browser to check a form handler.</strong> A POST is a POST.
-<code>test/mydia_web/controllers/session_controller_test.exs</code> is the model.</p>
+<p>Use a browser test for what only a real browser and server show together:
+signing in, playback, live updates, layout. Test a component's behaviour with
+Vitest and an API rule in the slice's Rust tests. Both are much faster.</p>
 <h2 id="never-sleep">Never sleep</h2>
-<p><code>test/mydia_web/features/no_sleep_test.exs</code> fails the build if a feature test
-calls <code>:timer.sleep</code>. This is enforced because the suite once carried 10 sleeps,
-including a flat 3-second wait repeated across 37 call sites.</p>
-<p>Wallaby's <code>Query</code> assertions already retry until <code>:max_wait_time</code> (10s, set in
-<code>config/test.exs</code>). So the fix for "the DOM was not ready yet" is to assert on the
-thing you are waiting for:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># No. The sleep is doing the waiting, and 500ms is a guess.</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="ss">:timer</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">500</span><span class="p">)</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">assert</span><span class="w"> </span><span class="nc">Wallaby.Browser</span><span class="o">.</span><span class="n">has_text?</span><span class="p">(</span><span class="n">session</span><span class="p">,</span><span class="w"> </span><span class="s2">"Saved"</span><span class="p">)</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># Yes. has_text?/2 retries until it appears or max_wait_time elapses.</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">assert</span><span class="w"> </span><span class="nc">Wallaby.Browser</span><span class="o">.</span><span class="n">has_text?</span><span class="p">(</span><span class="n">session</span><span class="p">,</span><span class="w"> </span><span class="s2">"Saved"</span><span class="p">)</span>
+<p>Playwright's assertions retry until they pass or time out. Assert on the thing
+you are waiting for instead of waiting a fixed time.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">await</span><span class="w"> </span><span class="nx">expect</span><span class="p">(</span><span class="nx">page</span><span class="p">.</span><span class="nx">getByText</span><span class="p">(</span><span class="s2">"Saved"</span><span class="p">)).</span><span class="nx">toBeVisible</span><span class="p">();</span>
 </code></pre></div>
-<p>To wait for a LiveView socket, use <code>wait_for_liveview/1</code>. It blocks on
-<code>[data-phx-main].phx-connected</code>, the class LiveView adds when the join succeeds.
-Do not assert on <code>data-phx-main</code> alone: it is server-rendered and present before
-the socket connects, so it proves nothing.</p>
-<p><strong><code>wait_for_liveview/1</code> is not enough after clicking something that navigates.</strong>
-<code>&lt;.link navigate&gt;</code> performs client-side pushState. The WebDriver click returns
-before the destination mounts, so <code>wait_for_liveview/1</code> matches the <em>stale</em> root
-immediately and any following <code>assert_path</code> reads the old path. Poll the path
-first:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">session</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="o">|&gt;</span><span class="w"> </span><span class="n">click</span><span class="p">(</span><span class="nc">Query</span><span class="o">.</span><span class="n">css</span><span class="p">(</span><span class="sx">~s(a[href="/movies"])</span><span class="p">))</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">eventually</span><span class="p">(</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="k">fn</span><span class="w"> </span><span class="o">-&gt;</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="nc">Wallaby.Browser</span><span class="o">.</span><span class="n">current_path</span><span class="p">(</span><span class="n">session</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"/movies"</span><span class="p">,</span><span class="w"> </span><span class="ss">do</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="ss">:ok</span><span class="p">,</span><span class="w"> </span><span class="no">true</span><span class="p">},</span><span class="w"> </span><span class="ss">else</span><span class="p">:</span><span class="w"> </span><span class="ss">:error</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span><span class="k">end</span><span class="p">,</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="ss">description</span><span class="p">:</span><span class="w"> </span><span class="s2">"navigation to /movies"</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">session</span><span class="w"> </span><span class="o">|&gt;</span><span class="w"> </span><span class="n">wait_for_liveview</span><span class="p">()</span>
-</code></pre></div>
-<p><strong>Viewport matters.</strong> The headless window is small by default, and this app hides
-components at breakpoints. The dock is <code>lg:hidden</code>, so it renders only <em>below</em>
-1024px, so resizing up hides it. Set the viewport the component actually needs:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nc">Wallaby.Browser</span><span class="o">.</span><span class="n">resize_window</span><span class="p">(</span><span class="n">session</span><span class="p">,</span><span class="w"> </span><span class="mi">390</span><span class="p">,</span><span class="w"> </span><span class="mi">844</span><span class="p">)</span><span class="w">   </span><span class="c1"># mobile: dock, library picker</span>
-</code></pre></div>
-<p>For state the browser cannot show you, such as a row a LiveView writes after the
-click returns, use <code>eventually/2</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">request</span><span class="w"> </span><span class="o">=</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="n">eventually</span><span class="p">(</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="k">fn</span><span class="w"> </span><span class="o">-&gt;</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="nc">Repo</span><span class="o">.</span><span class="n">get_by</span><span class="p">(</span><span class="nc">MediaRequest</span><span class="p">,</span><span class="w"> </span><span class="ss">tmdb_id</span><span class="p">:</span><span class="w"> </span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="k">do</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">        </span><span class="no">nil</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="ss">:error</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">        </span><span class="n">request</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">{</span><span class="ss">:ok</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">}</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">      </span><span class="k">end</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">    </span><span class="k">end</span><span class="p">,</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">    </span><span class="ss">description</span><span class="p">:</span><span class="w"> </span><span class="s2">"a media request with tmdb_id </span><span class="si">#{</span><span class="n">id</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">  </span><span class="p">)</span>
-</code></pre></div>
-<h2 id="geometry-assertions">Geometry assertions</h2>
-<p><code>MydiaWeb.FeatureCase.Geometry</code> asserts facts about the rendered box. It is
-imported automatically by <code>MydiaWeb.FeatureCase</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">session</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="o">|&gt;</span><span class="w"> </span><span class="n">refute_covered</span><span class="p">(</span><span class="sx">~s([phx-hook="DockNav"])</span><span class="p">)</span><span class="w">   </span><span class="c1"># nothing is painted on top</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="o">|&gt;</span><span class="w"> </span><span class="n">assert_in_viewport</span><span class="p">(</span><span class="s2">"</span><span class="err">#</span><span class="s2">approve-form"</span><span class="p">)</span><span class="w">        </span><span class="c1"># the rect is on screen</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="o">|&gt;</span><span class="w"> </span><span class="n">refute_clipped</span><span class="p">(</span><span class="s2">"</span><span class="err">#</span><span class="s2">library-grid"</span><span class="p">)</span><span class="w">            </span><span class="c1"># the scroll container does not cut it off</span>
-</code></pre></div>
-<p><code>refute_covered/2</code> samples a 3x3 grid across the element's bounding rect and calls
-<code>document.elementFromPoint</code> at each point. When it fails it names the covering
-element, so the message reads "covered by nav.dock" rather than reporting a pixel
-count.</p>
-<p>This is deliberately not screenshot diffing. Baseline images would drift between a
-NixOS dev machine and an ubuntu-latest CI runner over nothing but font rendering,
-and a pixel count does not tell you what broke.</p>
-<h2 id="writing-a-test">Writing a test</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kd">defmodule</span><span class="w"> </span><span class="nc">MydiaWeb.Features.MyThingTest</span><span class="w"> </span><span class="k">do</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="kn">use</span><span class="w"> </span><span class="nc">MydiaWeb.FeatureCase</span><span class="p">,</span><span class="w"> </span><span class="ss">async</span><span class="p">:</span><span class="w"> </span><span class="no">false</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="na">@moduletag</span><span class="w"> </span><span class="ss">:feature</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span><span class="na">@tag</span><span class="w"> </span><span class="ss">:feature</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="n">test</span><span class="w"> </span><span class="s2">"the thing works"</span><span class="p">,</span><span class="w"> </span><span class="p">%{</span><span class="ss">session</span><span class="p">:</span><span class="w"> </span><span class="n">session</span><span class="p">}</span><span class="w"> </span><span class="k">do</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">    </span><span class="n">login_as_admin</span><span class="p">(</span><span class="n">session</span><span class="p">)</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">    </span><span class="n">session</span>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">    </span><span class="o">|&gt;</span><span class="w"> </span><span class="n">visit</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="w">    </span><span class="o">|&gt;</span><span class="w"> </span><span class="n">wait_for_liveview</span><span class="p">()</span>
-<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="w">    </span><span class="o">|&gt;</span><span class="w"> </span><span class="n">click</span><span class="p">(</span><span class="nc">Query</span><span class="o">.</span><span class="n">css</span><span class="p">(</span><span class="s2">"</span><span class="err">#</span><span class="s2">my-button"</span><span class="p">))</span>
-<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>
-<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="w">    </span><span class="n">assert</span><span class="w"> </span><span class="nc">Wallaby.Browser</span><span class="o">.</span><span class="n">has_text?</span><span class="p">(</span><span class="n">session</span><span class="p">,</span><span class="w"> </span><span class="s2">"It worked"</span><span class="p">)</span>
-<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="w">  </span><span class="k">end</span>
-<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a><span class="k">end</span>
-</code></pre></div>
-<p><code>async: false</code> is required. SQLite does not tolerate concurrent writes.</p>
-<p>Available helpers from <code>MydiaWeb.FeatureCase</code>: <code>login/3</code>, <code>login_as_admin/1</code>,
-<code>login_as_user/1</code>, <code>login_as_guest/1</code>, <code>create_admin_user/1</code>, <code>create_test_user/1</code>,
-<code>create_guest_user/1</code>, <code>assert_path/2</code>, <code>assert_has_text/2</code>, <code>wait_for_liveview/1</code>,
-<code>eventually/2</code>, <code>eval_js/3</code>, <code>js_click/2</code>.</p>
-<p><code>MydiaWeb.FeatureCase.Geometry</code>'s <code>refute_covered/2</code>, <code>assert_in_viewport/2</code>, and
-<code>refute_clipped/2</code> (see "Geometry assertions" above) are also auto-imported, via
-the <code>using</code> block in <code>test/support/feature_case.ex</code>.</p>
+<p>Test titles are snake_case and unique in their file, because the parity ledgers
+refer to them by name.</p>
 
 
 

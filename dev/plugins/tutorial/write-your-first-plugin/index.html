@@ -687,6 +687,8 @@
       
         
       
+        
+      
     
     
     
@@ -1456,6 +1458,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../using/how-to/upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3660,19 +3690,13 @@ crate name into an underscore in the filename.</p>
 <h2 id="step-5-install-it">Step 5: Install it</h2>
 <p>Run this from your Mydia checkout, with absolute paths to the two files. Replace
 <code>/path/to/my-plugin</code> with the directory from step 1:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>./dev<span class="w"> </span>mix<span class="w"> </span>mydia.plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>./dev<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>/path/to/my-plugin/target/wasm32-wasip2/release/my_plugin.wasm<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>/path/to/my-plugin/manifest.json<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--approve
 </code></pre></div>
-<p>It ends with <code>Installed and activated my-plugin 0.1.0.</code> While the server is
-running you'll also see a <code>Failed to bind iroh endpoint</code> error earlier in the
-output. That's expected: the task starts a second copy of the app, and the
-running server already holds the network port.</p>
-<p>The task runs separately from the server, so restart the server to load the
-plugin:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>./dev<span class="w"> </span>restart
-</code></pre></div>
+<p>It ends with <code>Installed and activated my-plugin 0.1.0.</code> A running server
+loads the plugin at once.</p>
 <h2 id="step-6-run-it">Step 6: Run it</h2>
 <p>Sign in to Mydia as an admin and open <strong>Admin &gt; System &gt; Plugins</strong>. <strong>My Plugin</strong>
 is listed and enabled. Then:</p>
@@ -3683,25 +3707,24 @@ is listed and enabled. Then:</p>
 <li>Switch to the <strong>Activity</strong> tab.</li>
 </ol>
 <p>You'll see this line, badged <code>test</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>Added to the library: Test Movie
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>Added to the library: Test Movie
 </code></pre></div>
 <p>The Test tab sent your plugin a synthetic <code>media_item.added</code> event, and your
 handler logged its title. A real item added to your library produces the same
 line with its own title.</p>
 <h2 id="step-7-change-it-and-run-it-again">Step 7: Change it and run it again</h2>
 <p>In <code>src/lib.rs</code>, change the log line:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="w">    </span><span class="n">host</span><span class="p">::</span><span class="n">log</span><span class="p">(</span><span class="s">"info"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="fm">format!</span><span class="p">(</span><span class="s">"Just added: {title}"</span><span class="p">));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="w">    </span><span class="n">host</span><span class="p">::</span><span class="n">log</span><span class="p">(</span><span class="s">"info"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="fm">format!</span><span class="p">(</span><span class="s">"Just added: {title}"</span><span class="p">));</span>
 </code></pre></div>
-<p>Rebuild, install the new build and restart, using the commands from steps 4 and
+<p>Rebuild, and install the new build, using the commands from steps 4 and
 5:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>--target<span class="w"> </span>wasm32-wasip2<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span>--manifest-path<span class="w"> </span>/path/to/my-plugin/Cargo.toml
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>--target<span class="w"> </span>wasm32-wasip2<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>--manifest-path<span class="w"> </span>/path/to/my-plugin/Cargo.toml
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>./dev<span class="w"> </span>mix<span class="w"> </span>mydia.plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>/path/to/my-plugin/target/wasm32-wasip2/release/my_plugin.wasm<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span>/path/to/my-plugin/manifest.json<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span>--approve
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>./dev<span class="w"> </span>restart
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>./dev<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span>/path/to/my-plugin/target/wasm32-wasip2/release/my_plugin.wasm<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span>/path/to/my-plugin/manifest.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>--approve
 </code></pre></div>
 <p>Run the test from <strong>Logs &gt; Test</strong> again. The Activity tab now shows <code>Just added:
 Test Movie</code>.</p>

@@ -687,6 +687,8 @@
       
         
       
+        
+      
     
     
     
@@ -1456,6 +1458,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../using/how-to/upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3593,7 +3623,7 @@ authors never hand-write the generated binding boilerplate.</p>
 <h2 id="exports-imports-and-the-contract-version">Exports, imports, and the contract version</h2>
 <p>A plugin is a Wasm <strong>component</strong> built for <code>wasm32-wasip2</code> against the
 canonical WIT contract <code>mydia:plugin@1.8.0</code>, living at
-<code>native/mydia_plugin_sdk/wit/plugin.wit</code>.</p>
+<code>crates/shared/mydia_plugin_sdk/wit/plugin.wit</code>.</p>
 <p>It <strong>exports</strong> handlers the host calls (events, schedules, the setup wizard,
 health checks, pages, shelves) and <strong>imports</strong> the host's capabilities (HTTP,
 data reads, the key-value store, watch-state writes, and so on). The SDK macro
@@ -3694,7 +3724,7 @@ fixed in the <code>granted_capabilities</code> the host stores, and the host re-
 grant on every call rather than trusting the manifest.</p>
 <p>There is a third path, for the plugin you are still writing. A <strong>sideloaded</strong>
 plugin is installed from a <code>.wasm</code> file and manifest on the operator's own disk,
-with <code>mix mydia.plugin install</code> in development or <code>mydia-cli plugin install</code> in
+with <code>./dev plugin install</code> in development or <code>mydia-cli plugin install</code> in
 production. Its bytes are trusted the way the override directory is: the file
 came from the operator, so there is no catalog hash to verify against. Its
 capabilities are not trusted. It installs inactive and waits for approval like

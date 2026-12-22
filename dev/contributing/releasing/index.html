@@ -685,6 +685,8 @@
       
         
       
+        
+      
     
     
     
@@ -1454,6 +1456,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using/how-to/upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3396,6 +3426,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#releasing-021x" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Releasing 0.21.x
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#docker-tags" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3787,6 +3828,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#releasing-021x" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Releasing 0.21.x
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#docker-tags" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4064,7 +4116,7 @@ workflow cannot trigger on the release itself and is dispatched manually
 instead.</p>
 <h3 id="cutting-a-release">Cutting a release</h3>
 <p><strong>1. Write the release notes into the repository.</strong></p>
-<p>Open a PR adding <code>priv/changelog/0.13.0.md</code>, containing only what changed in
+<p>Open a PR adding <code>crates/features/system/priv/changelog/0.13.0.md</code>, containing only what changed in
 this release. Do not carry forward the previous version's content; the app
 stacks releases itself for anyone who skipped one.</p>
 <p>This must be the last thing merged before you pin a commit, because the draft
@@ -4080,7 +4132,7 @@ stable release whose notes file is missing at the pinned commit, failing in
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span>--target<span class="w"> </span><span class="s2">"</span><span class="nv">$SHA</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span>--draft<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span>--notes-file<span class="w"> </span>priv/changelog/0.13.0.md
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span>--notes-file<span class="w"> </span>crates/features/system/priv/changelog/0.13.0.md
 </code></pre></div>
 <p>Add <code>--prerelease</code> for a beta or rc.</p>
 <p><code>--target</code> must be a full commit SHA. A branch name is resolved once when the
@@ -4166,7 +4218,7 @@ plan.</p>
 someone reading the release page sees the whole story. The bundled file still
 holds only the patch's own changes, so the app never shows the same content
 twice. Concatenate at release time:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>cat<span class="w"> </span>priv/changelog/0.13.1.md<span class="w"> </span>priv/changelog/0.13.0.md<span class="w"> </span>&gt;<span class="w"> </span>/tmp/notes.md
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>cat<span class="w"> </span>crates/features/system/priv/changelog/0.13.1.md<span class="w"> </span>crates/features/system/priv/changelog/0.13.0.md<span class="w"> </span>&gt;<span class="w"> </span>/tmp/notes.md
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>gh<span class="w"> </span>release<span class="w"> </span>create<span class="w"> </span>v0.13.1<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
@@ -4257,9 +4309,9 @@ describe what would ship. The run summary lists the commits. Either fold them in
 <p>Or ship the pinned commit as-is and leave the rest for the next release:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>release.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span>-f<span class="w"> </span><span class="nv">version</span><span class="o">=</span>v0.13.0<span class="w"> </span>-f<span class="w"> </span><span class="nv">accept_drift</span><span class="o">=</span><span class="nb">true</span>
 </code></pre></div>
-<p><strong>"v0.13.0 has no bundled release notes at priv/changelog/0.13.0.md in commit ab12cd34ef56."</strong></p>
+<p><strong>"v0.13.0 has no bundled release notes at crates/features/system/priv/changelog/0.13.0.md in commit ab12cd34ef56."</strong></p>
 <p>The notes PR from step 1 never got merged, or was merged after this draft was
-already pinned. Write <code>priv/changelog/0.13.0.md</code>, merge it, then re-pin the
+already pinned. Write <code>crates/features/system/priv/changelog/0.13.0.md</code>, merge it, then re-pin the
 draft to the new commit and dispatch again:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>gh<span class="w"> </span>release<span class="w"> </span>edit<span class="w"> </span>v0.13.0<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span>--target<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>git<span class="w"> </span>rev-parse<span class="w"> </span>origin/master<span class="k">)</span><span class="s2">"</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>release.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span>-f<span class="w"> </span><span class="nv">version</span><span class="o">=</span>v0.13.0
@@ -4281,9 +4333,18 @@ intact. Fix the cause and dispatch again with the same version.</p>
 overwritten by the next attempt. And the build number, derived from the
 workflow run number, increases on every new dispatch. That is deliberate:
 TestFlight and the Play Store both reject a reused build number.</p>
+<h2 id="releasing-021x">Releasing 0.21.x</h2>
+<p>The Elixir server's patch releases come from the <code>elixir</code> branch and its own
+<code>release.yml</code>, with the notes in <code>priv/changelog/</code> there. Pin the draft to a
+commit of that branch and dispatch it with <code>--ref elixir</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>release.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span>--ref<span class="w"> </span>elixir<span class="w"> </span>-f<span class="w"> </span><span class="nv">version</span><span class="o">=</span>v0.21.1
+</code></pre></div>
+<p>Do this only while 0.21 is the newest stable release. The workflow also moves the
+documentation's <code>latest</code> and the hosted web player, and does not check whether a
+newer release is out before it does.</p>
 <h2 id="docker-tags">Docker tags</h2>
-<p>Every tag has a <code>-pg</code> counterpart built against PostgreSQL. The unsuffixed tag
-is the SQLite build.</p>
+<p>One image serves SQLite and PostgreSQL. Every tag has a <code>-pg</code> counterpart, which is
+the same image with <code>DATABASE_TYPE=postgres</code> as its default.</p>
 <table>
 <thead>
 <tr>
@@ -4294,7 +4355,7 @@ is the SQLite build.</p>
 <tbody>
 <tr>
 <td><code>master</code>, <code>master-pg</code></td>
-<td>Every commit on master. Built by <code>ci-docker.yml</code>, not the release workflow.</td>
+<td>The newest commit on master whose Linux checks passed. Moved by <code>ci.yml</code>, not the release workflow. <code>next</code> is an alias of <code>master</code>.</td>
 </tr>
 <tr>
 <td><code>latest</code>, <code>latest-pg</code></td>
@@ -4372,10 +4433,10 @@ runtime declares itself and flatpak installs automatically. The older
 <h3 id="building-one-locally">Building one locally</h3>
 <p><code>./dev player flatpak build</code> runs the same <code>flatpak-builder</code> invocation as the
 <code>flatpak-build</code> CI job, then <code>install</code> and <code>run</code> deploy and launch it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>build<span class="w">      </span><span class="c1"># 30-90 minutes cold</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>install<span class="w">    </span><span class="c1"># installs --user from the staged repo</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>run
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>clean<span class="w">      </span><span class="c1"># reclaims ~270M when you are done</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>build<span class="w">      </span><span class="c1"># 30-90 minutes cold</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>install<span class="w">    </span><span class="c1"># installs --user from the staged repo</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>run
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>./dev<span class="w"> </span>player<span class="w"> </span>flatpak<span class="w"> </span>clean<span class="w">      </span><span class="c1"># reclaims ~270M when you are done</span>
 </code></pre></div>
 <p>Two things the bare <code>flatpak-builder</code> command does not do for you, and which
 the wrapper handles:</p>
@@ -4403,12 +4464,12 @@ the wrapper handles:</p>
    <code>--pinentry-mode loopback</code> flag is required even for an unprotected key, or
    gpg fails with "No pinentry" on a headless machine:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>gpg<span class="w"> </span>--batch<span class="w"> </span>--pinentry-mode<span class="w"> </span>loopback<span class="w"> </span>--passphrase<span class="w"> </span><span class="s1">''</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span>--quick-generate-key<span class="w"> </span><span class="s2">"Mydia Flatpak Signing &lt;releases@mydia.dev&gt;"</span><span class="w"> </span>rsa4096<span class="w"> </span>sign<span class="w"> </span>never
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="nv">KEYID</span><span class="o">=</span><span class="k">$(</span>gpg<span class="w"> </span>--list-keys<span class="w"> </span>--with-colons<span class="w"> </span>releases@mydia.dev<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span>-F:<span class="w"> </span><span class="s1">'/^fpr:/ {print $10; exit}'</span><span class="k">)</span>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>gpg<span class="w"> </span>--export-secret-keys<span class="w"> </span>--armor<span class="w"> </span><span class="s2">"</span><span class="nv">$KEYID</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>base64<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">'\n'</span><span class="w"> </span>&gt;<span class="w"> </span>flatpak-signing-key.b64
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>gpg<span class="w"> </span>--export<span class="w"> </span>--armor<span class="w"> </span><span class="s2">"</span><span class="nv">$KEYID</span><span class="s2">"</span><span class="w"> </span>&gt;<span class="w"> </span>player/flatpak/flatpak-signing-key.pub.asc
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"</span><span class="nv">$KEYID</span><span class="s2">"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>gpg<span class="w"> </span>--batch<span class="w"> </span>--pinentry-mode<span class="w"> </span>loopback<span class="w"> </span>--passphrase<span class="w"> </span><span class="s1">''</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span>--quick-generate-key<span class="w"> </span><span class="s2">"Mydia Flatpak Signing &lt;releases@mydia.dev&gt;"</span><span class="w"> </span>rsa4096<span class="w"> </span>sign<span class="w"> </span>never
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="nv">KEYID</span><span class="o">=</span><span class="k">$(</span>gpg<span class="w"> </span>--list-keys<span class="w"> </span>--with-colons<span class="w"> </span>releases@mydia.dev<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span>-F:<span class="w"> </span><span class="s1">'/^fpr:/ {print $10; exit}'</span><span class="k">)</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>gpg<span class="w"> </span>--export-secret-keys<span class="w"> </span>--armor<span class="w"> </span><span class="s2">"</span><span class="nv">$KEYID</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>base64<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">'\n'</span><span class="w"> </span>&gt;<span class="w"> </span>flatpak-signing-key.b64
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>gpg<span class="w"> </span>--export<span class="w"> </span>--armor<span class="w"> </span><span class="s2">"</span><span class="nv">$KEYID</span><span class="s2">"</span><span class="w"> </span>&gt;<span class="w"> </span>player/flatpak/flatpak-signing-key.pub.asc
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"</span><span class="nv">$KEYID</span><span class="s2">"</span>
 </code></pre></div>
 <ol>
 <li>Back up <code>flatpak-signing-key.b64</code> somewhere other than GitHub. See below.</li>
@@ -4423,11 +4484,11 @@ auth against R2.</p>
 <h3 id="rolling-back-a-bad-flatpak-publish">Rolling back a bad Flatpak publish</h3>
 <p>Pruning keeps previous commits, so a bad publish is recoverable. From a machine
 with the signing key and R2 credentials:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>rclone<span class="w"> </span>sync<span class="w"> </span>r2:mydia-flatpak/stable<span class="w"> </span>./live-repo<span class="w"> </span>--create-empty-src-dirs
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>ostree<span class="w"> </span>log<span class="w"> </span>--repo<span class="o">=</span>live-repo<span class="w"> </span>app/dev.mydia.player/x86_64/stable
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>ostree<span class="w"> </span>reset<span class="w"> </span>--repo<span class="o">=</span>live-repo<span class="w"> </span>app/dev.mydia.player/x86_64/stable<span class="w"> </span>&lt;previous-commit&gt;
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>flatpak<span class="w"> </span>build-update-repo<span class="w"> </span>--gpg-sign<span class="o">=</span><span class="nv">$GPG_KEY_ID</span><span class="w"> </span>live-repo
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>./player/flatpak/sync-repo.sh<span class="w"> </span>./live-repo<span class="w"> </span>r2:mydia-flatpak/stable
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>rclone<span class="w"> </span>sync<span class="w"> </span>r2:mydia-flatpak/stable<span class="w"> </span>./live-repo<span class="w"> </span>--create-empty-src-dirs
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>ostree<span class="w"> </span>log<span class="w"> </span>--repo<span class="o">=</span>live-repo<span class="w"> </span>app/dev.mydia.player/x86_64/stable
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>ostree<span class="w"> </span>reset<span class="w"> </span>--repo<span class="o">=</span>live-repo<span class="w"> </span>app/dev.mydia.player/x86_64/stable<span class="w"> </span>&lt;previous-commit&gt;
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>flatpak<span class="w"> </span>build-update-repo<span class="w"> </span>--gpg-sign<span class="o">=</span><span class="nv">$GPG_KEY_ID</span><span class="w"> </span>live-repo
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>./player/flatpak/sync-repo.sh<span class="w"> </span>./live-repo<span class="w"> </span>r2:mydia-flatpak/stable
 </code></pre></div>
 <p>Anyone who already updated moves back on their next <code>flatpak update</code>.</p>
 <h3 id="if-the-signing-key-is-lost">If the signing key is lost</h3>
@@ -4626,20 +4687,20 @@ release, <code>.github/workflows/player-ondemand.yml</code> allows building, sig
 distributing player binaries on demand across any combination of supported platforms.</p>
 <h3 id="dispatching">Dispatching</h3>
 <p>Trigger the workflow from the GitHub Actions UI ("Player / On-Demand Build") or via the GitHub CLI:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="c1"># Build default mobile platforms (iOS &amp; Android) from master and upload to internal store tracks</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="c1"># Build a branch: dispatch on the branch itself (see "Branch builds")</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="w">  </span>--ref<span class="w"> </span>feat/my-feature<span class="w"> </span>-f<span class="w"> </span><span class="nv">ref</span><span class="o">=</span>feat/my-feature
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="c1"># Build all platforms without uploading to stores</span>
-<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="w">  </span>-f<span class="w"> </span><span class="nv">build_macos</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_windows</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_linux</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a><span class="w">  </span>-f<span class="w"> </span><span class="nv">build_flatpak</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">upload_to_stores</span><span class="o">=</span><span class="nb">false</span>
-<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a>
-<a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a><span class="c1"># Test build and sign pipeline without uploading (dry run)</span>
-<a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span>-f<span class="w"> </span><span class="nv">dry_run</span><span class="o">=</span><span class="nb">true</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="c1"># Build default mobile platforms (iOS &amp; Android) from master and upload to internal store tracks</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="c1"># Build a branch: dispatch on the branch itself (see "Branch builds")</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="w">  </span>--ref<span class="w"> </span>feat/my-feature<span class="w"> </span>-f<span class="w"> </span><span class="nv">ref</span><span class="o">=</span>feat/my-feature
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="c1"># Build all platforms without uploading to stores</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="w">  </span>-f<span class="w"> </span><span class="nv">build_macos</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_windows</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_linux</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a><span class="w">  </span>-f<span class="w"> </span><span class="nv">build_flatpak</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">upload_to_stores</span><span class="o">=</span><span class="nb">false</span>
+<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>
+<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a><span class="c1"># Test build and sign pipeline without uploading (dry run)</span>
+<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span>-f<span class="w"> </span><span class="nv">dry_run</span><span class="o">=</span><span class="nb">true</span>
 </code></pre></div>
 <h3 id="dispatch-inputs_1">Dispatch inputs</h3>
 <table>
@@ -4837,7 +4898,7 @@ master iOS upload dispatched while a branch iOS build runs waits for it.</p>
 <li>iOS: zipped <code>.xcarchive</code> and IPA artifacts</li>
 </ul>
 <h2 id="release-notes">Release notes</h2>
-<p>Notes are authored into <code>priv/changelog/&lt;version&gt;.md</code> and tracked in the
+<p>Notes are authored into <code>crates/features/system/priv/changelog/&lt;version&gt;.md</code> and tracked in the
 repository. The app compiles that file into the image, and the draft's
 GitHub notes are produced from it too. Nothing is generated from the commit
 range.</p>
@@ -4856,8 +4917,8 @@ itself for anyone who skipped one.</p>
 <h2 id="metadata-relay">Metadata relay</h2>
 <p>The relay releases on a pushed tag rather than a dispatched draft.
 <code>deploy-relay.yml</code> triggers on tags matching <code>metadata-relay-v*</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>git<span class="w"> </span>tag<span class="w"> </span>-a<span class="w"> </span>metadata-relay-v0.12.0<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Metadata Relay v0.12.0"</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>metadata-relay-v0.12.0
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>git<span class="w"> </span>tag<span class="w"> </span>-a<span class="w"> </span>metadata-relay-v0.12.0<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Metadata Relay v0.12.0"</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>metadata-relay-v0.12.0
 </code></pre></div>
 <p>The relay lives in this repository at <code>metadata-relay/</code> but deploys entirely
 separately, so its version is independent of Mydia's.</p>

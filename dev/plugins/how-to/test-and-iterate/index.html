@@ -687,6 +687,8 @@
       
         
       
+        
+      
     
     
     
@@ -1456,6 +1458,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../using/how-to/upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3540,22 +3570,15 @@ the crate name turned into underscores.</p>
 </li>
 <li>
 <p>From your Mydia checkout, install it with absolute paths:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>./dev<span class="w"> </span>mix<span class="w"> </span>mydia.plugin<span class="w"> </span>install<span class="w"> </span>/abs/path/my_plugin.wasm<span class="w"> </span>/abs/path/manifest.json<span class="w"> </span>--approve
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>./dev<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>/abs/path/my_plugin.wasm<span class="w"> </span>/abs/path/manifest.json<span class="w"> </span>--approve
 </code></pre></div>
 <p><code>--approve</code> grants the capabilities the manifest declares. Without it the
 plugin installs inactive, and you approve it in <strong>Admin &gt; System &gt; Plugins</strong>.
 Installing the same slug again replaces the bytes and manifest and clears the
 grant, so pass <code>--approve</code> each time or approve it again in the UI.</p>
 </li>
-<li>
-<p>Restart the server so it loads the install:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>./dev<span class="w"> </span>restart
-</code></pre></div>
-</li>
 </ol>
-<p>The task starts its own copy of the app, so while the server is running it logs
-a harmless <code>Failed to bind iroh endpoint</code> error. The install itself still
-succeeds.</p>
+<p>A running server loads the install at once.</p>
 <p><code>install</code> refuses a bundled plugin's slug. To replace those bytes, see
 <a href="#replace-a-bundled-plugins-bytes">Replace a bundled plugin's bytes</a>.</p>
 <h2 id="fire-a-test-event">Fire a test event</h2>
@@ -3602,44 +3625,44 @@ runs against the first enabled instance.</p>
 <p><strong>Goal:</strong> unit-test your handler logic with <code>cargo test</code>, no Wasm build and no
 running Mydia.</p>
 <p>Because the handler is plain Rust, you call it directly:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="cp">#[cfg(test)]</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">mod</span><span class="w"> </span><span class="nn">tests</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="k">use</span><span class="w"> </span><span class="k">super</span><span class="p">::</span><span class="o">*</span><span class="p">;</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="k">use</span><span class="w"> </span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">types</span><span class="p">::</span><span class="n">Event</span><span class="p">;</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="k">fn</span><span class="w"> </span><span class="nf">event</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="kt">str</span><span class="p">,</span><span class="w"> </span><span class="n">metadata_json</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="kt">str</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nc">Event</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">        </span><span class="n">Event</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">            </span><span class="n">event</span><span class="p">:</span><span class="w"> </span><span class="nc">kind</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">            </span><span class="n">category</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">            </span><span class="n">severity</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">            </span><span class="n">actor_type</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">            </span><span class="n">actor_id</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">            </span><span class="n">resource_type</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">            </span><span class="n">resource_id</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">            </span><span class="n">metadata_json</span><span class="p">:</span><span class="w"> </span><span class="nc">metadata_json</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">        </span><span class="p">}</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">    </span><span class="cp">#[test]</span>
-<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="w">    </span><span class="k">fn</span><span class="w"> </span><span class="nf">handles_added</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="n">evt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">event</span><span class="p">(</span><span class="s">"media_item.added"</span><span class="p">,</span><span class="w"> </span><span class="s">r#"{"metadata":{"title":"Example"}}"#</span><span class="p">);</span>
-<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a><span class="w">        </span><span class="fm">assert!</span><span class="p">(</span><span class="n">on_event</span><span class="p">(</span><span class="n">evt</span><span class="p">).</span><span class="n">is_ok</span><span class="p">());</span>
-<a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="cp">#[cfg(test)]</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">mod</span><span class="w"> </span><span class="nn">tests</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="k">use</span><span class="w"> </span><span class="k">super</span><span class="p">::</span><span class="o">*</span><span class="p">;</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="k">use</span><span class="w"> </span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">types</span><span class="p">::</span><span class="n">Event</span><span class="p">;</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="k">fn</span><span class="w"> </span><span class="nf">event</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="kt">str</span><span class="p">,</span><span class="w"> </span><span class="n">metadata_json</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="kt">str</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nc">Event</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="n">Event</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">            </span><span class="n">event</span><span class="p">:</span><span class="w"> </span><span class="nc">kind</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">            </span><span class="n">category</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">            </span><span class="n">severity</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">            </span><span class="n">actor_type</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">            </span><span class="n">actor_id</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">            </span><span class="n">resource_type</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">            </span><span class="n">resource_id</span><span class="p">:</span><span class="w"> </span><span class="nb">None</span><span class="p">,</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">            </span><span class="n">metadata_json</span><span class="p">:</span><span class="w"> </span><span class="nc">metadata_json</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">        </span><span class="p">}</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">    </span><span class="cp">#[test]</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">    </span><span class="k">fn</span><span class="w"> </span><span class="nf">handles_added</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="n">evt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">event</span><span class="p">(</span><span class="s">"media_item.added"</span><span class="p">,</span><span class="w"> </span><span class="s">r#"{"metadata":{"title":"Example"}}"#</span><span class="p">);</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="w">        </span><span class="fm">assert!</span><span class="p">(</span><span class="n">on_event</span><span class="p">(</span><span class="n">evt</span><span class="p">).</span><span class="n">is_ok</span><span class="p">());</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a><span class="p">}</span>
 </code></pre></div>
 <p>The host functions (<code>http_request</code>, <code>data_read</code>) only exist in the Wasm
 component, so a test that builds for the native target cannot link them
 directly. Keep your testable logic in plain functions, and wrap the host calls
 behind a thin shim that is compiled out off-Wasm:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="cp">#[cfg(target_arch = </span><span class="s">"wasm32"</span><span class="cp">)]</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">fn</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">req</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">OutboundRequest</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">Option</span><span class="o">&lt;</span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">types</span><span class="p">::</span><span class="n">OutboundResponse</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">host</span><span class="p">::</span><span class="n">http_request</span><span class="p">(</span><span class="n">req</span><span class="p">).</span><span class="n">ok</span><span class="p">()</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="p">}</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="cp">#[cfg(not(target_arch = </span><span class="s">"wasm32"</span><span class="cp">))]</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="k">fn</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">_req</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">OutboundRequest</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">Option</span><span class="o">&lt;</span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">types</span><span class="p">::</span><span class="n">OutboundResponse</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">    </span><span class="nb">None</span><span class="w"> </span><span class="c1">// tests exercise the request-building logic, not the wire call</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="cp">#[cfg(target_arch = </span><span class="s">"wasm32"</span><span class="cp">)]</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">fn</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">req</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">OutboundRequest</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">Option</span><span class="o">&lt;</span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">types</span><span class="p">::</span><span class="n">OutboundResponse</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">host</span><span class="p">::</span><span class="n">http_request</span><span class="p">(</span><span class="n">req</span><span class="p">).</span><span class="n">ok</span><span class="p">()</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="p">}</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="cp">#[cfg(not(target_arch = </span><span class="s">"wasm32"</span><span class="cp">))]</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="k">fn</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">_req</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">OutboundRequest</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">Option</span><span class="o">&lt;</span><span class="n">mydia_plugin_sdk</span><span class="p">::</span><span class="n">types</span><span class="p">::</span><span class="n">OutboundResponse</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">    </span><span class="nb">None</span><span class="w"> </span><span class="c1">// tests exercise the request-building logic, not the wire call</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">}</span>
 </code></pre></div>
 <p>This is how the bundled notifier stays fully unit-tested. Its <code>src/lib.rs</code> is
 worth reading for the pattern at scale.</p>
@@ -3662,7 +3685,7 @@ server boots, so this needs one-time setup:</p>
 <li>
 <p>Build and drop the bytes in with <code>sideload.sh</code>, which lives in the Mydia
    checkout:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>native/mydia_plugin_sdk/sideload.sh<span class="w"> </span>/path/to/my-plugin<span class="w"> </span>--name<span class="w"> </span>my-plugin
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>crates/shared/mydia_plugin_sdk/sideload.sh<span class="w"> </span>/path/to/my-plugin<span class="w"> </span>--name<span class="w"> </span>my-plugin
 </code></pre></div>
 <p>It builds the crate and copies the component to
 <code>$PLUGINS_OVERRIDE_DIR/my-plugin.wasm</code>. The same two steps by hand are
@@ -3692,8 +3715,8 @@ file and restart to return to the bundled copy.</p>
 <p><strong>Goal:</strong> try an unpublished plugin on a running Mydia container.</p>
 <p>Copy the component and its <code>manifest.json</code> somewhere the container can read,
 such as the <code>/config</code> volume, then install them with <code>mydia-cli</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>mydia<span class="w"> </span>mydia-cli<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>/config/my_plugin.wasm<span class="w"> </span>/config/manifest.json
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>mydia<span class="w"> </span>mydia-cli<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>/config/my_plugin.wasm<span class="w"> </span>/config/manifest.json
 </code></pre></div>
 <p>Paths are resolved inside the container. This runs against the live server, so
 the plugin starts without a restart. It installs inactive unless you add

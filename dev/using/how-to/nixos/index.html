@@ -699,6 +699,8 @@
       
         
       
+        
+      
     
     
     
@@ -1645,6 +1647,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3626,10 +3656,17 @@
 
 <h1 id="nixos-deployment">NixOS Deployment</h1>
 <p>This guide covers deploying Mydia declaratively on NixOS using the provided flake and module.</p>
+<div class="admonition warning">
+<p class="admonition-title">Pin the flake to 0.21</p>
+<p>The module runs the Elixir server and has not been ported to the
+<a href="../upgrade-to-rust/">Rust server</a> yet, so the main branch does not provide
+it. Pin the flake to the <code>v0.21.0</code> tag, as below. To run the Rust server on
+NixOS, use the Docker image with <code>virtualisation.oci-containers</code>.</p>
+</div>
 <h2 id="flake-configuration">Flake Configuration</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># flake.nix</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="p">{</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  inputs<span class="o">.</span>mydia<span class="o">.</span><span class="ss">url</span> <span class="o">=</span> <span class="s2">"github:getmydia/mydia"</span><span class="p">;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  inputs<span class="o">.</span>mydia<span class="o">.</span><span class="ss">url</span> <span class="o">=</span> <span class="s2">"github:getmydia/mydia/v0.21.0"</span><span class="p">;</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>  <span class="ss">outputs</span> <span class="o">=</span> <span class="p">{</span> self<span class="p">,</span> nixpkgs<span class="p">,</span> mydia <span class="p">}:</span> <span class="p">{</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    nixosConfigurations<span class="o">.</span><span class="ss">myserver</span> <span class="o">=</span> nixpkgs<span class="o">.</span>lib<span class="o">.</span>nixosSystem <span class="p">{</span>
@@ -3928,12 +3965,12 @@ caveat there if you are not serving Mydia over https.</p>
 </table>
 <h2 id="worked-examples">Worked Examples</h2>
 <p>The repository carries three complete configurations you can copy:
-<a href="https://github.com/getmydia/mydia/blob/master/examples/nixos/minimal.nix"><code>minimal.nix</code></a>,
-<a href="https://github.com/getmydia/mydia/blob/master/examples/nixos/full.nix"><code>full.nix</code></a>,
+<a href="https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/minimal.nix"><code>minimal.nix</code></a>,
+<a href="https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/full.nix"><code>full.nix</code></a>,
 and
-<a href="https://github.com/getmydia/mydia/blob/master/examples/nixos/with-oidc.nix"><code>with-oidc.nix</code></a>.
+<a href="https://github.com/getmydia/mydia/blob/v0.21.0/examples/nixos/with-oidc.nix"><code>with-oidc.nix</code></a>.
 The module itself is
-<a href="https://github.com/getmydia/mydia/blob/master/nix/module.nix"><code>nix/module.nix</code></a>,
+<a href="https://github.com/getmydia/mydia/blob/v0.21.0/nix/module.nix"><code>nix/module.nix</code></a>,
 which is the authoritative option list if this page ever falls behind.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ul>

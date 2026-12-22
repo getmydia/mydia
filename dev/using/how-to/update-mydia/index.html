@@ -699,6 +699,8 @@
       
         
       
+        
+      
     
     
     
@@ -1562,6 +1564,34 @@
     
   
     Try beta builds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../upgrade-to-rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade to the Rust server
   
 
     
@@ -3487,6 +3517,12 @@ database (see <a href="../backup-restore/">Backing Up and Restoring</a>). Your d
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">mydia</span><span class="p">:</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:master</span>
 </code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title"><code>:master</code> is the Rust server</p>
+<p><code>:latest</code> is still the Elixir server (0.21). Read
+<a href="../upgrade-to-rust/">Upgrade to the Rust server</a> before you switch: a
+database the Rust server has used cannot go back to <code>:latest</code>.</p>
+</div>
 <p>PostgreSQL users need the <code>-pg</code> variant, exactly as with the stable tags:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">services</span><span class="p">:</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">mydia</span><span class="p">:</span>
@@ -3504,6 +3540,7 @@ releases are built multi-arch, so on arm64 hardware you are limited to <code>:la
 <li>May contain experimental features</li>
 <li>May have breaking changes</li>
 <li>Not recommended for production</li>
+<li>Moves only when a change passes its tests</li>
 <li>Is not covered by release notes, so read the commit log if something changes under you</li>
 </ul>
 <p>If you want pre-release builds on arm64, use <code>:beta</code> (or <code>:beta-pg</code>), which is
