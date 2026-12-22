@@ -125,7 +125,10 @@ RUN cargo chef prepare --recipe-path /recipe.json
 FROM rust-toolchain AS server-deps
 COPY --from=server-recipe /root/.cargo/bin/cargo-chef /root/.cargo/bin/cargo-chef
 COPY --from=server-recipe /recipe.json /recipe.json
-RUN cargo chef cook --release --locked --recipe-path /recipe.json -p mydia-server --bin mydia
+# A Cargo profile: `release` for releases, `next` for the branch image.
+ARG SERVER_PROFILE=release
+ENV SERVER_PROFILE=${SERVER_PROFILE}
+RUN cargo chef cook --profile "$SERVER_PROFILE" --locked --recipe-path /recipe.json -p mydia-server --bin mydia
 
 FROM server-deps AS server
 COPY Cargo.toml Cargo.lock ./
@@ -141,8 +144,8 @@ ARG BUILD_VERSION=""
 ENV BUILD_VERSION=${BUILD_VERSION}
 ARG BUILD_COMMIT=""
 ENV BUILD_COMMIT=${BUILD_COMMIT}
-RUN cargo build --release --locked -p mydia-server --bin mydia && \
-    install -D target/release/mydia /out/mydia && \
+RUN cargo build --profile "$SERVER_PROFILE" --locked -p mydia-server --bin mydia && \
+    install -D "target/$SERVER_PROFILE/mydia" /out/mydia && \
     rm -rf target
 
 # ── rqbit: the built-in torrent engine ───────────────────────────────────────

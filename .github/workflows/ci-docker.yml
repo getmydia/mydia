@@ -101,6 +101,8 @@ jobs:
           context: .
           target: layer-cache
           platforms: linux/amd64
+          build-args: |
+            SERVER_PROFILE=next
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
 
@@ -115,6 +117,7 @@ jobs:
           platforms: linux/amd64
           provenance: false
           build-args: |
+            SERVER_PROFILE=next
             BUILD_COMMIT=${{ github.sha }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
@@ -165,6 +168,8 @@ jobs:
           context: .
           target: ${{ matrix.stage }}
           platforms: linux/amd64
+          build-args: |
+            SERVER_PROFILE=next
           push: false
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
 

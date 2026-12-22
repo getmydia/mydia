@@ -9,7 +9,6 @@ name: CI / Server
 #   test (n)           a third of the tests each, on SQLite and Postgres
 #   web                the SPA and its e2e, against a server it builds itself
 #   parity             the ledgers against the JUnit reports of test and web
-#   release-build      not on pushes to next, where the image is that build
 on:
   workflow_call:
   workflow_dispatch:
@@ -127,8 +126,8 @@ jobs:
   # is a manual pre-cutover step (docs/relay/cutover.md).
 
   # The SPA: generated client is current, unit tests, production build, e2e
-  # against the real binary. Uploads `web/dist` for the release build. It
-  # builds its own server, after the SPA, which the server embeds.
+  # against the real binary. It builds its own server, after the SPA, which the
+  # server embeds.
   web:
     runs-on: ubuntu-latest
     env:
@@ -152,10 +151,6 @@ jobs:
       - name: Lint and format
         run: pnpm -C web lint
       - run: pnpm -C web build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
       - run: pnpm -C web test
       - name: Build the server
         run: cargo build -p mydia-server
@@ -170,21 +165,6 @@ jobs:
         with:
           name: e2e-junit
           path: web/test-results/junit.xml
-
-  # A release build embeds the SPA, so it needs the `web` job's dist. A push to
-  # next builds the same thing, with the same profile, into its image.
-  release-build:
-    needs: web
-    if: github.event_name != 'push' || github.ref != 'refs/heads/next'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/nix-shell
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
-      - run: cargo build --release -p mydia-server
 
   # Ledgers match the inventory, every `verified` entry's evidence test passed in
   # this run's JUnit reports (one per shard, plus the e2e's), and the committed

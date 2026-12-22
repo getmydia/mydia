@@ -160,6 +160,13 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+# The `:next` image (ci-docker.yml), built on every push: release without the
+# two settings that make the final compile take over 20 minutes.
+[profile.next]
+inherits = "release"
+lto = false
+codegen-units = 16
+
 [workspace.lints.rust]
 unsafe_code = "deny"
 unused_qualifications = "warn"

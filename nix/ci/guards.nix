@@ -125,7 +125,7 @@
           find_line() { grep -nE "$1" "$scrub" | head -1 | cut -d: -f1 || true; }
 
           deps=$(find_line '^RUN cargo chef cook')
-          comp=$(find_line '^RUN cargo build --release --locked -p mydia-server')
+          comp=$(find_line '^RUN cargo build .*-p mydia-server')
           argline=$(find_line '^ARG BUILD_COMMIT')
           envline=$(find_line '^ENV BUILD_COMMIT')
 

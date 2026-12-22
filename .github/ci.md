@@ -14,7 +14,7 @@ than `README.md`.
 
 | Workflow | What it does |
 |---|---|
-| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on macOS and Windows, and on pushes to `next` calls `ci-docker.yml` and then moves `:next`. |
+| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on macOS and Windows and its release build, and on pushes to `next` calls `ci-docker.yml` and then moves `:next`. |
 | `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
 | `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:next-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
@@ -35,8 +35,12 @@ then points `:next` at the digest `Docker` already published.
 - **`:next` is verified, `:next-<commit>` is not.** The commit tag appears as soon
   as the image is built and smoke-tested, whatever the checks of that commit say
   later. To know whether they passed, look at the commit's `CI` run.
-- **macOS and Windows do not hold the image back.** Their jobs turn the run red
-  through `Test`.
+- **macOS, Windows and `Server / release-build` do not hold the image back.** They
+  turn the run red through `Test`.
+- **The image is not a release build.** It uses the `next` Cargo profile
+  (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
+  units, because the last compile of the release profile alone takes over 20
+  minutes. `release-build` keeps the release profile compiling.
 - **A newer push cancels the run before it**, except `Publish :next`: GitHub does
   not cancel a job whose condition is still true, and that one starts with
   `always()`. A commit superseded before its checks finish is therefore never

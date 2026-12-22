@@ -15,6 +15,7 @@ name: CI
 #   pins          master only: refresh the master-<name> pin of every output
 #   server        ci-server.yml: the server and the SPA, on Linux
 #   native        the server's clippy and tests on macOS and Windows
+#   release-build the server with the release profile
 #   Build / Android  outside the sandbox; runs when the plan finds no
 #                 ciAndroid.stamp for this run's Android inputs
 #   docker        push to next only: ci-docker.yml, in parallel with the checks,
@@ -362,6 +363,22 @@ jobs:
       - name: Test
         run: cargo nextest run --workspace --exclude mydia-relay --profile ci
 
+  # The release profile (thin LTO, one codegen unit), which releases ship and
+  # the :next image does not. Like `native`, it reds the run without holding the
+  # image back. A release build embeds the SPA and refuses the placeholder.
+  release-build:
+    name: Server / release-build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devenv shell -- bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nix-shell
+      - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web build
+      - run: cargo build --release -p mydia-server
+
   # mydia_smb's Samba integration tests need a root smbd, which the Nix
   # sandbox cannot provide: rust-mydia_smb-test runs the crate's tests with
   # the integration tests skipped, and this job runs them all against a real
@@ -484,7 +501,7 @@ jobs:
   # player-icons): a matrix leg's result is not addressable through `needs`.
   test:
     name: Test
-    needs: [guards, nix-result, server, native, smb]
+    needs: [guards, nix-result, server, native, release-build, smb]
     if: always()
     permissions: {}
     runs-on: ubuntu-latest
