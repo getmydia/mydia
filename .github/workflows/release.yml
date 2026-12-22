@@ -3,7 +3,7 @@ name: Release
 # Release procedure (Immutable Releases enabled on this repo).
 # Full docs: docs/contributing/releasing.md
 #
-#   1. SHA=$(git rev-parse origin/master)
+#   1. SHA=$(git rev-parse origin/elixir)
 #      gh release create vX.Y.Z --target "$SHA" --draft --prerelease \
 #        --notes-file notes.md
 #   2. gh workflow run release.yml -f version=vX.Y.Z
@@ -79,7 +79,8 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           RUN_NUMBER: ${{ github.run_number }}
           DISPATCH_SHA: ${{ github.sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          # Not the default branch: 0.21.x patches come from here, master is the Rust server.
+          DEFAULT_BRANCH: elixir
         run: |
           set -euo pipefail
 
