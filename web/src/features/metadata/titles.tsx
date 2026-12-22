@@ -78,11 +78,14 @@ export type IgnoreControls = {
   onUnignore: (item: Item) => void;
 };
 
+export type ExtraActions = (close: () => void) => ReactNode;
+
 export type Titles = {
   actions: ItemActionsConfig;
   /** An item with what was added since its list was loaded. */
   decorate: (item: Item) => Item;
-  openTitle: (item: Item) => void;
+  /** `actions` are extra buttons for the popup, given a way to close it. */
+  openTitle: (item: Item, actions?: ExtraActions) => void;
   openPerson: (person: PersonStub) => void;
   /** The popups; render them once on the page. */
   dialogs: ReactNode;
@@ -118,7 +121,9 @@ export function useTitles({
   const t = useT();
   const queryClient = useQueryClient();
   const role = useMe().data?.role;
-  const [selected, setSelected] = useState<Item | null>(null);
+  const [opened, setOpened] = useState<{ item: Item; actions?: ExtraActions } | null>(null);
+  const selected = opened?.item ?? null;
+  const setSelected = (item: Item | null) => setOpened(item && { item });
   const [person, setPerson] = useState<PersonStub | null>(null);
   const [configuring, setConfiguring] = useState<Item | null>(null);
   const [adding, setAdding] = useState<Set<string>>(new Set());
@@ -135,7 +140,7 @@ export function useTitles({
       if (configuring) {
         setConfiguring(null);
       } else if (selected) {
-        setSelected(null);
+        setOpened(null);
       } else {
         setPerson(null);
       }
@@ -261,7 +266,7 @@ export function useTitles({
   return {
     actions,
     decorate,
-    openTitle: setSelected,
+    openTitle: (item, extra) => setOpened({ item, actions: extra }),
     openPerson,
     dialogs: (
       <>
@@ -283,6 +288,7 @@ export function useTitles({
             error={details.isError}
             actions={actions}
             ignore={ignore}
+            extraActions={opened?.actions?.(() => setSelected(null))}
             recommendations={(recommendations.data ?? []).map(decorate)}
             onSelect={setSelected}
             onOpenPerson={openPerson}

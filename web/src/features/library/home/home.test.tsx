@@ -166,6 +166,50 @@ test("home_shelf_rates_a_title_and_takes_the_rating_back", async () => {
   expect(undo?.body).toMatchObject({ id: item.id, shelf_id: "s1" });
 });
 
+test("home_shelf_title_can_be_rated_from_its_popup", async () => {
+  const item = {
+    id: "00000000-0000-4000-8000-0000000000a1",
+    position: 0,
+    media_type: "movie",
+    provider: "tmdb",
+    provider_id: 77,
+    reason: "Because you liked Harbour Lights",
+    title: "Copper Tide",
+    year: 2020,
+    poster_path: null,
+    added: false,
+    library_item_id: null,
+    library_monitored: null,
+  };
+  const other = { ...item, id: "00000000-0000-4000-8000-0000000000a2", provider_id: 78 };
+  const added = { ...other, title: "Paper Lanterns", added: true };
+  const shelf = (items: unknown[]) => ({
+    body: [{ slug: "picks", key: "for-you", title: "Picked for you", items, added: [] }],
+  });
+  const calls = stubApi(
+    routes(["shelves"], {
+      "GET /api/v1/plugins/shelves": [shelf([item, added]), shelf([added])],
+      [`POST /api/v1/plugins/shelves/items/${item.id}/rate`]: { body: { ...item, shelf_id: "s1" } },
+    }),
+  );
+  renderApp("/");
+  const open = async (name: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: `View details for ${name}` }));
+    return within(await screen.findByRole("dialog"));
+  };
+  // An added title was a good pick already.
+  const noted = await open("Paper Lanterns");
+  expect(noted.queryByRole("button", { name: "Not for me" })).toBeNull();
+  fireEvent.click(noted.getByRole("button", { name: "Close" }));
+
+  const popup = await open("Copper Tide");
+  expect(popup.getByRole("button", { name: "Seen it, liked it" })).toBeInTheDocument();
+  fireEvent.click(popup.getByRole("button", { name: "Not for me" }));
+  expect(await screen.findByText("Copper Tide won't be suggested again.")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls.find((c) => c.path.endsWith("/rate"))?.body).toEqual({ rating: "down" });
+});
+
 test("home_regional_rail_switches_source", async () => {
   const calls = stubApi(
     routes(

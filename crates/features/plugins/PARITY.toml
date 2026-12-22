@@ -262,7 +262,7 @@ status = "ported"
 evidence = [
   "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
 ]
-notes = "SPA `/plugins/:slug` page host ported: page-session minting (session id, frame token, choices), sandboxed iframe with frame_token URL, theme bridge on load and color-scheme changes, write-confirmation modal from POST /{slug}/pending with confirm/deny posting mydia confirmed/denied/expired messages and ignoring requests while a decision is pending, Activity link; component tests in web/src/features/plugins/PluginPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. SIMPLIFIED: a missing, disabled or not-granted page renders an in-page unavailable notice with a Home button instead of Elixir's redirect to `/`. An open page gets a new frame token every 45 minutes (`POST /{slug}/page-session/{session_id}/token`)."
+notes = "SPA `/plugins/:slug` page host ported: page-session minting (session id, frame token, choices), sandboxed iframe with frame_token URL, theme bridge on load and color-scheme changes, write-confirmation modal from POST /{slug}/pending with confirm/deny posting mydia confirmed/denied/expired messages and ignoring requests while a decision is pending, Activity link; component tests in web/src/features/plugins/PluginPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. A missing, disabled or not-granted page goes to `/`, as in Elixir. An open page gets a new frame token every 45 minutes (`POST /{slug}/page-session/{session_id}/token`)."
 
 [[entry]]
 id = "page:/plugins/:slug/activity"

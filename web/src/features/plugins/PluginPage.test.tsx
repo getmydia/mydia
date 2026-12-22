@@ -105,7 +105,7 @@ test("an_open_page_gets_a_new_token_before_the_old_one_expires", async () => {
   }
 });
 
-test("unavailable_page_shows_notice_and_other_errors_retry", async () => {
+test("an_unavailable_page_goes_home", async () => {
   stubApi(
     base({
       "POST /api/v1/plugins/demo/page-session": {
@@ -114,9 +114,8 @@ test("unavailable_page_shows_notice_and_other_errors_retry", async () => {
       },
     }),
   );
-  renderApp("/plugins/demo");
-  expect(await screen.findByText("This plugin page is not available.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
+  const { router } = renderApp("/plugins/demo");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
 });
 
 test("page_session_error_can_retry", async () => {
