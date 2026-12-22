@@ -2,26 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { getLocale, useT } from "../../i18n";
+import { formatFull, useTimeDisplay } from "../../app/timeDisplay";
+import { useT } from "../../i18n";
 import { check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 
 type ErrorRow = components["schemas"]["ErrorSummary"];
 type ErrorDetail = components["schemas"]["ErrorDetailView"];
 type ActionKind = "resolve" | "unresolve" | "mute" | "unmute" | "delete";
 
-const fmt = (iso: string) => {
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "medium",
-    }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-};
-
 export function AdminErrorsPage() {
   const t = useT();
+  const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState("unresolved");
   const [search, setSearch] = useState("");
@@ -181,7 +172,7 @@ export function AdminErrorsPage() {
                     </div>
                   </td>
                   <td>{row.occurrences_count}</td>
-                  <td className="text-xs">{fmt(row.last_occurrence_at)}</td>
+                  <td className="text-xs">{formatFull(row.last_occurrence_at, display)}</td>
                   <td>
                     <span
                       className={`badge badge-sm ${row.status === "resolved" ? "badge-success" : "badge-error"}`}
@@ -299,6 +290,7 @@ function ErrorDetailModal({
   onAction: (kind: ActionKind) => void;
 }) {
   const t = useT();
+  const display = useTimeDisplay();
   const detail = useQuery({
     queryKey: ["system", "errors", "detail", row.id] as const,
     queryFn: async (): Promise<ErrorDetail> => {
@@ -342,7 +334,9 @@ function ErrorDetailModal({
           <div className="max-h-64 space-y-2 overflow-y-auto">
             {occurrences.map((occ) => (
               <div key={occ.id} className="rounded-box bg-base-200 p-3 text-xs">
-                <div className="mb-1 font-mono text-base-content/60">{fmt(occ.inserted_at)}</div>
+                <div className="mb-1 font-mono text-base-content/60">
+                  {formatFull(occ.inserted_at, display)}
+                </div>
                 <div className="whitespace-pre-wrap break-words">{occ.reason}</div>
                 <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all text-base-content/70">
                   {JSON.stringify(occ.context, null, 2)}

@@ -1,25 +1,7 @@
-import { getLocale, pt } from "../../i18n";
+import { pt } from "../../i18n";
 import type { HealthView, SyncRunView } from "./api";
 
 export type Translate = (msgid: string, vars?: Record<string, string | number>) => string;
-
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) {
-    return "—";
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
-}
 
 export function serverTypeLabel(type: string): string {
   if (type === "jellyfin") {

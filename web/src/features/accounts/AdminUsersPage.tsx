@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type Role, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { check, type Flash, FlashBanner, failureText, formatDate, Modal } from "./adminUi";
 import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
@@ -61,6 +62,7 @@ type Dialog =
 
 export function AdminUsersPage() {
   const t = useT();
+  const display = useTimeDisplay();
   const me = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -257,7 +259,7 @@ export function AdminUsersPage() {
           {
             label: t("Last Login"),
             cell: (u) => (
-              <span className="text-sm">{formatDate(u.last_login_at) ?? t("Never")}</span>
+              <span className="text-sm">{formatDate(u.last_login_at, display) ?? t("Never")}</span>
             ),
           },
           {

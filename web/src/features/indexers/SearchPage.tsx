@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { atLeast, useMe } from "../../app/auth";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { formatDate, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
@@ -567,6 +568,7 @@ export function SearchPage() {
 
 function ResultRow({ result, onSelect }: { result: IndexerSearchResult; onSelect: () => void }) {
   const t = useT();
+  const display = useTimeDisplay();
   const type = detectResultType(result);
   const badges = qualityBadges(result.quality);
   const sources = result.sources && result.sources.length > 0 ? result.sources : null;
@@ -665,7 +667,9 @@ function ResultRow({ result, onSelect }: { result: IndexerSearchResult; onSelect
             )}
           </div>
           {result.published_at && (
-            <span className="text-xs text-base-content/60">{formatDate(result.published_at)}</span>
+            <span className="text-xs text-base-content/60">
+              {formatDate(result.published_at, display)}
+            </span>
           )}
         </div>
       </td>
@@ -681,6 +685,7 @@ function ResultDetailModal({
   onClose: () => void;
 }) {
   const t = useT();
+  const display = useTimeDisplay();
   const type = detectResultType(result);
   const isUsenet = result.download_protocol === "nzb";
   const score = healthScore(result);
@@ -794,7 +799,7 @@ function ResultDetailModal({
         {result.published_at && (
           <div className="flex items-center gap-2">
             <span className="text-base-content/70">{t("Published:")}</span>
-            <span className="font-semibold">{formatDate(result.published_at)}</span>
+            <span className="font-semibold">{formatDate(result.published_at, display)}</span>
           </div>
         )}
         <div className="flex items-center gap-2">

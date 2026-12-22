@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from "react";
+import { formatDisplay, type TimeDisplay } from "../../app/timeDisplay";
 import { getLocale } from "../../i18n";
 import { errorMessage } from "./messages";
 
@@ -84,18 +85,9 @@ export function Modal({
   );
 }
 
-export function formatDate(iso: string | null | undefined): string | null {
-  if (!iso) {
-    return null;
-  }
-  const date = new Date(iso);
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), { dateStyle: "medium" }).format(
-      date,
-    );
-  } catch {
-    return date.toLocaleDateString();
-  }
+/** `format(value, :date, display)`; null without a date. */
+export function formatDate(iso: string | null | undefined, display: TimeDisplay): string | null {
+  return iso ? formatDisplay(iso, "date", display) : null;
 }
 
 /** `format(value, :datetime, display)`: a date and time in the user's zone and clock preference. */

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { check, type Flash, FlashBanner, formatDate } from "./adminUi";
 import {
@@ -34,6 +35,7 @@ const keysQuery = {
 
 export function AdminApiKeysPage() {
   const t = useT();
+  const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const keys = useQuery(keysQuery);
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -130,9 +132,9 @@ export function AdminApiKeysPage() {
                   <span className="font-mono">{key.key_prefix}...</span>
                   {" · "}
                   {t("Created %{created} · Last used %{last_used} · Expires %{expires}", {
-                    created: formatDate(key.inserted_at) ?? never,
-                    last_used: formatDate(key.last_used_at) ?? never,
-                    expires: formatDate(key.expires_at) ?? never,
+                    created: formatDate(key.inserted_at, display) ?? never,
+                    last_used: formatDate(key.last_used_at, display) ?? never,
+                    expires: formatDate(key.expires_at, display) ?? never,
                   })}
                 </>
               }

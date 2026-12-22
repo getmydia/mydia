@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
 import {
@@ -11,7 +12,8 @@ import {
   undoJournalBatch,
   undoJournalEntry,
 } from "./api";
-import { formatJournalTime, journalStatusClass, journalStatusLabel } from "./presentation";
+import { HeroIcon } from "./HeroIcon";
+import { journalStatusClass, journalStatusLabel } from "./presentation";
 
 type Batch = { id: string; first: PluginJournalEntry; entries: PluginJournalEntry[] };
 
@@ -33,6 +35,7 @@ function groupBatches(entries: PluginJournalEntry[]): Batch[] {
 /** `MydiaWeb.PluginPageLive.Activity`: the signed-in user's journaled writes for one plugin, with undo. */
 export function PluginActivityPage() {
   const t = useT();
+  const display = useTimeDisplay();
   const { slug } = useParams({ strict: false }) as { slug: string };
   const queryClient = useQueryClient();
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -97,14 +100,14 @@ export function PluginActivityPage() {
   const batches = groupBatches(entries);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="max-w-2xl space-y-4">
       <Link
         to="/plugins/$slug"
         params={{ slug }}
         id="activity-back"
         className="btn btn-ghost btn-sm"
       >
-        {t("Back")}
+        <HeroIcon name="arrow-left" className="h-4 w-4" /> {t("Back")}
       </Link>
       <h1 className="text-xl font-semibold">{t("Activity")}</h1>
       <FlashBanner flash={flash} />
@@ -135,7 +138,7 @@ export function PluginActivityPage() {
             <div className="card-body gap-2 p-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-base-content/60">
-                  {formatJournalTime(batch.first.inserted_at)}
+                  {formatDisplay(batch.first.inserted_at, "datetime", display)}
                 </span>
                 {batch.entries.length > 1 &&
                   batch.entries.some((entry) => entry.status === "applied") && (

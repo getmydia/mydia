@@ -3,7 +3,8 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { getLocale, useT } from "../../i18n";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { formatFileSize } from "../system/StatusPage";
 import { AdministrationPage } from "./AdminHubChrome";
@@ -23,20 +24,10 @@ export const episodeCode = (
 ) =>
   number === null || number === undefined ? `S${pad(season)}` : `S${pad(season)}E${pad(number)}`;
 
-function formatDateTime(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(iso));
-  } catch {
-    return new Date(iso).toLocaleString();
-  }
-}
-
 /** `/admin/smart-space` (Elixir `AdminSmartSpaceLive.Index`). */
 export function SmartSpacePage() {
   const t = useT();
+  const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false }) as { tab?: string };
   const tab = search.tab === "kept" ? "kept" : "upcoming";
@@ -119,7 +110,7 @@ export function SmartSpacePage() {
         <div className="stat">
           <div className="stat-title">{t("Last run")}</div>
           <div className="stat-value text-2xl">
-            {data?.last_run_at ? formatDateTime(data.last_run_at) : t("never")}
+            {data?.last_run_at ? formatDisplay(data.last_run_at, "datetime", display) : t("never")}
           </div>
         </div>
       </div>

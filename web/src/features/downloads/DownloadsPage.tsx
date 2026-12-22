@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { canEditMedia, useMe } from "../../app/auth";
-import { useTimeDisplay } from "../../app/timeDisplay";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
@@ -32,7 +32,6 @@ import {
   displayStatus,
   displayTitle,
   failureReasonLabel,
-  formatDateTime,
   formatFileSize,
   formatNextRetry,
   formatProgress,
@@ -1402,6 +1401,7 @@ function DownloadDetail({
   applyingMapping?: boolean;
   onClose: () => void;
 }) {
+  const display = useTimeDisplay();
   const badge = displayStatus(t, download);
   const issue = importIssue(download);
   const quality = showValue(metadataValue(download.metadata, "quality"));
@@ -1584,7 +1584,9 @@ function DownloadDetail({
               </div>
               <div className="timeline-end timeline-box text-sm">
                 <span className="font-medium">{label}</span>
-                <span className="ml-1 text-base-content/60">{formatDateTime(at)}</span>
+                <span className="ml-1 text-base-content/60">
+                  {formatDisplay(at, "datetime", display)}
+                </span>
               </div>
             </li>
           ))}

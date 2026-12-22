@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { meQuery, type User } from "../../app/auth";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { formatDate } from "./adminUi";
 import { HeroIcon } from "./kit";
@@ -77,6 +78,7 @@ export function PasskeysSection({
   onFlash: (f: Flash) => void;
 }) {
   const t = useT();
+  const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
   const [password, setPassword] = useState("");
@@ -213,8 +215,8 @@ export function PasskeysSection({
                 <div className="text-xs text-base-content/60">
                   {t("Works at %{site} · Added %{added} · Last used %{last_used}", {
                     site: passkey.rp_id,
-                    added: formatDate(passkey.inserted_at) ?? t("never"),
-                    last_used: formatDate(passkey.last_used_at) ?? t("never"),
+                    added: formatDate(passkey.inserted_at, display) ?? t("never"),
+                    last_used: formatDate(passkey.last_used_at, display) ?? t("never"),
                   })}
                 </div>
               </div>

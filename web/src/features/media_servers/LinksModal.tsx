@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, Modal } from "../accounts/adminUi";
 import {
@@ -22,7 +23,6 @@ import {
   watchSyncStatus,
 } from "./api";
 import {
-  formatDateTime,
   healthStatusClass,
   healthStatusLabel,
   lastSyncedAt,
@@ -104,6 +104,7 @@ export function LinksModal({
   onSaved: (server: MediaServerConfigView) => void;
 }) {
   const t = useT();
+  const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [form, setForm] = useState<LinkFormState | null>(null);
@@ -350,11 +351,11 @@ export function LinksModal({
                 <dt className="text-base-content/60">
                   {t("Last synced %{time}", { time: "" }).trim()}
                 </dt>
-                <dd>{formatDateTime(ws.last_synced_at)}</dd>
+                <dd>{formatDisplay(ws.last_synced_at, "datetime", display)}</dd>
               </div>
               <div>
                 <dt className="text-base-content/60">{t("Last mapping refresh")}</dt>
-                <dd>{formatDateTime(ws.last_mapping_refresh_at)}</dd>
+                <dd>{formatDisplay(ws.last_mapping_refresh_at, "datetime", display)}</dd>
               </div>
             </dl>
           )}
@@ -380,7 +381,7 @@ export function LinksModal({
             </button>
             {lastSync && (
               <span className="text-xs text-base-content/60">
-                {t("Last synced %{time}", { time: formatDateTime(lastSync) })}
+                {t("Last synced %{time}", { time: formatDisplay(lastSync, "datetime", display) })}
               </span>
             )}
           </div>

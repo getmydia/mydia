@@ -1,5 +1,5 @@
 import type { TimeDisplay } from "../../app/timeDisplay";
-import { getLocale, type npt, type nt, type pt, type t as translate } from "../../i18n";
+import type { npt, nt, pt, t as translate } from "../../i18n";
 import type { DownloadView, HealthResult } from "./api";
 
 export type Translate = typeof translate & {
@@ -103,25 +103,6 @@ export function formatDuration(t: Translate, totalSeconds: number): string {
     return unit(minutes, "minute", "minutes");
   }
   return unit(seconds, "second", "seconds");
-}
-
-/** Relative time helpers (`format_relative_time/2`, `format_date_time/2`). */
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) {
-    return "—";
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
 }
 
 /** `MydiaWeb.DateTimeFormat.format(dt, :datetime, display)`: `Dec 17, 2026, 4:00 AM`. */

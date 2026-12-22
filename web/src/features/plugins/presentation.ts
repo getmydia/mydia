@@ -1,4 +1,4 @@
-import { getLocale, npt, nt, pt, t } from "../../i18n";
+import { npt, nt, pt, t } from "../../i18n";
 import { PRESENTATION } from "../system/presentation";
 
 export const isMap = (value: unknown): value is Record<string, unknown> =>
@@ -22,68 +22,6 @@ export function formatBytes(bytes: unknown): string {
     return `${(bytes / 1_024).toFixed(1)} KB`;
   }
   return `${bytes} B`;
-}
-
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) {
-    return "—";
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "medium",
-    }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
-}
-
-export function formatJournalTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
-}
-
-export function formatLogTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      timeStyle: "medium",
-    }).format(date);
-  } catch {
-    return date.toLocaleTimeString();
-  }
-}
-
-export function formatLogFullTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  try {
-    return new Intl.DateTimeFormat(getLocale().replace("_", "-"), {
-      dateStyle: "medium",
-      timeStyle: "medium",
-    }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
 }
 
 export type CapLine = { label: string; isNew: boolean };

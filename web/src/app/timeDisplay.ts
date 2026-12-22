@@ -43,7 +43,7 @@ export function useTimeDisplay(): TimeDisplay {
   return { timeZone: useTimeZone(), clock: clockOf(useMe().data?.preferences ?? {}) };
 }
 
-export type Preset = "date" | "time" | "datetime";
+export type Preset = "date" | "time" | "time_seconds" | "datetime";
 
 /** `MydiaWeb.DateTimeFormat.format/3` (`%b %-d, %Y, %H:%M` and friends); "—" for nil. */
 export function formatDisplay(
@@ -64,15 +64,13 @@ export function formatDisplay(
   } catch {
     parts = partsOf(date, "UTC", display.clock);
   }
-  const time =
-    display.clock === "h12"
-      ? `${parts.hour}:${parts.minute} ${parts.dayPeriod}`
-      : `${parts.hour}:${parts.minute}`;
+  const clock = `${parts.hour}:${parts.minute}${preset === "time_seconds" ? `:${parts.second}` : ""}`;
+  const time = display.clock === "h12" ? `${clock} ${parts.dayPeriod}` : clock;
   const day = `${parts.month} ${parts.day}, ${parts.year}`;
   if (preset === "date") {
     return day;
   }
-  if (preset === "time") {
+  if (preset === "time" || preset === "time_seconds") {
     return time;
   }
   return `${day}, ${time}`;
@@ -87,6 +85,7 @@ function partsOf(date: Date, timeZone: string, clock: "h12" | "h24"): Record<str
     day: "numeric",
     hour: clock === "h12" ? "numeric" : "2-digit",
     minute: "2-digit",
+    second: "2-digit",
     hourCycle: clock === "h12" ? "h12" : "h23",
   }).formatToParts(date)) {
     out[part.type] = part.value;

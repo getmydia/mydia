@@ -1,17 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { formatDisplay, formatFull, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { type Flash, Modal } from "../accounts/adminUi";
 import { listLogs, type PluginConfig, pluginErrorMessage, pluginsKeys, testInvoke } from "./api";
-import {
-  asMap,
-  asStringList,
-  formatLogFullTime,
-  formatLogTime,
-  logLevelLabel,
-  logRowClass,
-  sourceTag,
-} from "./presentation";
+import { asMap, asStringList, logLevelLabel, logRowClass, sourceTag } from "./presentation";
 
 const LEVELS = ["debug", "info", "warn", "error"] as const;
 
@@ -26,6 +19,7 @@ export function PluginLogsModal({
   onFlash: (flash: Flash) => void;
 }) {
   const t = useT();
+  const display = useTimeDisplay();
   const [tab, setTab] = useState<"activity" | "test">("activity");
   const [level, setLevel] = useState("debug");
   const [query, setQuery] = useState("");
@@ -137,9 +131,9 @@ export function PluginLogsModal({
               <div key={log.id} className={`flex items-baseline gap-2 ${logRowClass(log.level)}`}>
                 <span
                   className="shrink-0 tabular-nums opacity-40"
-                  title={formatLogFullTime(log.inserted_at)}
+                  title={formatFull(log.inserted_at, display)}
                 >
-                  {formatLogTime(log.inserted_at)}
+                  {formatDisplay(log.inserted_at, "time_seconds", display)}
                 </span>
                 <span className="w-5 shrink-0 opacity-50" title={log.source}>
                   {sourceTag(log.source)}

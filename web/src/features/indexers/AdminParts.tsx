@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { AdminList, AdminRow, EnvLockBadge, RowAction, RowActions } from "./adminChrome";
@@ -194,10 +195,11 @@ export function CooldownBadge({
   until: string | null | undefined;
 }) {
   const t = useT();
+  const display = useTimeDisplay();
   if (!until || Date.parse(until) <= Date.now()) {
     return null;
   }
-  const time = new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = formatDisplay(until, "time", display);
   return (
     <span id={`indexer-cooldown-${indexerId}`} className="badge badge-warning badge-sm">
       <HeroIcon name="hero-clock" className="w-3 h-3 mr-1" />

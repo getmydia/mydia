@@ -312,7 +312,7 @@ export function TitleCard({
         <div className="absolute top-2 left-2 z-10">
           <div className="badge badge-warning gap-1 shadow-md">
             <HeroIcon name="star-solid" className="h-3 w-3" />
-            <span className="text-xs">{Math.round(vote * 10) / 10}</span>
+            <span className="text-xs">{vote.toFixed(1)}</span>
           </div>
         </div>
       )}
@@ -621,7 +621,7 @@ export function DiscoverDetailModal({
                   {typeof vote === "number" && vote > 0 && (
                     <span className="badge badge-warning gap-1">
                       <HeroIcon name="star-solid" className="h-3 w-3" />
-                      {Math.round(vote * 10) / 10}
+                      {vote.toFixed(1)}
                     </span>
                   )}
                   {runtime && <span className="badge badge-ghost">{runtime}</span>}
