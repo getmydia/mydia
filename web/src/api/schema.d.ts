@@ -6219,7 +6219,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What is streaming and transcoding for download right now. */
+        /**
+         * What is streaming and transcoding for download right now, and what was
+         *     played last.
+         */
         get: operations["streaming_get_dashboard"];
         put?: never;
         post?: never;
@@ -6581,6 +6584,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/crash-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports waiting to be sent and errors tracked here
+         *     (`Mydia.CrashReporter.stats/0`).
+         */
+        get: operations["system_get_crash_reports"];
+        put?: never;
+        post?: never;
+        /** Drops the reports waiting to be sent (`Mydia.CrashReporter.clear_queue/0`). */
+        delete: operations["system_clear_crash_reports"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/errors": {
         parameters: {
             query?: never;
@@ -6850,10 +6874,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Plays per UTC day and the most recent plays, from `playback.started`
-         *     events.
-         */
+        /** Plays per day in the server's time zone, from `playback.started` events. */
         get: operations["system_get_playback_stats"];
         put?: never;
         post?: never;
@@ -7747,6 +7768,15 @@ export interface components {
             name: string;
             ok: boolean;
         };
+        /** @description Statistics for the admin settings page (`CrashReporter.stats/0`). */
+        CrashReportStats: {
+            enabled: boolean;
+            metadata_relay_url: string;
+            /** Format: int64 */
+            queued_reports: number;
+            /** Format: int64 */
+            tracked_errors: number;
+        };
         /** @description A new collection. */
         CreateBody: {
             description?: string | null;
@@ -7899,6 +7929,8 @@ export interface components {
         Dashboard: {
             /** @description Download jobs queued or transcoding. */
             jobs: components["schemas"]["JobView"][];
+            /** @description The last 15 plays, newest first, one per viewer and title. */
+            plays: components["schemas"]["PlayView"][];
             /** @description The 15 most recently updated finished (ready or failed) jobs. */
             recent: components["schemas"]["JobView"][];
             /** @description Running HLS, direct play and remux sessions, newest first. */
@@ -7911,7 +7943,7 @@ export interface components {
             /** @description None for an account without a username (an OIDC user). */
             username?: string | null;
         };
-        /** @description Plays on one UTC day. */
+        /** @description Plays on one day in the server's time zone. */
         DayPlays: {
             /**
              * Format: int32
@@ -9214,7 +9246,6 @@ export interface components {
         };
         /** @description A download transcode job. */
         JobView: {
-            episode?: string | null;
             error?: string | null;
             /** Format: int64 */
             file_size?: number | null;
@@ -9232,7 +9263,10 @@ export interface components {
             started_at?: string | null;
             /** @description `pending`, `transcoding`, `ready` or `failed`. */
             status: string;
+            /** @description The movie's title, or `<show> - SxxEyy`. */
             title?: string | null;
+            /** @description `download`, `stream` or `direct`. */
+            type: string;
             /** Format: date-time */
             updated_at: string;
             user?: null | components["schemas"]["DashboardUser"];
@@ -11163,6 +11197,16 @@ export interface components {
             tonemap?: string | null;
             video_codec?: string | null;
         };
+        /** @description A play on this server (`Playback.Stats.recent_plays/1`). */
+        PlayView: {
+            /** Format: date-time */
+            played_at: string;
+            /** @description The movie's or the show's poster. */
+            poster_path?: string | null;
+            /** @description The movie's title, or `<show> - SxxEyy`. */
+            title: string;
+            user?: null | components["schemas"]["DashboardUser"];
+        };
         /** @description One entry of a Play All queue. */
         PlayableItem: {
             /**
@@ -11213,8 +11257,6 @@ export interface components {
         PlaybackStats: {
             /** @description One entry per day of the window, oldest first, zero days included. */
             plays_per_day: components["schemas"]["DayPlays"][];
-            /** @description Newest first, one per (viewer, title). */
-            recent_plays: components["schemas"]["RecentPlay"][];
         };
         PluginAccountLink: {
             external_user_id?: string | null;
@@ -11745,20 +11787,6 @@ export interface components {
             count: number;
             queue: string;
             state: string;
-        };
-        /** @description One play. */
-        RecentPlay: {
-            /**
-             * Format: date-time
-             * @description When playback started.
-             */
-            played_at: string;
-            /** Format: uuid */
-            resource_id: string;
-            /** @description `media_item` (a movie) or `episode`. */
-            resource_type: string;
-            /** @description The viewer's id as recorded (not necessarily a user id). */
-            user_id?: string | null;
         };
         RecoveryCodeRequest: {
             code: string;
@@ -28548,7 +28576,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sessions, queued or running download jobs, recent finished jobs */
+            /** @description Sessions, queued or running download jobs, recent finished jobs, recent plays */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29478,6 +29506,72 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_crash_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Crash report figures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrashReportStats"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_clear_crash_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queue emptied */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

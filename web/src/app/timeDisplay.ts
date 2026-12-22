@@ -1,22 +1,46 @@
-import { useMe } from "../../../app/auth";
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../i18n";
+import { useBootstrap, useMe } from "./auth";
 
 /** `Mydia.TimeDisplay`: the zone and clock the web UI renders timestamps in. */
 export type TimeDisplay = { timeZone: string; clock: "h12" | "h24" };
 
+const known = (zone: unknown): zone is string => {
+  if (typeof zone !== "string" || zone.trim() === "") {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
- * SIMPLIFIED(small-admin): the instance zone (`TZ`) is not exposed to the SPA,
- * so a user without a `time_zone` preference sees UTC; a full port reads it
- * from the server config.
+ * The zone the user's times and local days are shown in (`TimeDisplay.resolve/3`): the
+ * `time_zone` preference when it names a known zone, else the server's (`TZ`), else UTC.
  */
+export function useTimeZone(): string {
+  const stored = useMe().data?.preferences?.time_zone;
+  const instance = useBootstrap().data?.instance_time_zone;
+  return known(stored) ? stored : known(instance) ? instance : "UTC";
+}
+
+/** The user's preferences with `time_zone` resolved, for the formatters that take preferences. */
+export function useTimePrefs(): Record<string, unknown> {
+  const prefs = useMe().data?.preferences;
+  const time_zone = useTimeZone();
+  return { ...prefs, time_zone };
+}
+
+/** The clock of `prefs`: `auto` is a 12-hour clock for English, a 24-hour clock otherwise. */
+function clockOf(prefs: Record<string, unknown>): TimeDisplay["clock"] {
+  const format = prefs.clock_format;
+  return format === "12" || (format !== "24" && getLocale() === "en") ? "h12" : "h24";
+}
+
 export function useTimeDisplay(): TimeDisplay {
-  const prefs = (useMe().data?.preferences ?? {}) as Record<string, unknown>;
-  const zone =
-    typeof prefs.time_zone === "string" && prefs.time_zone !== "" ? prefs.time_zone : "UTC";
-  const format = typeof prefs.clock_format === "string" ? prefs.clock_format : "auto";
-  const clock =
-    format === "12" ? "h12" : format === "24" ? "h24" : getLocale() === "en" ? "h12" : "h24";
-  return { timeZone: zone, clock };
+  return { timeZone: useTimeZone(), clock: clockOf(useMe().data?.preferences ?? {}) };
 }
 
 export type Preset = "date" | "time" | "datetime";
@@ -73,7 +97,7 @@ function partsOf(date: Date, timeZone: string, clock: "h12" | "h24"): Record<str
   return out;
 }
 
-type Translate = ReturnType<typeof import("../../../i18n").useT>;
+type Translate = ReturnType<typeof import("../i18n").useT>;
 
 /** `MydiaWeb.RelativeTime.from_now/2`: "5 minutes ago", "just now", "in 2 hours"; one unit, a month is 30 days. */
 export function fromNow(

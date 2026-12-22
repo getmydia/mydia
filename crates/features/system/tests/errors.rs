@@ -151,6 +151,8 @@ async fn errors_require_admin_auth() {
         ("POST", "/api/v1/system/errors/1/mute"),
         ("POST", "/api/v1/system/errors/1/unmute"),
         ("DELETE", "/api/v1/system/errors/1"),
+        ("GET", "/api/v1/system/crash-reports"),
+        ("DELETE", "/api/v1/system/crash-reports"),
     ] {
         let (unauth, _) = call_json(&router, method, path, None).await;
         assert_eq!(unauth, StatusCode::UNAUTHORIZED, "{method} {path}");

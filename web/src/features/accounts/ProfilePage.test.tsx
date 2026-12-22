@@ -275,7 +275,7 @@ test("links_and_unlinks_an_oidc_account", async () => {
     }),
   );
   renderApp("/profile");
-  const link = await screen.findByRole("button", { name: "Link OpenID Connect account" });
+  const link = await screen.findByRole("button", { name: "Link SSO account" });
   expect(link.closest("form")?.getAttribute("action")).toBe("/auth/oidc/link");
 });
 
@@ -287,10 +287,58 @@ test("unlinks_an_oidc_account", async () => {
       "DELETE /auth/oidc/link": { status: 204 },
     }),
   );
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   renderApp("/profile");
-  fireEvent.click(await screen.findByRole("button", { name: "Unlink OpenID Connect account" }));
-  expect(await screen.findByText("OpenID Connect account unlinked")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Unlink SSO" }));
+  expect(await screen.findByText("SSO has been unlinked from your account.")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE" && c.path === "/auth/oidc/link")).toBe(true);
+});
+
+test("a_refused_unlink_shows_the_reason_from_the_redirect", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/accounts/bootstrap": { body: { ...BOOTSTRAP, oidc_enabled: true } },
+      "GET /api/v1/accounts/me": { body: { ...user(), auth_type: "both" } },
+      "DELETE /auth/oidc/link": { status: 200 },
+    }),
+  );
+  // The browser follows the redirect; the page reads where it ended.
+  const stubbed = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: Request) => {
+    const response = await stubbed(input);
+    return input.method === "DELETE"
+      ? Object.defineProperty(response, "url", {
+          value: "http://localhost/profile?error=oidc_no_local_credential",
+        })
+      : response;
+  });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  renderApp("/profile");
+  fireEvent.click(await screen.findByRole("button", { name: "Unlink SSO" }));
+  expect(
+    await screen.findByText(
+      "Your sign-in is managed by your SSO provider, so it cannot be unlinked.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Unlink SSO" })).toBeInTheDocument();
+});
+
+test("an_sso_only_account_sees_why_it_cannot_unlink", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/accounts/bootstrap": { body: { ...BOOTSTRAP, oidc_enabled: true } },
+      "GET /api/v1/accounts/me": { body: { ...user(), auth_type: "oidc" } },
+      "GET /api/v1/accounts/me/passkeys": { body: [] },
+    }),
+  );
+  renderApp("/profile");
+  expect(
+    await screen.findByText("Your account is linked to your SSO provider."),
+  ).toBeInTheDocument();
+  expect(document.getElementById("sso-unlink-blocked")).toHaveTextContent(
+    "managed by your SSO provider",
+  );
+  expect(screen.queryByRole("button", { name: "Unlink SSO" })).not.toBeInTheDocument();
 });
 
 test("sets_up_two_factor_and_shows_recovery_codes_once", async () => {

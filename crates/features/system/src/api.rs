@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
 use crate::changelog::{self, ChangelogEntry, ChangelogNotice, ChangelogResponse};
+use crate::crash_reporter::{CrashReporter, CrashStats};
 use crate::errors::{
     ErrorDetailView, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
 };
@@ -29,7 +30,7 @@ use crate::jobs_admin::{
     AdminJobView, ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, QueueStateCount,
     ScheduleResponse, ScheduledJobStats, ScheduledJobView, WorkerCountsView,
 };
-use crate::stats::{DayPlays, PlaybackStats, RecentPlay};
+use crate::stats::{DayPlays, PlaybackStats};
 use crate::status::{Adapter, Counts, DatabaseStatus, Status, SystemInfo};
 use crate::tools::provisioner::status_without_provisioner;
 use crate::tools::{ToolStatus, ToolsProvisioner, ToolsStatus};
@@ -59,6 +60,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/changelog", get(list_changelog))
         .route("/changelog/notice", get(get_changelog_notice))
         .route("/changelog/seen", post(mark_changelog_seen))
+        .route(
+            "/crash-reports",
+            get(get_crash_reports).delete(clear_crash_reports),
+        )
         .route("/tools", get(tools_status))
         .route("/tools/retry", post(retry_tools))
 }
@@ -88,6 +93,8 @@ pub(crate) fn routes() -> Router<AppState> {
         list_changelog,
         get_changelog_notice,
         mark_changelog_seen,
+        get_crash_reports,
+        clear_crash_reports,
         tools_status,
         retry_tools
     ),
@@ -106,7 +113,6 @@ pub(crate) fn routes() -> Router<AppState> {
         Counts,
         PlaybackStats,
         DayPlays,
-        RecentPlay,
         ErrorStatus,
         ErrorSummary,
         ErrorOccurrenceView,
@@ -125,6 +131,7 @@ pub(crate) fn routes() -> Router<AppState> {
         ChangelogEntry,
         ChangelogNotice,
         ChangelogResponse,
+        CrashStats,
         ToolsStatus,
         ToolStatus
     )),
@@ -202,7 +209,7 @@ pub(crate) async fn status(State(state): State<AppState>, AtLeast(_): AdminUser)
     status.system.available_update = state
         .services
         .get::<UpdateCheckSlot>()
-        .and_then(|slot| slot.get());
+        .and_then(|slot| crate::update_check::available_update(&state.config.current(), &slot));
     Json(status)
 }
 
@@ -247,8 +254,7 @@ pub(crate) struct StatsParams {
     days: Option<u32>,
 }
 
-/// Plays per UTC day and the most recent plays, from `playback.started`
-/// events.
+/// Plays per day in the server's time zone, from `playback.started` events.
 #[utoipa::path(
     get,
     path = "/playback-stats",
@@ -268,7 +274,12 @@ pub(crate) async fn playback_stats(
 ) -> Result<Json<PlaybackStats>, ApiError> {
     let system = System::new(state.db.clone(), state.clock.clone());
     Ok(Json(
-        system.playback_stats(params.days.unwrap_or(30)).await?,
+        system
+            .playback_stats(
+                params.days.unwrap_or(30),
+                &state.config.current().instance_time_zone(),
+            )
+            .await?,
     ))
 }
 
@@ -837,6 +848,56 @@ pub(crate) async fn mark_changelog_seen(
                 ApiError::new(mydia_core::error::ErrorKind::Internal, "internal", error)
             })?;
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn crash_reporter(state: &AppState) -> Result<std::sync::Arc<CrashReporter>, ApiError> {
+    state.services.get::<CrashReporter>().ok_or_else(|| {
+        ApiError::new(
+            mydia_core::error::ErrorKind::Internal,
+            "internal",
+            "crash reporter unavailable",
+        )
+    })
+}
+
+/// Reports waiting to be sent and errors tracked here
+/// (`Mydia.CrashReporter.stats/0`).
+#[utoipa::path(
+    get,
+    path = "/crash-reports",
+    operation_id = "system_get_crash_reports",
+    tag = "system",
+    responses(
+        (status = 200, description = "Crash report figures", body = CrashStats),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn get_crash_reports(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<Json<CrashStats>, ApiError> {
+    Ok(Json(crash_reporter(&state)?.stats().await))
+}
+
+/// Drops the reports waiting to be sent (`Mydia.CrashReporter.clear_queue/0`).
+#[utoipa::path(
+    delete,
+    path = "/crash-reports",
+    operation_id = "system_clear_crash_reports",
+    tag = "system",
+    responses(
+        (status = 204, description = "Queue emptied"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn clear_crash_reports(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<StatusCode, ApiError> {
+    crash_reporter(&state)?.clear_queue();
     Ok(StatusCode::NO_CONTENT)
 }
 

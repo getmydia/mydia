@@ -1,3 +1,4 @@
+import type { TimeDisplay } from "../../app/timeDisplay";
 import { getLocale, type npt, type nt, type pt, type t as translate } from "../../i18n";
 import type { DownloadView, HealthResult } from "./api";
 
@@ -121,26 +122,6 @@ export function formatDateTime(iso: string | null | undefined): string {
   } catch {
     return date.toLocaleString();
   }
-}
-
-export type TimeDisplay = { timeZone: string; clock: "h12" | "h24" };
-
-/**
- * `Mydia.TimeDisplay.resolve/3`: the user's `time_zone` preference when known,
- * else UTC (the SPA cannot see the instance `TZ`), and the `clock_format`
- * preference; `auto` is a 12-hour clock for English.
- */
-export function timeDisplayFor(prefs: Record<string, unknown> | undefined | null): TimeDisplay {
-  let timeZone = typeof prefs?.time_zone === "string" ? prefs.time_zone : "UTC";
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone });
-  } catch {
-    timeZone = "UTC";
-  }
-  const clockPref = prefs?.clock_format;
-  const english = getLocale().split(/[_-]/)[0] === "en";
-  const clock = clockPref === "12" ? "h12" : clockPref === "24" ? "h24" : english ? "h12" : "h24";
-  return { timeZone, clock };
 }
 
 /** `MydiaWeb.DateTimeFormat.format(dt, :datetime, display)`: `Dec 17, 2026, 4:00 AM`. */
@@ -463,10 +444,8 @@ export function failureReasonLabel(t: Translate, slug: string): string {
       return t.pt("failure reason", "rejected content");
     case "provider_error":
       return t.pt("failure reason", "provider error");
-    default: {
-      const words = slug.replaceAll("_", " ");
-      return words ? words.charAt(0).toUpperCase() + words.slice(1) : slug;
-    }
+    default:
+      return slug.replaceAll("_", " ");
   }
 }
 

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { useMe } from "../../app/auth";
+import type { TimeDisplay } from "../../app/timeDisplay";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash } from "../accounts/adminUi";
 import {
@@ -11,8 +12,8 @@ import {
   saveBuiltIn,
 } from "./api";
 import { BuiltInSettingsModal } from "./BuiltInForm";
-import type { TimeDisplay, Translate } from "./format";
-import { formatDisplayTime, timeDisplayFor } from "./format";
+import type { Translate } from "./format";
+import { formatDisplayTime } from "./format";
 import { HeroIcon } from "./heroIcons";
 
 type Status = NonNullable<BuiltInPanelData["status"]>;
@@ -286,7 +287,7 @@ export function BuiltInPanel({ onFlash }: { onFlash: (flash: Flash) => void }) {
 
 function RunningState({ panel }: { panel: BuiltInPanelData }) {
   const t = useT();
-  const display = timeDisplayFor(useMe().data?.preferences);
+  const display = useTimeDisplay();
   const { status, vpn } = panel;
   if (!status) {
     return (

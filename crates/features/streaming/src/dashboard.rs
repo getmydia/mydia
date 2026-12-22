@@ -1,7 +1,7 @@
 //! The admin streaming dashboard (`AdminDashboardLive`'s live part): the
 //! running HLS sessions, the download jobs in flight and the ones that
-//! finished. Plays per day come from `GET /api/v1/system/playback-stats`
-//! (streaming does not depend on `system`).
+//! finished, and the recent plays. Plays per day come from
+//! `GET /api/v1/system/playback-stats`.
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
@@ -20,6 +20,8 @@ use mydia_http::auth::{AdminUser, AtLeast, SessionProfiles};
 use mydia_http::{ApiError, AppState};
 use mydia_library::hooks::ItemKey;
 use mydia_library::{FileRef, FileTitle, Library};
+use mydia_system::System;
+use mydia_system::stats::RecentPlay;
 use sea_orm::{
     ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
 };
@@ -36,6 +38,8 @@ use crate::playback::Playback;
 
 /// Finished jobs listed (`limit: 15`).
 const RECENT_LIMIT: u64 = 15;
+/// Recent plays listed (`recent_plays(15)`).
+const RECENT_PLAYS: u64 = 15;
 
 /// Routes under `/api/v1/streaming`.
 pub(crate) fn routes() -> Router<AppState> {
@@ -54,6 +58,7 @@ pub(crate) fn routes() -> Router<AppState> {
         DashboardUser,
         SessionProgress,
         JobView,
+        PlayView,
         CancelledJob
     ))
 )]
@@ -131,8 +136,11 @@ pub(crate) struct JobView {
     id: Uuid,
     media_file_id: Uuid,
     user: Option<DashboardUser>,
+    /// `download`, `stream` or `direct`.
+    #[serde(rename = "type")]
+    kind: String,
+    /// The movie's title, or `<show> - SxxEyy`.
     title: Option<String>,
-    episode: Option<String>,
     resolution: String,
     /// `pending`, `transcoding`, `ready` or `failed`.
     status: String,
@@ -144,6 +152,18 @@ pub(crate) struct JobView {
     updated_at: DateTime<Utc>,
 }
 
+/// A play on this server (`Playback.Stats.recent_plays/1`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub(crate) struct PlayView {
+    /// None for a viewer that no longer exists.
+    user: Option<DashboardUser>,
+    /// The movie's title, or `<show> - SxxEyy`.
+    title: String,
+    /// The movie's or the show's poster.
+    poster_path: Option<String>,
+    played_at: DateTime<Utc>,
+}
+
 /// The dashboard's live state.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct Dashboard {
@@ -153,6 +173,8 @@ pub(crate) struct Dashboard {
     jobs: Vec<JobView>,
     /// The 15 most recently updated finished (ready or failed) jobs.
     recent: Vec<JobView>,
+    /// The last 15 plays, newest first, one per viewer and title.
+    plays: Vec<PlayView>,
 }
 
 /// `{"status": "cancelled"}`.
@@ -198,8 +220,15 @@ fn job_view(
             id: id.0,
             username: users.get(&id.0).cloned().flatten(),
         }),
-        title: title.map(|t| t.title.clone()),
-        episode: title.and_then(|t| t.episode.clone()),
+        kind: row.r#type.clone(),
+        title: title.map(|t| match t.episode.as_deref() {
+            // `episode` is the code, then the episode's own title.
+            Some(episode) => {
+                let code = episode.split(' ').next().unwrap_or(episode);
+                format!("{} - {code}", t.title)
+            }
+            None => t.title.clone(),
+        }),
         resolution: row.resolution.clone(),
         status: row.status.clone(),
         progress: row.progress.map_or(0.0, |p| p.0),
@@ -329,14 +358,71 @@ async fn sessions(
     out
 }
 
-/// What is streaming and transcoding for download right now.
+/// The plays with their titles and posters. A play whose movie or episode was
+/// deleted is dropped, as in Elixir.
+async fn play_views(
+    library: &Library,
+    p: &Principal,
+    plays: Vec<RecentPlay>,
+    users: &HashMap<Uuid, Option<String>>,
+) -> Result<Vec<PlayView>, mydia_library::LibraryError> {
+    let is_episode = |play: &RecentPlay| play.resource_type == "episode";
+    let episode_ids: Vec<Uuid> = plays
+        .iter()
+        .filter(|play| is_episode(play))
+        .map(|play| play.resource_id)
+        .collect();
+    let episodes = library.episodes_by_id(&episode_ids).await?;
+    let item_of = |play: &RecentPlay| {
+        if is_episode(play) {
+            episodes.get(&play.resource_id).map(|e| e.media_item_id.0)
+        } else {
+            Some(play.resource_id)
+        }
+    };
+    let item_ids: Vec<Uuid> = plays.iter().filter_map(item_of).collect();
+    let titles: HashMap<Uuid, String> = library
+        .visible_items(p, &item_ids)
+        .await?
+        .into_iter()
+        .map(|item| (item.id.0, item.title))
+        .collect();
+    let posters = library.poster_paths(&item_ids).await?;
+    Ok(plays
+        .iter()
+        .filter_map(|play| {
+            let item = item_of(play)?;
+            let title = titles.get(&item)?;
+            let user = play.user_id.as_deref().and_then(|id| id.parse().ok());
+            Some(PlayView {
+                user: user.and_then(|id| {
+                    users.get(&id).map(|username| DashboardUser {
+                        id,
+                        username: username.clone(),
+                    })
+                }),
+                title: match episodes.get(&play.resource_id) {
+                    Some(e) => {
+                        format!("{title} - S{:02}E{:02}", e.season_number, e.episode_number)
+                    }
+                    None => title.clone(),
+                },
+                poster_path: posters.get(&item).cloned(),
+                played_at: play.played_at,
+            })
+        })
+        .collect())
+}
+
+/// What is streaming and transcoding for download right now, and what was
+/// played last.
 #[utoipa::path(
     get,
     path = "/dashboard",
     operation_id = "streaming_get_dashboard",
     tag = "streaming",
     responses(
-        (status = 200, description = "Sessions, queued or running download jobs, recent finished jobs", body = Dashboard),
+        (status = 200, description = "Sessions, queued or running download jobs, recent finished jobs, recent plays", body = Dashboard),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin")
     )
@@ -360,6 +446,9 @@ pub(crate) async fn dashboard(
         .collect();
     let active = jobs_with(&state, &["pending", "transcoding"], true, None).await?;
     let recent = jobs_with(&state, &["ready", "failed"], false, Some(RECENT_LIMIT)).await?;
+    let plays = System::new(state.db.clone(), state.clock.clone())
+        .recent_plays(RECENT_PLAYS)
+        .await?;
 
     let user_ids: Vec<Uuid> = live
         .iter()
@@ -370,6 +459,11 @@ pub(crate) async fn dashboard(
                 .chain(&recent)
                 .filter_map(|j| j.user_id.map(|u| u.0)),
         )
+        .chain(
+            plays
+                .iter()
+                .filter_map(|play| play.user_id.as_deref()?.parse().ok()),
+        )
         .collect();
     let file_ids: Vec<Uuid> = live
         .iter()
@@ -377,7 +471,8 @@ pub(crate) async fn dashboard(
         .chain(active.iter().chain(&recent).map(|j| j.media_file_id.0))
         .collect();
     let users = usernames(&state, &user_ids).await;
-    let titles = Library::from_state(&state)
+    let library = Library::from_state(&state);
+    let titles = library
         .file_titles(&file_ids)
         .await
         .map_err(library_error)?;
@@ -392,6 +487,9 @@ pub(crate) async fn dashboard(
             .iter()
             .map(|j| job_view(j, &users, &titles))
             .collect(),
+        plays: play_views(&library, &p, plays, &users)
+            .await
+            .map_err(library_error)?,
     }))
 }
 

@@ -3,18 +3,18 @@ import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
-import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner } from "../accounts/adminUi";
-import { AdminPage } from "./admin/AdminPage";
-import { Hero } from "./admin/Hero";
-import { AdminModal, AdminSection, AppLink, RowAction, RowActions } from "./admin/kit";
 import {
   formatDisplay,
   formatFull,
   fromNow,
   type TimeDisplay,
   useTimeDisplay,
-} from "./admin/timeDisplay";
+} from "../../app/timeDisplay";
+import { useT } from "../../i18n";
+import { check, type Flash, FlashBanner } from "../accounts/adminUi";
+import { AdminPage } from "./admin/AdminPage";
+import { Hero } from "./admin/Hero";
+import { AdminModal, AdminSection, AppLink, RowAction, RowActions } from "./admin/kit";
 
 type JobListResponse = components["schemas"]["JobListResponse"];
 type JobView = components["schemas"]["AdminJobView"];

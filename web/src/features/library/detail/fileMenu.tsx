@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { api } from "../../../api/client";
-import { useMe } from "../../../app/auth";
+import { useTimePrefs } from "../../../app/timeDisplay";
 import { flash } from "../../../components/Flash";
 import { useT } from "../../../i18n";
 import { formatDateTime } from "../../accounts/adminUi";
@@ -105,7 +105,7 @@ function FileDetailsModal({ file, onClose }: { file: MediaFile; onClose: () => v
       answer(api.GET("/api/v1/library/files/{id}/details", { params: { path: { id: file.id } } })),
   });
   const d = query.data;
-  const prefs = (useMe().data?.preferences ?? {}) as Record<string, unknown>;
+  const prefs = useTimePrefs();
   const unknown = <span className="text-base-content/50">{t("Unknown")}</span>;
   return (
     <div

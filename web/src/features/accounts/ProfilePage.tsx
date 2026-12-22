@@ -3,6 +3,7 @@ import { useSearch } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { meQuery, type User, useBootstrap, useMe } from "../../app/auth";
+import { useTimePrefs } from "../../app/timeDisplay";
 import { resolveLocale, setLocale, useT } from "../../i18n";
 import { AddDefaultsCard } from "./AddDefaultsCard";
 import { AppLink, Field, HeroIcon, SelectField } from "./kit";
@@ -52,8 +53,8 @@ export const LANGUAGES: [string, string][] = [
   ["en", "English"],
   ["es", "Español · 86%"],
   ["pt_BR", "Português (Brasil) · 86%"],
-  ["sr", "Српски · 99%"],
-  ["cnr", "Crnogorski · 99%"],
+  ["sr", "Српски · 100%"],
+  ["cnr", "Crnogorski · 100%"],
 ];
 
 const str = (v: unknown, fallback: string) => (typeof v === "string" && v !== "" ? v : fallback);
@@ -511,6 +512,7 @@ export function ProfilePage() {
     document.title = `${t("Profile & Preferences")} · Mydia`;
   }, [t]);
 
+  const timePrefs = useTimePrefs();
   const user = me.data;
   if (!user) {
     return null;
@@ -600,7 +602,7 @@ export function ProfilePage() {
                     [
                       t("Last Login"),
                       user.last_login_at
-                        ? formatDateTime(new Date(user.last_login_at), prefs, locale)
+                        ? formatDateTime(new Date(user.last_login_at), timePrefs, locale)
                         : t("Never"),
                       "font-medium",
                     ],
@@ -783,7 +785,7 @@ export function ProfilePage() {
                 />
               </div>
               <p id="time-display-preview" className="text-sm text-base-content/60 mt-3">
-                {t("Now:")} {formatDateTime(new Date(), prefs, locale)}
+                {t("Now:")} {formatDateTime(new Date(), timePrefs, locale)}
               </p>
             </div>
 
@@ -852,6 +854,7 @@ export function ProfilePage() {
             <OidcSection
               user={user}
               oidcEnabled={bootstrap.data?.oidc_enabled === true}
+              localEnabled={bootstrap.data?.local_enabled !== false}
               onFlash={setFlash}
             />
           </Card>

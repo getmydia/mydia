@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { api } from "../../../api/client";
 import type { components } from "../../../api/schema";
-import { useMe } from "../../../app/auth";
 import { registerEventInvalidations } from "../../../app/events";
+import { useTimeDisplay } from "../../../app/timeDisplay";
 import { useT } from "../../../i18n";
-import { formatDisplayDateTime, timeDisplayFor } from "../../downloads/format";
+import { formatDisplayDateTime } from "../../downloads/format";
 import { Icon } from "../../system/icons";
 import { detail, eventTitle, presentation } from "../../system/presentation";
 import { HeroIcon } from "../HeroIcon";
@@ -91,9 +91,7 @@ function EventBadges({ event }: { event: ActivityEvent }) {
 export function HistorySection({ events }: { events: ActivityEvent[] }) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
-  const display = timeDisplayFor(
-    useMe().data?.preferences as Record<string, unknown> | null | undefined,
-  );
+  const display = useTimeDisplay();
   const shown = expanded ? events : events.slice(0, VISIBLE);
   const hidden = Math.max(events.length - VISIBLE, 0);
   return (

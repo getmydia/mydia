@@ -12,6 +12,7 @@ import type { components } from "../../api/schema";
 import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl } from "../../app/media";
 import { NotFound } from "../../app/NotFound";
+import { useTimeZone } from "../../app/timeDisplay";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { flashNext } from "../collections/flash";
@@ -19,6 +20,7 @@ import { ManualSearchModal, type ManualSearchTarget } from "../indexers/ManualSe
 import { useTitles } from "../metadata/titles";
 import { nextUpQuery } from "../streaming/queries";
 import { episodeSearchMessage, itemSearchMessage, seasonSearchMessage } from "./autoSearch";
+import { todayIn } from "./calendarRange";
 import {
   type DeleteMode,
   FileDeleteModal,
@@ -650,32 +652,11 @@ function useNextEpisode(item: Detail) {
   return episode ? { episode, state: next.state } : null;
 }
 
-function todayInZone(timeZone: unknown): string | undefined {
-  if (typeof timeZone !== "string" || timeZone.trim() === "") {
-    return undefined;
-  }
-  try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(new Date());
-    const part = (type: string) => parts.find((p) => p.type === type)?.value;
-    const year = part("year");
-    const month = part("month");
-    const day = part("day");
-    return year && month && day ? `${year}-${month}-${day}` : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function Detail({ item }: { item: Detail }) {
   const t = useT();
   usePageTitle(item.title);
   const me = useMe().data;
-  const today = todayInZone((me?.preferences as Record<string, unknown> | undefined)?.time_zone);
+  const today = todayIn(useTimeZone());
   const canEdit = canEditMedia(me?.role);
   const edits = useEdits(item.id);
   const deletes = useDeletes(item);

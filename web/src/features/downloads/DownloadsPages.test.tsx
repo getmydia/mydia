@@ -1104,7 +1104,7 @@ test("admin_release_blacklist_filters_blocks_and_removes", async () => {
   const row1El = document.getElementById(`blacklist-row-${BLACKLIST_ID}`)!;
   const row2El = document.getElementById(`blacklist-row-${BLACKLIST_ID_2}`)!;
   expect(within(row1El).getByText("no peers")).toBeInTheDocument();
-  expect(within(row2El).getByText("Rejected by user")).toBeInTheDocument();
+  expect(within(row2El).getByText("rejected by user")).toBeInTheDocument();
   expect(within(row2El).getByText("forever")).toBeInTheDocument();
   expect(screen.queryByText(/passkey=secret/)).not.toBeInTheDocument();
   expect(screen.getByText(/passkey=%5BREDACTED%5D/)).toBeInTheDocument();

@@ -105,8 +105,10 @@ evidence = [
     "mydia-streaming::integration::dashboard::dashboard_lists_live_session_and_queued_job",
     "mydia-streaming::integration::dashboard::dashboard_lists_direct_and_remux_sessions",
     "mydia-streaming::integration::dashboard::dashboard_lists_jobs_and_cancels_one",
+    "mydia-streaming::integration::dashboard::dashboard_names_recent_plays_and_drops_deleted_titles",
+    "mydia-system::integration::stats::plays_are_counted_on_the_servers_local_day",
 ]
-notes = "Active HLS, direct play and remux sessions (title, user, mode, plan, progress; direct play has no plan), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id; the library API would need one), and days are UTC dates (Elixir uses the host offset). SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
+notes = "Active HLS, direct play and remux sessions (title, user, mode, plan, progress; direct play has no plan), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart (7/30/90 day range, as `ChartGeometry`) with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Recent Activity carries each play's title, poster and viewer. Days follow the `TZ` zone's own rules, where Elixir applies the current offset to the whole window. SIMPLIFIED: the hub tabs always show Dashboard and Remote Access (Elixir hides them when the player is off; the SPA bootstrap has no such flag)."
 
 [[entry]]
 id = "page:/admin/jobs"

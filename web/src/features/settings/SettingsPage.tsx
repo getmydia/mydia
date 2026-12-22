@@ -10,6 +10,7 @@ import {
   AdminPage,
   AdminRow,
   AdminSection,
+  AppLink,
   ConfigSourceBadge,
   HeroIcon,
   RowAction,
@@ -214,6 +215,7 @@ export function SettingsPage() {
               <HwaccelRow hwaccel={general.data.hwaccel} />
             )}
           </AdminList>
+          {name === "Crash Reporting" && <CrashReportFigures onFlash={setFlash} />}
           {name === "Media" && <SmartSpaceCard rows={byKey} onSave={onSave} />}
         </AdminSection>
       ))}
@@ -233,6 +235,82 @@ export function SettingsPage() {
         </span>
       </div>
     </AdminPage>
+  );
+}
+
+/** `crash_report_stats/1`: shown while crash reporting is on. */
+function CrashReportFigures({ onFlash }: { onFlash: (f: Flash) => void }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const queryKey = [...settingsKey, "crash-reports"];
+  const stats = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/system/crash-reports");
+      if (error || !data) {
+        throw new Error("could not load crash reports", { cause: error });
+      }
+      return data;
+    },
+  });
+  const clear = useMutation({
+    mutationFn: async () => {
+      const { error, response } = await api.DELETE("/api/v1/system/crash-reports");
+      check(response.ok, error);
+    },
+    onSuccess: () => onFlash({ kind: "info", text: t("Crash report queue cleared") }),
+    onError: () => onFlash({ kind: "error", text: t("An error occurred") }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+  });
+  if (!stats.data?.enabled) {
+    return null;
+  }
+  const { queued_reports: queued, tracked_errors: tracked } = stats.data;
+  return (
+    <div className="stats stats-vertical sm:stats-horizontal shadow bg-base-200 w-full mt-2">
+      <div className="stat">
+        <div className="stat-figure text-warning">
+          <HeroIcon name="bug-ant" className="w-8 h-8" />
+        </div>
+        <div className="stat-title">{t("Crash Reports")}</div>
+        <div className="stat-value text-warning">{queued}</div>
+        <div className="stat-desc">{t("Queued")}</div>
+      </div>
+      <AppLink
+        to="/admin/errors"
+        id="tracked-errors-link"
+        className="stat hover:bg-base-300 transition-colors cursor-pointer"
+      >
+        <div className="stat-figure text-primary">
+          <HeroIcon name="magnifying-glass" className="w-8 h-8" />
+        </div>
+        <div className="stat-title">{t("Tracked")}</div>
+        <div className="stat-value text-primary">
+          {t.nt("%{count} error", "%{count} errors", tracked)}
+        </div>
+        <div className="stat-desc link link-info">{t("View all →")}</div>
+      </AppLink>
+      {queued > 0 && (
+        <div className="stat">
+          <div className="stat-figure">
+            <button
+              type="button"
+              className="btn btn-warning btn-outline btn-sm"
+              disabled={clear.isPending}
+              onClick={() => {
+                if (window.confirm(t("Clear all pending crash reports?"))) {
+                  clear.mutate();
+                }
+              }}
+            >
+              <HeroIcon name="trash" className="w-4 h-4" /> {t.pt("crash reports", "Clear")}
+            </button>
+          </div>
+          <div className="stat-title">{t("Actions")}</div>
+          <div className="stat-desc">{t("Clear pending reports")}</div>
+        </div>
+      )}
+    </div>
   );
 }
 

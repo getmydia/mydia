@@ -1427,7 +1427,9 @@ async fn link_and_unlink_browser_routes() {
         assert!(app.user_row(sso_only.id).await.oidc_sub.is_some());
 
         // Unlink works for an account with a local password.
+        // 303, so that the page's `fetch` follows it with GET.
         let res = browser_post(&app, "DELETE", "/auth/oidc/link", &session).await;
+        assert_eq!(res.status, StatusCode::SEE_OTHER);
         assert_eq!(res.location(), "/profile");
         assert!(app.user_row(target).await.oidc_sub.is_none());
 

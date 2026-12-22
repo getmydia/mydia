@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { posterUrl } from "../../app/media";
+import { formatDisplay, type TimeDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
-import { formatDisplay, type TimeDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import { Icon } from "../system/icons";
 import type { MediaRequestView, RequestMediaType, RequestStatus, RequestUserView } from "./api";
 

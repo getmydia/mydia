@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useMe } from "../../app/auth";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
@@ -18,7 +19,6 @@ import {
   RowActions,
   SegmentedControl,
 } from "../small_admin/kit";
-import { useTimeDisplay } from "../small_admin/timeDisplay";
 import {
   type ApproveRequestInput,
   adminRequestsQuery,

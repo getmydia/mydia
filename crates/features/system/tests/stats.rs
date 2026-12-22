@@ -109,7 +109,7 @@ async fn plays_per_day_counts_started_events() {
         )
         .await;
 
-        let stats = system.playback_stats(3).await.unwrap();
+        let stats = system.playback_stats(3, "Etc/UTC").await.unwrap();
         let days: Vec<_> = stats
             .plays_per_day
             .iter()
@@ -121,7 +121,7 @@ async fn plays_per_day_counts_started_events() {
         );
 
         // A wider window reaches the 8th; zero days are present.
-        let stats = system.playback_stats(8).await.unwrap();
+        let stats = system.playback_stats(8, "Etc/UTC").await.unwrap();
         assert_eq!(stats.plays_per_day.len(), 8);
         assert_eq!(stats.plays_per_day[0].date, day(8));
         assert_eq!(stats.plays_per_day[0].count, 1);
@@ -129,9 +129,39 @@ async fn plays_per_day_counts_started_events() {
 
         // Clamped to at least one day.
         assert_eq!(
-            system.playback_stats(0).await.unwrap().plays_per_day.len(),
+            system
+                .playback_stats(0, "Etc/UTC")
+                .await
+                .unwrap()
+                .plays_per_day
+                .len(),
             1
         );
+    }
+}
+
+#[tokio::test]
+async fn plays_are_counted_on_the_servers_local_day() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db().clone();
+        // 21:00 on the 14th in Toronto.
+        let now = Utc.with_ymd_and_hms(2027, 1, 15, 2, 0, 0).unwrap();
+        let system = System::new(db.clone(), Arc::new(FixedClock::new(now)));
+        let movie = Uuid::new_v4();
+        for (d, h) in [(15, 1), (14, 4), (13, 4)] {
+            let at = Utc.with_ymd_and_hms(2027, 1, d, h, 0, 0).unwrap();
+            event(&db, "playback.started", "u1", ("media_item", movie), at).await;
+        }
+
+        let stats = system.playback_stats(2, "America/Toronto").await.unwrap();
+        let days: Vec<_> = stats
+            .plays_per_day
+            .iter()
+            .map(|d| (d.date, d.count))
+            .collect();
+        // The play of the 13th at 04:00 UTC was on the 12th, before the window.
+        assert_eq!(days, vec![(day(13), 1), (day(14), 1)]);
     }
 }
 
@@ -158,7 +188,7 @@ async fn recent_plays_newest_first_one_per_viewer_and_title() {
         )
         .await;
 
-        let plays = system.playback_stats(1).await.unwrap().recent_plays;
+        let plays = system.recent_plays(15).await.unwrap();
         let got: Vec<_> = plays
             .iter()
             .map(|p| {

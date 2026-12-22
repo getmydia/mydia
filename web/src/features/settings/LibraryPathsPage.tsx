@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
+import { useTimePrefs } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { check, type Flash, FlashBanner, formatDateTime, Modal } from "../accounts/adminUi";
 import {
@@ -336,8 +336,8 @@ function LibraryPathRow({
   onMaintain: (action: "reclassify" | "reorganize" | "rename" | "sidecars") => void;
 }) {
   const t = useT();
-  const me = useMe();
-  const lastScan = formatDateTime(lp.last_scan_at, me.data?.preferences ?? {});
+  const prefs = useTimePrefs();
+  const lastScan = formatDateTime(lp.last_scan_at, prefs);
   const runtime = lp.read_only;
   return (
     <AdminRow

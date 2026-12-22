@@ -1,6 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { registerEventInvalidations } from "../../app/events";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "../small_admin/AdminPage";
@@ -13,7 +14,6 @@ import {
   RowActions,
   useEnvReadOnlyReason,
 } from "../small_admin/kit";
-import { formatDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import {
   deleteConfig,
   healthMap,

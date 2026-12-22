@@ -21,6 +21,7 @@ mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
 mydia-media = { path = "../../kernel/media" }
 mydia-subtitles = { path = "../subtitles" }
+mydia-system = { path = "../system" }
 md-5.workspace = true
 sea-orm.workspace = true
 serde.workspace = true

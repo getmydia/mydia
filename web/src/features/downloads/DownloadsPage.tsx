@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { canEditMedia, useMe } from "../../app/auth";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
@@ -45,7 +46,6 @@ import {
   softStalled,
   statusLabel,
   summaryOf,
-  timeDisplayFor,
 } from "./format";
 import { HeroIcon } from "./heroIcons";
 import {
@@ -221,7 +221,7 @@ export function DownloadsPage() {
   const { view } = state;
   const me = useMe();
   const canEdit = canEditMedia(me.data?.role);
-  const display = timeDisplayFor(me.data?.preferences);
+  const display = useTimeDisplay();
   const [sortBy, setSortBy] = useState("added_desc");
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());

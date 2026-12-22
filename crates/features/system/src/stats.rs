@@ -2,15 +2,16 @@
 //! `playback.started` rows of `events`: only a real streaming session
 //! writes one, so media-server syncs never show as plays.
 //!
-//! Differences from Elixir: days are UTC dates (Elixir buckets by the
-//! host's UTC offset), and `recent_plays` returns the play's references
-//! (user, movie or episode id) instead of resolved titles, because titles
-//! belong to `library`; the SPA resolves them, and a play whose content was
-//! deleted is not dropped here.
+//! Days are dates in the server's time zone (`TZ`). Elixir applies the host's
+//! current UTC offset to the whole window; this follows the zone's rules, so
+//! a daylight saving change inside the window shifts no day. `recent_plays`
+//! returns references (user, movie or episode id): titles belong to `library`,
+//! so the streaming dashboard resolves them.
 
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono_tz::Tz;
 use mydia_db::types::UtcSeconds;
 use sea_orm::{
     ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
@@ -28,12 +29,10 @@ const PLAYBACK_STARTED: &str = "playback.started";
 /// the scan (`@scan_factor`), bounded by `SCAN_CEILING`.
 const SCAN_FACTOR: u64 = 5;
 const SCAN_CEILING: u64 = 200;
-/// Recent plays listed (`recent_plays(15)` on the dashboard).
-pub const RECENT_PLAYS: u64 = 15;
 /// Longest window served.
 pub const MAX_DAYS: u32 = 365;
 
-/// Plays on one UTC day.
+/// Plays on one day in the server's time zone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct DayPlays {
     /// `YYYY-MM-DD`.
@@ -46,7 +45,7 @@ pub struct DayPlays {
 }
 
 /// One play.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentPlay {
     /// The viewer's id as recorded (not necessarily a user id).
     pub user_id: Option<String>,
@@ -62,21 +61,22 @@ pub struct RecentPlay {
 pub struct PlaybackStats {
     /// One entry per day of the window, oldest first, zero days included.
     pub plays_per_day: Vec<DayPlays>,
-    /// Newest first, one per (viewer, title).
-    pub recent_plays: Vec<RecentPlay>,
 }
 
 impl System {
-    /// Plays per UTC day over the last `days` days (today included), and the
-    /// most recent plays.
-    pub async fn playback_stats(&self, days: u32) -> Result<PlaybackStats, SystemError> {
+    /// Plays per day over the last `days` days (today included), a day being
+    /// a date in `zone` (an unknown name counts as UTC).
+    pub async fn playback_stats(
+        &self,
+        days: u32,
+        zone: &str,
+    ) -> Result<PlaybackStats, SystemError> {
         let days = days.clamp(1, MAX_DAYS);
-        let now = self.clock.now();
-        let today = now.date_naive();
+        let zone: Tz = zone.parse().unwrap_or(Tz::UTC);
+        let today = self.clock.now().with_timezone(&zone).date_naive();
         let first = today - Duration::days(i64::from(days) - 1);
         Ok(PlaybackStats {
-            plays_per_day: self.plays_per_day(first, today).await?,
-            recent_plays: self.recent_plays(RECENT_PLAYS).await?,
+            plays_per_day: self.plays_per_day(first, today, zone).await?,
         })
     }
 
@@ -84,8 +84,13 @@ impl System {
         &self,
         first: NaiveDate,
         today: NaiveDate,
+        zone: Tz,
     ) -> Result<Vec<DayPlays>, SystemError> {
-        let since = first.and_time(chrono::NaiveTime::MIN).and_utc();
+        // A zone is at most 14 hours from UTC, so a day earlier covers the
+        // first local day; rows outside the window fall out below.
+        let since = (first - Duration::days(1))
+            .and_time(chrono::NaiveTime::MIN)
+            .and_utc();
         let rows: Vec<(UtcSeconds, Option<String>)> = events::Entity::find()
             .select_only()
             .column(events::Column::InsertedAt)
@@ -102,7 +107,7 @@ impl System {
             day += Duration::days(1);
         }
         for (at, resource_type) in rows {
-            let date = at.get().date_naive();
+            let date = at.get().with_timezone(&zone).date_naive();
             if let Some(entry) = counts.get_mut(&date) {
                 match resource_type.as_deref() {
                     Some("media_item") => entry.0 += 1,

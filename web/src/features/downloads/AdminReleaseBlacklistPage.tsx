@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useMe } from "../../app/auth";
+import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminTable, RowAction } from "./AdminList";
@@ -13,7 +13,7 @@ import {
   downloadsKeys,
   type ReleaseBlacklistView,
 } from "./api";
-import { failureReasonLabel, formatDisplayDateTime, timeDisplayFor } from "./format";
+import { failureReasonLabel, formatDisplayDateTime } from "./format";
 import { HeroIcon } from "./heroIcons";
 
 function errorText(e: unknown, fallback: string): string {
@@ -23,8 +23,7 @@ function errorText(e: unknown, fallback: string): string {
 /** `/admin/release-blacklist` (`AdminReleaseBlacklistLive.Index`). */
 export function AdminReleaseBlacklistPage() {
   const t = useT();
-  const me = useMe();
-  const display = timeDisplayFor(me.data?.preferences);
+  const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const [failureReason, setFailureReason] = useState("");
   const [page, setPage] = useState(1);

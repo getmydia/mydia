@@ -8,8 +8,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { useMe } from "../../app/auth";
 import { useEventPayload } from "../../app/events";
+import { useTimeZone } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { addDays, todayIn } from "../library/calendarRange";
 import { shortDateUnpadded } from "../library/dateNames";
@@ -414,14 +414,12 @@ function EventRow({ event, zone, now }: { event: ActivityView; zone: string | nu
 /** `/activity`: the activity feed (`ActivityLive.Index`); the filters live in the URL. */
 export function ActivityPage() {
   const t = useT();
-  const me = useMe();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const search = activitySearch(useSearch({ strict: false }) as Record<string, unknown>);
   const category: Category = search.category ?? "all";
   const date: DatePreset = search.date ?? "all";
-  const prefs = me.data?.preferences ?? {};
-  const zone = typeof prefs.time_zone === "string" ? prefs.time_zone : null;
+  const zone = useTimeZone();
 
   useEffect(() => {
     document.title = `${t("Activity")} · Mydia`;

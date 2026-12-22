@@ -704,3 +704,79 @@ async fn dashboard_lists_direct_and_remux_sessions() {
         assert!(body["sessions"].as_array().unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn dashboard_names_transcode_jobs_with_their_episode() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let admin = env.user(Role::Admin).await;
+        let (show, episode) = (Uuid::new_v4(), Uuid::new_v4());
+        let file = env.file("movie", None, None).await;
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, inserted_at, updated_at) \
+                 VALUES ('{show}', 'tv_show', 'Harbor Lights', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, \
+                 inserted_at, updated_at) VALUES ('{episode}', '{show}', 2, 7, 'Fog Bank', \
+                 '{TS}', '{TS}')"
+            ),
+            format!(
+                "UPDATE media_files SET media_item_id = NULL, episode_id = '{episode}' \
+                 WHERE id = '{file}'"
+            ),
+        ])
+        .await;
+        env.job(file, admin.user_id, "ready", "stream", 1.0).await;
+
+        let body = env.get("/api/v1/streaming/dashboard", &admin).await.json();
+        let recent = body["recent"].as_array().unwrap();
+        assert_eq!(recent.len(), 1, "{body}");
+        assert_eq!(recent[0]["title"], "Harbor Lights - S02E07");
+        assert_eq!(recent[0]["type"], "stream");
+    }
+}
+
+#[tokio::test]
+async fn dashboard_names_recent_plays_and_drops_deleted_titles() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let admin = env.user(Role::Admin).await;
+        let (show, episode, gone) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let play = |actor: String, id: Uuid, minute: u32| {
+            format!(
+                "INSERT INTO events (id, category, type, actor_type, actor_id, resource_type, \
+                 resource_id, severity, metadata, inserted_at) VALUES ('{}', 'playback', \
+                 'playback.started', 'user', '{actor}', 'episode', '{id}', 'info', '{{}}', \
+                 '2026-08-18T21:{minute:02}:00Z')",
+                Uuid::new_v4()
+            )
+        };
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, metadata, inserted_at, updated_at) \
+                 VALUES ('{show}', 'tv_show', 'Harbor Lights', \
+                 '{{\"poster_path\": \"/harbor.jpg\"}}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, \
+                 inserted_at, updated_at) VALUES ('{episode}', '{show}', 2, 7, 'Fog', '{TS}', \
+                 '{TS}')"
+            ),
+            play(admin.user_id.to_string(), episode, 1),
+            play(admin.user_id.to_string(), gone, 2),
+            play(Uuid::new_v4().to_string(), episode, 3),
+        ])
+        .await;
+
+        let body = env.get("/api/v1/streaming/dashboard", &admin).await.json();
+        let plays = body["plays"].as_array().unwrap();
+        assert_eq!(plays.len(), 2, "{plays:?}");
+        assert_eq!(plays[0]["user"], Value::Null, "an unknown viewer");
+        assert_eq!(plays[1]["user"]["username"], name(admin.user_id));
+        assert_eq!(plays[1]["title"], "Harbor Lights - S02E07");
+        assert_eq!(plays[1]["poster_path"], "/harbor.jpg");
+        assert_eq!(plays[1]["played_at"], "2026-08-18T21:01:00Z");
+    }
+}

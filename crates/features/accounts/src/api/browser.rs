@@ -64,6 +64,12 @@ fn found(to: &str) -> Response {
     (StatusCode::FOUND, [(header::LOCATION, to.to_owned())]).into_response()
 }
 
+/// A redirect the client follows with GET. After a DELETE, `fetch` would repeat
+/// a 302 with the same method.
+fn see_other(to: &str) -> Response {
+    (StatusCode::SEE_OTHER, [(header::LOCATION, to.to_owned())]).into_response()
+}
+
 /// The Phoenix form's fields. Missing ones are blank, which fails sign-in.
 #[derive(Deserialize)]
 struct LoginForm {
@@ -813,20 +819,20 @@ async fn oidc_unlink(
     headers: HeaderMap,
 ) -> Response {
     if !same_origin(&headers, &state) {
-        return found("/auth/login?error=invalid_request");
+        return see_other("/auth/login?error=invalid_request");
     }
     let Ok(Some(principal)) = auth_result else {
-        return found("/auth/login");
+        return see_other("/auth/login");
     };
     match auth
         .accounts()
         .unlink_oidc_identity(principal.user_id, auth.local_enabled())
         .await
     {
-        Ok(_) | Err(OidcError::NotLinked) => found("/profile"),
+        Ok(_) | Err(OidcError::NotLinked) => see_other("/profile"),
         Err(error) => {
             tracing::warn!(%error, "OIDC unlink refused");
-            found(&format!("/profile?error={}", error.code()))
+            see_other(&format!("/profile?error={}", error.code()))
         }
     }
 }

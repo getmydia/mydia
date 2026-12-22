@@ -590,3 +590,47 @@ test("themes_section_imports_renames_and_deletes", async () => {
   expect(await screen.findByText("Theme deleted.")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE")).toBe(true);
 });
+
+test("crash_reporting_shows_its_figures_while_it_is_on", async () => {
+  const general = {
+    categories: [
+      {
+        name: "Crash Reporting",
+        rows: [
+          row({
+            key: "crash_reporting.enabled",
+            label: "Crash reporting",
+            kind: "bool",
+            value: true,
+          }),
+        ],
+      },
+    ],
+    invalid: [],
+  };
+  const figures = (queued: number) => ({
+    body: {
+      enabled: true,
+      queued_reports: queued,
+      tracked_errors: 4,
+      metadata_relay_url: "https://relay.example",
+    },
+  });
+  const calls = stubApi(
+    base({
+      "GET /api/v1/settings/general": { body: general },
+      "GET /api/v1/system/crash-reports": [figures(2), figures(0)],
+      "DELETE /api/v1/system/crash-reports": { status: 204 },
+    }),
+  );
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  renderApp("/admin/settings");
+  const link = await screen.findByRole("link", { name: /4 errors/ });
+  expect(link).toHaveAttribute("href", "/admin/errors");
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(await screen.findByText("Crash report queue cleared")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument(),
+  );
+});

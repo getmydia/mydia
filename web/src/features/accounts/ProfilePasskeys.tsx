@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -6,6 +6,7 @@ import { meQuery, type User } from "../../app/auth";
 import { useT } from "../../i18n";
 import { formatDate } from "./adminUi";
 import { HeroIcon } from "./kit";
+import { authErrorMessage } from "./messages";
 import {
   type CreatedCredential,
   type CreationOptions,
@@ -30,6 +31,17 @@ function message(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+const passkeysQuery = queryOptions({
+  queryKey: ["profile", "passkeys"],
+  queryFn: async () => {
+    const { data, error } = await api.GET("/api/v1/accounts/me/passkeys");
+    if (error || !data) {
+      throw new ApiFailure(message(error), error);
+    }
+    return data;
+  },
+});
 
 function Modal({
   title,
@@ -75,16 +87,7 @@ export function PasskeysSection({
   const [deleteTarget, setDeleteTarget] = useState<Passkey | null>(null);
   const [deletePassword, setDeletePassword] = useState("");
 
-  const passkeys = useQuery({
-    queryKey: ["profile", "passkeys"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/accounts/me/passkeys");
-      if (error || !data) {
-        throw new ApiFailure(message(error), error);
-      }
-      return data;
-    },
-  });
+  const passkeys = useQuery(passkeysQuery);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["profile", "passkeys"] });
 
@@ -395,25 +398,39 @@ export function PasskeysSection({
   );
 }
 
+/** The code a redirect back to the profile carries, `/profile?error=<code>`. */
+function redirectedError(response: Response): string | null {
+  return response.url ? new URL(response.url).searchParams.get("error") : null;
+}
+
+/** The profile's "Single sign-on" section: link, unlink, or why unlinking is refused. */
 export function OidcSection({
   user,
   oidcEnabled,
+  localEnabled,
   onFlash,
 }: {
   user: User;
   oidcEnabled: boolean;
+  localEnabled: boolean;
   onFlash: (f: Flash) => void;
 }) {
   const t = useT();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!oidcEnabled || user.auth_type === "oidc") {
+  // Without a password, a passkey is the only other way to sign in.
+  const passkeys = useQuery({
+    ...passkeysQuery,
+    enabled: oidcEnabled && user.auth_type === "oidc",
+  });
+  if (!oidcEnabled) {
     return null;
   }
   const unlink = async () => {
+    if (!window.confirm(t("Unlink SSO from your account?"))) {
+      return;
+    }
     setBusy(true);
-    setError(null);
     try {
       const request = new Request(new URL("/auth/oidc/link", window.location.origin).toString(), {
         method: "DELETE",
@@ -421,59 +438,67 @@ export function OidcSection({
         credentials: "same-origin",
       });
       const response = await fetch(request);
-      if (!response.ok) {
-        throw new Error(t("Could not unlink your OpenID Connect account"));
+      const code = redirectedError(response);
+      if (code || !response.ok) {
+        onFlash({
+          kind: "error",
+          text:
+            authErrorMessage(t, code ?? "invalid", "profile") ??
+            t("SSO could not be unlinked. Please try again."),
+        });
+        return;
       }
       queryClient.setQueryData<User | null>(meQuery.queryKey, (current) =>
         current ? { ...current, auth_type: "local" } : current,
       );
-      onFlash({ kind: "info", text: t("OpenID Connect account unlinked") });
+      onFlash({ kind: "info", text: t("SSO has been unlinked from your account.") });
     } catch {
-      setError(t("Could not unlink your OpenID Connect account"));
+      onFlash({ kind: "error", text: t("SSO could not be unlinked. Please try again.") });
     } finally {
       setBusy(false);
     }
   };
+  const blocker = !localEnabled
+    ? t("Local sign-in is disabled on this server, so SSO cannot be unlinked.")
+    : user.auth_type === "oidc" && !passkeys.data?.length
+      ? t("Your sign-in is managed by your SSO provider, so it cannot be unlinked.")
+      : null;
   return (
-    <section
-      id="oidc-section"
-      aria-labelledby="oidc-title"
-      className="mt-6 border-t border-base-300 pt-4"
-    >
-      <h3 id="oidc-title" className="font-medium">
-        {t("OpenID Connect")}
-      </h3>
-      {error && (
-        <div role="alert" className="alert alert-error my-3">
-          <span>{error}</span>
-        </div>
-      )}
+    <div id="sso-link-section" className="mt-6 pt-6 border-t border-base-300">
+      <h3 className="font-semibold mb-1">{t("Single sign-on")}</h3>
       {user.auth_type === "local" ? (
         <>
-          <p className="mb-3 mt-1 text-sm text-base-content/60">
-            {t("Link your account to sign in with OpenID Connect.")}
+          <p className="text-base-content/70 mb-3">
+            {t("Sign in with your SSO provider as well as your password.")}
           </p>
           <form method="post" action="/auth/oidc/link">
-            <button type="submit" className="btn btn-outline">
-              {t("Link OpenID Connect account")}
+            <button type="submit" id="link-sso-btn" className="btn btn-outline btn-sm">
+              <HeroIcon name="link" className="w-4 h-4" /> {t("Link SSO account")}
             </button>
           </form>
         </>
       ) : (
         <>
-          <p className="mb-3 mt-1 text-sm text-base-content/60">
-            {t("Your account is linked to OpenID Connect and can also sign in with your password.")}
+          <p className="text-base-content/70 mb-3">
+            {t("Your account is linked to your SSO provider.")}
           </p>
-          <button
-            type="button"
-            className="btn btn-outline"
-            disabled={busy}
-            onClick={() => void unlink()}
-          >
-            {t("Unlink OpenID Connect account")}
-          </button>
+          {blocker ? (
+            <p id="sso-unlink-blocked" className="text-sm text-base-content/60">
+              {blocker}
+            </p>
+          ) : (
+            <button
+              type="button"
+              id="unlink-sso-btn"
+              className="btn btn-outline btn-sm"
+              disabled={busy}
+              onClick={() => void unlink()}
+            >
+              <HeroIcon name="link-slash" className="w-4 h-4" /> {t("Unlink SSO")}
+            </button>
+          )}
         </>
       )}
-    </section>
+    </div>
   );
 }

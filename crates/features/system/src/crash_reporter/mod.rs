@@ -93,7 +93,8 @@ impl CrashReport {
 }
 
 /// Statistics for the admin settings page (`CrashReporter.stats/0`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[schema(as = CrashReportStats)]
 pub struct CrashStats {
     pub enabled: bool,
     pub queued_reports: u64,

@@ -1,8 +1,9 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
+import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "../system/admin/AdminPage";
@@ -20,6 +21,7 @@ import { formatFileSize } from "../system/StatusPage";
 type T = ReturnType<typeof useT>;
 type Session = components["schemas"]["SessionView"];
 type Job = components["schemas"]["JobView"];
+type Play = components["schemas"]["PlayView"];
 type DayPlays = components["schemas"]["DayPlays"];
 
 const dashboardKey = ["streaming", "dashboard"] as const;
@@ -201,7 +203,30 @@ function Kpis({
   );
 }
 
-const jobTypeLabel = (t: T) => t.pt("transcode type", "Download");
+/** `job_type_label/1`. */
+function jobTypeLabel(t: T, type: string): string {
+  if (type === "direct") {
+    return t.pt("transcode type", "Direct");
+  }
+  if (type === "stream") {
+    return t.pt("transcode type", "Stream");
+  }
+  return t.pt("transcode type", "Download");
+}
+
+/** The type badge of a finished job, by `recent_job_card/1`. */
+function JobTypeBadge({ type }: { type: string }) {
+  const t = useT();
+  if (type === "direct" || type === "stream") {
+    return (
+      <span className={`badge badge-xs ${type === "direct" ? "badge-success" : "badge-info"}`}>
+        {jobTypeLabel(t, type)}
+      </span>
+    );
+  }
+  return <span className="badge badge-xs badge-ghost">{t.pt("download abbreviation", "DL")}</span>;
+}
+
 const statusLabel = (t: T, s: string) =>
   s === "pending" || s === "transcoding" || s === "ready" || s === "failed"
     ? t.pt("transcode status", s)
@@ -487,8 +512,7 @@ export function PlaysChart({
   );
 }
 
-type Activity =
-  { kind: "job"; at: string; job: Job } | { kind: "play"; at: string; title: string; user: string };
+type Activity = { kind: "job"; at: string; job: Job } | { kind: "play"; at: string; play: Play };
 
 /** `/admin/dashboard` (`AdminDashboardLive.Index`). */
 export function AdminDashboardPage() {
@@ -500,11 +524,6 @@ export function AdminDashboardPage() {
   const stats = useQuery({
     ...statsQuery(Math.max(range, STAT_WINDOW)),
     placeholderData: (p) => p,
-  });
-  const users = useQuery({
-    queryKey: ["admin", "users", "", ""],
-    queryFn: async () =>
-      (await api.GET("/api/v1/accounts/users", { params: { query: {} } })).data ?? [],
   });
 
   useEffect(() => {
@@ -532,27 +551,7 @@ export function AdminDashboardPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: dashboardKey }),
   });
 
-  const recentPlays = (stats.data?.recent_plays ?? []).slice(0, 15);
-  // Recent plays carry ids only: movies resolve through the library item, an episode has no REST lookup.
-  const titles = useQueries({
-    queries: recentPlays.map((p) => ({
-      queryKey: ["library", "item-title", p.resource_type, p.resource_id] as const,
-      queryFn: async (): Promise<string | null> => {
-        if (p.resource_type !== "media_item") {
-          return null;
-        }
-        const { data } = await api.GET("/api/v1/library/items/{id}", {
-          params: { path: { id: p.resource_id } },
-        });
-        return data?.title ?? null;
-      },
-      staleTime: Infinity,
-    })),
-  });
-  const names = new Map(
-    (users.data ?? []).map((u) => [u.id, u.display_name || u.username || u.email || ""]),
-  );
-
+  const recentPlays = dashboard.data?.plays ?? [];
   const sessions = dashboard.data?.sessions ?? [];
   const jobs = dashboard.data?.jobs ?? [];
   const lastPlayAt = recentPlays[0]?.played_at ?? null;
@@ -562,14 +561,7 @@ export function AdminDashboardPage() {
     ...(dashboard.data?.recent ?? []).map(
       (job): Activity => ({ kind: "job", at: job.updated_at, job }),
     ),
-    ...recentPlays.map(
-      (p, i): Activity => ({
-        kind: "play",
-        at: p.played_at,
-        title: titles[i]?.data ?? (p.resource_type === "episode" ? t("Episode") : t("Movie")),
-        user: (p.user_id && names.get(p.user_id)) || "",
-      }),
-    ),
+    ...recentPlays.map((play): Activity => ({ kind: "play", at: play.played_at, play })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 20);
@@ -623,7 +615,7 @@ export function AdminDashboardPage() {
                 title={job.title ?? job.media_file_id}
                 descriptor={
                   <>
-                    {jobTypeLabel(t)}
+                    {jobTypeLabel(t, job.type)}
                     {job.file_size ? ` · ${formatFileSize(job.file_size)}` : ""}
                   </>
                 }
@@ -660,12 +652,7 @@ export function AdminDashboardPage() {
             a.kind === "job" ? (
               <RecentJob key={`job-${a.job.id}`} job={a.job} />
             ) : (
-              <RecentWatch
-                key={`play-${a.at}-${a.title}-${a.user}`}
-                title={a.title}
-                user={a.user}
-                at={a.at}
-              />
+              <RecentWatch key={`play-${a.at}-${a.play.title}-${a.play.user?.id}`} play={a.play} />
             ),
           )}
         </div>
@@ -718,7 +705,7 @@ function RecentJob({ job }: { job: Job }) {
           {title}
         </div>
         <div className="text-xs opacity-50 flex items-center gap-1">
-          <span className="badge badge-xs badge-ghost">{t.pt("download abbreviation", "DL")}</span>
+          <JobTypeBadge type={job.type} />
           <span className={`badge badge-xs ${tone.badge}`}>{statusLabel(t, job.status)}</span>
           {job.file_size ? (
             <span className="font-mono">{formatFileSize(job.file_size)}</span>
@@ -747,24 +734,33 @@ function RecentJob({ job }: { job: Job }) {
 }
 
 /** `recent_watch_card/1`. */
-function RecentWatch({ title, user, at }: { title: string; user: string; at: string }) {
+function RecentWatch({ play }: { play: Play }) {
   const t = useT();
+  const user = play.user?.username || t("Unknown");
   return (
     <div className={ROW}>
-      <div className="avatar placeholder">
-        <div className="bg-base-300 text-base-content rounded-full w-8">
-          <span className="text-xs">{user.slice(0, 1).toUpperCase()}</span>
+      {play.poster_path ? (
+        <div className="avatar">
+          <div className="w-8 rounded">
+            <img src={posterUrl(play.poster_path, "w92")} alt={t("Poster")} />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="avatar placeholder">
+          <div className="bg-base-300 text-base-content rounded-full w-8">
+            <span className="text-xs">{user.slice(0, 1).toUpperCase()}</span>
+          </div>
+        </div>
+      )}
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate" title={title}>
-          {title}
+        <div className="text-sm font-medium truncate" title={play.title}>
+          {play.title}
         </div>
         <div className="text-xs opacity-50 flex items-center gap-1">
           <span>{user}</span>
         </div>
       </div>
-      <div className="text-xs opacity-40 whitespace-nowrap">{ago(t, at)}</div>
+      <div className="text-xs opacity-40 whitespace-nowrap">{ago(t, play.played_at)}</div>
     </div>
   );
 }

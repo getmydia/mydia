@@ -4749,6 +4749,7 @@ dependencies = [
  "mydia-library",
  "mydia-media",
  "mydia-subtitles",
+ "mydia-system",
  "sea-orm",
  "serde",
  "serde_json",

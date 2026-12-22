@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { Hero, type HeroName } from "../small_admin/Hero";
 import { AppLink, Dialog } from "../small_admin/kit";
-import { formatDisplay, useTimeDisplay } from "../small_admin/timeDisplay";
 import { PairingModal } from "./PairingModal";
 import { type Device, devicesKey, devicesQuery, statusQuery } from "./queries";
 

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import type { TimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { RowAction, RowActions } from "./AdminList";
 import { AdminLink } from "./AdminPage";
@@ -24,7 +25,6 @@ import {
   softStalled,
   statusLabel,
   type summaryOf,
-  type TimeDisplay,
 } from "./format";
 import { HeroIcon } from "./heroIcons";
 import { ISSUE_KINDS, type Issue, type IssueKind, issueKindLabel, slugify } from "./issues";

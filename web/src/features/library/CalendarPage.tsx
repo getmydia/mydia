@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl, posterUrl, stillUrl } from "../../app/media";
+import { useTimeZone } from "../../app/timeDisplay";
 import { flash as toastFlash } from "../../components/Flash";
 import { getLocale, useT } from "../../i18n";
 import { check, Modal } from "../accounts/adminUi";
@@ -760,7 +761,7 @@ export function CalendarPage() {
   const params = parseCalendarParams(raw);
 
   const prefs: Prefs = me.data?.preferences ?? {};
-  const zone = typeof prefs.time_zone === "string" ? prefs.time_zone : null;
+  const zone = useTimeZone();
   const weekStart = resolveWeekStart(prefs.week_start, getLocale());
   const canEdit = canEditMedia(me.data?.role);
   // Recomputed on every render, so a tab left open past midnight moves on.
