@@ -108,9 +108,12 @@ async fn vote(folders: Vec<String>, paths: &[LibraryPathData]) -> Result<String,
         }
     }
     let (folder, _) = best.ok_or(RescanError::NoFilesOnDisk)?;
+    // Normalized, because a library may be written with a doubled slash or,
+    // on Windows, with backslashes.
+    let normalized = dirs::normalize(&folder);
     if paths
         .iter()
-        .any(|lp| lp.path.trim_end_matches('/') == folder)
+        .any(|lp| dirs::normalize(&lp.path) == normalized)
     {
         return Err(RescanError::LibraryRoot);
     }

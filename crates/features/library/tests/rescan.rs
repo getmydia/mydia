@@ -246,6 +246,19 @@ async fn a_rescan_refuses_an_item_without_a_folder_of_its_own() {
         let result = env.library.rescan_folder(&item, None).await;
         assert!(matches!(result, Err(RescanError::LibraryRoot)));
         assert_eq!(env.paths().await, ["a.mkv"], "nothing was trashed");
+
+        // The same library, written with a redundant part.
+        let root = env.root.path().display().to_string();
+        let library = env
+            .library
+            .clone()
+            .with_library_paths(Arc::new(TestPaths::new(vec![TestPaths::lp(
+                env.library_id,
+                &format!("{root}/./"),
+                "movies",
+            )])));
+        let result = library.rescan_folder(&item, None).await;
+        assert!(matches!(result, Err(RescanError::LibraryRoot)));
     }
 }
 
