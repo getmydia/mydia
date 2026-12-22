@@ -41,10 +41,10 @@ My own server has been running the Rust version since it was still on `next`, bu
 
 The image is `ghcr.io/getmydia/mydia:master`, and it works as a drop-in replacement with your existing database, settings, credentials, and Mydia Player. A few things to keep in mind:
 
-- **If you already run `master`, your next pull is the Rust server.** Back up first (see below), or pin `0.21` to stay on Elixir for now.
+- **If you already run `master`, your next pull is the Rust server.** Back up first (see below), or pin `0.21` (`0.21-pg` with PostgreSQL) to stay on Elixir for now.
 - The `master` image is currently **x86-64 (`amd64`) only**. Releases will also be built for arm64.
 - **One image covers both SQLite and PostgreSQL.** With PostgreSQL, use `master-pg`, which is the same image with PostgreSQL as the default.
-- `master` updates on every change that passes CI. To stay on a specific build, use its `master-<commit>` tag. If you were testing `next`, that tag keeps working and is the same image.
+- `master` updates on every change that passes CI. To stay on a specific Rust build, use its `master-<commit>` tag, and with PostgreSQL also set `DATABASE_TYPE=postgres`, because that tag starts on SQLite by default. If you were testing `next`, that tag keeps working and is the same image.
 
 ### Before you switch
 
