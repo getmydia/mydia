@@ -169,8 +169,11 @@ jobs:
           context: .
           target: ${{ matrix.stage }}
           platforms: linux/amd64
+          # Unoptimized: this only proves that the stage's COPY lines are
+          # complete and that the binary links on musl. Any Cargo.lock change
+          # rebuilds every dependency, 28 minutes with the `next` profile.
           build-args: |
-            SERVER_PROFILE=next
+            SERVER_PROFILE=pr
           push: false
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
 
