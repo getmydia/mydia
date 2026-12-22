@@ -819,7 +819,8 @@ async fn indexers_api_retest_paused_prowlarr_route() {
         .await;
         let app = App::new(backend, &[]).await;
         let admin = app.session("admin", Role::Admin).await;
-        let user = app.session("user", Role::User).await;
+        let editor = app.session("user", Role::User).await;
+        let viewer = app.session("viewer", Role::Readonly).await;
 
         let res = app
             .call(
@@ -837,13 +838,13 @@ async fn indexers_api_retest_paused_prowlarr_route() {
         assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
         let id = res.body["id"].as_str().unwrap().to_owned();
 
-        // Admin only.
+        // The manual search dialog offers it to everyone who may search.
         let res = app
             .call(
                 "POST",
                 &format!("/api/v1/indexers/{id}/retest-paused"),
                 None,
-                &user,
+                &viewer,
             )
             .await;
         assert_eq!(res.status, StatusCode::FORBIDDEN);
@@ -853,7 +854,7 @@ async fn indexers_api_retest_paused_prowlarr_route() {
                 "POST",
                 &format!("/api/v1/indexers/{id}/retest-paused"),
                 None,
-                &admin,
+                &editor,
             )
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
