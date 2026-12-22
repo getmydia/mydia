@@ -452,6 +452,76 @@ fn id(reply: &Reply) -> String {
 }
 
 // The stand-in ffmpeg is a bash script.
+/// `DownloadService.get_media_file/3` takes the first file its listing
+/// answers, not the best one, and an episode's by `media_files.episode_id`.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_download_offers_the_first_stored_file() {
+    for backend in backends() {
+        let env = Env::new(backend, Encoder::Sleeper).await;
+        let p = env.user(Restrictions::default()).await;
+        let (movie, ..) = env.movie("movie", Some("480p"), Some(4_000), false).await;
+        let (show, first, later, file) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
+        let later_ts = "2030-01-01T00:00:00Z";
+        env.sql(&[
+            format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 resolution, size, metadata, inserted_at, updated_at) VALUES ('{}', '{movie}', \
+                 '{}', 'better.mkv', '2160p', 9000, '{{}}', '{later_ts}', '{later_ts}')",
+                Uuid::new_v4(),
+                env.library
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{show}', 'tv_show', 'Harbour Nine', 'tv_show', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, \
+                 inserted_at, updated_at) VALUES ('{first}', '{show}', 1, 1, '{TS}', '{TS}'), \
+                 ('{later}', '{show}', 1, 2, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, episode_id, library_path_id, relative_path, size, \
+                 metadata, inserted_at, updated_at) VALUES ('{file}', '{first}', '{}', \
+                 'both.mkv', 7000, '{{}}', '{TS}', '{TS}')",
+                env.library
+            ),
+            format!(
+                "INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, \
+                 updated_at) VALUES ('{}', '{file}', '{first}', '{TS}', '{TS}'), \
+                 ('{}', '{file}', '{later}', '{TS}', '{TS}')",
+                Uuid::new_v4(),
+                Uuid::new_v4()
+            ),
+        ])
+        .await;
+        for (target, size) in [
+            (format!("movie/{movie}"), Some(4_000)),
+            (format!("episode/{first}"), Some(7_000)),
+            (format!("episode/{later}"), None),
+        ] {
+            let res = env
+                .get(&format!("/api/v1/download/{target}/options"), &p)
+                .await;
+            if let Some(size) = size {
+                assert_eq!(res.status, StatusCode::OK, "{backend:?} {target}");
+                assert_eq!(res.json()["options"][0]["estimated_size"], size);
+            } else {
+                assert_eq!(res.status, StatusCode::NOT_FOUND, "{backend:?}");
+                assert_eq!(
+                    res.json(),
+                    json!({"error": "No media file available for download"})
+                );
+            }
+        }
+    }
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn options_skip_resolutions_above_source_and_estimate_size() {

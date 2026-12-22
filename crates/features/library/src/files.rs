@@ -341,6 +341,31 @@ impl Library {
             .await
     }
 
+    /// The file an offline download serves (`DownloadService.get_media_file/3`):
+    /// the first stored version of the movie or episode, not the best one,
+    /// and for an episode only a file naming it in `media_files.episode_id`.
+    pub async fn downloadable_file(
+        &self,
+        p: &Principal,
+        r: FileRef,
+    ) -> Result<PlayableFile, LibraryError> {
+        let mut files = match r {
+            FileRef::File(_) | FileRef::Version(_) => return self.playable_file(p, r).await,
+            FileRef::Movie(id) => {
+                self.visible_item(p, id).await?;
+                self.item_files(&[id]).await?.remove(&id)
+            }
+            FileRef::Episode(id) => {
+                self.visible_episode(p, id).await?;
+                self.episode_files_by_id(&[id]).await?.remove(&id)
+            }
+        }
+        .unwrap_or_default();
+        files.truncate(1);
+        let mut files = self.playables(files).await?;
+        files.pop().ok_or(LibraryError::NoFiles)
+    }
+
     async fn playable_file_chosen(
         &self,
         p: &Principal,

@@ -113,8 +113,8 @@ pub fn jobs(state: &AppState) -> Result<Arc<TranscodeJobs>, DownloadError> {
         .ok_or_else(|| DownloadError::Internal("no download manager registered".to_owned()))
 }
 
-/// `get_media_file/3`: the best version file of the movie or episode `id`
-/// the caller may see. Anything but `movie` or `episode`, a malformed id,
+/// `get_media_file/3`: the first stored version file of the movie or episode
+/// `id` the caller may see. Anything but `movie` or `episode`, a malformed id,
 /// an item of another type and a hidden one are `NotFound`.
 pub async fn target_file(
     state: &AppState,
@@ -136,7 +136,7 @@ pub async fn target_file(
         "episode" => FileRef::Episode(id),
         _ => return Err(DownloadError::NotFound),
     };
-    Ok(library.playable_file(p, file_ref).await?)
+    Ok(library.downloadable_file(p, file_ref).await?)
 }
 
 /// A job the caller may see, with its file when that is still visible.
