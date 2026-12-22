@@ -144,13 +144,20 @@ pub(crate) fn search_deferred(events: &EventBus, target: &EventTarget<'_>, metad
 }
 
 /// `Mydia.Events.download_initiation_failed/4`: the `download.failed` record
-/// for a failed grab.
+/// for a failed grab, with `format_download_error/1`'s text for `reason`.
 pub(crate) fn download_initiation_failed(
     events: &EventBus,
     target: &EventTarget<'_>,
     reason: &str,
     metadata: Value,
 ) {
+    let reason = match reason {
+        "no_clients_configured" => "No download clients configured",
+        "duplicate_download" => "Download already exists",
+        "already_have_files" => "Files already exist",
+        "no_suitable_client" => "No suitable download client found",
+        other => other.strip_prefix("client_error: ").unwrap_or(other),
+    };
     let mut map = Map::new();
     map.insert("error_reason".to_owned(), json!(reason));
     map.insert("error_message".to_owned(), json!(reason));

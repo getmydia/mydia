@@ -1278,7 +1278,8 @@ async fn automatic_search_filters_blacklist_and_emits_download_failed_on_grab_er
             .unwrap();
         assert_eq!(failed.category, "downloads");
         assert_eq!(failed.severity.as_str(), "error");
-        assert_eq!(failed.metadata["error_reason"], "duplicate_download");
+        assert_eq!(failed.metadata["error_reason"], "Download already exists");
+        assert_eq!(failed.metadata["error_message"], "Download already exists");
         assert_eq!(
             failed.metadata["selected_release"],
             "The Matrix 1999 1080p WEB-DL x264"

@@ -97,6 +97,26 @@ impl ClientError {
     pub fn message(&self) -> String {
         self.to_string()
     }
+
+    /// `Client.Error.message/1`: the message behind its type ("Timeout: ...").
+    #[must_use]
+    pub fn labelled(&self) -> String {
+        let label = match self {
+            Self::ConnectionFailed(_) => "Connection failed",
+            Self::AuthenticationFailed(_) => "Authentication failed",
+            Self::Timeout(_) => "Timeout",
+            Self::NotFound(_) => "Not found",
+            Self::InvalidTorrent(_) => "Invalid torrent",
+            Self::DuplicateTorrent(_) => "Duplicate torrent",
+            Self::InsufficientSpace(_) => "Insufficient space",
+            Self::InvalidConfig(_) => "Invalid config",
+            Self::ApiError(_) => "Api error",
+            Self::NetworkError(_) => "Network error",
+            Self::ParseError(_) => "Parse error",
+            Self::Unsupported(_) => "Unsupported",
+        };
+        format!("{label}: {self}")
+    }
 }
 
 impl Classify for ClientError {

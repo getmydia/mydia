@@ -796,7 +796,9 @@ impl Downloads {
         let client_id = adapter
             .add_torrent(&self.adapter_config(&client), input, &add_options)
             .await
-            .map_err(|error| DownloadsError::unavailable(format!("client_error: {error}")))?;
+            .map_err(|error| {
+                DownloadsError::unavailable(format!("client_error: {}", error.labelled()))
+            })?;
         let created = created(&presence, &client_id);
         // Best effort; the removal guard applies whatever the client says.
         seeding_limits::push(adapter, &self.adapter_config(&client), &client_id, terms).await;
