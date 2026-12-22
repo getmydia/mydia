@@ -13,7 +13,9 @@ chrono.workspace = true
 chrono-tz.workspace = true
 ego-tree.workspace = true
 encoding_rs.workspace = true
+flate2.workspace = true
 html5ever.workspace = true
+mydia-cardigann-engine = { path = "../../shared/cardigann_engine" }
 mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
@@ -49,6 +51,7 @@ serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros", "test-util"] }
 tower = { workspace = true, features = ["util"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 uuid.workspace = true
 
 [lints]

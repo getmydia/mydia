@@ -10,6 +10,7 @@ pub mod filters;
 pub mod flaresolverr;
 pub mod login;
 pub mod overrides;
+pub mod prowlarr;
 pub mod result;
 pub mod scope;
 pub mod selector;

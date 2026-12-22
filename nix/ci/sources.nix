@@ -69,7 +69,12 @@ let
     ])
     (fs.unions [
       (at "crates/features/plugins/tests/fixture-crates")
-      (at "crates/shared/cardigann_guest")
+      # Built apart from the server, which compiles in only its interface and
+      # the pin of its published build.
+      (fs.difference (at "crates/shared/cardigann_guest") (fs.unions [
+        (at "crates/shared/cardigann_guest/wit")
+        (maybe "crates/shared/cardigann_guest/ARTIFACT.toml")
+      ]))
       (fs.fileFilter (file: file.hasExt "md" || file.name == "PARITY.toml") (at "crates"))
     ]);
 

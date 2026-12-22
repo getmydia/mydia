@@ -1,0 +1,792 @@
+//! The HTTP requests the Cardigann guest makes through its host, against local
+//! servers only.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use std::io::Write as _;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::{Body, Bytes};
+use axum::extract::Request;
+use axum::http::HeaderMap;
+use axum::response::Response;
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use mydia_cardigann_engine::{Header, Host as _, HttpError, HttpReq, HttpResp, LogLevel};
+use mydia_indexers::adapters::cardigann::FlareSolverrOptions;
+use mydia_indexers::cardigann::flaresolverr::{FlareSolverrSettings, clearance_lookup};
+use mydia_indexers::cardigann::prowlarr::{GuestHost, HostOptions};
+use mydia_net::gate::AddressPolicy;
+use mydia_net::{Client, Egress, vpn};
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio::time::Instant;
+use url::Url;
+
+use crate::common;
+
+const BODY_CAP: usize = 32 * 1024 * 1024;
+const CHALLENGE: &str =
+    "<html><head><title>Just a moment...</title></head><body>challenge-platform</body></html>";
+
+/// A request as it arrived.
+#[derive(Debug, Clone)]
+struct Seen {
+    method: String,
+    uri: String,
+    headers: HeaderMap,
+    body: Bytes,
+    at: Instant,
+}
+
+impl Seen {
+    fn all(&self, name: &str) -> Vec<&str> {
+        let values = self.headers.get_all(name);
+        values.iter().map(|value| value.to_str().unwrap()).collect()
+    }
+}
+
+struct Server {
+    base: String,
+    seen: Arc<Mutex<Vec<Seen>>>,
+}
+
+impl Server {
+    async fn start(answer: impl Fn(&Seen) -> Response + Send + Sync + 'static) -> Self {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let requests = Arc::clone(&seen);
+        let answer = Arc::new(answer);
+        let router = Router::new().fallback(move |req: Request| {
+            let requests = Arc::clone(&requests);
+            let answer = Arc::clone(&answer);
+            async move {
+                let (parts, body) = req.into_parts();
+                let request = Seen {
+                    method: parts.method.to_string(),
+                    uri: parts.uri.to_string(),
+                    headers: parts.headers,
+                    body: axum::body::to_bytes(body, usize::MAX).await.unwrap(),
+                    at: Instant::now(),
+                };
+                requests.lock().unwrap().push(request.clone());
+                answer(&request)
+            }
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        Self { base, seen }
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    fn seen(&self) -> Vec<Seen> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+fn respond(status: u16, headers: &[(&str, &str)], body: impl Into<Body>) -> Response {
+    let mut response = Response::builder().status(status);
+    for (name, value) in headers {
+        response = response.header(*name, *value);
+    }
+    response.body(body.into()).unwrap()
+}
+
+/// Reaches local servers. The id keeps the process-wide `requestDelay` slots
+/// of the tests apart.
+fn options(definition_id: &str) -> HostOptions {
+    HostOptions {
+        net: Client::direct(),
+        policy: AddressPolicy::Approved,
+        definition_id: definition_id.to_owned(),
+        request_delay_ms: None,
+        flaresolverr: FlareSolverrOptions {
+            definition_enabled: false,
+            settings: FlareSolverrSettings::default(),
+        },
+        login_urls: Vec::new(),
+    }
+}
+
+fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> HttpReq {
+    HttpReq {
+        method: method.to_owned(),
+        url: url.to_owned(),
+        headers: headers
+            .iter()
+            .map(|(name, value)| Header {
+                name: (*name).to_owned(),
+                value: (*value).to_owned(),
+            })
+            .collect(),
+        body: body.map(<[u8]>::to_vec),
+    }
+}
+
+fn get(url: &str) -> HttpReq {
+    request("GET", url, &[], None)
+}
+
+fn header<'a>(response: &'a HttpResp, name: &str) -> Vec<&'a str> {
+    response
+        .headers
+        .iter()
+        .filter(|header| header.name == name)
+        .map(|header| header.value.as_str())
+        .collect()
+}
+
+fn gzip(body: &[u8]) -> Vec<u8> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+    encoder.write_all(body).unwrap();
+    encoder.finish().unwrap()
+}
+
+/// A local address nothing listens on.
+async fn closed_port() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    listener.local_addr().unwrap().to_string()
+}
+
+async fn proxied_client(env: &[(&str, &str)]) -> Client {
+    let env = common::test_env(mydia_db::Backend::Sqlite, env, "").await;
+    Client::for_category(Egress::Indexers, &env.config.current())
+}
+
+#[tokio::test]
+async fn a_private_address_is_refused() {
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(HostOptions {
+        policy: AddressPolicy::PublicOnly,
+        ..options("lantern-private")
+    });
+    let result = host.http_request(get(&server.url("/"))).await;
+    assert!(matches!(result, Err(HttpError::Blocked(_))), "{result:?}");
+    assert_eq!(host.report().requests, 0);
+    assert!(server.seen().is_empty());
+}
+
+#[tokio::test]
+async fn a_request_refused_before_sending_is_not_counted() {
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(options("lantern-refused"));
+    let url = server.url("/");
+    for (req, blocked) in [
+        (get("file:///etc/passwd"), true),
+        (get("http://2130706433/"), true),
+        (request("CONNECT", &url, &[], None), false),
+        (request("GET", &url, &[("X Bad", "1")], None), false),
+        (request("GET", &url, &[("X-Bad", "a\r\nb: c")], None), false),
+    ] {
+        let result = host.http_request(req.clone()).await;
+        match result {
+            Err(HttpError::Blocked(_)) if blocked => {}
+            Err(HttpError::Other(_)) if !blocked => {}
+            other => panic!("{req:?}: {other:?}"),
+        }
+    }
+    assert_eq!(host.report().requests, 0);
+    assert!(server.seen().is_empty());
+}
+
+#[tokio::test]
+async fn a_redirect_is_returned_not_followed() {
+    let server = Server::start(|_| respond(302, &[("location", "/elsewhere")], "")).await;
+    let host = GuestHost::new(options("lantern-redirect"));
+    let response = host.http_request(get(&server.url("/start"))).await.unwrap();
+    assert_eq!(response.status, 302);
+    assert_eq!(header(&response, "location"), ["/elsewhere"]);
+    assert_eq!(server.seen().len(), 1);
+    assert_eq!(host.report().requests, 1);
+}
+
+#[tokio::test]
+async fn headers_and_bodies_pass_through() {
+    // "Поиск" in windows-1251.
+    const PAGE: &[u8] = &[0xCF, 0xEE, 0xE8, 0xF1, 0xEA];
+    const FORM: &[u8] = &[0x00, 0xFF, b'a', b'=', 0xCF, b'\r', b'\n'];
+    let server = Server::start(|_| {
+        respond(
+            200,
+            &[
+                ("set-cookie", "a=1; path=/"),
+                ("set-cookie", "b=2; path=/"),
+                ("content-type", "text/html; charset=windows-1251"),
+            ],
+            PAGE,
+        )
+    })
+    .await;
+    let host = GuestHost::new(options("lantern-headers"));
+    let response = host
+        .http_request(request(
+            "post",
+            &server.url("/search?q=%CF"),
+            &[
+                ("Content-Type", "application/x-www-form-urlencoded"),
+                ("User-Agent", "Lantern/1"),
+                ("Host", "elsewhere.test"),
+                ("Content-Length", "2"),
+            ],
+            Some(FORM),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        header(&response, "set-cookie"),
+        ["a=1; path=/", "b=2; path=/"]
+    );
+    assert_eq!(
+        header(&response, "content-type"),
+        ["text/html; charset=windows-1251"]
+    );
+    assert_eq!(response.body, PAGE);
+
+    let seen = server.seen();
+    assert_eq!(seen[0].method, "POST");
+    assert_eq!(seen[0].uri, "/search?q=%CF");
+    assert_eq!(&seen[0].body[..], FORM);
+    assert_eq!(seen[0].all("user-agent"), ["Lantern/1"]);
+    assert_eq!(
+        seen[0].all("content-type"),
+        ["application/x-www-form-urlencoded"]
+    );
+    let authority = server.base.trim_start_matches("http://");
+    assert_eq!(seen[0].all("host"), [authority]);
+    assert_eq!(seen[0].all("content-length"), ["7"]);
+}
+
+#[tokio::test]
+async fn a_post_without_a_body_says_so() {
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(options("lantern-empty-post"));
+    host.http_request(request("POST", &server.url("/"), &[], None))
+        .await
+        .unwrap();
+    assert_eq!(server.seen()[0].all("content-length"), ["0"]);
+}
+
+#[tokio::test]
+async fn duplicate_request_headers_fold() {
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(options("lantern-fold"));
+    host.http_request(request(
+        "GET",
+        &server.url("/"),
+        &[
+            ("Cookie", "a=1"),
+            ("Accept", "text/html"),
+            ("cookie", "b=2"),
+            ("ACCEPT", "text/plain"),
+        ],
+        None,
+    ))
+    .await
+    .unwrap();
+    let seen = server.seen();
+    assert_eq!(seen[0].all("cookie"), ["a=1; b=2"]);
+    assert_eq!(seen[0].all("accept"), ["text/html, text/plain"]);
+}
+
+#[tokio::test]
+async fn gzip_is_inflated_and_a_corrupt_one_passes_through() {
+    let packed = gzip(b"<html>rows</html>");
+    let mut corrupt = packed.clone();
+    corrupt.truncate(packed.len() - 9);
+    let (good, bad) = (packed.clone(), corrupt.clone());
+    let server = Server::start(move |seen| match seen.uri.as_str() {
+        "/gzip" => respond(200, &[("content-encoding", "GZIP")], good.clone()),
+        "/corrupt" => respond(200, &[("content-encoding", "gzip")], bad.clone()),
+        _ => respond(200, &[("content-encoding", "br")], good.clone()),
+    })
+    .await;
+    let host = GuestHost::new(options("lantern-gzip"));
+
+    let response = host.http_request(get(&server.url("/gzip"))).await.unwrap();
+    assert_eq!(response.body, b"<html>rows</html>");
+    assert!(header(&response, "content-encoding").is_empty());
+    assert!(header(&response, "content-length").is_empty());
+
+    for (path, body, encoding) in [("/corrupt", &corrupt, "gzip"), ("/other", &packed, "br")] {
+        let response = host.http_request(get(&server.url(path))).await.unwrap();
+        assert_eq!(&response.body, body, "{path}");
+        assert_eq!(header(&response, "content-encoding"), [encoding]);
+    }
+}
+
+#[tokio::test]
+async fn a_body_over_the_cap_fails() {
+    let bomb = gzip(&vec![0; BODY_CAP + 1]);
+    assert!(bomb.len() < 1024 * 1024);
+    let server = Server::start(move |seen| match seen.uri.as_str() {
+        "/fits" => respond(200, &[], vec![0; BODY_CAP]),
+        "/plain" => respond(200, &[], vec![0; BODY_CAP + 1]),
+        _ => respond(200, &[("content-encoding", "gzip")], bomb.clone()),
+    })
+    .await;
+    let host = GuestHost::new(options("lantern-large"));
+    let response = host.http_request(get(&server.url("/fits"))).await.unwrap();
+    assert_eq!(response.body.len(), BODY_CAP);
+    for path in ["/plain", "/gzip"] {
+        let result = host.http_request(get(&server.url(path))).await;
+        assert!(matches!(result, Err(HttpError::Other(_))), "{path}");
+    }
+    assert_eq!(host.report().requests, 3);
+}
+
+/// Sends two requests, moving the clock over the second one's wait. Only that
+/// wait runs on a paused clock: with one, tokio may skip to the next timer
+/// while a socket is still busy.
+async fn send_two(delay: Duration, id: &str) -> (Server, Arc<GuestHost>, Instant) {
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(HostOptions {
+        request_delay_ms: Some(u64::try_from(delay.as_millis()).unwrap()),
+        ..options(id)
+    });
+    let started = Instant::now();
+    host.http_request(get(&server.url("/1"))).await.unwrap();
+    let (second, ()) = tokio::join!(host.http_request(get(&server.url("/2"))), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(server.seen().len(), 1, "the second request did not wait");
+        tokio::time::pause();
+        tokio::time::advance(delay).await;
+        tokio::time::resume();
+    });
+    second.unwrap();
+    (server, host, started)
+}
+
+#[tokio::test]
+async fn request_delay_spaces_requests() {
+    let delay = Duration::from_secs(2);
+    let (server, host, started) = send_two(delay, "lantern-delay").await;
+    assert!(server.seen()[1].at - started >= delay);
+    // The wait is not time spent on the network.
+    assert!(host.report().network < delay);
+}
+
+#[tokio::test]
+async fn the_time_limit_starts_after_the_request_delay() {
+    let delay = Duration::from_secs(150);
+    let (server, ..) = send_two(delay, "lantern-long-delay").await;
+    assert_eq!(server.seen().len(), 2);
+}
+
+/// A server that accepts connections and never answers. The notification
+/// comes with the first request's bytes.
+async fn silent_server() -> (String, Arc<tokio::sync::Notify>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let reached = Arc::new(tokio::sync::Notify::new());
+    let notify = Arc::clone(&reached);
+    tokio::spawn(async move {
+        let (connection, _) = listener.accept().await.unwrap();
+        connection.readable().await.unwrap();
+        notify.notify_one();
+        std::future::pending::<()>().await;
+        drop(connection);
+    });
+    (url, reached)
+}
+
+#[tokio::test]
+async fn transport_failures_are_typed() {
+    let host = GuestHost::new(options("lantern-transport"));
+    let refused = format!("http://{}/", closed_port().await);
+    let result = host.http_request(get(&refused)).await;
+    assert!(matches!(result, Err(HttpError::Connect(_))), "{result:?}");
+    assert_eq!(host.report().requests, 1);
+
+    let (url, reached) = silent_server().await;
+    let started = Instant::now();
+    let (result, ()) = tokio::join!(host.http_request(get(&url)), async {
+        reached.notified().await;
+        tokio::time::pause();
+    });
+    assert!(matches!(result, Err(HttpError::Timeout(_))), "{result:?}");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed >= Duration::from_secs(100) && elapsed < Duration::from_secs(102),
+        "{elapsed:?}"
+    );
+    let report = host.report();
+    assert_eq!(report.requests, 2);
+    assert!(report.network >= Duration::from_secs(100));
+}
+
+#[tokio::test]
+async fn a_dropped_request_is_still_counted() {
+    let host = GuestHost::new(options("lantern-dropped"));
+    let (url, reached) = silent_server().await;
+    tokio::select! {
+        result = host.http_request(get(&url)) => panic!("{result:?}"),
+        () = async {
+            reached.notified().await;
+            tokio::time::pause();
+            tokio::time::advance(Duration::from_secs(5)).await;
+        } => {}
+    }
+    let report = host.report();
+    assert_eq!(report.requests, 1);
+    assert!(report.network >= Duration::from_secs(5), "{report:?}");
+}
+
+#[tokio::test]
+async fn a_429_reports_its_retry_after() {
+    let server = Server::start(|seen| match seen.uri.as_str() {
+        "/limited" => respond(429, &[("retry-after", "120")], ""),
+        "/absurd" => respond(429, &[("retry-after", "18446744073709551615")], ""),
+        _ => respond(503, &[("retry-after", "7")], ""),
+    })
+    .await;
+    let host = GuestHost::new(options("lantern-429"));
+    host.http_request(get(&server.url("/down"))).await.unwrap();
+    assert_eq!(host.report().retry_after_ms, None);
+    let response = host
+        .http_request(get(&server.url("/limited")))
+        .await
+        .unwrap();
+    assert_eq!(response.status, 429);
+    assert_eq!(host.report().retry_after_ms, Some(120_000));
+    host.http_request(get(&server.url("/absurd")))
+        .await
+        .unwrap();
+    assert_eq!(host.report().retry_after_ms, Some(i64::MAX));
+}
+
+#[tokio::test]
+async fn a_dead_proxy_is_named() {
+    let proxy = closed_port().await;
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(HostOptions {
+        net: proxied_client(&[("MYDIA_PROXY_URL", &format!("http://user:hush@{proxy}"))]).await,
+        ..options("lantern-proxy")
+    });
+    // A public address, so the request belongs to the proxy, which is local.
+    let result = host.http_request(get("http://8.8.8.8:8080/")).await;
+    assert!(matches!(result, Err(HttpError::Connect(_))), "{result:?}");
+    let message = host.report().proxy_error.unwrap();
+    assert!(
+        message.starts_with(&format!("connection through proxy {proxy} failed: ")),
+        "{message}"
+    );
+    assert!(!message.contains("hush"));
+
+    // A private address goes direct.
+    host.http_request(get(&server.url("/"))).await.unwrap();
+    assert_eq!(host.report().proxy_error, None);
+}
+
+#[tokio::test]
+async fn a_live_proxy_carries_the_request_and_can_refuse_it() {
+    let proxy = Server::start(|seen| {
+        if seen.uri.ends_with("/refused") {
+            respond(407, &[], "")
+        } else {
+            respond(200, &[], "via proxy")
+        }
+    })
+    .await;
+    let host = GuestHost::new(HostOptions {
+        net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+        ..options("lantern-live-proxy")
+    });
+    let response = host
+        .http_request(get("http://8.8.8.8:8080/a"))
+        .await
+        .unwrap();
+    assert_eq!(response.body, b"via proxy");
+    assert_eq!(proxy.seen()[0].uri, "http://8.8.8.8:8080/a");
+    assert_eq!(host.report().proxy_error, None);
+
+    let result = host.http_request(get("http://8.8.8.8:8080/refused")).await;
+    assert!(matches!(result, Err(HttpError::Other(_))), "{result:?}");
+    let message = host.report().proxy_error.unwrap();
+    assert!(message.ends_with(" requires authentication"), "{message}");
+}
+
+#[tokio::test]
+async fn a_request_the_vpn_cannot_carry_is_refused_before_dns() {
+    vpn::reset();
+    let host = GuestHost::new(HostOptions {
+        net: proxied_client(&[
+            ("MYDIA_PROXY_TARGET", "vpn"),
+            ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad"),
+        ])
+        .await,
+        ..options("lantern-vpn")
+    });
+    // The name does not resolve, which would be the error if it was looked up.
+    let result = host.http_request(get("http://lantern.invalid/")).await;
+    assert!(matches!(result, Err(HttpError::Other(_))), "{result:?}");
+    let report = host.report();
+    assert_eq!(report.requests, 0);
+    assert_eq!(
+        report.proxy_error.as_deref(),
+        Some("the outbound proxy is unavailable")
+    );
+}
+
+#[tokio::test]
+async fn the_login_form_is_noticed() {
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let other = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(HostOptions {
+        login_urls: vec![Url::parse(&server.url("/login.php")).unwrap()],
+        ..options("lantern-login")
+    });
+    for url in [
+        other.url("/login.php"),
+        server.url("/browse.php"),
+        server.url("/login.php/more"),
+    ] {
+        host.http_request(get(&url)).await.unwrap();
+        assert!(!host.report().login_reached, "{url}");
+    }
+    host.http_request(get(&server.url("/login.php?returnto=x")))
+        .await
+        .unwrap();
+    assert!(host.report().login_reached);
+}
+
+/// A tracker behind Cloudflare: only the clearance cookie gets past it.
+async fn guarded_tracker() -> Server {
+    Server::start(|seen| {
+        let cookies = seen.all("cookie").join("; ");
+        if cookies.contains("cf_clearance=earned") {
+            respond(200, &[], "rows")
+        } else {
+            respond(403, &[], CHALLENGE)
+        }
+    })
+    .await
+}
+
+/// A `FlareSolverr` whose Chrome earns `cookie` and renders `page`.
+async fn flaresolverr(cookie: &'static str, page: &'static str) -> Server {
+    Server::start(move |_| {
+        let reply = json!({
+            "status": "ok",
+            "solution": {
+                "status": 200,
+                "response": page,
+                "headers": {"Content-Type": "text/html", "Content-Encoding": "gzip"},
+                "cookies": [{"name": "cf_clearance", "value": cookie, "domain": "127.0.0.1"}],
+                "userAgent": "Chrome/Solver",
+            }
+        });
+        respond(
+            200,
+            &[("content-type", "application/json")],
+            reply.to_string(),
+        )
+    })
+    .await
+}
+
+fn solving(solver: &Server) -> FlareSolverrOptions {
+    FlareSolverrOptions {
+        definition_enabled: true,
+        settings: FlareSolverrSettings {
+            enabled: true,
+            url: Some(solver.base.clone()),
+            ..FlareSolverrSettings::default()
+        },
+    }
+}
+
+#[tokio::test]
+async fn flaresolverr_solves_a_challenge_when_enabled() {
+    let tracker = guarded_tracker().await;
+    let solver = flaresolverr("earned", "rendered").await;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: solving(&solver),
+        ..options("lantern-solve")
+    });
+    let url = tracker.url("/search");
+    let form = request(
+        "POST",
+        &url,
+        &[("Cookie", "session=mine"), ("User-Agent", "Lantern/1")],
+        Some(b"q=lantern"),
+    );
+    let response = host.http_request(form).await.unwrap();
+    assert_eq!(
+        (response.status, response.body.as_slice()),
+        (200, &b"rows"[..])
+    );
+
+    let asked: Value = serde_json::from_slice(&solver.seen()[0].body).unwrap();
+    assert_eq!(asked["cmd"], "request.post");
+    assert_eq!(asked["url"], url);
+    assert_eq!(asked["postData"], "q=lantern");
+    assert_eq!(asked["cookies"], Value::Null);
+    let seen = tracker.seen();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[1].all("cookie"), ["session=mine; cf_clearance=earned"]);
+    assert_eq!(seen[1].all("user-agent"), ["Chrome/Solver"]);
+    assert_eq!(&seen[1].body[..], b"q=lantern");
+    let report = host.report();
+    assert!(!report.challenged);
+    // The tracker's two and the one FlareSolverr made.
+    assert_eq!(report.requests, 3);
+
+    // The cached clearance rides the next request.
+    host.http_request(get(&url)).await.unwrap();
+    assert_eq!(tracker.seen().len(), 3);
+    assert_eq!(solver.seen().len(), 1);
+
+    // Off for the definition: no clearance, no solve, the page as it came.
+    let mut off = solving(&solver);
+    off.definition_enabled = false;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: off,
+        ..options("lantern-solve")
+    });
+    let response = host.http_request(get(&url)).await.unwrap();
+    assert_eq!(response.status, 403);
+    assert_eq!(response.body, CHALLENGE.as_bytes());
+    assert!(host.report().challenged);
+    assert_eq!(solver.seen().len(), 1);
+}
+
+#[tokio::test]
+async fn the_rendered_page_stands_in_when_the_clearance_does_not_carry_over() {
+    let tracker = guarded_tracker().await;
+    let solver = flaresolverr("useless", "rendered").await;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: solving(&solver),
+        ..options("lantern-rendered")
+    });
+    let url = tracker.url("/search");
+    let response = host.http_request(get(&url)).await.unwrap();
+    assert_eq!(
+        (response.status, response.body.as_slice()),
+        (200, &b"rendered"[..])
+    );
+    assert_eq!(header(&response, "content-type"), ["text/html"]);
+    assert!(header(&response, "content-encoding").is_empty());
+    assert_eq!(tracker.seen().len(), 2);
+    assert_eq!(solver.seen().len(), 1);
+    assert!(clearance_lookup(&url, 0).is_none());
+    assert!(!host.report().challenged);
+}
+
+#[tokio::test]
+async fn a_challenge_that_cannot_be_solved_is_reported() {
+    let tracker = guarded_tracker().await;
+    let solver = Server::start(|_| {
+        let message = "Error: net::ERR_FAILED at https://lantern.test/rss?passkey=hush";
+        respond(
+            500,
+            &[],
+            json!({"status": "error", "message": message}).to_string(),
+        )
+    })
+    .await;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: solving(&solver),
+        ..options("lantern-unsolved")
+    });
+    let url = tracker.url("/search");
+    // FlareSolverr has no way to make a PUT.
+    let response = host
+        .http_request(request("PUT", &url, &[], None))
+        .await
+        .unwrap();
+    assert_eq!(response.status, 403);
+    assert!(solver.seen().is_empty());
+    assert!(host.report().challenged);
+
+    let result = host.http_request(get(&url)).await;
+    let Err(HttpError::Other(message)) = result else {
+        panic!("{result:?}");
+    };
+    assert_eq!(
+        message,
+        "FlareSolverr: Error: net::ERR_FAILED at https://lantern.test/..."
+    );
+    assert!(host.report().challenged);
+}
+
+/// Runs `f` with every log line of this thread written to the returned text.
+async fn capture_logs<F: Future>(f: F) -> (F::Output, String) {
+    #[derive(Clone, Default)]
+    struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Buffer {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(data);
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let buffer = Buffer::default();
+    let writer = buffer.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    let output = f.await;
+    drop(guard);
+    let text = String::from_utf8_lossy(&buffer.0.lock().unwrap()).into_owned();
+    (output, text)
+}
+
+#[tokio::test]
+async fn nothing_secret_is_logged() {
+    let tracker = Server::start(|_| respond(200, &[("set-cookie", "s=fresh-cookie")], "ok")).await;
+    let guarded = guarded_tracker().await;
+    let solver = Server::start(|_| {
+        let message = "Error: net::ERR_FAILED at https://lantern.test/rss?passkey=p4sskey";
+        respond(
+            500,
+            &[],
+            json!({"status": "error", "message": message}).to_string(),
+        )
+    })
+    .await;
+    let host = GuestHost::new(HostOptions {
+        flaresolverr: solving(&solver),
+        ..options("lantern-logs")
+    });
+    let refused = format!("http://{}/p4sskey", closed_port().await);
+    let headers = [("Cookie", "session=c00kie")];
+    let ((), logs) = capture_logs(async {
+        let url = tracker.url("/p4sskey/login?passkey=p4sskey");
+        let login = request("POST", &url, &headers, Some(b"password=hunter2"));
+        host.http_request(login).await.unwrap();
+        for url in [guarded.url("/p4sskey"), refused] {
+            host.http_request(request("GET", &url, &headers, None))
+                .await
+                .unwrap_err();
+        }
+        host.log(
+            LogLevel::Error,
+            "Downloading failed (https://user:hunter2@lantern.test/dl?passkey=p4sskey)",
+        );
+    })
+    .await;
+    for secret in ["p4sskey", "c00kie", "hunter2", "fresh-cookie"] {
+        assert!(!logs.contains(secret), "{secret} in {logs}");
+    }
+    assert!(
+        logs.contains("method=\"POST\" host=\"127.0.0.1\" status=200"),
+        "{logs}"
+    );
+    assert!(logs.contains("Downloading failed (https://lantern.test/..."));
+    assert!(!logs.contains("ERROR"), "guest lines go out at debug");
+}

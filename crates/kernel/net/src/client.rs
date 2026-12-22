@@ -12,7 +12,7 @@ use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use url::Url;
 
-use crate::proxy::{Egress, ProxyRule};
+use crate::proxy::{self, Egress, ProxyRule};
 use crate::vpn;
 
 /// `BUILD_VERSION` at compile time, `0.0.0-dev` when unset or empty.
@@ -313,6 +313,49 @@ impl Client {
     /// down) is [`NetError::ProxyUnavailable`].
     pub fn check_url(&self, url: &str) -> Result<(), NetError> {
         self.url(url).map(|_| ())
+    }
+
+    /// How the proxy that carried a request for `url` failed it
+    /// (`Mydia.Net.Proxy.describe_error/3`), naming the proxy but never its
+    /// credentials. `None` when the request goes direct, or when the proxy is
+    /// not where it failed.
+    ///
+    /// Over plain http the proxy's own refusal arrives as an answer: pass that
+    /// one as `NetError::Status(407)`.
+    pub fn describe_proxy_error(&self, url: &Url, error: &NetError) -> Option<String> {
+        if matches!(error, NetError::ProxyUnavailable) {
+            return Some(vpn::blocking_message().unwrap_or_else(|| error.to_string()));
+        }
+        let proxy = match (&self.explicit, &self.rule) {
+            (Some(explicit), _) => &explicit.url,
+            (None, Some(rule)) => rule.proxy_for(self.category, url)?,
+            (None, None) => return None,
+        };
+        let endpoint = proxy::endpoint(proxy);
+        match error {
+            NetError::Status(407) if url.scheme() == "http" => {
+                Some(format!("proxy {endpoint} requires authentication"))
+            }
+            NetError::Request(text) if text.contains("proxy authorization required") => {
+                Some(format!("proxy {endpoint} requires authentication"))
+            }
+            NetError::Request(text) if text.contains("tunnel error: unsuccessful") => {
+                Some(format!("proxy {endpoint} refused the tunnel"))
+            }
+            // The TLS handshake runs with the site, inside the tunnel.
+            NetError::Request(text)
+                if text.contains("certificate") || text.contains("fatal alert") =>
+            {
+                None
+            }
+            NetError::Request(text) => {
+                let cause = text.rsplit(": ").next().unwrap_or(text);
+                Some(format!(
+                    "connection through proxy {endpoint} failed: {cause}"
+                ))
+            }
+            _ => None,
+        }
     }
 
     pub(crate) async fn send(

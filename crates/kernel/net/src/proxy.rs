@@ -374,7 +374,7 @@ fn validate_url(_config: &Config, _key: &str, raw: &str) -> Result<(), String> {
 const MASK: &str = "****";
 
 /// `host:port`, naming the proxy in messages.
-fn endpoint(url: &Url) -> String {
+pub(crate) fn endpoint(url: &Url) -> String {
     format!(
         "{}:{}",
         url.host_str().unwrap_or_default(),
