@@ -943,8 +943,28 @@ engine_start() {
 
 engine_stop() {
     stop_child "$pid" "$writer" "$fifo"
+    kill_orphan_openvpn
     pid=
     writer=
+}
+
+# Kills an openvpn that outlived the gluetun that started it. gluetun gives up
+# on its shutdown after 5 seconds, which happens when it is stopped while still
+# connecting, and then exits without its openvpn. That process keeps tun0 and
+# its routes, so the next gluetun would send its own handshake into the dead
+# tunnel and never connect. Nothing else in the container runs openvpn.
+# $1 is the proc directory, /proc by default.
+kill_orphan_openvpn() {
+    for comm in "${1:-/proc}"/[0-9]*/comm; do
+        read -r name 2>/dev/null < "$comm" || continue
+        case $name in
+            openvpn*)
+                orphan=${comm%/comm}
+                kill -KILL "${orphan##*/}" 2>/dev/null
+                ;;
+        esac
+    done
+    return 0
 }
 
 # Brings up what gluetun needs: the namespace with its kill switch, then
@@ -1024,6 +1044,7 @@ supervise() {
 
         if [ -n "$pid" ] && ! alive "$pid"; then
             reap_child "$pid" "$writer" "$fifo"
+            kill_orphan_openvpn
             pid=
             writer=
             log_line "gluetun exited with $code; restarting in 5s"
