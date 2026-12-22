@@ -17,9 +17,11 @@ use mydia_events::{Audience, EventBus};
 use mydia_http::services::ServicesBuilder;
 use mydia_system::HealthAlerts;
 use mydia_system::HealthAlertsChanged;
+use mydia_system::health::Observation;
 use mydia_system::hooks::{
-    DownloadClientHealthSource, IndexerHealthSource, LibraryRootHealthSource,
-    LibraryRootObservation, LibraryRootState, VpnHealthSource, VpnObservation, VpnObservations,
+    BuiltInHealthSource, BuiltInObservations, DownloadClientHealthSource, IndexerHealthSource,
+    LibraryRootHealthSource, LibraryRootObservation, LibraryRootState, VpnHealthSource,
+    VpnObservation, VpnObservations,
 };
 
 #[derive(Default)]
@@ -29,6 +31,14 @@ struct FakeSources {
     roots: Mutex<Vec<LibraryRootObservation>>,
     fail_clients: Mutex<bool>,
     vpn: Mutex<VpnObservations>,
+    built_in: Mutex<BuiltInObservations>,
+}
+
+#[async_trait]
+impl BuiltInHealthSource for FakeSources {
+    async fn observations(&self) -> Result<BuiltInObservations, String> {
+        Ok(self.built_in.lock().unwrap().clone())
+    }
 }
 
 #[async_trait]
@@ -76,6 +86,9 @@ fn setup() -> (Arc<FakeSources>, Arc<FixedClock>, Arc<HealthAlerts>) {
         .unwrap();
     builder
         .insert::<dyn VpnHealthSource>(sources.clone())
+        .unwrap();
+    builder
+        .insert::<dyn BuiltInHealthSource>(sources.clone())
         .unwrap();
     let services = builder.build();
     let clock = Arc::new(FixedClock::new(
@@ -270,5 +283,88 @@ async fn a_vpn_status_change_reevaluates_alerts_at_once() {
     assert_eq!(event.alerts.len(), 1);
     assert_eq!(event.alerts[0].key, "vpn_down");
     assert_eq!(alerts.current(), event.alerts);
+    alerts.stop_scheduler();
+}
+
+fn built_in_blocked(immediate: bool) -> Observation {
+    Observation {
+        immediate,
+        ..Observation::new(
+            "Downloads stopped: the built-in client is blocked",
+            Some("The VPN tunnel is down.".to_owned()),
+            "/admin/clients",
+        )
+    }
+}
+
+/// One cause, one banner: the built-in client's alert replaces the VPN's and
+/// "every client is unreachable" when it is the only client.
+#[tokio::test]
+async fn a_blocked_built_in_client_silences_the_alerts_it_explains() {
+    let (sources, clock, alerts) = setup();
+    *sources.clients.lock().unwrap() = vec!["unhealthy".to_owned()];
+    sources.vpn.lock().unwrap().down = Some(VpnObservation {
+        title: "The built-in VPN is not working".to_owned(),
+        detail: "The VPN tunnel is down.".to_owned(),
+        fix_path: "/admin/settings#vpn-settings-row".to_owned(),
+        immediate: false,
+    });
+    *sources.built_in.lock().unwrap() = BuiltInObservations {
+        blocked: Some(built_in_blocked(false)),
+        low_disk: Some(Observation::new(
+            "Downloads paused: low disk space",
+            None,
+            "/admin/clients",
+        )),
+        blocked_by_vpn: true,
+        only_client: true,
+    };
+    let keys = async || {
+        let alerts = alerts.refresh().await;
+        alerts
+            .into_iter()
+            .map(|alert| alert.key)
+            .collect::<Vec<_>>()
+    };
+    assert!(keys().await.is_empty());
+    clock.advance(TimeDelta::minutes(10));
+    assert_eq!(keys().await, ["built_in_blocked", "built_in_low_disk"]);
+
+    // With another client, or a cause of its own, each speaks for itself.
+    {
+        let mut built_in = sources.built_in.lock().unwrap();
+        built_in.blocked_by_vpn = false;
+        built_in.only_client = false;
+    }
+    assert_eq!(keys().await.len(), 2);
+    clock.advance(TimeDelta::minutes(10));
+    assert_eq!(
+        keys().await,
+        [
+            "built_in_blocked",
+            "built_in_low_disk",
+            "all_download_clients_down",
+            "vpn_down"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_built_in_status_change_re_gathers_at_once() {
+    let (sources, _clock, alerts) = setup();
+    let events = EventBus::new(16);
+    alerts.publish_on(events.clone());
+    alerts.spawn_scheduler();
+    sources.built_in.lock().unwrap().blocked = Some(built_in_blocked(true));
+    // Far sooner than the one-minute interval; repeated until the watcher
+    // has subscribed.
+    for _ in 0..500 {
+        events.publish(mydia_events::built_in::BuiltInStatusChanged);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        if !alerts.current().is_empty() {
+            break;
+        }
+    }
+    assert_eq!(alerts.current().len(), 1);
     alerts.stop_scheduler();
 }
