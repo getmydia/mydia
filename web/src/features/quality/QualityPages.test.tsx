@@ -243,3 +243,65 @@ test("custom_formats_page_creates_tests_patterns_and_overrides_builtin", async (
   fireEvent.click(within(editDialog).getByRole("button", { name: "Save Changes" }));
   expect(await screen.findByText("Format saved")).toBeInTheDocument();
 });
+
+test("quality_profiles_import_from_presets_and_from_a_url", async () => {
+  const preset = (over: Record<string, unknown>) => ({
+    id: "web-1080p",
+    name: "WEB 1080p",
+    category: "trash_guides",
+    description: "Streaming releases in 1080p.",
+    tags: ["web", "1080p", "tv", "movies", "balanced", "guide"],
+    source: "TRaSH Guides",
+    source_url: "https://guides.example/web",
+    profile_data: {
+      name: "WEB 1080p",
+      quality_standards: {
+        preferred_resolutions: ["1080p", "720p"],
+        preferred_video_codecs: ["h265"],
+      },
+    },
+    ...over,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/quality/presets": {
+        body: [preset({}), preset({ id: "small", name: "Small files", category: "use_case" })],
+      },
+      "POST /api/v1/quality/presets/web-1080p/import": { status: 201, body: sampleProfile() },
+      "POST /api/v1/quality/profiles/import": [
+        { status: 422, body: { error: { code: "invalid", message: "Not a profile" } } },
+        { status: 201, body: sampleProfile() },
+      ],
+    }),
+  );
+  renderQualityApp("/admin/quality");
+
+  fireEvent.click(await screen.findByRole("button", { name: /Browse Presets/ }));
+  const dialog = screen.getByRole("dialog", { name: "Browse Quality Profile Presets" });
+  expect(await within(dialog).findByText("Small files")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "TRaSH Guides" }));
+  expect(within(dialog).queryByText("Small files")).not.toBeInTheDocument();
+  expect(within(dialog).getByText("+1")).toBeInTheDocument();
+  expect(within(dialog).getByText("1080p, 720p")).toBeInTheDocument();
+  expect(within(dialog).getByRole("link", { name: "Docs" })).toHaveAttribute(
+    "href",
+    "https://guides.example/web",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Import preset" }));
+  expect(await screen.findByText('Preset "WEB 1080p" imported successfully')).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Import" }));
+  const url = screen.getByRole("dialog", { name: "Import Quality Profile" });
+  fireEvent.change(within(url).getByLabelText("Profile URL"), {
+    target: { value: "https://profiles.example/a.json" },
+  });
+  fireEvent.click(within(url).getByRole("button", { name: "Import" }));
+  expect(await within(url).findByText("Not a profile")).toBeInTheDocument();
+  fireEvent.click(within(url).getByRole("button", { name: "Import" }));
+  expect(await screen.findByText("Profile imported successfully from URL")).toBeInTheDocument();
+  expect(calls.filter((c) => c.path.endsWith("/profiles/import")).map((c) => c.body)).toEqual([
+    { url: "https://profiles.example/a.json" },
+    { url: "https://profiles.example/a.json" },
+  ]);
+});

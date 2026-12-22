@@ -1293,6 +1293,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/clients/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tests the values in the client form, saved or not. */
+        post: operations["downloads_test_client_input"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/clients/test-seedbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opens an SFTP connection with the seedbox values in the client form. */
+        post: operations["downloads_test_seedbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/clients/{id}": {
         parameters: {
             query?: never;
@@ -2264,6 +2298,23 @@ export interface paths {
         put?: never;
         /** Removes a Cardigann definition from the library. */
         post: operations["indexers_remove_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the settings a Cardigann definition declares. */
+        get: operations["indexers_get_definition_settings"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5646,6 +5697,40 @@ export interface paths {
         patch: operations["quality_update_custom_format"];
         trace?: never;
     };
+    "/api/v1/quality/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the curated quality profile presets. */
+        get: operations["quality_list_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/presets/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Creates the quality profile of a preset. */
+        post: operations["quality_import_preset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quality/profiles": {
         parameters: {
             query?: never;
@@ -5658,6 +5743,23 @@ export interface paths {
         put?: never;
         /** Creates a new quality profile. */
         post: operations["quality_create_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/profiles/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Imports an exported quality profile from a URL. */
+        post: operations["quality_import_profile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5987,7 +6089,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * One setting, for the pages that edit keys the general page does not list
+         *     (the `FlareSolverr` dialog on the indexers page).
+         */
+        get: operations["settings_get_setting"];
         /**
          * Stores a setting and reloads the configuration. A value equal to the
          *     current one changes nothing. Keys set by an environment variable (except
@@ -7633,6 +7739,11 @@ export interface components {
             /** @description The browser address of the client's own web UI (`DownloadClientConfig.web_ui_url/1`). */
             web_ui_url?: string | null;
         };
+        ClientTestRequest: {
+            config: components["schemas"]["ClientConfigInput"];
+            /** @description The stored client being edited; its values fill in what `config` omits. */
+            id?: string | null;
+        };
         /**
          * @description The download client types Elixir supports (`DownloadClientConfig.@client_types`).
          * @enum {string}
@@ -7918,6 +8029,11 @@ export interface components {
             inserted_at: string;
             label: string;
             scheme: string;
+            /**
+             * Format: int64
+             * @description Users who picked it; only the list counts them.
+             */
+            selections: number;
             slug: string;
             /** Format: date-time */
             updated_at: string;
@@ -8798,6 +8914,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description Request body for `POST /profiles/import`. */
+        ImportProfileRequest: {
+            /** @description Where the exported profile (JSON or YAML) is served. */
+            url: string;
+        };
         ImportThemeRequest: {
             css: string;
             replace?: boolean;
@@ -8898,6 +9019,23 @@ export interface components {
         IndexerDefinitionFlaresolverrRequest: {
             enabled?: boolean | null;
             required?: boolean | null;
+        };
+        /** @description One setting a definition declares, as the configure dialog renders it. */
+        IndexerDefinitionSetting: {
+            /** @description The declared default, as text (`true`/`false` for a checkbox). */
+            default?: string | null;
+            label?: string | null;
+            name: string;
+            options: components["schemas"]["IndexerDefinitionSettingOption"][];
+            /**
+             * @description `text`, `password`, `checkbox`, `select`, `info` or another type the
+             *     definition names.
+             */
+            type: string;
+        };
+        IndexerDefinitionSettingOption: {
+            label: string;
+            value: string;
         };
         /** @description Stats returned by `DefinitionSync.sync_from_github/1`. */
         IndexerDefinitionSyncStats: {
@@ -11294,6 +11432,11 @@ export interface components {
             category?: string | null;
             description?: string | null;
             enabled: boolean;
+            /**
+             * @description Setting keys the environment or config file declares: read-only here,
+             *     and dropped from a settings save.
+             */
+            env_keys: string[];
             granted_capabilities: unknown;
             has_settings: boolean;
             id: string;
@@ -11631,6 +11774,11 @@ export interface components {
             groups: string[];
             presets: components["schemas"]["PresetCard"][];
         };
+        /**
+         * @description Where a preset comes from, and the filter it is listed under.
+         * @enum {string}
+         */
+        PresetCategory: "trash_guides" | "profilarr" | "storage_optimized" | "use_case";
         /** @description Preset import list definition (`Mydia.ImportLists.@presets`). */
         PresetDefinition: {
             description: string;
@@ -11638,6 +11786,15 @@ export interface components {
             media_type: components["schemas"]["ImportListMediaType"];
             name: string;
             type: string;
+        };
+        /** @description The profile a preset creates. */
+        PresetProfile: {
+            description?: string | null;
+            name: string;
+            quality_standards: components["schemas"]["QualityStandards"];
+            /** Format: int32 */
+            upgrade_until_score?: number | null;
+            upgrades_allowed?: boolean | null;
         };
         /** @description Preset definition paired with whether it is already configured. */
         PresetView: components["schemas"]["PresetDefinition"] & {
@@ -11702,6 +11859,17 @@ export interface components {
         QualityErrorDetail: {
             code: string;
             message: string;
+        };
+        /** @description A curated quality profile an operator can import. */
+        QualityPreset: {
+            category: components["schemas"]["PresetCategory"];
+            description: string;
+            id: string;
+            name: string;
+            profile_data: components["schemas"]["PresetProfile"];
+            source: string;
+            source_url?: string | null;
+            tags: string[];
         };
         /** @description Input for creating a new quality profile. */
         QualityProfileInput: {
@@ -12287,6 +12455,14 @@ export interface components {
             key: string;
             name: string;
             rules: Record<string, never>;
+        };
+        SeedboxTestRequest: {
+            /** @description `connection_settings.remote_fetch` as the form holds it. */
+            remote_fetch: unknown;
+        };
+        SeedboxTestResponse: {
+            error?: string | null;
+            ok: boolean;
         };
         /**
          * @description Progress toward a download's seeding goal, for display
@@ -16355,6 +16531,82 @@ export interface operations {
             };
         };
     };
+    downloads_test_client_input: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Health result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download client not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown client type */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_test_seedbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedboxTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the connection opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedboxTestResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloads_show_client: {
         parameters: {
             query?: never;
@@ -18802,6 +19054,45 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IndexerCardigannDefinition"];
                 };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_get_definition_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declared settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerDefinitionSetting"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found */
             404: {
@@ -26829,6 +27120,95 @@ export interface operations {
             };
         };
     };
+    quality_list_presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityPreset"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_import_preset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Preset id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created quality profile */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Preset not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description A profile with that name exists */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
     quality_list_profiles: {
         parameters: {
             query?: never;
@@ -26900,6 +27280,62 @@ export interface operations {
                 content?: never;
             };
             /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_import_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Imported quality profile */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A profile with that name exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description The URL serves no valid profile */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27890,6 +28326,45 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    settings_get_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The effective setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingRow"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
             };
         };
     };

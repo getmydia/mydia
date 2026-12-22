@@ -18,7 +18,7 @@ status = "ported"
 evidence = [
     "quality.spec.ts::quality_profiles_page_creates_scores_and_deletes_profile",
 ]
-notes = "SPA page (web/src/features/quality/QualityProfilesPage.tsx), router route, Vitest tests (QualityPages.test.tsx) and Playwright e2e (web/e2e/quality.spec.ts) implemented: profile list, create/edit/duplicate/delete (with in-use force confirmation), default-profile select, standards and per-format score editor, custom format scores and release scorer are ported. SIMPLIFIED: the import-by-URL modal, per-profile JSON export menu and community preset browser are deferred (marked in QualityProfilesPage.tsx)."
+notes = "SPA page (web/src/features/quality/QualityProfilesPage.tsx), router route, Vitest tests (QualityPages.test.tsx) and Playwright e2e (web/e2e/quality.spec.ts) implemented: profile list, create/edit/duplicate/delete (with in-use force confirmation), default-profile select, standards and per-format score editor, custom format scores and release scorer are ported. The community preset browser, import by URL and JSON/YAML export are ported (`presets_and_url_import_create_profiles`)."
 
 [[entry]]
 id = "table:custom_formats"

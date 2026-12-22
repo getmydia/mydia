@@ -1,4 +1,6 @@
+import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../api/client";
+import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { check } from "../accounts/adminUi";
 
@@ -178,6 +180,31 @@ export const customFormatsQuery = {
     return data;
   },
 };
+
+export type QualityPreset = components["schemas"]["QualityPreset"];
+
+/** The community profiles bundled with the server; they change only with a release. */
+export const qualityPresetsQuery = queryOptions({
+  queryKey: ["admin", "quality", "presets"] as const,
+  staleTime: Number.POSITIVE_INFINITY,
+  queryFn: async () => {
+    const { data, error, response } = await api.GET("/api/v1/quality/presets");
+    check(response.ok, error);
+    return data ?? [];
+  },
+});
+
+export async function importQualityPreset(id: string): Promise<void> {
+  const { error, response } = await api.POST("/api/v1/quality/presets/{id}/import", {
+    params: { path: { id } },
+  });
+  check(response.ok, error);
+}
+
+export async function importProfileUrl(url: string): Promise<void> {
+  const { error, response } = await api.POST("/api/v1/quality/profiles/import", { body: { url } });
+  check(response.ok, error);
+}
 
 export async function createQualityProfile(body: QualityProfileInput): Promise<QualityProfile> {
   const { data, error, response } = await rawApi.POST<QualityProfile>("/api/v1/quality/profiles", {

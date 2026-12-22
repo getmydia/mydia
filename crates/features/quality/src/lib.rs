@@ -21,6 +21,7 @@ mod service;
 pub mod settings;
 pub mod sources;
 pub mod standards;
+mod transfer;
 
 pub use attrs::{
     CanonicalAttrs, HdrBase, HdrInfo, MediaFileInput, MediaType, VALID_HDR_FORMATS,
@@ -57,6 +58,8 @@ pub use standards::{
     VALID_AUDIO_CODECS, VALID_RESOLUTIONS, VALID_VIDEO_CODECS, is_above_resolution,
     is_below_resolution, is_within_resolution_range, score_media_file,
 };
+
+pub use transfer::{PresetCategory, PresetProfile, QualityPreset, quality_presets};
 
 use std::sync::Arc;
 

@@ -428,3 +428,78 @@ async fn quality_rest_api_roundtrip_on_all_backends() {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }
+
+#[tokio::test]
+async fn presets_and_url_import_create_profiles() {
+    const YAML: &str = "schema_version: 1\nname: Shared\nupgrade_until_quality: 720p\n\
+                        min_upgrade_margin: lots\nversion: 3\nquality_standards:\n  \
+                        preferred_resolutions: [720p]\n  preferred_sources: [BDRip, WEB-DL]\n";
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let files = Router::new()
+        .route("/shared.yaml", axum::routing::get(|| async { YAML }))
+        .route(
+            "/old.json",
+            axum::routing::get(|| async { r#"{"name": "Old"}"# }),
+        );
+    tokio::spawn(async move { axum::serve(listener, files).await.unwrap() });
+
+    for backend in backends() {
+        let app = TestApp::new(backend).await;
+        let tok = Some("admin-token");
+
+        let (status, presets) = app.call("GET", "/api/v1/quality/presets", tok, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let presets = presets.as_array().unwrap();
+        assert_eq!(presets.len(), 23);
+        // Every preset is a profile the server accepts, and only once.
+        for preset in presets {
+            let path = format!(
+                "/api/v1/quality/presets/{}/import",
+                preset["id"].as_str().unwrap()
+            );
+            let (status, created) = app.call("POST", &path, tok, None).await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            assert_eq!(created["name"], preset["profile_data"]["name"]);
+            let (status, _) = app.call("POST", &path, tok, None).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        let (status, _) = app
+            .call("POST", "/api/v1/quality/presets/none/import", tok, None)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let import = |file: &str| Some(json!({"url": format!("{base}/{file}")}));
+        let path = "/api/v1/quality/profiles/import";
+        let (status, shared) = app.call("POST", path, tok, import("shared.yaml")).await;
+        assert_eq!(status, StatusCode::CREATED, "{shared}");
+        assert_eq!(shared["upgrade_until_score"], 60);
+        assert_eq!(shared["min_upgrade_margin"], 5);
+        assert_eq!(shared["version"], 3);
+        assert_eq!(shared["source_url"], format!("{base}/shared.yaml"));
+        assert_eq!(
+            shared["quality_standards"]["preferred_sources"],
+            json!(["BluRay", "WEB-DL"])
+        );
+        assert!(!shared["last_synced_at"].is_null());
+
+        for (file, status, message) in [
+            (
+                "shared.yaml",
+                StatusCode::CONFLICT,
+                "'Shared' already exists",
+            ),
+            (
+                "old.json",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "missing schema_version",
+            ),
+            ("gone", StatusCode::UNPROCESSABLE_ENTITY, "HTTP 404"),
+        ] {
+            let (got, body) = app.call("POST", path, tok, import(file)).await;
+            assert_eq!(got, status, "{body}");
+            let text = body["error"]["message"].as_str().unwrap();
+            assert!(text.contains(message), "{text}");
+        }
+    }
+}

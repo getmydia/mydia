@@ -9,6 +9,9 @@ pub enum QualityError {
     /// No quality profile matched the requested id or name.
     #[error("Quality profile not found")]
     ProfileNotFound,
+    /// No curated preset has the requested id.
+    #[error("Preset not found")]
+    PresetNotFound,
     /// No custom format matched the requested id or slug.
     #[error("Custom format not found")]
     FormatNotFound,
@@ -51,7 +54,9 @@ impl From<sea_orm::DbErr> for QualityError {
 impl Classify for QualityError {
     fn kind(&self) -> ErrorKind {
         match self {
-            Self::ProfileNotFound | Self::FormatNotFound => ErrorKind::NotFound,
+            Self::ProfileNotFound | Self::PresetNotFound | Self::FormatNotFound => {
+                ErrorKind::NotFound
+            }
             Self::ProfileInUse { .. } | Self::Conflict(_) => ErrorKind::Conflict,
             Self::BuiltinCannotDelete | Self::Invalid { .. } => ErrorKind::Invalid,
             Self::UsageHook(_) => ErrorKind::Internal,

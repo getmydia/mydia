@@ -26,6 +26,7 @@ use crate::service::{
     QualityService, ScoreReleaseRequest, ScoreReleaseResponse,
 };
 use crate::standards::{ComponentScores, QualityScoreResult, QualityStandards};
+use crate::transfer::{PresetCategory, PresetProfile, QualityPreset, quality_presets};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -36,6 +37,9 @@ pub(crate) fn routes() -> Router<AppState> {
                 .patch(update_profile)
                 .delete(delete_profile),
         )
+        .route("/profiles/import", post(import_profile))
+        .route("/presets", get(list_presets))
+        .route("/presets/{id}/import", post(import_preset))
         .route("/profiles/{id}/scores", put(set_profile_scores))
         .route(
             "/custom-formats",
@@ -58,6 +62,9 @@ pub(crate) fn routes() -> Router<AppState> {
         get_profile,
         update_profile,
         delete_profile,
+        import_profile,
+        list_presets,
+        import_preset,
         set_profile_scores,
         list_custom_formats,
         create_custom_format,
@@ -73,6 +80,10 @@ pub(crate) fn routes() -> Router<AppState> {
         QualityStandards,
         ProfileFormatScore,
         SetProfileScoresRequest,
+        ImportProfileRequest,
+        QualityPreset,
+        PresetCategory,
+        PresetProfile,
         CustomFormatView,
         CustomFormatInput,
         CustomFormatPatch,
@@ -122,6 +133,81 @@ pub(crate) struct DeleteProfileParams {
 #[derive(Debug, Deserialize, ToSchema)]
 pub(crate) struct SetProfileScoresRequest {
     pub scores: Vec<ProfileFormatScore>,
+}
+
+/// Request body for `POST /profiles/import`.
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct ImportProfileRequest {
+    /// Where the exported profile (JSON or YAML) is served.
+    pub url: String,
+}
+
+/// Imports an exported quality profile from a URL.
+#[utoipa::path(
+    post,
+    path = "/profiles/import",
+    operation_id = "quality_import_profile",
+    tag = "quality",
+    request_body = ImportProfileRequest,
+    responses(
+        (status = 201, description = "Imported quality profile", body = QualityProfileView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 409, description = "A profile with that name exists", body = ErrorBody),
+        (status = 422, description = "The URL serves no valid profile", body = ErrorBody)
+    )
+)]
+pub(crate) async fn import_profile(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(input): Json<ImportProfileRequest>,
+) -> Result<(StatusCode, Json<QualityProfileView>), ApiError> {
+    let created = QualityService::from_state(&state)
+        .import_profile_url(&input.url)
+        .await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+/// Lists the curated quality profile presets.
+#[utoipa::path(
+    get,
+    path = "/presets",
+    operation_id = "quality_list_presets",
+    tag = "quality",
+    responses(
+        (status = 200, description = "Presets", body = [QualityPreset]),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn list_presets(_admin: AdminUser) -> Json<&'static [QualityPreset]> {
+    Json(quality_presets())
+}
+
+/// Creates the quality profile of a preset.
+#[utoipa::path(
+    post,
+    path = "/presets/{id}/import",
+    operation_id = "quality_import_preset",
+    tag = "quality",
+    params(("id" = String, Path, description = "Preset id")),
+    responses(
+        (status = 201, description = "Created quality profile", body = QualityProfileView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Preset not found", body = ErrorBody),
+        (status = 422, description = "A profile with that name exists", body = ErrorBody)
+    )
+)]
+pub(crate) async fn import_preset(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<QualityProfileView>), ApiError> {
+    let created = QualityService::from_state(&state)
+        .import_preset(&id)
+        .await?;
+    Ok((StatusCode::CREATED, Json(created)))
 }
 
 /// Lists every quality profile ordered by name.

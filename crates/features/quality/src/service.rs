@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use mydia_config::ConfigHandle;
+use mydia_config::{Config, ConfigHandle};
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
 use mydia_db::types::{DbUuid, TextArray, UtcSeconds};
@@ -144,6 +144,23 @@ pub struct QualityProfileInput {
     #[serde(default)]
     pub grab_delay_hours: Option<i32>,
     pub quality_standards: QualityStandards,
+}
+
+/// Where a new profile came from: `version` 1 and nothing else when made here.
+pub(crate) struct ProfileOrigin {
+    pub version: i32,
+    pub source_url: Option<String>,
+    pub synced: bool,
+}
+
+impl Default for ProfileOrigin {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            source_url: None,
+            synced: false,
+        }
+    }
 }
 
 /// Partial update for an existing quality profile.
@@ -423,10 +440,24 @@ impl QualityService {
         )))
     }
 
+    /// The configuration as it is now.
+    pub(crate) fn current_config(&self) -> Arc<Config> {
+        self.config.current()
+    }
+
     /// Creates a new quality profile.
     pub async fn create_profile(
         &self,
         input: QualityProfileInput,
+    ) -> Result<QualityProfileView, QualityError> {
+        self.insert_profile(input, ProfileOrigin::default()).await
+    }
+
+    /// [`Self::create_profile`], recording where an imported profile is from.
+    pub(crate) async fn insert_profile(
+        &self,
+        input: QualityProfileInput,
+        origin: ProfileOrigin,
     ) -> Result<QualityProfileView, QualityError> {
         let name = input.name.trim().to_owned();
         if name.is_empty() {
@@ -455,9 +486,9 @@ impl QualityService {
             updated_at: Set(now),
             description: Set(description),
             is_system: Set(Some(false)),
-            version: Set(Some(1)),
-            source_url: Set(None),
-            last_synced_at: Set(None),
+            version: Set(Some(origin.version)),
+            source_url: Set(origin.source_url),
+            last_synced_at: Set(origin.synced.then_some(now)),
             quality_standards: Set(Some(standards_json)),
             upgrade_until_score: Set(upgrade_until_score),
             min_upgrade_margin: Set(Some(min_upgrade_margin)),
