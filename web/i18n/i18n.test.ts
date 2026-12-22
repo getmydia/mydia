@@ -9,6 +9,7 @@ import {
   locales,
   type Message,
   messageKey,
+  parsePluralForms,
   parsePo,
   pluralExpression,
   poPath,
@@ -62,14 +63,26 @@ it("offers translators the label of every setting on the settings page", () => {
 
 const placeholders = (text: string): string[] => [...new Set(text.match(/%\{\w+\}/g) ?? [])].sort();
 
-/** The placeholders a translation lacks or invents; a form for one may spell out the count. */
-function wrongPlaceholders(m: Message): boolean {
-  if (m.plural === null) {
-    return placeholders(m.msgstr[0] ?? "").join() !== placeholders(m.msgid).join();
-  }
-  const withoutCount = (texts: string[]) => texts.filter((p) => p !== "%{count}").join();
-  const expected = withoutCount(placeholders(m.plural));
-  return m.msgstr.some((form) => withoutCount(placeholders(form)) !== expected);
+const pluralForm = (locale: string): ((n: number) => number) =>
+  new Function("n", `return Number(${pluralExpression(locale)})`) as (n: number) => number;
+
+/** Whether `locale` has a plural form for 1 and no other count: that form may spell it out. */
+function hasFormForOneOnly(locale: string): boolean {
+  const form = pluralForm(locale);
+  return [...Array(1001).keys()].every((n) => n === 1 || form(n) !== form(1));
+}
+
+/** Whether a translation lacks or invents a placeholder. */
+function wrongPlaceholders(m: Message, locale: string): boolean {
+  const expected = placeholders(m.plural ?? m.msgid);
+  // Where the English for one has no %{count}, a translator cannot know to add it.
+  const mayOmitCount =
+    m.plural !== null && (hasFormForOneOnly(locale) || !m.msgid.includes("%{count}"));
+  return m.msgstr.some((text, i) => {
+    const found = placeholders(text);
+    const omits = mayOmitCount && i === pluralForm(locale)(1) && !found.includes("%{count}");
+    return found.join() !== expected.filter((p) => !omits || p !== "%{count}").join();
+  });
 }
 
 const directories = readdirSync(I18N_DIR, { withFileTypes: true })
@@ -81,7 +94,7 @@ describe.each(directories)("the %s translations", (locale) => {
   const messages = files.flatMap(readMessages).filter((m) => m.msgid !== "");
 
   it("keep every placeholder", () => {
-    const wrong = messages.filter((m) => isTranslated(m) && wrongPlaceholders(m));
+    const wrong = messages.filter((m) => isTranslated(m) && wrongPlaceholders(m, locale));
     expect(wrong.map((m) => [m.msgid, ...m.msgstr])).toEqual([]);
   });
 
@@ -141,8 +154,37 @@ describe("parsePo", () => {
 });
 
 it("reads each language's plural formula", () => {
-  const form = (locale: string, n: number) =>
-    Number(new Function("n", `return ${pluralExpression(locale)}`)(n));
-  expect([1, 2, 5, 11, 21].map((n) => form("sr", n))).toEqual([0, 1, 2, 2, 0]);
-  expect([0, 1, 2].map((n) => form("es", n))).toEqual([1, 0, 1]);
+  expect([1, 2, 5, 11, 21].map(pluralForm("sr"))).toEqual([0, 1, 2, 2, 0]);
+  expect([0, 1, 2].map(pluralForm("es"))).toEqual([1, 0, 1]);
+});
+
+it("lets only a form used for one alone leave the count out", () => {
+  // Serbian's first form also serves 21.
+  const files = (locale: string, one: string): boolean =>
+    wrongPlaceholders(
+      {
+        context: null,
+        msgid: "%{count} file",
+        plural: "%{count} files",
+        msgstr: locale === "sr" ? [one, "%{count} b", "%{count} c"] : [one, "%{count} b"],
+        fuzzy: false,
+      },
+      locale,
+    );
+  expect(files("es", "un archivo")).toBe(false);
+  expect(files("sr", "a")).toBe(true);
+  expect(files("sr", "%{count} a")).toBe(false);
+});
+
+it.each([
+  ["calls something", "nplurals=2; plural=n(1);"],
+  ["calls something for one count", "nplurals=2; plural=n==5000 ? (n)(1) : 0;"],
+  ["assigns", "nplurals=2; plural=(n=1);"],
+  ["is no formula", "nplurals=2; plural=n ? 1;"],
+  ["names a form that does not exist", "nplurals=2; plural=n%10==1 ? 0 : 2;"],
+  ["divides by zero", "nplurals=2; plural=n%0;"],
+  ["uses another name", "nplurals=2; plural=alert;"],
+  ["is missing", "nplurals=2;"],
+])("refuses a plural formula that %s", (_, forms) => {
+  expect(() => parsePluralForms(`Language: xx\nPlural-Forms: ${forms}\n`)).toThrow();
 });

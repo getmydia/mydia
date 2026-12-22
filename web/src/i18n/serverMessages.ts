@@ -6,6 +6,11 @@ type Matcher = (message: string) => string | null;
 const NUMERIC = new Set(["count", "number", "min", "max", "limit", "status"]);
 /** Values that can themselves be server messages: a cause, after the text that names the action. */
 const NESTED = new Set(["reason"]);
+/**
+ * A longer message is another service's (an indexer's login page), not one of
+ * ours. Matching takes time quadratic in the length, so it would freeze the page.
+ */
+const MAX_LENGTH = 1000;
 
 /** Matches messages against `msgids` and translates the one found, its values filled in. */
 function matcher(msgids: readonly string[]): Matcher {
@@ -69,6 +74,9 @@ function translate(message: string): string | null {
  * in a handler, like `t`.
  */
 export function serverText(message: string): string {
+  if (message.length > MAX_LENGTH) {
+    return message;
+  }
   return (
     translate(message) ??
     message

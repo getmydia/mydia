@@ -20,7 +20,7 @@ repo="${GITHUB_REPOSITORY:?}"
 can_publish() {
   gh api --paginate "repos/$repo/actions/runs/$1/jobs?per_page=100" --jq '.jobs[]' | jq -es '
     def gates: test("^(Guards$|Nix / |Rust / SMB|Docker / |Server / )")
-      and (test("^Server / (test-(macos|windows)|release-build)") | not);
+      and (test("^Server / ((test|clippy)-(macos|windows)|release-build)") | not);
     all(.name != "Publish :master" or .status != "completed")
     and all((.name | gates | not) or (.conclusion // "success" | IN("success", "skipped")))
   ' > /dev/null

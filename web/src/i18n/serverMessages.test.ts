@@ -23,3 +23,15 @@ it("translates a validation after its field's name", () => {
   // Prose is no field name.
   expect(serverText("The host is invalid")).toBe("The host is invalid");
 });
+
+it("translates account errors", () => {
+  expect(serverText("Current password is incorrect")).toBe("La contraseña actual no es correcta");
+  expect(serverText("must be at least 8 characters")).toBe("debe tener al menos 8 caracteres");
+});
+
+it("shows a very long message as it came, without matching it", () => {
+  const long = " has an unsupported value: ".repeat(40_000);
+  const start = performance.now();
+  expect(serverText(long)).toBe(long);
+  expect(performance.now() - start).toBeLessThan(1000);
+});

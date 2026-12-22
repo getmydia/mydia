@@ -4835,6 +4835,7 @@ msgid "Current password"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/i18n/serverMessageList.ts
 msgid "Current password is incorrect"
 msgstr ""
 
@@ -18332,6 +18333,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/i18n/serverMessageList.ts
 msgid "must be at least 8 characters"
 msgstr ""
 
