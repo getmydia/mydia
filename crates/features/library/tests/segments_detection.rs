@@ -33,7 +33,9 @@ use mydia_http::{AppState, Feature as _};
 use mydia_jobs::{Engine, JobState, Jobs, Worker};
 use mydia_library::entities::{media_files, media_segments};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
-use mydia_library::segments::fingerprint::{Fingerprinter, FpResult, Fpcalc};
+#[cfg(unix)]
+use mydia_library::segments::fingerprint::Fpcalc;
+use mydia_library::segments::fingerprint::{Fingerprinter, FpResult};
 use mydia_library::segments::{
     SEGMENT_DETECTION, SEGMENT_DETECTION_SCHEDULER, SegError, SegmentDetectionScheduler,
     SegmentDetectionWorker, SegmentDetector, Span, boundary, consensus, partners, window,
