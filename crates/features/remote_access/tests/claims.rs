@@ -255,9 +255,13 @@ async fn pairing_consumes_claim_once_under_race() {
             (Ok(won), Err(lost)) | (Err(lost), Ok(won)) => (won, lost),
             other => panic!("{backend:?}: exactly one pairing must win: {other:?}"),
         };
-        // The loser either saw the claim used or lost the conditional UPDATE;
-        // both read as already used.
-        assert_eq!(lost, PairingError::AlreadyUsed, "{backend:?}");
+        // The loser either saw the claim used or lost the conditional UPDATE,
+        // which both read as already used, or it started after the winner had
+        // finished: no live claim is left then, so it is refused before lookup.
+        assert!(
+            matches!(lost, PairingError::AlreadyUsed | PairingError::NotFound),
+            "{backend:?}: {lost:?}"
+        );
         // The loser's device was rolled back.
         assert_eq!(device_count(&env).await, 1, "{backend:?}");
         let row = claim_row(&env, &claim.code).await;
