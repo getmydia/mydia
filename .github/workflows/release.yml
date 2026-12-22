@@ -730,6 +730,24 @@ jobs:
           fi
           echo "appcast.xml passed publish-gate validation (sparkle:version=$sparkle_version)."
 
+      # An earlier attempt on this draft may have uploaded an installer. This run
+      # neither built nor checked it, and the notes will say Windows is missing.
+      - name: Drop a stale Windows installer
+        if: needs.player-windows.result != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          STALE=$(gh release view "$TAG" --repo "$REPO" --json assets \
+            --jq '.assets[].name | select(startswith("mydia-player-windows-"))')
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            echo "Removing $name from the draft"
+            gh release delete-asset "$TAG" "$name" --repo "$REPO" --yes
+          done <<< "$STALE"
+
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
