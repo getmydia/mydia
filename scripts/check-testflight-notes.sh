@@ -62,11 +62,14 @@ extract_player() { awk '/^## Player$/ { i = 1; next } /^## / { i = 0 } i' "$1"; 
 # The fixture has to keep carrying the constructs, or every "did not survive"
 # case below passes by vacuum. Decided here by grep against the file, the same
 # way section membership is decided above.
-extract_player "$FIXTURE_FILE" | grep -q '^### ' ||
+#
+# Not grep -q: it exits at the first match, awk then dies of SIGPIPE, and
+# pipefail turns the match into a failure.
+extract_player "$FIXTURE_FILE" | grep '^### ' >/dev/null ||
   note_failure "${FIXTURE}: no '### ' under '## Player', so the subheading assertions prove nothing"
-extract_player "$FIXTURE_FILE" | grep -qF '`' ||
+extract_player "$FIXTURE_FILE" | grep -F '`' >/dev/null ||
   note_failure "${FIXTURE}: no backticks under '## Player', so the backtick assertion proves nothing"
-extract_player "$FIXTURE_FILE" | grep -qF '(#' ||
+extract_player "$FIXTURE_FILE" | grep -F '(#' >/dev/null ||
   note_failure "${FIXTURE}: no PR references under '## Player', so the PR-ref assertion proves nothing"
 
 out="$("$SCRIPT" "$FIXTURE" HEAD "v${FIXTURE}" 2>/dev/null)"
