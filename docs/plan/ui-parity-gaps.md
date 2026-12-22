@@ -1,6 +1,6 @@
 # UI parity gap register
 
-Generated from the differential visual harness (`scripts/ui-parity.sh --live`) against Elixir mydia at baseline commit `870a9ecb0`, with the Elixir assets rebuilt from that checkout (`mix assets.build`). Run data: `web/visual/out/post-fixes/`.
+Generated from the differential visual harness (`scripts/ui-parity.sh --live`) against the Elixir Mydia server at baseline commit `870a9ecb0`, with the Elixir assets rebuilt from that checkout (`mix assets.build`). Run data: `web/visual/out/post-fixes/`.
 
 Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920x1080 and 375x812 with zero differing pixels outside declared dynamic masks; visible text, headings, interactive controls (role + accessible name + target), document title and page dimensions match; every catalogued state is reachable through the shared semantic locator. `pixelmatch` uses a 0.1 colour threshold and ignores anti-aliased pixels.
 

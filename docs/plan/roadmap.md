@@ -23,7 +23,7 @@ phase as its backend.
 
 **Exit:** the binary starts against an existing Elixir database on SQLite and
 Postgres; the parity report lists every surface, all `todo` (or `dropped` with a
-reason). Checked by hand against databases migrated by Elixir mydia on both
+reason). Checked by hand against databases migrated by Elixir Mydia on both
 backends (`scripts/capture-baseline.sh` documents producing the Postgres one).
 
 Open:
@@ -56,7 +56,7 @@ Moved out of Phase 1:
 SPA, browses the whole library and manages users and library paths. Those pages
 and routes are `verified`; differential replay runs for `/api/v1`.
 
-Exit check passed 2026-12-15 on installs built by Elixir mydia 870a9ecb0
+Exit check passed 2026-12-15 on installs built by Elixir Mydia 870a9ecb0
 (`scripts/replay.sh --init`: 230 migrations and a seeded library of 2 movies and
 1 show with 3 episodes, then an admin with TOTP, a readonly user, an API key and
 a library path added through Elixir's contexts). It has not yet been run on a
@@ -112,7 +112,7 @@ Status: all player GraphQL fields are `verified` (the Phase 2 `wip` placeholders
 player GraphQL and player routes are `verified`.
 
 Exit check, automated part passed 2026-12-16: the player schema equals Elixir's
-(mydia 870a9ecb0), every player document validates and runs on the fixture
+(Mydia 870a9ecb0), every player document validates and runs on the fixture
 library, `scripts/replay.sh --requests parity/replay/player.toml` replays 70
 requests against Elixir on SQLite and on Postgres with no mismatches, and
 `cargo nextest run --workspace` (916 tests, `MYDIA_REQUIRE_FFMPEG=1`),
@@ -246,7 +246,7 @@ Finishes Phase 1 pages:
 ## Phase 6: Cutover
 
 One Docker image for both databases; an upgrade guide for existing installs; a
-beta period alongside Elixir; merge into the main mydia repository.
+beta period alongside Elixir; merge into the main Mydia repository.
 
 ## Slice map changes
 

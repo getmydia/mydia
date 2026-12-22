@@ -36,7 +36,8 @@ assert_contains() { # haystack needle msg
 make_repo() { # dir [playwright-version]
   git init -q -b main "$1"
   cp "$REPO"/{devenv.nix,devenv.yaml,devenv.lock,rust-toolchain.toml,.gitignore} "$1/"
-  mkdir -p "$1/web" "$1/scripts"
+  mkdir -p "$1/web" "$1/scripts" "$1/player"
+  cp "$REPO"/player/{flutter-version.nix,nativeapi-pkg-config.nix,.fvmrc} "$1/player/"
   cp "$SCRIPTS/devenv-exports" "$SCRIPTS/agent-env" "$SCRIPTS/seed-target" "$SCRIPTS/test-postgres-url" "$1/scripts/"
   printf "  '@playwright/test@%s':\n" "${2:-$MYDIA_NIX_PLAYWRIGHT_VERSION}" >"$1/web/pnpm-lock.yaml"
   git -C "$1" add -A

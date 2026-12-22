@@ -11,7 +11,6 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
 - [ ] **Replay is clean.** `devenv shell -- scripts/relay-replay.sh <mydia-repo>` ends with no unexplained difference. It needs Elixir and mix, so it is a manual step, not a CI job.
 - [ ] **Parity.** `cargo nextest run --workspace --profile ci` then `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml`: every `crates/relay` entry is `verified`.
 - [ ] **Snapshot the PVC**: the SQLite file with its `-wal` and `-shm`, `player_logs/` and `backup/`. Confirm the snapshot restores.
-- [ ] **GHCR permissions.** The package `ghcr.io/getmydia/mydia/metadata-relay` was created by the mydia repo. In the package settings, grant the mydia-rs repository write access (Actions access), or the first push fails.
 - [ ] **The image makes outbound TLS calls.** Build the release image and call a public, TLS-backed route through it (MusicBrainz needs no key), expecting a 200 with a JSON body. Without this, the image's TLS roots are first exercised in production:
   ```sh
   docker build -f Dockerfile.relay -t mydia-relay:pre-cutover .
@@ -35,7 +34,7 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
     kubectl -n metadata-relay rollout status deploy/metadata-relay
     ```
     Restore `keel.sh/policy=major` once the smoke check passes (see "Restoring Keel" below).
-- [ ] Never `kubectl apply -k` the mydia manifests during cutover: the Deployment there pins an old Elixir tag, so an apply rolls production back to it (the manifest says so too). Use `kubectl annotate`, `set image` or `patch`.
+- [ ] Never `kubectl apply -k` the `mydia` manifests during cutover: the Deployment there pins an old Elixir tag, so an apply rolls production back to it (the manifest says so too). Use `kubectl annotate`, `set image` or `patch`.
 
 ## Tag and deploy
 
@@ -79,7 +78,7 @@ curl -s -o /dev/null -w '/feedback without auth %{http_code}\n' $RELAY/feedback 
 ```
 
 - [ ] Open the dashboards in a browser once (styling, resolve and mute buttons on `/errors`).
-- [ ] Point a real mydia server at the relay: a metadata search, a pairing, a feedback post.
+- [ ] Point a real Mydia server at the relay: a metadata search, a pairing, a feedback post.
 - [ ] Watch error logs and the 5xx rate for an hour.
 
 ## Rollback
