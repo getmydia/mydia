@@ -240,6 +240,7 @@ run_with_gluetun_env() {
         PPROF_BLOCK_PROFILE_RATE=0 \
         PPROF_MUTEX_PROFILE_RATE=0 \
         UPDATER_PERIOD=24h \
+        UPDATER_MIN_RATIO="$servers_min_ratio" \
         HEALTH_TARGET_ADDRESSES=1.1.1.1:443,8.8.8.8:443 \
         "$@" \
         "$bin"
@@ -657,6 +658,13 @@ servers_update_due() {
     fi
 }
 
+# The share of the known servers a refresh must find to replace the list.
+# Gluetun's own 0.8 refuses every refresh once a provider has retired more than
+# a fifth of the list, and the list then never sheds the retired ones: PIA went
+# from 574 servers to about 440, and gluetun kept waiting out a minute on
+# addresses that no longer answer.
+servers_min_ratio=0.5
+
 # Refreshes provider $1's server list in $servers_json, which the next gluetun
 # reads in place of its built-in list when newer. The built-in list is
 # from gluetun's release and providers retire servers: PIA renumbered Montreal
@@ -685,7 +693,8 @@ update_servers() {
         return 0
     fi
     result=ok
-    env -i PATH="$PATH" timeout 180 "$gluetun_bin" update -enduser -providers "$1" \
+    env -i PATH="$PATH" timeout 180 "$gluetun_bin" update -enduser \
+        -minratio "$servers_min_ratio" -providers "$1" \
         > "$run/update.log" 2>&1 || result=failed
     # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
     $as_mydia sh -c 'cat >> "$1"' sh "$log" < "$run/update.log"
