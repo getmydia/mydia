@@ -469,14 +469,10 @@ fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, Vec<Inde
         errors.push(("type", "can't be blank".to_owned()));
         String::new()
     };
-    let base_url = if let Some(url) = raw
-        .base_url
-        .map(|b| b.trim().to_owned())
-        .filter(|b| !b.is_empty())
-    {
-        let normalized = normalize_url(&url);
-        match validate_base_url(&normalized) {
-            Ok(()) => Some(normalized),
+    // Kept as declared, as Elixir lists it; the adapters normalize it.
+    let base_url = if let Some(url) = raw.base_url.filter(|b| !b.trim().is_empty()) {
+        match validate_base_url(&normalize_url(&url)) {
+            Ok(()) => Some(url),
             Err(message) => {
                 errors.push(("base_url", message));
                 None
@@ -904,6 +900,8 @@ impl ConfigStore {
 
     // ---- Indexer configs ----
 
+    /// `Settings.list_indexer_configs/1`: the stored rows in order, then the
+    /// declared ones no row names, in declaration order.
     pub async fn list_indexers(&self) -> Result<Vec<IndexerConfigRecord>, IndexerError> {
         let db_rows = indexer_configs::Entity::find()
             .order_by_desc(indexer_configs::Column::Enabled)
@@ -923,12 +921,6 @@ impl ConfigStore {
                 merged.push(runtime);
             }
         }
-        merged.sort_by(|a, b| {
-            b.enabled
-                .cmp(&a.enabled)
-                .then(a.priority.cmp(&b.priority))
-                .then(a.name.cmp(&b.name))
-        });
         Ok(merged)
     }
 

@@ -244,7 +244,7 @@ INDEXERS:
             .find(|i| i.name == "YAML Hydra")
             .expect("yaml indexer");
         assert_eq!(hydra.kind, "newznab");
-        assert_eq!(hydra.base_url.as_deref(), Some("http://hydra:5076"));
+        assert_eq!(hydra.base_url.as_deref(), Some("http://hydra:5076/"));
         assert_eq!(hydra.priority, 2);
         assert_eq!(hydra.timeout_ms, Some(45_000));
         assert_eq!(hydra.api_path(), "/custom/api");
@@ -676,5 +676,53 @@ async fn search_backoff_schedule() {
         );
         // 604800 is the 7-day cap.
         assert_eq!(backoff::get_backoff_duration(99), 604_800);
+    }
+}
+
+/// `Settings.list_indexer_configs/1`: the stored rows in order, then the
+/// declared ones, whatever their priority, with `base_url` as declared.
+#[tokio::test]
+async fn declared_indexers_follow_the_stored_ones_and_keep_their_url() {
+    for backend in backends() {
+        let env = common::test_env(
+            backend,
+            &[
+                ("INDEXER_1_NAME", "Declared"),
+                ("INDEXER_1_TYPE", "newznab"),
+                ("INDEXER_1_PRIORITY", "1"),
+                ("INDEXER_1_BASE_URL", "http://env.example:5076/torznab/"),
+            ],
+            "",
+        )
+        .await;
+        let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+        store
+            .create_indexer(IndexerConfigInput {
+                priority: Some(50),
+                ..indexer_input("Stored", "http://stored.example:9696/")
+            })
+            .await
+            .unwrap();
+        let listed: Vec<(String, Option<String>)> = store
+            .list_indexers()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.name, r.base_url))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (
+                    "Stored".to_owned(),
+                    Some("http://stored.example:9696".to_owned())
+                ),
+                (
+                    "Declared".to_owned(),
+                    Some("http://env.example:5076/torznab/".to_owned())
+                ),
+            ],
+            "{backend:?}"
+        );
     }
 }

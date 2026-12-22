@@ -60,7 +60,7 @@ evidence = [
     "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
     "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
 ]
-notes = "Invalid entries fail config load with the changeset errors; scheme defaulted to http, trailing slash trimmed, URL validated, required for YAML/env indexers, and runtime declarations are read-only with DB rows winning."
+notes = "Invalid entries fail config load with the changeset errors; scheme defaulted to http, URL validated without its trailing slash but kept as declared (listed so by Elixir), required for YAML/env indexers, and runtime declarations are read-only with DB rows winning."
 
 [[entry]]
 id = "config:indexers.categories"
