@@ -1240,12 +1240,14 @@ async fn serve_dropping(dropped: &'static str, answer: fn(&str) -> Answer) -> St
 }
 
 /// Trackers serve the login and the search from one path, told apart by the
-/// query.
+/// query. The first request never counts as a login, so the search page is
+/// reached by a redirect here.
 #[tokio::test]
 async fn a_login_page_with_a_query_is_not_the_search_page() {
     let Some(guest) = guest() else { return };
-    for (valid, parked) in [(true, false), (false, true)] {
+    for valid in [true, false] {
         let server = serve(move |seen| match seen.path.as_str() {
+            "/search" => redirect("/index.php?q=a"),
             "/index.php" if seen.query_value("page") == Some("login") => {
                 FakeServer::text(200, fixture!("quill-captcha-page.html"))
             }
@@ -1253,24 +1255,28 @@ async fn a_login_page_with_a_query_is_not_the_search_page() {
             _ => FakeServer::text(200, LOGGED_OUT),
         })
         .await;
-        let yaml = linked(QUILL_CAPTCHA, &[&server.base])
-            .replace("path: login.php", "path: index.php?page=login")
-            .replace(
-                "- path: search",
-                "- path: index.php\n    - path: index.php?again=1",
-            );
+        let links = [server.base.as_str()];
+        let login = "path: index.php?page=login";
         let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let yaml = linked(QUILL_CAPTCHA, &links).replace("path: login.php", login);
+        let path = "- path: search\n";
+        let yaml = yaml.replace(path, &format!("{path}      followredirect: true\n"));
         let model = bench.insert(&yaml, credentials()).await;
         store_session(bench.env.db.db(), &model, &["sid=valid"], start()).await;
         let run = bench.search(&model).await;
         let health = bench.reload(&model).await.health_status;
-        if parked {
-            assert!(matches!(run.result, Err(IndexerError::LoginRequired(_))));
-            assert_eq!(health.as_deref(), Some("needs_login"));
-        } else {
+        let seen = server.requests.lock().unwrap()[1].clone();
+        assert_eq!(
+            (seen.path.as_str(), seen.query_value("q")),
+            ("/index.php", Some("a"))
+        );
+        if valid {
             assert_eq!(run.result, Ok(Vec::new()));
             assert_eq!(health.as_deref(), Some("unknown"));
             assert_eq!(bench.cookies().await, ["sid=valid"]);
+        } else {
+            assert!(matches!(run.result, Err(IndexerError::LoginRequired(_))));
+            assert_eq!(health.as_deref(), Some("needs_login"));
         }
     }
 }
@@ -1580,4 +1586,177 @@ async fn a_refused_one_time_code_asks_for_a_person() {
     );
     let health = bench.reload(&model).await.health_status;
     assert_eq!(health.as_deref(), Some("needs_login"));
+}
+
+fn with_cookie((status, mut headers, body): Answer, cookie: &str) -> Answer {
+    headers.push(("set-cookie".to_owned(), format!("{cookie}; Path=/")));
+    (status, headers, body)
+}
+
+/// The engine logs in after an outage too, and calls any answer to that but a
+/// 401 or a known error message a success, with whatever cookie came along.
+#[tokio::test]
+async fn a_login_during_an_outage_does_not_replace_the_session() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        for yaml in [quill_2fa(), QUILL.to_owned(), quill_post()] {
+            for (search, submit) in [(429, 429), (500, 500), (403, 403), (200, 403)] {
+                let down = Arc::new(Mutex::new(true));
+                let state = Arc::clone(&down);
+                let server = serve(move |seen| {
+                    let down = *state.lock().unwrap();
+                    let cookie = seen.headers.get("cookie").map_or("", String::as_str);
+                    match seen.path.as_str() {
+                        "/search" if down => FakeServer::text(search, LOGGED_OUT),
+                        "/search" if cookie.contains("sid=valid") => {
+                            FakeServer::text(200, fixture!("quill-search.html"))
+                        }
+                        "/takelogin.php" if down => {
+                            with_cookie(FakeServer::text(submit, "no"), "sid=anon")
+                        }
+                        path => quill_page(path, "", fixture!("quill-login-page.html")),
+                    }
+                })
+                .await;
+                let bench = Bench::new(&guest, backend, &[]).await;
+                let yaml = linked(&yaml, &[&server.base]);
+                let model = bench.insert(&yaml, credentials()).await;
+                store_session(bench.env.db.db(), &model, &["sid=valid"], start()).await;
+                assert!(bench.search(&model).await.result.is_err());
+                assert_eq!(paths(&server, "POST").len(), 1);
+                assert_eq!(bench.cookies().await, ["sid=valid"], "{search} {submit}");
+                let model = bench.reload(&model).await;
+                assert_eq!(model.health_status.as_deref(), Some("unknown"));
+
+                *down.lock().unwrap() = false;
+                assert_eq!(titles(&bench.search(&model).await).len(), 1);
+                assert_eq!(paths(&server, "POST").len(), 1);
+            }
+        }
+    }
+}
+
+/// The outage can end while the engine is logging in.
+#[tokio::test]
+async fn a_successful_search_keeps_only_a_login_that_worked() {
+    let Some(guest) = guest() else { return };
+    for (submit, kept) in [(500, "sid=valid"), (200, "sid=new")] {
+        let asked = Arc::new(Mutex::new(false));
+        let server = serve(move |seen| match seen.path.as_str() {
+            "/search" if std::mem::replace(&mut *asked.lock().unwrap(), true) => {
+                FakeServer::text(200, fixture!("quill-search.html"))
+            }
+            // Some trackers answer a visitor who is not logged in like this.
+            "/search" => FakeServer::text(404, "no"),
+            "/takelogin.php" => with_cookie(FakeServer::text(submit, NO_ROWS), "sid=new"),
+            path => quill_page(path, "", fixture!("quill-login-page.html")),
+        })
+        .await;
+        let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let yaml = linked(QUILL, &[&server.base]);
+        let model = bench.insert(&yaml, credentials()).await;
+        store_session(bench.env.db.db(), &model, &["sid=valid"], start()).await;
+        assert_eq!(titles(&bench.search(&model).await).len(), 1);
+        assert_eq!(bench.cookies().await, [kept], "{submit}");
+    }
+}
+
+/// A login by hand goes to the active link, so another link that asks for one
+/// says nothing the user could act on.
+#[tokio::test]
+async fn only_the_first_link_asks_for_a_login() {
+    let Some(guest) = guest() else { return };
+    let captcha_page = fixture!("quill-captcha-page.html");
+    let form_page = fixture!("quill-login-page.html");
+    // Together, since Prowlarr waits seconds between its tries of a server that
+    // fails.
+    let mut cases = tokio::task::JoinSet::new();
+    for backend in backends() {
+        for (yaml, login_page) in [
+            (QUILL_CAPTCHA.to_owned(), captcha_page),
+            (quill_2fa(), form_page),
+            (QUILL.to_owned(), form_page),
+            (quill_post(), form_page),
+        ] {
+            for healthy_third in [false, true] {
+                let case = second_link_wants_a_login(
+                    guest.clone(),
+                    backend,
+                    yaml.clone(),
+                    login_page,
+                    healthy_third,
+                );
+                cases.spawn(case);
+            }
+        }
+    }
+    cases.join_all().await;
+}
+
+async fn second_link_wants_a_login(
+    guest: Guest,
+    backend: Backend,
+    yaml: String,
+    login_page: &'static str,
+    healthy_third: bool,
+) {
+    let first = serve(move |seen| match seen.path.as_str() {
+        "/search" | "/takelogin.php" => FakeServer::text(503, "down"),
+        path => quill_page(path, "", login_page),
+    })
+    .await;
+    let second = serve(move |seen| match seen.path.as_str() {
+        "/takelogin.php" => FakeServer::text(200, REFUSED),
+        path => quill_page(path, "", login_page),
+    })
+    .await;
+    let third = always(200, fixture!("quill-search.html")).await;
+    let links = [&first.base, &second.base, &third.base].map(String::as_str);
+    let links = if healthy_third {
+        &links[..]
+    } else {
+        &links[..2]
+    };
+    let bench = Bench::new(&guest, backend, &[]).await;
+    let model = bench.insert(&linked(&yaml, links), credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=valid"], start()).await;
+    let run = bench.search(&model).await;
+    if healthy_third {
+        assert_eq!(titles(&run).len(), 1);
+        assert_eq!(run.promoted_link.as_ref(), Some(&third.base));
+    } else {
+        let error = IndexerError::search_failed_status("Server error: HTTP 503", 503);
+        assert_eq!(run.result, Err(error));
+    }
+    for server in [&first, &second] {
+        let mut pages = paths(server, "GET");
+        pages.retain(|path| path == "/login.php");
+        assert_eq!(pages.len().max(paths(server, "POST").len()), 1);
+    }
+    let health = bench.reload(&model).await.health_status;
+    assert_eq!(health.as_deref(), Some("unknown"));
+    assert_eq!(bench.cookies().await, ["sid=valid"]);
+}
+
+/// The login the first link accepted is not one a person made meanwhile.
+#[tokio::test]
+async fn a_login_on_the_first_link_does_not_start_another_round() {
+    let Some(guest) = guest() else { return };
+    let first = search_down().await;
+    let second = serve(|seen| match seen.path.as_str() {
+        "/takelogin.php" => FakeServer::text(200, REFUSED),
+        path => quill_page(path, "", fixture!("quill-login-page.html")),
+    })
+    .await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(&quill_2fa(), &[&first.base, &second.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    let run = bench.search(&model).await;
+    let error = IndexerError::search_failed_status("HTTP 404", 404);
+    assert_eq!(run.result, Err(error));
+    assert_eq!(paths(&first, "POST").len(), 1);
+    assert_eq!(paths(&second, "POST").len(), 1);
+    assert_eq!(bench.cookies().await, ["sid=abc123"]);
+    let health = bench.reload(&model).await.health_status;
+    assert_ne!(health.as_deref(), Some("needs_login"));
 }

@@ -119,6 +119,8 @@ impl LoginStage {
             // for one.
             Self::Shown if step.status.is_some() => Self::Shown,
             Self::Submitted => step.submitted(),
+            // The guest goes on after a 403 too, but nobody was logged in.
+            Self::Answered if step.before.is_some_and(|status| status >= 400) => Self::Broken,
             Self::Answered | Self::Accepted => Self::Accepted,
             Self::Shown | Self::Broken => Self::Broken,
         }

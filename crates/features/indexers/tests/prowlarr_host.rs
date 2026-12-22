@@ -642,6 +642,7 @@ async fn a_login_is_followed_through_its_requests() {
         ),
         (&["a200", "l200", "Pa302", "a503"], LoginStage::Broken),
         (&["a429", "Pl200"], LoginStage::Broken),
+        (&["a200", "l200", "Pa403", "a200"], LoginStage::Broken),
         (&["a503", "a200", "l200"], LoginStage::Shown),
         (&["a429", "l200", "a200"], LoginStage::Broken),
         (&["a500", "l200"], LoginStage::Broken),

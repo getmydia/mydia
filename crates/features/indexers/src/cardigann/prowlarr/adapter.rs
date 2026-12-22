@@ -192,6 +192,11 @@ impl ProwlarrAdapter {
     /// link that will be that one: the first tried, even when its search failed
     /// after the login, and then the one that takes over. A login on a link
     /// between them is dropped.
+    ///
+    /// A login by hand goes to the first link tried too. So only that one can
+    /// ask for a person or refuse the login; on another, either is one more
+    /// failed link. The first link's failure is the one reported, since the
+    /// others matter only because of it.
     async fn search_mirrors(
         &self,
         req: &EngineRequest<'_>,
@@ -208,7 +213,7 @@ impl ProwlarrAdapter {
         if links.is_empty() {
             links.push(None);
         }
-        let mut failure = None;
+        let mut failure: Option<IndexerError> = None;
         for link in links {
             if req.deadline.saturating_duration_since(Instant::now()) < MIN_ATTEMPT {
                 break;
@@ -228,20 +233,35 @@ impl ProwlarrAdapter {
                 // The interface has this case, but the guest never uses it
                 // today: a search swallows the captcha into an empty page.
                 Err(CallError::Guest(EngineError::CaptchaRequired(_))) => {
+                    if failure.is_some() {
+                        continue;
+                    }
                     return Ok(Searched::LoginStopped);
                 }
                 Err(error) => {
                     tally.challenged |= is_cloudflare(&error);
                     log_engine_failure(req, &error);
-                    return Err(codec::call_failure(&error, &report));
+                    return Err(failure.unwrap_or_else(|| codec::call_failure(&error, &report)));
                 }
             };
             let after = codec::session_cookies(out.session);
+            // The guest calls most answers to a login a success, a 429 with an
+            // anonymous cookie included.
+            let worth_storing = report.login == LoginStage::Accepted || !out.request_failed;
             if out.releases.is_empty() {
-                if login_stopped(req.parsed, &report) {
+                let stopped = login_stopped(req.parsed, &report);
+                let refused = !out.request_failed && login_refused(&report);
+                if failure.is_some() && (stopped || refused) {
+                    tracing::info!(
+                        indexer = %req.model.indexer_id,
+                        "Another Cardigann mirror wants a login"
+                    );
+                    continue;
+                }
+                if stopped {
                     return Ok(Searched::LoginStopped);
                 }
-                if !out.request_failed && login_refused(&report) {
+                if refused {
                     return Err(IndexerError::AuthenticationFailed(
                         "Login failed".to_owned(),
                     ));
@@ -253,13 +273,17 @@ impl ProwlarrAdapter {
                         "A Cardigann mirror failed"
                     );
                     if failure.is_none() {
-                        save_session(sessions, req.model, &mut stored, &after).await;
+                        if worth_storing {
+                            save_session(sessions, req.model, &mut stored, &after).await;
+                        }
+                        failure = Some(codec::tracker_failure(out.failed_status, &report));
                     }
-                    failure = Some(codec::tracker_failure(out.failed_status, &report));
                     continue;
                 }
             }
-            save_session(sessions, req.model, &mut stored, &after).await;
+            if worth_storing {
+                save_session(sessions, req.model, &mut stored, &after).await;
+            }
             return Ok(Searched::Answered(Answer {
                 releases: out.releases,
                 promoted_link: link.filter(|_| failure.is_some()),
