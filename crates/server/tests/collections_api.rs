@@ -474,6 +474,17 @@ async fn exclusive_sections_hide_items_from_the_library() {
         assert_eq!(sections.as_array().unwrap().len(), 1, "{sections}");
         assert_eq!(sections[0]["count"], 2);
 
+        // A search over the whole library still finds what the section claims,
+        // within what the account may see.
+        let search = |include| {
+            format!("/api/v1/library/items?type=tv_show&q=bebop&include_claimed={include}")
+        };
+        for (include, expected) in [("false", vec![]), ("true", vec!["Bebop".to_owned()])] {
+            let (status, page, _) = app.call("GET", &search(include), None, &user).await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            assert_eq!(titles(&page["rows"], "title"), expected);
+        }
+
         let (_, page, _) = app
             .call(
                 "GET",

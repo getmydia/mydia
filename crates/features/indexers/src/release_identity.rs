@@ -18,6 +18,7 @@ use unicode_normalization::UnicodeNormalization as _;
 use unicode_normalization::char::is_combining_mark;
 
 use mydia_library::api_items::ApiItem;
+use mydia_release_parser::series_pack::is_complete_series;
 use mydia_release_parser::{ParsedFileInfo, TargetContext};
 
 /// Which media type the identity target belongs to.
@@ -130,6 +131,11 @@ fn keys_for_titles<'a>(titles: impl Iterator<Item = &'a str>) -> Vec<String> {
 /// `ReleaseIdentity.check/2`.
 pub fn check(release_title: &str, target: &ReleaseIdentityTarget) -> IdentityVerdict {
     let name = strip_leading_tags(release_title);
+    // A search wants one season, one episode or a movie: a whole show is none
+    // of them.
+    if is_complete_series(&name) {
+        return IdentityVerdict::MismatchTitle;
+    }
     let parsed = parse_release_name(&name);
     if let Some(title) = parsed.title.as_deref().filter(|t| !t.is_empty()) {
         if title_keys(title)
@@ -360,6 +366,14 @@ mod tests {
         let mut titles = vec![title];
         titles.extend_from_slice(alts);
         ReleaseIdentityTarget::from_parts(IdentityKind::TvShow, None, &titles)
+    }
+
+    #[test]
+    fn a_complete_series_is_no_search_result() {
+        let name = "Glass Harbor The Complete Series 1080p BluRay";
+        for target in [movie("Glass Harbor", 2031, &[]), show("Glass Harbor", &[])] {
+            assert_eq!(check(name, &target), IdentityVerdict::MismatchTitle);
+        }
     }
 
     #[test]

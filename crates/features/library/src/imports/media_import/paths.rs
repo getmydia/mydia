@@ -60,10 +60,49 @@ pub(crate) fn parse_import_file(ctx: &ImportContext, file_name: &str) -> ParsedI
     } else {
         mydia_release_parser::parse(file_name)
     };
-    ParsedImportFile {
+    let mut file = ParsedImportFile {
         season: parsed.season,
         episodes: parsed.episodes.unwrap_or_default(),
+    };
+    // "Episode 13 Title.mkv". A download bound to an episode already knows
+    // which one it is.
+    if file.season.is_none()
+        && file.episodes.is_empty()
+        && ctx.episode.is_none()
+        && ctx.item.as_ref().is_some_and(|i| i.r#type == "tv_show")
+    {
+        file.episodes
+            .extend(mydia_release_parser::series_pack::leading_episode(
+                file_name,
+            ));
     }
+    file
+}
+
+/// The only season of a show besides its specials: the one a file that
+/// numbers its episode without naming a season belongs to. `None` when there
+/// are several to choose from.
+#[must_use]
+pub fn only_season(seasons: impl IntoIterator<Item = i32>) -> Option<i32> {
+    let mut regular = seasons.into_iter().filter(|season| *season > 0);
+    let first = regular.next()?;
+    regular.all(|season| season == first).then_some(first)
+}
+
+/// [`only_season`] of a stored show.
+pub(crate) async fn show_only_season(
+    lib: &Library,
+    show_id: Uuid,
+) -> Result<Option<i32>, LibraryError> {
+    let seasons: Vec<i32> = episodes::Entity::find()
+        .select_only()
+        .column(episodes::Column::SeasonNumber)
+        .distinct()
+        .filter(episodes::Column::MediaItemId.eq(DbUuid(show_id)))
+        .into_tuple()
+        .all(lib.db.conn())
+        .await?;
+    Ok(only_season(seasons))
 }
 
 /// `Paths.sanitize_filename/1` (unlike `FileOrganizer.sanitize_filename/1`,

@@ -14,6 +14,7 @@ pub mod review;
 pub mod runs;
 
 pub use ingest::{IngestOutcome, IngestPolicy, PromotionError};
+pub use media_import::paths::only_season;
 pub use media_import::placement::list_import_candidates;
 pub use media_import::{MEDIA_IMPORT, MediaImportWorker};
 pub use media_rematch::{MEDIA_REMATCH, MediaRematchWorker};

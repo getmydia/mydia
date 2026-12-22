@@ -219,8 +219,13 @@ pub(crate) struct ItemsParams {
     /// `movie` or `tv_show`.
     #[serde(rename = "type")]
     kind: MediaKind,
-    /// Search over title, original title and year, then the overview.
+    /// Search over title, original title, alternative titles and year, then
+    /// the overview.
     q: Option<String>,
+    /// `true` also lists what the caller's sections keep out of the Movies
+    /// and TV pages, for searches over the whole library.
+    #[param(value_type = Option<bool>)]
+    include_claimed: Option<String>,
     /// Library path id: items with files there, plus file-less items
     /// targeting it.
     library: Option<String>,
@@ -246,6 +251,7 @@ impl ItemsParams {
     fn into_query(self) -> ListingQuery {
         let mut q = ListingQuery::new(self.kind);
         q.q = self.q.unwrap_or_default();
+        q.include_claimed = self.include_claimed.as_deref() == Some("true");
         q.library_path_id = self.library.and_then(|l| Uuid::parse_str(&l).ok());
         q.progress = self.progress.as_deref().and_then(Status::parse_filter);
         q.monitored = match self.monitored.as_deref() {

@@ -1021,3 +1021,53 @@ async fn movie_import_places_file_into_an_s3_library() {
         );
     }
 }
+
+/// "Episode 13 Title.mkv" names no season: a show with one season (specials
+/// aside) leaves no doubt, one with several does.
+#[tokio::test]
+async fn files_with_only_an_episode_number_use_the_shows_only_season() {
+    for backend in backends() {
+        for (seasons, resolves) in [(vec![0, 1], true), (vec![1, 2], false)] {
+            let e = env(backend, "series").await;
+            let fx = Fixture::new(&e.db);
+            let show = fx
+                .insert_show(Item::new("Glass Harbor").library(e.lp_id))
+                .await;
+            let mut ids = Vec::new();
+            for season in seasons {
+                ids.push(
+                    fx.insert_episode_with(show, &Episode::new(season, 13))
+                        .await,
+                );
+            }
+            let download_id = Uuid::new_v4();
+            e.importer.state.lock().unwrap().record = Some(record(download_id, Some(show), None));
+            let source = write_source(
+                &e,
+                "Episode 13 The Lantern! Harbor vs. Tide!.mkv",
+                b"thirteen",
+            );
+            e.importer.set_files(vec![source]);
+            let outcome = e
+                .perform(
+                    json!({"download_id": download_id, "partial": false}),
+                    1,
+                    1000,
+                )
+                .await;
+            let files = e.query("SELECT episode_id FROM media_files").await;
+            if resolves {
+                assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+                assert_eq!(files.len(), 1, "{backend:?}");
+                assert_eq!(files[0]["episode_id"], ids[1].to_string());
+            } else {
+                assert_eq!(outcome, Outcome::Error(":all_files_unresolved".into()));
+                assert!(files.is_empty(), "{backend:?}");
+                let state = e.importer.state.lock().unwrap();
+                let file = &state.unresolved_updates[0].1["unresolved_files"][0];
+                assert_eq!(file["parsed_season"], Value::Null);
+                assert_eq!(file["parsed_episode"], 13);
+            }
+        }
+    }
+}

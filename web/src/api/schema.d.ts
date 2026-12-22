@@ -24306,8 +24306,16 @@ export interface operations {
             query: {
                 /** @description `movie` or `tv_show`. */
                 type: components["schemas"]["LibraryMediaKind"];
-                /** @description Search over title, original title and year, then the overview. */
+                /**
+                 * @description Search over title, original title, alternative titles and year, then
+                 *     the overview.
+                 */
                 q?: string;
+                /**
+                 * @description `true` also lists what the caller's sections keep out of the Movies
+                 *     and TV pages, for searches over the whole library.
+                 */
+                include_claimed?: boolean;
                 /**
                  * @description Library path id: items with files there, plus file-less items
                  *     targeting it.

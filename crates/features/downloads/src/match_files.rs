@@ -12,7 +12,7 @@ use std::path::Path;
 use mydia_core::auth::Principal;
 use mydia_library::Library;
 use mydia_library::hooks::DownloadSourceFile;
-use mydia_library::imports::{MEDIA_IMPORT, list_import_candidates};
+use mydia_library::imports::{MEDIA_IMPORT, list_import_candidates, only_season};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
@@ -181,8 +181,10 @@ fn merge(
         .map(|mut file| {
             if let Some(before) = known.remove(&file.path) {
                 file.probe = before.probe;
-                file.parsed_season = before.parsed_season;
-                file.parsed_episode = before.parsed_episode;
+                if before.parsed_season.is_some() || before.parsed_episode.is_some() {
+                    file.parsed_season = before.parsed_season;
+                    file.parsed_episode = before.parsed_episode;
+                }
             }
             file
         })
@@ -235,7 +237,15 @@ impl Downloads {
         } else {
             "series"
         };
-        let (source, files) = self.listing(row, library_type).await?;
+        let (source, mut files) = self.listing(row, library_type).await?;
+        // A file may number its episode without naming a season.
+        if let Some(season) = only_season(episodes.iter().map(|e| e.season_number)) {
+            for file in &mut files {
+                if file.parsed_episode.is_some() && file.parsed_season.is_none() {
+                    file.parsed_season = Some(i64::from(season));
+                }
+            }
+        }
         Ok(MatchFiles {
             source,
             target,
