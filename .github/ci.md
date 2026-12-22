@@ -19,6 +19,7 @@ than `README.md`.
 | `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:master-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
 | `ci-player.yml` | What Nix does not cover for the player. |
+| `ci-nixos.yml` | The server's Nix package and the NixOS module's VM tests. Runs only when the packaging changes, or by hand. |
 | `ci-nix.yml`, `ci-security.yml` | Generated files and pins, dependency scans. |
 
 The metadata relay in production is still the Elixir one. It deploys from the
@@ -82,7 +83,8 @@ are flake checks under `nix/ci/`, planned by `scripts/ci-plan.sh`: a check whose
 result is in the binary cache is not built again. `nix/ci/README.md` describes
 them. Reproduce one with `nix build .#checks.x86_64-linux.<name> -L`.
 
-The server workspace is not a flake check, except as an input of `player-e2e`.
+The server workspace is not a flake check, except as an input of `player-e2e` and
+of the `nixos-*` checks, which only `ci-nixos.yml` builds.
 Its jobs run `cargo` in the devenv shell, with the compiled dependencies in the
 Actions cache (`cargo-cache` in `.github/actions/nix-shell`). They used kache
 until its cache turned out never to hit: every job shared one key, the smallest
