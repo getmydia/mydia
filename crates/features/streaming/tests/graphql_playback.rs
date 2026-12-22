@@ -20,6 +20,7 @@ use mydia_library::hooks::ItemKey;
 use mydia_media::synth::{Synth, require_ffmpeg, video};
 use mydia_streaming::graphql::{clamp_start_position, effective_quality};
 use mydia_streaming::hls::manager::HlsManager;
+use mydia_streaming::playback::Attr;
 use serde_json::{Value, json};
 use support::{Env, TS, error, schema};
 use uuid::Uuid;
@@ -468,4 +469,46 @@ fn sdl_matches_elixir_for_playback_types() {
         sdl::definitions(&ours, &names),
         sdl::definitions(&theirs, &names)
     );
+}
+
+/// `OnDeck` attaches `Episode.media_files`: the later episode of a
+/// multi-episode file, which only `media_file_episodes` names, has it too.
+#[tokio::test]
+async fn a_card_for_a_later_episode_of_a_file_carries_the_file() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let user = env.user(Restrictions::default()).await;
+        let (_, eps) = env.show("Harbour Nine", "tv_show", &[(1, 1), (1, 2)]).await;
+        env.sql(&[
+            format!("DELETE FROM media_files WHERE episode_id = '{}'", eps[1]),
+            format!(
+                "INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, \
+                 updated_at) SELECT '{}', id, '{}', inserted_at, updated_at FROM media_files",
+                Uuid::new_v4(),
+                eps[1]
+            ),
+        ])
+        .await;
+        env.playback()
+            .update(
+                user.user_id,
+                ItemKey::Episode(eps[0]),
+                Attr::Int(990),
+                Attr::Int(1000),
+                "player",
+            )
+            .await
+            .unwrap();
+        let body = env
+            .gql(&user, http(), "{ continueWatching { id files { id } } }")
+            .await;
+        let cards = body["data"]["continueWatching"].as_array().unwrap();
+        assert_eq!(cards.len(), 1, "{backend:?} {body}");
+        assert_eq!(cards[0]["id"], json!(eps[1]), "{backend:?}");
+        assert_eq!(
+            cards[0]["files"].as_array().unwrap().len(),
+            1,
+            "{backend:?}"
+        );
+    }
 }

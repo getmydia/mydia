@@ -11,7 +11,7 @@ use super::files::MediaFile;
 use super::loaders::{FileOwner, library};
 use super::types::{Artwork, MediaType, RecentlyAddedItem, gql_err, media_files};
 use crate::TrendingError;
-use crate::calendar::{CalendarEntry, CalendarKind, EntryType};
+use crate::calendar::{CalendarEntry, EntryType};
 use crate::hooks::{CuratedLists, SearchExtras};
 use crate::legacy::image_url_opt;
 use crate::search::{self, SearchKind, SearchResult as Hit, SearchSection as Section};
@@ -375,22 +375,10 @@ impl DiscoveryQuery {
         #[graphql(name = "end")] end_date: GqlDate,
     ) -> Result<Vec<CalendarItem>> {
         let entries = library(ctx)
-            .calendar(ctx.user()?, start.0, end_date.0, CalendarKind::All, false)
+            .player_calendar(ctx.user()?, start.0, end_date.0)
             .await
             .map_err(gql_err)?;
-        // Episodes then movies, stable by air date, then playable entries
-        // first, then the show's or movie's title.
-        let (mut sorted, movies): (Vec<_>, Vec<_>) = entries
-            .into_iter()
-            .partition(|e| e.kind == EntryType::Episode);
-        sorted.extend(movies);
-        sorted.sort_by(|a, b| {
-            a.air_date
-                .cmp(&b.air_date)
-                .then(b.has_files.cmp(&a.has_files))
-                .then_with(|| a.media_item_title.cmp(&b.media_item_title))
-        });
-        Ok(sorted
+        Ok(entries
             .into_iter()
             .map(|e| CalendarItem(Arc::new(e)))
             .collect())

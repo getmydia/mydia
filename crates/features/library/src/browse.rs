@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mydia_core::auth::Principal;
+use mydia_db::dialect::ScanOrder as _;
 use mydia_db::types::DbUuid;
 use sea_orm::{
     ColumnTrait as _, Condition, ConnectionTrait, EntityTrait as _, QueryFilter as _,
@@ -13,7 +14,7 @@ use sea_orm::{
 };
 use uuid::Uuid;
 
-use crate::entities::{episodes, media_files, media_items, media_segments};
+use crate::entities::{episodes, media_file_episodes, media_files, media_items, media_segments};
 use crate::files::versions;
 use crate::watch::EpisodeRef;
 use crate::{Library, LibraryError, scope};
@@ -37,21 +38,24 @@ pub struct SeasonData {
 }
 
 /// What the show rollups need (Elixir `WatchStatus.load_shows/2`): every
-/// episode, in season and episode order, and those with a version file
-/// named by `media_files.episode_id`.
+/// episode, in season and episode order, those with a version file named by
+/// `media_files.episode_id`, and those any version file covers.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShowBundle {
     pub episodes: Vec<EpisodeRef>,
     pub with_files: HashSet<Uuid>,
+    /// Also the later episodes of a multi-episode file, which only
+    /// `media_file_episodes` names (`Episode.media_files`).
+    pub covered: HashSet<Uuid>,
 }
 
 impl ShowBundle {
-    /// The episodes with a version file, in order (`get_next_episode/2`'s
+    /// The episodes a version file covers, in order (`get_next_episode/2`'s
     /// candidates).
     pub fn playable_episodes(&self) -> Vec<Uuid> {
         self.episodes
             .iter()
-            .filter(|e| self.with_files.contains(&e.id))
+            .filter(|e| self.covered.contains(&e.id))
             .map(|e| e.id)
             .collect()
     }
@@ -205,10 +209,14 @@ impl Library {
             .await?;
         let ids: Vec<Uuid> = eps.iter().map(|e| e.id.0).collect();
         let with_files = self.episodes_with_files(&ids).await?;
+        let covered = self.covering_file_ids(&ids).await?;
         for e in eps {
             if let Some(bundle) = out.get_mut(&e.media_item_id.0) {
                 if with_files.contains(&e.id.0) {
                     bundle.with_files.insert(e.id.0);
+                }
+                if covered.contains_key(&e.id.0) {
+                    bundle.covered.insert(e.id.0);
                 }
                 bundle.episodes.push(EpisodeRef {
                     id: e.id.0,
@@ -258,7 +266,7 @@ impl Library {
     }
 
     /// Version files by `media_files.media_item_id` (a movie's files,
-    /// `get_media_files_for_item/1`), ordered by id.
+    /// `get_media_files_for_item/1`), in stored order.
     pub(crate) async fn item_files(
         &self,
         items: &[Uuid],
@@ -266,7 +274,12 @@ impl Library {
         let keys: Vec<DbUuid> = items.iter().copied().map(DbUuid).collect();
         let rows = versions()
             .filter(media_files::Column::MediaItemId.is_in(keys))
-            .order_by_asc(media_files::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                media_files::Entity,
+                media_files::Column::InsertedAt,
+                media_files::Column::Id,
+            )
             .all(self.db.conn())
             .await?;
         let mut out: HashMap<Uuid, Vec<media_files::Model>> = HashMap::new();
@@ -279,7 +292,7 @@ impl Library {
     }
 
     /// Version files by `media_files.episode_id`
-    /// (`get_media_files_for_episode/1`), ordered by id.
+    /// (`get_media_files_for_episode/1`), in stored order.
     pub(crate) async fn episode_files_by_id(
         &self,
         eps: &[Uuid],
@@ -287,7 +300,12 @@ impl Library {
         let keys: Vec<DbUuid> = eps.iter().copied().map(DbUuid).collect();
         let rows = versions()
             .filter(media_files::Column::EpisodeId.is_in(keys))
-            .order_by_asc(media_files::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                media_files::Entity,
+                media_files::Column::InsertedAt,
+                media_files::Column::Id,
+            )
             .all(self.db.conn())
             .await?;
         let mut out: HashMap<Uuid, Vec<media_files::Model>> = HashMap::new();
@@ -297,6 +315,85 @@ impl Library {
             }
         }
         Ok(out)
+    }
+
+    /// The version files covering each episode, by id, in the order their
+    /// links were stored (`Episode.media_files`, a `many_to_many` through
+    /// `media_file_episodes`). A file that only names the episode in
+    /// `media_files.episode_id` comes last; every write path links it too.
+    async fn covering_file_ids(
+        &self,
+        eps: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<Uuid>>, LibraryError> {
+        let mut out: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+        for chunk in eps.chunks(500) {
+            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+            let versions = versions()
+                .select_only()
+                .column(media_files::Column::Id)
+                .into_query();
+            let mut rows: Vec<(DbUuid, DbUuid)> = media_file_episodes::Entity::find()
+                .select_only()
+                .column(media_file_episodes::Column::EpisodeId)
+                .column(media_file_episodes::Column::MediaFileId)
+                .filter(media_file_episodes::Column::EpisodeId.is_in(keys.clone()))
+                .filter(media_file_episodes::Column::MediaFileId.in_subquery(versions))
+                .order_by_stored(
+                    self.db.backend(),
+                    media_file_episodes::Entity,
+                    media_file_episodes::Column::InsertedAt,
+                    media_file_episodes::Column::Id,
+                )
+                .into_tuple()
+                .all(self.db.conn())
+                .await?;
+            rows.extend(
+                self::versions()
+                    .select_only()
+                    .column(media_files::Column::EpisodeId)
+                    .column(media_files::Column::Id)
+                    .filter(media_files::Column::EpisodeId.is_in(keys))
+                    .order_by_stored(
+                        self.db.backend(),
+                        media_files::Entity,
+                        media_files::Column::InsertedAt,
+                        media_files::Column::Id,
+                    )
+                    .into_tuple::<(DbUuid, DbUuid)>()
+                    .all(self.db.conn())
+                    .await?,
+            );
+            for (episode, file) in rows {
+                let files = out.entry(episode.0).or_default();
+                if !files.contains(&file.0) {
+                    files.push(file.0);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The version files covering each episode (`Episode.media_files`), a
+    /// multi-episode file under every episode it covers.
+    pub(crate) async fn covering_episode_files(
+        &self,
+        eps: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<media_files::Model>>, LibraryError> {
+        let covering = self.covering_file_ids(eps).await?;
+        let ids: Vec<Uuid> = covering.values().flatten().copied().collect();
+        let files: HashMap<Uuid, media_files::Model> = self
+            .files_by_id(&ids)
+            .await?
+            .into_iter()
+            .map(|f| (f.id.0, f))
+            .collect();
+        Ok(covering
+            .into_iter()
+            .map(|(episode, ids)| {
+                let files = ids.iter().filter_map(|id| files.get(id).cloned());
+                (episode, files.collect())
+            })
+            .collect())
     }
 
     /// Files by id, trashed and extras included (for loaders that already
@@ -343,12 +440,12 @@ impl Library {
     /// the items of `kind` `p` may see that own a media file (a movie by
     /// `media_files.media_item_id`, a show through an episode's
     /// `media_files.episode_id`; as Elixir's `filter_by_has_files/1`, a
-    /// trashed file still counts). Ordered by id: Elixir's order is the
-    /// scan order, and this is the stable tie order of every sort.
+    /// trashed file still counts). `kind` `None` is both kinds. In stored
+    /// order, the tie order of every sort.
     pub async fn list_with_files(
         &self,
         p: &Principal,
-        kind: &str,
+        kind: Option<&str>,
         category: Option<&str>,
     ) -> Result<Vec<media_items::Model>, LibraryError> {
         let owners = media_files::Entity::find()
@@ -366,18 +463,24 @@ impl Library {
             .column(episodes::Column::MediaItemId)
             .filter(episodes::Column::Id.in_subquery(file_episodes))
             .into_query();
-        let mut select = scope::restrict(media_items::Entity::find(), p)
-            .filter(media_items::Column::Type.eq(kind))
-            .filter(
-                Condition::any()
-                    .add(media_items::Column::Id.in_subquery(owners))
-                    .add(media_items::Column::Id.in_subquery(shows)),
-            );
+        let mut select = scope::restrict(media_items::Entity::find(), p).filter(
+            Condition::any()
+                .add(media_items::Column::Id.in_subquery(owners))
+                .add(media_items::Column::Id.in_subquery(shows)),
+        );
+        if let Some(kind) = kind {
+            select = select.filter(media_items::Column::Type.eq(kind));
+        }
         if let Some(category) = category {
             select = select.filter(media_items::Column::Category.eq(category));
         }
         Ok(select
-            .order_by_asc(media_items::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                media_items::Entity,
+                media_items::Column::InsertedAt,
+                media_items::Column::Id,
+            )
             .all(self.db.conn())
             .await?)
     }

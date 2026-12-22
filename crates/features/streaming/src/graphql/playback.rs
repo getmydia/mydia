@@ -370,15 +370,9 @@ impl PlaybackQuery {
         let lib = library(ctx);
         let category_str = category.map(MediaCategory::as_str);
         let mut items = lib
-            .list_with_files(p, "movie", category_str)
+            .list_with_files(p, None, category_str)
             .await
             .map_err(|e| lib_err(&e))?;
-        items.extend(
-            lib.list_with_files(p, "tv_show", category_str)
-                .await
-                .map_err(|e| lib_err(&e))?,
-        );
-        items.sort_by_key(|m| m.id.0);
         let watched = playback(ctx)
             .watched_items(p.user_id)
             .await

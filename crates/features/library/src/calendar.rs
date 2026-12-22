@@ -15,12 +15,12 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{Days, NaiveDate};
 use mydia_core::auth::Principal;
-use mydia_db::dialect::json_text;
+use mydia_db::dialect::{ScanOrder as _, json_text};
 use mydia_db::types::{DbDate, DbUuid};
 use sea_orm::sea_query::{Expr, ExprTrait as _, SelectStatement};
 use sea_orm::{
-    ColumnTrait as _, Condition, EntityTrait as _, JoinType, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, QueryTrait as _, RelationDef, Select,
+    ColumnTrait as _, Condition, EntityTrait as _, JoinType, QueryFilter as _, QuerySelect as _,
+    QueryTrait as _, RelationDef, Select,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -327,6 +327,35 @@ impl Library {
         self.entries(p, from, to, kind, monitored_only, today).await
     }
 
+    /// The player calendar's entries (`CalendarResolver.calendar/3`): every
+    /// episode and movie from `from` through `to`, monitored or not, by date,
+    /// then those with files first, then by title. Ties keep the stored
+    /// order, episodes before movies.
+    pub(crate) async fn player_calendar(
+        &self,
+        p: &Principal,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<CalendarEntry>, LibraryError> {
+        let today = p.today(self.clock.now());
+        let mut entries = self
+            .stored_episode_entries(p, from, to, Monitored::Any, today)
+            .await?;
+        entries.extend(
+            self.movie_rows(p, from, to, false)
+                .await?
+                .into_iter()
+                .map(|m| m.entry(today)),
+        );
+        entries.sort_by(|a, b| {
+            a.air_date
+                .cmp(&b.air_date)
+                .then(b.has_files.cmp(&a.has_files))
+                .then_with(|| a.media_item_title.cmp(&b.media_item_title))
+        });
+        Ok(entries)
+    }
+
     /// Monitored entries dated `today - 30` through `today - 1` that are
     /// still missing, oldest first, capped at [`MISSING_CAP`]. A movie that
     /// has not reached its minimum availability (`global`, the
@@ -415,6 +444,23 @@ impl Library {
         monitored: Monitored,
         today: NaiveDate,
     ) -> Result<Vec<CalendarEntry>, LibraryError> {
+        let mut entries = self
+            .stored_episode_entries(p, from, to, monitored, today)
+            .await?;
+        sort_entries(&mut entries);
+        Ok(entries)
+    }
+
+    /// [`Library::episode_entries`] in stored order.
+    #[allow(clippy::too_many_lines, reason = "one query per column group")]
+    async fn stored_episode_entries(
+        &self,
+        p: &Principal,
+        from: NaiveDate,
+        to: NaiveDate,
+        monitored: Monitored,
+        today: NaiveDate,
+    ) -> Result<Vec<CalendarEntry>, LibraryError> {
         let conn = self.db.conn();
         let mut select = episodes::Entity::find()
             .filter(episodes::Column::AirDate.is_not_null())
@@ -435,7 +481,12 @@ impl Library {
 
         let rows = select
             .clone()
-            .order_by_asc(episodes::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                episodes::Entity,
+                episodes::Column::InsertedAt,
+                episodes::Column::Id,
+            )
             .all(conn)
             .await?;
         if rows.is_empty() {
@@ -485,7 +536,7 @@ impl Library {
             }
         }
 
-        let mut entries: Vec<CalendarEntry> = rows
+        Ok(rows
             .into_iter()
             .filter_map(|e| {
                 let (show, show_meta) = shows.get(&e.media_item_id.0)?;
@@ -512,9 +563,7 @@ impl Library {
                     still_path: meta.str("still_path"),
                 })
             })
-            .collect();
-        sort_entries(&mut entries);
-        Ok(entries)
+            .collect())
     }
 
     /// Movies `p` may see whose `metadata.release_date` text falls from
@@ -544,7 +593,12 @@ impl Library {
         let select = scope::restrict(select, p);
         let items = select
             .clone()
-            .order_by_asc(media_items::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                media_items::Entity,
+                media_items::Column::InsertedAt,
+                media_items::Column::Id,
+            )
             .all(conn)
             .await?;
         if items.is_empty() {

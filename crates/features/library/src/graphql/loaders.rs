@@ -85,7 +85,11 @@ pub(crate) async fn show_bundle(ctx: &Context<'_>, show: Uuid) -> Result<ShowBun
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum FileOwner {
     Item(Uuid),
+    /// By `media_files.episode_id` (`get_media_files_for_episode/1`).
     Episode(Uuid),
+    /// Through `media_file_episodes` (`Episode.media_files`): also the file
+    /// of a later episode in a multi-episode file.
+    CoveredEpisode(Uuid),
 }
 
 pub(crate) struct Files(Library);
@@ -98,11 +102,12 @@ impl Loader<FileOwner> for Files {
         &self,
         keys: &[FileOwner],
     ) -> Result<HashMap<FileOwner, Vec<media_files::Model>>, LoadError> {
-        let (mut items, mut eps) = (Vec::new(), Vec::new());
+        let (mut items, mut eps, mut covered) = (Vec::new(), Vec::new(), Vec::new());
         for k in keys {
             match k {
                 FileOwner::Item(id) => items.push(*id),
                 FileOwner::Episode(id) => eps.push(*id),
+                FileOwner::CoveredEpisode(id) => covered.push(*id),
             }
         }
         let mut out = HashMap::new();
@@ -114,11 +119,20 @@ impl Loader<FileOwner> for Files {
             let files = self.0.episode_files_by_id(&eps).await.map_err(load_err)?;
             out.extend(files.into_iter().map(|(k, v)| (FileOwner::Episode(k), v)));
         }
+        if !covered.is_empty() {
+            let files = self.0.covering_episode_files(&covered);
+            let files = files.await.map_err(load_err)?;
+            out.extend(
+                files
+                    .into_iter()
+                    .map(|(k, v)| (FileOwner::CoveredEpisode(k), v)),
+            );
+        }
         Ok(out)
     }
 }
 
-/// The owner's version files, ordered by id.
+/// The owner's version files, in stored order.
 pub(crate) async fn files(
     ctx: &Context<'_>,
     owner: FileOwner,

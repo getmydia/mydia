@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use std::time::SystemTime;
 
 use mydia_core::auth::Principal;
+use mydia_db::dialect::ScanOrder as _;
 use mydia_db::types::DbUuid;
 use regex::Regex;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
@@ -22,8 +23,11 @@ use crate::{Library, LibraryError, scope};
 /// What a caller names when it wants a file to play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileRef {
-    /// A `media_files.id`.
+    /// A `media_files.id`, extras included.
     File(Uuid),
+    /// A `media_files.id` that must be a version of its item
+    /// (`MediaFile.versions/0`): an extra is not found.
+    Version(Uuid),
     /// A movie (`media_items.id`): its best version file.
     Movie(Uuid),
     /// An episode (`episodes.id`): its best version file.
@@ -343,9 +347,15 @@ impl Library {
         choose: impl FnOnce(Vec<media_files::Model>) -> Option<media_files::Model>,
     ) -> Result<PlayableFile, LibraryError> {
         let row = match r {
-            FileRef::File(id) => {
-                let row = media_files::Entity::find_by_id(DbUuid(id))
-                    .filter(media_files::Column::TrashedAt.is_null())
+            FileRef::File(id) | FileRef::Version(id) => {
+                let rows = match r {
+                    FileRef::Version(_) => versions(),
+                    _ => {
+                        media_files::Entity::find().filter(media_files::Column::TrashedAt.is_null())
+                    }
+                };
+                let row = rows
+                    .filter(media_files::Column::Id.eq(DbUuid(id)))
                     .one(self.db.conn())
                     .await?
                     .ok_or(LibraryError::NotFound)?;
@@ -358,6 +368,12 @@ impl Library {
                 self.visible_item(p, id).await?;
                 let files = versions()
                     .filter(media_files::Column::MediaItemId.eq(DbUuid(id)))
+                    .order_by_stored(
+                        self.db.backend(),
+                        media_files::Entity,
+                        media_files::Column::InsertedAt,
+                        media_files::Column::Id,
+                    )
                     .all(self.db.conn())
                     .await?;
                 choose(files).ok_or(LibraryError::NoFiles)?
@@ -366,6 +382,12 @@ impl Library {
                 self.visible_episode(p, id).await?;
                 let files = versions()
                     .filter(media_files::Column::EpisodeId.eq(DbUuid(id)))
+                    .order_by_stored(
+                        self.db.backend(),
+                        media_files::Entity,
+                        media_files::Column::InsertedAt,
+                        media_files::Column::Id,
+                    )
                     .all(self.db.conn())
                     .await?;
                 choose(files).ok_or(LibraryError::NoFiles)?

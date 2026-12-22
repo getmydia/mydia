@@ -60,11 +60,11 @@ pub fn episode_artwork(episode: &episodes::Model, show: &media_items::Model) -> 
 }
 
 /// The version files of a movie (by `media_files.media_item_id`) or an
-/// episode, ordered by id, through the request's loaders.
+/// episode (every file covering it), in stored order, through the request's loaders.
 pub async fn version_files(ctx: &Context<'_>, key: ItemKey) -> Result<Vec<MediaFile>> {
     let owner = match key {
         ItemKey::Movie(id) => FileOwner::Item(id),
-        ItemKey::Episode(id) => FileOwner::Episode(id),
+        ItemKey::Episode(id) => FileOwner::CoveredEpisode(id),
     };
     media_files(ctx, owner).await
 }

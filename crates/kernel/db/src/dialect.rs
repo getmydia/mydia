@@ -1,8 +1,9 @@
 //! Backend-specific SQL fragments. Slices never write backend-specific SQL;
 //! they call these helpers with the [`Backend`] of their [`crate::Db`].
 
+use sea_orm::sea_query::Alias;
 use sea_orm::sea_query::{Expr, LockBehavior, LockType, SelectStatement, SimpleExpr};
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, Value};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryOrder, Value};
 
 use crate::Backend;
 
@@ -48,6 +49,36 @@ pub fn json_number(backend: Backend, column: impl Into<SimpleExpr>, path: &[&str
         ),
     }
 }
+
+/// Orders a query by the order its rows were stored in: what Elixir returns
+/// where its query has no `ORDER BY` (Ecto preloads among them), and so the
+/// tie order of its stable sorts.
+pub trait ScanOrder: QueryOrder + Sized {
+    /// Appends `entity`'s stored order.
+    ///
+    /// - SQLite: `rowid`. A table scan or an index lookup by one value yields
+    ///   rows in this order, and `VACUUM` keeps it. The tables have a `TEXT`
+    ///   primary key, so it is not the id order.
+    /// - Postgres: `inserted_at`, then `id`. An unordered query there has no
+    ///   fixed order; this is the nearest one that is.
+    #[must_use]
+    fn order_by_stored<E: EntityTrait>(
+        self,
+        backend: Backend,
+        entity: E,
+        inserted_at: E::Column,
+        id: E::Column,
+    ) -> Self {
+        match backend {
+            Backend::Sqlite => {
+                self.order_by_asc(SimpleExpr::from(Expr::col((entity, Alias::new("rowid")))))
+            }
+            Backend::Postgres => self.order_by_asc(inserted_at).order_by_asc(id),
+        }
+    }
+}
+
+impl<Q: QueryOrder> ScanOrder for Q {}
 
 /// Serializes inserts into `table` with other callers of this function for
 /// the rest of the current transaction, so a "count, then insert if none"

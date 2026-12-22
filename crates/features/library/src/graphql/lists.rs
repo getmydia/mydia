@@ -174,7 +174,7 @@ async fn list(
 ) -> Result<cursor::Page<Arc<ItemRow>>> {
     let user = ctx.user()?;
     let models = library(ctx)
-        .list_with_files(user, kind, category.map(MediaCategory::as_str))
+        .list_with_files(user, Some(kind), category.map(MediaCategory::as_str))
         .await
         .map_err(gql_err)?;
     let rows: Vec<Arc<ItemRow>> = models.into_iter().map(ItemRow::new).collect();

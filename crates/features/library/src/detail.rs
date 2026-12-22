@@ -6,11 +6,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use mydia_core::auth::Principal;
+use mydia_db::dialect::ScanOrder as _;
 use mydia_db::types::DbUuid;
 use sea_orm::sea_query::SelectStatement;
 use sea_orm::{
     ColumnTrait as _, ConnectionTrait, EntityTrait as _, JoinType, QueryFilter as _,
-    QueryOrder as _, QuerySelect as _, QueryTrait as _, RelationDef,
+    QuerySelect as _, QueryTrait as _, RelationDef,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -389,7 +390,12 @@ impl Library {
         let own: Vec<media_files::Model> = media_files::Entity::find()
             .filter(media_files::Column::MediaItemId.eq(DbUuid(id)))
             .filter(media_files::Column::TrashedAt.is_null())
-            .order_by_asc(media_files::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                media_files::Entity,
+                media_files::Column::InsertedAt,
+                media_files::Column::Id,
+            )
             .all(self.db.conn())
             .await?;
         let active = self.active_downloads(&[id]).await?;

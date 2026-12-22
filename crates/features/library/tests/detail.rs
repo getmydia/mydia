@@ -920,6 +920,14 @@ async fn legacy_media_show_shape_matches_elixir() {
             )
             .await;
         let e3 = fx.insert_episode_with(show, &Episode::new(2, 1)).await;
+        // Elixir preloads the episodes without an order, so they come out as
+        // they were stored; Postgres reads that from `inserted_at`.
+        let stored = [(e2, "01"), (e1, "02"), (e3, "03")].map(|(id, second)| {
+            format!(
+                "UPDATE episodes SET inserted_at = '2020-01-01T00:00:{second}Z' WHERE id = '{id}'"
+            )
+        });
+        execute_all(db, &stored.each_ref().map(String::as_str)).await;
 
         // `MediaController.serialize_media_item/1`, by hand.
         let golden = json!({"data": {
@@ -941,12 +949,12 @@ async fn legacy_media_show_shape_matches_elixir() {
             "inserted_at": TS,
             "updated_at": TS,
             "episodes": [
-                {"id": e1, "season_number": 1, "episode_number": 1, "title": "One",
-                 "overview": "First.", "air_date": "2020-01-05",
-                 "still_url": "https://image.tmdb.org/t/p/w300/s1.jpg"},
                 {"id": e2, "season_number": 1, "episode_number": 2, "title": "Two",
                  "overview": "Second.", "air_date": "2020-01-12",
                  "still_url": "https://tvdb/x.jpg"},
+                {"id": e1, "season_number": 1, "episode_number": 1, "title": "One",
+                 "overview": "First.", "air_date": "2020-01-05",
+                 "still_url": "https://image.tmdb.org/t/p/w300/s1.jpg"},
                 {"id": e3, "season_number": 2, "episode_number": 1, "title": null,
                  "overview": null, "air_date": null, "still_url": null}
             ]

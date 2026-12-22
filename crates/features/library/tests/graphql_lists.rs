@@ -630,3 +630,185 @@ async fn lists_need_a_signed_in_user() {
         "{body}"
     );
 }
+
+/// The ids of the list at `pointer`, in order.
+fn ids_at(body: &Value, pointer: &str) -> Vec<Uuid> {
+    assert!(body.get("errors").is_none(), "{body}");
+    body.pointer(pointer)
+        .and_then(Value::as_array)
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let id = e["node"]["id"].as_str().or(e["id"].as_str());
+            Uuid::parse_str(id.unwrap()).unwrap()
+        })
+        .collect()
+}
+
+/// Six timestamps, one per inserted row, so that Postgres's `inserted_at`
+/// order is SQLite's `rowid` order.
+fn at(n: usize) -> String {
+    format!("2026-08-18T21:0{n}:00Z")
+}
+
+#[tokio::test]
+async fn files_keep_the_order_they_were_stored_in() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(db.db());
+        let movie = fx.insert_movie(Item::new("Paper Lanterns")).await;
+        let show = fx.insert_show(Item::new("Harbour Nine")).await;
+        let episode = fx.insert_episode(show, 1, Some("2026-01-05"), true).await;
+        let (mut of_movie, mut of_episode) = (Vec::new(), Vec::new());
+        for n in 0..6 {
+            let file = || File::new().inserted_at(&at(n));
+            of_movie.push(fx.insert_movie_file(movie, file()).await);
+            of_episode.push(fx.insert_episode_file(&[episode], file()).await);
+        }
+        let state = state(&db, ServicesBuilder::default()).await;
+        let body = run(
+            &state,
+            &user(),
+            &format!(
+                "{{ movie(id: \"{movie}\") {{ files {{ id }} }} \
+                    episode(id: \"{episode}\") {{ files {{ id }} }} }}"
+            ),
+        )
+        .await;
+        assert_eq!(ids_at(&body, "/data/movie/files"), of_movie, "{backend:?}");
+        assert_eq!(
+            ids_at(&body, "/data/episode/files"),
+            of_episode,
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn tied_sort_keys_keep_the_stored_order_in_both_directions() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(db.db());
+        let mut stored = Vec::new();
+        for n in 0..6 {
+            let item = Item::new(&format!("Title {}", 9 - n))
+                .year(1999)
+                .metadata(json!({"vote_average": 7.5}))
+                .inserted_at(&at(n));
+            stored.push(movie(&fx, item).await);
+        }
+        let state = state(&db, ServicesBuilder::default()).await;
+        for sort in ["YEAR", "RATING"] {
+            for direction in ["ASC", "DESC"] {
+                let body = run(
+                    &state,
+                    &user(),
+                    &format!(
+                        "{{ movies(first: 9, sort: {{field: {sort}, direction: {direction}}}) \
+                            {{ edges {{ node {{ id }} }} }} }}"
+                    ),
+                )
+                .await;
+                assert_eq!(
+                    ids_at(&body, "/data/movies/edges"),
+                    stored,
+                    "{backend:?} {sort} {direction}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn calendar_ties_keep_the_stored_order() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(db.db());
+        let show = fx.insert_show(Item::new("Harbour Nine")).await;
+        // A whole season on one day, stored out of episode order.
+        let mut stored = Vec::new();
+        for number in [4, 1, 3, 2] {
+            stored.push(
+                fx.insert_episode_with(
+                    show,
+                    &Episode::new(1, number)
+                        .title("An Episode")
+                        .aired("2026-06-20"),
+                )
+                .await,
+            );
+        }
+        if backend == Backend::Postgres {
+            // One second for every row: the id decides.
+            stored.sort_unstable();
+        }
+        let state = state(&db, ServicesBuilder::default()).await;
+        let body = run(
+            &state,
+            &user(),
+            "{ calendar(start: \"2026-06-20\", end: \"2026-06-20\") { id } }",
+        )
+        .await;
+        assert_eq!(ids_at(&body, "/data/calendar"), stored, "{backend:?}");
+    }
+}
+
+/// `Playback.get_next_episode/2` counts every episode a file covers, also
+/// the later ones of a multi-episode file, which only
+/// `media_file_episodes` names.
+#[tokio::test]
+async fn next_up_offers_a_later_episode_of_a_multi_episode_file() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(db.db());
+        let show = fx.insert_show(Item::new("Harbour Nine")).await;
+        let mut eps = Vec::new();
+        for number in 1..=3 {
+            eps.push(
+                fx.insert_episode(show, number, Some("2026-01-05"), true)
+                    .await,
+            );
+        }
+        fx.insert_episode_file(&eps[..2], File::new()).await;
+        fx.insert_episode_file(&eps[2..], File::new()).await;
+        let mut services = ServicesBuilder::default();
+        services
+            .insert::<dyn WatchState>(Arc::new(EpisodeWatch(HashMap::from([(
+                eps[0],
+                progress(true, Some((2026, 2, 1))),
+            )]))))
+            .unwrap();
+        let state = state(&db, services).await;
+        let body = run(
+            &state,
+            &user(),
+            &format!("{{ tvShow(id: \"{show}\") {{ nextUp {{ episode {{ id }} }} }} }}"),
+        )
+        .await;
+        assert_eq!(
+            body["data"]["tvShow"]["nextUp"]["episode"]["id"],
+            json!(eps[1]),
+            "{backend:?} {body}"
+        );
+    }
+}
+
+/// A `WatchState` with fixed episode progress, for any user.
+struct EpisodeWatch(HashMap<Uuid, ProgressData>);
+
+#[async_trait]
+impl WatchState for EpisodeWatch {
+    async fn progress(
+        &self,
+        _user: &Principal,
+        keys: &[ItemKey],
+    ) -> Result<HashMap<ItemKey, ProgressData>, String> {
+        Ok(keys
+            .iter()
+            .filter_map(|k| match k {
+                ItemKey::Episode(id) => self.0.get(id).map(|p| (*k, p.clone())),
+                ItemKey::Movie(_) => None,
+            })
+            .collect())
+    }
+}

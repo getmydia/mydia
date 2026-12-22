@@ -15,10 +15,11 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::SecondsFormat;
 use mydia_core::auth::Principal;
+use mydia_db::dialect::ScanOrder as _;
 use mydia_db::types::DbUuid;
 use mydia_http::auth::{AdminUser, CurrentUser};
 use mydia_http::{ApiError, AppState};
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use utoipa::{IntoParams, OpenApi, ToSchema};
@@ -49,15 +50,19 @@ pub(crate) fn image_url_opt(path: Option<&str>, size: &str) -> Option<String> {
 
 impl Library {
     /// The `data` body of Elixir's `GET /api/v1/media/:id`. Episodes are
-    /// ordered by season and number (Elixir's preload has no order).
+    /// in stored order: Elixir's preload has none of its own.
     pub async fn legacy_media(&self, p: &Principal, id: &str) -> Result<Value, LibraryError> {
         let id = Uuid::parse_str(id).map_err(|_| LibraryError::NotFound)?;
         let item = self.visible_item(p, id).await?;
         let meta = Meta::parse(item.metadata.as_deref());
         let eps = episodes::Entity::find()
             .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
-            .order_by_asc(episodes::Column::SeasonNumber)
-            .order_by_asc(episodes::Column::EpisodeNumber)
+            .order_by_stored(
+                self.db.backend(),
+                episodes::Entity,
+                episodes::Column::InsertedAt,
+                episodes::Column::Id,
+            )
             .all(self.db.conn())
             .await?;
         let episodes: Vec<Value> = eps
