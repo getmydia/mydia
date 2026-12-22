@@ -19,8 +19,14 @@ use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use chrono::{TimeZone as _, Utc};
 use mydia_config::{ConfigHandle, LoadOptions, load};
-use mydia_core::clock::FixedClock;
+use mydia_core::clock::{Clock as _, FixedClock};
 use mydia_db::harness::TestDb;
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_indexers::cardigann::parse_definition;
+use mydia_indexers::entities::cardigann_definitions;
+use sea_orm::{ActiveModelTrait as _, Set};
+use serde_json::{Value, json};
+use uuid::Uuid;
 
 pub struct Env {
     pub db: TestDb,
@@ -45,6 +51,47 @@ pub async fn test_env(backend: mydia_db::Backend, env: &[(&str, &str)], yaml: &s
         Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap(),
     ));
     Env { db, config, clock }
+}
+
+/// Stores a library indexer that is enabled and was never used.
+pub async fn insert_definition(
+    env: &Env,
+    yaml: &str,
+    config: Option<Value>,
+    active_link: Option<String>,
+) -> cardigann_definitions::Model {
+    let parsed = parse_definition(yaml).unwrap();
+    let now = UtcSeconds::new(env.clock.now());
+    cardigann_definitions::ActiveModel {
+        id: Set(DbUuid(Uuid::new_v4())),
+        indexer_id: Set(parsed.id),
+        name: Set(parsed.name),
+        description: Set(None),
+        language: Set(Some("en-US".to_owned())),
+        r#type: Set(parsed.kind),
+        encoding: Set(Some("UTF-8".to_owned())),
+        links: Set(json!({}).to_string()),
+        capabilities: Set(json!({}).to_string()),
+        definition: Set(yaml.to_owned()),
+        schema_version: Set("v11".to_owned()),
+        enabled: Set(true),
+        config: Set(config.map(|config| config.to_string())),
+        last_synced_at: Set(Some(now)),
+        inserted_at: Set(now),
+        updated_at: Set(now),
+        health_status: Set(Some("unknown".to_owned())),
+        last_health_check_at: Set(None),
+        last_successful_query_at: Set(None),
+        consecutive_failures: Set(Some(0)),
+        flaresolverr_required: Set(Some(false)),
+        flaresolverr_enabled: Set(Some(false)),
+        active_link: Set(active_link),
+        link_status: Set(None),
+        in_library: Set(true),
+    }
+    .insert(env.db.db().conn())
+    .await
+    .unwrap()
 }
 
 pub fn base_env() -> Vec<(&'static str, &'static str)> {
@@ -181,7 +228,7 @@ impl FakeServer {
         (status, vec![], body.into().into_bytes())
     }
 
-    pub fn json(status: u16, body: &serde_json::Value) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    pub fn json(status: u16, body: &Value) -> (u16, Vec<(String, String)>, Vec<u8>) {
         (
             status,
             vec![("content-type".to_owned(), "application/json".to_owned())],

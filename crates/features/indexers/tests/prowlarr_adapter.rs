@@ -49,7 +49,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::cardigann_guest::guest;
-use crate::common::{Env, FakeServer, RequestRecord, test_env};
+use crate::common::{Env, FakeServer, RequestRecord, insert_definition, test_env};
 
 type Answer = (u16, Vec<(String, String)>, Vec<u8>);
 
@@ -104,38 +104,7 @@ impl Bench {
         config: Value,
         active_link: Option<String>,
     ) -> cardigann_definitions::Model {
-        let parsed = parse_definition(yaml).unwrap();
-        let now = UtcSeconds::new(start());
-        cardigann_definitions::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            indexer_id: Set(parsed.id.clone()),
-            name: Set(parsed.name.clone()),
-            description: Set(None),
-            language: Set(Some("en-US".to_owned())),
-            r#type: Set(parsed.kind.clone()),
-            encoding: Set(Some("UTF-8".to_owned())),
-            links: Set(json!({}).to_string()),
-            capabilities: Set(json!({}).to_string()),
-            definition: Set(yaml.to_owned()),
-            schema_version: Set("v11".to_owned()),
-            enabled: Set(true),
-            config: Set(Some(config.to_string())),
-            last_synced_at: Set(Some(now)),
-            inserted_at: Set(now),
-            updated_at: Set(now),
-            health_status: Set(Some("unknown".to_owned())),
-            last_health_check_at: Set(None),
-            last_successful_query_at: Set(None),
-            consecutive_failures: Set(Some(0)),
-            flaresolverr_required: Set(Some(false)),
-            flaresolverr_enabled: Set(Some(false)),
-            active_link: Set(active_link),
-            link_status: Set(None),
-            in_library: Set(true),
-        }
-        .insert(self.env.db.db().conn())
-        .await
-        .unwrap()
+        insert_definition(&self.env, yaml, Some(config), active_link).await
     }
 
     async fn reload(&self, model: &cardigann_definitions::Model) -> cardigann_definitions::Model {

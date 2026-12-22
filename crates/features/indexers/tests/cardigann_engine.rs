@@ -25,7 +25,6 @@ use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::clock::Clock as _;
 use mydia_db::Backend;
 use mydia_db::harness::backends;
-use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::EventBus;
 use mydia_indexers::adapters::SearchOptions;
 use mydia_indexers::admin::CardigannEngineStatus;
@@ -48,14 +47,12 @@ use mydia_indexers::settings::CARDIGANN_ENGINE;
 use mydia_net::gate::AddressPolicy;
 use mydia_settings::Settings;
 use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
-use serde_json::json;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
-use uuid::Uuid;
 
 use crate::cardigann_guest::{guest_file, sha256_of};
-use crate::common::{Env, FakeServer, capture_logs, test_env};
+use crate::common::{Env, FakeServer, capture_logs, insert_definition, test_env};
 
 const LANTERN: &str = include_str!("fixtures/cardigann_wasm/lantern-public.yml");
 const LANTERN_ROWS: &str = include_str!("fixtures/cardigann_wasm/lantern-search.html");
@@ -414,38 +411,7 @@ impl Bench {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        let parsed = parse_definition(&yaml).unwrap();
-        let now = UtcSeconds::new(self.env.clock.now());
-        cardigann_definitions::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            indexer_id: Set(parsed.id),
-            name: Set(parsed.name),
-            description: Set(None),
-            language: Set(Some("en-US".to_owned())),
-            r#type: Set("public".to_owned()),
-            encoding: Set(Some("UTF-8".to_owned())),
-            links: Set(json!({}).to_string()),
-            capabilities: Set(json!({}).to_string()),
-            definition: Set(yaml),
-            schema_version: Set("v11".to_owned()),
-            enabled: Set(true),
-            config: Set(None),
-            last_synced_at: Set(Some(now)),
-            inserted_at: Set(now),
-            updated_at: Set(now),
-            health_status: Set(Some("unknown".to_owned())),
-            last_health_check_at: Set(None),
-            last_successful_query_at: Set(None),
-            consecutive_failures: Set(Some(0)),
-            flaresolverr_required: Set(Some(false)),
-            flaresolverr_enabled: Set(Some(false)),
-            active_link: Set(None),
-            link_status: Set(None),
-            in_library: Set(true),
-        }
-        .insert(self.env.db.db().conn())
-        .await
-        .unwrap()
+        insert_definition(&self.env, &yaml, None, None).await
     }
 
     async fn reload(&self, model: &cardigann_definitions::Model) -> cardigann_definitions::Model {

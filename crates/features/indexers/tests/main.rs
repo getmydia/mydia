@@ -68,6 +68,9 @@ mod prowlarr_delivery;
 #[path = "prowlarr_host.rs"]
 mod prowlarr_host;
 
+#[path = "prowlarr_journeys.rs"]
+mod prowlarr_journeys;
+
 #[path = "result.rs"]
 mod result;
 
