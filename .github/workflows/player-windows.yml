@@ -15,6 +15,10 @@ on:
         description: Integer build number
         type: string
         required: true
+    outputs:
+      libmpv_source_url:
+        description: Where the source of the bundled GPLv3 libmpv-2.dll is hosted
+        value: ${{ jobs.build.outputs.libmpv_source_url }}
 
 permissions:
   contents: read
@@ -26,6 +30,8 @@ jobs:
   build:
     name: Build Windows
     runs-on: windows-latest
+    outputs:
+      libmpv_source_url: ${{ steps.licenses.outputs.source_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,6 +66,15 @@ jobs:
       - name: Bundle VC++ runtime
         shell: pwsh
         run: pwsh ${{ env.PLAYER_PATH }}/tool/bundle_windows_runtime.ps1
+
+      # Before the installer for the same reason. An on-demand build of a branch
+      # that predates the script goes without; release.yml refuses to publish an
+      # installer whose build named no source.
+      - name: Bundle third-party licenses
+        id: licenses
+        if: hashFiles('player/tool/bundle_windows_licenses.ps1') != ''
+        shell: pwsh
+        run: pwsh ${{ env.PLAYER_PATH }}/tool/bundle_windows_licenses.ps1
 
       - name: Build installer
         uses: Minionguyjpro/Inno-Setup-Action@v1.3.0
