@@ -962,9 +962,9 @@ export interface paths {
         };
         /**
          * The playable files of the collection's first 100 items for Play All
-         *     (`Collections.get_playable_items/3`): a movie with its best version file,
-         *     a show's episodes with one by season and episode. Empty when nothing has
-         *     a file.
+         *     (`Collections.get_playable_items/3`): a movie with the file
+         *     `resolution_priority` ranks highest, a show's episodes with one by
+         *     season and episode. Empty when nothing has a file.
          */
         get: operations["collections_list_playable"];
         put?: never;

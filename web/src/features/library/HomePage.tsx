@@ -1013,12 +1013,18 @@ function useHeroIds(widgets: WidgetKey[], type: "movie" | "tv_show"): Set<string
   return widgets.includes("hero") ? new Set(slidesOf(q.data).map((i) => i.provider_id)) : new Set();
 }
 
+/**
+ * `ActivityComponents.activity_card/1`. The list scrolls past about four rows, so a full
+ * season airing on one day does not stretch both tiles.
+ */
 function EpisodeList({
+  id,
   title,
   icon,
   entries,
   showFiles,
 }: {
+  id: string;
   title: string;
   icon: "clock" | "calendar";
   entries: Entry[];
@@ -1026,37 +1032,42 @@ function EpisodeList({
 }) {
   const t = useT();
   return (
-    <div className="card bg-base-100 shadow-sm">
+    <div id={id} className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <h3 className="card-title text-base font-semibold">
           <HeroIcon name={`hero-${icon}`} className="h-5 w-5" /> {title}
         </h3>
-        <div className="space-y-2">
+        <ul
+          id={`${id}-list`}
+          className="-mx-2 max-h-80 space-y-2 overflow-y-auto overscroll-contain px-2"
+        >
           {entries.map((e) => (
-            <div
-              key={e.id}
-              className="flex items-start gap-3 rounded p-2 transition-colors hover:bg-base-200"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{e.media_item_title}</p>
-                <p className="text-xs text-base-content/70">
-                  {t("S%{season}E%{episode} - %{title}", {
-                    season: episodeCode(e).slice(1, 3),
-                    episode: episodeCode(e).slice(4),
-                    title: e.title ?? "",
-                  })}
-                </p>
-                <p className="text-xs text-base-content/50">{shortDate(t, e.air_date)}</p>
-              </div>
-              {showFiles &&
-                (e.has_files ? (
-                  <Icon name="check-circle" className="h-5 w-5 flex-shrink-0 text-success" />
-                ) : (
-                  <Icon name="arrow-down-tray" className="h-5 w-5 flex-shrink-0 text-warning" />
-                ))}
-            </div>
+            <li key={e.id} id={`${id}-episode-${e.id}`}>
+              <DetailLink
+                href={`/media/${e.media_item_id}`}
+                className="flex items-start gap-3 rounded p-2 transition-colors hover:bg-base-200 focus-visible:bg-base-200"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{e.media_item_title}</p>
+                  <p className="text-xs text-base-content/70">
+                    {t("S%{season}E%{episode} - %{title}", {
+                      season: episodeCode(e).slice(1, 3),
+                      episode: episodeCode(e).slice(4),
+                      title: e.title ?? "",
+                    })}
+                  </p>
+                  <p className="text-xs text-base-content/50">{shortDate(t, e.air_date)}</p>
+                </div>
+                {showFiles &&
+                  (e.has_files ? (
+                    <Icon name="check-circle" className="h-5 w-5 flex-shrink-0 text-success" />
+                  ) : (
+                    <Icon name="arrow-down-tray" className="h-5 w-5 flex-shrink-0 text-warning" />
+                  ))}
+              </DetailLink>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </div>
   );
@@ -1073,6 +1084,7 @@ function Episodes({ home }: { home: Home }) {
       <div className="grid grid-cols-1 gap-3 md:gap-4 lg:grid-cols-2">
         {home.episodes_recent.length > 0 && (
           <EpisodeList
+            id="recent-episodes"
             title={t("Recently Aired")}
             icon="clock"
             entries={home.episodes_recent}
@@ -1081,6 +1093,7 @@ function Episodes({ home }: { home: Home }) {
         )}
         {home.episodes_upcoming.length > 0 && (
           <EpisodeList
+            id="upcoming-episodes"
             title={t("Coming Soon")}
             icon="calendar"
             entries={home.episodes_upcoming}

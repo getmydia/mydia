@@ -106,6 +106,20 @@ test("home_renders_recently_added_with_new_episode_badge", async () => {
   expect(screen.getByText("S02E01 - Hello, Ms. Cobel")).toBeInTheDocument();
 });
 
+test("home_activity_tiles_scroll_and_link_to_their_show", async () => {
+  stubApi(home());
+  renderApp("/");
+  await screen.findByText("Coming Soon");
+  for (const [tile, id] of [
+    ["recent-episodes", "r1"],
+    ["upcoming-episodes", "00000000-0000-4000-8000-00000000e323"],
+  ]) {
+    expect(document.getElementById(`${tile}-list`)).toHaveClass("max-h-80", "overflow-y-auto");
+    const row = document.getElementById(`${tile}-episode-${id}`) as HTMLElement;
+    expect(within(row).getByRole("link")).toHaveAttribute("href", `/media/${SEVERANCE}`);
+  }
+});
+
 test("home_follows_the_home_widgets_preference", async () => {
   stubApi(
     home({ home_widgets: ["episodes", "hero", "recently_added_tv", "recently_added_tv", "bogus"] }),
