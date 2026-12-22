@@ -475,12 +475,54 @@ impl Feature for Probe {
     }
 
     fn browser_routes(&self) -> Router<AppState> {
-        Router::new().route("/x-test", get(|| async { "browser" }))
+        Router::new()
+            .route("/x-test", get(|| async { "browser" }))
+            // Like an event stream: answers, then never ends.
+            .route(
+                "/x-endless",
+                get(|| async {
+                    axum::body::Body::from_stream(tokio_stream::pending::<
+                        Result<Vec<u8>, std::io::Error>,
+                    >())
+                }),
+            )
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
         Router::new().route("/api/v1/x-legacy", get(|| async { "legacy" }))
     }
+}
+
+#[tokio::test]
+async fn shutdown_does_not_wait_for_endless_responses() {
+    let db = TestDb::empty(backends()[0]).await;
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let features: Vec<Arc<dyn Feature>> = vec![Arc::new(Probe {
+        log: Arc::clone(&log),
+    })];
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run_with(options(&db), features, async move {
+        let _ = rx.await;
+    })
+    .await
+    .unwrap();
+    let mut stream = TcpStream::connect(server.addr).await.unwrap();
+    stream
+        .write_all(b"GET /x-endless HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .unwrap();
+    let mut head = [0_u8; 12];
+    stream.read_exact(&mut head).await.unwrap();
+    assert_eq!(&head, b"HTTP/1.1 200");
+
+    let _ = tx.send(());
+    let limit = mydia_server::HTTP_SHUTDOWN_GRACE + std::time::Duration::from_secs(5);
+    tokio::time::timeout(limit, server.handle)
+        .await
+        .expect("the server stops while a response is still open")
+        .unwrap()
+        .unwrap();
+    assert_eq!(log.lock().unwrap().last().map(String::as_str), Some("stop"));
 }
 
 #[tokio::test]

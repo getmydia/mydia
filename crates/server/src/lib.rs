@@ -47,6 +47,11 @@ const EVENT_BUS_CAPACITY: usize = 1024;
 /// How long shutdown waits for running jobs (Oban's `shutdown_grace_period`).
 pub const JOBS_SHUTDOWN_GRACE: Duration = Duration::from_secs(15);
 
+/// How long shutdown waits for open HTTP connections. Every open browser tab
+/// holds an event stream that never ends by itself, and Docker kills a
+/// container 10 seconds after asking it to stop.
+pub const HTTP_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
+
 /// Shortest accepted `server.guardian_secret_key`, after trimming.
 const MIN_GUARDIAN_SECRET_LEN: usize = 32;
 
@@ -379,7 +384,17 @@ pub async fn run_with(
                 .into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(wait_for_shutdown(shutdown_rx.clone()));
-        let served = if let Some(tls_listener) = https {
+        let drained = {
+            let shutdown = wait_for_shutdown(shutdown_rx.clone());
+            async move {
+                shutdown.await;
+                tokio::time::sleep(HTTP_SHUTDOWN_GRACE).await;
+            }
+        };
+        let serve = async move {
+            let Some(tls_listener) = https else {
+                return http.await;
+            };
             let https = axum::serve(
                 tls_listener,
                 router.into_make_service_with_connect_info::<SocketAddr>(),
@@ -389,8 +404,10 @@ pub async fn run_with(
             let https = https.into_future();
             let (http, https) = tokio::join!(http, https);
             http.and(https)
-        } else {
-            http.await
+        };
+        let served = tokio::select! {
+            served = serve => served,
+            () = drained => Ok(()),
         };
         let _ = shutdown_task.await;
         reloads.abort();
