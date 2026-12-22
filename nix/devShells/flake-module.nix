@@ -270,8 +270,35 @@
           echo ""
         '';
       };
+
+      # The web player's shell follows the root nixpkgs, as devenv.nix and the
+      # player checks do, not the Android pin above.
+      webPkgs = inputs.nixpkgs.legacyPackages.${system};
+      webRustToolchain = (import ../toolchains.nix { inherit inputs system; }).rustToolchainWeb;
     in
     {
+      # What player/tool/build_web.sh needs and nothing else, for
+      # deploy-web-player.yml. That job used to enter the whole devenv shell,
+      # whose tools are not all in a binary cache, and compiling one of them
+      # held a release for two hours. Keep every package here substitutable
+      # from cache.nixos.org.
+      devShells.web = webPkgs.mkShell {
+        packages = [
+          (import ../../player/flutter-version.nix { pkgs = webPkgs; })
+          webRustToolchain
+          webPkgs.git
+          # build-web runs `wasm-pack`, which uses the wasm-opt on PATH.
+          # Without them it compiles or downloads its own.
+          webPkgs.wasm-pack
+          webPkgs.binaryen
+        ];
+
+        # `ring` compiles C for wasm32, which the nix cc wrappers cannot do;
+        # devenv.nix sets the same two and explains why.
+        CC_wasm32_unknown_unknown = "${webPkgs.llvmPackages.clang-unwrapped}/bin/clang";
+        AR_wasm32_unknown_unknown = "${webPkgs.llvmPackages.llvm}/bin/llvm-ar";
+      };
+
       devShells.android = pkgs.mkShell androidShellAttrs;
 
       # Same shell plus the emulator runtime. The extra SDK is an input, never

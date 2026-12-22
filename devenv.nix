@@ -22,7 +22,6 @@
 #
 # The player's tools (Flutter, wasm-pack, rqbit, git hooks) are left out in CI:
 # the server jobs do not use them, and the player's CI runs through the flake.
-# deploy-web-player.yml sets MYDIA_DEVENV_PLAYER=1 to get them there.
 
 let
   root = config.devenv.root;
@@ -42,7 +41,7 @@ let
   # there is also no main checkout to seed target/ from.
   isCI = builtins.getEnv "CI" != "";
 
-  withPlayer = !isCI || builtins.getEnv "MYDIA_DEVENV_PLAYER" == "1";
+  withPlayer = !isCI;
 
   # wasm32-unknown-unknown is the browser build of the p2p core.
   rustToolchain = (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override {
