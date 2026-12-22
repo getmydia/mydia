@@ -579,7 +579,7 @@ impl Movie {
     }
 
     async fn is_playable(&self, ctx: &Context<'_>) -> Result<bool> {
-        Ok(!loaders::files(ctx, FileOwner::Item(self.0.id()))
+        Ok(!loaders::files(ctx, FileOwner::Movie(self.0.id()))
             .await?
             .is_empty())
     }
@@ -669,7 +669,7 @@ impl Movie {
 
     /// Available video files
     async fn files(&self, ctx: &Context<'_>) -> Result<Option<Vec<Option<MediaFile>>>> {
-        let files = media_files(ctx, FileOwner::Item(self.0.id())).await?;
+        let files = media_files(ctx, FileOwner::Movie(self.0.id())).await?;
         Ok(Some(files.into_iter().map(Some).collect()))
     }
 

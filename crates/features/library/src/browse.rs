@@ -6,11 +6,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mydia_core::auth::Principal;
+use mydia_db::Backend;
 use mydia_db::dialect::ScanOrder as _;
 use mydia_db::types::DbUuid;
 use sea_orm::{
     ColumnTrait as _, Condition, ConnectionTrait, EntityTrait as _, QueryFilter as _,
-    QueryOrder as _, QuerySelect as _, QueryTrait as _,
+    QueryOrder as _, QuerySelect as _, QueryTrait as _, Select,
 };
 use uuid::Uuid;
 
@@ -47,6 +48,11 @@ pub struct ShowBundle {
     /// Also the later episodes of a multi-episode file, which only
     /// `media_file_episodes` names (`Episode.media_files`).
     pub covered: HashSet<Uuid>,
+}
+
+fn item_versions(items: &[Uuid]) -> Select<media_files::Entity> {
+    let keys: Vec<DbUuid> = items.iter().copied().map(DbUuid).collect();
+    versions().filter(media_files::Column::MediaItemId.is_in(keys))
 }
 
 impl ShowBundle {
@@ -265,23 +271,46 @@ impl Library {
         Ok(self.item_files(items).await?.into_keys().collect())
     }
 
-    /// Version files by `media_files.media_item_id` (a movie's files,
-    /// `get_media_files_for_item/1`), in stored order.
+    /// Version files by `media_files.media_item_id` (the
+    /// `MediaItem.media_files` preload), in stored order.
     pub(crate) async fn item_files(
         &self,
         items: &[Uuid],
     ) -> Result<HashMap<Uuid, Vec<media_files::Model>>, LibraryError> {
-        let keys: Vec<DbUuid> = items.iter().copied().map(DbUuid).collect();
-        let rows = versions()
-            .filter(media_files::Column::MediaItemId.is_in(keys))
-            .order_by_stored(
-                self.db.backend(),
-                media_files::Entity,
-                media_files::Column::InsertedAt,
-                media_files::Column::Id,
-            )
-            .all(self.db.conn())
-            .await?;
+        let rows = item_versions(items).order_by_stored(
+            self.db.backend(),
+            media_files::Entity,
+            media_files::Column::InsertedAt,
+            media_files::Column::Id,
+        );
+        self.by_item(rows).await
+    }
+
+    /// Version files of movies as `get_media_files_for_item/1` lists them.
+    /// Its query matches the item or the file's episode's item, so SQLite
+    /// cannot look the item up: it walks the index of untrashed files and
+    /// answers by library, then path. Postgres reads the table instead,
+    /// nearest to the stored order.
+    pub(crate) async fn listed_item_files(
+        &self,
+        items: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<media_files::Model>>, LibraryError> {
+        match self.db.backend() {
+            Backend::Sqlite => {
+                let rows = item_versions(items)
+                    .order_by_asc(media_files::Column::LibraryPathId)
+                    .order_by_asc(media_files::Column::RelativePath);
+                self.by_item(rows).await
+            }
+            Backend::Postgres => self.item_files(items).await,
+        }
+    }
+
+    async fn by_item(
+        &self,
+        rows: Select<media_files::Entity>,
+    ) -> Result<HashMap<Uuid, Vec<media_files::Model>>, LibraryError> {
+        let rows = rows.all(self.db.conn()).await?;
         let mut out: HashMap<Uuid, Vec<media_files::Model>> = HashMap::new();
         for f in rows {
             if let Some(item) = f.media_item_id {

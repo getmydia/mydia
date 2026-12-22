@@ -652,7 +652,7 @@ fn at(n: usize) -> String {
 }
 
 #[tokio::test]
-async fn files_keep_the_order_they_were_stored_in() {
+async fn files_are_listed_in_the_order_elixir_reads_them() {
     for backend in backends() {
         let db = TestDb::migrated(backend).await;
         let fx = Fixture::new(db.db());
@@ -662,8 +662,14 @@ async fn files_keep_the_order_they_were_stored_in() {
         let (mut of_movie, mut of_episode) = (Vec::new(), Vec::new());
         for n in 0..6 {
             let file = || File::new().inserted_at(&at(n));
-            of_movie.push(fx.insert_movie_file(movie, file()).await);
+            let path = format!("Paper Lanterns/{}.mkv", 9 - n);
+            of_movie.push(fx.insert_movie_file(movie, file().path(&path)).await);
             of_episode.push(fx.insert_episode_file(&[episode], file()).await);
+        }
+        if backend == Backend::Sqlite {
+            // Elixir's query for a movie's files walks the index of
+            // untrashed files by library and path.
+            of_movie.reverse();
         }
         let state = state(&db, ServicesBuilder::default()).await;
         let body = run(

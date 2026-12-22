@@ -472,7 +472,11 @@ async fn a_download_offers_the_first_stored_file() {
             format!(
                 "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
                  resolution, size, metadata, inserted_at, updated_at) VALUES ('{}', '{movie}', \
-                 '{}', 'better.mkv', '2160p', 9000, '{{}}', '{later_ts}', '{later_ts}')",
+                 '{}', 'zz-better.mkv', '2160p', 9000, '{{}}', '{later_ts}', '{later_ts}'), \
+                 ('{}', '{movie}', '{}', '!smaller.mkv', '360p', 2000, '{{}}', '{later_ts}', \
+                 '{later_ts}')",
+                Uuid::new_v4(),
+                env.library,
                 Uuid::new_v4(),
                 env.library
             ),
@@ -500,8 +504,13 @@ async fn a_download_offers_the_first_stored_file() {
             ),
         ])
         .await;
+        // A movie's files come by path on SQLite, as stored on Postgres.
+        let of_movie = match backend {
+            Backend::Sqlite => 2_000,
+            Backend::Postgres => 4_000,
+        };
         for (target, size) in [
-            (format!("movie/{movie}"), Some(4_000)),
+            (format!("movie/{movie}"), Some(of_movie)),
             (format!("episode/{first}"), Some(7_000)),
             (format!("episode/{later}"), None),
         ] {

@@ -98,6 +98,7 @@ impl Item {
 #[derive(Debug, Clone, Default)]
 pub struct File {
     pub library_path_id: Option<Uuid>,
+    pub relative_path: Option<String>,
     pub resolution: Option<String>,
     pub size: Option<i64>,
     pub trashed: bool,
@@ -112,6 +113,12 @@ pub struct File {
 impl File {
     pub fn new() -> File {
         File::default()
+    }
+
+    /// The stored path, instead of `f/<id>.mkv`.
+    pub fn path(mut self, p: &str) -> File {
+        self.relative_path = Some(p.to_owned());
+        self
     }
 
     pub fn library(mut self, id: Uuid) -> File {
@@ -329,10 +336,11 @@ impl Fixture<'_> {
             "INSERT INTO media_files (id, media_item_id, episode_id, library_path_id, \
              relative_path, resolution, size, trashed_at, extra_kind, bitrate, codec, \
              audio_codec, metadata, inserted_at, updated_at) \
-             VALUES ('{id}', {}, {}, {}, 'f/{id}.mkv', {}, {}, {}, {}, {}, {}, {}, {}, '{}', '{TS}')",
+             VALUES ('{id}', {}, {}, {}, '{}', {}, {}, {}, {}, {}, {}, {}, {}, '{}', '{TS}')",
             uuid(item),
             uuid(episode),
             uuid(file.library_path_id),
+            file.relative_path.clone().unwrap_or(format!("f/{id}.mkv")),
             text(file.resolution.as_deref()),
             num(file.size),
             text(trashed),

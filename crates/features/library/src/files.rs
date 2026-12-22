@@ -342,7 +342,7 @@ impl Library {
     }
 
     /// The file an offline download serves (`DownloadService.get_media_file/3`):
-    /// the first stored version of the movie or episode, not the best one,
+    /// the first version listed for the movie or episode, not the best one,
     /// and for an episode only a file naming it in `media_files.episode_id`.
     pub async fn downloadable_file(
         &self,
@@ -353,7 +353,7 @@ impl Library {
             FileRef::File(_) | FileRef::Version(_) => return self.playable_file(p, r).await,
             FileRef::Movie(id) => {
                 self.visible_item(p, id).await?;
-                self.item_files(&[id]).await?.remove(&id)
+                self.listed_item_files(&[id]).await?.remove(&id)
             }
             FileRef::Episode(id) => {
                 self.visible_episode(p, id).await?;
