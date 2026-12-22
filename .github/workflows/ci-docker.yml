@@ -1,12 +1,16 @@
 name: CI / Docker
 
 on:
-  # ci.yml calls this for a push to next, once every check has passed, to build
-  # and publish the image. release.yml rebuilds from ./Dockerfile rather than
-  # retagging, so a release is an independent second net.
-  # To republish, re-run that ci.yml run: there is no dispatch here, because it
-  # would publish a commit whose checks failed.
+  # ci.yml calls this for a push to next, in parallel with the checks, to build
+  # the image and publish it as :next-<sha>. That tag says nothing about the
+  # checks; ci.yml's publish-next moves :next to it once they passed.
+  # release.yml rebuilds from ./Dockerfile rather than retagging, so a release
+  # is an independent second net.
   workflow_call:
+    outputs:
+      digest:
+        description: The digest of the smoke-tested image.
+        value: ${{ jobs.build.outputs.digest }}
   # Pull requests build the flutter-builder and server stages and run the VPN
   # netns e2e (vpn-netns-e2e), and only when one of their inputs changes. The
   # full image is not built per PR (it cost 25 minutes); nothing else builds
@@ -58,27 +62,23 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  # One image for both databases, amd64 only: `:next` for whoever follows the
-  # branch, `:next-<sha>` to pin or roll back to.
+  # One image for both databases, amd64 only, tagged :next-<sha>.
   build:
-    name: Build and publish
-    # Never publish an image whose VPN kill switch leaks.
-    needs: [vpn-netns-e2e]
+    name: Build and smoke-test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Free disk space
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -90,36 +90,48 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tags
-        id: tags
-        run: echo "sha=next-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      # Every layer but the server's own (the Dockerfile's layer-cache stage),
+      # exported here so that neither a failing server build nor a canceled run
+      # loses it. When nothing changed this only checks the cache. It lives in a
+      # registry tag on the public GHCR package, not the 10 GB Actions cache it
+      # used to crowd out (see .github/ci.md).
+      - name: Build the cached layers
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: layer-cache
+          platforms: linux/amd64
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
 
-      # The smoke test needs the image locally before anything is published.
-      # Layer cache lives in a registry tag on the public GHCR package, not the
-      # 10 GB Actions cache it used to crowd out (see .github/ci.md).
+      # Pushed by digest, with no tag: nobody can pull it by name before the
+      # smoke test passes, and layers that did not change keep their digests,
+      # so an update downloads only what did.
       - name: Build
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
+          provenance: false
           build-args: |
             BUILD_COMMIT=${{ github.sha }}
-          load: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:next
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.tags.outputs.sha }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
 
       - name: Smoke test
-        run: scripts/docker-smoke.sh "$REGISTRY/$IMAGE_NAME:next"
-
-      - name: Publish
         env:
-          SHA_TAG: ${{ steps.tags.outputs.sha }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          docker push "$REGISTRY/$IMAGE_NAME:$SHA_TAG"
-          docker push "$REGISTRY/$IMAGE_NAME:next"
+          docker pull --quiet "$REGISTRY/$IMAGE_NAME@$DIGEST"
+          scripts/docker-smoke.sh "$REGISTRY/$IMAGE_NAME@$DIGEST"
+
+      - name: Publish :next-<sha>
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$REGISTRY/$IMAGE_NAME:next-${GITHUB_SHA::12}" "$REGISTRY/$IMAGE_NAME@$DIGEST"
 
   # Not a required context, and named apart from the push matrix so it can
   # never collide with one. Needs no secrets: the layer cache is a tag on the

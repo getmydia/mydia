@@ -254,7 +254,7 @@ test_seed_skips_while_main_builds() {
 }
 
 # Outside CI the shell wraps rustc with kache and puts its shims first on PATH;
-# in CI the shell leaves kache to kache-action.
+# in CI the shell leaves kache out.
 test_kache_setup() {
   make_repo "$T/main"
   local out wrapper path first

@@ -14,9 +14,9 @@ than `README.md`.
 
 | Workflow | What it does |
 |---|---|
-| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, and on pushes to `next` calls `ci-docker.yml` once everything passed. |
-| `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity, native macOS and Windows builds. |
-| `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` and the VPN network test on it, then pushes `:next` and `:next-<commit>`. |
+| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on macOS and Windows, and on pushes to `next` calls `ci-docker.yml` and then moves `:next`. |
+| `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
+| `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:next-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
 | `ci-player.yml` | What Nix does not cover for the player. |
 | `ci-nix.yml`, `ci-security.yml` | Generated files and pins, dependency scans. |
@@ -24,6 +24,27 @@ than `README.md`.
 Production keeps running from `master`: nothing on `next` deploys the relay,
 moves `:latest`, `:beta` or `:master`, or publishes a server release
 (`release.yml` refuses anything but a dry run there).
+
+### From a push to `next` to the `:next` tag
+
+Nothing waits for anything it does not need: lint, the test build, the web job,
+the Nix checks and the image all start at once. Only `Publish :next` waits, for
+`Guards`, `Nix / Checks`, `Server`, `Rust / SMB integration` and `Docker`, and
+then points `:next` at the digest `Docker` already published.
+
+- **`:next` is verified, `:next-<commit>` is not.** The commit tag appears as soon
+  as the image is built and smoke-tested, whatever the checks of that commit say
+  later. To know whether they passed, look at the commit's `CI` run.
+- **macOS and Windows do not hold the image back.** Their jobs turn the run red
+  through `Test`.
+- **A newer push cancels the run before it**, except `Publish :next`: GitHub does
+  not cancel a job whose condition is still true, and that one starts with
+  `always()`. A commit superseded before its checks finish is therefore never
+  `:next`; the newer one is. `master` runs are not canceled.
+- **Tests compile once.** `test-build` makes a `cargo nextest archive` and the
+  `test (n)` jobs each run a slice of it, so another shard costs a runner but no
+  compile time. Each uploads its own JUnit report, and `parity check` reads them
+  all.
 
 ### The Actions cache budget
 
@@ -34,7 +55,9 @@ of it:
 - The Nix store comes from cache.nixos.org, cache.mydia.dev and devenv's cache.
 - Docker layers are `buildcache*` tags on the GHCR packages (`type=registry`).
 - No workflow caches the Flutter SDK (about 2 GB per platform).
-- The macOS and Windows Rust caches are written by `next` only.
+- The Rust caches (one per compiling server job, macOS and Windows included) are
+  written by `next` only, hold third-party crates only, and are saved once per
+  `Cargo.lock`.
 
 Check it with `gh api repos/getmydia/mydia/actions/cache/usage`.
 
@@ -46,8 +69,10 @@ result is in the binary cache is not built again. `nix/ci/README.md` describes
 them. Reproduce one with `nix build .#checks.x86_64-linux.<name> -L`.
 
 The server workspace is not a flake check, except as an input of `player-e2e`.
-Its jobs run `cargo` in the devenv shell, with kache storing compiled crates in
-the Actions cache.
+Its jobs run `cargo` in the devenv shell, with the compiled dependencies in the
+Actions cache (`cargo-cache` in `.github/actions/nix-shell`). They used kache
+until its cache turned out never to hit: every job shared one key, the smallest
+job saved first, and Actions cache entries cannot be replaced.
 
 ### The Docker image
 
@@ -57,6 +82,12 @@ The server compiles its dependencies first (`cargo chef cook`), and the build
 identity (`BUILD_VERSION`, `BUILD_COMMIT`) enters after that step. The `guards`
 check fails if it moves before it, because every commit would then rebuild all
 dependencies.
+
+`ci-docker.yml` builds the `layer-cache` stage first. It holds every layer that
+does not depend on the commit, and its build is what writes the registry cache
+(`buildcache-next`), so a server that does not compile, a failing smoke test or a
+canceled run cannot lose the compiled dependencies. A new stage that takes long
+belongs in it.
 
 ## A caller granting too few permissions kills the whole run
 
@@ -419,9 +450,10 @@ node that sorts before `relay` would shift it). Running `flutter drive
 --use-application-binary` on the bundle instead was ruled out: only
 `flutter test` writes the per-test JSON report `assert-test-count.sh` reads.
 
-`package-default` is a forced `Nix / Input` (`ci-plan.sh`), so on a backend
-PR the release package builds from plan time, in parallel with the test
-builds, instead of inside this job after them.
+The job also pushes the server's compiled dependencies
+(`ciInternal.e2e-binaries-deps`) and the player bundle, which only this check
+needs (`also` in `ci-plan.sh`). Without that, each server edit compiled both
+again.
 
 The VM test boots the Nix package, not the release image, so it cannot catch
 a `Dockerfile` that fails to build. The Docker-compose workflow it replaced

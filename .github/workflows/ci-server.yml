@@ -1,7 +1,15 @@
 name: CI / Server
 
-# The root Cargo workspace (server, relay, parity tools) and the SPA. Called by
-# ci.yml, whose aggregators carry the required checks.
+# The root Cargo workspace (server, relay, parity tools) and the SPA, on Linux.
+# Called by ci.yml, whose aggregators carry the required checks, and which runs
+# the suite on macOS and Windows itself (`native`).
+#
+#   lint               fmt and clippy
+#   test-build         compiles the test binaries once, as a nextest archive
+#   test (n)           a third of the tests each, on SQLite and Postgres
+#   web                the SPA and its e2e, against a server it builds itself
+#   parity             the ledgers against the JUnit reports of test and web
+#   release-build      not on pushes to next, where the image is that build
 on:
   workflow_call:
   workflow_dispatch:
@@ -11,6 +19,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
 
 # Every job runs its commands in the devenv shell (devenv.nix), the same one
 # developers and agents use: toolchain from rust-toolchain.toml, Chromium from
@@ -20,8 +29,60 @@ defaults:
     shell: devenv shell -- bash -eo pipefail {0}
 
 jobs:
-  rust:
+  lint:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nix-shell
+        with:
+          cargo-cache: 'true'
+      - name: Format
+        run: cargo fmt --check
+      - name: The parity tools' player documents are the player's
+        run: diff -r --exclude=schema.graphql --exclude='*.dart' --exclude=README.md player/lib/graphql parity/graphql/player
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      # The browser build of the p2p core drops `host`, a cfg path no host
+      # build sees.
+      - name: Clippy, the p2p core's browser build
+        run: cargo clippy -p mydia_p2p_core --lib --locked --target wasm32-unknown-unknown --no-default-features -- -D warnings
+
+  # Compiled once, run in shards. `test-introspection` exposes only a counter;
+  # without it the p2p core's dial tests are compiled out.
+  test-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nix-shell
+        with:
+          cargo-cache: 'true'
+      - name: Build the tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/tests"
+          cargo nextest archive --workspace --features mydia_p2p_core/test-introspection \
+            --archive-file "$RUNNER_TEMP/tests/tests.tar.zst"
+          cp target/debug/parity "$RUNNER_TEMP/tests/parity"
+          ls -lh "$RUNNER_TEMP/tests"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-archive
+          path: ${{ runner.temp }}/tests/tests.tar.zst
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-binary
+          path: ${{ runner.temp }}/tests/parity
+          retention-days: 1
+
+  test:
+    name: test (${{ matrix.shard }})
+    needs: test-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       # Database tests run on the Postgres `devenv up` starts below
       # (MYDIA_TEST_POSTGRES_URL); one that cannot reach it fails.
@@ -30,17 +91,14 @@ jobs:
       # The relay's Redis tests start their own redis-server; without one on
       # PATH they fail.
       MYDIA_REQUIRE_REDIS: "1"
+      SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
-      # Compiler cache (the devenv shell leaves kache to it in CI): restores and
-      # saves the kache store through the GitHub Actions cache.
-      - uses: kunobi-ninja/kache-action@v1
+      - uses: actions/download-artifact@v4
         with:
-          version: 2.5.1
-          cache-executables: true
-          cache-c-cpp: true
-          pr-comment: false
+          name: test-archive
+          path: ${{ runner.temp }}/tests
       - name: Start Postgres
         run: |
           devenv up -d postgres
@@ -51,85 +109,35 @@ jobs:
           echo "Postgres did not start on port $MYDIA_PG_PORT" >&2
           devenv processes logs postgres || true
           exit 1
-      - name: Format
-        run: cargo fmt --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      # The archive records the checkout's path, which is the same in every job.
       - name: Test
-        run: cargo nextest run --workspace --profile ci
-      # `test-introspection` exposes only a counter; without it a p2p dial
-      # test is compiled out. The browser build of the p2p core drops `host`,
-      # a cfg path no host build sees.
-      - name: p2p core, introspection tests and the browser build
         run: |
-          cargo nextest run -p mydia_p2p_core --features test-introspection
-          cargo clippy -p mydia_p2p_core --lib --locked --target wasm32-unknown-unknown --no-default-features -- -D warnings
-      - name: The parity tools' player documents are the player's
-        run: diff -r --exclude=schema.graphql --exclude='*.dart' --exclude=README.md player/lib/graphql parity/graphql/player
+          mkdir -p target/tmp
+          cargo nextest run --archive-file "$RUNNER_TEMP/tests/tests.tar.zst" \
+            --profile ci --partition "slice:$SHARD"
       - name: Upload JUnit report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: junit
+          name: junit-${{ matrix.shard }}
           path: target/nextest/ci/junit.xml
-
-  # Native macOS and Windows builds (spec: https://board.mydia.dev/NEXT/pages/172):
-  # clippy and the test suite on SQLite. No devenv (Linux only), so no
-  # Postgres, Redis or Node; the relay ships as a Linux image only and is
-  # excluded.
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            ffmpeg: brew install ffmpeg
-          - os: windows-latest
-            ffmpeg: choco install ffmpeg -y --no-progress
-    name: test-${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      MYDIA_REQUIRE_FFMPEG: "1"
-    steps:
-      - uses: actions/checkout@v4
-      # Installs the toolchain rust-toolchain.toml names.
-      - run: rustup toolchain install
-      # About 1 GB each, so only `next` writes them; pull requests read them.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: nextest
-      - run: ${{ matrix.ffmpeg }}
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
-      - name: Test
-        run: cargo nextest run --workspace --exclude mydia-relay --profile ci
 
   # The relay replay (scripts/relay-replay.sh) is not a CI job: it needs Elixir,
   # mix and the pinned relay's Hex deps, which the dev shell does not carry. It
   # is a manual pre-cutover step (docs/relay/cutover.md).
 
   # The SPA: generated client is current, unit tests, production build, e2e
-  # against the real binary. Uploads `web/dist` for the release build.
+  # against the real binary. Uploads `web/dist` for the release build. It
+  # builds its own server, after the SPA, which the server embeds.
   web:
-    needs: rust
     runs-on: ubuntu-latest
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
-      - uses: kunobi-ninja/kache-action@v1
         with:
-          version: 2.5.1
-          cache-executables: true
-          cache-c-cpp: true
-          pr-comment: false
+          cargo-cache: 'true'
       - name: pnpm store path
         id: pnpm
         run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
@@ -143,12 +151,18 @@ jobs:
       # diagnostic, warnings included, fails the job.
       - name: Lint and format
         run: pnpm -C web lint
+      - run: pnpm -C web build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - run: pnpm -C web test
+      - name: Build the server
+        run: cargo build -p mydia-server
       - name: Generated API client is committed and current
         run: |
           pnpm -C web gen:api
           git diff --exit-code web/src/api/schema.d.ts
-      - run: pnpm -C web test
-      - run: pnpm -C web build
       - run: pnpm -C web e2e
       - name: Upload e2e JUnit report
         if: always()
@@ -156,26 +170,16 @@ jobs:
         with:
           name: e2e-junit
           path: web/test-results/junit.xml
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
 
-  # A release build embeds the SPA, so it needs the `web` job's dist.
+  # A release build embeds the SPA, so it needs the `web` job's dist. A push to
+  # next builds the same thing, with the same profile, into its image.
   release-build:
     needs: web
+    if: github.event_name != 'push' || github.ref != 'refs/heads/next'
     runs-on: ubuntu-latest
-    env:
-      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
-      - uses: kunobi-ninja/kache-action@v1
-        with:
-          version: 2.5.1
-          cache-executables: true
-          cache-c-cpp: true
-          pr-comment: false
       - uses: actions/download-artifact@v4
         with:
           name: web-dist
@@ -183,33 +187,31 @@ jobs:
       - run: cargo build --release -p mydia-server
 
   # Ledgers match the inventory, every `verified` entry's evidence test passed in
-  # this run's JUnit report, and the committed report is current.
+  # this run's JUnit reports (one per shard, plus the e2e's), and the committed
+  # report is current.
   parity:
-    needs: [rust, web]
+    needs: [test-build, test, web]
     runs-on: ubuntu-latest
-    env:
-      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
-      - uses: kunobi-ninja/kache-action@v1
-        with:
-          version: 2.5.1
-          cache-executables: true
-          cache-c-cpp: true
-          pr-comment: false
       - uses: actions/download-artifact@v4
         with:
-          name: junit
+          pattern: "*junit*"
+          path: ${{ runner.temp }}/junit
       - uses: actions/download-artifact@v4
         with:
-          name: e2e-junit
-          path: e2e
+          name: parity-binary
+          path: ${{ runner.temp }}
       - name: Check ledgers and evidence
-        run: cargo run -p mydia-parity -- check --junit junit.xml --junit e2e/junit.xml
+        run: |
+          chmod +x "$RUNNER_TEMP/parity"
+          reports=()
+          for report in "$RUNNER_TEMP"/junit/*/junit.xml; do reports+=(--junit "$report"); done
+          "$RUNNER_TEMP/parity" check "${reports[@]}"
       - name: Report is current
         run: |
-          cargo run -p mydia-parity -- report
+          "$RUNNER_TEMP/parity" report
           git diff --exit-code docs/plan/parity.md
 
   # parity/inventory.json is what the tracked mydia commit produces.
@@ -220,12 +222,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
-      - uses: kunobi-ninja/kache-action@v1
-        with:
-          version: 2.5.1
-          cache-executables: true
-          cache-c-cpp: true
-          pr-comment: false
       - name: Check out mydia at tracked_mydia_commit
         run: |
           commit=$(sed -n 's/^tracked_mydia_commit = "\(.*\)"$/\1/p' parity/slices.toml)

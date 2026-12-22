@@ -119,13 +119,15 @@ COPY parity ./parity
 RUN cargo chef prepare --recipe-path /recipe.json
 
 # The server: one static musl binary with both database backends, the SPA and
-# the bundled plugin guests (crates/features/plugins/bundled) in it. The first
-# RUN compiles the third-party crates, in a layer the registry cache keeps
-# across commits; most of the build is there.
-FROM rust-toolchain AS server
+# the bundled plugin guests (crates/features/plugins/bundled) in it.
+# server-deps compiles the third-party crates, in a layer the registry cache
+# keeps across commits; most of the build is there.
+FROM rust-toolchain AS server-deps
 COPY --from=server-recipe /root/.cargo/bin/cargo-chef /root/.cargo/bin/cargo-chef
 COPY --from=server-recipe /recipe.json /recipe.json
 RUN cargo chef cook --release --locked --recipe-path /recipe.json -p mydia-server --bin mydia
+
+FROM server-deps AS server
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY parity ./parity
@@ -140,7 +142,8 @@ ENV BUILD_VERSION=${BUILD_VERSION}
 ARG BUILD_COMMIT=""
 ENV BUILD_COMMIT=${BUILD_COMMIT}
 RUN cargo build --release --locked -p mydia-server --bin mydia && \
-    install -D target/release/mydia /out/mydia
+    install -D target/release/mydia /out/mydia && \
+    rm -rf target
 
 # ── rqbit: the built-in torrent engine ───────────────────────────────────────
 FROM rust-toolchain AS rqbit
@@ -226,9 +229,10 @@ RUN chmod 755 /usr/local/bin/vpn-preflight /usr/local/bin/vpn-netns-e2e
 # ============================================
 # Runtime Stage
 # ============================================
-# The server binary is static; the packages below are the tools it runs. One
-# image serves both databases: DATABASE_TYPE is read at runtime.
-FROM alpine:3.24
+# Everything in the image but the server itself, which the last stage adds. The
+# server binary is static; the packages below are the tools it runs. One image
+# serves both databases: DATABASE_TYPE is read at runtime.
+FROM alpine:3.24 AS runtime
 
 # Add OCI labels following LinuxServer.io standards
 LABEL org.opencontainers.image.title="Mydia" \
@@ -317,8 +321,7 @@ RUN mkdir -p /app /config /data /media && \
 # Set working directory
 WORKDIR /app
 
-# The server, and the Flutter web player it serves at /player
-COPY --from=server /out/mydia /app/bin/mydia
+# The Flutter web player the server serves at /player
 COPY --from=flutter-builder /app/player/build/web /app/player
 
 # Copy entrypoint script
@@ -354,3 +357,19 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
 # Set entrypoint and default command
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["/app/bin/mydia", "serve"]
+
+# ── layer-cache: everything that does not depend on the commit ───────────────
+# ci-docker.yml builds this target first and exports the registry cache from
+# it, so a server that fails to compile, or a canceled run, does not lose the
+# dependency layers. One COPY per stage to keep; the image never uses it.
+FROM scratch AS layer-cache
+COPY --from=server-deps /recipe.json /server-deps
+COPY --from=web /src/web/dist/index.html /web
+COPY --from=vpn-netns-test /usr/local/bin/vpn-netns-e2e /vpn-netns-test
+COPY --from=runtime /docker-entrypoint.sh /runtime
+
+# ── The image ────────────────────────────────────────────────────────────────
+# The server is the last layer: an update that changes nothing else downloads
+# nothing else. Must stay the last stage, which is what a plain build makes.
+FROM runtime
+COPY --from=server /out/mydia /app/bin/mydia

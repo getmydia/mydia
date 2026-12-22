@@ -13,10 +13,14 @@ name: CI
 #   checks        one job per uncached check; inputs come from the cache by now
 #   Nix / Checks  the aggregator of plan, inputs and checks
 #   pins          master only: refresh the master-<name> pin of every output
-#   server        ci-server.yml
+#   server        ci-server.yml: the server and the SPA, on Linux
+#   native        the server's clippy and tests on macOS and Windows
 #   Build / Android  outside the sandbox; runs when the plan finds no
 #                 ciAndroid.stamp for this run's Android inputs
-#   docker        push to next only: ci-docker.yml, once everything passed
+#   docker        push to next only: ci-docker.yml, in parallel with the checks,
+#                 publishes the smoke-tested image as :next-<sha>
+#   publish-next  push to next only: moves :next to that image once every Linux
+#                 check passed
 #
 # A run where nothing changed what the flake checks read plans two empty
 # matrices and skips both build jobs. There is no path filter: the derivation
@@ -43,9 +47,12 @@ on:
 # In-progress master runs are not cancelled, so a started run finishes and
 # refreshes the pins. GitHub still replaces a pending (queued) master run when
 # a newer one joins the group; the newer run then pins the newer closure.
+#
+# A newer push to next cancels the run before it. publish-next is safe from
+# that: a job whose `if` still holds (always()) is not canceled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next') }}
 
 # Every job reads the repository and nothing more. id-token: write (the niks3
 # OIDC token) is granted per job, only to the jobs that push.
@@ -237,7 +244,10 @@ jobs:
       - name: Build
         env:
           ATTR: ${{ matrix.attr }}
-        run: ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths"
+          ALSO: ${{ join(matrix.also, ' ') }}
+        run: |
+          read -ra also <<< "$ALSO"
+          ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths" "${also[@]}"
 
       - name: Push to the cache
         run: |
@@ -311,6 +321,46 @@ jobs:
     uses: ./.github/workflows/ci-server.yml
     permissions:
       contents: read
+
+  # Native macOS and Windows builds (spec: https://board.mydia.dev/NEXT/pages/172):
+  # clippy and the test suite on SQLite. No devenv (Linux only), so no
+  # Postgres, Redis or Node; the relay ships as a Linux image only and is
+  # excluded. Outside `server` because the Linux image does not wait for it: a
+  # failure reds the run (`Test`), and :next still moves.
+  native:
+    name: Server / test-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            ffmpeg: brew install ffmpeg
+          - os: windows-latest
+            ffmpeg: choco install ffmpeg -y --no-progress
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MYDIA_REQUIRE_FFMPEG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # Installs the toolchain rust-toolchain.toml names.
+      - run: rustup toolchain install
+      # About 1 GB each, so only `next` writes them; pull requests read them.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
+          # A failing test does not make the dependencies any less compiled.
+          cache-on-failure: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: ${{ matrix.ffmpeg }}
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
+      - name: Test
+        run: cargo nextest run --workspace --exclude mydia-relay --profile ci
 
   # mydia_smb's Samba integration tests need a root smbd, which the Nix
   # sandbox cannot provide: rust-mydia_smb-test runs the crate's tests with
@@ -434,7 +484,7 @@ jobs:
   # player-icons): a matrix leg's result is not addressable through `needs`.
   test:
     name: Test
-    needs: [guards, nix-result, server, smb]
+    needs: [guards, nix-result, server, native, smb]
     if: always()
     permissions: {}
     runs-on: ubuntu-latest
@@ -546,15 +596,56 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
 
-  # The image, from a tree every check of what it holds passed on. Android, the
-  # desktop players and the repo contracts (ci-nix.yml) are not in it, so they
-  # do not hold it back. `:next` is what people
-  # run, so unlike master's :master tag it is never published from a red commit.
+  # The image, built while the checks run and published as :next-<sha> only.
   docker:
     name: Docker
-    needs: [guards, nix-result, server, smb]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/next' && needs.guards.result == 'success' && needs.nix-result.result == 'success' && needs.server.result == 'success' && needs.smb.result == 'success' }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/next'
     uses: ./.github/workflows/ci-docker.yml
     permissions:
       contents: read
       packages: write
+
+  # `:next` is what people run, so unlike master's :master tag it never points
+  # at a commit whose checks failed: this job moves it to the image `docker`
+  # published, and needs every check of what the image holds (`docker` includes
+  # the smoke test and the VPN kill switch). macOS, Windows, Android, the
+  # desktop players and the repo contracts (ci-nix.yml) are not in the image, so
+  # they do not hold it back.
+  #
+  # always() keeps a newer push from canceling the job; the results are
+  # therefore checked one by one, and a canceled check is not a success.
+  publish-next:
+    name: Publish :next
+    needs: [guards, nix-result, server, smb, docker]
+    if: >-
+      always()
+      && github.event_name == 'push' && github.ref == 'refs/heads/next'
+      && needs.guards.result == 'success'
+      && needs.nix-result.result == 'success'
+      && needs.server.result == 'success'
+      && needs.smb.result == 'success'
+      && needs.docker.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Login to registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # --prefer-index=false copies the manifest as it is, so :next and
+      # :next-<sha> have one digest.
+      - name: Move the tag
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          DIGEST: ${{ needs.docker.outputs.digest }}
+        run: |
+          test -n "$DIGEST"
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:next" "$IMAGE@$DIGEST"
+          published="$(docker buildx imagetools inspect "$IMAGE:next" --format '{{.Manifest.Digest}}')"
+          test "$published" = "$DIGEST"
+          echo "\`$IMAGE:next\` is \`$DIGEST\` (\`next-${GITHUB_SHA::12}\`)" >> "$GITHUB_STEP_SUMMARY"

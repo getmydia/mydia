@@ -37,9 +37,9 @@ let
   port = lib.toInt config.env.PORT;
   pgPort = lib.toInt config.env.MYDIA_PG_PORT;
 
-  # GitHub Actions sets CI. There the kache-action step installs kache and sets
-  # RUSTC_WRAPPER, so this shell leaves kache out (it would shadow the action's
-  # kache and its store); there is also no main checkout to seed target/ from.
+  # GitHub Actions sets CI. There the jobs restore their compiled dependencies
+  # themselves (.github/actions/nix-shell), so this shell leaves kache out;
+  # there is also no main checkout to seed target/ from.
   isCI = builtins.getEnv "CI" != "";
 
   withPlayer = !isCI || builtins.getEnv "MYDIA_DEVENV_PLAYER" == "1";

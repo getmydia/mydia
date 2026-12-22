@@ -10,7 +10,8 @@ It is a preview. Expect bugs, and keep a backup you can go back to.
 - One image covers both databases. There is no `next-pg`: with PostgreSQL,
   `DATABASE_TYPE=postgres` must be set, even if your `-pg` image worked without.
 - `next` moves with every change that passes its tests. To stay on one build,
-  use its `next-<commit>` tag.
+  use its `next-<commit>` tag. Every change gets such a tag, tested or not, so
+  pick one that `next` has pointed to.
 
 ## Before you switch
 
