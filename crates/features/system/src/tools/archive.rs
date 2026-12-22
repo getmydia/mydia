@@ -252,6 +252,8 @@ fn write_temp(
     }
     file.flush().map_err(ToolError::from)?;
     drop(file);
+    #[cfg(not(unix))]
+    let _ = temp;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
