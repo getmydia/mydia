@@ -14,7 +14,7 @@ than `README.md`.
 
 | Workflow | What it does |
 |---|---|
-| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on macOS and Windows and its release build, and on pushes to `next` calls `ci-docker.yml` and then moves `:next`. |
+| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on Windows and its release build, and on pushes to `next` calls `ci-docker.yml` and then moves `:next`. |
 | `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
 | `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:next-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
@@ -35,8 +35,12 @@ then points `:next` at the digest `Docker` already published.
 - **`:next` is verified, `:next-<commit>` is not.** The commit tag appears as soon
   as the image is built and smoke-tested, whatever the checks of that commit say
   later. To know whether they passed, look at the commit's `CI` run.
-- **macOS, Windows and `Server / release-build` do not hold the image back.** They
+- **Windows and `Server / release-build` do not hold the image back.** They
   turn the run red through `Test`.
+- **No macOS runner starts on a push or a pull request.** GitHub is short on them.
+  The server's macOS tests run in `release-server.yml` and the macOS player builds
+  in the release (`player-macos.yml`). Dispatch `release-server.yml`, or
+  `player-ondemand.yml` with `build_macos`, to check a branch.
 - **The image is not a release build.** It uses the `next` Cargo profile
   (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
   units, because the last compile of the release profile alone takes over 20
@@ -44,8 +48,8 @@ then points `:next` at the digest `Docker` already published.
 - **A newer push cancels the runs before it, except the oldest that can still
   publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:next`
   where it is for as long as pushes arrive faster than a run finishes. A run that
-  has published, or whose Linux checks failed, is canceled even if macOS or
-  Windows are still going. `Publish :next` itself is never canceled (its condition
+  has published, or whose Linux checks failed, is canceled even if
+  Windows is still going. `Publish :next` itself is never canceled (its condition
   starts with `always()`), and never moves the tag back to an older commit.
   `master` runs are not canceled.
 - **Tests compile once.** `test-build` makes a `cargo nextest archive` and the
@@ -62,7 +66,7 @@ of it:
 - The Nix store comes from cache.nixos.org, cache.mydia.dev and devenv's cache.
 - Docker layers are `buildcache*` tags on the GHCR packages (`type=registry`).
 - No workflow caches the Flutter SDK (about 2 GB per platform).
-- The Rust caches (one per compiling server job, macOS and Windows included) are
+- The Rust caches (one per compiling server job, Windows included) are
   written by `next` only, hold third-party crates only, and are saved once per
   `Cargo.lock`.
 

@@ -130,6 +130,29 @@ jobs:
           overwrite: true
           retention-days: 7
 
+  # The suite on macOS, which ci.yml runs on Linux and Windows only: GitHub is
+  # short on macOS runners, so none starts on a push or a pull request.
+  macos-test:
+    name: macOS tests
+    runs-on: macos-latest
+    needs: meta
+    env:
+      MYDIA_REQUIRE_FFMPEG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: brew install ffmpeg
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
+      - name: Test
+        run: cargo nextest run --workspace --exclude mydia-relay --profile ci
+
   macos:
     name: macOS arm64
     runs-on: macos-latest
@@ -506,7 +529,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
-    needs: [meta, macos, windows]
+    needs: [meta, macos-test, macos, windows]
     if: needs.meta.outputs.is_release == 'true'
     permissions:
       contents: write
