@@ -172,6 +172,7 @@ export function ImportListFormModal({
   return (
     <Modal
       id="import-list-modal"
+      icon="hero-queue-list"
       title={existing ? t("Edit Import List") : t("Create Import List")}
       onClose={onClose}
     >

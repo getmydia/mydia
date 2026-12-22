@@ -609,6 +609,7 @@ export function FlareSolverrModal({
   return (
     <Modal
       id="flaresolverr-modal"
+      icon="hero-shield-check"
       title="FlareSolverr"
       subtitle={t("Cloudflare bypass proxy")}
       onClose={onClose}

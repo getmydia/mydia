@@ -584,6 +584,7 @@ function CreateUserModal({
   return (
     <Modal
       id="create-user"
+      icon="hero-user-plus"
       title={t("Create Local User")}
       onClose={generated ? undefined : onClose}
     >
@@ -707,6 +708,7 @@ function RoleModal({
   return (
     <Modal
       id="edit-role"
+      icon="hero-shield-check"
       title={t("Edit User Role")}
       subtitle={t("Change role for %{user}", { user: label(user) })}
       onClose={onClose}
@@ -797,6 +799,7 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
     return (
       <Modal
         id="reset-password"
+        icon="hero-key"
         title={t("Reset Password")}
         subtitle={t("Reset password for %{user}", { user: label(user) })}
       >
@@ -812,6 +815,7 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
   return (
     <Modal
       id="reset-password"
+      icon="hero-key"
       title={t("Reset Password")}
       subtitle={t("Reset password for %{user}", { user: label(user) })}
       onClose={onClose}
@@ -885,6 +889,7 @@ function ResetTwoFactorModal({ user, onClose, onDone, onFail }: ModalProps) {
   return (
     <Modal
       id="reset-2fa"
+      icon="hero-key"
       title={t("Reset two-factor authentication")}
       subtitle={label(user)}
       onClose={onClose}
@@ -928,7 +933,13 @@ function DeleteModal({ user, onClose, onDone, onFail }: ModalProps) {
       ),
   });
   return (
-    <Modal id="delete-user" title={t("Delete User")} onClose={onClose}>
+    <Modal
+      id="delete-user"
+      icon="hero-trash"
+      tone="error"
+      title={t("Delete User")}
+      onClose={onClose}
+    >
       <p className="mb-4 text-sm text-base-content/70">
         {t("Are you sure you want to delete %{user}?", { user: label(user) })}
       </p>
@@ -996,6 +1007,7 @@ function AccessModal({ user, onClose, onDone, onFail }: ModalProps) {
   return (
     <Modal
       id="user-access"
+      icon="hero-lock-open"
       title={t("Library access for %{user}", { user: user.display_name || user.username || "" })}
       subtitle={t(
         "Restrict what this account can see, request, and play. Leaving both settings untouched gives full access.",

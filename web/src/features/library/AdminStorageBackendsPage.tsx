@@ -279,6 +279,8 @@ export function AdminStorageBackendsPage() {
       {deleting && (
         <Modal
           id="storage-backend-delete"
+          icon="hero-trash"
+          tone="error"
           title={t("Delete storage backend %{name}?", { name: deleting.name })}
           onClose={() => setDeleting(null)}
         >
@@ -386,6 +388,7 @@ function BackendModal({
   return (
     <Modal
       id="storage-backend-modal"
+      icon={existing ? "hero-pencil-square" : "hero-plus-circle"}
       title={existing ? t("Edit storage backend") : t("Add storage backend")}
       subtitle={t("An S3-compatible bucket a library can live in")}
       onClose={onClose}

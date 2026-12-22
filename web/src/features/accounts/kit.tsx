@@ -500,6 +500,10 @@ export function EnvLockBadge({ tip }: { tip?: string }) {
   );
 }
 
+/** Forms render a plain `modal-action` row; inside an `AdminModal` it stays on screen. */
+const STICKY_ACTIONS =
+  "[&_.modal-action]:sticky [&_.modal-action]:bottom-0 [&_.modal-action]:mt-6 [&_.modal-action]:border-t [&_.modal-action]:border-base-300 [&_.modal-action]:bg-base-100 [&_.modal-action]:pt-4";
+
 /**
  * `AdminModalComponents.admin_modal/1`: icon tile header, the body, a bordered
  * action row and a dimmed backdrop that closes it.
@@ -510,6 +514,8 @@ export function AdminModal({
   title,
   subtitle,
   tone = "primary",
+  size = "md",
+  headerAside,
   onClose,
   actions,
   children,
@@ -519,6 +525,10 @@ export function AdminModal({
   title: string;
   subtitle?: string;
   tone?: "primary" | "error";
+  /** `lg` for browsers and catalogues. */
+  size?: "md" | "lg";
+  /** Right side of the header, e.g. an Enabled toggle. */
+  headerAside?: ReactNode;
   /** Without it the modal can only be closed by its own buttons (no close button). */
   onClose?: () => void;
   actions?: ReactNode;
@@ -541,7 +551,9 @@ export function AdminModal({
       aria-modal="true"
       aria-labelledby={`${id}-title`}
     >
-      <div className="modal-box flex flex-col overflow-hidden max-sm:w-full max-sm:max-w-none max-sm:h-full max-sm:max-h-none max-sm:rounded-none [&_.label]:whitespace-normal max-w-2xl">
+      <div
+        className={`modal-box flex flex-col overflow-hidden max-sm:w-full max-sm:max-w-none max-sm:h-full max-sm:max-h-none max-sm:rounded-none [&_.label]:whitespace-normal ${STICKY_ACTIONS} ${size === "lg" ? "max-w-4xl" : "max-w-2xl"}`}
+      >
         <div className="flex items-center justify-between gap-3 mb-5 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div
@@ -560,6 +572,7 @@ export function AdminModal({
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {headerAside}
             {onClose && (
               <button
                 id={`${id}-close`}

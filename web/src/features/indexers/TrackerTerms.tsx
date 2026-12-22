@@ -269,6 +269,7 @@ function TrackerRuleModal({
   return (
     <Modal
       id="tracker-rule-modal"
+      icon={editing.mode === "new" ? "hero-plus-circle" : "hero-pencil-square"}
       title={editing.mode === "new" ? t("Add Tracker Override") : t("Edit Tracker Override")}
       subtitle={t("Leave a field empty to keep what the tracker reports.")}
       onClose={onClose}

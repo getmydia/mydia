@@ -62,13 +62,14 @@ export function IndexerModal({
     enabled: indexerId !== null,
   });
 
+  const icon = indexerId === null ? "hero-plus-circle" : "hero-pencil-square";
   const title = indexerId === null ? t("Add Indexer") : t("Edit Indexer");
   const subtitle =
     indexerId === null ? t("Configure a new search indexer") : t("Update indexer settings");
 
   if (indexerId !== null && detail.isPending) {
     return (
-      <Modal id="indexer-modal" title={title} subtitle={subtitle} onClose={onClose}>
+      <Modal id="indexer-modal" icon={icon} title={title} subtitle={subtitle} onClose={onClose}>
         <div className="flex justify-center py-8">
           {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
           <span className="loading loading-spinner" aria-label={t("Loading...")} />
@@ -78,7 +79,7 @@ export function IndexerModal({
   }
   if (indexerId !== null && detail.isError) {
     return (
-      <Modal id="indexer-modal" title={title} subtitle={subtitle} onClose={onClose}>
+      <Modal id="indexer-modal" icon={icon} title={title} subtitle={subtitle} onClose={onClose}>
         <div role="alert" className="alert alert-error">
           <span>{errorText(detail.error, t("An error occurred"))}</span>
         </div>
@@ -92,7 +93,7 @@ export function IndexerModal({
   }
 
   return (
-    <Modal id="indexer-modal" title={title} subtitle={subtitle} onClose={onClose}>
+    <Modal id="indexer-modal" icon={icon} title={title} subtitle={subtitle} onClose={onClose}>
       <IndexerForm
         key={indexerId ?? "new"}
         existing={indexerId === null ? null : (detail.data ?? null)}

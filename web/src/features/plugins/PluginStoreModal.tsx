@@ -35,7 +35,13 @@ export function PluginStoreModal({
   const browse = useQuery({ queryKey: pluginsKeys.store, queryFn: browseStore });
 
   return (
-    <Modal id="plugin-store-modal" title={t("Plugin store")} onClose={onClose}>
+    <Modal
+      id="plugin-store-modal"
+      icon="hero-squares-plus"
+      size="lg"
+      title={t("Plugin store")}
+      onClose={onClose}
+    >
       {browse.isPending && (
         <div id="store-loading" className="flex justify-center py-10">
           <span className="loading loading-spinner loading-md" />
@@ -131,7 +137,7 @@ export function PluginStoreModal({
           )}
         </div>
       )}
-      <div className="mt-6 flex justify-end gap-2">
+      <div className="modal-action">
         {/* SIMPLIFIED(page:/admin/plugins): Elixir's admin UI has no sideload; the SPA keeps it reachable from the store, off the default page so the header matches. */}
         <button id="sideload-plugin" type="button" className="btn btn-outline" onClick={onSideload}>
           {t("Sideload plugin")}

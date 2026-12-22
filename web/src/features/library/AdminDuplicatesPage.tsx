@@ -531,6 +531,8 @@ export function AdminDuplicatesPage() {
       {confirming && (
         <Modal
           id="duplicates-confirm-modal"
+          icon="hero-trash"
+          tone="error"
           title={t.nt("Trash %{count} file?", "Trash %{count} files?", selected.length)}
           subtitle={t.nt(
             "Across %{count} item, reclaiming %{size}.",
@@ -575,6 +577,7 @@ export function AdminDuplicatesPage() {
       {confirmingReview && (
         <Modal
           id="duplicates-review-modal"
+          icon="hero-arrow-uturn-left"
           title={t("Send %{files} from %{items} to Review?", {
             files: fileCount(t, returningIds.length),
             items: itemCount(t, returningItems),

@@ -636,6 +636,8 @@ export function AdminTrashPage() {
       {confirmEmpty && data && (
         <Modal
           id="trash-empty-modal"
+          icon="hero-trash"
+          tone="error"
           title={t("Empty the trash?")}
           subtitle={t.nt(
             "%{count} file, reclaiming %{size}.",

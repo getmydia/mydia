@@ -24,7 +24,12 @@ export function PluginDetailModal({
   const hasUngranted = Object.keys(ungranted).length > 0;
 
   return (
-    <Modal id="plugin-detail-modal" title={plugin.name} onClose={onClose}>
+    <Modal
+      id="plugin-detail-modal"
+      icon="hero-information-circle"
+      title={plugin.name}
+      onClose={onClose}
+    >
       {plugin.description && (
         <p id="detail-description" className="text-sm whitespace-pre-line text-base-content/70">
           {plugin.description}

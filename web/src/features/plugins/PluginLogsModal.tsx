@@ -65,6 +65,8 @@ export function PluginLogsModal({
   return (
     <Modal
       id="plugin-logs-modal"
+      icon="hero-document-text"
+      size="lg"
       title={t("%{name} logs", { name: plugin.name })}
       onClose={onClose}
     >
@@ -199,7 +201,7 @@ export function PluginLogsModal({
         </div>
       )}
 
-      <div className="mt-6 flex justify-end">
+      <div className="modal-action">
         <button
           id="close-plugin-logs"
           type="button"

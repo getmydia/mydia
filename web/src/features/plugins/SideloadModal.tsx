@@ -96,7 +96,7 @@ export function SideloadModal({
             <span>{error}</span>
           </div>
         )}
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="modal-action">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>

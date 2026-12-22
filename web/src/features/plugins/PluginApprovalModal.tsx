@@ -57,6 +57,7 @@ export function ApprovalModal({
   return (
     <Modal
       id="plugin-approval-modal"
+      icon="hero-shield-check"
       title={
         reapproval
           ? t("Re-approve %{name}", { name: approval.name })
@@ -97,7 +98,7 @@ export function ApprovalModal({
       <div className="my-4">
         <CapabilitySummaryView id="approval-capabilities" summary={summary} />
       </div>
-      <div className="mt-6 flex justify-end gap-2">
+      <div className="modal-action">
         <button id="decline-approval" type="button" className="btn btn-ghost" onClick={onDecline}>
           {t("Decline")}
         </button>

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { formatDisplay, type TimeDisplay } from "../../app/timeDisplay";
 import { getLocale } from "../../i18n";
+import { AdminModal } from "./kit";
 import { errorMessage } from "./messages";
 
 /** A server error body's message; anything else (a network error) is not shown raw. */
@@ -42,28 +43,46 @@ export function FlashBanner({ flash }: { flash: Flash | null }) {
   );
 }
 
+/** A dialog; with an `icon` it is Elixir's `admin_modal/1` ([`AdminModal`]). */
 export function Modal({
   id,
   title,
   subtitle,
+  icon,
+  tone,
+  size,
+  headerAside,
   onClose,
   children,
 }: {
   id: string;
   title: string;
   subtitle?: string;
+  icon?: string;
+  tone?: "primary" | "error";
+  size?: "md" | "lg";
+  headerAside?: ReactNode;
   /** Without it the modal can only be closed by its own buttons. */
   onClose?: () => void;
   children: ReactNode;
 }) {
   useEffect(() => {
-    if (!onClose) {
+    if (!onClose || icon) {
       return;
     }
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, icon]);
+  if (icon) {
+    return (
+      <AdminModal {...{ id, title, subtitle, icon, tone, size, headerAside, onClose }}>
+        <div className="[&_.modal-action]:sticky [&_.modal-action]:bottom-0 [&_.modal-action]:z-10 [&_.modal-action]:mt-6 [&_.modal-action]:border-t [&_.modal-action]:border-base-300 [&_.modal-action]:bg-base-100 [&_.modal-action]:pt-4">
+          {children}
+        </div>
+      </AdminModal>
+    );
+  }
   return (
     <div
       className="modal modal-open"

@@ -303,6 +303,7 @@ export function LinksModal({
   return (
     <Modal
       id="account-mapping-modal"
+      icon="hero-user-group"
       title={server.type === "jellyfin" ? t("Jellyfin accounts") : t("Accounts")}
       subtitle={t(
         "Choose which Mydia user each Jellyfin account syncs watched status with. Jellyfin issues no per-user tokens, so the server API key reads each account and the mapping is what keeps histories apart.",

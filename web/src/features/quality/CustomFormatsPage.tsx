@@ -255,6 +255,7 @@ function CustomFormatModal({
   return (
     <Modal
       id="custom-format-modal"
+      icon={existing ? "hero-pencil-square" : "hero-plus-circle"}
       title={existing ? t("Edit %{name}", { name: existing.name }) : t("New Format")}
       subtitle={
         existing

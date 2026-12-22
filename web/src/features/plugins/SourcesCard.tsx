@@ -170,7 +170,12 @@ export function SourcesCard() {
       </AdminSection>
 
       {adding && (
-        <Modal id="add-source-modal" title={t("Add a plugin source")} onClose={closeAdd}>
+        <Modal
+          id="add-source-modal"
+          icon="hero-plus-circle"
+          title={t("Add a plugin source")}
+          onClose={closeAdd}
+        >
           <form id="add-source-form" onSubmit={onCheck}>
             <label className="label" htmlFor="source-url">
               <span className="label-text">{t("Catalog URL")}</span>

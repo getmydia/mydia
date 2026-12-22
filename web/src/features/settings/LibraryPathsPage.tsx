@@ -526,7 +526,7 @@ function LibraryPathModal({
   const [monitored, setMonitored] = useState(existing?.monitored ?? true);
   const [autoImport, setAutoImport] = useState(existing?.auto_import ?? false);
   const [autoOrganize, setAutoOrganize] = useState(existing?.auto_organize ?? false);
-  const [autoRename, setAutoRename] = useState(existing?.auto_rename ?? false);
+  const [autoRename, setAutoRename] = useState(existing?.auto_rename ?? true);
   const [writeNfo, setWriteNfo] = useState(existing?.write_nfo ?? false);
   const [defMovies, setDefMovies] = useState(existing?.default_for_movies ?? false);
   const [defSeries, setDefSeries] = useState(existing?.default_for_series ?? false);
@@ -596,15 +596,25 @@ function LibraryPathModal({
       </p>
     );
   const hasFieldErrors = failure !== null && Object.keys(failure.fields).length > 0;
-  const toggle = (label: string, hint: string, value: boolean, set: (v: boolean) => void) => (
-    <label className="flex cursor-pointer items-center justify-between rounded-lg bg-base-200 px-4 py-3">
-      <span>
-        <span className="block text-sm font-medium">{label}</span>
-        <span className="block text-xs text-base-content/50">{hint}</span>
+  const toggle = (
+    icon: string,
+    color: string,
+    label: string,
+    hint: string,
+    value: boolean,
+    set: (v: boolean) => void,
+  ) => (
+    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-base-200 px-4 py-3">
+      <span className="flex items-center gap-3">
+        <HeroIcon name={icon} className="w-4 h-4 shrink-0 text-base-content/60" />
+        <span>
+          <span className="block text-sm font-medium">{label}</span>
+          <span className="block text-xs text-base-content/50">{hint}</span>
+        </span>
       </span>
       <input
         type="checkbox"
-        className="toggle toggle-primary toggle-sm"
+        className={`toggle ${color} toggle-sm`}
         checked={value}
         onChange={(e) => set(e.target.checked)}
       />
@@ -614,17 +624,11 @@ function LibraryPathModal({
   return (
     <Modal
       id="library-path-modal"
+      icon={existing ? "hero-pencil-square" : "hero-folder-plus"}
       title={existing ? t("Edit Library") : t("Add Library")}
       subtitle={existing ? t("Update library settings") : t("Configure a new media directory")}
-      onClose={onClose}
-    >
-      {(hasFieldErrors || failure?.general) && (
-        <div role="alert" className="alert alert-error mb-4">
-          <span>{failure?.general ?? t("Please fix the validation errors")}</span>
-        </div>
-      )}
-      <form onSubmit={submit} noValidate className="space-y-4">
-        <label className="label cursor-pointer justify-end gap-2">
+      headerAside={
+        <label className="label cursor-pointer gap-2">
           <span className="label-text text-sm">{t.pt("monitoring", "Monitored")}</span>
           <input
             type="checkbox"
@@ -633,6 +637,15 @@ function LibraryPathModal({
             onChange={(e) => setMonitored(e.target.checked)}
           />
         </label>
+      }
+      onClose={onClose}
+    >
+      {(hasFieldErrors || failure?.general) && (
+        <div role="alert" className="alert alert-error mb-4">
+          <span>{failure?.general ?? t("Please fix the validation errors")}</span>
+        </div>
+      )}
+      <form onSubmit={submit} noValidate className="space-y-4">
         <div>
           <label className="form-control w-full">
             <span className="label-text mb-1 block">{t("Name")}</span>
@@ -723,15 +736,22 @@ function LibraryPathModal({
           </div>
         )}
         <div className="divider my-1" />
-        <div className="text-sm font-medium text-base-content/80">{t("Options")}</div>
+        <div className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+          <HeroIcon name="cog-6-tooth" className="w-4 h-4" />
+          {t("Options")}
+        </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {toggle(
+            "arrow-down-tray",
+            "toggle-primary",
             t("Auto Import"),
             t("Let background scans import confident matches"),
             autoImport,
             setAutoImport,
           )}
           {toggle(
+            "folder-open",
+            "toggle-secondary",
             t("Auto Organize"),
             t("Sort into category folders"),
             autoOrganize,
@@ -759,12 +779,29 @@ function LibraryPathModal({
               <span className="text-sm">{t("Default library for series")}</span>
             </label>
           )}
-          {toggle(t("Write NFO Files"), t("Jellyfin/Kodi metadata files"), writeNfo, setWriteNfo)}
-          {toggle(t("Auto Rename"), t("Rename files on import"), autoRename, setAutoRename)}
+          {toggle(
+            "document-text",
+            "toggle-accent",
+            t("Write NFO Files"),
+            t("Jellyfin/Kodi metadata files"),
+            writeNfo,
+            setWriteNfo,
+          )}
+          {toggle(
+            "pencil-square",
+            "toggle-warning",
+            t("Auto Rename"),
+            t("Rename files on import"),
+            autoRename,
+            setAutoRename,
+          )}
         </div>
         {autoOrganize && categories.length > 0 && (
           <div className="space-y-3">
-            <div className="text-sm font-medium text-base-content/80">{t("Category Paths")}</div>
+            <div className="flex items-center gap-2 text-sm font-medium text-base-content/80">
+              <HeroIcon name="folder-open" className="w-4 h-4" />
+              {t("Category Paths")}
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {categories.map((key) => (
                 <label key={key} className="form-control">
@@ -779,6 +816,28 @@ function LibraryPathModal({
               ))}
             </div>
             {fieldError("category_paths")}
+            <div className="divider text-xs opacity-60">{t("Path Preview")}</div>
+            <div className="space-y-1 rounded-lg bg-base-300 p-3 font-mono text-xs">
+              <div className="mb-2 text-base-content/60">
+                {t("Base: %{path}", { path: path.trim() || t("(not set)") })}
+              </div>
+              {categories.map((key) => {
+                const sub = (categoryPaths[key] ?? "").trim();
+                const base = path.trim().replace(/\/+$/, "");
+                return (
+                  <div key={key} className="flex items-center gap-2">
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${sub ? "bg-secondary" : "bg-base-content/30"}`}
+                    />
+                    <span className="text-base-content/70">{categoryLabel(t, key)}</span>
+                    <span className="text-base-content/40">→</span>
+                    <span className={sub ? "text-secondary" : "text-base-content/50"}>
+                      {sub ? `${base}/${sub.replace(/^\/+/, "")}` : path.trim() || t("(base)")}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
         <div className="modal-action">
@@ -786,6 +845,7 @@ function LibraryPathModal({
             {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+            <HeroIcon name="check" className="w-4 h-4" />
             {existing ? t("Save Changes") : t("Add Library")}
           </button>
         </div>

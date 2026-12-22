@@ -128,6 +128,8 @@ export function ImportListItemsModal({
   return (
     <Modal
       id="import-list-items-modal"
+      icon={mediaType === "movie" ? "hero-film" : "hero-tv"}
+      size="lg"
       title={t("%{name} - Items", { name: list.name })}
       onClose={onClose}
     >
