@@ -153,7 +153,9 @@ jobs:
       - run: pnpm -C web build
       - run: pnpm -C web test
       - name: Build the server
-        run: cargo build -p mydia-server
+        run: |
+          cargo build -p mydia-server
+          echo CACHE_ON_FAILURE=true >> "$GITHUB_ENV"
       - name: Generated API client is committed and current
         run: |
           pnpm -C web gen:api

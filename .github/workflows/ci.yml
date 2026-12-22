@@ -242,13 +242,22 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Build
+      # What the check compiles for itself alone (ci-plan.sh, `also`), pushed
+      # before the check runs: a failing or canceled check keeps it.
+      - name: Build and push its inputs
+        if: matrix.also
         env:
-          ATTR: ${{ matrix.attr }}
           ALSO: ${{ join(matrix.also, ' ') }}
         run: |
           read -ra also <<< "$ALSO"
-          ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths" "${also[@]}"
+          ./scripts/ci-nix-build.sh "${also[0]}" "$RUNNER_TEMP/also-paths" "${also[@]:1}"
+          mapfile -t paths < "$RUNNER_TEMP/also-paths"
+          "$NIX_CI_PUSH" "${paths[@]}"
+
+      - name: Build
+        env:
+          ATTR: ${{ matrix.attr }}
+        run: ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths"
 
       - name: Push to the cache
         run: |
@@ -352,14 +361,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/next' }}
-          # A failing test does not make the dependencies any less compiled.
-          cache-on-failure: true
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
       - run: ${{ matrix.ffmpeg }}
       - name: Clippy
         run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
+      # From here on the dependencies are complete, so rust-cache saves them
+      # even when a test fails or a newer push cancels the job. Not earlier: an
+      # entry is never replaced, so an incomplete one would stay.
+      - name: Build the tests
+        run: |
+          cargo nextest run --workspace --exclude mydia-relay --profile ci --no-run
+          echo CACHE_ON_FAILURE=true >> "$GITHUB_ENV"
       - name: Test
         run: cargo nextest run --workspace --exclude mydia-relay --profile ci
 
