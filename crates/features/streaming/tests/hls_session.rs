@@ -892,6 +892,58 @@ async fn restriction_change_ends_sessions_the_new_scope_hides() {
     }
 }
 
+/// The URL names the origin the client reached, as Elixir's endpoint URL did
+/// behind a TLS proxy: the port this server listens on is not public there.
+#[tokio::test]
+async fn playlist_url_names_the_origin_the_client_used() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend, Timeouts::default()).await;
+        let owner = env.user().await;
+        let file_id = env.movie_file().await;
+        let start = async |proxied: bool| {
+            let mut req = Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/hls/start")
+                .header("cookie", format!("mydia_session={}", owner.user_id))
+                .header("x-mydia-csrf", "1")
+                .header(header::CONTENT_TYPE, "application/json");
+            req = if proxied {
+                req.header(header::HOST, "media.example")
+                    .header("x-forwarded-proto", "https")
+            } else {
+                req.header(header::HOST, "192.0.2.7:4000")
+            };
+            let body = Body::from(json!({"media_file_id": file_id}).to_string());
+            let res = env
+                .router
+                .clone()
+                .oneshot(req.body(body).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            body["master_playlist_url"].as_str().unwrap().to_owned()
+        };
+        let url = start(true).await;
+        assert!(
+            url.starts_with("https://media.example/api/v1/hls/"),
+            "{url}"
+        );
+        let url = start(false).await;
+        assert!(
+            url.starts_with("http://192.0.2.7:4000/api/v1/hls/"),
+            "{url}"
+        );
+        env.hls.stop_all().await;
+    }
+}
+
 #[tokio::test]
 async fn other_users_session_is_404() {
     if require_ffmpeg().is_none() {

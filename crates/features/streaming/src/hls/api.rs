@@ -9,15 +9,14 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mydia_config::ServerConfig;
 use mydia_core::auth::Principal;
 use mydia_http::media_auth::{MediaUser, StreamUser};
-use mydia_http::public_origin;
-use mydia_http::{ApiError, AppState};
+use mydia_http::{ApiError, AppState, public_origin, request_origin};
 use mydia_library::{FileRef, Library, LibraryError};
 use serde::{Deserialize, Serialize};
 use utoipa::{OpenApi, ToSchema};
@@ -126,6 +125,8 @@ pub(crate) struct HlsStartResponse {
 pub(crate) async fn start_session(
     State(state): State<AppState>,
     MediaUser(p): StreamUser,
+    uri: Uri,
+    headers: HeaderMap,
     Json(body): Json<HlsStartRequest>,
 ) -> Response {
     let not_found = || StreamingError::MediaFileNotFound.into_response();
@@ -157,13 +158,12 @@ pub(crate) async fn start_session(
                 .current()
                 .section::<ServerConfig>()
                 .unwrap_or_default();
+            // The client fetches this URL next, so it names the origin that
+            // reached us: behind a TLS proxy the listen port is not public.
+            let origin = request_origin(&uri, &headers).unwrap_or_else(|| public_origin(&server));
             Json(HlsStartResponse {
                 session_id: info.id,
-                master_playlist_url: format!(
-                    "{}/api/v1/hls/{}/index.m3u8",
-                    public_origin(&server),
-                    info.id
-                ),
+                master_playlist_url: format!("{origin}/api/v1/hls/{}/index.m3u8", info.id),
                 status: "ready",
             })
             .into_response()
