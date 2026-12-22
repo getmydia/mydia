@@ -3,12 +3,9 @@
 //! and untracked downloads, refreshes the external-torrent scan and finishes
 //! deferred client removal.
 //!
-//! `SIMPLIFIED(job:Mydia.Jobs.DownloadMonitor)`: rqbit early import and
-//! built-in client seeding/disk-space/VPN policies are not ported yet. Core
-//! completion, failure, missing, stale-grab, stuck, stall, bad-content
-//! rejection, post-import junk sweep, auto-reject cap, orphan adoption and
-//! healing, untracked-torrent matching/adoption, the external-torrent scan and
-//! client-removal flows follow Elixir.
+//! Each poll also runs the built-in client's file selection and seeding
+//! policies ([`crate::built_in::policies`]) and enqueues early imports of
+//! finished files ([`crate::early_import`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -900,6 +897,7 @@ impl Worker for DownloadMonitor {
             .collect();
         let views = self.downloads.record_observed_seed_time(views, now).await;
         let views = self.downloads.record_observed_upload(views, now).await;
+        self.downloads.run_built_in_policies(&views, now).await;
         for view in views.iter().filter(|view| view.adoptable_client.is_some()) {
             self.adopt_download(view).await;
         }
@@ -1003,6 +1001,11 @@ impl Worker for DownloadMonitor {
             .collect();
         let has_active = !active.is_empty();
         let (stalled, failures) = self.check_progress(active, &grace_map, now).await;
+        let importing_early: Vec<&DownloadView> = views
+            .iter()
+            .filter(|view| active_ids.contains(&view.id) && !bad_set.contains(&view.id))
+            .collect();
+        self.downloads.run_early_imports(&importing_early).await;
         let untracked_matched = crate::untracked::find_and_match_untracked(
             &self.downloads,
             self.error_reporter.as_ref(),

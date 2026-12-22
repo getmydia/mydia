@@ -46,6 +46,7 @@ fn config(client_type: ClientType, base_url: &str) -> AdapterConfig {
         priority_profile: json!({}),
         download_directory: None,
         incomplete_grace_minutes: None,
+        built_in: None,
         // The tests' fake servers are loopback; the production service
         // attaches the indexers egress client instead.
         indexer_client: Some(mydia_net::Client::direct()),

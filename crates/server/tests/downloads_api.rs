@@ -773,6 +773,95 @@ async fn queue_issue_support_routes() {
     }
 }
 
+/// The built-in torrent client's routes. No feature is started here, so the
+/// client never runs.
+#[tokio::test]
+async fn built_in_torrent_client_routes() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let user = app.session("bob", Role::User).await;
+        let path = "/api/v1/downloads/built-in";
+        let save = |values: Value| json!({ "values": values });
+
+        // Every signed-in user sees the low-disk banner; the rest is admin-only.
+        let disk = app.call("GET", &format!("{path}/disk"), None, &user).await;
+        assert_eq!(disk.status, StatusCode::OK, "{}", disk.body);
+        assert_eq!(disk.body["data"]["low_disk"], Value::Null);
+        for (method, path, body) in [
+            ("PUT", path.to_owned(), Some(save(json!({})))),
+            ("POST", format!("{path}/restart"), None),
+        ] {
+            assert_eq!(
+                app.call(method, &path, body, &user).await.status,
+                StatusCode::FORBIDDEN
+            );
+        }
+
+        // One wrong field keeps the whole form from being written.
+        let refused = app
+            .call(
+                "PUT",
+                path,
+                Some(save(json!({ "priority": "3", "listen_port": "70000" }))),
+                &admin,
+            )
+            .await;
+        assert_eq!(refused.status, StatusCode::OK, "{}", refused.body);
+        assert_eq!(refused.body["saved"], false);
+        assert!(refused.body["errors"]["listen_port"].is_string());
+        let field = |panel: &Value, name: &str| {
+            panel["data"]["fields"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|field| field["name"] == name)
+                .unwrap()
+                .clone()
+        };
+        let panel = app.call("GET", path, None, &admin).await.body;
+        assert_eq!(field(&panel, "priority")["source"], "default");
+
+        let saved = app
+            .call(
+                "PUT",
+                path,
+                Some(save(json!({ "priority": "3", "seed_ratio": "1.5" }))),
+                &admin,
+            )
+            .await;
+        assert_eq!(saved.body["saved"], true, "{}", saved.body);
+        let panel = app.call("GET", path, None, &admin).await.body;
+        assert_eq!(field(&panel, "priority")["source"], "database");
+        assert_eq!(field(&panel, "priority")["value"], "3");
+        assert_eq!(field(&panel, "seed_ratio")["value"], "1.5");
+
+        // Nothing to restart, and no built-in torrent whose files to choose.
+        let restart = app
+            .call("POST", &format!("{path}/restart"), None, &admin)
+            .await;
+        assert_eq!(restart.status, StatusCode::CONFLICT);
+        let row = app
+            .downloads()
+            .create_download(NewDownload {
+                title: "Dune.2024.1080p".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let files = app
+            .call(
+                "GET",
+                &format!("/api/v1/downloads/{}/files", row.id.0),
+                None,
+                &user,
+            )
+            .await;
+        assert_eq!(files.status, StatusCode::CONFLICT, "{}", files.body);
+    }
+}
+
 /// The client list reports what the Clients page shows without a second request per client.
 #[tokio::test]
 async fn client_summary_reports_page_fields() {

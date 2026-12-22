@@ -11,9 +11,11 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect 
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::built_in::config::SeedingTarget;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::model::DownloadView;
+use crate::seeding_goal::{currently_seeding, goal_applies, target_for};
 use crate::service::Downloads;
 
 pub(crate) const KEY: &str = "observed_seeding";
@@ -67,13 +69,10 @@ pub(crate) fn step(previous: Option<&Value>, seeding: bool, now: DateTime<Utc>) 
     }
 }
 
-fn currently_seeding(row: &DownloadView) -> bool {
-    row.status == "seeding" && row.status_as_of.is_none()
-}
-
-fn tracked(row: &DownloadView) -> bool {
+fn tracked(row: &DownloadView, target: Option<SeedingTarget>) -> bool {
     row.seeding_time.is_none()
-        && crate::seeding_goal::goal_applies(&row.metadata)
+        && (goal_applies(&row.metadata)
+            || target_for(row.download_client.as_deref(), target).is_some())
         && (currently_seeding(row) || row.metadata.get(KEY).is_some())
 }
 
@@ -134,9 +133,10 @@ impl Downloads {
         rows: Vec<DownloadView>,
         now: DateTime<Utc>,
     ) -> Vec<DownloadView> {
+        let target = self.built_in.seeding_target();
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            if !tracked(&row) {
+            if !tracked(&row, target) {
                 out.push(row);
                 continue;
             }

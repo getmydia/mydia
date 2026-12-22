@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{AdapterConfig, ClientError, DownloadClient, http};
 use crate::model::{
     AddOptions, ClientInfo, DownloadState, DownloadStatus, FileProgress, ListOptions, Protocol,
-    RemoveOptions, TorrentFileEntry, TorrentInput, TorrentListing,
+    RemoveOptions, TorrentFile, TorrentFileEntry, TorrentInput, TorrentListing,
 };
 
 pub struct Rqbit;
@@ -54,6 +54,16 @@ fn authed(config: &AdapterConfig, mut request: RawRequest) -> RawRequest {
     request
 }
 
+/// Every request to rqbit goes through here, so none reaches the managed
+/// client while it is blocked.
+async fn send(
+    config: &AdapterConfig,
+    request: RawRequest,
+) -> Result<mydia_net::RawReply, ClientError> {
+    config.guard_managed()?;
+    http::send(authed(config, request)).await
+}
+
 fn api_error_from(reply: &mydia_net::RawReply) -> ClientError {
     let body = reply.json();
     let kind = body
@@ -80,14 +90,14 @@ fn api_error_from(reply: &mydia_net::RawReply) -> ClientError {
 async fn request_json(
     config: &AdapterConfig,
     method: Method,
-    path: &str,
+    path: impl AsRef<str>,
     query: Vec<(String, String)>,
 ) -> Result<(u16, Value), ClientError> {
-    let mut request = http::request(method, endpoint(config, path));
+    let mut request = http::request(method, endpoint(config, path.as_ref()));
     for (key, value) in query {
         request = request.query(key, value);
     }
-    let reply = http::send(authed(config, request)).await?;
+    let reply = send(config, request).await?;
     if !(200..300).contains(&reply.status) {
         return Err(api_error_from(&reply));
     }
@@ -338,13 +348,36 @@ fn parse_listing(body: &Value) -> TorrentListing {
     TorrentListing { files, peers }
 }
 
+/// The files of an added torrent; each index is the file's position, which
+/// is what rqbit takes back.
+fn parse_torrent_files(details: &Value, stats: &Value) -> Vec<TorrentFile> {
+    let have = stats.get("file_progress").and_then(Value::as_array);
+    details
+        .get("files")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(index, file)| TorrentFile {
+            index: u32::try_from(index).unwrap_or(u32::MAX),
+            path: relative_path(file).unwrap_or_default(),
+            size: file.get("length").and_then(Value::as_i64).unwrap_or(0),
+            included: file_included(file),
+            downloaded: have
+                .and_then(|have| have.get(index))
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+        })
+        .collect()
+}
+
 async fn control(config: &AdapterConfig, client_id: &str, action: &str) -> Result<(), ClientError> {
     let request = http::request(
         Method::Post,
         endpoint(config, &format!("/torrents/{client_id}/{action}")),
     )
     .raw_body(Vec::new(), None);
-    let reply = http::send(authed(config, request)).await?;
+    let reply = send(config, request).await?;
     if (200..300).contains(&reply.status) {
         Ok(())
     } else {
@@ -386,7 +419,7 @@ impl DownloadClient for Rqbit {
         for (key, value) in add_query(opts, is_url) {
             request = request.query(key, value);
         }
-        let reply = http::send(authed(config, request)).await?;
+        let reply = send(config, request).await?;
         if !(200..300).contains(&reply.status) {
             return Err(api_error_from(&reply));
         }
@@ -406,7 +439,8 @@ impl DownloadClient for Rqbit {
             let mut wanted = only_files.clone();
             wanted.sort_unstable();
             if reported != wanted {
-                let _ = self.set_file_selection(config, &hash, &wanted).await;
+                // rqbit already had the torrent with another selection.
+                self.set_file_selection(config, &hash, &wanted).await?;
             }
         }
         if opts.paused {
@@ -538,11 +572,22 @@ impl DownloadClient for Rqbit {
         request = request
             .query("is_url", is_url.to_string())
             .query("list_only", "true".to_owned());
-        let reply = http::send(authed(config, request)).await?;
+        let reply = send(config, request).await?;
         if !(200..300).contains(&reply.status) {
             return Err(api_error_from(&reply));
         }
         Ok(parse_listing(&reply.json().unwrap_or(Value::Null)))
+    }
+
+    async fn torrent_files(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<Vec<TorrentFile>, ClientError> {
+        let get = |path: String| request_json(config, Method::Get, path, Vec::new());
+        let (_, details) = get(format!("/torrents/{client_id}")).await?;
+        let (_, stats) = get(format!("/torrents/{client_id}/stats/v1")).await?;
+        Ok(parse_torrent_files(&details, &stats))
     }
 
     async fn set_file_selection(
@@ -556,7 +601,7 @@ impl DownloadClient for Rqbit {
             json!({ "only_files": indexes }),
             http::TIMEOUT,
         );
-        let reply = http::send(authed(config, request)).await?;
+        let reply = send(config, request).await?;
         if (200..300).contains(&reply.status) {
             Ok(())
         } else {
