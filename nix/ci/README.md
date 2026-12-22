@@ -43,7 +43,7 @@ rebuilds `e2e-binaries` and `player-e2e`, and leaves the others cached.
 `nix/ci/player.nix` builds the player's Linux, web and VM checks in the
 sandbox. Android is not one of them (`.github/ci.md`, "Build / Android runs
 when its inputs change"), Windows stays in `ci-player.yml`, and macOS builds
-only in the release workflows.
+only in the release and in `player-ondemand.yml`.
 
 - **Pub cache.** `player-pub-cache` is a `PUB_CACHE` holding every hosted
   package in `player/pubspec.lock`, read from `player/pubspec.lock.json`

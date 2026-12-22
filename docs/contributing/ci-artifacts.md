@@ -29,8 +29,17 @@ Take the run ID from the leftmost column of the row you want.
 CI does not build the macOS player on pushes or pull requests, because macOS
 runners are scarce. To try a change on a Mac, build it from your checkout with
 `./dev player macos build`, or use the DMG from a release. Maintainers can build
-a signed DMG of any branch by running the `Player / On-Demand Build` workflow
-with `build_macos` checked.
+a signed DMG of a branch with the `Player / On-Demand Build` workflow:
+
+```bash
+gh workflow run player-ondemand.yml -R getmydia/mydia \
+  --ref <branch> -f ref=<branch> \
+  -f build_macos=true -f build_ios=false -f build_android=false
+```
+
+Name the branch in both places: `--ref` picks the workflow file, and `ref` picks
+the commit to build, which is `master` when left out. iOS and Android are on by
+default, and an iOS build is uploaded to TestFlight.
 
 ## Linux
 
