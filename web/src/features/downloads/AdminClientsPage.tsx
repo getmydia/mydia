@@ -246,7 +246,7 @@ export function AdminClientsPage() {
     >
       <FlashBanner flash={flash} />
 
-      <BuiltInPanel />
+      <BuiltInPanel onFlash={setFlash} />
 
       {clients.isError && (
         <div role="alert" className="alert alert-error">

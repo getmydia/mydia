@@ -18,7 +18,7 @@ use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::{Audience, Event, EventBus};
 use mydia_http::AppState;
 use sea_orm::sea_query::OnConflict;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
+use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -215,6 +215,116 @@ impl Settings {
         }
         self.reloaded(key).await?;
         Ok(self.resolve(def))
+    }
+
+    /// Stores (`Some`) or removes (`None`) several rows in one transaction,
+    /// then reloads the config once and publishes one [`ConfigReloaded`], as
+    /// Elixir's `Mydia.Config.FormSupport.persist/5` does for a form. Nothing
+    /// is written when a change is refused, and the previous rows are put
+    /// back when the config does not reload. Removing a missing row is fine.
+    ///
+    /// # Errors
+    ///
+    /// The first refused change, or the database's or the reload's error.
+    pub async fn save_many(
+        &self,
+        changes: &[(&str, Option<String>)],
+        actor: Option<Uuid>,
+    ) -> Result<(), SettingsError> {
+        let Some((first, _)) = changes.first() else {
+            return Ok(());
+        };
+        let mut writes = Vec::with_capacity(changes.len());
+        for (key, value) in changes {
+            let def = self.writable(key)?;
+            let value = value.as_ref().map(|raw| def.normalized(raw));
+            if let Some(raw) = &value {
+                validate(def, raw).map_err(|reason| SettingsError::InvalidValue {
+                    key: (*key).to_owned(),
+                    reason,
+                })?;
+                self.check_def_rule(def, raw)?;
+            } else {
+                self.check_def_removal(def)?;
+            }
+            self.check_auth_change(key, value.as_deref())?;
+            writes.push((def.key.to_owned(), def.category.to_owned(), value));
+        }
+        let now = UtcSeconds::new(self.clock.now());
+        let keys: Vec<String> = writes.iter().map(|(key, _, _)| key.clone()).collect();
+        let before = config_settings::Entity::find()
+            .filter(config_settings::Column::Key.is_in(keys.clone()))
+            .all(self.db.conn())
+            .await?;
+        self.db
+            .write_txn_with::<_, SettingsError, _>(|txn| {
+                Box::pin(async move {
+                    for (key, category, value) in writes {
+                        let Some(value) = value else {
+                            config_settings::Entity::delete_many()
+                                .filter(config_settings::Column::Key.eq(key))
+                                .exec(txn)
+                                .await?;
+                            continue;
+                        };
+                        let model = config_settings::ActiveModel {
+                            id: Set(DbUuid(Uuid::new_v4())),
+                            key: Set(key),
+                            value: Set(Some(value)),
+                            category: Set(category),
+                            description: Set(None),
+                            updated_by_id: Set(actor.map(DbUuid)),
+                            inserted_at: Set(now),
+                            updated_at: Set(now),
+                        };
+                        config_settings::Entity::insert(model)
+                            .on_conflict(
+                                OnConflict::column(config_settings::Column::Key)
+                                    .update_columns([
+                                        config_settings::Column::Value,
+                                        config_settings::Column::UpdatedById,
+                                        config_settings::Column::UpdatedAt,
+                                    ])
+                                    .to_owned(),
+                            )
+                            .exec_without_returning(txn)
+                            .await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await?;
+        if let Err(error) = self.reloaded(first).await {
+            self.restore(keys, before).await?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Puts the rows of `keys` back to `before`.
+    async fn restore(
+        &self,
+        keys: Vec<String>,
+        before: Vec<config_settings::Model>,
+    ) -> Result<(), SettingsError> {
+        self.db
+            .write_txn_with::<_, SettingsError, _>(|txn| {
+                Box::pin(async move {
+                    config_settings::Entity::delete_many()
+                        .filter(config_settings::Column::Key.is_in(keys))
+                        .exec(txn)
+                        .await?;
+                    for row in before {
+                        config_settings::Entity::insert(
+                            sea_orm::IntoActiveModel::into_active_model(row).reset_all(),
+                        )
+                        .exec_without_returning(txn)
+                        .await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await
     }
 
     /// Every stored row, in key order.

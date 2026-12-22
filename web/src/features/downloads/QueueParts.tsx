@@ -3,7 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { useT } from "../../i18n";
 import { RowAction, RowActions } from "./AdminList";
 import { AdminLink } from "./AdminPage";
-import type { DownloadView } from "./api";
+import type { DownloadView, SeedingGoal } from "./api";
 import {
   displayStatus,
   displayTitle,
@@ -29,6 +29,7 @@ import {
 import { HeroIcon } from "./heroIcons";
 import { ISSUE_KINDS, type Issue, type IssueKind, issueKindLabel, slugify } from "./issues";
 import { type QueueSearch, type QueueTab, queuePath, STATUS_KEYS } from "./queueSearch";
+import { chipText, chipTitle } from "./seedingGoal";
 
 const anchor = (name: string) => ({ anchorName: name }) as CSSProperties;
 const anchored = (name: string) => ({ positionAnchor: name }) as CSSProperties;
@@ -847,8 +848,9 @@ export function DownloadRow({
               )}
             </>
           )}
-          {/* SIMPLIFIED(downloads): the tracker seeding-goal chip (`SeedingComponents.seeding_chip`) needs the
-              tracker goal rules, which are not exposed on the download view. */}
+          {download.seeding_goal && (
+            <SeedingChip id={`download-seeding-${download.id}`} goal={download.seeding_goal} />
+          )}
           {download.download_client && (
             <ClientChip
               id={`download-client-${download.id}`}
@@ -883,6 +885,21 @@ export function DownloadRow({
       </div>
       {!removing && actions}
     </li>
+  );
+}
+
+/** `SeedingComponents.seeding_chip/1`. */
+function SeedingChip({ id, goal }: { id: string; goal: SeedingGoal }) {
+  const t = useT();
+  return (
+    <span
+      id={id}
+      className={`badge badge-sm gap-1 whitespace-nowrap tabular-nums badge-soft ${goal.met ? "badge-success" : "badge-warning"}`}
+      title={chipTitle(t, goal)}
+    >
+      <HeroIcon name={goal.met ? "check-badge" : "arrow-up-circle"} className="size-3" />
+      {chipText(t, goal)}
+    </span>
   );
 }
 

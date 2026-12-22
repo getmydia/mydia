@@ -849,6 +849,7 @@ mod tests {
             download_directory: None,
             incomplete_grace_minutes: None,
             indexer_client: None,
+            built_in: None,
         }
     }
 
@@ -942,6 +943,7 @@ mod tests {
                 inserted_at: None,
                 updated_at: None,
                 runtime: false,
+                built_in: None,
             },
             provider_job: ProviderJob {
                 provider_id: "rd1".to_owned(),

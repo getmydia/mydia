@@ -19,6 +19,7 @@ pub mod client_configs;
 pub mod client_removal;
 pub mod clients;
 pub mod disk_guard;
+mod early_import;
 pub mod entities;
 mod error;
 pub mod events;
@@ -33,6 +34,7 @@ pub mod history;
 pub mod importer;
 pub mod jobs;
 pub mod manual_search;
+mod metadata_key;
 pub mod model;
 mod observed_seed_time;
 mod observed_upload;
@@ -50,6 +52,7 @@ mod service;
 pub mod settings;
 mod titles;
 mod torrent_fetch;
+pub mod torrent_files;
 pub mod torrent_matcher;
 mod torrent_removal;
 pub mod untracked;
@@ -161,6 +164,7 @@ impl Feature for DownloadsFeature {
         services.insert(upgrade)?;
         services
             .insert::<dyn mydia_system::hooks::DownloadClientHealthSource>(downloads.clone())?;
+        services.insert::<dyn mydia_system::hooks::BuiltInHealthSource>(downloads.clone())?;
         services.insert(downloads)
     }
 
@@ -178,16 +182,25 @@ impl Feature for DownloadsFeature {
     fn after_start(&self, state: &AppState) -> BoxedFuture {
         let state = state.clone();
         Box::pin(async move {
+            // Before the job engine: the download monitor treats a client
+            // that is not listed as removed.
+            Downloads::from_state(&state)
+                .start_built_in(built_in::engine::EngineOptions::default())
+                .await;
             jobs::enqueue_once(&state).await;
         })
     }
 
-    /// Stops the background client health checks.
+    /// Stops the background client health checks and the built-in torrent
+    /// client, waiting for rqbit to exit.
     fn stop(&self, state: &AppState) -> BoxedFuture {
-        if let Some(downloads) = state.services.get::<Downloads>() {
-            downloads.stop_health_scheduler();
-        }
-        Box::pin(async {})
+        let downloads = state.services.get::<Downloads>();
+        Box::pin(async move {
+            if let Some(downloads) = downloads {
+                downloads.stop_health_scheduler();
+                downloads.stop_built_in().await;
+            }
+        })
     }
 
     fn workers(&self, state: &AppState) -> Vec<Arc<dyn Worker>> {

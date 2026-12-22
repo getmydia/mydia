@@ -6,11 +6,6 @@
 //! pushed as [`HealthAlertsChanged`] (`system.health_alerts`, admins only)
 //! whenever the list changes, as Elixir broadcasts `{:health_alerts, alerts}`
 //! on `health:alerts`.
-//!
-//! `SIMPLIFIED(health-alerts)`: Elixir's built-in torrent client observations
-//! (`built_in_blocked`, `built_in_low_disk`, and the built-in-client half of
-//! `all_download_clients_down`/`vpn_down`) have no health source here: the
-//! rqbit engine is not ported.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
@@ -19,6 +14,7 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
+use mydia_events::built_in::BuiltInStatusChanged;
 use mydia_events::vpn::VpnStatusChanged;
 use mydia_events::{Audience, Event, EventBus};
 use mydia_http::services::Services;
@@ -27,8 +23,9 @@ use tokio::task::JoinHandle;
 use utoipa::ToSchema;
 
 use crate::hooks::{
-    DownloadClientHealthSource, IndexerHealthSource, LibraryRootHealthSource,
-    LibraryRootObservation, LibraryRootState, VpnHealthSource, VpnObservation,
+    BuiltInHealthSource, BuiltInObservations, DownloadClientHealthSource, IndexerHealthSource,
+    LibraryRootHealthSource, LibraryRootObservation, LibraryRootState, VpnHealthSource,
+    VpnObservation,
 };
 
 /// How often the watcher gathers (`Alerts.@interval_ms`).
@@ -259,19 +256,25 @@ impl HealthAlerts {
 
     async fn gather(&self) -> HashMap<String, Option<Observation>> {
         let mut observations: HashMap<String, Option<Observation>> = HashMap::new();
-        // The built-in torrent client observations (Elixir's
-        // `built_in_blocked`, `built_in_low_disk`) have no health source here
-        // (the rqbit engine is not ported); an absent key is clear to the
-        // evaluator.
         let Some(services) = self.services.get().cloned() else {
             return observations;
         };
+        let built_in = match services.get::<dyn BuiltInHealthSource>() {
+            Some(source) => source.observations().await.unwrap_or_else(|error| {
+                self.log_failure("built_in_status", &error);
+                BuiltInObservations::default()
+            }),
+            None => BuiltInObservations::default(),
+        };
+        let only_built_in_blocked = built_in.blocked.is_some() && built_in.only_client;
+        observations.insert("built_in_blocked".to_owned(), built_in.blocked);
+        observations.insert("built_in_low_disk".to_owned(), built_in.low_disk);
         if let Some(source) = services.get::<dyn DownloadClientHealthSource>() {
             match source.statuses().await {
                 Ok(statuses) => {
                     observations.insert(
                         "all_download_clients_down".to_owned(),
-                        all_down(&statuses).then(|| {
+                        (all_down(&statuses) && !only_built_in_blocked).then(|| {
                             Observation::new(
                                 "Every download client is unreachable",
                                 None,
@@ -299,7 +302,8 @@ impl HealthAlerts {
         if let Some(source) = services.get::<dyn VpnHealthSource>() {
             match source.observations().await {
                 Ok(vpn) => {
-                    observations.insert("vpn_down".to_owned(), vpn.down.map(vpn_observation));
+                    let down = vpn.down.filter(|_| !built_in.blocked_by_vpn);
+                    observations.insert("vpn_down".to_owned(), down.map(vpn_observation));
                     observations.insert(
                         "vpn_config_moved".to_owned(),
                         vpn.config_moved.map(vpn_observation),
@@ -376,18 +380,19 @@ impl HealthAlerts {
             .events
             .get()
             .map(EventBus::subscribe::<VpnStatusChanged>);
+        let mut built_in_changes = self
+            .events
+            .get()
+            .map(EventBus::subscribe::<BuiltInStatusChanged>);
         let handle = tokio::spawn(async move {
             let mut interval = tokio::time::interval(HEALTH_ALERTS_INTERVAL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             interval.tick().await;
             loop {
-                let refresh = tokio::select! {
-                    _ = interval.tick() => true,
-                    changed = next_vpn_change(&mut vpn_changes) => changed,
-                };
-                if !refresh {
-                    vpn_changes = None;
-                    continue;
+                tokio::select! {
+                    _ = interval.tick() => {}
+                    () = next_change(&mut vpn_changes) => {}
+                    () = next_change(&mut built_in_changes) => {}
                 }
                 let alerts = this.refresh().await;
                 tracing::debug!(count = alerts.len(), "Re-evaluated fatal health alerts");
@@ -409,16 +414,15 @@ impl HealthAlerts {
     }
 }
 
-async fn next_vpn_change(
-    changes: &mut Option<tokio::sync::broadcast::Receiver<VpnStatusChanged>>,
-) -> bool {
-    match changes {
-        Some(receiver) => match receiver.recv().await {
-            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => true,
-            Err(tokio::sync::broadcast::error::RecvError::Closed) => false,
-        },
-        None => std::future::pending().await,
+/// Resolves on the next event, never once the bus is closed.
+async fn next_change<T: Clone>(changes: &mut Option<tokio::sync::broadcast::Receiver<T>>) {
+    if let Some(receiver) = changes {
+        match receiver.recv().await {
+            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => return,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => *changes = None,
+        }
     }
+    std::future::pending::<()>().await;
 }
 
 fn vpn_observation(observation: VpnObservation) -> Observation {

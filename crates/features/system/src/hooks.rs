@@ -5,6 +5,8 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
+use crate::health::Observation;
+
 /// This server's remote access instance ID, the one its pairing QR codes
 /// carry. Implemented by `remote_access`; without one (or before remote
 /// access has been enabled once) `serverCompatibility.instanceId` is null.
@@ -98,4 +100,27 @@ pub struct VpnObservations {
 #[async_trait]
 pub trait VpnHealthSource: Send + Sync {
     async fn observations(&self) -> Result<VpnObservations, String>;
+}
+
+/// What the built-in torrent client reports to the fatal health-alert
+/// watcher (`Observations.built_in_blocked/2`, `built_in_low_disk/1`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BuiltInObservations {
+    /// `built_in_blocked`: downloads are stopped.
+    pub blocked: Option<Observation>,
+    /// `built_in_low_disk`: downloads are paused.
+    pub low_disk: Option<Observation>,
+    /// The VPN is what blocks the client, so `blocked` already names the
+    /// cause and `vpn_down` would be noise.
+    pub blocked_by_vpn: bool,
+    /// No other enabled download client exists, so a blocked built-in client
+    /// also silences `all_download_clients_down`.
+    pub only_client: bool,
+}
+
+/// The built-in torrent client's fatal conditions. Implemented by
+/// `downloads`; the default value means every condition is clear.
+#[async_trait]
+pub trait BuiltInHealthSource: Send + Sync {
+    async fn observations(&self) -> Result<BuiltInObservations, String>;
 }

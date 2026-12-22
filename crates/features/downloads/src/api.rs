@@ -52,7 +52,10 @@ pub(crate) fn routes() -> Router<AppState> {
                 .delete(delete_client),
         )
         .route("/clients/{id}/test", post(test_client))
-        .route("/built-in", get(built_in_panel))
+        .route("/built-in", get(built_in_panel).put(save_built_in))
+        .route("/built-in/restart", post(restart_built_in))
+        .route("/built-in/disk", get(built_in_disk))
+        .route("/{id}/files", get(list_files).put(save_files))
         .route(
             "/path-mappings",
             get(list_path_mappings).post(create_path_mapping),
@@ -88,6 +91,11 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
     paths(
         list_clients,
         built_in_panel,
+        save_built_in,
+        restart_built_in,
+        built_in_disk,
+        list_files,
+        save_files,
         create_client,
         show_client,
         update_client,
@@ -124,8 +132,16 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
     components(schemas(
         ClientListResponse,
         BuiltInResponse,
-        crate::built_in::BuiltInPanel,
-        crate::built_in::OffReason,
+        crate::built_in::panel::BuiltInPanel,
+        crate::built_in::panel::OffReason,
+        crate::built_in::settings::DisruptiveChange,
+        SaveBuiltInRequest,
+        SaveBuiltInResponse,
+        BuiltInDiskResponse,
+        BuiltInDisk,
+        TorrentFilesResponse,
+        TorrentFilesData,
+        SaveTorrentFilesRequest,
         ClientResponse,
         HealthResponse,
         ClientSummary,
@@ -174,7 +190,57 @@ pub(crate) struct ClientListResponse {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct BuiltInResponse {
-    pub data: crate::built_in::BuiltInPanel,
+    pub data: crate::built_in::panel::BuiltInPanel,
+}
+
+/// The submitted fields of the built-in client's form, as text; a blank
+/// value returns the field to its default. Fields left out are not changed.
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct SaveBuiltInRequest {
+    pub values: std::collections::BTreeMap<String, String>,
+    /// The `kind` of the disruptive change the user confirmed.
+    #[serde(default)]
+    pub confirmed: Option<String>,
+}
+
+/// Whether the form was saved; when it was not, either the refused fields or
+/// the change to confirm.
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub(crate) struct SaveBuiltInResponse {
+    pub saved: bool,
+    /// Messages by field.
+    pub errors: std::collections::BTreeMap<String, String>,
+    pub confirm: Option<crate::built_in::settings::DisruptiveChange>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct BuiltInDiskResponse {
+    pub data: BuiltInDisk,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct BuiltInDisk {
+    /// Why the built-in client's downloads are paused for lack of space.
+    pub low_disk: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct TorrentFilesResponse {
+    pub data: TorrentFilesData,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct TorrentFilesData {
+    /// False once the download was imported.
+    pub editable: bool,
+    /// Empty while a magnet's metadata is not known yet.
+    pub files: Vec<crate::model::TorrentFile>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct SaveTorrentFilesRequest {
+    /// The indexes of the files to download.
+    pub indexes: Vec<u32>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -401,12 +467,162 @@ pub(crate) async fn built_in_panel(
     State(state): State<AppState>,
     AtLeast(_): AdminUser,
 ) -> Result<Json<BuiltInResponse>, ApiError> {
-    let clients = service(&state).list_client_configs().await?;
-    let inputs = crate::built_in::PanelInputs::from_config(&state.config.current());
-    let path = std::env::var_os("PATH");
     Ok(Json(BuiltInResponse {
-        data: crate::built_in::panel(&inputs, &clients, path.as_deref()),
+        data: service(&state).built_in_panel(),
     }))
+}
+
+/// Saves the built-in torrent client's settings and applies them (admin).
+/// Nothing is written while a field is refused or a disruptive change is not
+/// confirmed.
+#[utoipa::path(
+    put,
+    path = "/built-in",
+    operation_id = "downloads_save_built_in",
+    tag = "downloads",
+    request_body = SaveBuiltInRequest,
+    responses(
+        (status = 200, description = "Whether it was saved, and if not why", body = SaveBuiltInResponse),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn save_built_in(
+    State(state): State<AppState>,
+    AtLeast(principal): AdminUser,
+    Json(body): Json<SaveBuiltInRequest>,
+) -> Result<Json<SaveBuiltInResponse>, ApiError> {
+    use crate::built_in::settings::SaveOutcome;
+    let outcome = service(&state)
+        .save_built_in_settings(
+            &mydia_settings::Settings::from_state(&state),
+            &body.values,
+            body.confirmed.as_deref(),
+            Some(principal.user_id),
+        )
+        .await?;
+    Ok(Json(match outcome {
+        SaveOutcome::Saved => SaveBuiltInResponse {
+            saved: true,
+            ..SaveBuiltInResponse::default()
+        },
+        SaveOutcome::Invalid(errors) => SaveBuiltInResponse {
+            errors,
+            ..SaveBuiltInResponse::default()
+        },
+        SaveOutcome::Confirm(change) => SaveBuiltInResponse {
+            confirm: Some(change),
+            ..SaveBuiltInResponse::default()
+        },
+    }))
+}
+
+/// Starts the built-in torrent client's engine again after a crash (admin).
+#[utoipa::path(
+    post,
+    path = "/built-in/restart",
+    operation_id = "downloads_restart_built_in",
+    tag = "downloads",
+    responses(
+        (status = 204, description = "Restarting"),
+        (status = 403, description = "Not an admin"),
+        (status = 409, description = "It has not crashed, or is not running")
+    )
+)]
+pub(crate) async fn restart_built_in(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+) -> Result<StatusCode, ApiError> {
+    service(&state)
+        .restart_built_in()
+        .await
+        .map_err(|error| DownloadsError::conflict(error.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whether the built-in client's downloads are paused for lack of space.
+#[utoipa::path(
+    get,
+    path = "/built-in/disk",
+    operation_id = "downloads_get_built_in_disk",
+    tag = "downloads",
+    responses((status = 200, description = "Disk state", body = BuiltInDiskResponse))
+)]
+pub(crate) async fn built_in_disk(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+) -> Json<BuiltInDiskResponse> {
+    Json(BuiltInDiskResponse {
+        data: BuiltInDisk {
+            low_disk: service(&state).built_in_low_disk(),
+        },
+    })
+}
+
+fn files_error(error: crate::torrent_files::TorrentFilesError) -> ApiError {
+    use crate::torrent_files::TorrentFilesError as E;
+    match error {
+        E::Imported | E::Unsupported => DownloadsError::conflict(error.to_string()).into(),
+        E::NoImportableFile => DownloadsError::invalid(error.to_string()).into(),
+        E::Client(error) => DownloadsError::from(error).into(),
+        E::Downloads(error) => error.into(),
+    }
+}
+
+/// The files of a download's torrent.
+#[utoipa::path(
+    get,
+    path = "/{id}/files",
+    operation_id = "downloads_list_files",
+    tag = "downloads",
+    params(("id" = Uuid, Path, description = "Download id")),
+    responses(
+        (status = 200, description = "Files", body = TorrentFilesResponse),
+        (status = 404, description = "Download not found"),
+        (status = 409, description = "The client cannot select files")
+    )
+)]
+pub(crate) async fn list_files(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<TorrentFilesResponse>, ApiError> {
+    let row = load_row(&state, id).await?;
+    let (files, editable) = service(&state)
+        .torrent_files(&row)
+        .await
+        .map_err(files_error)?;
+    Ok(Json(TorrentFilesResponse {
+        data: TorrentFilesData { editable, files },
+    }))
+}
+
+/// Chooses which files of a download's torrent are downloaded.
+#[utoipa::path(
+    put,
+    path = "/{id}/files",
+    operation_id = "downloads_save_files",
+    tag = "downloads",
+    params(("id" = Uuid, Path, description = "Download id")),
+    request_body = SaveTorrentFilesRequest,
+    responses(
+        (status = 204, description = "Saved"),
+        (status = 404, description = "Download not found"),
+        (status = 409, description = "Already imported, or the client cannot select files"),
+        (status = 422, description = "No video file is selected")
+    )
+)]
+pub(crate) async fn save_files(
+    State(state): State<AppState>,
+    AtLeast(_): EditorUser,
+    Path(id): Path<Uuid>,
+    Json(body): Json<SaveTorrentFilesRequest>,
+) -> Result<StatusCode, ApiError> {
+    load_row(&state, id).await?;
+    service(&state)
+        .save_torrent_files(id, &body.indexes)
+        .await
+        .map_err(files_error)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Creates a download client configuration.

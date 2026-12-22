@@ -714,7 +714,9 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
         },
       },
       "GET /api/v1/downloads/built-in": {
-        body: { data: { running: false, off_reason: "automatic", enable_locked: true } },
+        body: {
+          data: { running: false, off_reason: "automatic", enable_locked: true, fields: [] },
+        },
       },
       [`PATCH /api/v1/downloads/clients/${CLIENT_ID}`]: (call: Call) => ({
         body: { data: clientView({ ...(call.body as Record<string, unknown>) }) },
@@ -741,9 +743,7 @@ test("admin_clients_tests_refreshes_toggles_edits_adds_and_deletes", async () =>
   // The Elixir page has neither a refresh button nor an enable toggle.
   expect(document.getElementById("refresh-download-clients")).toBeNull();
   expect(document.getElementById(`toggle-download-client-${CLIENT_ID}`)).toBeNull();
-  // The built-in client's panel. The backend always reports enable_locked in
-  // this port (the managed engine cannot start), so Enable is omitted, as
-  // Elixir hides it when the environment locks the setting.
+  // The built-in client's panel; the environment locks `enabled`.
   expect(await screen.findByText("Built-in torrent client")).toBeInTheDocument();
   expect(document.getElementById("built-in-enable")).toBeNull();
   expect(document.getElementById("built-in-configure")).not.toBeNull();

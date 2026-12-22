@@ -1,14 +1,15 @@
 //! Deferred Remove After Import cleanup and seeding-goal guards
 //! (`Mydia.Downloads.ClientRemoval`).
 //!
-//! `SIMPLIFIED(client_removal)`: the built-in client's operator seeding target
-//! is not ported, so only the tracker terms frozen in
-//! `download.metadata["tracker_terms"]` are checked.
+//! A download is kept until its tracker's terms and, for the built-in
+//! client, the operator's seeding target are both met
+//! ([`crate::seeding_goal`]).
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 
+use crate::built_in::config::SeedingTarget;
 use crate::clients::helpers;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
@@ -23,20 +24,22 @@ pub enum RemovalResult {
     Deferred,
 }
 
-fn goal_applies(download: &downloads::Model) -> bool {
+/// `target` is already the one that applies to this download.
+fn goal_applies(download: &downloads::Model, target: Option<&SeedingTarget>) -> bool {
     let metadata = crate::blacklist::download_metadata(download);
-    crate::seeding_goal::goal_applies(&metadata)
+    target.is_some() || crate::seeding_goal::goal_applies(&metadata)
 }
 
 fn terms_met(
     download: &downloads::Model,
     status: Option<&DownloadStatus>,
+    target: Option<&SeedingTarget>,
     now: DateTime<Utc>,
 ) -> bool {
     let metadata = crate::blacklist::download_metadata(download);
     let terms = metadata.get("tracker_terms");
     let Some(status) = status else {
-        return crate::seeding_goal::met(terms, None, None);
+        return target.is_none() && crate::seeding_goal::met(terms, None, None);
     };
     let status = crate::observed_upload::overlay_status(status, &metadata);
     let counted = status
@@ -53,6 +56,7 @@ fn terms_met(
         now,
     );
     crate::seeding_goal::met(terms, Some(status.ratio), seeding_time)
+        && crate::seeding_goal::target_met(target, Some(status.ratio), counted)
 }
 
 async fn stamp_removed(
@@ -198,7 +202,11 @@ impl Downloads {
             return Ok(RemovalResult::Deferred);
         };
         let adapter = crate::clients::adapter_for(config.client_type);
-        let guarded = config.client_type.seeding_guard() && goal_applies(download);
+        let target = crate::seeding_goal::target_for(
+            download.download_client.as_deref(),
+            self.built_in.seeding_target(),
+        );
+        let guarded = config.client_type.seeding_guard() && goal_applies(download, target.as_ref());
         let read_status = guarded || config.client_type.seed_aware();
         let status = if read_status {
             match adapter
@@ -225,7 +233,7 @@ impl Downloads {
         } else {
             None
         };
-        if guarded && !terms_met(download, status.as_ref(), self.now()) {
+        if guarded && !terms_met(download, status.as_ref(), target.as_ref(), self.now()) {
             return Ok(RemovalResult::StillSeeding);
         }
         if config.client_type.seed_aware()

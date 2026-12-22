@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::built_in::status::DiskState;
 use crate::clients::adapter_for;
 use crate::error::DownloadsError;
 use crate::model::{ClientConfig, HealthResult, HealthStatus};
@@ -172,5 +173,48 @@ impl mydia_system::hooks::DownloadClientHealthSource for Downloads {
                 .to_owned()
             })
             .collect())
+    }
+}
+
+#[async_trait::async_trait]
+impl mydia_system::hooks::BuiltInHealthSource for Downloads {
+    async fn observations(&self) -> Result<mydia_system::hooks::BuiltInObservations, String> {
+        let Some(status) = self.built_in.status() else {
+            return Ok(mydia_system::hooks::BuiltInObservations::default());
+        };
+        let blocked =
+            self.built_in
+                .blocking_reason()
+                .map(|reason| mydia_system::health::Observation {
+                    immediate: reason.is_preflight(),
+                    ..mydia_system::health::Observation::new(
+                        "Downloads stopped: the built-in client is blocked",
+                        Some(reason.describe()),
+                        "/admin/clients",
+                    )
+                });
+        let low_disk = match &status.disk {
+            DiskState::Ok => None,
+            DiskState::Low { free, reserve } => Some(mydia_system::health::Observation::new(
+                "Downloads paused: low disk space",
+                Some(format!(
+                    "Free space is {free}, below the {reserve} reserve. Downloads are paused."
+                )),
+                "/admin/clients",
+            )),
+        };
+        let only_client = self
+            .list_client_configs()
+            .await
+            .map_err(|error| error.to_string())?
+            .iter()
+            .filter(|client| client.enabled)
+            .all(ClientConfig::is_managed);
+        Ok(mydia_system::hooks::BuiltInObservations {
+            blocked,
+            low_disk,
+            blocked_by_vpn: self.built_in.vpn_blocking_reason().is_some(),
+            only_client,
+        })
     }
 }

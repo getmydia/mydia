@@ -17,6 +17,18 @@ mod activity;
 #[path = "adapters.rs"]
 mod adapters;
 
+#[path = "built_in_config.rs"]
+mod built_in_config;
+
+#[path = "built_in_engine.rs"]
+mod built_in_engine;
+
+#[path = "built_in_manager.rs"]
+mod built_in_manager;
+
+#[path = "built_in_policies.rs"]
+mod built_in_policies;
+
 #[path = "client_removal.rs"]
 mod client_removal;
 

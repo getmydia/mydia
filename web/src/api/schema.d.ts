@@ -1152,8 +1152,47 @@ export interface paths {
         };
         /** The built-in torrent client's panel state (admin). */
         get: operations["downloads_get_built_in"];
+        /**
+         * Saves the built-in torrent client's settings and applies them (admin).
+         *     Nothing is written while a field is refused or a disruptive change is not
+         *     confirmed.
+         */
+        put: operations["downloads_save_built_in"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/built-in/disk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the built-in client's downloads are paused for lack of space. */
+        get: operations["downloads_get_built_in_disk"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/built-in/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the built-in torrent client's engine again after a crash (admin). */
+        post: operations["downloads_restart_built_in"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1457,6 +1496,24 @@ export interface paths {
         put?: never;
         /** Cancels a download, removes it from its client and deletes its row. */
         post: operations["downloads_cancel_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The files of a download's torrent. */
+        get: operations["downloads_list_files"];
+        /** Chooses which files of a download's torrent are downloaded. */
+        put: operations["downloads_save_files"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6744,20 +6801,90 @@ export interface components {
              */
             passkeys_available: boolean;
         };
+        BuiltInDisk: {
+            /** @description Why the built-in client's downloads are paused for lack of space. */
+            low_disk?: string | null;
+        };
+        BuiltInDiskResponse: {
+            data: components["schemas"]["BuiltInDisk"];
+        };
+        BuiltInEngine: {
+            detail?: string | null;
+            /**
+             * Format: int32
+             * @description How often it was restarted before the crash.
+             */
+            restarts: number;
+            state: components["schemas"]["BuiltInEngineState"];
+        };
+        /**
+         * @description The engine's state; `not_running` is a crash without any restart, such as
+         *     a missing binary.
+         * @enum {string}
+         */
+        BuiltInEngineState: "starting" | "running" | "stopped" | "not_running" | "crashed";
+        /** @description One field of the settings form. */
+        BuiltInField: {
+            /** @description The variable that sets it, which makes it read-only. */
+            env_var: string;
+            name: string;
+            source: components["schemas"]["FieldSource"];
+            value: string;
+        };
         /** @description The panel's state. */
         BuiltInPanel: {
-            /**
-             * @description The panel offers no Enable button: this build cannot start the managed
-             *     engine (Elixir locks Enable only when the environment sets `enabled`).
-             */
+            /** @description The environment sets `enabled`, so the panel offers no Enable button. */
             enable_locked: boolean;
+            fields: components["schemas"]["BuiltInField"][];
+            /** @description The full explanation for the reasons that need one. */
+            off_detail?: string | null;
             off_reason?: null | components["schemas"]["OffReason"];
-            /** @description Whether the managed client runs. Always false in this port. */
+            /** Format: int32 */
+            priority?: number | null;
+            /** @description Whether the managed client runs. */
             running: boolean;
+            status?: null | components["schemas"]["BuiltInStatus"];
+            vpn?: null | components["schemas"]["BuiltInVpn"];
+        };
+        BuiltInPort: {
+            /** @enum {string} */
+            kind: "static";
+            /** Format: int32 */
+            port: number;
+        } | {
+            /** @enum {string} */
+            kind: "forwarded";
+            /** Format: int32 */
+            port: number;
+            /** Format: date-time */
+            since: string;
+        } | {
+            detail: string;
+            /** @enum {string} */
+            kind: "failed";
+            /** Format: int32 */
+            port: number;
         };
         BuiltInResponse: {
             data: components["schemas"]["BuiltInPanel"];
         };
+        /** @description The running client's status. */
+        BuiltInStatus: {
+            engine: components["schemas"]["BuiltInEngine"];
+            /** @description The low-disk message, while downloads are paused for space. */
+            low_disk?: string | null;
+            port?: null | components["schemas"]["BuiltInPort"];
+            warnings: string[];
+        };
+        BuiltInVpn: {
+            /** @description Why it is down. */
+            detail?: string | null;
+            provider?: string | null;
+            public_ip?: string | null;
+            state: components["schemas"]["BuiltInVpnState"];
+        };
+        /** @enum {string} */
+        BuiltInVpnState: "off" | "connecting" | "connected" | "down";
         /**
          * @description A bulk action.
          * @enum {string}
@@ -7389,6 +7516,16 @@ export interface components {
              */
             total_pages: number;
         };
+        /** @description What a save would stop, which the form confirms first. */
+        DisruptiveChange: {
+            /** Format: int64 */
+            count: number;
+            /** @enum {string} */
+            kind: "disable";
+        } | {
+            /** @enum {string} */
+            kind: "through_vpn_off";
+        };
         DownloadListParams: {
             episode_id?: string | null;
             /**
@@ -7534,6 +7671,7 @@ export interface components {
             save_path?: string | null;
             /** Format: int64 */
             seeders?: number | null;
+            seeding_goal?: null | components["schemas"]["SeedingGoalView"];
             /** Format: int64 */
             seeding_time?: number | null;
             /** Format: int64 */
@@ -7766,6 +7904,11 @@ export interface components {
             /** @description `enum`, `number`, `text`, `boolean` or `date`. */
             type: string;
         };
+        /**
+         * @description Where a field's value comes from (`FormSupport.sources/2`).
+         * @enum {string}
+         */
+        FieldSource: "environment_variable" | "database" | "yaml" | "default";
         /**
          * @description A file a run could not act on, and why: a trash or restore error, or a
          *     re-verification reason (a refusal reason, `would_leave_no_file` or
@@ -10036,7 +10179,7 @@ export interface components {
          * @description Why the built-in client is off (`Settings.off_reason/2`).
          * @enum {string}
          */
-        OffReason: "env" | "ui" | "automatic" | "rqbit_missing" | "name_taken" | "unavailable";
+        OffReason: "env" | "ui" | "automatic" | "rqbit_missing" | "name_taken" | "tunneled_low_port" | "start_failed";
         /** @description An operator and its label. */
         OperatorLabel: {
             label: string;
@@ -11023,6 +11166,33 @@ export interface components {
             /** @description Empty for none. */
             sort_field?: string | null;
         };
+        /**
+         * @description The submitted fields of the built-in client's form, as text; a blank
+         *     value returns the field to its default. Fields left out are not changed.
+         */
+        SaveBuiltInRequest: {
+            /** @description The `kind` of the disruptive change the user confirmed. */
+            confirmed?: string | null;
+            values: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description Whether the form was saved; when it was not, either the refused fields or
+         *     the change to confirm.
+         */
+        SaveBuiltInResponse: {
+            confirm?: null | components["schemas"]["DisruptiveChange"];
+            /** @description Messages by field. */
+            errors: {
+                [key: string]: string;
+            };
+            saved: boolean;
+        };
+        SaveTorrentFilesRequest: {
+            /** @description The indexes of the files to download. */
+            indexes: number[];
+        };
         /** @description The scheduled jobs of the admin jobs page. */
         ScheduleResponse: {
             items: components["schemas"]["ScheduledJobView"][];
@@ -11196,6 +11366,43 @@ export interface components {
             key: string;
             name: string;
             rules: Record<string, never>;
+        };
+        /**
+         * @description Progress toward a download's seeding goal, for display
+         *     (`SeedingGoal.for_download/2`). `required_*` are the tracker's minimums
+         *     and `target_*` the operator's target; they are never merged. Times are in
+         *     seconds.
+         */
+        SeedingGoalView: {
+            met: boolean;
+            private?: boolean | null;
+            /**
+             * Format: double
+             * @description `None` when the client does not hold the torrent now.
+             */
+            ratio?: number | null;
+            /** Format: double */
+            required_ratio?: number | null;
+            /** Format: int64 */
+            required_seed_time?: number | null;
+            /**
+             * Format: int64
+             * @description May be a wall-clock estimate, which the tracker terms accept.
+             */
+            seeding_time?: number | null;
+            /** @description The operator's target alone, true when there is none. */
+            target_met: boolean;
+            /** Format: double */
+            target_ratio?: number | null;
+            /** Format: int64 */
+            target_seed_time?: number | null;
+            /**
+             * Format: int64
+             * @description Seed time the client reported or Mydia observed, which the operator's
+             *     target is judged on.
+             */
+            target_seeding_time?: number | null;
+            tracker?: string | null;
         };
         SendToReviewOutcome: {
             /**
@@ -11722,6 +11929,28 @@ export interface components {
             tools: components["schemas"]["ToolStatus"][];
             /** @description `<data root>/tools`, as a stored path. */
             tools_dir: string;
+        };
+        /** @description One file of an added torrent (`Structs.TorrentFile`). */
+        TorrentFile: {
+            /** Format: int64 */
+            downloaded: number;
+            /** @description Whether the client downloads it. */
+            included: boolean;
+            /** Format: int32 */
+            index: number;
+            /** @description Relative to the torrent's folder. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+        };
+        TorrentFilesData: {
+            /** @description False once the download was imported. */
+            editable: boolean;
+            /** @description Empty while a magnet's metadata is not known yet. */
+            files: components["schemas"]["TorrentFile"][];
+        };
+        TorrentFilesResponse: {
+            data: components["schemas"]["TorrentFilesData"];
         };
         TotpSetupResponse: {
             /** @description `otpauth://` provisioning URI. */
@@ -14913,6 +15142,89 @@ export interface operations {
             };
         };
     };
+    downloads_save_built_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveBuiltInRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether it was saved, and if not why */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveBuiltInResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_get_built_in_disk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disk state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltInDiskResponse"];
+                };
+            };
+        };
+    };
+    downloads_restart_built_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restarting */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It has not crashed, or is not running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloads_clear_completed: {
         parameters: {
             query?: {
@@ -15721,6 +16033,89 @@ export interface operations {
             };
             /** @description Download client unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorrentFilesResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client cannot select files */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_save_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTorrentFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already imported, or the client cannot select files */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No video file is selected */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

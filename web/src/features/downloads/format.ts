@@ -148,12 +148,22 @@ export function formatDisplayDateTime(
   iso: string | null | undefined,
   display: TimeDisplay,
 ): string {
+  const parts = displayParts(iso, display);
+  return parts ? `${parts.date}, ${parts.time}` : "—";
+}
+
+/** `MydiaWeb.DateTimeFormat.format(dt, :time, display)`: `4:00 AM`. */
+export function formatDisplayTime(iso: string, display: TimeDisplay): string {
+  return displayParts(iso, display)?.time ?? "—";
+}
+
+function displayParts(iso: string | null | undefined, display: TimeDisplay) {
   if (!iso) {
-    return "—";
+    return null;
   }
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
-    return "—";
+    return null;
   }
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
@@ -173,7 +183,7 @@ export function formatDisplayDateTime(
     display.clock === "h12"
       ? `${hour}:${parts.minute} ${parts.dayPeriod}`
       : `${hour}:${parts.minute}`;
-  return `${parts.month} ${parts.day}, ${parts.year}, ${time}`;
+  return { date: `${parts.month} ${parts.day}, ${parts.year}`, time };
 }
 
 /** `DownloadsLive.Format.format_relative_time/2`: "5m ago", falling back to `Dec 17` after a week. */
