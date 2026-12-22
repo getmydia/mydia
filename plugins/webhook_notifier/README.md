@@ -5,14 +5,7 @@ implementation of the v1 WASM plugin ABI.
 
 ## Building
 
-The `priv/plugins/webhook_notifier.wasm` artifact is **build-produced, not
-committed**: it is gitignored (`/priv/plugins/*.wasm`) and the `:plugins` mix
-compiler builds it from this crate's source on every `mix compile` (dev, test,
-CI, and the Docker image build). Source under `plugins/*/` is the only truth —
-there is nothing to re-copy or keep in sync by hand. Just run `mix compile`
-after changing `src/lib.rs`.
-
-To build the guest manually (e.g. to inspect the artifact):
+To build the guest:
 
 ```sh
 rustup target add wasm32-wasip2   # once

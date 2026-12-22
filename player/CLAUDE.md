@@ -30,7 +30,7 @@ Deeper reference lives alongside this file in `player/docs/`:
 
 ## Project Overview
 
-- **Platform**: Flutter Web (served through Phoenix at `/player`)
+- **Platform**: Flutter Web (served by Mydia Server at `/player`)
 - **State Management**: Riverpod with code generation
 - **Routing**: go_router with hash-based URLs
 - **Data Layer**: GraphQL documents with codegen, sent through each instance's `MydiaClient`
@@ -43,11 +43,11 @@ Deeper reference lives alongside this file in `player/docs/`:
 **Always use the `./dev` wrapper from the project root:**
 
 ```bash
-./dev up -d               # Start everything (Phoenix + Flutter dev server)
-./dev player logs         # Follow Flutter dev server logs (press R for hot restart)
-./dev player restart      # Restart Flutter dev server
+./dev up -d               # Start the server and the web UI
+./dev player logs         # Show the code generator's output
+./dev player restart      # Restart the code generator
 ./dev player setup        # Install deps and run code generation
-./dev player build        # Build AND deploy to Phoenix (for production)
+./dev player build        # Build the web player the dev server serves
 ./dev player icons        # Regenerate web icons from assets/*.svg (--check verifies)
 ./dev flutter pub get     # Install dependencies
 ./dev flutter analyze     # Run static analysis
@@ -93,22 +93,12 @@ Inspect or drive the running emulator from a second shell:
 nix develop .#android-tv --command adb devices
 ```
 
-### Development
+### Web player on the server
 
-Access the player at: **http://localhost:4000/player**
-
-Phoenix reverse-proxies to the Flutter dev server, giving you:
-- Hot restart support (press `R` in `./dev player logs`)
-- Proper auth injection (your session token is automatically passed to Flutter)
-- Single URL (no need to remember different ports)
-
-### Production Builds
-
-**Use `./dev player build`** for production builds. This command:
-1. Runs `flutter build web --base-href /player/`
-2. Copies output to `priv/static/player/` (served directly by Phoenix)
-
-In production, Phoenix serves the static files without the dev server proxy.
+`./dev player build` runs `flutter build web --base-href /player/`. The dev
+server serves the result, `player/build/web`, at `/player` on its `PORT` after
+`./dev restart`, with your session passed to the app. For hot reload, run the
+app itself, for example `./dev flutter run -d chrome`, against that server.
 
 ## Architecture
 

@@ -169,7 +169,7 @@ grant on every call rather than trusting the manifest.
 
 There is a third path, for the plugin you are still writing. A **sideloaded**
 plugin is installed from a `.wasm` file and manifest on the operator's own disk,
-with `mix mydia.plugin install` in development or `mydia-cli plugin install` in
+with `./dev plugin install` in development or `mydia-cli plugin install` in
 production. Its bytes are trusted the way the override directory is: the file
 came from the operator, so there is no catalog hash to verify against. Its
 capabilities are not trusted. It installs inactive and waits for approval like

@@ -183,6 +183,10 @@ in
       else
         export DATABASE_PATH="''${DATABASE_PATH:-$DEVENV_STATE/mydia_dev.db}"
       fi
+      # The web player, once `./dev player build` has built it.
+      if [ -f "$DEVENV_ROOT/player/build/web/index.html" ]; then
+        export MYDIA_PLAYER_WEB_DIR="''${MYDIA_PLAYER_WEB_DIR:-$DEVENV_ROOT/player/build/web}"
+      fi
       exec cargo run --bin mydia -- serve
     '';
     after = [ "devenv:processes:postgres" ];

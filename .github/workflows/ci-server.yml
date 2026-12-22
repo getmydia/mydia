@@ -108,7 +108,10 @@ jobs:
             !/parity/relay/upstream/
       # Installs the toolchain rust-toolchain.toml names.
       - run: rustup toolchain install
+      # About 1 GB each, so only `next` writes them; pull requests read them.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/next' }}
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest

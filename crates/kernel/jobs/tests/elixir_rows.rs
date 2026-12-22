@@ -1,5 +1,5 @@
 //! Rows written by Elixir's Oban (2.24.2, Lite on SQLite, Basic on
-//! Postgres; `tests/fixtures/generate.exs`): read, run, updated, deduplicated
+//! Postgres; `parity/elixir/gen-jobs-fixtures.exs`): read, run, updated, deduplicated
 //! against, reset and pruned, and the rows this crate writes match Oban's
 //! on-disk shapes.
 #![allow(

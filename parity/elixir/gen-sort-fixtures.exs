@@ -12,7 +12,7 @@
 defmodule GenSortFixtures do
   alias MydiaWeb.Schema.Resolvers.MediaSort
 
-  @fixture_out Path.expand("../crates/features/library/tests/fixtures/random_sort.json", __DIR__)
+  @fixture_out Path.expand("../../crates/features/library/tests/fixtures/random_sort.json", __DIR__)
 
   # 12 fixed ids: the first 12 of `00000000-0000-4000-8000-0000000000NN`.
   def ids do

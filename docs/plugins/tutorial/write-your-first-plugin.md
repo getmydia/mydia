@@ -121,23 +121,14 @@ Run this from your Mydia checkout, with absolute paths to the two files. Replace
 `/path/to/my-plugin` with the directory from step 1:
 
 ```bash
-./dev mix mydia.plugin install \
+./dev plugin install \
   /path/to/my-plugin/target/wasm32-wasip2/release/my_plugin.wasm \
   /path/to/my-plugin/manifest.json \
   --approve
 ```
 
-It ends with `Installed and activated my-plugin 0.1.0.` While the server is
-running you'll also see a `Failed to bind iroh endpoint` error earlier in the
-output. That's expected: the task starts a second copy of the app, and the
-running server already holds the network port.
-
-The task runs separately from the server, so restart the server to load the
-plugin:
-
-```bash
-./dev restart
-```
+It ends with `Installed and activated my-plugin 0.1.0.` A running server
+loads the plugin at once.
 
 ## Step 6: Run it
 
@@ -167,7 +158,7 @@ In `src/lib.rs`, change the log line:
     host::log("info", &format!("Just added: {title}"));
 ```
 
-Rebuild, install the new build and restart, using the commands from steps 4 and
+Rebuild, and install the new build, using the commands from steps 4 and
 5:
 
 ```bash
@@ -176,11 +167,10 @@ cargo build --release --target wasm32-wasip2 \
 ```
 
 ```bash
-./dev mix mydia.plugin install \
+./dev plugin install \
   /path/to/my-plugin/target/wasm32-wasip2/release/my_plugin.wasm \
   /path/to/my-plugin/manifest.json \
   --approve
-./dev restart
 ```
 
 Run the test from **Logs > Test** again. The Activity tab now shows `Just added:

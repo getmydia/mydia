@@ -46,7 +46,7 @@ second logo, and it never matches the drawn one.
 
 | Typeface | Use | Files |
 | --- | --- | --- |
-| Outfit | Headings and display, weights 500 to 600 | `priv/static/fonts`, `site/public/fonts`, `player/assets/fonts` |
+| Outfit | Headings and display, weights 500 to 600 | `web/public/fonts`, `site/public/fonts`, `player/assets/fonts` |
 | Inter | Body text and UI | the same three folders |
 
 Both are under the SIL Open Font License and are self-hosted. Never load them
@@ -84,9 +84,8 @@ fonts are the Fontsource variable builds, split by `unicode-range`.
 | Windows | `player/assets/icon.svg` | `flutter_launcher_icons` (256 px `.ico`) |
 | Linux Flatpak / AppImage | `player/assets/icon.svg` | `player/flatpak/build.sh`, `player/appimage/build.sh` |
 | Player web / PWA | `player/assets/icon.svg`, `icon-maskable.svg` | `./dev player icons` |
-| Server web UI / PWA | `priv/static/images/logo.svg`, `logo-maskable.svg` | by hand: copy of the app icon |
-| Server PWA PNGs | `priv/static/images/logo.svg` | rsvg, 192 and 512 into `priv/static/images/icons/icon-*.png` |
-| Server and site apple-touch-icon | `player/assets/icon_ios.svg` | rsvg, 180 into `priv/static/images/icons/` and `site/public/` |
+| Server web UI | `web/public/images/logo.svg` | by hand: copy of the app icon |
+| Site apple-touch-icon | `player/assets/icon_ios.svg` | rsvg, 180 into `site/public/` |
 | Website | `site/public/img/logo.svg`, `favicon.svg` | by hand: copy of the app icon |
 | Favicons (`.ico`) | `mydia-favicon-small.svg` at 16/32, `mydia-app-icon.svg` at 48 | by hand |
 

@@ -34,7 +34,7 @@ defmodule GenAuthFixtures do
   # A step boundary (1_700_000_010 = 56_666_667 * 30).
   @totp_time 1_700_000_010
   @recovery_code "abcde23456"
-  @fixture_out Path.expand("../crates/features/accounts/tests/fixtures/auth.json", __DIR__)
+  @fixture_out Path.expand("../../crates/features/accounts/tests/fixtures/auth.json", __DIR__)
 
   def user, do: %Mydia.Accounts.User{id: @user_id}
 
@@ -149,7 +149,7 @@ defmodule GenAuthFixtures do
   # Seconds; Plug.Crypto stores milliseconds.
   @stream_signed_at 1_700_000_000
   @stream_fixture_out Path.expand(
-                        "../crates/kernel/core/tests/fixtures/plug_crypto.json",
+                        "../../crates/kernel/core/tests/fixtures/plug_crypto.json",
                         __DIR__
                       )
 

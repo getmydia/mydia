@@ -200,3 +200,8 @@ A rerun on the same tag reuses the existing GitHub Release and overwrites its as
 - **No installers or archives.** Assets are exactly `mydia-macos-arm64`, `mydia-windows-x64.exe` and `SHA256SUMS`. The SPA is embedded in each binary; `ffmpeg`, `ffprobe` and `fpcalc` still auto-provision at runtime under the data root.
 - **Relay tags.** `relay-v*` tags are not server releases; they belong to `relay-release.yml` and the metadata relay image (`docs/relay/cutover.md`).
 - **Spec and plan.** Design and implementation plan live on Lific: https://board.mydia.dev/NEXT/pages/180 and https://board.mydia.dev/NEXT/pages/181.
+
+## On the `next` branch
+
+`release-server.yml` runs only when started by hand until `next` replaces
+`master`, because the `v*` tags still belong to the current server.

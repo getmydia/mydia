@@ -21,7 +21,7 @@ defmodule GenHlsArgsFixtures do
   alias Mydia.Streaming.SegmentPlan
   alias Mydia.Streaming.Tonemap
 
-  @out Path.expand("../crates/features/streaming/tests/fixtures/hls_args.json", __DIR__)
+  @out Path.expand("../../crates/features/streaming/tests/fixtures/hls_args.json", __DIR__)
 
   @software Capabilities.software("test")
   @vaapi %Capabilities{

@@ -17,7 +17,7 @@
 @plugin "./themes/catppuccinTheme.mocha.ts";
 
 /* Brand typefaces (design/brand/README.md, "Typefaces"): Inter for text,
-   Outfit for headings. Variable fonts, served from priv/static/fonts rather
+   Outfit for headings. Variable fonts, served from web/public/fonts rather
    than a font CDN, so a self-hosted server never calls out to Google. Outfit
    has no Cyrillic, so Serbian headings fall back to Inter. `swap` shows the
    system font until a face loads, and keeps it if one never does. */
