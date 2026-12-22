@@ -27,11 +27,12 @@ use mydia_events::EventBus;
 use mydia_indexers::adapters::SearchOptions;
 use mydia_indexers::cardigann::engine::{
     BuiltinEngine, CardigannEngineChanged, CardigannEngines, EngineSnapshot, EngineSource,
-    ProwlarrSource, Transition, TransitionState,
+    Transition, TransitionState,
 };
 use mydia_indexers::cardigann::parse_definition;
 use mydia_indexers::cardigann::prowlarr::{
     Artifact, DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
+    ProwlarrSource,
 };
 use mydia_indexers::configs::TrackerRuleInput;
 use mydia_indexers::download::ResolvedDownload;

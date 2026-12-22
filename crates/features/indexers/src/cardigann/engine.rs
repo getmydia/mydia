@@ -12,13 +12,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
-use mydia_cardigann_engine::{Guest, LoadError};
 use mydia_config::ConfigHandle;
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_events::{Audience, Event, EventBus};
-use mydia_net::gate::AddressPolicy;
 use mydia_net::{Client, Egress};
 use mydia_settings::ConfigReloaded;
 use serde::Serialize;
@@ -28,8 +26,7 @@ use tokio::time::{Instant, sleep, timeout_at};
 use utoipa::ToSchema;
 
 use super::prowlarr::{
-    Artifact, Delivery, DeliveryError, EngineKind, EngineRequest, EngineRun, LoadedEngine,
-    ProwlarrAdapter,
+    DeliveryError, ENGINE_PATH_VAR, EngineKind, EngineRequest, EngineRun, LoadedEngine,
 };
 use super::session::SessionManager;
 use crate::adapters::SearchOptions;
@@ -43,10 +40,6 @@ use crate::model::SearchResult;
 /// How long a health check's probe or a grab may take, since nothing else
 /// limits them.
 pub const CALL_TIMEOUT: Duration = Duration::from_mins(2);
-
-/// A compiled engine the operator put in place, for servers that cannot reach
-/// GitHub.
-const ENGINE_PATH_VAR: &str = "CARDIGANN_ENGINE_PATH";
 
 /// What the Elixir server called its variable for a different kind of file.
 const OLD_ENGINE_PATH_VAR: &str = "CARDIGANN_WASM_PATH";
@@ -77,98 +70,6 @@ pub trait EngineSource: Send + Sync {
 
     /// Blocking.
     fn delete_cache(&self) -> io::Result<()>;
-}
-
-/// The published engine this build is pinned to.
-pub struct ProwlarrSource {
-    artifact: Result<Artifact, DeliveryError>,
-    db: Db,
-    config: ConfigHandle,
-    clock: Arc<dyn Clock>,
-    policy: AddressPolicy,
-}
-
-impl ProwlarrSource {
-    pub fn new(
-        artifact: Result<Artifact, DeliveryError>,
-        db: Db,
-        config: ConfigHandle,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
-        Self {
-            artifact,
-            db,
-            config,
-            clock,
-            policy: AddressPolicy::PublicOnly,
-        }
-    }
-
-    /// Lets tests reach a tracker on this machine.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn with_address_policy(mut self, policy: AddressPolicy) -> Self {
-        self.policy = policy;
-        self
-    }
-
-    /// Built per use, so a changed proxy applies to the next download.
-    fn delivery(&self) -> Result<Delivery, DeliveryError> {
-        let artifact = self.artifact.clone()?;
-        let config = self.config.current();
-        let offline = config.env_value(ENGINE_PATH_VAR);
-        let offline = offline.filter(|path| !path.is_empty()).map(PathBuf::from);
-        let dir = config.data_root().join("cardigann");
-        Ok(Delivery::new(Client::new(&config), artifact, dir, offline))
-    }
-}
-
-#[async_trait]
-impl EngineSource for ProwlarrSource {
-    async fn deliver(
-        &self,
-        progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
-    ) -> Result<PathBuf, DeliveryError> {
-        self.delivery()?.ensure(progress).await
-    }
-
-    async fn load(&self, path: &Path) -> Result<Arc<dyn LoadedEngine>, DeliveryError> {
-        let delivery = self.delivery()?;
-        let artifact = self.artifact.clone()?;
-        let path = path.to_owned();
-        let guest = spawn_blocking(move || {
-            let guest = Guest::load(&path, &artifact.sha256);
-            if guest.is_ok() {
-                delivery.prune();
-            }
-            guest.map_err(|error| match error {
-                LoadError::Io(error) => DeliveryError::Write(error.to_string()),
-                LoadError::ChecksumMismatch => DeliveryError::ChecksumMismatch(artifact.file_name),
-                LoadError::Incompatible(reason) => DeliveryError::Incompatible(reason),
-            })
-        });
-        let guest = guest
-            .await
-            .map_err(|_| DeliveryError::Write("loading it stopped".to_owned()))??;
-        Ok(Arc::new(
-            ProwlarrAdapter::new(
-                guest,
-                self.db.clone(),
-                self.config.clone(),
-                self.clock.clone(),
-            )
-            .with_address_policy(self.policy),
-        ))
-    }
-
-    fn cache_bytes(&self) -> Option<u64> {
-        self.delivery().ok()?.cache_bytes()
-    }
-
-    fn delete_cache(&self) -> io::Result<()> {
-        self.delivery()
-            .map_or(Ok(()), |delivery| delivery.delete_cache())
-    }
 }
 
 /// Mydia's own engine.

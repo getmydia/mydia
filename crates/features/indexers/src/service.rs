@@ -20,8 +20,8 @@ use tokio::task::JoinSet;
 use utoipa::ToSchema;
 
 use crate::adapters::{self, AdapterConfig, SearchOptions};
-use crate::cardigann::engine::{BuiltinEngine, CALL_TIMEOUT, CardigannEngines, ProwlarrSource};
-use crate::cardigann::prowlarr::{Artifact, EngineKind, EngineRequest};
+use crate::cardigann::engine::{BuiltinEngine, CALL_TIMEOUT, CardigannEngines};
+use crate::cardigann::prowlarr::{Artifact, EngineKind, EngineRequest, ProwlarrSource};
 use crate::configs::{ConfigStore, TrackerRuleRecord};
 use crate::definitions::{
     CardigannTestResult, DefinitionFilter, DefinitionView, Definitions, GITHUB_API_BASE, SyncStats,
