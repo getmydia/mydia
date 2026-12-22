@@ -22,6 +22,13 @@ export type RematchDownloadRequest = components["schemas"]["RematchDownloadReque
 export type RematchDownloadResponse = components["schemas"]["RematchDownloadResponse"];
 export type RematchOutcome = components["schemas"]["RematchOutcome"];
 
+export type BuiltInPanelData = components["schemas"]["BuiltInPanel"];
+export type BuiltInField = components["schemas"]["BuiltInField"];
+export type SaveBuiltInResult = components["schemas"]["SaveBuiltInResponse"];
+export type BuiltInConfirm = NonNullable<SaveBuiltInResult["confirm"]>;
+export type SeedingGoal = components["schemas"]["SeedingGoalView"];
+export type TorrentFile = components["schemas"]["TorrentFile"];
+
 export type DownloadViewFilter = "active" | "imported" | "all";
 export type RemovalKind = "cancel" | "clear" | "reject";
 export type RetryKind = "import" | "regrab";
@@ -36,6 +43,9 @@ export const downloadsKeys = {
   client: (id: string) => [...downloadsKeys.all, "clients", "detail", id] as const,
   pathMappings: () => [...downloadsKeys.all, "path-mappings"] as const,
   pathMappingSuggestions: () => [...downloadsKeys.all, "path-mappings", "suggestions"] as const,
+  builtIn: () => [...downloadsKeys.all, "built-in"] as const,
+  builtInDisk: () => [...downloadsKeys.all, "built-in-disk"] as const,
+  files: (id: string) => [...downloadsKeys.all, "files", id] as const,
   blacklist: (failureReason: string, page: number) =>
     [...downloadsKeys.all, "release-blacklist", failureReason, page] as const,
 };
@@ -100,6 +110,15 @@ for (const topic of DOWNLOAD_EVENT_TOPICS) {
   ]);
 }
 
+// The built-in client's engine, port, disk or run state changed
+// (`Mydia.Downloads.BuiltIn.Status`'s PubSub topic). Starting and stopping also
+// adds or removes its client row.
+registerEventInvalidations("downloads.built_in_status", [
+  downloadsKeys.builtIn(),
+  downloadsKeys.builtInDisk(),
+  downloadsKeys.clients(),
+]);
+
 export function downloadsListQuery(view: DownloadViewFilter) {
   return queryOptions({
     queryKey: downloadsKeys.list(view),
@@ -159,6 +178,75 @@ export function clientQuery(id: string) {
       return data.data;
     },
   });
+}
+
+/** The clients page's built-in panel and its form's fields. */
+export function builtInQuery() {
+  return queryOptions({
+    queryKey: downloadsKeys.builtIn(),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/built-in");
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load the built-in client");
+      }
+      return data.data;
+    },
+    // The built-in client's own changes arrive as events; the VPN's do not.
+    refetchInterval: (query) => (query.state.data?.vpn ? 10_000 : false),
+  });
+}
+
+/** Saves the submitted fields together, or says what is wrong or must be confirmed. */
+export async function saveBuiltIn(
+  values: Record<string, string>,
+  confirmed?: BuiltInConfirm["kind"],
+): Promise<SaveBuiltInResult> {
+  const { data, error, response } = await api.PUT("/api/v1/downloads/built-in", {
+    body: { values, confirmed },
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not save the built-in client's settings");
+  }
+  return data;
+}
+
+export async function restartBuiltIn(): Promise<void> {
+  const { error, response } = await api.POST("/api/v1/downloads/built-in/restart");
+  check(response.ok, error);
+}
+
+/** Why the built-in client's downloads are paused for lack of space, or null. */
+export function builtInDiskQuery() {
+  return queryOptions({
+    queryKey: downloadsKeys.builtInDisk(),
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/downloads/built-in/disk");
+      check(response.ok, error);
+      return data?.data.low_disk ?? null;
+    },
+  });
+}
+
+/** The files of a download's torrent; `supported` is false when its client cannot select files. */
+export async function torrentFiles(id: string) {
+  const { data, error, response } = await api.GET("/api/v1/downloads/{id}/files", downloadPath(id));
+  if (response.status === 409) {
+    return { supported: false, editable: false, files: [] };
+  }
+  check(response.ok, error);
+  return { supported: true, editable: data?.data.editable ?? false, files: data?.data.files ?? [] };
+}
+
+export async function saveTorrentFiles(id: string, indexes: number[]): Promise<void> {
+  const { error, response } = await api.PUT("/api/v1/downloads/{id}/files", {
+    ...downloadPath(id),
+    body: { indexes },
+  });
+  if (!response.ok) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
 }
 
 export function pathMappingsQuery() {

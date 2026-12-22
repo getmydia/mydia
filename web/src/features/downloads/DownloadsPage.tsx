@@ -7,6 +7,7 @@ import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi"
 import { Icon } from "../system/icons";
 import {
   applyPathMapping,
+  builtInDiskQuery,
   clearCompleted,
   clearRemovedClient,
   clientsQuery,
@@ -23,6 +24,8 @@ import {
   retryRemoval,
   StatusFailure,
 } from "./api";
+import { LowDiskAlert } from "./BuiltInPanel";
+import { FilesPanel } from "./FilesPanel";
 import type { Translate } from "./format";
 import {
   displayStatus,
@@ -69,6 +72,7 @@ import {
 import { parseQueueSearch, type QueueSearch, queuePath } from "./queueSearch";
 import { RematchDialog } from "./RematchDialog";
 import { SegmentedControl } from "./Segmented";
+import { removalWarning } from "./seedingGoal";
 
 const SORT_OPTIONS = {
   active: [
@@ -236,6 +240,7 @@ export function DownloadsPage() {
     kind: "cancel" | "clear";
     deleteFiles: boolean;
   } | null>(null);
+  const removalRisk = removalWarning(t, removeConfirm?.download.seeding_goal);
   const [rejectTarget, setRejectTarget] = useState<DownloadView | null>(null);
   const [dismissTarget, setDismissTarget] = useState<DownloadView | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
@@ -248,6 +253,7 @@ export function DownloadsPage() {
   }, [t]);
 
   const query = useQuery(downloadsListQuery("all"));
+  const lowDisk = useQuery(builtInDiskQuery());
   const allRows = query.data ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.lists() });
 
@@ -888,6 +894,7 @@ export function DownloadsPage() {
 
   return (
     <div className="flex flex-col h-full">
+      <LowDiskAlert id="downloads-low-disk" className="mb-4" message={lowDisk.data} />
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold">{t("Downloads")}</h1>
@@ -1191,6 +1198,11 @@ export function DownloadsPage() {
                   title: removeConfirm.download.title,
                 })}
           </p>
+          {removalRisk && (
+            <p id="remove-confirm-warning" className="alert alert-warning alert-soft mt-4 text-sm">
+              {removalRisk}
+            </p>
+          )}
           <label className="label mt-4 cursor-pointer justify-start gap-3">
             <input
               id="remove-confirm-delete-files"
@@ -1560,18 +1572,7 @@ function DownloadDetail({
         </fieldset>
       )}
 
-      {download.files && download.files.length > 0 && (
-        <fieldset id="download-detail-files" className="fieldset">
-          <legend className="fieldset-legend">{t("Files")}</legend>
-          <ul className="space-y-1 font-mono text-xs">
-            {download.files.map((file) => (
-              <li key={file} className="break-all">
-                {file}
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      )}
+      {download.download_client && <FilesPanel key={download.id} download={download} />}
 
       <fieldset id="download-detail-timeline" className="fieldset">
         <legend className="fieldset-legend">{t("Timeline")}</legend>
