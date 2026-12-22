@@ -2,8 +2,8 @@ name: CI / Relay
 
 # Builds the relay image (Dockerfile.relay) on pull requests that touch it. Its
 # tests run with the rest of the workspace in ci-server.yml. Nothing is
-# published from here: production still runs the image master publishes, and the
-# Rust relay ships on a `relay-v*` tag (relay-release.yml, docs/relay/cutover.md).
+# published from here: production still runs the Elixir relay from the `elixir`
+# branch, and the Rust relay ships on a `relay-v*` tag (relay-release.yml, docs/relay/cutover.md).
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

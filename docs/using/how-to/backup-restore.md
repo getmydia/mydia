@@ -133,9 +133,14 @@ were trying to undo.
 # Backup
 pg_dump -h localhost -U mydia mydia > backup.sql
 
-# Restore
-psql -h localhost -U mydia mydia < backup.sql
+# Restore, with Mydia stopped
+dropdb -h localhost -U mydia mydia
+createdb -h localhost -U mydia mydia
+psql -h localhost -U mydia -v ON_ERROR_STOP=1 mydia < backup.sql
 ```
+
+Restore into a new, empty database, as above. Loading the file into the existing
+one fails on every table that is already there and leaves the newer rows in place.
 
 Running PostgreSQL inside the same Docker Compose stack as Mydia? Run the commands through the `postgres` service instead:
 
@@ -143,8 +148,10 @@ Running PostgreSQL inside the same Docker Compose stack as Mydia? Run the comman
 # Backup
 docker compose exec -T postgres pg_dump -U mydia mydia > backup.sql
 
-# Restore
-docker compose exec -T postgres psql -U mydia mydia < backup.sql
+# Restore, with Mydia stopped
+docker compose exec postgres dropdb -U mydia mydia
+docker compose exec postgres createdb -U mydia mydia
+docker compose exec -T postgres psql -U mydia -v ON_ERROR_STOP=1 mydia < backup.sql
 ```
 
 ## Configuration Backup

@@ -31,6 +31,9 @@ settings and the same player as the Elixir server, which ends with version 0.21.
     ```bash
     docker compose stop mydia
     cp -a ./config/mydia ./config/mydia-before-rust
+
+    # PostgreSQL only
+    docker compose exec -T postgres pg_dump -U mydia mydia > mydia.sql
     ```
 
 ## Try it on a copy first
@@ -50,7 +53,7 @@ cp -a ./config/mydia-before-rust ./config/mydia-copy
 
     ```bash
     docker compose exec postgres createdb -U mydia mydia_copy
-    docker compose exec -T postgres psql -U mydia mydia_copy < mydia.sql
+    docker compose exec -T postgres psql -U mydia -v ON_ERROR_STOP=1 mydia_copy < mydia.sql
     ```
 
 ```yaml
@@ -105,6 +108,16 @@ in a state the Elixir server did not write.
 docker compose stop mydia
 mv ./config/mydia ./config/mydia-rust
 cp -a ./config/mydia-before-rust ./config/mydia
+```
+
+With PostgreSQL, also replace the database before you start the old image.
+Restoring `/config` alone is not enough, and neither is loading the dump into the
+existing database, which keeps what the Rust server wrote:
+
+```bash
+docker compose exec postgres dropdb -U mydia mydia
+docker compose exec postgres createdb -U mydia mydia
+docker compose exec -T postgres psql -U mydia -v ON_ERROR_STOP=1 mydia < mydia.sql
 ```
 
 ## Report a problem

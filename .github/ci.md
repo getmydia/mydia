@@ -131,7 +131,7 @@ validates.
 Weblate's translation PRs (author `app/hosted-weblate`, branch
 `weblate-mydia-default`) go through the same gate and merge the same way, with
 one extra condition: every changed file must be an ARB under
-`player/lib/l10n/` or a `.po` under `priv/gettext/`. Translations come from a
+`player/lib/l10n/` or a JSON file under `web/src/i18n/locales/`. Translations come from a
 public platform and merge unreviewed, which is accepted because they are display
 text whose keys and placeholders CI checks. A Weblate PR that also carries code
 (a maintainer's locale wiring, say) waits for a human. The file check fails

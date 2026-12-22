@@ -850,7 +850,7 @@ case "$COMMAND" in
         ;;
 
     # ── Metadata relay ───────────────────────────────────────────────────────
-    # No push or deploy here: production runs the relay on master until the
+    # No push or deploy here: production runs the `elixir` branch's relay until the
     # cutover in docs/relay/cutover.md, and both would replace it.
     relay)
         case "$1" in
