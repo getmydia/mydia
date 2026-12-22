@@ -1,13 +1,15 @@
 ---
-title: "Mydia Is Being Rewritten in Rust"
+title: "Mydia Has Been Rewritten in Rust"
 date: 2026-12-21
-summary: "Why Mydia Server is being rewritten in Rust on the next branch, how the rewrite was built, how to test it, and how it benchmarks against the Elixir server."
+summary: "Mydia Server is now written in Rust. Why I rewrote it, how it was built, how to switch from the Elixir server, and how the two compare in benchmarks."
 tags: ["development", "server", "rust"]
 ---
 
-Mydia Server is being rewritten in Rust on the `next` branch.
+Mydia Server is now written in Rust. The rewrite has been merged into [`master`](https://github.com/getmydia/mydia), the `master` image is the Rust server, and version 0.21 was the last Elixir release.
 
-**Update:** `next` is now merged into [`master`](https://github.com/getmydia/mydia), and the `master` image is the Rust server. The `next` image tag keeps working and is the same image.
+If you follow `latest`, nothing changes for you yet: it stays on 0.21 until the first Rust release is out.
+
+**Update, December 22:** this post first came out while the rewrite was a preview on the `next` branch. I've updated it now that the rewrite is on `master`.
 
 ## But why?
 
@@ -33,15 +35,16 @@ It's not a straight port using AI. Instead, I got the architecture up and runnin
 
 CI also runs a parity harness against the Elixir baseline to check that the GraphQL schemas and behavior stay in sync.
 
-## Testing
+## Trying it
 
-I've been slowly testing and I'm switching my own server over to the Rust version, but that doesn't mean it's done. There is still a lot to test across real libraries, indexers, download clients, and edge cases.
+My own server has been running the Rust version since it was still on `next`, but that doesn't mean it's done. There is still a lot to test across real libraries, indexers, download clients, and edge cases, so expect some bugs before the first release.
 
-The preview is published as `ghcr.io/getmydia/mydia:next` and works as a drop-in replacement with your existing database, settings, credentials, and Mydia Player. A few things to keep in mind:
+The image is `ghcr.io/getmydia/mydia:master`, and it works as a drop-in replacement with your existing database, settings, credentials, and Mydia Player. A few things to keep in mind:
 
-- The image is currently **x86-64 (`amd64`) only**.
-- **One image covers both SQLite and PostgreSQL** (there is no `next-pg` tag). With PostgreSQL, set `DATABASE_TYPE=postgres`, or use `master-pg`, which does it for you.
-- `next` updates on every change that passes CI. To stay on a specific build, use its `master-<commit>` tag.
+- **If you already run `master`, your next pull is the Rust server.** Back up first (see below), or pin `0.21` to stay on Elixir for now.
+- The `master` image is currently **x86-64 (`amd64`) only**. Releases will also be built for arm64.
+- **One image covers both SQLite and PostgreSQL.** With PostgreSQL, use `master-pg`, which is the same image with PostgreSQL as the default.
+- `master` updates on every change that passes CI. To stay on a specific build, use its `master-<commit>` tag. If you were testing `next`, that tag keeps working and is the same image.
 
 ### Before you switch
 
@@ -50,7 +53,10 @@ The preview is published as `ghcr.io/getmydia/mydia:next` and works as a drop-in
 
 ```bash
 docker compose stop mydia
-cp -a ./config/mydia ./config/mydia-before-next
+cp -a ./config/mydia ./config/mydia-before-rust
+
+# PostgreSQL only
+docker compose exec -T postgres pg_dump -U mydia mydia > mydia.sql
 ```
 
 ### Try it on a copy first
@@ -58,20 +64,20 @@ cp -a ./config/mydia ./config/mydia-before-next
 The safest way to test is on a copy on another port, with your main server stopped or with automatic searches and download clients turned off in the copy so two servers don't download and import the same things:
 
 ```bash
-cp -a ./config/mydia-before-next ./config/mydia-copy
+cp -a ./config/mydia-before-rust ./config/mydia-copy
 ```
 
 If you run PostgreSQL, copy the database too. Copying `/config` does not copy Postgres, and using your usual `DATABASE_NAME` would modify your live database:
 
 ```bash
-docker compose exec postgres createdb -U mydia mydia_next
-docker compose exec -T postgres psql -U mydia mydia_next < mydia.sql
+docker compose exec postgres createdb -U mydia mydia_copy
+docker compose exec -T postgres psql -U mydia -v ON_ERROR_STOP=1 mydia_copy < mydia.sql
 ```
 
 ```yaml
 services:
-  mydia-next:
-    image: ghcr.io/getmydia/mydia:next
+  mydia-copy:
+    image: ghcr.io/getmydia/mydia:master
     stop_grace_period: 30s
     environment:
       # Keep the same secrets so 2FA and paired devices keep working
@@ -79,7 +85,7 @@ services:
       - GUARDIAN_SECRET_KEY=...
       # PostgreSQL only: point at the copied database, not your live one
       # - DATABASE_TYPE=postgres
-      # - DATABASE_NAME=mydia_next
+      # - DATABASE_NAME=mydia_copy
     volumes:
       - ./config/mydia-copy:/config
       - /path/to/media:/media:ro
@@ -89,11 +95,11 @@ services:
 
 ### Switching and rolling back
 
-To switch your main container, change the image to `ghcr.io/getmydia/mydia:next`, add `stop_grace_period: 30s` (shutdown can wait up to 15 seconds for a running job, longer than Docker's 10-second default), and pull and restart. Volumes, ports, `PUID`/`PGID`, GPU devices, and VPN capabilities stay the same. You will need to sign in to the web UI again.
+To switch your main container, change the image to `ghcr.io/getmydia/mydia:master` (`master-pg` with PostgreSQL), add `stop_grace_period: 30s` (shutdown can wait up to 15 seconds for a running job, longer than Docker's 10-second default), and pull and restart. Volumes, ports, `PUID`/`PGID`, GPU devices, and VPN capabilities stay the same. You will need to sign in to the web UI again.
 
-To go back, stop the container, restore your backup from before the switch, and put the old image back. Don't start the Elixir server on a database that `next` has written to.
+To go back, stop the container, restore your backup from before the switch, and put the old image back (`0.21` or `0.21-pg`). With PostgreSQL, restore your dump into a new, empty database. Don't start the Elixir server on a database the Rust server has written to.
 
-The full guide is in [`docs/using/how-to/upgrade-to-rust.md`](https://github.com/getmydia/mydia/blob/master/docs/using/how-to/upgrade-to-rust.md). If you hit a bug, please [open a GitHub issue](https://github.com/getmydia/mydia/issues), mention that you are running `next`, and include the output of:
+The [upgrade guide](https://github.com/getmydia/mydia/blob/master/docs/using/how-to/upgrade-to-rust.md) has every step. If you hit a bug, please [open a GitHub issue](https://github.com/getmydia/mydia/issues), mention that you are running the Rust server, and include the output of:
 
 ```bash
 docker compose exec mydia /app/bin/mydia --version
@@ -107,7 +113,7 @@ These numbers compare production release builds of both servers (`MIX_ENV=prod m
 
 Measured via `/proc/<pid>/smaps_rollup` (RSS) for Mydia Server and `docker stats` for `mydia-relay`:
 
-| Workload | Elixir | Rust (`next`) | Reduction |
+| Workload | Elixir | Rust | Reduction |
 |---|---:|---:|---:|
 | Server, idle after boot | 640 MiB | **83 MiB** | **7.7x less RAM** |
 | Server, single active client (`c = 1`) | 637 MiB | **153 MiB** | **4.2x less RAM** |
@@ -118,7 +124,7 @@ Most of the Rust server's RSS growth under load (`83 MiB` to `239 MiB`) is SQLit
 
 ### Startup and request performance
 
-| Benchmark | Elixir | Rust (`next`) | Result |
+| Benchmark | Elixir | Rust | Result |
 |---|---:|---:|---|
 | Cold startup to HTTP 200 `/health` (warm FS / cold boot) | 1.60-2.84 s (4.56 s cold) | **44-85 ms** (383 ms cold) | **~33x faster boot** |
 | GraphQL `MoviesFiltered(first: 50)`, `p50` (`c = 1`) | 31.3 ms | **9.8 ms** | **3.2x lower latency** |
@@ -133,7 +139,7 @@ Elixir still beats Rust on `TvShowDetail` at 32 concurrent clients (188 req/s vs
 
 ### Binary and Docker image size
 
-| Artifact (`linux/amd64`) | Elixir | Rust (`next`) | Difference |
+| Artifact (`linux/amd64`) | Elixir | Rust | Difference |
 |---|---:|---:|---|
 | Server app payload (uncompressed) | ~239 MB x 2 DB builds | **109.1 MB** single binary (SPA + SQLite + Postgres) | **2.2x smaller** (1 build instead of 2) |
 | Server Docker image (compressed pull) | 304.1 MB x 2 (`:latest` + `:latest-pg`) | **~245 MB** full image (or **~45 MB** minimal distroless) | 1 image per arch, **6.8x smaller** minimal |
@@ -141,4 +147,4 @@ Elixir still beats Rust on `TvShowDetail` at 32 concurrent clients (188 req/s vs
 
 Most of the ~245 MB full server image is runtime tooling rather than Mydia itself (~180 MB for `ffmpeg` and Intel/Mesa VA-API & Vulkan GPU transcoding drivers, plus ~20 MB for `rqbit` and `gluetun`). Dropping ERTS and shipping one image for both databases still makes pulls smaller.
 
-If you give `next` a spin, let me know how it goes [on GitHub](https://github.com/getmydia/mydia/issues).
+If you give it a spin, let me know how it goes [on GitHub](https://github.com/getmydia/mydia/issues).
