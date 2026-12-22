@@ -32,6 +32,9 @@ mod cardigann_definitions;
 #[path = "cardigann_engine.rs"]
 mod cardigann_engine;
 
+#[path = "cardigann_engine_api.rs"]
+mod cardigann_engine_api;
+
 #[path = "configs.rs"]
 mod configs;
 
