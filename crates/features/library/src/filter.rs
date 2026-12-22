@@ -157,6 +157,19 @@ fn value(v: &FilterValue) -> Value {
     }
 }
 
+/// `v` as the right-hand side of a comparison. sqlx caches a Postgres prepared
+/// statement by its SQL alone, with the parameter types of its first use, so
+/// a float sent after an integer to the same SQL would be read as an integer.
+/// The cast gives floats their own SQL.
+fn operand(backend: Backend, v: &FilterValue) -> SimpleExpr {
+    match (backend, v) {
+        (Backend::Postgres, FilterValue::Float(_)) => {
+            Expr::cust_with_values("$1::double precision", [value(v)])
+        }
+        _ => Expr::val(value(v)),
+    }
+}
+
 fn always(truth: bool) -> SimpleExpr {
     Expr::cust(if truth { "1 = 1" } else { "1 = 0" })
 }
@@ -168,7 +181,7 @@ pub fn expr(backend: Backend, predicate: &ItemPredicate) -> SimpleExpr {
         ItemPredicate::False => always(false),
         ItemPredicate::Cmp(field, op, v) => {
             let lhs = field_expr(backend, field);
-            let rhs = value(v);
+            let rhs = operand(backend, v);
             match op {
                 CmpOp::Eq => lhs.eq(rhs),
                 CmpOp::Gt => lhs.gt(rhs),
@@ -180,10 +193,10 @@ pub fn expr(backend: Backend, predicate: &ItemPredicate) -> SimpleExpr {
         ItemPredicate::In(_, values) if values.is_empty() => always(false),
         ItemPredicate::NotIn(_, values) if values.is_empty() => always(true),
         ItemPredicate::In(field, values) => {
-            field_expr(backend, field).is_in(values.iter().map(value))
+            field_expr(backend, field).is_in(values.iter().map(|v| operand(backend, v)))
         }
         ItemPredicate::NotIn(field, values) => {
-            field_expr(backend, field).is_not_in(values.iter().map(value))
+            field_expr(backend, field).is_not_in(values.iter().map(|v| operand(backend, v)))
         }
         ItemPredicate::IsNull(field) => field_expr(backend, field).is_null(),
         ItemPredicate::Like(field, pattern) => field_expr(backend, field).like(pattern.as_str()),

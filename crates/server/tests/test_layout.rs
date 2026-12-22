@@ -9,6 +9,19 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The crates outside the workspace (`exclude` in the root `Cargo.toml`):
+/// they do not link the server's dependencies.
+fn excluded(root: &Path) -> Vec<PathBuf> {
+    let cargo = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    let (_, list) = cargo.split_once("\nexclude = [").unwrap();
+    let (list, _) = list.split_once(']').unwrap();
+    list.split('"')
+        .skip(1)
+        .step_by(2)
+        .map(|path| root.join(path))
+        .collect()
+}
+
 fn crates_with_tests(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -25,9 +38,16 @@ fn crates_with_tests(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn integration_tests_are_one_binary() {
-    let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let crates_dir = root.join("crates");
     let mut crates = Vec::new();
     crates_with_tests(&crates_dir, &mut crates);
+    let excluded = excluded(root);
+    crates.retain(|krate| !excluded.iter().any(|path| krate.starts_with(path)));
+    assert!(crates.len() > 20, "found only {crates:?}");
 
     let mut problems = Vec::new();
     for krate in crates {

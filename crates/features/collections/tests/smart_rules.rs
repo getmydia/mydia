@@ -894,6 +894,24 @@ async fn filters_by_vote_average() {
     }
 }
 
+/// A pooled Postgres connection that prepared the filter for an integer must
+/// not read the next decimal as an integer.
+#[tokio::test]
+async fn vote_average_integers_and_decimals_share_connections() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let rated = env
+            .item(movie("Rated").meta(json!({"vote_average": 8.5})))
+            .await;
+        for _ in 0..40 {
+            for (value, want) in [(json!(8), vec![]), (json!(8.5), vec![rated])] {
+                let rules = cond("metadata.vote_average", "eq", value.clone());
+                assert_eq!(query(&env, &rules).await, want, "{value}");
+            }
+        }
+    }
+}
+
 #[tokio::test]
 async fn filters_by_genres_contains_and_contains_any() {
     for backend in backends() {
