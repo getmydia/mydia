@@ -63,6 +63,8 @@ enum Step {
     Delivered,
     Loaded(Arc<FakeEngine>),
     Fail(DeliveryError),
+    /// Runs a function, then goes on to the next step without waiting.
+    Then(Box<dyn FnOnce() + Send>, Box<Step>),
 }
 
 struct FakeSource {
@@ -95,7 +97,12 @@ impl FakeSource {
     }
 
     async fn step(&self) -> Step {
-        self.steps.lock().await.recv().await.unwrap()
+        let mut step = self.steps.lock().await.recv().await.unwrap();
+        while let Step::Then(run, next) = step {
+            run();
+            step = *next;
+        }
+        step
     }
 }
 
@@ -122,7 +129,7 @@ impl EngineSource for FakeSource {
                 Step::Progress(bytes, total) => progress(bytes, total),
                 Step::Delivered => break Ok(PathBuf::from("engine")),
                 Step::Fail(error) => break Err(error),
-                Step::Loaded(_) => panic!("nothing was delivered"),
+                Step::Loaded(_) | Step::Then(..) => panic!("nothing was delivered"),
             }
         };
         unfinished.1 = false;
@@ -135,7 +142,7 @@ impl EngineSource for FakeSource {
         match self.step().await {
             Step::Loaded(engine) => Ok(engine),
             Step::Fail(error) => Err(error),
-            Step::Progress(..) | Step::Delivered => panic!("already delivered"),
+            Step::Progress(..) | Step::Delivered | Step::Then(..) => panic!("already delivered"),
         }
     }
 
@@ -231,6 +238,20 @@ fn run(result: Result<Vec<SearchResult>, IndexerError>) -> EngineRun<Vec<SearchR
     }
 }
 
+/// Answers 429. The wait is only in what the engine measured, as when a login
+/// was refused before the search.
+fn limited_engine() -> FakeEngine {
+    FakeEngine::new(|| EngineRun {
+        retry_after_ms: Some(900_000),
+        ..run(Err(IndexerError::rate_limited(
+            "Rate limit exceeded",
+            None,
+            None,
+            None,
+        )))
+    })
+}
+
 struct Bench {
     env: Env,
     source: Arc<FakeSource>,
@@ -269,6 +290,18 @@ impl Bench {
         settle().await;
         assert_eq!(bench.source.deliveries(), 1);
         bench
+    }
+
+    /// With the real source for `artifact`.
+    fn with_artifact(mut self, artifact: Artifact) -> Self {
+        let (db, config) = (self.env.db.db().clone(), self.env.config.clone());
+        let clock = self.env.clock.clone();
+        let source = ProwlarrSource::new(Ok(artifact), db.clone(), config.clone(), clock.clone())
+            .with_address_policy(AddressPolicy::Approved);
+        let builtin = BuiltinEngine::new(db, config.clone());
+        let events = self.events.clone();
+        self.engines = CardigannEngines::new(Arc::new(source), builtin, config, events, clock);
+        self
     }
 
     /// With `engine` active.
@@ -426,6 +459,14 @@ fn in_state(state: TransitionState) -> Transition {
     }
 }
 
+fn artifact(base: &str, sha256: String) -> Artifact {
+    Artifact {
+        file_name: "cardigann-new-linux-x86_64.cwasm".to_owned(),
+        url: format!("{base}/engine.gz"),
+        sha256,
+    }
+}
+
 async fn tracker(status: u16) -> FakeServer {
     FakeServer::start(FakeServer::handler(move |_| {
         FakeServer::text(status, LANTERN_ROWS)
@@ -487,6 +528,23 @@ async fn the_default_downloads_nothing() {
     let snapshot = bench.engines.snapshot();
     assert_eq!(snapshot.desired, EngineKind::Builtin);
     assert_eq!(snapshot.transition, None);
+}
+
+#[tokio::test]
+async fn the_default_leaves_the_network_and_the_disk_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let vars = [("MYDIA_DATA_DIR", root.path().to_str().unwrap())];
+    let server = tracker(404).await;
+    let bench = Bench::new(Backend::Sqlite, &vars).await;
+    let bench = bench.with_artifact(artifact(&server.base, "0".repeat(64)));
+    bench.engines.start();
+    bench.engines.reconcile();
+    bench.engines.retry_now();
+    // Enough for a request to a server on this machine.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(requests(&server), 0);
+    assert!(!root.path().join("cardigann").exists());
+    assert_eq!(bench.engines.snapshot().transition, None);
 }
 
 #[tokio::test]
@@ -694,6 +752,54 @@ async fn switching_back_mid_download_cancels_it() {
     assert_eq!(bench.transition(), in_state(TransitionState::Pending));
 }
 
+/// Aborting a task only works at its next await. What one reports before that,
+/// about a switch that was undone, must not count.
+#[tokio::test]
+async fn an_undone_switch_reports_nothing_more() {
+    /// Undoes a switch that got `before`, right before the source goes on to
+    /// `last`. Neither the source nor the switcher waits in between.
+    async fn undo(before: Vec<Step>, last: Step) -> Bench {
+        let bench = Bench::new(Backend::Sqlite, &[]).await;
+        bench.save("prowlarr").await;
+        bench.engines.reconcile();
+        settle().await;
+        for step in before {
+            bench.step(step).await;
+        }
+        assert!(bench.engines.snapshot().transition.is_some());
+        // Not applied yet, since nothing here watches the setting.
+        bench.save("builtin").await;
+        assert_eq!(bench.engines.snapshot().desired, EngineKind::Prowlarr);
+        let mut events = bench.events.subscribe::<CardigannEngineChanged>();
+        let engines = bench.engines.clone();
+        let undo = Box::new(move || engines.reconcile());
+        bench.step(Step::Then(undo, Box::new(last))).await;
+        let undone = EngineSnapshot {
+            desired: EngineKind::Builtin,
+            active: EngineKind::Builtin,
+            transition: None,
+        };
+        assert_eq!(bench.engines.snapshot(), undone);
+        assert_eq!(events.try_recv().unwrap(), CardigannEngineChanged(undone));
+        assert!(events.try_recv().is_err());
+        bench
+    }
+
+    undo(vec![], Step::Progress(MB, None)).await;
+    let bench = undo(vec![], Step::Delivered).await;
+    assert_eq!(bench.source.loads.load(Ordering::SeqCst), 0);
+    undo(vec![], offline()).await;
+    undo(
+        vec![Step::Delivered],
+        Step::Fail(DeliveryError::Incompatible("wrong wasmtime".to_owned())),
+    )
+    .await;
+    let engine = FakeEngine::empty();
+    let dropped = engine.dropped.clone();
+    undo(vec![Step::Delivered], Step::Loaded(Arc::new(engine))).await;
+    assert!(dropped.load(Ordering::SeqCst));
+}
+
 #[tokio::test]
 async fn switching_back_lets_running_calls_finish() {
     let mut engine = FakeEngine::empty();
@@ -792,24 +898,12 @@ async fn an_upgrade_offline_keeps_the_old_file() {
         ("CARDIGANN_ENGINE", "prowlarr"),
         ("MYDIA_DATA_DIR", data_dir),
     ];
-    let env = test_env(Backend::Sqlite, &vars, "").await;
+    let bench = Bench::new(Backend::Sqlite, &vars).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
     drop(listener);
-    let artifact = Artifact {
-        file_name: "cardigann-new-linux-x86_64.cwasm".to_owned(),
-        url: format!("http://{address}/engine.gz"),
-        sha256: "0".repeat(64),
-    };
-    let (db, config, clock) = (env.db.db(), &env.config, env.clock.clone());
-    let source = ProwlarrSource::new(Ok(artifact), db.clone(), config.clone(), clock.clone());
-    let engines = CardigannEngines::new(
-        Arc::new(source),
-        BuiltinEngine::new(db.clone(), config.clone()),
-        config.clone(),
-        EventBus::new(16),
-        clock,
-    );
+    let bench = bench.with_artifact(artifact(&base, "0".repeat(64)));
+    let engines = &bench.engines;
     engines.start();
     let failed = async {
         loop {
@@ -841,27 +935,8 @@ async fn an_offline_file_is_loaded_and_searches() {
         ("CARDIGANN_ENGINE_PATH", file.to_str().unwrap()),
         ("MYDIA_DATA_DIR", root.path().to_str().unwrap()),
     ];
-    let mut bench = Bench::new(Backend::Sqlite, &vars).await;
-    let artifact = Artifact {
-        file_name: "cardigann-new-linux-x86_64.cwasm".to_owned(),
-        url: "http://127.0.0.1:9/engine.gz".to_owned(),
-        sha256: sha256_of(&file),
-    };
-    let (db, config) = (bench.env.db.db().clone(), bench.env.config.clone());
-    let source = ProwlarrSource::new(
-        Ok(artifact),
-        db.clone(),
-        config.clone(),
-        bench.env.clock.clone(),
-    )
-    .with_address_policy(AddressPolicy::Approved);
-    bench.engines = CardigannEngines::new(
-        Arc::new(source),
-        BuiltinEngine::new(db, config.clone()),
-        config,
-        bench.events.clone(),
-        bench.env.clock.clone(),
-    );
+    let bench = Bench::new(Backend::Sqlite, &vars).await;
+    let bench = bench.with_artifact(artifact("http://127.0.0.1:9", sha256_of(&file)));
     bench.engines.start();
     let loaded = async {
         while bench.engines.active() == EngineKind::Builtin {
@@ -973,6 +1048,47 @@ async fn searches_and_probes_use_the_active_engine() {
 }
 
 #[tokio::test]
+async fn a_probe_alone_stores_what_it_learned() {
+    let engine = FakeEngine::new(|| EngineRun {
+        promoted_link: Some("https://second.invalid/".to_owned()),
+        flaresolverr_required: true,
+        ..run(Ok(Vec::new()))
+    });
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    let model = bench.insert("http://127.0.0.1:9").await;
+    let id = model.id.0.to_string();
+    let service = bench.service();
+    service.test_cardigann_definition(&id).await.unwrap();
+    let after = bench.reload(&model).await;
+    assert_eq!(
+        after.active_link.as_deref(),
+        Some("https://second.invalid/")
+    );
+    assert_eq!(after.flaresolverr_required, Some(true));
+}
+
+#[tokio::test]
+async fn a_rate_limited_probe_starts_the_cooldown() {
+    let engine = limited_engine();
+    let seen = engine.seen.clone();
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    let model = bench.insert("http://127.0.0.1:9").await;
+    let id = model.id.0.to_string();
+    let service = bench.service();
+    let health = service.test_cardigann_definition(&id).await.unwrap();
+    assert_eq!(health.rate_limited, Some(true));
+    assert_eq!(health.status, "degraded");
+    let calls = || seen.lock().unwrap().len();
+    assert_eq!(calls(), 1);
+    bench.env.clock.advance(TimeDelta::seconds(899));
+    search(&service).await;
+    assert_eq!(calls(), 1);
+    bench.env.clock.advance(TimeDelta::seconds(2));
+    search(&service).await;
+    assert_eq!(calls(), 2);
+}
+
+#[tokio::test]
 async fn a_failed_probe_reads_like_the_builtin_ones() {
     let failures: [(IndexerError, &str, &str); 3] = [
         (
@@ -1064,17 +1180,7 @@ async fn a_deadline_is_recorded_for_the_engine_that_ran() {
 
 #[tokio::test]
 async fn cooldowns_and_query_limits_still_apply() {
-    // The wait is only in what the engine measured, as when a login was
-    // refused before the search.
-    let engine = FakeEngine::new(|| EngineRun {
-        retry_after_ms: Some(900_000),
-        ..run(Err(IndexerError::rate_limited(
-            "Rate limit exceeded",
-            None,
-            None,
-            None,
-        )))
-    });
+    let engine = limited_engine();
     let seen = engine.seen.clone();
     let bench = Bench::active(Backend::Sqlite, engine).await;
     bench.insert("http://127.0.0.1:9").await;
