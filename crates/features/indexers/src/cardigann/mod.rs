@@ -96,7 +96,10 @@ pub struct SearchConfig {
 pub struct SettingSpec {
     pub name: String,
     pub kind: Option<String>,
+    pub label: Option<String>,
     pub default: Option<Value>,
+    /// A `select`'s options as (value, label), in the definition's order.
+    pub options: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -662,10 +665,36 @@ fn parse_settings(yaml: &Yaml) -> Vec<SettingSpec> {
             Some(SettingSpec {
                 name,
                 kind,
+                label: yaml_string(map_get(map, "label")).filter(|l| !l.is_empty()),
                 default,
+                options: parse_setting_options(map_get(map, "options")),
             })
         })
         .collect()
+}
+
+/// A setting's options: a value to label map, or a list of `{name, value}`
+/// entries or bare values (`normalize_select_options/1`).
+fn parse_setting_options(value: Option<&Yaml>) -> Vec<(String, String)> {
+    match value {
+        Some(Yaml::Mapping(map)) => map
+            .iter()
+            .map(|(value, label)| (value_to_string(value), value_to_string(label)))
+            .collect(),
+        Some(Yaml::Sequence(items)) => items
+            .iter()
+            .map(|item| {
+                let entry = item.as_mapping().and_then(|map| {
+                    Some((
+                        value_to_string(map_get(map, "value")?),
+                        value_to_string(map_get(map, "name")?),
+                    ))
+                });
+                entry.unwrap_or_else(|| (value_to_string(item), value_to_string(item)))
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn parse_replaces(value: Option<&Yaml>) -> Vec<String> {

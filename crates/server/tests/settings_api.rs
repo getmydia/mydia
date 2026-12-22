@@ -289,6 +289,37 @@ async fn general_lists_categories_with_sources() {
     }
 }
 
+/// The `FlareSolverr` dialog edits keys the general page does not list.
+#[tokio::test]
+async fn one_setting_is_shown_with_its_effective_value_and_source() {
+    for backend in backends() {
+        let app = App::new(backend, &[("FLARESOLVERR_ENABLED", "true")]).await;
+        let cookie = app.admin().await;
+        let get = async |key: &str, cookie: &str| {
+            app.call(
+                "GET",
+                &format!("/api/v1/settings/general/{key}"),
+                None,
+                cookie,
+            )
+            .await
+        };
+        let enabled = get("flaresolverr.enabled", &cookie).await;
+        assert_eq!(enabled.status, StatusCode::OK);
+        assert_eq!(enabled.body["value"], json!(true));
+        assert_eq!(enabled.body["source"], "environment_variable");
+        let timeout = get("flaresolverr.timeout", &cookie).await;
+        assert_eq!(timeout.body["value"], json!(60000));
+        assert_eq!(timeout.body["source"], "default");
+
+        let unknown = get("no.such_key", &cookie).await;
+        assert_eq!(unknown.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let viewer = app.session("viewer", Role::User).await;
+        let refused = get("flaresolverr.enabled", &viewer).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    }
+}
+
 #[tokio::test]
 async fn put_rejects_env_controlled_key_with_elixir_message() {
     for backend in backends() {

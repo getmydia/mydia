@@ -120,6 +120,28 @@ impl From<cardigann_definitions::Model> for DefinitionView {
     }
 }
 
+/// One setting a definition declares, as the configure dialog renders it.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = IndexerDefinitionSetting)]
+pub struct DefinitionSetting {
+    pub name: String,
+    /// `text`, `password`, `checkbox`, `select`, `info` or another type the
+    /// definition names.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub label: Option<String>,
+    /// The declared default, as text (`true`/`false` for a checkbox).
+    pub default: Option<String>,
+    pub options: Vec<DefinitionSettingOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = IndexerDefinitionSettingOption)]
+pub struct DefinitionSettingOption {
+    pub value: String,
+    pub label: String,
+}
+
 /// Result of a Cardigann health check (`CardigannHealthCheck.test_result`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[schema(as = IndexerCardigannTestResult)]
@@ -217,6 +239,32 @@ impl Definitions {
             .await?
             .ok_or_else(|| IndexerError::NotFound("Indexer definition not found".to_owned()))?;
         Ok(DefinitionView::from(row))
+    }
+
+    /// The settings the definition declares; none when its YAML does not parse
+    /// (the `configure_library_indexer` event).
+    pub async fn settings(&self, id: &str) -> Result<Vec<DefinitionSetting>, IndexerError> {
+        let model = self.get_model(id).await?;
+        let specs = cardigann::parse_definition(&model.definition)
+            .map(|parsed| parsed.settings)
+            .unwrap_or_default();
+        Ok(specs
+            .into_iter()
+            .map(|spec| DefinitionSetting {
+                name: spec.name,
+                kind: spec.kind.unwrap_or_else(|| "text".to_owned()),
+                label: spec.label,
+                default: spec.default.map(|value| match value {
+                    Value::String(text) => text,
+                    other => other.to_string(),
+                }),
+                options: spec
+                    .options
+                    .into_iter()
+                    .map(|(value, label)| DefinitionSettingOption { value, label })
+                    .collect(),
+            })
+            .collect())
     }
 
     pub async fn get_model(&self, id: &str) -> Result<cardigann_definitions::Model, IndexerError> {

@@ -26,7 +26,10 @@ use utoipa::{IntoParams, OpenApi, ToSchema};
 
 use crate::category;
 use crate::configs::{IndexerConfigInput, IndexerConfigView, TrackerRuleInput, TrackerRuleView};
-use crate::definitions::{CardigannTestResult, DefinitionFilter, DefinitionView, SyncStats};
+use crate::definitions::{
+    CardigannTestResult, DefinitionFilter, DefinitionSetting, DefinitionSettingOption,
+    DefinitionView, SyncStats,
+};
 use crate::error::IndexerError;
 use crate::health::{HealthResult, RateLimitStats};
 use crate::manual::{ManualGrabRequest, ManualSearchRequest, ManualSearchResponse};
@@ -76,6 +79,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/cardigann/sync", post(sync_definitions))
         .route("/cardigann/definitions", get(list_definitions))
         .route("/cardigann/definitions/{id}", get(get_definition))
+        .route(
+            "/cardigann/definitions/{id}/settings",
+            get(get_definition_settings),
+        )
         .route("/cardigann/definitions/{id}/add", post(add_definition))
         .route(
             "/cardigann/definitions/{id}/remove",
@@ -136,6 +143,7 @@ pub(crate) fn routes() -> Router<AppState> {
         sync_definitions,
         list_definitions,
         get_definition,
+        get_definition_settings,
         add_definition,
         remove_definition,
         enable_definition,
@@ -165,6 +173,8 @@ pub(crate) fn routes() -> Router<AppState> {
         TrackerRuleView,
         TrackerRuleInput,
         TrackerRow,
+        DefinitionSetting,
+        DefinitionSettingOption,
         DefinitionView,
         CardigannTestResult,
         SyncStats,
@@ -1112,6 +1122,27 @@ pub(crate) async fn get_definition(
     Path(id): Path<String>,
 ) -> Result<Json<DefinitionView>, ApiError> {
     Ok(Json(service(&state).get_definition(&id).await?))
+}
+
+/// Lists the settings a Cardigann definition declares.
+#[utoipa::path(
+    get,
+    path = "/cardigann/definitions/{id}/settings",
+    operation_id = "indexers_get_definition_settings",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "Declared settings", body = [DefinitionSetting]),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn get_definition_settings(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<DefinitionSetting>>, ApiError> {
+    Ok(Json(service(&state).definition_settings(&id).await?))
 }
 
 /// Adds a Cardigann definition to the library and enables it.

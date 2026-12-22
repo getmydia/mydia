@@ -24,6 +24,7 @@ export type IndexerScoreBreakdown = components["schemas"]["IndexerScoreBreakdown
 export type PriorAttempt = components["schemas"]["PriorAttempt"];
 export type IndexerCardigannDefinition = components["schemas"]["IndexerCardigannDefinition"];
 export type IndexerCardigannTestResult = components["schemas"]["IndexerCardigannTestResult"];
+export type IndexerDefinitionSetting = components["schemas"]["IndexerDefinitionSetting"];
 export type IndexerDefinitionSyncStats = components["schemas"]["IndexerDefinitionSyncStats"];
 export type IndexerTrackerRow = components["schemas"]["IndexerTrackerRow"];
 export type TrackerRuleConfig = components["schemas"]["TrackerRuleConfig"];
@@ -40,6 +41,7 @@ export const indexersKeys = {
   all: ["indexers"] as const,
   list: () => ["indexers", "list"] as const,
   detail: (id: string) => ["indexers", "detail", id] as const,
+  definitionSettings: (id: string) => ["indexers", "definition-settings", id] as const,
   definitions: (enabledOnly: boolean) =>
     ["indexers", "definitions", enabledOnly ? "enabled" : "all"] as const,
   trackers: () => ["indexers", "trackers"] as const,
@@ -463,6 +465,24 @@ export async function disableDefinition(id: string): Promise<IndexerCardigannDef
   return data;
 }
 
+/** The settings a definition declares, for its configure dialog. */
+export function definitionSettingsQuery(id: string) {
+  return queryOptions({
+    queryKey: indexersKeys.definitionSettings(id),
+    queryFn: async (): Promise<IndexerDefinitionSetting[]> => {
+      const { data, error, response } = await api.GET(
+        "/api/v1/indexers/cardigann/definitions/{id}/settings",
+        { params: { path: { id } } },
+      );
+      check(response.ok, error);
+      if (!data) {
+        throw new Error("could not load definition settings");
+      }
+      return data;
+    },
+  });
+}
+
 export async function configureDefinition(
   id: string,
   config: Record<string, unknown>,
@@ -526,16 +546,18 @@ export function flaresolverrSettingsQuery() {
   return queryOptions({
     queryKey: [...indexersKeys.all, "flaresolverr-settings"] as const,
     queryFn: async (): Promise<Record<string, SettingRow>> => {
-      const { data, error, response } = await api.GET("/api/v1/settings/general");
-      check(response.ok, error);
       const rows: Record<string, SettingRow> = {};
-      for (const category of data?.categories ?? []) {
-        for (const row of category.rows) {
-          if ((FLARESOLVERR_KEYS as readonly string[]).includes(row.key)) {
-            rows[row.key] = row;
+      await Promise.all(
+        FLARESOLVERR_KEYS.map(async (key) => {
+          const { data, error, response } = await api.GET("/api/v1/settings/general/{key}", {
+            params: { path: { key } },
+          });
+          check(response.ok, error);
+          if (data) {
+            rows[key] = data;
           }
-        }
-      }
+        }),
+      );
       return rows;
     },
   });

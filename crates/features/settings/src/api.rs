@@ -4,7 +4,7 @@
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get, put};
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use mydia_config::{Resolved, SettingDef, SettingKind, Source};
 use mydia_http::auth::{AdminUser, AtLeast};
@@ -23,13 +23,13 @@ pub(crate) const MASK: &str = "••••••••";
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/general", get(general))
-        .route("/general/{key}", put(update))
+        .route("/general/{key}", get(show).put(update))
         .route("/invalid/{id}", delete(delete_invalid))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(general, update, delete_invalid),
+    paths(general, show, update, delete_invalid),
     components(schemas(
         GeneralSettings,
         HwaccelBody,
@@ -309,6 +309,30 @@ pub(crate) async fn general(
         invalid,
         hwaccel,
     }))
+}
+
+/// One setting, for the pages that edit keys the general page does not list
+/// (the `FlareSolverr` dialog on the indexers page).
+#[utoipa::path(
+    get,
+    path = "/general/{key}",
+    operation_id = "settings_get_setting",
+    tag = "settings",
+    params(("key" = String, Path, description = "Dotted setting key")),
+    responses(
+        (status = 200, description = "The effective setting", body = SettingRow),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Unknown key", body = ErrorBody)
+    )
+)]
+pub(crate) async fn show(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(key): Path<String>,
+) -> Result<Json<SettingRow>, ApiError> {
+    let settings = Settings::from_state(&state);
+    let def = settings.def(&key)?;
+    Ok(Json(SettingRow::new(def, settings.resolve(def))))
 }
 
 /// Stores a setting and reloads the configuration. A value equal to the

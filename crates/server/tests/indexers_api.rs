@@ -650,7 +650,7 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
         .await;
         let definition_id = Uuid::new_v4();
         let yaml = format!(
-            "---\nid: api-fake\nname: ApiFake\ndescription: API test\nlanguage: en-US\ntype: public\nencoding: UTF-8\nlinks:\n  - {}/\ncaps:\n  modes:\n    search: [q]\nsearch:\n  paths:\n    - path: search\n      response:\n        type: html\n  rows:\n    selector: \"tr.row\"\n  fields:\n    title:\n      selector: td.title\n    download:\n      selector: a.dl\n      attribute: href\n",
+            "---\nid: api-fake\nname: ApiFake\ndescription: API test\nlanguage: en-US\ntype: public\nencoding: UTF-8\nlinks:\n  - {}/\nsettings:\n  - name: cookie\n    type: text\n    label: Cookie\n  - name: freeleech\n    type: checkbox\n    label: Search freeleech only\n    default: false\n  - name: sort\n    type: select\n    label: Sort requested from site\n    default: 4\n    options:\n      4: created\n      7: seeders\ncaps:\n  modes:\n    search: [q]\nsearch:\n  paths:\n    - path: search\n      response:\n        type: html\n  rows:\n    selector: \"tr.row\"\n  fields:\n    title:\n      selector: td.title\n    download:\n      selector: a.dl\n      attribute: href\n",
             cardigann_server.base
         );
         let ts = "2027-01-01T00:00:00Z";
@@ -694,6 +694,36 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
         assert_eq!(def["id"], definition_id.to_string());
         assert_eq!(def["indexer_id"], "api-fake");
         assert_eq!(def["in_library"], false);
+
+        // The configure dialog gets the settings the definition declares.
+        let settings_path =
+            format!("/api/v1/indexers/cardigann/definitions/{definition_id}/settings");
+        let res = app.call("GET", &settings_path, None, &admin).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(
+            res.body,
+            json!([
+                {"name": "cookie", "type": "text", "label": "Cookie", "default": null, "options": []},
+                {
+                    "name": "freeleech", "type": "checkbox", "label": "Search freeleech only",
+                    "default": "false", "options": []
+                },
+                {
+                    "name": "sort", "type": "select", "label": "Sort requested from site",
+                    "default": "4",
+                    "options": [
+                        {"value": "4", "label": "created"},
+                        {"value": "7", "label": "seeders"}
+                    ]
+                },
+            ])
+        );
+        let unknown = format!(
+            "/api/v1/indexers/cardigann/definitions/{}/settings",
+            Uuid::new_v4()
+        );
+        let res = app.call("GET", &unknown, None, &admin).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
 
         // Enabling before adding to the library is refused.
         let res = app

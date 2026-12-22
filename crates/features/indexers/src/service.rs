@@ -572,6 +572,13 @@ impl IndexersService {
         self.definitions().get(id).await
     }
 
+    pub async fn definition_settings(
+        &self,
+        id: &str,
+    ) -> Result<Vec<crate::definitions::DefinitionSetting>, IndexerError> {
+        self.definitions().settings(id).await
+    }
+
     pub async fn add_definition(&self, id: &str) -> Result<DefinitionView, IndexerError> {
         self.definitions().add(id, self.now()).await
     }

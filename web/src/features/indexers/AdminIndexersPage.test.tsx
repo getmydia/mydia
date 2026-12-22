@@ -206,21 +206,15 @@ test("admin_indexers_edits_flaresolverr_and_tests_the_form_url", async () => {
   });
   const calls = stubApi(
     baseRoutes({
-      "GET /api/v1/settings/general": {
-        body: {
-          invalid: [],
-          categories: [
-            {
-              name: "FlareSolverr",
-              rows: [
-                row("flaresolverr.enabled", false),
-                row("flaresolverr.url", null),
-                row("flaresolverr.timeout", 60000),
-                row("flaresolverr.max_timeout", 120000, "environment_variable"),
-              ],
-            },
-          ],
-        },
+      "GET /api/v1/settings/general/flaresolverr.enabled": {
+        body: row("flaresolverr.enabled", false),
+      },
+      "GET /api/v1/settings/general/flaresolverr.url": { body: row("flaresolverr.url", null) },
+      "GET /api/v1/settings/general/flaresolverr.timeout": {
+        body: row("flaresolverr.timeout", 60000),
+      },
+      "GET /api/v1/settings/general/flaresolverr.max_timeout": {
+        body: row("flaresolverr.max_timeout", 120000, "environment_variable"),
       },
       "POST /api/v1/indexers/flaresolverr/test": {
         body: { status: "healthy", version: "3.3.21", error: null },
@@ -613,6 +607,7 @@ test("admin_indexers_cardigann_library_config_and_browser", async () => {
       [`PUT /api/v1/indexers/cardigann/definitions/${DEF_ID}/flaresolverr`]: {
         body: { ...libraryDef, flaresolverr_enabled: true },
       },
+      [`GET /api/v1/indexers/cardigann/definitions/${DEF_ID}/settings`]: { body: [] },
       [`PUT /api/v1/indexers/cardigann/definitions/${DEF_ID}/config`]: {
         body: { ...libraryDef, config: { username: "old", password: "secret" } },
       },
@@ -659,7 +654,7 @@ test("admin_indexers_cardigann_library_config_and_browser", async () => {
 
   fireEvent.click(within(libraryRow()).getByRole("button", { name: "Configure" }));
   const configDialog = screen.getByRole("dialog", { name: "Configure ApiFake" });
-  expect(within(configDialog).getByLabelText("Username")).toHaveValue("old");
+  expect(await within(configDialog).findByLabelText("Username")).toHaveValue("old");
   fireEvent.change(within(configDialog).getByLabelText("Password"), {
     target: { value: "secret" },
   });
@@ -744,4 +739,62 @@ test("a_paused_prowlarr_indexer_is_named_and_can_be_retested", async () => {
   expect(
     await screen.findByText("1 indexer paused by Prowlarr: Birch Tracker (2d left)"),
   ).toBeInTheDocument();
+});
+
+test("admin_indexers_library_config_shows_the_definitions_settings", async () => {
+  const setting = (over: Record<string, unknown>) => ({
+    label: null,
+    default: null,
+    options: [],
+    ...over,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/indexers/cardigann/definitions": {
+        body: [definition({ config: { sort: "7", freeleech: true, legacy: "kept" } })],
+      },
+      [`GET /api/v1/indexers/cardigann/definitions/${DEF_ID}/settings`]: {
+        body: [
+          setting({ name: "cookie", type: "text", label: "Cookie" }),
+          setting({ name: "info_cookie", type: "info_cookie" }),
+          setting({ name: "rss_key", type: "password" }),
+          setting({ name: "freeleech", type: "checkbox", label: "Freeleech only" }),
+          setting({
+            name: "sort",
+            type: "select",
+            label: "Sort requested from site",
+            default: "4",
+            options: [
+              { value: "4", label: "created" },
+              { value: "7", label: "seeders" },
+            ],
+          }),
+          setting({ name: "note", type: "info", label: "Account", default: "Log in monthly." }),
+        ],
+      },
+      [`PUT /api/v1/indexers/cardigann/definitions/${DEF_ID}/config`]: { body: definition() },
+    }),
+  );
+
+  renderApp("/admin/indexers");
+  await screen.findByText("ApiFake");
+  const row = document.getElementById(`library-indexer-${DEF_ID}`)!;
+  fireEvent.click(within(row).getByRole("button", { name: "Configure" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Configure ApiFake" }));
+  fireEvent.change(await dialog.findByLabelText("Cookie"), { target: { value: "uid=1" } });
+  expect(dialog.getByText(/Paste the Cookie request header/)).toBeInTheDocument();
+  expect(dialog.getByLabelText("Rss Key")).toHaveAttribute("type", "password");
+  expect(dialog.getByLabelText("Sort requested from site")).toHaveValue("7");
+  expect(dialog.getByText("Log in monthly.")).toBeInTheDocument();
+  expect(dialog.queryByText("Info Cookie")).not.toBeInTheDocument();
+  expect(dialog.queryByLabelText("Username")).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByLabelText("Freeleech only"));
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("Configuration saved for ApiFake")).toBeInTheDocument();
+  expect(
+    callsTo(calls, "PUT", `/api/v1/indexers/cardigann/definitions/${DEF_ID}/config`)[0]!.body,
+  ).toEqual({
+    config: { sort: "7", freeleech: false, legacy: "kept", cookie: "uid=1", rss_key: "" },
+  });
 });
