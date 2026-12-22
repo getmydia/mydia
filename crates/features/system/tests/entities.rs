@@ -10,7 +10,7 @@
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
 use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends};
-use mydia_db::types::{DbUuid, JsonMap, TextArray, UtcMicros, UtcSeconds};
+use mydia_db::types::{BinaryText, DbUuid, JsonMap, TextArray, UtcMicros, UtcSeconds};
 use mydia_system::entities::{
     error_tracker_errors, error_tracker_meta, error_tracker_occurrences, events,
 };
@@ -44,7 +44,7 @@ async fn entities_load_from_baseline() {
                 source_line: "source_line".to_owned(),
                 source_function: "source_function".to_owned(),
                 status: "status".to_owned(),
-                fingerprint: "fingerprint".to_owned(),
+                fingerprint: BinaryText("fingerprint".to_owned()),
                 last_occurrence_at: UtcMicros::new(at(123_456)),
                 inserted_at: UtcMicros::new(at(123_456)),
                 updated_at: UtcMicros::new(at(123_456)),

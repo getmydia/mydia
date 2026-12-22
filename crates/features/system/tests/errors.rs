@@ -25,6 +25,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, api_router};
 use mydia_system::errors::NewErrorOccurrence;
 use mydia_system::{System, SystemFeature};
+use sea_orm::ConnectionTrait as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -238,6 +239,23 @@ async fn error_tracker_lifecycle_on_both_backends() {
         .await;
         assert_eq!(st, StatusCode::OK);
         assert_eq!(resolved["status"], "resolved");
+
+        // Elixir's `:binary` fingerprint field is a BLOB on SQLite: such rows
+        // still list, and new occurrences still join their group.
+        if backend == mydia_db::Backend::Sqlite {
+            test_db
+                .db()
+                .conn()
+                .execute_unprepared(
+                    "UPDATE error_tracker_errors SET fingerprint = CAST(fingerprint AS BLOB)",
+                )
+                .await
+                .unwrap();
+            let (st, list) =
+                call_json(&router, "GET", "/api/v1/system/errors", Some("admin-token")).await;
+            assert_eq!(st, StatusCode::OK);
+            assert_eq!(list["items"][1]["fingerprint"], "fp-1");
+        }
 
         // Recurring occurrence on resolved, unmuted e1 reopens it and increments count.
         clock.advance(TimeDelta::seconds(10));

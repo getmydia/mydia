@@ -7,7 +7,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use mydia_core::error_report::{ErrorReport, ErrorReporter};
 use mydia_db::DbError;
-use mydia_db::types::{JsonMap, TextArray, UtcMicros};
+use mydia_db::types::{BinaryText, JsonMap, TextArray, UtcMicros};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait as _, Func, Query};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, EntityTrait as _,
@@ -245,7 +245,7 @@ fn to_summary(m: error_tracker_errors::Model, occurrences_count: u64) -> ErrorSu
         source_line: m.source_line,
         source_function: m.source_function,
         status: m.status,
-        fingerprint: m.fingerprint,
+        fingerprint: m.fingerprint.0,
         muted: m.muted,
         occurrences_count,
         last_occurrence_at: m.last_occurrence_at.get(),
@@ -479,7 +479,10 @@ impl System {
             .write_txn(move |txn| {
                 Box::pin(async move {
                     let existing = error_tracker_errors::Entity::find()
-                        .filter(error_tracker_errors::Column::Fingerprint.eq(&occ.fingerprint))
+                        .filter(BinaryText::eq_any(
+                            error_tracker_errors::Column::Fingerprint,
+                            &occ.fingerprint,
+                        ))
                         .one(txn)
                         .await
                         .map_err(DbError::Query)?;
@@ -506,7 +509,7 @@ impl System {
                             source_line: Set(occ.source_line),
                             source_function: Set(occ.source_function),
                             status: Set(ErrorStatus::Unresolved.as_str().to_owned()),
-                            fingerprint: Set(occ.fingerprint),
+                            fingerprint: Set(BinaryText(occ.fingerprint)),
                             last_occurrence_at: Set(now),
                             inserted_at: Set(now),
                             updated_at: Set(now),

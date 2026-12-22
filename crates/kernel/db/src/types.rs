@@ -705,6 +705,74 @@ impl IntoActiveValue<DbFloat> for DbFloat {
     }
 }
 
+/// Text Elixir declares as an Ecto `:binary` field: `ecto_sqlite3` binds it
+/// as a BLOB, `Postgrex` as text. Reads take either; writes bind text, so
+/// compare on `SQLite` through [`BinaryText::eq_any`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct BinaryText(pub String);
+
+impl BinaryText {
+    /// `column` equals `text`, however the row stored it.
+    pub fn eq_any<C: sea_orm::ColumnTrait>(
+        column: C,
+        text: &str,
+    ) -> sea_orm::sea_query::SimpleExpr {
+        use sea_orm::sea_query::ExprTrait as _;
+        column
+            .into_expr()
+            .cast_as(sea_orm::sea_query::Alias::new("TEXT"))
+            .eq(text)
+    }
+}
+
+impl From<BinaryText> for Value {
+    fn from(v: BinaryText) -> Value {
+        v.0.into()
+    }
+}
+
+impl Nullable for BinaryText {
+    fn null() -> Value {
+        <String as Nullable>::null()
+    }
+}
+
+impl ValueType for BinaryText {
+    fn try_from(v: Value) -> Result<Self, ValueTypeErr> {
+        <String as ValueType>::try_from(v).map(BinaryText)
+    }
+    fn type_name() -> String {
+        "BinaryText".to_owned()
+    }
+    fn array_type() -> ArrayType {
+        ArrayType::String
+    }
+    fn column_type() -> ColumnType {
+        ColumnType::Text
+    }
+}
+
+impl TryGetable for BinaryText {
+    fn try_get_by<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
+        match <String as TryGetable>::try_get_by(res, idx) {
+            Ok(v) => Ok(BinaryText(v)),
+            Err(TryGetError::DbErr(err)) if res.try_as_pg_row().is_none() => {
+                match <Vec<u8> as TryGetable>::try_get_by(res, idx) {
+                    Ok(bytes) => Ok(BinaryText(String::from_utf8_lossy(&bytes).into_owned())),
+                    Err(_) => Err(TryGetError::DbErr(err)),
+                }
+            }
+            Err(err) => Err(err),
+        }
+    }
+}
+
+impl IntoActiveValue<BinaryText> for BinaryText {
+    fn into_active_value(self) -> ActiveValue<BinaryText> {
+        ActiveValue::Set(self)
+    }
+}
+
 /// UUID keys are never generated from an auto-increment id.
 impl TryFromU64 for DbUuid {
     fn try_from_u64(_: u64) -> Result<Self, DbErr> {

@@ -3,7 +3,7 @@
 //! Column types replaced by `mydia_db::types` codecs; relations to other
 //! slices' tables removed.
 
-use mydia_db::types::UtcMicros;
+use mydia_db::types::{BinaryText, UtcMicros};
 use sea_orm::entity::prelude::*;
 
 #[sea_orm::model]
@@ -21,7 +21,7 @@ pub struct Model {
     pub source_function: String,
     pub status: String,
     #[sea_orm(unique)]
-    pub fingerprint: String,
+    pub fingerprint: BinaryText,
     pub last_occurrence_at: UtcMicros,
     pub inserted_at: UtcMicros,
     pub updated_at: UtcMicros,
