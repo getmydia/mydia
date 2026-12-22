@@ -1322,6 +1322,22 @@ async fn a_magnet_skips_the_engine() {
     assert_eq!(grabbed.lock().unwrap().len(), 0);
 }
 
+/// A site listed as http links to its files over https once it redirects there.
+#[tokio::test]
+async fn an_https_link_of_a_listed_http_site_is_grabbed_by_the_engine() {
+    let engine = FakeEngine::grabbing(|| Ok(engine_magnet()));
+    let grabbed = engine.grabbed.clone();
+    let bench = Bench::active(Backend::Sqlite, engine).await;
+    bench.insert("http://lantern.invalid").await;
+    let link = "https://lantern.invalid/dl/1";
+    let answer = bench.engines.resolve_download(LANTERN_NAME, link).await;
+    assert_eq!(
+        answer.unwrap(),
+        CardigannDownloadResolution::Resolved(engine_magnet())
+    );
+    assert_eq!(grabbed.lock().unwrap().len(), 1);
+}
+
 /// Prowlarr and Jackett put the tracker's name on their releases, and the
 /// library lists the same trackers. Only the link tells where one came from.
 #[tokio::test]

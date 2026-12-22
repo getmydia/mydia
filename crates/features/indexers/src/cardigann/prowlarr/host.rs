@@ -74,7 +74,7 @@ pub struct HostOptions {
     pub request_delay_ms: Option<u64>,
     pub flaresolverr: FlareSolverrOptions,
     /// The `host:port` of every site that may see this definition's
-    /// credentials (`scope::trusted_origins`).
+    /// credentials (`scope::guest_origins`).
     pub trusted_origins: HashSet<String>,
     /// The definition's login path and submitpath, on each of its links.
     pub login_urls: Vec<Url>,
@@ -180,6 +180,10 @@ pub struct HostReport {
     pub challenged: bool,
     /// How the proxy failed, from the last exchange only.
     pub proxy_error: Option<String>,
+    /// The `host` or `host:port` that was not sent a body, which may only go to
+    /// the definition's own sites. Kept for the whole call: the guest goes on
+    /// after a form that has to be sent before a download.
+    pub refused_site: Option<String>,
     /// The tracker's last answer. `None` when the last exchange got none.
     pub last_status: Option<u16>,
     /// From a 429.
@@ -352,6 +356,7 @@ impl GuestHost {
         // A login form, or a search with a key in it.
         if request.body.as_ref().is_some_and(|body| !body.is_empty()) {
             tracing::debug!(%definition, origin, "Refused to send a Cardigann form to another site");
+            self.update(|report| report.refused_site = Some(request.site()));
             return Err(HttpError::Blocked(
                 "a request with a body may only go to the tracker's own sites".to_owned(),
             ));
@@ -578,6 +583,15 @@ impl Request {
             headers,
             body: req.body,
         })
+    }
+
+    /// Where it goes, without the path and query, which carry passkeys.
+    fn site(&self) -> String {
+        let host = self.url.host_str().unwrap_or_default();
+        match self.url.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_owned(),
+        }
     }
 
     /// The request as FlareSolverr can make it: a GET, or a POST of text.

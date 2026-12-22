@@ -101,6 +101,27 @@ pub(crate) fn trusted_origins(parsed: &ParsedDefinition, config: &Value) -> Hash
     origins
 }
 
+/// [`trusted_origins`] for Prowlarr's engine, which follows a site's redirect
+/// to https itself: a link listed as `http://host/` covers `https://host/` too.
+/// Never the reverse, which would send credentials in the clear. The built-in
+/// engine sends none to an http site in the first place.
+pub(crate) fn guest_origins(parsed: &ParsedDefinition, config: &Value) -> HashSet<String> {
+    let mut origins = trusted_origins(parsed, config);
+    let links = parsed.links.iter();
+    origins.extend(links.filter_map(|link| https_origin(link)));
+    origins
+}
+
+/// The https origin of an http link on its default port.
+fn https_origin(link: &str) -> Option<String> {
+    let mut url = url::Url::parse(link.trim()).ok()?;
+    if url.scheme() != "http" || url.port().is_some() {
+        return None;
+    }
+    url.set_scheme("https").ok()?;
+    origin_of(url.as_str())
+}
+
 /// `CredentialScope.allows?/2`.
 pub(crate) fn allows(origins: &HashSet<String>, url: &str) -> bool {
     origin_of(url).is_some_and(|origin| origins.contains(&origin))
@@ -151,5 +172,31 @@ mod tests {
         let both = LANTERN.replace(own, &format!("{own}  - http://lantern.invalid/\n"));
         assert!(allowed(&both, "https://lantern.invalid/dl"));
         assert!(allowed(&both, "http://lantern.invalid/dl"));
+    }
+
+    #[test]
+    fn the_guest_may_follow_a_listed_http_site_to_https() {
+        let own = "https://lantern.invalid/";
+        let allowed = |link: &str, url: &str| {
+            let parsed = parse_definition(&LANTERN.replace(own, link)).unwrap();
+            let shared = trusted_origins(&parsed, &json!({}));
+            (
+                allows(&shared, url),
+                allows(&guest_origins(&parsed, &json!({})), url),
+            )
+        };
+        let https = "https://lantern.invalid/dl";
+        // The built-in engine's rule stays as it is.
+        assert_eq!(allowed("http://lantern.invalid/", https), (false, true));
+        assert_eq!(allowed("http://lantern.invalid:80/", https), (false, true));
+        assert_eq!(allowed("http://lantern.invalid:81/", https), (false, false));
+        for elsewhere in [
+            "https://lantern.invalid:8443/dl",
+            "https://www.lantern.invalid/dl",
+        ] {
+            let answer = allowed("http://lantern.invalid/", elsewhere);
+            assert_eq!(answer, (false, false), "{elsewhere}");
+        }
+        assert_eq!(allowed(own, "http://lantern.invalid/dl"), (false, false));
     }
 }

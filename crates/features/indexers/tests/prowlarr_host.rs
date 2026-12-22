@@ -1065,12 +1065,16 @@ async fn a_body_for_another_site_is_not_sent() {
         ..options("lantern-body")
     });
     for method in ["POST", "PUT", "GET"] {
-        let req = request(method, &other.url("/"), &[], Some(b"password=hunter2"));
+        let url = other.url("/taken?passkey=p4sskey");
+        let req = request(method, &url, &[], Some(b"password=hunter2"));
         let result = host.http_request(req).await;
         let Err(HttpError::Blocked(text)) = result else {
             panic!("{method}: {result:?}");
         };
         assert!(!text.contains("127.0.0.1"), "{text}");
+        // The host alone, without what else the URL holds.
+        let site = other.base.trim_start_matches("http://");
+        assert_eq!(host.report().refused_site.as_deref(), Some(site));
     }
     assert_eq!(host.report().requests, 0);
     assert!(other.seen().is_empty() && solver.seen().is_empty());

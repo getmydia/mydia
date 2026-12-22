@@ -146,7 +146,7 @@ impl ProwlarrAdapter {
             definition_id: req.parsed.id.clone(),
             request_delay_ms: req.parsed.request_delay_ms,
             flaresolverr: FlareSolverrOptions::for_definition(req.model, &self.config),
-            trusted_origins: scope::trusted_origins(req.parsed, &parse_config(req.model)),
+            trusted_origins: scope::guest_origins(req.parsed, &parse_config(req.model)),
             login_urls: login_urls(req),
         })
     }

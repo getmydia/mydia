@@ -197,9 +197,18 @@ pub(super) fn timed_out() -> IndexerError {
     IndexerError::Timeout("Timed out".to_owned())
 }
 
-/// What stopped a tracker's answer: the proxy, else `status`, else nothing
-/// answered.
+/// What stopped a tracker's answer: the proxy, else a form the host kept back,
+/// else `status`, else nothing answered.
+///
+/// A 401, 403 or 404 beside a refused form comes of not being logged in, or of
+/// a file that form had to unlock. An outage or a rate limit does not.
 pub(super) fn tracker_failure(status: Option<u16>, report: &HostReport) -> IndexerError {
+    if let Some(site) = &report.refused_site
+        && report.proxy_error.is_none()
+        && status.is_none_or(|status| status < 500 && status != 429)
+    {
+        return refused_form(site);
+    }
     match (&report.proxy_error, status) {
         (Some(proxy), Some(status)) => IndexerError::search_failed_status(proxy, status),
         (Some(proxy), None) => IndexerError::ConnectionFailed(proxy.clone()),
@@ -211,8 +220,19 @@ pub(super) fn tracker_failure(status: Option<u16>, report: &HostReport) -> Index
         (None, Some(status)) => {
             IndexerError::search_failed_status(format!("HTTP {status}"), status)
         }
-        (None, None) => IndexerError::ConnectionFailed("No answer from the tracker".to_owned()),
+        (None, None) => no_answer(),
     }
+}
+
+fn no_answer() -> IndexerError {
+    IndexerError::ConnectionFailed("No answer from the tracker".to_owned())
+}
+
+/// Like the built-in login's text for a redirect to another host.
+fn refused_form(site: &str) -> IndexerError {
+    IndexerError::ConnectionFailed(format!(
+        "Refused to send a form to {site}, which is not one of this indexer's hosts"
+    ))
 }
 
 fn rate_limited(report: &HostReport) -> IndexerError {
@@ -258,12 +278,15 @@ fn http_failure(text: &str, report: &HostReport) -> IndexerError {
         return timed_out();
     }
     if text.starts_with("connect: ") {
-        return tracker_failure(None, report);
+        return no_answer();
     }
     if text.starts_with("blocked: ") {
-        return IndexerError::ConnectionFailed(
-            "The Prowlarr engine may not connect to this address".to_owned(),
-        );
+        return match &report.refused_site {
+            Some(site) => refused_form(site),
+            None => IndexerError::ConnectionFailed(
+                "The Prowlarr engine may not connect to this address".to_owned(),
+            ),
+        };
     }
     if text.starts_with("other: ") {
         return IndexerError::search_failed("The request to the tracker failed");
@@ -272,11 +295,11 @@ fn http_failure(text: &str, report: &HostReport) -> IndexerError {
         .unwrap_or_else(|| IndexerError::search_failed("The tracker did not answer with a torrent"))
 }
 
-/// Why the call's last request failed, if it did.
+/// Why the call's last request failed, if it did, or a form before it.
 fn failed_request(report: &HostReport) -> Option<IndexerError> {
     let failed = match report.last_status {
         Some(status) => status >= 400,
         None => report.requests > 0 || report.proxy_error.is_some(),
     };
-    failed.then(|| tracker_failure(report.last_status, report))
+    (failed || report.refused_site.is_some()).then(|| tracker_failure(report.last_status, report))
 }

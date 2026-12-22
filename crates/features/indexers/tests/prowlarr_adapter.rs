@@ -1911,6 +1911,14 @@ async fn a_search_redirected_to_another_host_takes_no_credentials_there() {
     assert_eq!(other.credentials(), [[None, None, None]]);
 }
 
+/// What a person sees when the host refused to send a form to `site`.
+fn not_sent_to(site: &Elsewhere) -> IndexerError {
+    let site = site.base.trim_start_matches("http://");
+    IndexerError::ConnectionFailed(format!(
+        "Refused to send a form to {site}, which is not one of this indexer's hosts"
+    ))
+}
+
 /// A 307 or 308 has the guest send the same body again, wherever it leads.
 #[tokio::test]
 async fn a_body_is_not_sent_on_to_another_host() {
@@ -1943,10 +1951,85 @@ async fn a_body_is_not_sent_on_to_another_host() {
                 store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
             }
             let run = bench.search(&model).await;
-            assert!(run.result.is_err(), "{status} {login}: {run:?}");
+            assert_eq!(run.result, Err(not_sent_to(&other)), "{status} {login}");
+            let health = bench.reload(&model).await.health_status;
+            assert_eq!(health.as_deref(), Some("unknown"));
             assert_eq!(paths(&tracker, "POST"), [from]);
             assert_eq!(other.seen.lock().unwrap().len(), 0, "{status} {login}");
         }
+    }
+}
+
+#[tokio::test]
+async fn a_refused_form_names_the_site_in_a_grab_and_a_logged_out_search() {
+    let Some(guest) = guest() else { return };
+    let other = Elsewhere::start(TORRENT).await;
+    let target = format!("{}/taken?passkey=p4sskey", other.base);
+    let tracker = serve(move |seen| {
+        if seen.method == "POST" {
+            let (_, headers, body) = redirect(&target);
+            return (307, headers, body);
+        }
+        match seen.path.as_str() {
+            "/login.php" => FakeServer::text(200, fixture!("quill-login-page.html")),
+            _ => FakeServer::text(403, LOGGED_OUT),
+        }
+    })
+    .await;
+    // Its searches answer 403 to a visitor, which is not what went wrong.
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL, &[&tracker.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    assert_eq!(bench.search(&model).await.result, Err(not_sent_to(&other)));
+
+    // A download that has to say thanks first. The guest goes on without that.
+    let thanks = format!(
+        "  before:\n    path: {}/thanks?passkey=p4sskey\n    method: post\n    \
+         inputs: {{id: \"201\"}}\n",
+        other.base
+    );
+    let yaml = quill_with_keys(&[&tracker.base], &thanks);
+    let (bench, model) = keyed_bench(&guest, &yaml).await;
+    let url = format!("{}/dl/201?token=1", tracker.base);
+    let got = bench.download(&model, &url).await;
+    let Err(GrabFailure::Tracker(error)) = got else {
+        panic!("{got:?}");
+    };
+    assert_eq!(error, not_sent_to(&other));
+    assert_eq!(other.seen.lock().unwrap().len(), 0);
+}
+
+/// Seen from a proxy, since the ports are the default ones: a form that may go
+/// to the https site is on its way there once the proxy is asked for it.
+#[tokio::test]
+async fn a_listed_http_site_keeps_its_credentials_on_https_but_not_the_reverse() {
+    let Some(guest) = guest() else { return };
+    for (listed, target, sent) in [
+        ("http://8.8.8.8", "https://8.8.8.8/search", true),
+        ("http://8.8.8.8", "https://8.8.4.4/search", false),
+        ("http://8.8.8.8", "https://8.8.8.8:8443/search", false),
+        ("http://8.8.8.8:8080", "https://8.8.8.8/search", false),
+    ] {
+        let proxy = serve(move |seen| {
+            if seen.method == "CONNECT" {
+                return FakeServer::text(502, "no");
+            }
+            let (_, headers, body) = redirect(target);
+            (307, headers, body)
+        })
+        .await;
+        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+        let search = "    - path: search\n";
+        let post = format!("{search}      method: post\n      followredirect: true\n");
+        let yaml = linked(QUILL, &[listed]).replace(search, &post);
+        let model = bench.insert(&yaml, credentials()).await;
+        store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+        let run = bench.search(&model).await;
+        assert!(run.result.is_err(), "{listed} {target}: {run:?}");
+        let tunnels = proxy.requests.lock().unwrap();
+        let tunnels = tunnels.iter().filter(|seen| seen.method == "CONNECT");
+        assert_eq!(tunnels.count() > 0, sent, "{listed} {target}: {run:?}");
     }
 }
 

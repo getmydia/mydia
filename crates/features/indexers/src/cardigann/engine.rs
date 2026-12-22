@@ -546,8 +546,10 @@ impl CardigannEngines {
         };
         // The engine sends the tracker's session to the link, and refuses
         // private addresses. Links to anywhere else come from Prowlarr, Jackett
-        // or a feed that names the same tracker.
-        let own = scope::trusted_origins(&parsed, &parse_config(&model));
+        // or a feed that names the same tracker. The https form of a listed http
+        // site counts: that is where its pages link to once it redirects there,
+        // and the built-in engine would send no session.
+        let own = scope::guest_origins(&parsed, &parse_config(&model));
         if !scope::allows(&own, url) {
             return Ok(None);
         }
