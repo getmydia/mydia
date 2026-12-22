@@ -167,6 +167,15 @@ inherits = "release"
 lto = false
 codegen-units = 16
 
+# What pull requests build where a push builds `release` or `next`: the same
+# code paths (no debug assertions, the real SPA embedded), unoptimized. It proves
+# that a release build compiles and links, in a fraction of the time. Never ship it.
+[profile.pr]
+inherits = "release"
+opt-level = 0
+lto = "off"
+codegen-units = 256
+
 [workspace.lints.rust]
 unsafe_code = "deny"
 unused_qualifications = "warn"
