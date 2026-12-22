@@ -144,6 +144,7 @@ mod tests {
             inserted_at: None,
             updated_at: None,
             runtime: false,
+            built_in: None,
         }
     }
 

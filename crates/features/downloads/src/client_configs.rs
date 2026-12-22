@@ -76,6 +76,7 @@ impl TryFrom<download_client_configs::Model> for ClientConfig {
             inserted_at: Some(model.inserted_at.get()),
             updated_at: Some(model.updated_at.get()),
             runtime: false,
+            built_in: None,
         })
     }
 }
@@ -636,6 +637,7 @@ fn cast_declared_client(
         inserted_at: None,
         updated_at: None,
         runtime: true,
+        built_in: None,
     })
 }
 
@@ -941,7 +943,11 @@ impl Downloads {
             configs.iter().map(|c| c.name.clone()).collect();
         let runtime_clients =
             runtime_clients(self).map_err(|error| DownloadsError::invalid(error.to_string()))?;
-        for runtime in runtime_clients {
+        // The managed client comes last, as Elixir appends it.
+        for runtime in runtime_clients
+            .into_iter()
+            .chain(self.built_in.client_config())
+        {
             if !existing.contains(&runtime.name) {
                 configs.push(runtime);
             }
@@ -1029,6 +1035,7 @@ impl Downloads {
             inserted_at: None,
             updated_at: None,
             runtime: false,
+            built_in: None,
         };
         if input.client_type.is_none() {
             return Err(DownloadsError::invalid("type can't be blank"));

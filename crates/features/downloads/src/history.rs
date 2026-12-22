@@ -213,6 +213,7 @@ fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
         episode_season: None,
         episode_number: None,
         episode_title: None,
+        seeding_goal: None,
     }
 }
 
@@ -898,6 +899,14 @@ impl Downloads {
         .ok_or_else(|| DownloadsError::not_found("Download"))
     }
 
+    /// `SeedingGoal.for_download/2` for every row.
+    fn enrich_seeding_goals(&self, views: &mut [DownloadView], now: DateTime<Utc>) {
+        let target = self.built_in.seeding_target();
+        for view in views {
+            view.seeding_goal = crate::seeding_goal::for_view(view, target, now);
+        }
+    }
+
     /// `DownloadsLive.PathMappingIssues.enrich_counts/1`: how many downloads
     /// a one-click "apply mapping and retry" would re-run, counted once per
     /// distinct suggested remote prefix.
@@ -1005,6 +1014,7 @@ impl Downloads {
                     }
                 })
                 .collect();
+            self.enrich_seeding_goals(&mut views, now);
             self.enrich_mapping_counts(&mut views).await?;
             self.enrich_rematch_eligibility(&mut views).await;
             return Ok(filter_download_views(views, options.filter.as_deref()));
@@ -1094,6 +1104,7 @@ impl Downloads {
             view.removal_error = row.removal_error.clone();
             views.push(view);
         }
+        self.enrich_seeding_goals(&mut views, now);
         self.enrich_mapping_counts(&mut views).await?;
         self.enrich_rematch_eligibility(&mut views).await;
         Ok(filter_download_views(views, options.filter.as_deref()))

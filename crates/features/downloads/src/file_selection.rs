@@ -17,6 +17,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::model::TorrentFile;
+
 /// Video extensions an import accepts (`ImportCandidates.@video_extensions`).
 const VIDEO_EXTENSIONS: &[&str] = &[
     ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpg", ".mpeg", ".m2ts",
@@ -143,6 +145,29 @@ pub fn subtitle(path: &str) -> bool {
     SUBTITLE_EXTENSIONS.contains(&ext_lower(path).as_str())
 }
 
+/// The sorted indexes of the files to download (`FileSelection.keep/1`):
+/// importable videos and subtitles, or every file when none qualifies, so an
+/// unusual release is never reduced to an empty download.
+#[must_use]
+pub fn keep(files: &[TorrentFile]) -> Vec<u32> {
+    let wanted = |file: &&TorrentFile| importable(&file.path) || subtitle(&file.path);
+    let mut kept: Vec<u32> = files.iter().filter(wanted).map(|file| file.index).collect();
+    if kept.is_empty() {
+        kept = files.iter().map(|file| file.index).collect();
+    }
+    kept.sort_unstable();
+    kept
+}
+
+/// True when at least one of the files at `indexes` is a video the importer
+/// would take (`FileSelection.keeps_video?/2`).
+#[must_use]
+pub fn keeps_video(files: &[TorrentFile], indexes: &[u32]) -> bool {
+    files
+        .iter()
+        .any(|file| indexes.contains(&file.index) && importable(&file.path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +189,35 @@ mod tests {
         assert!(subtitle("Show.S01E01.SRT"));
         assert!(subtitle("a/b.ass"));
         assert!(!subtitle("Show.S01E01.mkv"));
+    }
+
+    fn files(paths: &[&str]) -> Vec<TorrentFile> {
+        paths
+            .iter()
+            .enumerate()
+            .map(|(index, path)| TorrentFile {
+                index: u32::try_from(index).unwrap(),
+                path: (*path).to_owned(),
+                size: 1,
+                included: true,
+                downloaded: 0,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn keep_drops_junk_and_falls_back_to_everything() {
+        let release = files(&["a.nfo", "Movie.mkv", "Movie.srt", "Sample/x.mkv"]);
+        assert_eq!(keep(&release), [1, 2]);
+        assert_eq!(keep(&files(&["a.iso.rar", "b.nfo"])), [0, 1]);
+        assert!(keep(&[]).is_empty());
+    }
+
+    #[test]
+    fn keeps_video_needs_one_importable_file() {
+        let release = files(&["a.nfo", "Movie.mkv", "Movie.srt", "Sample/x.mkv"]);
+        assert!(keeps_video(&release, &[0, 1]));
+        assert!(!keeps_video(&release, &[0, 2, 3]));
+        assert!(!keeps_video(&release, &[]));
     }
 }

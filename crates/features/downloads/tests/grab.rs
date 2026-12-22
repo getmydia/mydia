@@ -24,6 +24,10 @@ use axum::routing::post;
 use common::{ctx, make_job, spawn_router};
 use mydia_config::SettingsRegistry;
 use mydia_db::harness::{backends, execute_all};
+use mydia_downloads::built_in::Runtime;
+use mydia_downloads::built_in::config::{BuiltInConfig, OtherClients, Section, SystemProbe};
+use mydia_downloads::built_in::engine::Credentials;
+use mydia_downloads::built_in::status::{EngineState, Status};
 use mydia_downloads::grab::InitiateDownloadOptions;
 use mydia_downloads::model::ClientConfigInput;
 use mydia_downloads::{DownloadsError, DownloadsFeature, SeasonPack};
@@ -1103,23 +1107,34 @@ async fn initiate_download_refuses_a_managed_grab_when_disk_space_is_low() {
     for backend in backends() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().to_string_lossy().into_owned();
-        let ctx = common::ctx_with_env(
-            backend,
-            &[
-                ("MYDIA_TORRENT_DOWNLOAD_PATH", path.as_str()),
-                ("MYDIA_TORRENT_MIN_FREE_SPACE_GB", "1000000000"),
-            ],
-        )
-        .await;
-        let managed = ctx
-            .service
-            .create_client_config(ClientConfigInput {
-                connection_settings: Some(json!({"managed": true})),
-                ..rqbit_config_input("managed-rqbit", "http://127.0.0.1:1")
-            })
-            .await
-            .unwrap();
-        assert_eq!(managed.name, "managed-rqbit");
+        let ctx = common::ctx_with_env(backend, &[]).await;
+        let section = Section {
+            enabled: Some(true),
+            download_path: Some(path),
+            min_free_space_gb: Some(1_000_000_000),
+            priority: Some(1),
+            ..Section::default()
+        };
+        let probe = SystemProbe {
+            rqbit_path: "rqbit".to_owned(),
+        };
+        ctx.service.built_in().put_runtime(Some(Runtime {
+            credentials: Credentials {
+                username: "mydia".to_owned(),
+                password: "secret".to_owned(),
+            },
+            config: Arc::new(BuiltInConfig::from_section(
+                &section,
+                &HashMap::new(),
+                OtherClients::NONE,
+                None,
+                &probe,
+            )),
+        }));
+        ctx.service.built_in().status_cell().set(Some(Status {
+            engine: EngineState::Running,
+            ..Status::default()
+        }));
         create_blackhole(&ctx, "plain", 2, json!({}), None).await;
         let movie_id = Uuid::new_v4();
         insert_media_item(ctx.db.db(), movie_id, "movie", "The Matrix").await;

@@ -18,6 +18,7 @@ use mydia_net::{Client, Egress};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::built_in::BuiltIn;
 use crate::clients::{AdapterConfig, ClientError};
 use crate::history::DEFAULT_CLIENT_STATUS_WAIT;
 use crate::model::{ClientConfig, ClientType, DownloadStatus, HealthResult};
@@ -59,12 +60,19 @@ pub struct Downloads {
     /// and path-mapping suggestion roots; configured from the settings hook
     /// in `start` (and by `from_state`), absent in tests that do not wire it.
     pub(crate) library_paths: Arc<OnceLock<Arc<dyn LibraryPathDirectory>>>,
+    /// The built-in torrent client, off until its manager starts it.
+    pub(crate) built_in: BuiltIn,
+    /// One lock per download whose file selection is being changed.
+    pub(crate) selection_locks: crate::torrent_files::SelectionLocks,
 }
 
 impl Downloads {
     pub fn new(db: Db, config: ConfigHandle, clock: Arc<dyn Clock>, events: EventBus) -> Self {
         let jobs = Jobs::new(db.clone(), clock.clone());
+        let built_in = BuiltIn::new(events.clone());
         Self {
+            built_in,
+            selection_locks: Arc::default(),
             db,
             config,
             clock,
@@ -111,22 +119,13 @@ impl Downloads {
             service.configure_library_paths(state.services.get::<dyn LibraryPathDirectory>());
             service
         } else {
-            let service = Self {
-                db: state.db.clone(),
-                config: state.config.clone(),
-                clock: state.clock.clone(),
-                events: state.events.clone(),
-                jobs,
-                health: Arc::default(),
-                status_cache: Arc::default(),
-                external_scan: Arc::default(),
-                seedbox: Arc::default(),
-                debrid: Arc::default(),
-                debrid_startup_jitter_max: Duration::ZERO,
-                status_wait: DEFAULT_CLIENT_STATUS_WAIT,
-                health_scheduler: Arc::default(),
-                library_paths: Arc::new(OnceLock::new()),
-            };
+            let service = Self::new(
+                state.db.clone(),
+                state.config.clone(),
+                state.clock.clone(),
+                state.events.clone(),
+            )
+            .with_jobs(jobs);
             service.configure_library_paths(state.services.get::<dyn LibraryPathDirectory>());
             service
         }
@@ -138,6 +137,19 @@ impl Downloads {
         if let Some(paths) = paths {
             let _ = self.library_paths.set(paths);
         }
+    }
+
+    /// The built-in torrent client.
+    #[must_use]
+    pub fn built_in(&self) -> &BuiltIn {
+        &self.built_in
+    }
+
+    /// Uses `built_in` instead of the service's own handle (tests).
+    #[must_use]
+    pub fn with_built_in(mut self, built_in: BuiltIn) -> Self {
+        self.built_in = built_in;
+        self
     }
 
     #[must_use]

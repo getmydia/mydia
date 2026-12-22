@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::model::{
     AddOptions, ClientInfo, ClientType, DownloadStatus, ListOptions, Protocol, RemoveOptions,
-    TorrentInput, TorrentListing,
+    TorrentFile, TorrentInput, TorrentListing,
 };
 
 /// Error returned by download client adapters, mirroring
@@ -134,9 +134,30 @@ pub struct AdapterConfig {
     /// The indexers egress client, attached by the download service for
     /// indexer-side fetches (Elixir `Mydia.Net.Egress` `:indexers`).
     pub indexer_client: Option<mydia_net::Client>,
+    /// The managed built-in client, which refuses calls while it cannot work.
+    pub built_in: Option<crate::built_in::BuiltIn>,
 }
 
 impl AdapterConfig {
+    /// Refuses a call to the managed built-in client while it cannot work
+    /// (`BuiltIn.guard/3`). A config marked managed without its handle is
+    /// refused too, so a lost handle never bypasses the VPN check.
+    ///
+    /// # Errors
+    ///
+    /// [`ClientError::ConnectionFailed`] with the reason.
+    pub fn guard_managed(&self) -> Result<(), ClientError> {
+        if let Some(built_in) = &self.built_in {
+            return built_in.guard();
+        }
+        if self.setting_bool("managed") {
+            return Err(ClientError::connection_failed(
+                crate::built_in::status::BlockReason::EngineStarting.describe(),
+            ));
+        }
+        Ok(())
+    }
+
     /// The client to fetch an indexer URL with: the indexers egress category
     /// client the download service attached (`Downloads::adapter_config`).
     /// Without one the fetch is refused rather than sent direct, so an
@@ -290,6 +311,16 @@ pub trait DownloadClient: Send + Sync {
         Err(ClientError::unsupported(
             "per-torrent share limits are not supported",
         ))
+    }
+
+    /// An added torrent's files with their selection and progress
+    /// (`Client.torrent_files/2`); empty while a magnet has no metadata.
+    async fn torrent_files(
+        &self,
+        _config: &AdapterConfig,
+        _client_id: &str,
+    ) -> Result<Vec<TorrentFile>, ClientError> {
+        Err(ClientError::unsupported("file selection is not supported"))
     }
 
     async fn set_file_selection(

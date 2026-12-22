@@ -912,11 +912,16 @@ impl Downloads {
     }
 
     fn built_in_disk(&self) -> BuiltInDisk {
-        let config = self.config.current();
-        BuiltInDisk {
-            download_path: crate::settings::built_in_download_path(&config),
-            reserve_bytes: crate::settings::built_in_min_free_space_bytes(&config),
-        }
+        self.built_in.runtime().map_or_else(
+            || BuiltInDisk {
+                download_path: String::new(),
+                reserve_bytes: 0,
+            },
+            |runtime| BuiltInDisk {
+                download_path: runtime.config.download_path.clone(),
+                reserve_bytes: runtime.config.min_free_space_bytes,
+            },
+        )
     }
 
     async fn ensure_targets_exist(

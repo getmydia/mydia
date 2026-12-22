@@ -9,6 +9,9 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::built_in::BuiltIn;
+use crate::seeding_goal::SeedingGoalView;
+
 /// The download client types Elixir supports (`DownloadClientConfig.@client_types`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -161,6 +164,18 @@ pub struct TorrentFileEntry {
     pub index: u32,
     pub path: String,
     pub length: i64,
+}
+
+/// One file of an added torrent (`Structs.TorrentFile`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct TorrentFile {
+    pub index: u32,
+    /// Relative to the torrent's folder.
+    pub path: String,
+    pub size: i64,
+    /// Whether the client downloads it.
+    pub included: bool,
+    pub downloaded: i64,
 }
 
 /// A torrent's files and peers, listed without adding it
@@ -402,6 +417,9 @@ pub struct ClientConfig {
     pub updated_at: Option<DateTime<Utc>>,
     /// Environment/YAML declarations are read-only through the API.
     pub runtime: bool,
+    /// Set on the managed built-in client: every adapter call asks it first
+    /// whether the client may be used now.
+    pub built_in: Option<BuiltIn>,
 }
 
 impl ClientConfig {
@@ -421,6 +439,7 @@ impl ClientConfig {
             download_directory: self.download_directory.clone(),
             incomplete_grace_minutes: Some(self.incomplete_grace_minutes),
             indexer_client: None,
+            built_in: self.built_in.clone(),
         }
     }
 
@@ -791,6 +810,9 @@ pub struct DownloadView {
     pub episode_season: Option<i32>,
     pub episode_number: Option<i32>,
     pub episode_title: Option<String>,
+    /// Progress toward the tracker's terms and the operator's seeding
+    /// target, when either applies.
+    pub seeding_goal: Option<SeedingGoalView>,
 }
 
 /// Parameters for removing a download asynchronously (`Removal.request/3`).
