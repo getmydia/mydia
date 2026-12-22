@@ -90,7 +90,7 @@ export function StatsStrip({
       ? t("n/a")
       : value < 1000
         ? t("%{ms} ms", { ms: value })
-        : t("%{seconds} s", { seconds: Math.round(value / 100) / 10 });
+        : t("%{seconds} s", { seconds: (value / 1000).toFixed(1) });
   const engineLabel = (engine: string) =>
     engine === "builtin" ? t("Built-in") : engine === "prowlarr" ? t("Prowlarr") : engine;
   return (
@@ -138,7 +138,7 @@ export function StatsStrip({
             <span className="stat py-1 px-3">
               <span className="stat-title text-[11px]">{t("Results")}</span>
               <span className="stat-value text-sm font-semibold">
-                {summary.avg_results || t("n/a")}
+                {summary.avg_results == null ? t("n/a") : summary.avg_results.toFixed(1)}
               </span>
             </span>
             <span className="stat py-1 px-3">

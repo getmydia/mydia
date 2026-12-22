@@ -610,9 +610,15 @@ pub(crate) async fn retest_paused_indexers(
     _admin: AdminUser,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    match service(&state).retest_paused_prowlarr_indexers(&id).await {
+    let service = service(&state);
+    let result = service.retest_paused_prowlarr_indexers(&id).await;
+    if matches!(result, Err(IndexerError::NotFound(_))) {
+        return Ok(not_found());
+    }
+    // Re-reads Prowlarr, so the list names only what is still paused.
+    let _ = service.check_health(&id, true).await;
+    match result {
         Ok(result) => Ok(Json(result).into_response()),
-        Err(IndexerError::NotFound(_)) => Ok(not_found()),
         Err(error) => Err(error.into()),
     }
 }

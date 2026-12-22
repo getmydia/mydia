@@ -32,6 +32,7 @@ import {
   indexersKeys,
   indexersQuery,
   removeDefinition,
+  retestPausedIndexers,
   type StatsWindow,
   searchStatsQuery,
   setDefinitionFlaresolverr,
@@ -51,6 +52,9 @@ import {
   libraryTypeBadgeClass,
   libraryTypeLabel,
   needsLibraryConfig,
+  pausedIndexers,
+  pausedSummary,
+  retestFlash,
   type Translate,
 } from "./presentation";
 import { TrackerTermsSection } from "./TrackerTerms";
@@ -156,6 +160,22 @@ export function AdminIndexersPage() {
         }),
       }),
     onSettled: () => {
+      void refreshList();
+    },
+  });
+
+  const [retesting, setRetesting] = useState<readonly string[]>([]);
+  const retestPaused = useMutation({
+    mutationFn: (id: string) => retestPausedIndexers(id),
+    onMutate: (id) => setRetesting((ids) => [...ids, id]),
+    onSuccess: (result) => setFlash(retestFlash(t, result)),
+    onError: (err) =>
+      setFlash({
+        kind: "error",
+        text: t("Retest failed: %{reason}", { reason: errorText(err, t("Unknown error")) }),
+      }),
+    onSettled: (_data, _error, id) => {
+      setRetesting((ids) => ids.filter((other) => other !== id));
       void refreshList();
     },
   });
@@ -392,6 +412,7 @@ export function AdminIndexersPage() {
                   row={(item) => {
                     const runtime = isRuntimeIndexer(item.id);
                     const version = healthVersion(item.health);
+                    const paused = pausedIndexers(item.health);
                     const status =
                       item.health.status === "healthy" || item.health.status === "unhealthy"
                         ? item.health.status
@@ -407,6 +428,29 @@ export function AdminIndexersPage() {
                           </>
                         }
                         descriptor={<span className="font-mono">{item.base_url}</span>}
+                        details={
+                          paused.length > 0 ? (
+                            <div
+                              id={`indexer-paused-${item.id}`}
+                              className="flex flex-wrap items-center gap-2 text-warning"
+                            >
+                              <HeroIcon name="hero-pause-circle" className="w-4 h-4 shrink-0" />
+                              <span>{pausedSummary(t, paused)}</span>
+                              <button
+                                type="button"
+                                id={`indexer-retest-paused-${item.id}`}
+                                className="btn btn-ghost btn-xs"
+                                disabled={retesting.includes(item.id)}
+                                onClick={() => retestPaused.mutate(item.id)}
+                              >
+                                {retesting.includes(item.id) && (
+                                  <span className="loading loading-spinner loading-xs" />
+                                )}
+                                {t("Retest")}
+                              </button>
+                            </div>
+                          ) : undefined
+                        }
                         badges={
                           <>
                             <span className="badge badge-sm badge-outline">

@@ -695,3 +695,53 @@ test("admin_indexers_cardigann_library_config_and_browser", async () => {
     ).toHaveLength(1);
   });
 });
+
+test("a_paused_prowlarr_indexer_is_named_and_can_be_retested", async () => {
+  const hours = (n: number) => new Date(Date.now() + n * 3_600_000 + 60_000).toISOString();
+  const amber = { id: 4, name: "Amber Tracker", disabled_till: hours(3) };
+  const birch = { id: 5, name: "Birch Tracker", disabled_till: hours(50) };
+  const withPaused = (paused: unknown[]) => ({
+    body: {
+      data: [
+        listItem({
+          health: {
+            status: "healthy",
+            checked_at: null,
+            details: { paused_indexers: paused },
+            error: null,
+          },
+        }),
+      ],
+    },
+  });
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/indexers/": [
+        withPaused([amber, birch, { id: 6, name: "Lapsed", disabled_till: hours(-2) }]),
+        withPaused([birch]),
+      ],
+      [`POST /api/v1/indexers/${INDEXER_ID}/retest-paused`]: {
+        body: {
+          outcomes: [
+            { indexer: amber, status: "ok" },
+            { indexer: birch, status: "error", error: "timed out" },
+          ],
+          paused: [birch],
+        },
+      },
+    }),
+  );
+  renderApp("/admin/indexers");
+  expect(
+    await screen.findByText(
+      "2 indexers paused by Prowlarr: Amber Tracker (3h left), Birch Tracker (2d left)",
+    ),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retest" }));
+  expect(
+    await screen.findByText("Amber Tracker recovered. Birch Tracker still failing: timed out"),
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByText("1 indexer paused by Prowlarr: Birch Tracker (2d left)"),
+  ).toBeInTheDocument();
+});

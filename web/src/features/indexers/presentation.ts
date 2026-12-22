@@ -8,6 +8,8 @@ export type SearchResult = components["schemas"]["IndexerSearchResult"];
 export type TrackerTerms = components["schemas"]["TrackerTerms"];
 export type TrackerRule = components["schemas"]["TrackerRuleConfig"];
 export type CardigannDefinition = components["schemas"]["IndexerCardigannDefinition"];
+type PausedIndexer = components["schemas"]["IndexerPausedIndexer"];
+type PausedIndexerRetest = components["schemas"]["IndexerPausedIndexerRetest"];
 export type IndexerHealth = components["schemas"]["IndexerHealth"];
 
 export type ResultTypeKind = "movies" | "series" | "unknown";
@@ -131,6 +133,80 @@ export function healthVersion(health: IndexerHealth | null | undefined): string 
   }
   const { version } = health.details;
   return typeof version === "string" && version !== "" ? version : null;
+}
+
+/** The indexers Prowlarr holds back right now; a lapsed pause is dropped (`active_paused/2`). */
+export function pausedIndexers(
+  health: IndexerHealth | null | undefined,
+  now = Date.now(),
+): PausedIndexer[] {
+  const details = health?.details;
+  if (!details || typeof details !== "object" || !("paused_indexers" in details)) {
+    return [];
+  }
+  const paused = details.paused_indexers;
+  return Array.isArray(paused)
+    ? (paused as PausedIndexer[]).filter((p) => Date.parse(p.disabled_till) > now)
+    : [];
+}
+
+/** `paused_remaining/2`: "<1m", "12m", "3h" or "1d". */
+function pausedRemaining(t: Translate, till: string, now: number): string {
+  const seconds = Math.floor((Date.parse(till) - now) / 1000);
+  if (seconds < 60) {
+    return t.pt("pause time left", "<1m");
+  }
+  if (seconds < 3600) {
+    return t.pt("pause time left", "%{minutes}m", { minutes: Math.floor(seconds / 60) });
+  }
+  if (seconds < 86_400) {
+    return t.pt("pause time left", "%{hours}h", { hours: Math.floor(seconds / 3600) });
+  }
+  return t.pt("pause time left", "%{days}d", { days: Math.floor(seconds / 86_400) });
+}
+
+/** "2 indexers paused by Prowlarr: Amber Tracker (12m left), Birch Tracker (3h left)". */
+export function pausedSummary(t: Translate, paused: PausedIndexer[], now = Date.now()): string {
+  const heading = t.nt(
+    "%{count} indexer paused by Prowlarr",
+    "%{count} indexers paused by Prowlarr",
+    paused.length,
+  );
+  const list = paused.map((p) =>
+    t("%{name} (%{remaining} left)", {
+      name: p.name,
+      remaining: pausedRemaining(t, p.disabled_till, now),
+    }),
+  );
+  return `${heading}: ${list.join(", ")}`;
+}
+
+/**
+ * `retest_flash/1`: "recovered" is claimed only when Prowlarr no longer lists
+ * the indexer as paused, so the message never contradicts the row beside it.
+ */
+export function retestFlash(
+  t: Translate,
+  result: PausedIndexerRetest,
+): { kind: "info" | "error"; text: string } {
+  if (result.outcomes.length === 0) {
+    return { kind: "info", text: t("No paused indexers to retest") };
+  }
+  const stillPaused = new Set(result.paused.map((p) => p.id));
+  let recovered = true;
+  const texts = result.outcomes.map(({ indexer, status, error }) => {
+    const { name } = indexer;
+    if (status !== "ok") {
+      recovered = false;
+      return t("%{name} still failing: %{message}", { name, message: error ?? "" });
+    }
+    if (stillPaused.has(indexer.id)) {
+      recovered = false;
+      return t("%{name} passed its test but Prowlarr still lists it as paused", { name });
+    }
+    return t("%{name} recovered", { name });
+  });
+  return { kind: recovered ? "info" : "error", text: texts.join(". ") };
 }
 
 export function formatSize(bytes: number): string {

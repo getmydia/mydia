@@ -33,6 +33,7 @@ export type TrackerTerms = components["schemas"]["TrackerTerms"];
 export type FlareSolverrSummary = components["schemas"]["FlareSolverrSummary"];
 export type CardigannEngineStatus = components["schemas"]["CardigannEngineStatus"];
 export type SearchStatsSummary = components["schemas"]["IndexerSearchStatsSummary"];
+export type PausedIndexerRetest = components["schemas"]["IndexerPausedIndexerRetest"];
 export type StatsWindow = "day" | "week";
 
 export const indexersKeys = {
@@ -332,6 +333,18 @@ export async function testIndexer(id: string): Promise<IndexerHealth | null> {
   });
   check(response.ok, error);
   return healthFromTestResponse(data);
+}
+
+/** Asks Prowlarr to retest the indexers it paused (`retest_paused_prowlarr_indexers/1`). */
+export async function retestPausedIndexers(id: string): Promise<PausedIndexerRetest> {
+  const { data, error, response } = await api.POST("/api/v1/indexers/{id}/retest-paused", {
+    params: { path: { id } },
+  });
+  check(response.ok, error);
+  if (!data) {
+    throw new Error("could not retest paused indexers");
+  }
+  return data;
 }
 
 export async function testUnsavedIndexer(body: IndexerConfigInput): Promise<IndexerHealth | null> {
