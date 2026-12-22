@@ -509,3 +509,31 @@ async fn the_reporter_stores_reports_grouped_by_kind_and_failure_site() {
         );
     }
 }
+
+/// First reports of one error that arrive together must all be stored.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn simultaneous_first_reports_share_one_group() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let clock = Arc::new(MutableClock::new(
+            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
+        ));
+        let system = System::new(test_db.db().clone(), clock);
+        for round in 0..5 {
+            let occurrence = || {
+                NewErrorOccurrence::from_report(worker_report(
+                    "RuntimeError",
+                    "boom",
+                    &format!("Mydia.Jobs.Round{round}"),
+                ))
+            };
+            let (a, b, c) = tokio::join!(
+                system.record_error(occurrence()),
+                system.record_error(occurrence()),
+                system.record_error(occurrence()),
+            );
+            let ids = [a, b, c].map(|r| r.unwrap_or_else(|e| panic!("{backend:?}: {e}")).0.id);
+            assert!(ids.iter().all(|id| *id == ids[0]), "{backend:?}: {ids:?}");
+        }
+    }
+}

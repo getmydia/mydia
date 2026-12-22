@@ -473,6 +473,26 @@ impl System {
         &self,
         occ: NewErrorOccurrence,
     ) -> Result<(ErrorSummary, ErrorOccurrenceView), SystemError> {
+        // Two first reports of one error can both find no group and both insert
+        // it (PostgreSQL runs their transactions side by side). The loser's
+        // transaction is rolled back; its second try finds the winner's group.
+        match self.store_occurrence(occ.clone()).await {
+            Err(SystemError::Db(DbError::Query(error)))
+                if matches!(
+                    error.sql_err(),
+                    Some(sea_orm::SqlErr::UniqueConstraintViolation(_))
+                ) =>
+            {
+                self.store_occurrence(occ).await
+            }
+            result => result,
+        }
+    }
+
+    async fn store_occurrence(
+        &self,
+        occ: NewErrorOccurrence,
+    ) -> Result<(ErrorSummary, ErrorOccurrenceView), SystemError> {
         let now = UtcMicros::new(self.clock.now());
         let (error_model, occ_model, count) = self
             .db
