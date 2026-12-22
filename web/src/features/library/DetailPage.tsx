@@ -32,9 +32,12 @@ import {
   type SeasonFilePlan,
   seasonFilePlan,
 } from "./deleteUi";
+import { DownloadBanner } from "./detail/DownloadBanner";
+import { EpisodesFetching } from "./detail/EpisodesFetching";
 import { FileMenuProvider } from "./detail/fileMenu";
 import { HeroColumn } from "./detail/HeroColumn";
 import { HistorySection, historyQuery } from "./detail/HistoryRail";
+import { ItemDataProvider, useItemData } from "./detail/itemData";
 import { MediaFilesSection } from "./detail/MediaFiles";
 import { MoveDialog } from "./detail/MoveDialog";
 import { bestFile, playerUrl } from "./detail/model";
@@ -43,6 +46,7 @@ import { FranchiseSection, Recommendations } from "./detail/RelatedTitles";
 import { RenameModal } from "./detail/RenameModal";
 import { SeasonOrderControls } from "./detail/SeasonOrder";
 import { SegmentRow, SegmentsUnavailable, useSegments } from "./detail/Segments";
+import { useAutoSearch } from "./detail/useAutoSearch";
 import { useItemActions } from "./detail/useItemActions";
 import { FixMatchModal } from "./FixMatchModal";
 import { HeroIcon } from "./HeroIcon";
@@ -660,6 +664,8 @@ function Detail({ item }: { item: Detail }) {
   const canEdit = canEditMedia(me?.role);
   const edits = useEdits(item.id);
   const deletes = useDeletes(item);
+  const { downloads, summary } = useItemData();
+  const search = useAutoSearch(item);
   const smartSpace = useShowSmartSpace(item.id, item.type === "tv_show");
   const [smartSpaceOpen, setSmartSpaceOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -734,8 +740,13 @@ function Detail({ item }: { item: Detail }) {
                   }
                 : null
             }
-            autoSearching={edits.autoItem.isPending}
-            onAutoSearch={() => edits.autoItem.mutate({ type: item.type, title: item.title })}
+            autoSearching={edits.autoItem.isPending || search.searchingItem}
+            onAutoSearch={() =>
+              edits.autoItem.mutate(
+                { type: item.type, title: item.title },
+                { onSuccess: () => search.begin({ kind: "item" }) },
+              )
+            }
             onManualSearch={() =>
               openManualSearch(
                 item.type === "movie"
@@ -898,9 +909,13 @@ function Detail({ item }: { item: Detail }) {
               )}
             </div>
 
+            <DownloadBanner item={item} downloads={downloads} summary={summary} canEdit={canEdit} />
+
             <Overview item={item} onOpenPerson={titles.openPerson} />
 
             {item.type === "tv_show" && <Recommendations item={item} titles={titles} />}
+
+            {item.type === "tv_show" && episodes.length === 0 && <EpisodesFetching id={item.id} />}
 
             {item.type === "tv_show" && episodes.length > 0 && (
               <section
@@ -1001,27 +1016,35 @@ function Detail({ item }: { item: Detail }) {
                   onDeleteSeasonFiles={canEdit ? deletes.openSeasonDelete : undefined}
                   onDeleteFile={canEdit ? deletes.setFileToDelete : undefined}
                   onAutoSearchSeason={
-                    canEdit ? (season) => edits.autoSeason.mutate(season) : undefined
+                    canEdit
+                      ? (season) =>
+                          edits.autoSeason.mutate(season, {
+                            onSuccess: () => search.begin({ kind: "season", season }),
+                          })
+                      : undefined
                   }
                   autoSearchingSeason={
                     canEdit && edits.autoSeason.isPending
                       ? (edits.autoSeason.variables ?? null)
-                      : null
+                      : search.searchingSeason
                   }
                   onAutoSearchEpisode={
                     canEdit
                       ? (episode) =>
-                          edits.autoEpisode.mutate({
-                            id: episode.id,
-                            season: episode.season_number,
-                            episode: episode.episode_number,
-                          })
+                          edits.autoEpisode.mutate(
+                            {
+                              id: episode.id,
+                              season: episode.season_number,
+                              episode: episode.episode_number,
+                            },
+                            { onSuccess: () => search.begin({ kind: "episode", episode }) },
+                          )
                       : undefined
                   }
                   autoSearchingEpisode={
                     canEdit && edits.autoEpisode.isPending
                       ? (edits.autoEpisode.variables?.id ?? null)
-                      : null
+                      : search.searchingEpisode
                   }
                   onManualSearchSeason={(season) =>
                     openManualSearch({
@@ -1117,6 +1140,7 @@ function Detail({ item }: { item: Detail }) {
       )}
       {deletes.itemDeleteOpen && (
         <ItemDeleteModal
+          itemId={item.id}
           title={item.title}
           deleteFiles={deletes.itemDeleteFiles}
           busy={deletes.removeItem.isPending}
@@ -1209,6 +1233,7 @@ function CategoryBadgeOrFallback({ item }: { item: Detail }) {
 export function DetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const t = useT();
+  const role = useMe().data?.role;
   const { data, isPending, isError } = useQuery(detailQuery(id));
   if (isPending) {
     return <span className="loading loading-spinner loading-lg" role="status" />;
@@ -1224,8 +1249,10 @@ export function DetailPage() {
     return <NotFound />;
   }
   return (
-    <FileMenuProvider>
-      <Detail item={data} />
-    </FileMenuProvider>
+    <ItemDataProvider item={data} canEdit={canEditMedia(role)}>
+      <FileMenuProvider>
+        <Detail item={data} />
+      </FileMenuProvider>
+    </ItemDataProvider>
   );
 }

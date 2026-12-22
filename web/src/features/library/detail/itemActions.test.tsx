@@ -1,29 +1,9 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { clearFlash } from "../../../components/Flash";
-import { BOOTSTRAP, renderApp, stubApi, user } from "../../../test/app";
+import { Events, FILE, file, ID, ITEM, item, open, show } from "./testItem";
 
-const ID = "00000000-0000-4000-8000-00000000c001";
-const FILE = "00000000-0000-4000-8000-00000000f001";
-const ITEM = `/api/v1/library/items/${ID}`;
 const ACTIONS = `/api/v1/metadata/items/${ID}`;
-
-/** The live event stream; `emit` delivers one event as the server sends it. */
-class Events extends EventTarget {
-  static last: Events | null = null;
-  constructor() {
-    super();
-    Events.last = this;
-  }
-  close() {}
-  static emit(topic: string, payload: unknown) {
-    act(() => {
-      Events.last?.dispatchEvent(
-        new MessageEvent(topic, { data: JSON.stringify({ topic, payload }) }),
-      );
-    });
-  }
-}
 
 beforeEach(() => vi.stubGlobal("EventSource", Events));
 afterEach(() => {
@@ -31,89 +11,6 @@ afterEach(() => {
   clearFlash("info");
   clearFlash("error");
 });
-
-const file = (over: Record<string, unknown> = {}) => ({
-  id: FILE,
-  path: "Harbor Lights/Harbor.Lights.1080p.mkv",
-  size: 1024 ** 3,
-  resolution: "1080p",
-  codec: "h264",
-  audio_codec: "aac",
-  audio_tracks: [],
-  extra_kind: null,
-  extra_source: null,
-  ...over,
-});
-
-const item = (over: Record<string, unknown> = {}) => ({
-  id: ID,
-  type: "movie",
-  title: "Harbor Lights",
-  original_title: null,
-  year: 2020,
-  category: "movie",
-  category_override: false,
-  monitored: true,
-  monitor_new_seasons: "all",
-  overview: null,
-  genres: [],
-  cast: [],
-  crew: [],
-  videos: [],
-  files: [file()],
-  availability: { state: "available", monitored: true },
-  target_library: { name: "Films", reason: "type_default" },
-  default_download_audio_language: "original",
-  metadata_source: "tmdb",
-  metadata_source_pinned: false,
-  seasons: [],
-  inserted_at: "2026-01-01T00:00:00Z",
-  updated_at: "2026-01-01T00:00:00Z",
-  ...over,
-});
-
-const show = (over: Record<string, unknown> = {}) =>
-  item({
-    type: "tv_show",
-    category: "tv_show",
-    files: [],
-    metadata_source: "tvdb",
-    seasons: [
-      {
-        season_number: 1,
-        available: 1,
-        total: 1,
-        size: 10,
-        episodes: [
-          {
-            id: "00000000-0000-4000-8000-00000000e001",
-            season_number: 1,
-            episode_number: 1,
-            title: "Pilot",
-            air_date: "2020-01-01",
-            monitored: true,
-            status: "downloaded",
-            files: [file()],
-          },
-        ],
-      },
-    ],
-    ...over,
-  });
-
-function open(body: unknown, extra = {}, role: "admin" | "readonly" = "admin") {
-  const calls = stubApi({
-    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
-    "GET /api/v1/accounts/me": { body: user(role) },
-    "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 1 } },
-    [`GET ${ITEM}`]: { body },
-    ...extra,
-  } as Parameters<typeof stubApi>[0]);
-  renderApp(`/movies/${ID}`);
-  const sent = (method: string, path: string) =>
-    calls.filter((c) => c.method === method && c.path === path);
-  return { sent };
-}
 
 const finished = (action: string, outcome: unknown, season: number | null = null) =>
   Events.emit("metadata.item_action_finished", { media_item_id: ID, action, season, outcome });

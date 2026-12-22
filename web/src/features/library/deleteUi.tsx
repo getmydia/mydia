@@ -1,6 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
+import { answer } from "./detail/request";
 import { Icon } from "./icons";
 import { formatFileSize } from "./PosterCard";
 
@@ -403,8 +406,100 @@ function DeleteFilesRadios({
   );
 }
 
+type Preview = components["schemas"]["LibraryDeletePreview"];
+
+/** `Modals.delete_preview_body/1`. */
+function PreviewBody({ preview }: { preview: Preview }) {
+  const t = useT();
+  const { remove, keep, loose_files: loose } = preview;
+  const name = (content: Preview["keep"][number]["holds"][number]) =>
+    content.unreadable ? t("%{name} (unreadable)", { name: content.name }) : content.name;
+  const holds = ([first, ...rest]: Preview["keep"][number]["holds"]) => {
+    if (!first) {
+      return "";
+    }
+    return rest.length === 0 ? name(first) : t("%{name} and others", { name: name(first) });
+  };
+  const nothing = remove.length === 0 && keep.length === 0;
+  return (
+    <div className="space-y-3">
+      {nothing && loose === 0 && (
+        <p id="delete-preview-empty" className="opacity-75">
+          {t("This item has no files on disk.")}
+        </p>
+      )}
+      {remove.length > 0 && (
+        <div>
+          <p className="mb-1 font-medium">{t("Deletes these folders and everything in them:")}</p>
+          <ul className="space-y-0.5">
+            {remove.map((path) => (
+              <li key={path} className="font-mono text-xs break-all">
+                {path}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {keep.map((folder) => (
+        <p key={folder.path}>
+          {t(
+            "Keeps %{path}: it also holds other media (%{blockers}). Only this item's files are removed there.",
+            { path: folder.path, blockers: holds(folder.holds) },
+          )}
+        </p>
+      ))}
+      {loose > 0 && (
+        <p id="delete-preview-loose">
+          {nothing
+            ? t.nt(
+                "Deletes %{count} file. It sits directly in a library folder, so no folder is removed.",
+                "Deletes %{count} files. They sit directly in a library folder, so no folder is removed.",
+                loose,
+              )
+            : t.nt(
+                "Also deletes %{count} file outside these folders.",
+                "Also deletes %{count} files outside these folders.",
+                loose,
+              )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** What deleting the item from disk removes; read again each time the dialog opens. */
+function DeletePreview({ itemId }: { itemId: string }) {
+  const t = useT();
+  const preview = useQuery({
+    queryKey: ["delete-preview", itemId],
+    gcTime: 0,
+    retry: false,
+    queryFn: () =>
+      answer(
+        api.GET("/api/v1/library/items/{id}/delete-preview", { params: { path: { id: itemId } } }),
+      ),
+  });
+  return (
+    <div id="delete-preview" className="mb-5 rounded-lg bg-base-200 p-3.5 text-sm">
+      {preview.isPending && (
+        <div className="flex items-center gap-2 opacity-75">
+          <span className="loading loading-spinner loading-xs" />
+          <span>{t("Checking folders…")}</span>
+        </div>
+      )}
+      {preview.isError && (
+        <p className="opacity-75">
+          {t("Couldn't check folders. Folders are removed only if nothing else is in them.")}
+        </p>
+      )}
+      {preview.data && <PreviewBody preview={preview.data} />}
+    </div>
+  );
+}
+
 /** `Modals.delete_confirm_modal/1`: one media item's delete dialog. */
 export function ItemDeleteModal({
+  itemId,
   title,
   deleteFiles,
   busy = false,
@@ -412,6 +507,7 @@ export function ItemDeleteModal({
   onClose,
   onConfirm,
 }: {
+  itemId: string;
   title: string;
   deleteFiles: boolean;
   busy?: boolean;
@@ -437,6 +533,7 @@ export function ItemDeleteModal({
             <DeleteFilesRadios deleteFiles={deleteFiles} onChange={onToggle} />
           </div>
         </form>
+        {deleteFiles && <DeletePreview itemId={itemId} />}
         <div className="modal-action">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}

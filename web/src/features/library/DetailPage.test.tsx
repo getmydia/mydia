@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { clearFlash } from "../../components/Flash";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
@@ -1236,7 +1236,24 @@ test("detail_movie_manual_search_uses_title_and_year", async () => {
   expect(await screen.findByText("for The Matrix")).toBeInTheDocument();
 });
 
+/** The server says how a search of the show ended. */
+function searchFinished(over: Record<string, unknown> = {}) {
+  act(() =>
+    FakeEventSource.last!.emit("indexers.item_search_finished", {
+      media_item_id: SHOW,
+      season_number: null,
+      episode_id: null,
+      indexers_searched: 1,
+      results_found: 0,
+      downloads_started: 0,
+      error: null,
+      ...over,
+    }),
+  );
+}
+
 test("auto_search_item_queues_and_flashes_conflict_and_failure", async () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
   const calls = stubApi(
     routes("admin", detail(), {
       [`POST /api/v1/library/items/${SHOW}/search`]: [
@@ -1259,8 +1276,14 @@ test("auto_search_item_queues_and_flashes_conflict_and_failure", async () => {
   )!;
   expect(first.headers.get("x-mydia-csrf")).toBe("1");
 
+  // Busy until the search reports back.
+  expect(document.getElementById("auto-search-button")).toBeDisabled();
+  searchFinished();
+  await waitFor(() => expect(document.getElementById("auto-search-button")).toBeEnabled());
   fireEvent.click(document.getElementById("auto-search-button")!);
   expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
+  searchFinished();
+  await waitFor(() => expect(document.getElementById("auto-search-button")).toBeEnabled());
   fireEvent.click(document.getElementById("auto-search-button")!);
   expect(await screen.findByText("Could not queue the search")).toBeInTheDocument();
   expect(
@@ -1309,6 +1332,7 @@ test("auto_search_movie_uses_the_movie_message", async () => {
 });
 
 test("auto_search_season_and_episode_queue_and_flash", async () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
   const ep = episode(2, 3);
   const calls = stubApi(
     routes("admin", detail(), {
@@ -1346,7 +1370,10 @@ test("auto_search_season_and_episode_queue_and_flash", async () => {
     calls.some((c) => c.method === "POST" && c.path === `/api/v1/library/episodes/${ep.id}/search`),
   ).toBe(true);
 
-  fireEvent.click(within(row).getByRole("button", { name: "Auto search" }));
+  searchFinished({ episode_id: ep.id });
+  const again = () => within(row).getByRole("button", { name: "Auto search" });
+  await waitFor(() => expect(again()).toBeEnabled());
+  fireEvent.click(again());
   expect(await screen.findByText("Already searching for these items")).toBeInTheDocument();
 });
 

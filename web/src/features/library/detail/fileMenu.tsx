@@ -5,11 +5,11 @@ import { useTimePrefs } from "../../../app/timeDisplay";
 import { flash } from "../../../components/Flash";
 import { useT } from "../../../i18n";
 import { formatDateTime } from "../../accounts/adminUi";
-import { CopyStreamLink } from "../../streaming/CopyStreamLink";
+import { StreamLinkField } from "../../streaming/CopyStreamLink";
 import { HeroIcon } from "../HeroIcon";
 import { libraryKey } from "../ListingPage";
 import { formatFileSize } from "../PosterCard";
-import type { MediaFile } from "./model";
+import { fileName, type MediaFile } from "./model";
 import { answer, errorCode, useRefreshLibrary } from "./request";
 
 type FileMenu = {
@@ -135,9 +135,7 @@ function FileDetailsModal({ file, onClose }: { file: MediaFile; onClose: () => v
               </p>
             </Section>
             <Section title={t("Stream Link")}>
-              <div className="rounded-box bg-base-200 p-3">
-                <CopyStreamLink fileId={file.id} />
-              </div>
+              <StreamLinkField fileId={file.id} name={fileName(t, file)} />
               <p className="mt-1 text-xs text-base-content/60">
                 {t(
                   "Opens in your default video app, or paste it into VLC, mpv or Infuse. Anyone with this link can stream the file, so share it like a password.",

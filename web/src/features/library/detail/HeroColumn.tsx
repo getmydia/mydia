@@ -6,6 +6,7 @@ import { useT } from "../../../i18n";
 import { shortDate } from "../dateNames";
 import { HeroIcon } from "../HeroIcon";
 import { CategoryBadge, formatFileSize } from "../PosterCard";
+import { useItemData } from "./itemData";
 import { audioChoiceLabel, availabilityLabel, bestFile, type Detail, playerUrl } from "./model";
 import {
   AddToCollectionModal,
@@ -16,8 +17,9 @@ import {
   TargetLibraryModal,
   useFavorite,
 } from "./Pickers";
+import { PosterPicker } from "./PosterPicker";
 
-type Picker = "quality" | "audio" | "availability" | "library" | "collection";
+type Picker = "poster" | "quality" | "audio" | "availability" | "library" | "collection";
 
 /** One row of the info card: a button when `onClick` is given (`HeroRow.row_button/1`). */
 function InfoRow({
@@ -101,6 +103,7 @@ export function HeroColumn({
   const [picker, setPicker] = useState<Picker | null>(null);
   const { player_enabled } = useShellFlags();
   const favorite = useFavorite(item.id);
+  const { findFile } = useItemData();
   const options = useQuery({ ...itemOptionsQuery(item.id), enabled: canEdit }).data;
   const open = (p: Picker) => (canEdit ? () => setPicker(p) : undefined);
   const close = () => setPicker(null);
@@ -136,6 +139,19 @@ export function HeroColumn({
             className="h-full w-full object-cover"
           />
         </figure>
+        {/* Shown on hover and keyboard focus; always shown where there is no hover (touch). */}
+        {canEdit && (
+          <button
+            id="poster-edit-button"
+            type="button"
+            className="btn btn-circle btn-sm absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
+            aria-label={t("Change poster")}
+            title={t("Change poster")}
+            onClick={() => setPicker("poster")}
+          >
+            <HeroIcon name="pencil" className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">
@@ -183,6 +199,17 @@ export function HeroColumn({
           >
             <HeroIcon name="magnifying-glass" className="h-5 w-5" /> {t("Manual")}
           </button>
+          {findFile && movie && item.files.length === 0 && (
+            <button
+              type="button"
+              id="find-file-button"
+              className="btn btn-outline col-span-2"
+              onClick={() => findFile()}
+            >
+              <HeroIcon name="document-magnifying-glass" className="h-5 w-5" />{" "}
+              {t("Find file on disk")}
+            </button>
+          )}
           <button
             type="button"
             id="favorite-button"
@@ -335,6 +362,7 @@ export function HeroColumn({
         </div>
       </div>
 
+      {picker === "poster" && <PosterPicker item={item} onClose={close} />}
       {picker === "quality" && <QualityProfileModal item={item} onClose={close} />}
       {picker === "audio" && <DownloadAudioModal item={item} onClose={close} />}
       {picker === "availability" && <AvailabilityModal item={item} onClose={close} />}

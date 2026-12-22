@@ -3,6 +3,8 @@ import type { components } from "../../api/schema";
 import { useShellFlags } from "../../app/navData";
 import { getLocale, useT } from "../../i18n";
 import { SubtitleTrackBadges } from "../subtitles/SubtitleManager";
+import { EpisodeDownloadRing, EpisodeDownloads } from "./detail/DownloadBanner";
+import { useItemData } from "./detail/itemData";
 import { AudioTracks, FileActions } from "./detail/MediaFiles";
 import {
   bestFile,
@@ -12,6 +14,7 @@ import {
   playerUrl,
   shortenCodec,
 } from "./detail/model";
+import { TranscodeBadges } from "./detail/Transcodes";
 import { HeroIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { formatFileSize, StatusBadge } from "./PosterCard";
@@ -272,44 +275,47 @@ function EpisodeFile({
 }) {
   const t = useT();
   return (
-    <div
-      id={`episode-file-row-${file.id}`}
-      className="flex flex-col gap-3 py-1 @md/eprow:flex-row @md/eprow:items-start @md/eprow:justify-between @md/eprow:gap-4"
-    >
-      <div className="flex min-w-0 flex-col gap-1 @md/eprow:flex-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <HeroIcon name="document" className="h-4 w-4 flex-shrink-0 text-base-content/50" />
-          <span
-            className="line-clamp-2 min-w-0 font-mono text-sm wrap-anywhere"
-            title={file.path ?? undefined}
-          >
-            {fileName(t, file)}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 pl-0 text-xs @md/eprow:pl-6">
-          <span className="badge badge-primary badge-xs">{file.resolution ?? "?"}</span>
-          {file.codec && (
-            <span className="text-base-content/60" title={file.codec}>
-              {shortenCodec(file.codec)}
+    <>
+      <div
+        id={`episode-file-row-${file.id}`}
+        className="flex flex-col gap-3 py-1 @md/eprow:flex-row @md/eprow:items-start @md/eprow:justify-between @md/eprow:gap-4"
+      >
+        <div className="flex min-w-0 flex-col gap-1 @md/eprow:flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <HeroIcon name="document" className="h-4 w-4 flex-shrink-0 text-base-content/50" />
+            <span
+              className="line-clamp-2 min-w-0 font-mono text-sm wrap-anywhere"
+              title={file.path ?? undefined}
+            >
+              {fileName(t, file)}
             </span>
-          )}
-          <AudioTracks file={file} className="text-base-content/60" />
-          <span className="text-base-content/60">{formatFileSize(file.size)}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 pl-0 text-xs @md/eprow:pl-6">
+            <span className="badge badge-primary badge-xs">{file.resolution ?? "?"}</span>
+            {file.codec && (
+              <span className="text-base-content/60" title={file.codec}>
+                {shortenCodec(file.codec)}
+              </span>
+            )}
+            <AudioTracks file={file} className="text-base-content/60" />
+            <span className="text-base-content/60">{formatFileSize(file.size)}</span>
+          </div>
+          <SubtitleTrackBadges fileId={file.id} />
         </div>
-        <SubtitleTrackBadges fileId={file.id} />
+        <FileActions
+          file={file}
+          container="eprow"
+          subtitleButtonId={`subtitle-open-${file.id}`}
+          playUrl={
+            playerEnabled ? playerUrl("episode", episode.id, file.id, episode.title) : undefined
+          }
+          canEdit={canEdit}
+          itemKind="episode"
+          onDeleteFile={onDeleteFile}
+        />
       </div>
-      <FileActions
-        file={file}
-        container="eprow"
-        subtitleButtonId={`subtitle-open-${file.id}`}
-        playUrl={
-          playerEnabled ? playerUrl("episode", episode.id, file.id, episode.title) : undefined
-        }
-        canEdit={canEdit}
-        itemKind="episode"
-        onDeleteFile={onDeleteFile}
-      />
-    </div>
+      <TranscodeBadges file={file} className="mt-1 @md/eprow:pl-6" />
+    </>
   );
 }
 
@@ -342,8 +348,10 @@ function EpisodeRow({
 }) {
   const t = useT();
   const { player_enabled } = useShellFlags();
+  const { downloads, summary, findFile } = useItemData();
   const [open, setOpen] = useState(false);
   const best = bestFile(episode.files);
+  const download = best ? undefined : summary?.byEpisode.get(episode.id);
   const quality = best?.resolution;
   const monitorLabel = episode.monitored ? t("Stop monitoring") : t("Start monitoring");
   const dueAt = smartSpace ? episodeDueAt(smartSpace.data, episode.id) : null;
@@ -396,11 +404,15 @@ function EpisodeRow({
             </div>
           </div>
           <div className="flex items-center gap-2 @md/eprow:contents">
-            <StatusBadge
-              status={{ state: episode.status, monitored: episode.monitored }}
-              tip={episodeTooltip(t, episode)}
-              className="tooltip-left before:whitespace-pre-line @md/eprow:justify-self-end"
-            />
+            {download ? (
+              <EpisodeDownloadRing episodeId={episode.id} download={download} />
+            ) : (
+              <StatusBadge
+                status={{ state: episode.status, monitored: episode.monitored }}
+                tip={episodeTooltip(t, episode)}
+                className="tooltip-left before:whitespace-pre-line @md/eprow:justify-self-end"
+              />
+            )}
             <div className="flex-shrink-0 @md/eprow:justify-self-end @md/eprow:border-l @md/eprow:border-base-300 @md/eprow:pl-3">
               <div id={`${id}-actions`} className={JOIN}>
                 {player_enabled &&
@@ -506,15 +518,26 @@ function EpisodeRow({
             </div>
           ))}
           {!best && (
-            <div
-              id={`${id}-no-file`}
-              className="flex items-center gap-2 rounded bg-base-200/50 p-3"
-            >
-              <HeroIcon
-                name="information-circle"
-                className="h-4 w-4 shrink-0 text-base-content/50"
-              />
-              <span className="text-sm">{episodeDetail(t, episode)}</span>
+            <div id={`${id}-no-file`} className="space-y-2 rounded bg-base-200/50 p-3">
+              <div className="flex items-center gap-2">
+                <HeroIcon
+                  name="information-circle"
+                  className="h-4 w-4 shrink-0 text-base-content/50"
+                />
+                <span className="text-sm">{episodeDetail(t, episode)}</span>
+              </div>
+              <EpisodeDownloads downloads={downloads.filter((d) => d.episode_id === episode.id)} />
+              {findFile && (
+                <button
+                  type="button"
+                  id={`find-file-${id}`}
+                  className="btn btn-outline btn-xs"
+                  onClick={() => findFile(episode)}
+                >
+                  <HeroIcon name="document-magnifying-glass" className="h-3.5 w-3.5" />{" "}
+                  {t("Find file on disk")}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -722,9 +745,12 @@ function SeasonSection({
   const dueAt = smartSpace ? seasonDueAt(smartSpace.data, season.season_number) : null;
   const kept = smartSpace ? seasonKeep(smartSpace.data, season.season_number) !== undefined : false;
   const keepLabel = kept ? t("Stop keeping") : t("Keep");
-  const missing = eps.filter((e) => e.status === "missing").length;
+  const { summary } = useItemData();
+  const inDownload = eps.filter((e) => e.files.length === 0 && summary?.byEpisode.has(e.id));
+  // An episode a season pack is fetching reads "missing": its status knows its own downloads only.
+  const missing = eps.filter((e) => e.status === "missing" && !inDownload.includes(e)).length;
   const upcoming = eps.filter((e) => e.status === "upcoming").length;
-  const downloading = eps.filter((e) => e.status === "downloading").length;
+  const downloading = inDownload.length;
   const hasFiles = eps.some((e) => e.files.length > 0);
   const state = seasonState(eps);
   const tooltip = {

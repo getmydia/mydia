@@ -1451,6 +1451,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every download of a movie or show and of its episodes, newest first. */
+        get: operations["downloads_list_item_downloads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/path-mappings": {
         parameters: {
             query?: never;
@@ -4007,6 +4024,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/items/{id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What deleting an item from disk would remove and keep, for the delete
+         *     dialog (`Mydia.Media.preview_disk_removal/1`).
+         */
+        get: operations["library_get_delete_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items/{id}/episode-monitoring": {
         parameters: {
             query?: never;
@@ -4024,6 +4061,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/items/{id}/file-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The files no item owns that may be a movie's or an episode's, the
+         *     likeliest first.
+         */
+        get: operations["library_list_file_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/file-suggestions/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a suggested file the movie's or the episode's. */
+        post: operations["library_attach_file_suggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/file-suggestions/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Looks for new files in every library that could hold the item's. */
+        post: operations["library_scan_file_suggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items/{id}/options": {
         parameters: {
             query?: never;
@@ -4034,6 +4125,61 @@ export interface paths {
         /** What the detail page's pickers offer for an item. */
         get: operations["library_get_item_options"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Shows another poster: one of the provider's, or an image file of the
+         *     item's folder, which is copied.
+         */
+        put: operations["library_choose_poster"];
+        post?: never;
+        /** Shows the provider's own poster again. */
+        delete: operations["library_reset_poster"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/poster-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The image files in an item's own folder. */
+        get: operations["library_list_poster_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/poster/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Shows an uploaded image as the poster. */
+        put: operations["library_upload_poster"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4942,6 +5088,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/items/{id}/episode-fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a show's episodes are still being fetched in the background. */
+        get: operations["metadata_get_episode_fetch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/items/{id}/franchise": {
         parameters: {
             query?: never;
@@ -4954,6 +5117,23 @@ export interface paths {
          * @description `null` for a show, and for a movie in no franchise or alone in it.
          */
         get: operations["metadata_get_franchise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/items/{id}/posters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The posters TMDB and TVDB have for an item, the best rated first. */
+        get: operations["metadata_list_item_posters"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6631,6 +6811,40 @@ export interface paths {
          *     played last.
          */
         get: operations["streaming_get_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/files/{id}/transcodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts transcoding a file, unless it is already made or being made. */
+        post: operations["streaming_start_transcode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/items/{id}/transcodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The transcodes of an item's files, those of its episodes included. */
+        get: operations["streaming_list_item_transcodes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9830,6 +10044,76 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description A download as the detail page of its movie or show shows it. */
+        ItemDownload: {
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** @description The episodes a season pack was grabbed for, when that is known. */
+            episode_ids: string[];
+            error_message?: string | null;
+            /**
+             * Format: int64
+             * @description Seconds.
+             */
+            eta?: number | null;
+            /** Format: uuid */
+            id: string;
+            import_failure_reason?: string | null;
+            import_last_error?: string | null;
+            /** Format: date-time */
+            imported_at?: string | null;
+            /**
+             * @description Whether a download client took it. A failed download without one is a
+             *     failed grab.
+             */
+            in_client: boolean;
+            /**
+             * Format: double
+             * @description 0 to 100.
+             */
+            progress: number;
+            /**
+             * Format: int64
+             * @description The season, of a season pack only.
+             */
+            season_pack?: number | null;
+            /** Format: int64 */
+            size: number;
+            /**
+             * @description `grabbing`, `downloading`, `paused`, `checking`, `queued`, `seeding`,
+             *     `completed`, `failed` or `missing`.
+             */
+            status: string;
+            /** @description The release's name. */
+            title: string;
+        };
+        ItemDownloads: {
+            downloads: components["schemas"]["ItemDownload"][];
+        };
+        /**
+         * @description A search of one title, season or episode is over, however it ended
+         *     (`{:search_completed, media_item_id, stats}`).
+         */
+        ItemSearchFinished: {
+            downloads_started: number;
+            /**
+             * Format: uuid
+             * @description Of a search of one episode.
+             */
+            episode_id?: string | null;
+            error?: string | null;
+            indexers_searched: number;
+            /** Format: uuid */
+            media_item_id: string;
+            results_found: number;
+            /**
+             * Format: int64
+             * @description Of a search of one season.
+             */
+            season_number?: number | null;
+        };
         /** @description A page of a collection's items. */
         ItemsPage: {
             items: components["schemas"]["ItemCard"][];
@@ -10041,6 +10325,17 @@ export interface components {
             type: string;
             /** Format: int32 */
             year?: number | null;
+        };
+        LibraryAttachFileBody: {
+            /** Format: uuid */
+            candidate_id: string;
+            /** Format: uuid */
+            episode_id?: string | null;
+        };
+        LibraryAttachedFile: {
+            /** Format: uuid */
+            media_file_id: string;
+            name: string;
         };
         /** @description One audio stream of a file (`AudioTrackComponents.audio_tracks/1`). */
         LibraryAudioTrack: {
@@ -10324,6 +10619,29 @@ export interface components {
             /** @description Folders removed with the item. */
             folders_removed: string[];
         };
+        /** @description What deleting an item from disk would do (`Mydia.Media.DiskRemoval.Preview`). */
+        LibraryDeletePreview: {
+            /** @description Folders that stay because they also hold something else. */
+            keep: components["schemas"]["LibraryDeletePreviewKept"][];
+            /**
+             * Format: int64
+             * @description The item's files that are in none of these folders.
+             */
+            loose_files: number;
+            /** @description Folders that go with everything in them. */
+            remove: string[];
+        };
+        LibraryDeletePreviewContent: {
+            name: string;
+            /** @description A folder that could not be listed, so what it holds is unknown. */
+            unreadable: boolean;
+        };
+        /** @description A folder that would stay. */
+        LibraryDeletePreviewKept: {
+            /** @description At most five things in it that are not the item's. */
+            holds: components["schemas"]["LibraryDeletePreviewContent"][];
+            path: string;
+        };
         LibraryEpisode: {
             /** Format: date */
             air_date?: string | null;
@@ -10384,6 +10702,52 @@ export interface components {
             added_outside: boolean;
             match_reason?: string | null;
             title: string;
+        };
+        /** @description A library being searched for new files. */
+        LibraryFileScan: {
+            library: string;
+            /** Format: uuid */
+            run_id: string;
+        };
+        LibraryFileScanBody: {
+            /** Format: uuid */
+            episode_id?: string | null;
+        };
+        LibraryFileScans: {
+            scans: components["schemas"]["LibraryFileScan"][];
+        };
+        /** @description A file no item owns that may be the target's. */
+        LibraryFileSuggestion: {
+            /** Format: uuid */
+            candidate_id: string;
+            /** @description The file's directory, from the library's root. */
+            folder: string;
+            name: string;
+            reasons: components["schemas"]["LibraryFileSuggestionReasons"];
+            /** Format: int64 */
+            size?: number | null;
+        };
+        /** @description Why a file is suggested. */
+        LibraryFileSuggestionReasons: {
+            episode?: null | components["schemas"]["LibrarySuggestedEpisode"];
+            /**
+             * @description It was identified as this title before, for example when the title was
+             *     removed from the library.
+             */
+            same_title: boolean;
+            /**
+             * Format: double
+             * @description How alike the titles are, 0 to 1.
+             */
+            title_similarity?: number | null;
+            /**
+             * Format: int32
+             * @description The movie's year, when the file has it too.
+             */
+            year?: number | null;
+        };
+        LibraryFileSuggestions: {
+            files: components["schemas"]["LibraryFileSuggestion"][];
         };
         LibraryGroupMatchInput: {
             media_type: string;
@@ -10746,6 +11110,8 @@ export interface components {
             overview?: string | null;
             /** @description The folder holding the item's files. */
             path?: string | null;
+            /** @description `poster_path` was chosen by hand and can be reset. */
+            poster_override: boolean;
             /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
             poster_path?: string | null;
             /** Format: uuid */
@@ -10795,6 +11161,10 @@ export interface components {
             hdr_format?: string | null;
             /** Format: uuid */
             id: string;
+            /**
+             * @description `MediaFile.display_path/1`: where the file is, or its path in the
+             *     library for a file in object storage.
+             */
             path?: string | null;
             relative_path?: string | null;
             resolution?: string | null;
@@ -10957,6 +11327,27 @@ export interface components {
              */
             label: string;
             type: string;
+        };
+        /** @description The poster to show: a provider's, or an image file of the item's folder. */
+        LibraryPosterBody: {
+            path: string;
+        } | {
+            /** Format: uuid */
+            library_path_id: string;
+            relative_path: string;
+        };
+        /** @description An image file in a media item's folder that can be chosen as its poster. */
+        LibraryPosterCandidate: {
+            /** Format: uuid */
+            library_path_id: string;
+            name: string;
+            relative_path: string;
+            /** Format: int64 */
+            size: number;
+        };
+        /** @description The image files next to an item's files. */
+        LibraryPosterCandidates: {
+            files: components["schemas"]["LibraryPosterCandidate"][];
         };
         LibraryPresetBody: {
             preset: components["schemas"]["LibraryMonitoringPreset"];
@@ -11241,6 +11632,12 @@ export interface components {
             free: number;
             /** Format: int64 */
             total: number;
+        };
+        LibrarySuggestedEpisode: {
+            /** Format: int32 */
+            episode_number: number;
+            /** Format: int32 */
+            season_number: number;
         };
         /** @description Where an item's next download lands. */
         LibraryTarget: {
@@ -11689,6 +12086,21 @@ export interface components {
          * @enum {string}
          */
         MediaType: "movie" | "episode";
+        MetadataEpisodeFetchStatus: {
+            pending: boolean;
+        };
+        /** @enum {string} */
+        MetadataPosterSource: "tmdb" | "tvdb";
+        MetadataProviderPoster: {
+            /** @description The language of the text on it. */
+            language?: string | null;
+            /** @description A TMDB path, or a full TVDB URL. */
+            path: string;
+            source: components["schemas"]["MetadataPosterSource"];
+        };
+        MetadataProviderPosters: {
+            posters: components["schemas"]["MetadataProviderPoster"][];
+        };
         /** @description A suspect file and why: `wrong_episode` or `unbound`. */
         MisfiledFile: {
             file: components["schemas"]["DuplicateFile"];
@@ -13846,6 +14258,30 @@ export interface components {
             private?: boolean | null;
             /** Format: double */
             upload_volume_factor?: number | null;
+        };
+        /** @description A file made ready to play at a lower resolution. */
+        Transcode: {
+            /** Format: uuid */
+            job_id: string;
+            /** Format: uuid */
+            media_file_id: string;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            progress: number;
+            /** @description `1080p`, `720p` or `480p`. */
+            resolution: string;
+            /** @description `pending`, `transcoding`, `ready` or `failed`. */
+            status: string;
+        };
+        TranscodeBody: {
+            resolution: components["schemas"]["TranscodeResolution"];
+        };
+        /** @enum {string} */
+        TranscodeResolution: "1080p" | "720p" | "480p";
+        Transcodes: {
+            transcodes: components["schemas"]["Transcode"][];
         };
         /** @description One page of the trash. */
         TrashPage: {
@@ -17729,6 +18165,43 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_item_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The downloads with live status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemDownloads"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23904,6 +24377,43 @@ export interface operations {
             };
         };
     };
+    library_get_delete_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What would go and what would stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDeletePreview"];
+                };
+            };
+            /** @description May not delete media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_apply_episode_monitoring: {
         parameters: {
             query?: never;
@@ -23952,6 +24462,165 @@ export interface operations {
             };
         };
     };
+    library_list_file_suggestions: {
+        parameters: {
+            query?: {
+                /** @description The episode to find a file for; without one, the movie. */
+                episode_id?: string;
+                /** @description Lists every file whose path contains this. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At most 25 files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileSuggestions"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item or episode, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A show without an episode */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_attach_file_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryAttachFileBody"];
+            };
+        };
+        responses: {
+            /** @description Attached */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryAttachedFile"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item or episode, `file_missing` or `library_missing` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `taken` or `queued` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `wrong_kind`, or a show without an episode */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `attach_failed` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_scan_file_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryFileScanBody"];
+            };
+        };
+        responses: {
+            /** @description The import runs to wait for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileScans"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item or episode, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A show without an episode */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_get_item_options: {
         parameters: {
             query?: never;
@@ -23982,6 +24651,171 @@ export interface operations {
             };
             /** @description No such item, or hidden from the caller */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_choose_poster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPosterBody"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or `file_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unsupported_format`, `too_large` or `invalid_poster` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_reset_poster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reset */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_poster_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The images, `poster`, `folder` and `cover` first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPosterCandidates"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_upload_poster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description A JPEG, PNG or WebP image of up to 10 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unsupported_format` or `too_large` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26359,6 +27193,36 @@ export interface operations {
             };
         };
     };
+    metadata_get_episode_fetch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a fetch is pending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEpisodeFetchStatus"];
+                };
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     metadata_get_franchise: {
         parameters: {
             query?: never;
@@ -26394,6 +27258,50 @@ export interface operations {
                 content?: never;
             };
             /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_list_item_posters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The posters; those of one provider when the other fails */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataProviderPosters"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No provider answered */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -30488,6 +31396,84 @@ export interface operations {
             };
             /** @description Not an admin */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_start_transcode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodeBody"];
+            };
+        };
+        responses: {
+            /** @description The transcode */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcode"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such file, hidden from the caller, or not on disk */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_list_item_transcodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transcodes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcodes"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

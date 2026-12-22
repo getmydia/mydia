@@ -5,7 +5,9 @@ import { SubtitleButton, SubtitleTrackBadges } from "../../subtitles/SubtitleMan
 import { HeroIcon } from "../HeroIcon";
 import { formatFileSize } from "../PosterCard";
 import { useFileMenu } from "./fileMenu";
+import { useItemData } from "./itemData";
 import { type Detail, fileName, type MediaFile, shortenCodec } from "./model";
+import { availableResolutions, TranscodeBadges } from "./Transcodes";
 
 /** `AudioTrackComponents.audio_tracks/1`; the language only when tracks differ in it. */
 export function AudioTracks({
@@ -95,6 +97,13 @@ export function FileActions({
 }) {
   const t = useT();
   const actions = useFileMenu();
+  const { transcodes, startTranscode } = useItemData();
+  const resolutions = startTranscode
+    ? availableResolutions(
+        file,
+        transcodes.filter((job) => job.media_file_id === file.id),
+      )
+    : [];
   const notThis = {
     episode: { label: t("Not this episode"), aria: t("This file is not this episode") },
     movie: { label: t("Not this movie"), aria: t("This file is not this movie") },
@@ -169,6 +178,21 @@ export function FileActions({
                     <HeroIcon name="star" className="h-4 w-4" /> {t("Mark as preferred")}
                   </button>
                 </li>
+                {resolutions.length > 0 && <li className="menu-title">{t("Pre-transcode")}</li>}
+                {resolutions.map((resolution) => (
+                  <li key={resolution}>
+                    <button
+                      id={`pre-transcode-${file.id}-${resolution}`}
+                      type="button"
+                      popoverTarget={menu}
+                      popoverTargetAction="hide"
+                      className="gap-2"
+                      onClick={() => startTranscode?.({ file, resolution })}
+                    >
+                      <HeroIcon name="wrench" className="h-4 w-4" /> {resolution}
+                    </button>
+                  </li>
+                ))}
                 <li />
                 {demotable && (
                   <li>
@@ -285,6 +309,7 @@ export function MediaFilesSection({
                     onDeleteFile={onDeleteFile}
                   />
                 </div>
+                <TranscodeBadges file={file} />
               </div>
             </li>
           ))}
