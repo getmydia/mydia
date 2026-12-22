@@ -114,7 +114,9 @@ RUN cargo install cargo-chef --version "${CARGO_CHEF_VERSION}" --locked
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY parity ./parity
-RUN cargo chef prepare --recipe-path /recipe.json --bin mydia
+# Not `--bin mydia`: that prunes the recipe's Cargo.lock, and `cook --locked`
+# then refuses it.
+RUN cargo chef prepare --recipe-path /recipe.json
 
 # The server: one static musl binary with both database backends, the SPA and
 # the bundled plugin guests (crates/features/plugins/bundled) in it. The first
@@ -144,8 +146,9 @@ RUN cargo build --release --locked -p mydia-server --bin mydia && \
 FROM rust-toolchain AS rqbit
 ARG RQBIT_VERSION=9.0.1
 # rqbit links libssl and libcrypto, and the musl target links statically, so the
-# link fails with "cannot find -lssl" without the static archives.
-RUN apk add --no-cache openssl-dev openssl-libs-static
+# link fails with "cannot find -lssl" without the static archives. Its build
+# script builds rqbit's own web UI with npm.
+RUN apk add --no-cache openssl-dev openssl-libs-static nodejs npm
 RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     --mount=type=cache,target=/root/.cargo/git,sharing=locked \
     cargo install rqbit --version "${RQBIT_VERSION}" --locked --root /out
