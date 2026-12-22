@@ -13,7 +13,7 @@ cargo_lock_dirs=(
   plugins/plex
   plugins/webhook_notifier
   plugins/simkl_sync
-  plugins-extra/assistant_openai
+  plugins-extra/assistant
   player/rust/mydia_smb
   player/rust/mydia_player_p2p
 )

@@ -26,5 +26,8 @@ mod net_gate;
 #[path = "platform.rs"]
 mod platform;
 
+#[path = "renamed.rs"]
+mod renamed;
+
 #[path = "wasm_runtime.rs"]
 mod wasm_runtime;

@@ -204,7 +204,10 @@ impl PluginsService {
         let manifest_map = config.manifest.as_ref().ok_or_else(|| {
             PluginError::invalid_config(format!("plugin {} has no stored manifest", config.slug))
         })?;
-        let manifest = Manifest::parse(manifest_map)?;
+        let mut manifest = Manifest::parse(manifest_map)?;
+        // The row's slug is the installed identity: a manifest stored under a
+        // since renamed slug parses to the new one.
+        manifest.slug.clone_from(&config.slug);
         Ok(Plugin::from_manifest(
             &manifest,
             DescriptorOptions {
@@ -430,7 +433,10 @@ impl PluginsService {
     pub fn resolve_artifact(&self, config: &ConfigRecord) -> Result<Vec<u8>, PluginError> {
         let settings = self.settings();
         if let Some(dir) = settings.override_dir.as_deref() {
-            let names = unique_names(&config.slug);
+            let mut names = unique_names(&config.slug);
+            if let Some(previous) = crate::renamed::previous_slug(&config.slug) {
+                names.extend(unique_names(previous));
+            }
             for name in names {
                 let path = Path::new(dir).join(format!("{name}.wasm"));
                 if let Some(bytes) = read_within(Path::new(dir), &path) {
@@ -816,7 +822,8 @@ impl PluginsService {
         let declarations = self.declared();
         let mut by_slug: HashMap<String, Map<String, Value>> = HashMap::new();
         let mut counts: HashMap<String, usize> = HashMap::new();
-        for decl in declarations.plugin_settings {
+        for mut decl in declarations.plugin_settings {
+            decl.slug = self.installed_slug(&decl.slug).await?;
             *counts.entry(decl.slug.clone()).or_default() += 1;
             let entry = by_slug.entry(decl.slug).or_default();
             for (k, v) in decl.settings {
@@ -841,7 +848,7 @@ impl PluginsService {
         let mut merged = Map::new();
         let mut found = false;
         for decl in declarations.plugin_settings {
-            if decl.slug == slug {
+            if self.installed_slug(&decl.slug).await? == slug {
                 found = true;
                 for (k, v) in decl.settings {
                     merged.insert(k, v);
@@ -852,6 +859,17 @@ impl PluginsService {
             return Ok(());
         }
         self.apply_declared_settings(slug, &merged).await
+    }
+
+    /// The installed plugin a declaration names. A plugin still installed
+    /// under a renamed slug keeps its declarations, so its settings never
+    /// reach another plugin that holds the new slug.
+    async fn installed_slug(&self, declared: &str) -> Result<String, PluginError> {
+        let current = crate::renamed::current_slug(declared);
+        if current == declared || configs::get_by_slug(&self.db, declared).await?.is_some() {
+            return Ok(declared.to_owned());
+        }
+        Ok(current.to_owned())
     }
 
     async fn apply_declared_settings(
@@ -920,7 +938,11 @@ impl PluginsService {
             .collect();
         let mut keys = Vec::new();
         for decl in declarations.plugin_settings {
-            if decl.slug != *slug {
+            if self
+                .installed_slug(&decl.slug)
+                .await
+                .map_or(true, |installed| installed != *slug)
+            {
                 continue;
             }
             for (key, value) in decl.settings {

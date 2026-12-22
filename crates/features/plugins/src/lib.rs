@@ -73,6 +73,7 @@ pub mod page;
 pub mod page_api;
 pub mod plugin;
 pub mod registry;
+pub mod renamed;
 pub mod runtime;
 pub mod runtime_config;
 pub mod service;
@@ -144,6 +145,10 @@ impl Feature for PluginsFeature {
 
     fn browser_routes(&self) -> Router<AppState> {
         page_api::routes()
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        renamed::migrations()
     }
 
     fn settings(&self) -> Vec<SettingDef> {
@@ -236,6 +241,10 @@ impl Feature for ConfiguredPluginsFeature {
 
     fn browser_routes(&self) -> Router<AppState> {
         page_api::routes()
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        renamed::migrations()
     }
 
     fn settings(&self) -> Vec<SettingDef> {
