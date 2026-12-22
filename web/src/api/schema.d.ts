@@ -2739,6 +2739,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indexers/searchable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The enabled indexers the search page offers, for any signed-in user:
+         *     connections first, then Cardigann definitions while Cardigann is on.
+         */
+        get: operations["indexers_list_searchable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers/test": {
         parameters: {
             query?: never;
@@ -5038,6 +5058,26 @@ export interface paths {
         get: operations["metadata_list_regional_titles"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/release-match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finds the movie or show a release name stands for, before the release is
+         *     added to the library and downloaded from the search page.
+         */
+        post: operations["metadata_match_release"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9292,6 +9332,13 @@ export interface components {
             status: string;
             success: boolean;
         };
+        /** @description One entry of `CategoryMapping.all_categories/0`. */
+        IndexerCategory: {
+            /** Format: int32 */
+            id: number;
+            kind: string;
+            name: string;
+        };
         /**
          * @description API-visible indexer configuration, without the API key unless explicitly
          *     masked (Elixir's `show` returns `"***"` when an API key is set).
@@ -9823,6 +9870,12 @@ export interface components {
          *     `tvdb_id` wins when both are set.
          */
         LibraryAddTvShowRequest: {
+            /**
+             * @description Fetch the episodes before answering instead of in a background job. Set
+             *     it when a release download follows: an import that runs before every
+             *     episode exists leaves files unresolved.
+             */
+            episodes_inline?: boolean;
             /** @description Library path id; omit or null for the `AddDefaults` chain. */
             library_path_id?: string | null;
             /** @description Monitor the new item; omit or null to use `AddDefaults`. */
@@ -11302,6 +11355,7 @@ export interface components {
             /** @description Mirrors `breakdown.limit_violation` at the top level for convenience. */
             limit_violation?: string | null;
             prior_attempt?: null | components["schemas"]["PriorAttempt"];
+            release_type: components["schemas"]["ReleaseType"];
             result: components["schemas"]["IndexerSearchResult"];
             /** Format: double */
             score: number;
@@ -12528,6 +12582,43 @@ export interface components {
             redacted_guid: string;
             title: string;
         };
+        /**
+         * @description Whether a release is a movie or a series.
+         * @enum {string}
+         */
+        ReleaseKind: "movies" | "series" | "unknown";
+        /**
+         * @description What a [`ReleaseKind`] was read from.
+         * @enum {string}
+         */
+        ReleaseKindSource: "category" | "title" | "none";
+        /** @description Answer of `POST /api/v1/metadata/release-match`. */
+        ReleaseMatch: {
+            matches: components["schemas"]["SearchResult"][];
+            outcome: components["schemas"]["ReleaseMatchOutcome"];
+            /** @description The release name without its tags, to open a manual search with. */
+            search_hint: string;
+        };
+        /**
+         * @description What a release name stands for.
+         * @enum {string}
+         */
+        ReleaseMatchOutcome: "matched" | "ambiguous" | "no_match" | "parse_failed";
+        /** @description Body of `POST /api/v1/metadata/release-match`. */
+        ReleaseMatchRequest: {
+            /** @description The type the user picked, which overrides the parser's guess. */
+            media_type: components["schemas"]["MediaKind"];
+            /** @description The release name. */
+            title: string;
+        };
+        /**
+         * @description `MydiaWeb.SearchLive.ResultType.detect/1`: the indexer's category says what
+         *     a release is, else its title does.
+         */
+        ReleaseType: {
+            kind: components["schemas"]["ReleaseKind"];
+            source: components["schemas"]["ReleaseKindSource"];
+        };
         /** @description `{:ok, :enqueued}` / `{:ok, :unchanged}`. */
         RematchDownloadPayload: {
             /** Format: uuid */
@@ -12870,6 +12961,13 @@ export interface components {
         SearchResultSource: {
             indexer: string;
             info_url?: string | null;
+        };
+        /** @description One indexer a search can be limited to. */
+        SearchableIndexer: {
+            id: string;
+            name: string;
+            /** @description The connection's type, or `cardigann` for a definition. */
+            type: string;
         };
         /** @description One season in a show's season list (`SeasonInfo`). */
         SeasonInfo: {
@@ -20139,7 +20237,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IndexerCategory"][];
                 };
             };
             /** @description Not signed in */
@@ -20537,6 +20635,33 @@ export interface operations {
             };
             /** @description Not an admin */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_list_searchable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled indexers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchableIndexer"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26418,6 +26543,51 @@ export interface operations {
             };
             /** @description No listed country or no such source */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_match_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseMatchRequest"];
+            };
+        };
+        responses: {
+            /** @description What the release name matched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseMatch"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Guest or readonly user, or missing CSRF header */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

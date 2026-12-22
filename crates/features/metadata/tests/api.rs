@@ -591,6 +591,71 @@ async fn discover_search_marks_tvdb_shows_in_the_library() {
 }
 
 #[tokio::test]
+async fn release_match_names_the_title_a_release_stands_for() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let ask = async |who: Option<&Principal>, title: &str| {
+        env.call(
+            Method::POST,
+            "/api/v1/metadata/release-match",
+            who,
+            Some(json!({"title": title, "media_type": "movie"})),
+        )
+        .await
+    };
+    let answer = |hits: Vec<Value>| {
+        env.relay.answer(
+            "/tmdb/movies/search",
+            json!({"page": 1, "total_pages": 1, "results": hits}),
+        );
+    };
+    let release = "Quiet.Harbor.2031.1080p.WEB-DL.x264-GRP";
+
+    // One hit is the title; the search takes the release's year.
+    answer(vec![hit(910, "Quiet Harbor", &[28], "en")]);
+    let (status, body) = ask(Some(&who), release).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["outcome"], "matched");
+    assert_eq!(body["matches"][0]["provider_id"], "910");
+    assert_eq!(body["search_hint"], "Quiet Harbor GRP");
+    let search = env.relay.hits("/tmdb/movies/search");
+    assert_eq!(search[0].param("query"), Some("Quiet Harbor"));
+    assert_eq!(search[0].param("year"), Some("2031"));
+
+    // Several are the user's to pick from. A restricted account that may see
+    // only one of them still confirms it.
+    answer(vec![
+        hit(910, "Quiet Harbor", &[28], "en"),
+        hit(911, "Quiet Harbor Returns", &[16], "en"),
+    ]);
+    let (_, body) = ask(Some(&who), release).await;
+    assert_eq!(body["outcome"], "ambiguous");
+    assert_eq!(body["matches"].as_array().unwrap().len(), 2);
+    env.relay.answer(
+        "/tmdb/genre/movie",
+        json!({"genres": [{"id": 28, "name": "Action"}, {"id": 16, "name": "Animation"}]}),
+    );
+    let movies_only = env
+        .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+        .await;
+    let (_, body) = ask(Some(&movies_only), release).await;
+    assert_eq!(body["outcome"], "ambiguous");
+    assert_eq!(body["matches"].as_array().unwrap().len(), 1);
+
+    answer(Vec::new());
+    let (_, body) = ask(Some(&who), release).await;
+    assert_eq!(body["outcome"], "no_match");
+    let (_, body) = ask(Some(&who), "").await;
+    assert_eq!(body["outcome"], "parse_failed");
+
+    env.relay.fail("/tmdb/movies/search", 500);
+    let (status, _) = ask(Some(&who), release).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let (status, _) = ask(None, release).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn restricted_callers_see_only_the_titles_their_category_limit_allows() {
     let env = Env::new(TestDb::migrated(backends()[0]).await).await;
     env.relay.answer(

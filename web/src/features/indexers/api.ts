@@ -9,8 +9,6 @@ export type IndexerConfig = components["schemas"]["IndexerConfig"];
 export type IndexerConfigInput = components["schemas"]["IndexerConfigInput"];
 export type IndexerHealth = components["schemas"]["IndexerHealth"];
 export type IndexerSearchResult = components["schemas"]["IndexerSearchResult"];
-export type IndexerSearchAllResponse = components["schemas"]["IndexerSearchAllResponse"];
-export type IndexerSearchError = components["schemas"]["IndexerSearchError"];
 export type ManualSearchRequest = components["schemas"]["ManualSearchRequest"];
 export type ManualSearchResponse = components["schemas"]["ManualSearchResponse"];
 export type ManualSearchResult = components["schemas"]["ManualSearchResult"];
@@ -46,21 +44,14 @@ export const indexersKeys = {
   list: () => ["indexers", "list"] as const,
   detail: (id: string) => ["indexers", "detail", id] as const,
   definitionSettings: (id: string) => ["indexers", "definition-settings", id] as const,
-  definitions: (enabledOnly: boolean) =>
-    ["indexers", "definitions", enabledOnly ? "enabled" : "all"] as const,
+  definitions: () => ["indexers", "definitions"] as const,
   trackers: () => ["indexers", "trackers"] as const,
   flaresolverr: () => ["indexers", "flaresolverr"] as const,
   engine: () => ["indexers", "engine"] as const,
   stats: (window: StatsWindow) => ["indexers", "stats", window] as const,
   prowlarrIndexers: (id: string) => ["indexers", "prowlarr", id] as const,
-  search: (params: SearchRequest) => ["indexers", "search", params] as const,
-};
-
-export type SearchRequest = {
-  q: string;
-  minSeeders: number;
-  /** `undefined` searches every enabled indexer; `[]` means nothing is selected. */
-  indexerIds?: string[];
+  searchable: ["indexers", "searchable"] as const,
+  categories: ["indexers", "categories"] as const,
 };
 
 /** The `{data: HealthResult}` wrapper of `POST /{id}/test` (the schema types it `unknown`). */
@@ -112,13 +103,11 @@ export function indexerDetailQuery(id: string) {
   });
 }
 
-export function definitionsQuery(enabledOnly = false) {
+export function definitionsQuery() {
   return queryOptions({
-    queryKey: indexersKeys.definitions(enabledOnly),
+    queryKey: indexersKeys.definitions(),
     queryFn: async (): Promise<IndexerCardigannDefinition[]> => {
-      const { data, error, response } = await api.GET("/api/v1/indexers/cardigann/definitions", {
-        params: { query: enabledOnly ? { enabled: true } : {} },
-      });
+      const { data, error, response } = await api.GET("/api/v1/indexers/cardigann/definitions");
       check(response.ok, error);
       if (!data) {
         throw new Error("could not load Cardigann definitions");
@@ -204,31 +193,27 @@ export function prowlarrIndexersQuery(id: string, enabled: boolean) {
   });
 }
 
-export function searchQuery(params: SearchRequest) {
-  const enabled =
-    params.q.trim() !== "" && (params.indexerIds === undefined || params.indexerIds.length > 0);
+/** The enabled indexers a search can be limited to, for any signed-in user. */
+export function searchableIndexersQuery() {
   return queryOptions({
-    queryKey: indexersKeys.search(params),
-    enabled,
-    queryFn: async (): Promise<IndexerSearchAllResponse> => {
-      const { data, error, response } = await api.GET("/api/v1/indexers/search", {
-        params: {
-          query: {
-            q: params.q,
-            ...(params.minSeeders > 0 ? { min_seeders: params.minSeeders } : {}),
-            ...(params.indexerIds !== undefined
-              ? { indexer_ids: params.indexerIds.join(",") }
-              : {}),
-            deduplicate: true,
-            max_results: 100,
-          },
-        },
-      });
+    queryKey: indexersKeys.searchable,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/indexers/searchable");
       check(response.ok, error);
-      if (!data) {
-        throw new Error("could not search indexers");
-      }
-      return data;
+      return data ?? [];
+    },
+  });
+}
+
+/** The Torznab categories, to name a release's. */
+export function categoriesQuery() {
+  return queryOptions({
+    queryKey: indexersKeys.categories,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/indexers/categories");
+      check(response.ok, error);
+      return data ?? [];
     },
   });
 }

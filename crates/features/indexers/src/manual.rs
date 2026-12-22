@@ -32,6 +32,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::admin::CardigannHealth;
+use crate::category::type_for_category;
 use crate::configs::{TrackerRuleRecord, tracker_key};
 use crate::hooks::{DownloadGrab, FilePreviewError, ManualSearchDownloads, TrackerGrabCounts};
 use crate::model::{
@@ -65,10 +66,69 @@ pub struct ManualSearchRequest {
     pub known_results: Vec<SearchResult>,
 }
 
+/// Whether a release is a movie or a series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseKind {
+    Movies,
+    Series,
+    Unknown,
+}
+
+/// What a [`ReleaseKind`] was read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseKindSource {
+    Category,
+    Title,
+    None,
+}
+
+/// `MydiaWeb.SearchLive.ResultType.detect/1`: the indexer's category says what
+/// a release is, else its title does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ReleaseType {
+    pub kind: ReleaseKind,
+    pub source: ReleaseKindSource,
+}
+
+impl ReleaseType {
+    #[must_use]
+    pub fn detect(category: Option<i32>, title: &str) -> Self {
+        let kind = match category.map(type_for_category) {
+            Some("movies") => ReleaseKind::Movies,
+            Some("series") => ReleaseKind::Series,
+            _ => return Self::from_title(title),
+        };
+        Self {
+            kind,
+            source: ReleaseKindSource::Category,
+        }
+    }
+
+    fn from_title(title: &str) -> Self {
+        let kind = match mydia_release_parser::parse(title).r#type {
+            mydia_release_parser::MediaType::Movie => ReleaseKind::Movies,
+            mydia_release_parser::MediaType::TvShow => ReleaseKind::Series,
+            mydia_release_parser::MediaType::Unknown => {
+                return Self {
+                    kind: ReleaseKind::Unknown,
+                    source: ReleaseKindSource::None,
+                };
+            }
+        };
+        Self {
+            kind,
+            source: ReleaseKindSource::Title,
+        }
+    }
+}
+
 /// One ranked manual-search row, carrying what its dialog row needs.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ManualSearchResult {
     pub result: SearchResult,
+    pub release_type: ReleaseType,
     pub score: f64,
     pub breakdown: ScoreBreakdown,
     /// Mirrors `breakdown.limit_violation` at the top level for convenience.
@@ -998,6 +1058,7 @@ fn annotate_results(
             let limit_violation = entry.breakdown.limit_violation.clone();
             let prior_attempt = attempts.get(&entry.result.download_url).cloned();
             ManualSearchResult {
+                release_type: ReleaseType::detect(entry.result.category, &entry.result.title),
                 result: entry.result,
                 score: entry.score,
                 breakdown: entry.breakdown,
@@ -1117,4 +1178,46 @@ async fn grab_input(
         actor_id: Some("manual_search".to_owned()),
         file_choice: request.file_choice,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ReleaseKind, ReleaseKindSource, ReleaseType};
+
+    #[test]
+    fn a_release_type_comes_from_the_category_then_the_title() {
+        let detect = |category, title| {
+            let ReleaseType { kind, source } = ReleaseType::detect(category, title);
+            (kind, source)
+        };
+        let episode = "Harbor.Lights.S01E02.1080p.WEB-DL.x264-GRP";
+        let movie = "The.Glass.Harbor.2019.1080p.BluRay.x264-GRP";
+
+        assert_eq!(
+            detect(Some(2040), episode),
+            (ReleaseKind::Movies, ReleaseKindSource::Category)
+        );
+        assert_eq!(
+            detect(Some(5000), movie),
+            (ReleaseKind::Series, ReleaseKindSource::Category)
+        );
+        for category in [None, Some(8000)] {
+            assert_eq!(
+                detect(category, episode),
+                (ReleaseKind::Series, ReleaseKindSource::Title)
+            );
+            assert_eq!(
+                detect(category, "Harbor.Lights.S01.1080p.WEB-DL.x264-GRP"),
+                (ReleaseKind::Series, ReleaseKindSource::Title)
+            );
+            assert_eq!(
+                detect(category, movie),
+                (ReleaseKind::Movies, ReleaseKindSource::Title)
+            );
+            assert_eq!(
+                detect(category, ""),
+                (ReleaseKind::Unknown, ReleaseKindSource::None)
+            );
+        }
+    }
 }

@@ -627,6 +627,58 @@ async fn rest_add_tv_show_cookie_editor_uses_defaults_and_explicit_values_win() 
     }
 }
 
+/// A release download follows the search page's add, so the episodes are there
+/// when it answers. A fetch that fails is left to the job.
+#[tokio::test]
+async fn rest_add_tv_show_fetches_the_episodes_before_answering_when_asked() {
+    let relay = mock_relay(|path, _| match path {
+        "/tvdb/series/932/extended" => {
+            let mut body = tvdb_series_body(932, "Quiet Harbor");
+            body["data"]["seasons"] = json!([{
+                "id": 9321, "number": 1, "type": {"id": 1, "type": "official"},
+            }]);
+            (200, body)
+        }
+        "/tvdb/seasons/9321/extended" => (
+            200,
+            json!({"status": "success", "data": {
+                "id": 9321, "number": 1, "episodes": [
+                    {"id": 1, "number": 1, "seasonNumber": 1, "name": "Low Tide", "aired": "2011-04-17"},
+                    {"id": 2, "number": 2, "seasonNumber": 1, "name": "High Tide", "aired": "2011-04-24"},
+                ],
+            }}),
+        ),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        app.create_user("editor", Role::User).await;
+        let cookie = app.login("editor").await;
+        let (status, body, _) = app
+            .json(
+                "/api/v1/library/add/tv-show",
+                json!({"tvdb_id": 932, "search_now": false, "episodes_inline": true}),
+                Some(&cookie),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let row = app
+            .state
+            .db
+            .conn()
+            .query_one_raw(sea_orm::Statement::from_string(
+                app.state.db.conn().get_database_backend(),
+                "SELECT COUNT(*) AS n FROM episodes",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.try_get::<i64>("", "n").unwrap(), 2);
+        assert!(app.jobs().await.is_empty());
+    }
+}
+
 /// `media_items.library_path_id` of `item_id` as text.
 async fn item_library_path(app: &App, item_id: &str) -> Option<String> {
     let backend = match app.state.db.backend() {

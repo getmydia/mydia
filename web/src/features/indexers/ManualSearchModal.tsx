@@ -16,12 +16,9 @@ import {
   type ExistingFilesSummary,
   type FileChoice,
   type ManualGrabRequest,
-  type ManualIndexerProgress,
   type ManualSearchRequest,
   type ManualSearchResult,
   manualGrab,
-  manualSearch,
-  retestPausedIndexers,
 } from "./api";
 import { FileChoiceDialog } from "./manualSearch/FileChoiceDialog";
 import { FilterDrawer, SortMenu } from "./manualSearch/FilterControls";
@@ -33,9 +30,10 @@ import {
   type SortBy,
   sortRows,
 } from "./manualSearch/filters";
-import { type Cardigann, IndexerSearchStatus } from "./manualSearch/IndexerSearchStatus";
+import { IndexerSearchStatus } from "./manualSearch/IndexerSearchStatus";
 import { ResultsList, type RowState } from "./manualSearch/Results";
-import { errorText, retestFlash, type SearchResult } from "./presentation";
+import { useIndexerSearch } from "./manualSearch/useIndexerSearch";
+import type { SearchResult } from "./presentation";
 
 /** Which media item / season / episode the manual search dialog targets. */
 export type ManualSearchTarget =
@@ -211,35 +209,6 @@ function rowStateForGrabEvent(topic: GrabEventTopic, reason: string | undefined)
   }
 }
 
-type ManualSearchStatus = "searching" | "done" | "error";
-
-interface ManualSearchState {
-  status: ManualSearchStatus;
-  query: string;
-  results: ManualSearchResult[];
-  existingFiles: ExistingFilesSummary | null;
-  blockingDownloads: BlockingDownload[];
-  indexers: Record<string, ManualIndexerProgress>;
-  cardigann: Cardigann | null;
-  profile: boolean;
-  /** Whether the client a torrent grab would use can choose files. */
-  fileChoice: boolean;
-  error: string | null;
-}
-
-const SEARCHING: ManualSearchState = {
-  status: "searching",
-  query: "",
-  results: [],
-  existingFiles: null,
-  blockingDownloads: [],
-  indexers: {},
-  cardigann: null,
-  profile: true,
-  fileChoice: false,
-  error: null,
-};
-
 export function ManualSearchModal({
   target,
   canGrab,
@@ -263,14 +232,9 @@ export function ManualSearchModal({
   // Grab events that arrived before their POST answered (the background task
   // can finish before the response is read), applied once the id is known.
   const earlyGrabEvents = useRef(new Map<string, RowState>());
-  const [searchState, setSearchState] = useState(SEARCHING);
+  const { state: searchState, start: startSearch, retry } = useIndexerSearch();
   /** The release whose files the "Choose files…" dialog lists. */
   const [choosing, setChoosing] = useState<ManualSearchResult | null>(null);
-  const search = useRef<AbortController | null>(null);
-  // The last search or retry to have started. Retries run after it, one at a
-  // time, since each sends the results listed so far to be ranked with its own.
-  const lastSearch = useRef<Promise<void>>(Promise.resolve());
-  const listed = useRef<ManualSearchResult[]>([]);
   const storedClose = me.data?.preferences?.close_manual_search_after_grab === true;
   const [closeAfterGrab, setCloseAfterGrab] = useState(storedClose);
 
@@ -278,141 +242,13 @@ export function ManualSearchModal({
     setCloseAfterGrab(storedClose);
   }, [storedClose]);
 
-  const showResults = (results: ManualSearchResult[]) => {
-    listed.current = results;
-    setSearchState((state) => ({ ...state, results }));
-  };
-
-  const updateIndexer = (id: string, change: Partial<ManualIndexerProgress>) =>
-    setSearchState((state) => {
-      const entry = state.indexers[id];
-      return entry
-        ? { ...state, indexers: { ...state.indexers, [id]: { ...entry, ...change } } }
-        : state;
-    });
-
-  const runSearch = async (signal: AbortSignal) => {
-    try {
-      const response = await manualSearch(
-        searchRequest(target, initialQuery),
-        (event) => {
-          if (signal.aborted) {
-            return;
-          }
-          if (event.type === "start") {
-            setSearchState((state) => ({
-              ...state,
-              query: event.query,
-              indexers: Object.fromEntries(event.indexers.map((row) => [row.indexer_id, row])),
-              cardigann: event.cardigann ?? null,
-              profile: event.profile,
-              fileChoice: event.file_choice,
-              existingFiles: event.existing_files ?? null,
-              blockingDownloads: event.blocking_downloads,
-            }));
-          } else if (event.type === "indexer_result") {
-            updateIndexer(event.indexer.indexer_id, event.indexer);
-            showResults(event.indexer.results);
-          }
-        },
-        signal,
-      );
-      if (signal.aborted) {
-        return;
-      }
-      showResults(response.results);
-      setSearchState((state) => ({
-        ...state,
-        status: "done",
-        query: response.query,
-        existingFiles: response.existing_files ?? null,
-        blockingDownloads: response.blocking_downloads,
-      }));
-    } catch (error) {
-      if (!signal.aborted) {
-        setSearchState((state) => ({
-          ...state,
-          status: "error",
-          error: errorText(error, t("Search failed unexpectedly")),
-        }));
-      }
-    }
-  };
-
-  /** `handle_retry_indexer/3`: searches one indexer again, keeping what the others found. */
-  const retryIndexer = async (id: string, retestPaused: boolean, signal: AbortSignal) => {
-    if (signal.aborted) {
-      return;
-    }
-    const failed = (error: string) =>
-      updateIndexer(id, { status: "error", error, result_count: 0, duration_ms: 0 });
-    try {
-      if (retestPaused) {
-        try {
-          const { kind, text } = retestFlash(t, await retestPausedIndexers(id));
-          toastFlash(kind, text);
-        } catch (error) {
-          toastFlash("error", t("Retest failed: %{reason}", { reason: errorText(error, "") }));
-        }
-      }
-      let settled = false;
-      const response = await manualSearch(
-        {
-          ...searchRequest(target, initialQuery),
-          indexer_ids: [id],
-          known_results: listed.current.map((row) => row.result),
-        },
-        (event) => {
-          if (event.type === "indexer_result" && !signal.aborted) {
-            settled = true;
-            updateIndexer(id, event.indexer);
-          }
-        },
-        signal,
-      );
-      if (signal.aborted) {
-        return;
-      }
-      if (settled) {
-        showResults(response.results);
-      } else {
-        failed(t("Retry failed unexpectedly"));
-      }
-    } catch (error) {
-      if (!signal.aborted) {
-        failed(
-          t("Retry failed: %{reason}", {
-            reason: errorText(error, t("Search failed unexpectedly")),
-          }),
-        );
-      }
-    }
-  };
-
-  const retry = (id: string, retestPaused: boolean) => {
-    const signal = search.current?.signal;
-    if (!signal) {
-      return;
-    }
-    updateIndexer(id, { status: "pending", error: null, paused: [] });
-    lastSearch.current = lastSearch.current.then(() => retryIndexer(id, retestPaused, signal));
-  };
-
   const grab = useMutation({
     mutationFn: ({ row, choice }: { row: ManualSearchResult; choice?: FileChoice }) =>
       manualGrab({ ...grabRequest(target, row.result), ...(choice && { file_choice: choice }) }),
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one search when the dialog opens for this target
-  useEffect(() => {
-    const controller = new AbortController();
-    search.current = controller;
-    // StrictMode mounts twice in development; the first mount's search never leaves.
-    lastSearch.current = Promise.resolve().then(() =>
-      controller.signal.aborted ? undefined : runSearch(controller.signal),
-    );
-    return () => controller.abort();
-  }, []);
+  useEffect(() => startSearch(searchRequest(target, initialQuery)), []);
 
   const closeMutation = useMutation({
     mutationFn: async (next: boolean) => {
@@ -522,7 +358,7 @@ export function ManualSearchModal({
   );
   const options = useMemo(() => filterOptions(results, filters), [results, filters]);
   const displayQuery = searchState.query || initialQuery;
-  const pending = searchState.status === "searching";
+  const pending = searchState.status === "idle" || searchState.status === "searching";
   const pendingUrl = grab.isPending ? grab.variables?.row.result.download_url : undefined;
   const stateOf = ({ result }: ManualSearchResult): RowState | undefined =>
     rowStates[result.download_url] ??

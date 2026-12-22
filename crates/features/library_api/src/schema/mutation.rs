@@ -361,6 +361,7 @@ impl Mutation {
                     .explicit()
                     .map(|preset| preset.as_str().to_owned()),
                 search_now: input.search_now.explicit(),
+                episodes_inline: false,
             };
             match crate::add::add_tv_show(&lib.state, &lib.principal, request).await {
                 Err(error) => Err(internal(error)),

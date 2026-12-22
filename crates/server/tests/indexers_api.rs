@@ -748,6 +748,19 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
         assert_eq!(res.body["in_library"], true);
         assert_eq!(res.body["enabled"], true);
 
+        // The search page's picker lists it for a user who is not an admin.
+        let guest = app.session("guest", Role::Guest).await;
+        let res = app
+            .call("GET", "/api/v1/indexers/searchable", None, &guest)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let listed = res.body.as_array().unwrap();
+        assert!(listed.contains(&json!({
+            "id": definition_id.to_string(),
+            "name": "ApiFake",
+            "type": "cardigann",
+        })));
+
         let res = app
             .call(
                 "PUT",

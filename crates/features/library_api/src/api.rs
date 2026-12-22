@@ -142,6 +142,11 @@ pub(crate) struct AddTvShowBody {
     /// Queue an automatic search once episodes land; omit or null to use
     /// `AddDefaults` (`media.auto_search_on_add` or the user preference).
     search_now: Option<bool>,
+    /// Fetch the episodes before answering instead of in a background job. Set
+    /// it when a release download follows: an import that runs before every
+    /// episode exists leaves files unresolved.
+    #[serde(default)]
+    episodes_inline: bool,
 }
 
 /// The media item an add created, or the one already in the library.
@@ -356,6 +361,7 @@ pub(crate) async fn add_tv_show(
             monitored: body.monitored,
             season_monitoring: body.season_monitoring,
             search_now: body.search_now,
+            episodes_inline: body.episodes_inline,
         },
     )
     .await?;

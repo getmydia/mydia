@@ -19,6 +19,7 @@ mod options;
 pub mod regional_sources;
 mod related;
 mod relay;
+pub mod release_match;
 pub mod remote_filter;
 mod service;
 pub mod settings;
@@ -49,6 +50,7 @@ pub use matcher::{
 pub use options::{
     DiscoverOptions, FetchOptions, ImageOptions, SearchOptions, SeasonOptions, SeasonOrder,
 };
+pub use release_match::{ReleaseMatch, ReleaseMatchOutcome};
 pub use remote_filter::{RemoteSignals, classify as classify_category};
 pub use service::{Metadata, OrderingEpisode, default_append_to_response};
 pub use types::{
@@ -71,12 +73,14 @@ impl Feature for MetadataFeature {
         api::routes()
             .merge(item_actions::routes())
             .merge(related::routes())
+            .merge(release_match::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         let mut doc = api::Doc::openapi();
         doc.merge(item_actions::Doc::openapi());
         doc.merge(related::Doc::openapi());
+        doc.merge(release_match::Doc::openapi());
         doc
     }
 

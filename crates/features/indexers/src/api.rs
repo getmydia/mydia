@@ -54,6 +54,7 @@ pub(crate) fn trailing_slash_routes() -> Router<AppState> {
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_indexers).post(create_indexer))
+        .route("/searchable", get(list_searchable))
         .route("/refresh", post(refresh_indexers))
         .route("/test", post(test_unsaved_indexer))
         .route("/search", get(search))
@@ -124,6 +125,7 @@ pub(crate) fn routes() -> Router<AppState> {
 #[openapi(
     paths(
         list_indexers,
+        list_searchable,
         create_indexer,
         refresh_indexers,
         search,
@@ -337,6 +339,65 @@ fn not_found() -> Response {
 
 fn service(state: &AppState) -> IndexersService {
     IndexersService::from_state(state)
+}
+
+/// One indexer a search can be limited to.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = SearchableIndexer)]
+pub(crate) struct SearchableIndexer {
+    id: String,
+    name: String,
+    /// The connection's type, or `cardigann` for a definition.
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+/// The enabled indexers the search page offers, for any signed-in user:
+/// connections first, then Cardigann definitions while Cardigann is on.
+#[utoipa::path(
+    get,
+    path = "/searchable",
+    operation_id = "indexers_list_searchable",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Enabled indexers", body = Vec<SearchableIndexer>),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn list_searchable(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+) -> Result<Json<Vec<SearchableIndexer>>, ApiError> {
+    let service = service(&state);
+    let mut indexers: Vec<SearchableIndexer> = service
+        .list_indexers()
+        .await?
+        .into_iter()
+        .filter(|record| record.enabled)
+        .map(|record| SearchableIndexer {
+            id: record.id,
+            name: record.name,
+            kind: record.kind,
+        })
+        .collect();
+    if service.cardigann_enabled() {
+        let enabled = DefinitionFilter {
+            enabled: Some(true),
+            ..DefinitionFilter::default()
+        };
+        indexers.extend(
+            service
+                .list_definitions(enabled)
+                .await?
+                .into_iter()
+                .map(|definition| SearchableIndexer {
+                    id: definition.id,
+                    name: definition.name,
+                    kind: "cardigann".to_owned(),
+                }),
+        );
+    }
+    Ok(Json(indexers))
 }
 
 /// Lists all indexer configurations with health and rate limit status.
@@ -914,7 +975,7 @@ pub(crate) async fn search_failures(
     operation_id = "indexers_list_categories",
     tag = "indexers",
     responses(
-        (status = 200, description = "Torznab categories", body = Value),
+        (status = 200, description = "Torznab categories", body = Vec<category::CategoryInfo>),
         (status = 401, description = "Not signed in")
     )
 )]

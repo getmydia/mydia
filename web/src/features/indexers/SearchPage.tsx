@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
-import { atLeast, useMe } from "../../app/auth";
+import { type CSSProperties, type FormEvent, useEffect, useMemo, useState } from "react";
+import { canEditMedia, useMe } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import { flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { formatDate, Modal } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
-import { definitionsQuery, type IndexerSearchResult, indexersQuery, searchQuery } from "./api";
+import { formatDate } from "../accounts/adminUi";
+import { HeroIcon } from "../library/HeroIcon";
+import { type IndexerSearchResult, type ManualSearchResult, searchableIndexersQuery } from "./api";
+import { IndexerSearchStatus } from "./manualSearch/IndexerSearchStatus";
+import { useIndexerSearch } from "./manualSearch/useIndexerSearch";
 import {
-  detectResultType,
-  errorText,
   formatSize,
   healthScore,
   indexerTypeBadgeClass,
@@ -18,18 +19,17 @@ import {
   qualityBadges,
   qualityDescription,
   qualityScore,
+  type ResultTypeKind,
   resultTypeBadgeClass,
   resultTypeLabel,
   resultTypeSourceHint,
-  type Translate,
   termsSummary,
 } from "./presentation";
+import { Dialog, useReleaseDownload } from "./ReleaseDownload";
 
 type LibraryTypeFilter = "all" | "movies" | "series";
 type QualityFilter = "" | "720p" | "1080p" | "2160p";
 type SortBy = "quality" | "seeders" | "size" | "date";
-
-type SelectableIndexer = { id: string; name: string; type: string };
 
 const RESOLUTION_FILTER_ALIASES: Record<string, string> = { "2160p": "4k", "4k": "4k" };
 
@@ -65,15 +65,8 @@ function healthColorClass(score: number): string {
   return "text-error";
 }
 
-function indexerTypeLabelForSearch(t: Translate, type: string): string {
-  if (type === "cardigann") {
-    return "Cardigann";
-  }
-  return indexerTypeLabel(t, type);
-}
-
 function filterAndSort(
-  results: IndexerSearchResult[],
+  rows: ManualSearchResult[],
   filters: {
     minSeeders: number;
     quality: QualityFilter;
@@ -82,8 +75,8 @@ function filterAndSort(
     maxSize: number | null;
   },
   sortBy: SortBy,
-): IndexerSearchResult[] {
-  const filtered = results.filter((result) => {
+): ManualSearchResult[] {
+  const filtered = rows.filter(({ result, release_type }) => {
     if (filters.minSeeders > 0 && result.seeders !== null && result.seeders !== undefined) {
       if (result.seeders < filters.minSeeders) {
         return false;
@@ -99,7 +92,7 @@ function filterAndSort(
       }
     }
     if (filters.libraryType !== "all") {
-      if (detectResultType(result).kind !== filters.libraryType) {
+      if (release_type.kind !== filters.libraryType) {
         return false;
       }
     }
@@ -114,7 +107,7 @@ function filterAndSort(
     }
     return true;
   });
-  return [...filtered].sort((a, b) => {
+  return [...filtered].sort(({ result: a }, { result: b }) => {
     switch (sortBy) {
       case "quality":
         return (
@@ -151,32 +144,16 @@ export function SearchPage() {
   const [maxSize, setMaxSize] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("quality");
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  const [detail, setDetail] = useState<IndexerSearchResult | null>(null);
+  const [detail, setDetail] = useState<ManualSearchResult | null>(null);
 
   useEffect(() => {
     document.title = `${t("Search Media")} · Mydia`;
   }, [t]);
 
-  const me = useMe();
-  const canListDefinitions = atLeast(me.data?.role, "admin");
-  const indexers = useQuery(indexersQuery());
-  const definitions = useQuery({ ...definitionsQuery(true), enabled: canListDefinitions });
-
-  const available = useMemo<SelectableIndexer[]>(() => {
-    const configs = (indexers.data ?? [])
-      .filter((item) => item.enabled)
-      .map((item) => ({ id: item.id, name: item.name, type: item.type }));
-    const cardigann = canListDefinitions
-      ? (definitions.data ?? [])
-          .filter((definition) => definition.enabled)
-          .map((definition) => ({
-            id: definition.id,
-            name: definition.name,
-            type: "cardigann",
-          }))
-      : [];
-    return [...configs, ...cardigann];
-  }, [indexers.data, definitions.data, canListDefinitions]);
+  const canDownload = canEditMedia(useMe().data?.role);
+  const download = useReleaseDownload();
+  const indexers = useQuery(searchableIndexersQuery());
+  const available = useMemo(() => indexers.data ?? [], [indexers.data]);
 
   const effectiveSelected = useMemo(
     () => selected ?? new Set(available.map((item) => item.id)),
@@ -187,25 +164,36 @@ export function SearchPage() {
     [available, effectiveSelected],
   );
   const allSelected = available.length > 0 && selectedIds.length === available.length;
-  const requestIndexerIds: string[] | undefined =
-    selectedIds.length === 0 ? [] : allSelected ? undefined : selectedIds;
   const minSeeders = Math.max(0, Math.trunc(Number(minSeedersInput) || 0));
 
-  const searchParams = useQuery(searchQuery({ q, minSeeders, indexerIds: requestIndexerIds }));
+  const { state: search, start, retry } = useIndexerSearch();
+  const searching = search.status === "searching";
+  const runSearch = (query: string) => {
+    if (query !== "" && selectedIds.length > 0) {
+      start({
+        query,
+        min_seeders: minSeeders,
+        ...(allSelected ? {} : { indexer_ids: selectedIds }),
+      });
+    }
+  };
+  // The address names the search; changing a filter or the picked indexers
+  // applies to the next one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one search per query, once the indexers are known
+  useEffect(() => runSearch(q), [q, indexers.isSuccess]);
 
-  const loading =
-    q !== "" &&
-    selectedIds.length > 0 &&
-    searchParams.fetchStatus === "fetching" &&
-    !searchParams.data;
-
-  const results = useMemo(() => searchParams.data?.results ?? [], [searchParams.data]);
-  const indexerErrors = searchParams.data?.indexer_errors ?? [];
+  const retryIndexer = (id: string, retestPaused: boolean) => {
+    if (retestPaused && !canDownload) {
+      flash("error", t("You do not have permission to manage downloads"));
+      return;
+    }
+    retry(id, retestPaused);
+  };
 
   const displayed = useMemo(
     () =>
       filterAndSort(
-        results,
+        search.results,
         {
           minSeeders,
           quality,
@@ -215,7 +203,7 @@ export function SearchPage() {
         },
         sortBy,
       ),
-    [results, minSeeders, quality, libraryType, minSize, maxSize, sortBy],
+    [search.results, minSeeders, quality, libraryType, minSize, maxSize, sortBy],
   );
 
   const toggleIndexer = (id: string) => {
@@ -236,13 +224,11 @@ export function SearchPage() {
       return;
     }
     if (trimmed === urlQuery) {
-      void searchParams.refetch();
+      runSearch(trimmed);
       return;
     }
     void navigate({ to: "/search", search: { q: trimmed } });
   };
-
-  const searching = searchParams.isFetching;
 
   return (
     <div className="flex h-full flex-col">
@@ -268,7 +254,7 @@ export function SearchPage() {
       )}
       {!indexers.isPending && !indexers.isError && available.length === 0 && (
         <div role="alert" className="alert alert-info mb-6">
-          <Icon name="information-circle" className="h-5 w-5" />
+          <HeroIcon name="information-circle" className="h-5 w-5" />
           <span>
             {t("No indexers configured.")}{" "}
             <Link to="/admin/indexers" className="link font-semibold">
@@ -298,7 +284,7 @@ export function SearchPage() {
                 {searching ? (
                   <span className="loading loading-spinner loading-sm" />
                 ) : (
-                  <Icon name="magnifying-glass" className="h-5 w-5" />
+                  <HeroIcon name="magnifying-glass" className="h-5 w-5" />
                 )}
                 <span className="hidden sm:inline">{t.pt("search", "Search")}</span>
               </button>
@@ -307,7 +293,7 @@ export function SearchPage() {
 
           <details className="dropdown dropdown-end">
             <summary className="btn btn-outline gap-2">
-              <Icon name="server" className="h-5 w-5" />
+              <HeroIcon name="server" className="h-5 w-5" />
               {t("Indexers")}
               <span className="badge badge-primary badge-sm">
                 {selectedIds.length}/{available.length}
@@ -348,14 +334,14 @@ export function SearchPage() {
                       />
                       <span className="flex-1 text-sm">{item.name}</span>
                       <span className={`badge badge-xs ${indexerTypeBadgeClass(item.type)}`}>
-                        {indexerTypeLabelForSearch(t, item.type)}
+                        {item.type === "cardigann" ? "Cardigann" : indexerTypeLabel(t, item.type)}
                       </span>
                     </label>
                   ))}
                 </div>
                 {selectedIds.length === 0 && (
                   <div role="alert" className="alert alert-warning mt-2 py-2">
-                    <Icon name="exclamation-triangle" className="h-4 w-4" />
+                    <HeroIcon name="exclamation-triangle" className="h-4 w-4" />
                     <span className="text-xs">{t("Select at least one indexer")}</span>
                   </div>
                 )}
@@ -436,7 +422,7 @@ export function SearchPage() {
         </div>
       )}
 
-      {loading && (
+      {searching && displayed.length === 0 && (
         <div id="search-loading-state" className="card bg-base-100 shadow-lg">
           <div className="card-body flex flex-col items-center justify-center py-16">
             <span className="loading loading-spinner loading-lg mb-4 text-primary" />
@@ -451,7 +437,7 @@ export function SearchPage() {
       {q === "" && !searching && (
         <div className="card bg-base-100 shadow-lg">
           <div className="card-body flex flex-col items-center justify-center py-16">
-            <Icon name="magnifying-glass" className="mb-4 h-16 w-16 text-base-content/30" />
+            <HeroIcon name="magnifying-glass" className="mb-4 h-16 w-16 text-base-content/30" />
             <h3 className="mb-2 text-xl font-semibold text-base-content/70">
               {t("Search for Media")}
             </h3>
@@ -464,68 +450,48 @@ export function SearchPage() {
         </div>
       )}
 
-      {searchParams.isError && (
+      {q !== "" && (
+        <IndexerSearchStatus
+          indexers={Object.values(search.indexers)}
+          cardigann={search.cardigann}
+          onRetry={retryIndexer}
+        />
+      )}
+
+      {search.status === "error" && (
         <div role="alert" className="alert alert-error mb-6">
           <span>
-            {t("Search failed: %{reason}", {
-              reason: errorText(searchParams.error, t("Unknown error")),
-            })}
+            {t("Search failed: %{reason}", { reason: search.error ?? t("Unknown error") })}
           </span>
-          <button type="button" className="btn btn-sm" onClick={() => void searchParams.refetch()}>
+          <button type="button" className="btn btn-sm" onClick={() => runSearch(q)}>
             {t("Retry")}
           </button>
         </div>
       )}
 
-      {indexerErrors.length > 0 && (
-        <div role="alert" className="alert alert-warning mb-6">
-          <Icon name="exclamation-triangle" className="h-5 w-5 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">{t("Some indexers failed")}</p>
-            <ul className="list-inside list-disc text-sm">
-              {indexerErrors.map((failure, index) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: one indexer can report several failures; the list is a read-only snapshot of the search response, so the position is its identity
-                <li key={`${failure.indexer}-${index}`}>
-                  {failure.indexer}: {failure.error}{" "}
-                  <span className="badge badge-xs">{failure.error_type}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <button type="button" className="btn btn-sm" onClick={() => void searchParams.refetch()}>
-            {t("Retry")}
-          </button>
-        </div>
-      )}
-
-      {q !== "" &&
-        !loading &&
-        selectedIds.length > 0 &&
-        !searchParams.isError &&
-        searchParams.data !== undefined &&
-        displayed.length === 0 && (
-          <div className="card bg-base-100 shadow-lg">
-            <div className="card-body flex flex-col items-center justify-center py-16">
-              <Icon name="exclamation-circle" className="mb-4 h-16 w-16 text-base-content/30" />
-              <h3 className="mb-2 text-xl font-semibold text-base-content/70">
-                {t("No Results Found")}
-              </h3>
-              <p className="mb-4 max-w-md text-center text-base-content/50">
-                {t('No releases found for "%{query}"', { query: q })}
-              </p>
-              <div className="text-sm text-base-content/60">
-                <p>{t("Try:")}</p>
-                <ul className="mt-2 list-inside list-disc space-y-1">
-                  <li>{t("Using different keywords or spelling")}</li>
-                  <li>{t("Removing or adjusting filters")}</li>
-                  <li>{t("Checking that your indexers are enabled")}</li>
-                </ul>
-              </div>
+      {q !== "" && search.status === "done" && displayed.length === 0 && (
+        <div className="card bg-base-100 shadow-lg">
+          <div className="card-body flex flex-col items-center justify-center py-16">
+            <HeroIcon name="exclamation-circle" className="mb-4 h-16 w-16 text-base-content/30" />
+            <h3 className="mb-2 text-xl font-semibold text-base-content/70">
+              {t("No Results Found")}
+            </h3>
+            <p className="mb-4 max-w-md text-center text-base-content/50">
+              {t('No releases found for "%{query}"', { query: q })}
+            </p>
+            <div className="text-sm text-base-content/60">
+              <p>{t("Try:")}</p>
+              <ul className="mt-2 list-inside list-disc space-y-1">
+                <li>{t("Using different keywords or spelling")}</li>
+                <li>{t("Removing or adjusting filters")}</li>
+                <li>{t("Checking that your indexers are enabled")}</li>
+              </ul>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-      {q !== "" && !loading && displayed.length > 0 && (
+      {q !== "" && displayed.length > 0 && (
         <div className="card overflow-hidden bg-base-100 shadow-lg">
           <div className="flex items-center justify-between border-b border-base-300 bg-base-200 px-4 py-3">
             <span id="search-results-count" className="text-sm font-medium">
@@ -545,14 +511,18 @@ export function SearchPage() {
                   <th className="w-[10%]">{t("Size")}</th>
                   <th className="hidden w-[15%] md:table-cell">{t("Health")}</th>
                   <th className="hidden w-[15%] lg:table-cell">{t("Source")}</th>
+                  <th className="w-[10%] text-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody id="search-results">
-                {displayed.map((result) => (
+                {displayed.map((row) => (
                   <ResultRow
-                    key={`${result.download_url}|${result.indexer}`}
-                    result={result}
-                    onSelect={() => setDetail(result)}
+                    key={`${row.result.download_url}|${row.result.indexer}`}
+                    row={row}
+                    canDownload={canDownload}
+                    adding={download.addingUrl === row.result.download_url}
+                    onSelect={() => setDetail(row)}
+                    onDownload={() => download.open(row)}
                   />
                 ))}
               </tbody>
@@ -561,23 +531,92 @@ export function SearchPage() {
         </div>
       )}
 
-      {detail && <ResultDetailModal result={detail} onClose={() => setDetail(null)} />}
+      {detail && (
+        <ResultDetailModal
+          row={detail}
+          canDownload={canDownload}
+          onDownload={() => {
+            setDetail(null);
+            download.open(detail);
+          }}
+          onClose={() => setDetail(null)}
+        />
+      )}
+      {download.dialogs}
     </div>
   );
 }
 
-function ResultRow({ result, onSelect }: { result: IndexerSearchResult; onSelect: () => void }) {
+const TYPE_ICONS: Record<ResultTypeKind, string> = {
+  movies: "film",
+  series: "tv",
+  unknown: "question-mark-circle",
+};
+
+function HealthRing({ result, large = false }: { result: IndexerSearchResult; large?: boolean }) {
+  const score = healthScore(result);
+  const percent = Math.trunc(score * 100);
+  return (
+    <div
+      className={`radial-progress ${healthColorClass(score)}`}
+      style={
+        {
+          "--value": percent,
+          "--size": large ? "4rem" : "3rem",
+          "--thickness": large ? "4px" : "3px",
+        } as CSSProperties
+      }
+      role="progressbar"
+      aria-valuenow={percent}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <span className={`font-semibold ${large ? "text-sm" : "text-xs"}`}>{percent}%</span>
+    </div>
+  );
+}
+
+/** The indexer a release came from, linking to its page there when it has one. */
+function IndexerBadge({ result, small = false }: { result: IndexerSearchResult; small?: boolean }) {
+  const t = useT();
+  const url = infoPageUrl(result.info_url);
+  const className = `badge badge-outline ${small ? "badge-sm" : ""}`;
+  if (!url) {
+    return <span className={className}>{result.indexer}</span>;
+  }
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`${className} gap-1 transition-colors hover:border-primary hover:text-primary`}
+      title={t("View this release on %{indexer}", { indexer: result.indexer })}
+    >
+      {result.indexer}
+      <HeroIcon name="arrow-top-right-on-square" className="h-3 w-3" />
+    </a>
+  );
+}
+
+function ResultRow({
+  row: { result, release_type: type },
+  canDownload,
+  adding,
+  onSelect,
+  onDownload,
+}: {
+  row: ManualSearchResult;
+  canDownload: boolean;
+  adding: boolean;
+  onSelect: () => void;
+  onDownload: () => void;
+}) {
   const t = useT();
   const display = useTimeDisplay();
-  const type = detectResultType(result);
-  const badges = qualityBadges(result.quality);
-  const sources = result.sources && result.sources.length > 0 ? result.sources : null;
-  const sourceCount = sources?.length ?? 1;
-  const sourceNames = sources?.map((source) => source.indexer).join(", ") ?? result.indexer;
+  const typeLabel = `${resultTypeLabel(t, type.kind)}${type.source === "title" ? "?" : ""}`;
+  const typeHint = resultTypeSourceHint(t, type.source);
+  const sources = result.sources ?? [];
   const isUsenet = result.download_protocol === "nzb";
-  const score = healthScore(result);
-  const scorePct = Math.trunc(score * 100);
-  const infoUrl = infoPageUrl(result.info_url);
 
   return (
     <tr className="hover">
@@ -585,85 +624,77 @@ function ResultRow({ result, onSelect }: { result: IndexerSearchResult; onSelect
         <div className="flex min-w-0 flex-col gap-1">
           <button
             type="button"
-            className="truncate text-left text-sm font-semibold hover:text-primary"
+            className="cursor-pointer truncate text-left text-sm font-semibold hover:text-primary"
             title={result.title}
             onClick={onSelect}
           >
             {result.title}
           </button>
-          {badges.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {badges.map((badge) => (
-                <span key={badge.text} className={`badge badge-xs ${badge.color}`}>
-                  {badge.text}
-                </span>
-              ))}
-            </div>
-          )}
           <div className="flex flex-wrap gap-1">
+            {qualityBadges(result.quality).map((badge) => (
+              <span key={badge.text} className={`badge badge-xs ${badge.color}`}>
+                {badge.text}
+              </span>
+            ))}
+          </div>
+          {/* The columns a narrow screen hides. */}
+          <div className="mt-1 flex flex-wrap gap-2 md:hidden">
             <span
-              className={`badge badge-xs ${resultTypeBadgeClass(type.kind)}`}
-              title={resultTypeSourceHint(t, type.source)}
+              className={`badge badge-xs gap-0.5 ${resultTypeBadgeClass(type.kind)}`}
+              title={typeHint}
             >
-              {resultTypeLabel(t, type.kind)}
-              {type.source === "title" ? "?" : ""}
+              <HeroIcon name={TYPE_ICONS[type.kind]} className="h-3 w-3" />
+              {typeLabel}
             </span>
-            {result.category !== null && result.category !== undefined && (
-              <span
-                className="badge badge-ghost badge-xs"
-                title={t("Category: %{category}", { category: result.category })}
-              >
-                {result.category}
+            {isUsenet ? (
+              <span className="badge badge-info badge-xs">Usenet</span>
+            ) : (
+              <span className="badge badge-ghost badge-xs">
+                <HeroIcon name="arrow-up" className="mr-1 h-3 w-3" /> {result.seeders ?? 0}
+                <span className="mx-1 text-base-content/30">/</span>
+                <HeroIcon name="arrow-down" className="mr-1 h-3 w-3" /> {result.leechers ?? 0}
               </span>
             )}
-            <span className="badge badge-ghost badge-xs">{result.indexer}</span>
-            {sourceCount > 1 && (
-              <span className="badge badge-info badge-xs" title={sourceNames}>
-                {t.nt("%{count} source", "%{count} sources", sourceCount)}
-              </span>
-            )}
+            <span className="badge badge-outline badge-xs">{result.indexer}</span>
           </div>
         </div>
       </td>
       <td className="align-top">
         <div className="font-mono text-sm text-base-content/70">{formatSize(result.size)}</div>
       </td>
-      <td className="hidden align-top md:table-cell">
+      <td className="hidden md:table-cell">
         {isUsenet ? (
           <span className="badge badge-info badge-sm">Usenet</span>
         ) : (
           <div className="flex items-center gap-3">
-            <span
-              className={`badge badge-sm ${healthColorClass(score)}`}
-              role="progressbar"
-              aria-valuenow={scorePct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              {scorePct}%
-            </span>
-            <div className="flex flex-col gap-0.5 text-sm">
-              <span className="font-semibold text-success">↑ {result.seeders ?? 0}</span>
-              <span className="text-base-content/70">↓ {result.leechers ?? 0}</span>
+            <HealthRing result={result} />
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5">
+                <HeroIcon name="arrow-up" className="h-3.5 w-3.5 text-success" />
+                <span className="text-sm font-semibold text-success">{result.seeders ?? 0}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <HeroIcon name="arrow-down" className="h-3.5 w-3.5 text-base-content/50" />
+                <span className="text-sm text-base-content/70">{result.leechers ?? 0}</span>
+              </div>
             </div>
           </div>
         )}
       </td>
-      <td className="hidden align-top lg:table-cell">
+      <td className="hidden lg:table-cell">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap gap-1">
-            {infoUrl ? (
-              <a
-                href={infoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="badge badge-outline badge-sm hover:border-primary hover:text-primary"
-                title={t("View this release on %{indexer}", { indexer: result.indexer })}
+            <span className={`badge badge-sm ${resultTypeBadgeClass(type.kind)}`} title={typeHint}>
+              {typeLabel}
+            </span>
+            <IndexerBadge result={result} small />
+            {sources.length > 1 && (
+              <span
+                className="badge badge-info badge-sm"
+                title={sources.map((source) => source.indexer).join(", ")}
               >
-                {result.indexer}
-              </a>
-            ) : (
-              <span className="badge badge-outline badge-sm">{result.indexer}</span>
+                {t.nt("%{count} source", "%{count} sources", sources.length)}
+              </span>
             )}
           </div>
           {result.published_at && (
@@ -673,24 +704,53 @@ function ResultRow({ result, onSelect }: { result: IndexerSearchResult; onSelect
           )}
         </div>
       </td>
+      <td className="text-right">
+        {canDownload ? (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            title={t("Download to library")}
+            aria-label={t("Download to library")}
+            disabled={adding}
+            onClick={onDownload}
+          >
+            {adding ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : (
+              <HeroIcon name="arrow-down-tray" className="h-4 w-4" />
+            )}
+          </button>
+        ) : (
+          <div className="tooltip tooltip-left" data-tip={t("Please use the request system")}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label={t("Please use the request system")}
+              disabled
+            >
+              <HeroIcon name="lock-closed" className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </td>
     </tr>
   );
 }
 
 function ResultDetailModal({
-  result,
+  row: { result, release_type: type },
+  canDownload,
+  onDownload,
   onClose,
 }: {
-  result: IndexerSearchResult;
+  row: ManualSearchResult;
+  canDownload: boolean;
+  onDownload: () => void;
   onClose: () => void;
 }) {
   const t = useT();
   const display = useTimeDisplay();
-  const type = detectResultType(result);
   const isUsenet = result.download_protocol === "nzb";
-  const score = healthScore(result);
-  const scorePct = Math.trunc(score * 100);
-  const infoUrl = infoPageUrl(result.info_url);
   const description = qualityDescription(result.quality) ?? t("Unknown");
   const badges = qualityBadges(result.quality);
   const sources =
@@ -699,7 +759,12 @@ function ResultDetailModal({
       : [{ indexer: result.indexer, info_url: result.info_url ?? null }];
 
   return (
-    <Modal id="search-result-detail" title={result.title} onClose={onClose}>
+    <Dialog
+      id="search-result-detail"
+      className="max-w-3xl"
+      title={<span className="break-all">{result.title}</span>}
+      onClose={onClose}
+    >
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="stat rounded-lg bg-base-200 p-4">
           <div className="stat-title text-xs">{t("Quality")}</div>
@@ -734,15 +799,7 @@ function ResultDetailModal({
             <>
               <div className="stat-title text-xs">{t("Health")}</div>
               <div className="stat-value text-lg">
-                <span
-                  className={`badge ${healthColorClass(score)}`}
-                  role="progressbar"
-                  aria-valuenow={scorePct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  {scorePct}%
-                </span>
+                <HealthRing result={result} large />
               </div>
             </>
           )}
@@ -750,19 +807,7 @@ function ResultDetailModal({
         <div className="stat rounded-lg bg-base-200 p-4">
           <div className="stat-title text-xs">{t("Source")}</div>
           <div className="stat-value text-base">
-            {infoUrl ? (
-              <a
-                href={infoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="badge badge-outline hover:border-primary hover:text-primary"
-                title={t("View this release on %{indexer}", { indexer: result.indexer })}
-              >
-                {result.indexer}
-              </a>
-            ) : (
-              <span className="badge badge-outline">{result.indexer}</span>
-            )}
+            <IndexerBadge result={result} />
           </div>
         </div>
       </div>
@@ -770,14 +815,14 @@ function ResultDetailModal({
       {!isUsenet && (
         <div className="mb-6 grid grid-cols-2 gap-4">
           <div className="flex items-center gap-3 rounded-lg bg-base-200 p-4">
-            <span className="text-3xl text-success">↑</span>
+            <HeroIcon name="arrow-up" className="h-8 w-8 text-success" />
             <div>
               <div className="text-xs text-base-content/70">{t("Seeders")}</div>
               <div className="text-2xl font-bold text-success">{result.seeders ?? 0}</div>
             </div>
           </div>
           <div className="flex items-center gap-3 rounded-lg bg-base-200 p-4">
-            <span className="text-3xl text-primary">↓</span>
+            <HeroIcon name="arrow-down" className="h-8 w-8 text-primary" />
             <div>
               <div className="text-xs text-base-content/70">{t("Leechers")}</div>
               <div className="text-2xl font-bold text-primary">{result.leechers ?? 0}</div>
@@ -788,26 +833,31 @@ function ResultDetailModal({
 
       <div className="mb-6 space-y-3 text-sm">
         <div className="flex items-center gap-2">
+          <HeroIcon name={TYPE_ICONS[type.kind]} className="h-5 w-5 text-base-content/50" />
           <span className="text-base-content/70">{t("Downloads to:")}</span>
           <span
             className={`badge gap-1 ${resultTypeBadgeClass(type.kind)}`}
             title={resultTypeSourceHint(t, type.source)}
           >
+            <HeroIcon name={TYPE_ICONS[type.kind]} className="h-4 w-4" />
             {resultTypeLabel(t, type.kind)}
           </span>
         </div>
         {result.published_at && (
           <div className="flex items-center gap-2">
+            <HeroIcon name="calendar" className="h-5 w-5 text-base-content/50" />
             <span className="text-base-content/70">{t("Published:")}</span>
             <span className="font-semibold">{formatDate(result.published_at, display)}</span>
           </div>
         )}
         <div className="flex items-center gap-2">
+          <HeroIcon name="server" className="h-5 w-5 text-base-content/50" />
           <span className="text-base-content/70">{t("Indexer:")}</span>
           <span className="font-semibold">{result.indexer}</span>
         </div>
         {result.category !== null && result.category !== undefined && (
           <div className="flex items-center gap-2">
+            <HeroIcon name="tag" className="h-5 w-5 text-base-content/50" />
             <span className="text-base-content/70">{t("Category:")}</span>
             <span className="font-semibold">{result.category}</span>
           </div>
@@ -828,11 +878,23 @@ function ResultDetailModal({
         )}
       </div>
 
-      <div className="modal-action">
+      <div className="modal-action flex gap-2">
         <button type="button" className="btn btn-ghost" onClick={onClose}>
-          {t("Close")}
+          {t("Cancel")}
         </button>
+        {canDownload ? (
+          <button type="button" className="btn btn-primary" onClick={onDownload}>
+            <HeroIcon name="arrow-down-tray" className="h-5 w-5" /> {t("Download")}
+          </button>
+        ) : (
+          <div role="alert" className="alert alert-info flex-1">
+            <HeroIcon name="information-circle" className="h-5 w-5" />
+            <span className="text-sm">
+              {t("Please use the request system to add media to the library")}
+            </span>
+          </div>
+        )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

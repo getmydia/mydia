@@ -122,7 +122,7 @@ export function AdminIndexersPage() {
   }, [t]);
 
   const indexers = useQuery(indexersQuery());
-  const definitions = useQuery(definitionsQuery(false));
+  const definitions = useQuery(definitionsQuery());
   const trackers = useQuery(trackersQuery());
   const flaresolverr = useQuery(flaresolverrQuery());
   const engine = useQuery(cardigannEngineQuery());

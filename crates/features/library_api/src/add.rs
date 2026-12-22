@@ -127,6 +127,8 @@ pub struct AddTvShowRequest {
     pub monitored: Option<bool>,
     pub season_monitoring: Option<String>,
     pub search_now: Option<bool>,
+    /// `Media.create_media_item/3`'s `episodes: :inline`.
+    pub episodes_inline: bool,
 }
 
 /// What an add did.
@@ -387,6 +389,13 @@ pub async fn add_tv_show(
     match library.add_media(resolved).await {
         Ok(AddMediaOutcome::Created(id)) => {
             store_content_rating(&library, id, rating.as_deref(), "add_tv_show").await;
+            // An episode fetch that fails here is left to the job, which retries.
+            if request.episodes_inline && fetch_episodes(state, &library, id, &season_mode).await {
+                if search_now {
+                    queue_search_on_add(state, id).await;
+                }
+                return Ok(AddOutcome::Created(id));
+            }
             let jobs = jobs(state);
             if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
                 &jobs,
@@ -401,27 +410,9 @@ pub async fn add_tv_show(
                     %error,
                     "addTvShow failed to enqueue EpisodeFetch; fetching episodes inline"
                 );
-                let metadata = mydia_metadata::Metadata::from_state(state);
-                if let Err(fetch_error) = mydia_metadata::jobs::fetch_episodes_inline(
-                    &metadata,
-                    &library,
-                    id,
-                    season_mode.as_str(),
-                )
-                .await
-                {
-                    tracing::warn!(
-                        media_item_id = %id,
-                        error = %fetch_error,
-                        "addTvShow inline episode fetch failed"
-                    );
-                }
-                if search_now && let Err(error) = queue_media_search(state, id, true, false).await {
-                    tracing::warn!(
-                        media_item_id = %id,
-                        %error,
-                        "addTvShow failed to queue the search on add"
-                    );
+                fetch_episodes(state, &library, id, &season_mode).await;
+                if search_now {
+                    queue_search_on_add(state, id).await;
                 }
             }
             Ok(AddOutcome::Created(id))
@@ -429,6 +420,24 @@ pub async fn add_tv_show(
         Ok(AddMediaOutcome::AlreadyInLibrary(id)) => Ok(AddOutcome::AlreadyInLibrary(id)),
         Err(AddMediaError::Validation(errors)) => Ok(AddOutcome::Failed(add_field_errors(errors))),
         Err(AddMediaError::Library(error)) => Err(error),
+    }
+}
+
+/// Fetches a new show's episodes now; false when that failed.
+async fn fetch_episodes(state: &AppState, library: &Library, id: Uuid, season_mode: &str) -> bool {
+    let metadata = mydia_metadata::Metadata::from_state(state);
+    match mydia_metadata::jobs::fetch_episodes_inline(&metadata, library, id, season_mode).await {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::warn!(media_item_id = %id, %error, "addTvShow inline episode fetch failed");
+            false
+        }
+    }
+}
+
+async fn queue_search_on_add(state: &AppState, id: Uuid) {
+    if let Err(error) = queue_media_search(state, id, true, false).await {
+        tracing::warn!(media_item_id = %id, %error, "addTvShow failed to queue the search on add");
     }
 }
 

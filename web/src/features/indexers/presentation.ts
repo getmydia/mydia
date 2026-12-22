@@ -12,8 +12,8 @@ export type PausedIndexer = components["schemas"]["IndexerPausedIndexer"];
 type PausedIndexerRetest = components["schemas"]["IndexerPausedIndexerRetest"];
 export type IndexerHealth = components["schemas"]["IndexerHealth"];
 
-export type ResultTypeKind = "movies" | "series" | "unknown";
-export type ResultTypeSource = "category" | "title" | "none";
+export type ResultTypeKind = components["schemas"]["ReleaseKind"];
+export type ResultTypeSource = components["schemas"]["ReleaseKindSource"];
 
 /** A thrown API failure's server message, or `fallback`. */
 export function errorText(error: unknown, fallback: string): string {
@@ -408,30 +408,6 @@ function audioScore(audio: string | null | undefined): number {
       Opus: 100,
     }[tier] ?? 0
   );
-}
-
-/** `MydiaWeb.SearchLive.ResultType.detect/1`: category first, title fallback. */
-export function detectResultType(result: Pick<SearchResult, "title" | "category">): {
-  kind: ResultTypeKind;
-  source: ResultTypeSource;
-} {
-  const category = result.category;
-  if (category !== null && category !== undefined) {
-    if (category >= 2000 && category < 3000) {
-      return { kind: "movies", source: "category" };
-    }
-    if (category >= 5000 && category < 6000) {
-      return { kind: "series", source: "category" };
-    }
-  }
-  const title = result.title ?? "";
-  if (/\bS\d{1,2}E\d{1,2}\b|\b\d{1,2}x\d{1,2}\b|\bSeason\s+\d+\b/i.test(title)) {
-    return { kind: "series", source: "title" };
-  }
-  if (title.trim() !== "") {
-    return { kind: "movies", source: "title" };
-  }
-  return { kind: "unknown", source: "none" };
 }
 
 export function resultTypeLabel(t: Translate, kind: ResultTypeKind): string {

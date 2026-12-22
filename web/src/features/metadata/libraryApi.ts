@@ -10,7 +10,12 @@ export type AddMediaConfig = {
   monitored?: boolean | null;
   seasonMonitoring?: "all" | "first" | "future" | "latest" | "none" | null;
   searchNow?: boolean | null;
+  /** Have a new show's episodes in place when the add answers. */
+  episodesInline?: boolean;
 };
+
+/** What an add needs of a title. */
+export type AddableItem = Pick<Item, "media_type" | "provider" | "provider_id">;
 
 export type AddedMedia = components["schemas"]["LibraryAddedMedia"];
 
@@ -149,7 +154,7 @@ async function postAddTvShow(body: AddTvShowBody): Promise<AddMediaResult> {
 
 /** Builds the REST body for one Discover item (`snake_case`; omitted fields keep `AddDefaults`). */
 export function addInputFor(
-  item: Item,
+  item: AddableItem,
   config?: AddMediaConfig,
 ): { kind: "ok"; input: Record<string, unknown> } | { kind: "error"; result: AddMediaResult } {
   const mediaType: DiscoverMediaType = item.media_type === "tv_show" ? "tv_show" : "movie";
@@ -190,6 +195,9 @@ export function addInputFor(
   if (mediaType === "tv_show" && config.seasonMonitoring) {
     input.season_monitoring = config.seasonMonitoring.toLowerCase();
   }
+  if (mediaType === "tv_show" && config.episodesInline) {
+    input.episodes_inline = true;
+  }
   if (config.searchNow !== undefined && config.searchNow !== null) {
     input.search_now = config.searchNow;
   }
@@ -197,7 +205,10 @@ export function addInputFor(
 }
 
 /** Adds a Discover card's movie or show through the cookie-authenticated REST add routes. */
-export async function addMedia(item: Item, config?: AddMediaConfig): Promise<AddMediaResult> {
+export async function addMedia(
+  item: AddableItem,
+  config?: AddMediaConfig,
+): Promise<AddMediaResult> {
   const built = addInputFor(item, config);
   if (built.kind === "error") {
     return built.result;
