@@ -456,12 +456,16 @@ export function DiscoverPage() {
   );
 
   const baseSearch = (next: MediaType): DiscoverSearch => (next === "movie" ? {} : { type: next });
+  const searchFor = (next: MediaType) => {
+    const q = query.trim();
+    go(q ? { ...baseSearch(next), q } : baseSearch(next));
+  };
   const submitSearch = (e: FormEvent) => {
     e.preventDefault();
-    const q = query.trim();
-    go(q ? { ...baseSearch(shownType), q } : baseSearch(shownType));
+    searchFor(shownType);
   };
-  const switchType = (next: MediaType) => go(baseSearch(next));
+  // The search box carries over; category and filters differ by type, so they reset.
+  const switchType = searchFor;
   // Fixed lists take no filters; Custom and the country tab keep them.
   const switchCategory = (next: Category) => {
     const base = baseSearch(type);

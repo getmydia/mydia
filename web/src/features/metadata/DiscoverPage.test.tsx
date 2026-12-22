@@ -219,6 +219,48 @@ test("discover_tabs_filters_and_search_drive_the_url", async () => {
   await waitFor(() => expect(router.state.location.search).toEqual({ type: "tv_show" }));
 });
 
+test("discover_switching_media_type_keeps_the_search", async () => {
+  const calls = stubApi(
+    base({
+      "GET /api/v1/metadata/discover": page([item(603, "The Hollow Orchard")]),
+      "GET /api/v1/metadata/people": { body: { page: 1, total_pages: 1, results: [] } },
+    }),
+  );
+  const { router } = renderApp("/discover?q=orchard&genre=28");
+  expect(await screen.findByText('Results for "orchard"')).toBeInTheDocument();
+
+  // The term carries over and runs for the new type; the filters do not.
+  fireEvent.click(screen.getByRole("button", { name: "TV Shows" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ type: "tv_show", q: "orchard" }),
+  );
+  await waitFor(() =>
+    expect(discoverCalls(calls).at(-1)).toBe(
+      "/api/v1/metadata/discover?type=tv_show&q=orchard&page=1",
+    ),
+  );
+  expect(screen.getByRole("textbox", { name: "Search for a show to add" })).toHaveValue("orchard");
+
+  fireEvent.click(screen.getByRole("button", { name: "People" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ type: "person", q: "orchard" }),
+  );
+
+  // Text that was typed but not submitted carries over too.
+  fireEvent.change(screen.getByRole("textbox", { name: "Search people" }), {
+    target: { value: " lantern " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Movies" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "lantern" }));
+
+  // An emptied box leaves the search.
+  fireEvent.change(screen.getByRole("textbox", { name: "Search for a movie to add" }), {
+    target: { value: "" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "TV Shows" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ type: "tv_show" }));
+});
+
 test("discover_people_search_and_paging", async () => {
   stubVisibleObserver();
   const person = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
