@@ -39,6 +39,8 @@ pub struct CardigannDownloadConfig {
 pub enum ResolvedDownload {
     Magnet(String),
     Link(String),
+    /// The `.torrent` itself.
+    Torrent(Vec<u8>),
 }
 
 /// Outcome of consulting a definition's `download:` block.

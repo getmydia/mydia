@@ -268,7 +268,10 @@ fn candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<S
     out
 }
 
-fn search_candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<String> {
+pub(crate) fn search_candidates(
+    definition: &ParsedDefinition,
+    active_link: Option<&str>,
+) -> Vec<String> {
     let mut out = candidates(definition, active_link);
     out.truncate(MAX_SEARCH_CANDIDATES);
     out
@@ -1046,7 +1049,7 @@ fn apply_search_filters(results: Vec<SearchResult>, opts: &SearchOptions) -> Vec
     }
 }
 
-fn filter_results(
+pub(crate) fn filter_results(
     results: Vec<SearchResult>,
     opts: &SearchOptions,
     indexer_name: &str,

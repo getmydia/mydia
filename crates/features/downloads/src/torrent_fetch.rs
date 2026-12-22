@@ -284,6 +284,9 @@ impl Fetcher {
                         tracing::info!(indexer = %name, "Resolved download link via download block");
                         return self.download_torrent_file(&link).await;
                     }
+                    ResolvedDownload::Torrent(body) => {
+                        return classify_body(&body).map_err(fetch_failed);
+                    }
                 },
                 Err(error) => {
                     tracing::warn!(

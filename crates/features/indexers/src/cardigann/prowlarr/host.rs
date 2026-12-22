@@ -72,6 +72,8 @@ pub struct HostReport {
     pub challenged: bool,
     /// How the proxy failed, from the last exchange only.
     pub proxy_error: Option<String>,
+    /// The tracker's last answer. `None` when the last exchange got none.
+    pub last_status: Option<u16>,
     /// From a 429.
     pub retry_after_ms: Option<i64>,
 }
@@ -303,7 +305,10 @@ impl GuestHost {
 #[async_trait]
 impl Host for GuestHost {
     async fn http_request(&self, req: HttpReq) -> Result<HttpResp, HttpError> {
-        self.update(|report| report.proxy_error = None);
+        self.update(|report| {
+            report.proxy_error = None;
+            report.last_status = None;
+        });
         let definition = &self.options.definition_id;
         let request = Request::new(req)?;
         if self
@@ -328,6 +333,7 @@ impl Host for GuestHost {
         match &result {
             Ok(reply) => {
                 tracing::debug!(%definition, method, host, status = reply.status, "Cardigann request");
+                self.update(|report| report.last_status = Some(reply.status));
                 if reply.status == 429
                     && let Some(wait) = retry_after_ms(reply.header("retry-after"))
                 {

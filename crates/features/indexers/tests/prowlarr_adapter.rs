@@ -1,0 +1,1113 @@
+//! Searches and grabs through Prowlarr's engine: the real component against
+//! local fake trackers.
+//!
+//! Every adapter here has its own `Slots`. The server's are process-wide, and
+//! `cargo test` runs these tests as threads of one process, where a test
+//! holding slots would starve the others.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::response::Response;
+use chrono::{DateTime, TimeZone as _, Utc};
+use mydia_cardigann_engine::{Guest, Setting};
+use mydia_db::Backend;
+use mydia_db::harness::backends;
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_indexers::adapters::SearchOptions;
+use mydia_indexers::cardigann::login::LoginSession;
+use mydia_indexers::cardigann::prowlarr::{
+    EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine as _, ProwlarrAdapter, Slots,
+    guest_settings,
+};
+use mydia_indexers::cardigann::session::SessionManager;
+use mydia_indexers::cardigann::{ParsedDefinition, parse_definition};
+use mydia_indexers::download::ResolvedDownload;
+use mydia_indexers::entities::{cardigann_definitions, cardigann_search_sessions};
+use mydia_indexers::error::IndexerError;
+use mydia_indexers::model::{SearchResult, TrackerTerms};
+use mydia_net::Client;
+use mydia_net::gate::AddressPolicy;
+use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio::time::Instant;
+use uuid::Uuid;
+
+use crate::cardigann_guest::guest;
+use crate::common::{Env, FakeServer, RequestRecord, test_env};
+
+type Answer = (u16, Vec<(String, String)>, Vec<u8>);
+
+macro_rules! fixture {
+    ($name:literal) => {
+        include_str!(concat!("fixtures/cardigann_wasm/", $name))
+    };
+}
+
+const LANTERN: &str = fixture!("lantern-public.yml");
+const LANTERN_ROWS: &str = fixture!("lantern-search.html");
+const QUILL: &str = fixture!("quill-login.yml");
+const QUILL_CAPTCHA: &str = fixture!("quill-captcha.yml");
+const LOGGED_OUT: &str = "<html><body>please log in</body></html>";
+const NO_ROWS: &str = "<html><body><a href=\"logout.php\">logout</a></body></html>";
+const TORRENT: &[u8] =
+    b"d4:infod6:lengthi5e4:name1:a12:piece lengthi16384e6:pieces20:AAAAAAAAAAAAAAAAAAAAee";
+
+/// One database, one adapter.
+struct Bench {
+    env: Env,
+    adapter: ProwlarrAdapter,
+    slots: Slots,
+}
+
+impl Bench {
+    async fn new(guest: &Guest, backend: Backend, vars: &[(&str, &str)]) -> Self {
+        let env = test_env(backend, vars, "").await;
+        let slots = Slots::new();
+        let adapter = ProwlarrAdapter::new(
+            guest.clone(),
+            env.db.db().clone(),
+            env.config.clone(),
+            env.clock.clone(),
+        )
+        .with_address_policy(AddressPolicy::Approved)
+        .with_slots(slots.clone());
+        Self {
+            env,
+            adapter,
+            slots,
+        }
+    }
+
+    async fn insert(&self, yaml: &str, config: Value) -> cardigann_definitions::Model {
+        self.insert_with(yaml, config, None).await
+    }
+
+    async fn insert_with(
+        &self,
+        yaml: &str,
+        config: Value,
+        active_link: Option<String>,
+    ) -> cardigann_definitions::Model {
+        let parsed = parse_definition(yaml).unwrap();
+        let now = UtcSeconds::new(start());
+        cardigann_definitions::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            indexer_id: Set(parsed.id.clone()),
+            name: Set(parsed.name.clone()),
+            description: Set(None),
+            language: Set(Some("en-US".to_owned())),
+            r#type: Set(parsed.kind.clone()),
+            encoding: Set(Some("UTF-8".to_owned())),
+            links: Set(json!({}).to_string()),
+            capabilities: Set(json!({}).to_string()),
+            definition: Set(yaml.to_owned()),
+            schema_version: Set("v11".to_owned()),
+            enabled: Set(true),
+            config: Set(Some(config.to_string())),
+            last_synced_at: Set(Some(now)),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+            health_status: Set(Some("unknown".to_owned())),
+            last_health_check_at: Set(None),
+            last_successful_query_at: Set(None),
+            consecutive_failures: Set(Some(0)),
+            flaresolverr_required: Set(Some(false)),
+            flaresolverr_enabled: Set(Some(false)),
+            active_link: Set(active_link),
+            link_status: Set(None),
+            in_library: Set(true),
+        }
+        .insert(self.env.db.db().conn())
+        .await
+        .unwrap()
+    }
+
+    async fn reload(&self, model: &cardigann_definitions::Model) -> cardigann_definitions::Model {
+        cardigann_definitions::Entity::find_by_id(model.id)
+            .one(self.env.db.db().conn())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn sessions(&self) -> Vec<cardigann_search_sessions::Model> {
+        cardigann_search_sessions::Entity::find()
+            .all(self.env.db.db().conn())
+            .await
+            .unwrap()
+    }
+
+    /// The stored cookies, one string per cookie.
+    async fn cookies(&self) -> Vec<String> {
+        let rows = self.sessions().await;
+        assert_eq!(rows.len(), 1);
+        serde_json::from_str(&rows[0].cookies).unwrap()
+    }
+
+    async fn search(&self, model: &cardigann_definitions::Model) -> EngineRun<Vec<SearchResult>> {
+        self.search_with(model, &SearchOptions::default(), Duration::from_mins(1))
+            .await
+    }
+
+    async fn search_with(
+        &self,
+        model: &cardigann_definitions::Model,
+        opts: &SearchOptions,
+        budget: Duration,
+    ) -> EngineRun<Vec<SearchResult>> {
+        let parsed = parse_definition(&model.definition).unwrap();
+        let run = self
+            .adapter
+            .search(request(model, &parsed, budget), "harbor", opts)
+            .await;
+        assert_eq!(run.engine, EngineKind::Prowlarr);
+        run
+    }
+
+    async fn download(
+        &self,
+        model: &cardigann_definitions::Model,
+        url: &str,
+    ) -> Result<ResolvedDownload, GrabFailure> {
+        let parsed = parse_definition(&model.definition).unwrap();
+        self.adapter
+            .download(request(model, &parsed, Duration::from_mins(1)), url)
+            .await
+    }
+}
+
+fn start() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
+}
+
+fn request<'a>(
+    model: &'a cardigann_definitions::Model,
+    parsed: &'a ParsedDefinition,
+    budget: Duration,
+) -> EngineRequest<'a> {
+    EngineRequest {
+        model,
+        parsed,
+        deadline: Instant::now() + budget,
+    }
+}
+
+/// Stores a session as the built-in engine and the Indexers page do.
+async fn store_session(
+    db: &mydia_db::Db,
+    model: &cardigann_definitions::Model,
+    cookies: &[&str],
+    now: DateTime<Utc>,
+) {
+    let session = LoginSession {
+        cookies: cookies.iter().map(|&cookie| cookie.to_owned()).collect(),
+        method: None,
+    };
+    SessionManager::new(db, &Client::direct(), now)
+        .store(model, &session)
+        .await
+        .unwrap();
+}
+
+/// `yaml` with its `links:` entry replaced by `links`.
+fn linked(yaml: &str, links: &[&str]) -> String {
+    let own = yaml
+        .lines()
+        .find(|line| line.trim_start().starts_with("- https://") && line.ends_with(".invalid/"))
+        .unwrap();
+    let links: Vec<_> = links.iter().map(|link| format!("  - {link}/")).collect();
+    yaml.replace(own, &links.join("\n"))
+}
+
+async fn serve(answer: impl Fn(&RequestRecord) -> Answer + Send + Sync + 'static) -> FakeServer {
+    FakeServer::start(FakeServer::handler(answer)).await
+}
+
+async fn always(status: u16, body: &'static str) -> FakeServer {
+    serve(move |_| FakeServer::text(status, body)).await
+}
+
+/// A server whose answer can wait on something, such as the database.
+async fn serve_async<F, Fut>(answer: F) -> String
+where
+    F: Fn(String, String) -> Fut + Clone + Send + Sync + 'static,
+    Fut: Future<Output = Answer> + Send + 'static,
+{
+    let router = Router::new().fallback(move |req: Request| {
+        let cookie = req.headers().get("cookie");
+        let cookie = cookie.map_or("", |value| value.to_str().unwrap());
+        let answer = answer(req.uri().path().to_owned(), cookie.to_owned());
+        async move {
+            let (status, headers, body) = answer.await;
+            let mut response = Response::builder().status(status);
+            for (name, value) in headers {
+                response = response.header(name, value);
+            }
+            response.body(Body::from(body)).unwrap()
+        }
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    base
+}
+
+/// The invented private tracker: rows for a session it handed out, a login
+/// form otherwise.
+fn quill(seen: &RequestRecord) -> Answer {
+    let cookie = seen.headers.get("cookie").map_or("", String::as_str);
+    quill_page(&seen.path, cookie, fixture!("quill-login-page.html"))
+}
+
+fn quill_page(path: &str, cookie: &str, login_page: &str) -> Answer {
+    match path {
+        "/login.php" => FakeServer::text(200, login_page),
+        "/captcha.png" => FakeServer::text(200, "png"),
+        "/takelogin.php" => (
+            200,
+            vec![("set-cookie".to_owned(), "sid=abc123; Path=/".to_owned())],
+            NO_ROWS.as_bytes().to_vec(),
+        ),
+        "/search" if cookie.contains("sid=abc123") => {
+            FakeServer::text(200, fixture!("quill-search.html"))
+        }
+        _ => FakeServer::text(200, LOGGED_OUT),
+    }
+}
+
+fn count(server: &FakeServer) -> usize {
+    server.requests.lock().unwrap().len()
+}
+
+fn paths(server: &FakeServer, method: &str) -> Vec<String> {
+    let requests = server.requests.lock().unwrap();
+    let matching = requests.iter().filter(|request| request.method == method);
+    matching.map(|request| request.path.clone()).collect()
+}
+
+fn titles(run: &EngineRun<Vec<SearchResult>>) -> Vec<&str> {
+    let results = run.result.as_ref().unwrap();
+    results.iter().map(|result| result.title.as_str()).collect()
+}
+
+async fn closed_port() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    listener.local_addr().unwrap().to_string()
+}
+
+fn credentials() -> Value {
+    json!({"username": "ada", "password": "pw"})
+}
+
+#[tokio::test]
+async fn search_maps_releases_and_applies_filters() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        // A row without a size. (One without a category never gets here: the
+        // engine drops those itself, manual search or not.)
+        let page = LANTERN_ROWS.replace(
+            "</tbody>",
+            "<tr><td class=\"cat\">2</td><td class=\"name\"><a href=\"/t/103\">Quiet Harbor 2030</a></td>\
+             <td class=\"dl\"><a href=\"/dl/103.torrent\">dl</a></td><td class=\"size\">0 GB</td>\
+             <td class=\"seed\">90</td><td class=\"leech\">0</td><td class=\"date\">2031-04-01</td></tr></tbody>",
+        );
+        let server = serve(move |_| FakeServer::text(200, page.clone())).await;
+        let bench = Bench::new(&guest, backend, &[]).await;
+        let model = bench
+            .insert(&linked(LANTERN, &[&server.base]), json!({}))
+            .await;
+
+        let run = bench.search(&model).await;
+        let base = &server.base;
+        let title = "Paper Harbor 2031 1080p WEB-DL x264";
+        let expected = SearchResult {
+            info_url: Some(format!("{base}/t/101")),
+            category: Some(2000),
+            published_at: Some(Utc.with_ymd_and_hms(2031, 4, 2, 0, 0, 0).unwrap()),
+            download_protocol: Some("torrent".to_owned()),
+            guid: Some(format!("{base}/dl/101.torrent")),
+            terms: Some(TrackerTerms {
+                private: Some(false),
+                ..TrackerTerms::default()
+            }),
+            ..SearchResult::new(
+                title,
+                1_610_612_736,
+                Some(42),
+                Some(3),
+                format!("{base}/dl/101.torrent"),
+                "Lantern",
+            )
+            .with_quality(title)
+        };
+        let results = run.result.as_ref().unwrap();
+        assert_eq!(results[0], expected);
+        assert_eq!(results[1].category, Some(5000));
+        assert_eq!(results.len(), 2, "the empty release is dropped");
+        assert_eq!(run.promoted_link, None);
+        assert!(!run.flaresolverr_required);
+        assert_eq!(server.last_request().query_value("q"), Some("harbor"));
+
+        // The filters are the built-in engine's: a manual search keeps the
+        // releases it would call invalid, and `min_seeders` applies to both.
+        let wait = Duration::from_mins(1);
+        for (interactive, min_seeders, expected) in [
+            (false, None, vec![42, 7]),
+            (false, Some(10), vec![42]),
+            (true, None, vec![42, 7, 90]),
+            (true, Some(10), vec![42, 90]),
+        ] {
+            let opts = SearchOptions {
+                interactive,
+                min_seeders,
+                ..SearchOptions::default()
+            };
+            let run = bench.search_with(&model, &opts, wait).await;
+            let mut seeders: Vec<_> = run.result.unwrap().iter().map(|r| r.seeders).collect();
+            let mut expected: Vec<_> = expected.into_iter().map(Some).collect();
+            seeders.sort_unstable();
+            expected.sort_unstable();
+            assert_eq!(seeders, expected, "{interactive} {min_seeders:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn json_xml_and_windows_1251_definitions_search() {
+    let Some(guest) = guest() else { return };
+    let (willow, _, lossy) = encoding_rs::WINDOWS_1251.encode(fixture!("willow-search.html"));
+    assert!(!lossy);
+    for (yaml, content_type, body, expected) in [
+        (
+            fixture!("ember-json.yml"),
+            "application/json",
+            fixture!("ember-search.json").as_bytes().to_vec(),
+            vec!["Tin Meadow 2032 1080p BluRay x265"],
+        ),
+        (
+            fixture!("slate-xml.yml"),
+            "application/xml",
+            fixture!("slate-search.xml").as_bytes().to_vec(),
+            vec![
+                "Salt Meridian 2033 720p WEB-DL x264",
+                "Hollow Pines S01E02 1080p WEB-DL x264",
+            ],
+        ),
+        (
+            fixture!("willow-1251.yml"),
+            "text/html; charset=windows-1251",
+            willow.into_owned(),
+            vec!["Привет Мир 2031 1080p WEB-DL x264"],
+        ),
+    ] {
+        let headers = vec![("content-type".to_owned(), content_type.to_owned())];
+        let server = serve(move |_| (200, headers.clone(), body.clone())).await;
+        let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let model = bench
+            .insert(&linked(yaml, &[&server.base]), json!({}))
+            .await;
+        assert_eq!(titles(&bench.search(&model).await), expected);
+    }
+}
+
+#[test]
+fn settings_are_mapped() {
+    let declaring = |names: &[&str]| {
+        let settings: Vec<_> = names
+            .iter()
+            .map(|name| format!("{{name: {name}, type: text, label: x}}"))
+            .collect();
+        let settings = format!("settings: [{}]", settings.join(", "));
+        parse_definition(&LANTERN.replace("settings: []", &settings)).unwrap()
+    };
+    let cases = [
+        (
+            &["sort", "freeleech", "note"][..],
+            json!({"sort": "seeders", "freeleech": false, "pages": 3, "note": "", "gap": " ",
+                   "none": null, "empty": [], "bare": {}, "tags": ["a", 2]}),
+            None,
+            vec![
+                ("freeleech", "false"),
+                ("pages", "3"),
+                ("sort", "seeders"),
+                ("tags", "a; 2"),
+            ],
+        ),
+        (
+            &["cookie"],
+            json!({"cookies": ["a=1", "b=2"]}),
+            None,
+            vec![("cookie", "a=1; b=2")],
+        ),
+        (
+            &["cookie"],
+            json!({"cookie": "own=1", "cookies": "a=1"}),
+            None,
+            vec![("cookie", "own=1")],
+        ),
+        (
+            &["cookie", "cookies"],
+            json!({"cookies": "a=1"}),
+            None,
+            vec![("cookies", "a=1")],
+        ),
+        (&["sort"], json!({"cookies": "a=1"}), None, vec![]),
+        (
+            &["sort"],
+            json!({"baseUrl": "https://elsewhere.invalid", "sort": "size"}),
+            Some("https://lantern.invalid/sub"),
+            vec![
+                ("baseUrl", "https://lantern.invalid/sub/"),
+                ("sort", "size"),
+            ],
+        ),
+        (&[], json!("not a map"), None, vec![]),
+    ];
+    for (declared, config, base_url, expected) in cases {
+        let settings: Vec<Setting> = guest_settings(&config, &declaring(declared), base_url);
+        let settings: Vec<_> = settings
+            .iter()
+            .map(|setting| (setting.name.as_str(), setting.value.as_str()))
+            .collect();
+        assert_eq!(settings, expected, "{config}");
+    }
+}
+
+#[tokio::test]
+async fn a_blocked_mirror_fails_over_and_is_promoted() {
+    let Some(guest) = guest() else { return };
+    let blocked = always(403, "blocked").await;
+    let open = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&blocked.base, &open.base]);
+    let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
+    assert_eq!(titles(&run).len(), 2);
+    assert_eq!(run.promoted_link.as_ref(), Some(&open.base));
+    assert_eq!(run.http_requests, Some(2));
+}
+
+#[tokio::test]
+async fn an_empty_answer_is_final() {
+    let Some(guest) = guest() else { return };
+    let empty = always(200, NO_ROWS).await;
+    let other = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&empty.base, &other.base]);
+    let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
+    assert!(titles(&run).is_empty());
+    assert_eq!(run.promoted_link, None);
+    assert_eq!(count(&other), 0);
+}
+
+#[tokio::test]
+async fn at_most_three_links_are_tried() {
+    let Some(guest) = guest() else { return };
+    let mut servers = Vec::new();
+    for _ in 0..4 {
+        servers.push(always(403, "blocked").await);
+    }
+    let links: Vec<_> = servers.iter().map(|server| server.base.as_str()).collect();
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let model = bench.insert(&linked(LANTERN, &links), json!({})).await;
+    let run = bench.search(&model).await;
+    assert!(run.result.is_err());
+    assert_eq!(run.promoted_link, None);
+    let counts: Vec<_> = servers.iter().map(count).collect();
+    assert_eq!(counts, [1, 1, 1, 0]);
+}
+
+#[tokio::test]
+async fn the_stored_active_link_goes_first() {
+    let Some(guest) = guest() else { return };
+    let first = always(200, LANTERN_ROWS).await;
+    let active = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&first.base, &active.base]);
+    let model = bench
+        .insert_with(&yaml, json!({}), Some(active.base.clone()))
+        .await;
+    let run = bench.search(&model).await;
+    assert_eq!(titles(&run).len(), 2);
+    assert_eq!(run.promoted_link, None);
+    assert_eq!((count(&first), count(&active)), (0, 1));
+}
+
+#[tokio::test]
+async fn legacy_links_are_not_tried() {
+    let Some(guest) = guest() else { return };
+    let current = always(403, "blocked").await;
+    let legacy = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = format!(
+        "{}\nlegacylinks:\n  - {}/\n",
+        linked(LANTERN, &[&current.base]),
+        legacy.base
+    );
+    // Also when an older version of the definition left it as the active link.
+    let model = bench
+        .insert_with(&yaml, json!({}), Some(legacy.base.clone()))
+        .await;
+    assert!(bench.search(&model).await.result.is_err());
+    assert_eq!((count(&current), count(&legacy)), (1, 0));
+}
+
+#[tokio::test]
+async fn no_mirror_starts_with_under_two_seconds_left() {
+    let Some(guest) = guest() else { return };
+    let slow = FakeServer::start_delayed(
+        Duration::from_millis(4500),
+        FakeServer::handler(|_| FakeServer::text(403, "blocked")),
+    )
+    .await;
+    let other = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&slow.base, &other.base]);
+    let model = bench.insert(&yaml, json!({})).await;
+    let opts = SearchOptions::default();
+    let run = bench
+        .search_with(&model, &opts, Duration::from_secs(6))
+        .await;
+    assert!(run.result.is_err());
+    assert_eq!((count(&slow), count(&other)), (1, 0));
+
+    // The first mirror is no exception.
+    let run = bench
+        .search_with(&model, &opts, Duration::from_millis(1900))
+        .await;
+    assert_eq!(run.result, Err(IndexerError::Timeout("Timed out".into())));
+    assert_eq!(count(&slow), 1);
+}
+
+#[tokio::test]
+async fn failures_name_the_cause() {
+    let Some(guest) = guest() else { return };
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let answers = |status, headers: &'static [(&str, &str)]| {
+        let headers: Vec<_> = headers
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        serve(move |_| (status, headers.clone(), b"no".to_vec()))
+    };
+    let unavailable = answers(503, &[]).await;
+    let forbidden = answers(403, &[]).await;
+    let missing = answers(404, &[]).await;
+    let limited = answers(429, &[("retry-after", "120")]).await;
+    let forever = answers(429, &[("retry-after", "9223372036854775807")]).await;
+    let closed = format!("http://{}", closed_port().await);
+    let day = 24 * 3600 * 1000;
+    for (base, expected) in [
+        (
+            &unavailable.base,
+            IndexerError::search_failed_status("Server error: HTTP 503", 503),
+        ),
+        (
+            &forbidden.base,
+            IndexerError::search_failed_status("HTTP 403", 403),
+        ),
+        (
+            &missing.base,
+            IndexerError::search_failed_status("HTTP 404", 404),
+        ),
+        (
+            &limited.base,
+            IndexerError::rate_limited("Rate limit exceeded", Some(120_000), None, None),
+        ),
+        (
+            &forever.base,
+            IndexerError::rate_limited("Rate limit exceeded", Some(day), None, None),
+        ),
+        (
+            &closed,
+            IndexerError::ConnectionFailed("No answer from the tracker".to_owned()),
+        ),
+    ] {
+        let yaml = linked(LANTERN, &[base]).replace("id: lantern", &format!("id: '{base}'"));
+        let model = bench.insert(&yaml, json!({})).await;
+        let run = bench.search(&model).await;
+        if let IndexerError::RateLimited { retry_after, .. } = &expected {
+            let hint = retry_after.map(|ms| i64::try_from(ms).unwrap());
+            assert_eq!(run.retry_after_ms, hint);
+        }
+        assert_eq!(run.result, Err(expected));
+    }
+
+    // A public address, so the request belongs to the proxy, which is local.
+    let proxy = closed_port().await;
+    let url = format!("http://user:hush@{proxy}");
+    let bench = Bench::new(&guest, Backend::Sqlite, &[("MYDIA_PROXY_URL", &url)]).await;
+    let yaml = linked(LANTERN, &["http://8.8.8.8:8080"]);
+    let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
+    let Err(IndexerError::ConnectionFailed(message)) = run.result else {
+        panic!("{run:?}");
+    };
+    assert!(
+        message.starts_with(&format!("connection through proxy {proxy} failed: ")),
+        "{message}"
+    );
+    assert!(!message.contains("hush"), "{message}");
+}
+
+#[tokio::test]
+async fn a_challenge_asks_for_flaresolverr() {
+    let Some(guest) = guest() else { return };
+    let challenge = "<html><head><title>Just a moment...</title></head><body></body></html>";
+    let server = always(403, challenge).await;
+    let open = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let model = bench
+        .insert(&linked(LANTERN, &[&server.base]), json!({}))
+        .await;
+    let run = bench.search(&model).await;
+    assert!(run.result.is_err());
+    assert!(run.flaresolverr_required);
+
+    // A mirror that needs no solver takes over instead.
+    let yaml = linked(LANTERN, &[&server.base, &open.base]).replace("id: lantern", "id: other");
+    let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
+    assert_eq!(run.promoted_link.as_ref(), Some(&open.base));
+    assert!(!run.flaresolverr_required);
+}
+
+#[tokio::test]
+async fn a_login_is_stored_once_and_reused() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        let server = serve(quill).await;
+        let bench = Bench::new(&guest, backend, &[]).await;
+        let yaml = linked(QUILL, &[&server.base]);
+        let model = bench.insert(&yaml, credentials()).await;
+
+        let run = bench.search(&model).await;
+        assert_eq!(titles(&run), ["Copper Lantern Society 2030 2160p WEB-DL"]);
+        let results = run.result.unwrap();
+        assert_eq!(results[0].terms.as_ref().unwrap().private, Some(true));
+        assert_eq!(bench.cookies().await, ["sid=abc123"]);
+
+        bench.env.clock.advance(chrono::Duration::hours(1));
+        assert_eq!(titles(&bench.search(&model).await).len(), 1);
+        assert_eq!(paths(&server, "POST"), ["/takelogin.php"]);
+        let rows = bench.sessions().await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].updated_at.get(), start());
+        assert_eq!(rows[0].expires_at, None);
+    }
+}
+
+#[tokio::test]
+async fn a_builtin_session_is_accepted() {
+    let Some(guest) = guest() else { return };
+    let server = serve(quill).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL, &[&server.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+    assert_eq!(titles(&bench.search(&model).await).len(), 1);
+    assert!(paths(&server, "POST").is_empty());
+}
+
+#[tokio::test]
+async fn a_newer_session_is_not_overwritten() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        // Both make the engine log in, which changes the cookies it hands back.
+        for stored in [Some("sid=stale"), None] {
+            let bench = Bench::new(&guest, backend, &[]).await;
+            let slot: Arc<Mutex<Option<cardigann_definitions::Model>>> = Arc::default();
+            let base = {
+                let (db, slot) = (bench.env.db.db().clone(), Arc::clone(&slot));
+                serve_async(move |path, sent| {
+                    let (db, slot) = (db.clone(), Arc::clone(&slot));
+                    async move {
+                        if path == "/search" && sent.contains("sid=abc123") {
+                            let model = slot.lock().unwrap().clone().unwrap();
+                            store_session(&db, &model, &["sid=newer"], start()).await;
+                        }
+                        quill_page(&path, &sent, fixture!("quill-login-page.html"))
+                    }
+                })
+                .await
+            };
+            let yaml = linked(QUILL, &[&base]);
+            let model = bench.insert(&yaml, credentials()).await;
+            if let Some(stored) = stored {
+                store_session(bench.env.db.db(), &model, &[stored], start()).await;
+            }
+            *slot.lock().unwrap() = Some(model.clone());
+            assert_eq!(titles(&bench.search(&model).await).len(), 1);
+            assert_eq!(bench.cookies().await, ["sid=newer"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_session_is_only_written_over_the_one_that_was_read() {
+    for backend in backends() {
+        let env = test_env(backend, &[], "").await;
+        let bench_db = env.db.db();
+        let net = Client::direct();
+        let now = start();
+        let manager = SessionManager::new(bench_db, &net, now);
+        let strings = |cookies: &[&str]| -> Vec<String> {
+            cookies.iter().map(|&cookie| cookie.to_owned()).collect()
+        };
+        let model = insert_bare(bench_db).await;
+        let stored = || async { manager.stored_session(model.id).await.unwrap() };
+        let write = |read: &[&str], cookies: &[&str]| {
+            let (read, cookies) = (strings(read), strings(cookies));
+            let (manager, model) = (&manager, &model);
+            async move {
+                manager
+                    .store_if_unchanged(model, &read, &cookies)
+                    .await
+                    .unwrap()
+            }
+        };
+
+        // Someone dropped the session the call had read.
+        assert!(!write(&["a=0"], &["a=1"]).await);
+        assert_eq!(stored().await, None);
+
+        assert!(write(&[], &["a=1"]).await);
+        assert!(!write(&[], &["a=2"]).await);
+        assert!(!write(&["a=0"], &["a=2"]).await);
+        assert_eq!(stored().await, Some(strings(&["a=1"])));
+        assert!(write(&["a=1"], &["a=2"]).await);
+        assert_eq!(stored().await, Some(strings(&["a=2"])));
+
+        // An expired row reads as no session, and is replaced.
+        let row = cardigann_search_sessions::Entity::find()
+            .one(bench_db.conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut row: cardigann_search_sessions::ActiveModel = row.into();
+        row.expires_at = Set(Some(UtcSeconds::new(now - chrono::Duration::hours(1))));
+        row.update(bench_db.conn()).await.unwrap();
+        assert_eq!(stored().await, None);
+        assert!(write(&[], &["a=3"]).await);
+        assert_eq!(stored().await, Some(strings(&["a=3"])));
+    }
+}
+
+async fn insert_bare(db: &mydia_db::Db) -> cardigann_definitions::Model {
+    let now = UtcSeconds::new(start());
+    cardigann_definitions::ActiveModel {
+        id: Set(DbUuid(Uuid::new_v4())),
+        indexer_id: Set("quill".to_owned()),
+        name: Set("Quill".to_owned()),
+        r#type: Set("private".to_owned()),
+        links: Set("{}".to_owned()),
+        capabilities: Set("{}".to_owned()),
+        definition: Set(QUILL.to_owned()),
+        schema_version: Set("v11".to_owned()),
+        enabled: Set(true),
+        in_library: Set(true),
+        inserted_at: Set(now),
+        updated_at: Set(now),
+        ..Default::default()
+    }
+    .insert(db.conn())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_captcha_login_parks_the_definition() {
+    let Some(guest) = guest() else { return };
+    // Trackers answer a logged-out search with the page or with a 403.
+    for (backend, status) in backends()
+        .into_iter()
+        .flat_map(|backend| [(backend, 200), (backend, 403)])
+    {
+        let server = serve(move |seen| {
+            if seen.path == "/search" {
+                return FakeServer::text(status, LOGGED_OUT);
+            }
+            quill_page(&seen.path, "", fixture!("quill-captcha-page.html"))
+        })
+        .await;
+        let bench = Bench::new(&guest, backend, &[]).await;
+        let yaml = linked(QUILL_CAPTCHA, &[&server.base]);
+        let model = bench.insert(&yaml, credentials()).await;
+        store_session(bench.env.db.db(), &model, &["sid=stale"], start()).await;
+
+        let needs_login = IndexerError::LoginRequired(
+            "Quill Captcha needs someone to log in from the Indexers page".to_owned(),
+        );
+        let run = bench.search(&model).await;
+        assert_eq!(run.result, Err(needs_login.clone()), "{status}");
+        let model = bench.reload(&model).await;
+        assert_eq!(model.health_status.as_deref(), Some("needs_login"));
+        assert!(bench.sessions().await.is_empty(), "the rejected session");
+
+        let before = count(&server);
+        let run = bench.search(&model).await;
+        assert_eq!(run.result, Err(needs_login.clone()));
+        assert_eq!(run.http_requests, Some(0));
+        let grab = bench
+            .download(&model, &format!("{}/dl/1", server.base))
+            .await;
+        assert!(matches!(grab, Err(GrabFailure::Tracker(error)) if error == needs_login));
+        assert_eq!(count(&server), before);
+    }
+}
+
+#[tokio::test]
+async fn a_login_page_that_is_down_parks_nothing() {
+    let Some(guest) = guest() else { return };
+    let server = serve(|seen| match seen.path.as_str() {
+        "/login.php" => FakeServer::text(404, "gone"),
+        _ => FakeServer::text(200, LOGGED_OUT),
+    })
+    .await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL_CAPTCHA, &[&server.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    let run = bench.search(&model).await;
+    assert_eq!(
+        run.result,
+        Err(IndexerError::search_failed_status("HTTP 404", 404))
+    );
+    let model = bench.reload(&model).await;
+    assert_eq!(model.health_status.as_deref(), Some("unknown"));
+}
+
+#[tokio::test]
+async fn a_session_stored_meanwhile_is_used_once() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        // What someone's login brings: a session that works, or one that the
+        // tracker refuses like the last.
+        for (cookie, works) in [("sid=abc123", true), ("sid=wrong", false)] {
+            let bench = Bench::new(&guest, backend, &[]).await;
+            let slot: Arc<Mutex<Option<cardigann_definitions::Model>>> = Arc::default();
+            let searches = Arc::new(Mutex::new(0));
+            let base = {
+                let (db, slot) = (bench.env.db.db().clone(), Arc::clone(&slot));
+                let searches = Arc::clone(&searches);
+                serve_async(move |path, sent| {
+                    let (db, slot) = (db.clone(), Arc::clone(&slot));
+                    if path == "/search" {
+                        *searches.lock().unwrap() += 1;
+                    }
+                    async move {
+                        if path == "/captcha.png" {
+                            let model = slot.lock().unwrap().take();
+                            if let Some(model) = model {
+                                store_session(&db, &model, &[cookie], start()).await;
+                            }
+                        }
+                        quill_page(&path, &sent, fixture!("quill-captcha-page.html"))
+                    }
+                })
+                .await
+            };
+            let yaml = linked(QUILL_CAPTCHA, &[&base]);
+            let model = bench.insert(&yaml, credentials()).await;
+            *slot.lock().unwrap() = Some(model.clone());
+
+            let run = bench.search(&model).await;
+            let health = bench.reload(&model).await.health_status;
+            assert_eq!(*searches.lock().unwrap(), 2);
+            if works {
+                assert_eq!(titles(&run).len(), 1);
+                assert_eq!(health.as_deref(), Some("healthy"));
+            } else {
+                assert!(matches!(run.result, Err(IndexerError::LoginRequired(_))));
+                assert_eq!(health.as_deref(), Some("needs_login"));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn stats_are_filled_in_on_failure_too() {
+    let Some(guest) = guest() else { return };
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    for (status, id) in [(200, "up"), (503, "down")] {
+        let server = FakeServer::start_delayed(
+            Duration::from_millis(50),
+            FakeServer::handler(move |_| FakeServer::text(status, LANTERN_ROWS)),
+        )
+        .await;
+        let yaml = linked(LANTERN, &[&server.base]).replace("id: lantern", &format!("id: {id}"));
+        let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
+        assert_eq!(run.result.is_ok(), status == 200);
+        let requests = u32::try_from(count(&server)).unwrap();
+        assert!(requests > 0);
+        assert_eq!(run.http_requests, Some(requests));
+        assert!(run.network_ms.unwrap() >= 50 * i64::from(requests));
+    }
+}
+
+#[tokio::test]
+async fn download_returns_bytes_or_a_magnet() {
+    let Some(guest) = guest() else { return };
+    let magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Paper+Harbor";
+    let server = serve(move |seen| {
+        let header = |name: &str, value: &str| vec![(name.to_owned(), value.to_owned())];
+        match seen.path.as_str() {
+            "/dl/1.torrent" => (
+                200,
+                header("content-type", "application/x-bittorrent"),
+                TORRENT.to_vec(),
+            ),
+            "/dl/magnet" => (302, header("location", magnet), Vec::new()),
+            "/dl/page" => (200, header("content-type", "text/html"), b"<html>".to_vec()),
+            "/dl/text" => FakeServer::text(200, "not a torrent"),
+            "/dl/limited" => (429, header("retry-after", "60"), Vec::new()),
+            path => {
+                let status = path.trim_start_matches("/dl/").parse().unwrap();
+                FakeServer::text(status, "no")
+            }
+        }
+    })
+    .await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&server.base]);
+    let model = bench.insert(&yaml, json!({})).await;
+    let at = |path: &str| format!("{}/dl/{path}?passkey=hush", server.base);
+
+    let bytes = bench.download(&model, &at("1.torrent")).await.unwrap();
+    assert_eq!(bytes, ResolvedDownload::Torrent(TORRENT.to_vec()));
+    let link = bench.download(&model, &at("magnet")).await.unwrap();
+    assert_eq!(link, ResolvedDownload::Magnet(magnet.to_owned()));
+
+    let closed = format!("http://{}/dl/1?passkey=hush", closed_port().await);
+    for (url, expected) in [
+        (
+            at("500"),
+            IndexerError::search_failed_status("Server error: HTTP 500", 500),
+        ),
+        (
+            at("404"),
+            IndexerError::search_failed_status("HTTP 404", 404),
+        ),
+        (
+            at("limited"),
+            IndexerError::rate_limited("Rate limit exceeded", Some(60_000), None, None),
+        ),
+        (
+            at("page"),
+            IndexerError::search_failed("The tracker did not answer with a torrent"),
+        ),
+        (
+            at("text"),
+            IndexerError::ParseError("The tracker's answer could not be read".to_owned()),
+        ),
+        (
+            closed,
+            IndexerError::ConnectionFailed("No answer from the tracker".to_owned()),
+        ),
+    ] {
+        match bench.download(&model, &url).await {
+            Err(GrabFailure::Tracker(error)) => assert_eq!(error, expected, "{url}"),
+            other => panic!("{url}: {other:?}"),
+        }
+    }
+    // Not a URL the engine can take: the built-in code gets a try.
+    let relative = bench.download(&model, "/dl/1.torrent").await;
+    match relative {
+        Err(GrabFailure::Engine(reason)) => assert!(!reason.contains("/dl/"), "{reason}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Prowlarr's download sends the session it is given and never logs in or
+/// takes over the answer's cookies, so there is nothing new to store.
+#[tokio::test]
+async fn a_download_uses_the_session_and_leaves_it() {
+    let Some(guest) = guest() else { return };
+    let server = serve(|seen| {
+        let cookie = seen.headers.get("cookie").map_or("", String::as_str);
+        if cookie != "sid=abc123" {
+            return FakeServer::text(403, "log in");
+        }
+        let headers = [
+            ("content-type", "application/x-bittorrent"),
+            ("set-cookie", "visits=2; Path=/"),
+        ];
+        let headers = headers.map(|(name, value)| (name.to_owned(), value.to_owned()));
+        (200, headers.to_vec(), TORRENT.to_vec())
+    })
+    .await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL, &[&server.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+    let url = format!("{}/dl/201.torrent", server.base);
+    let got = bench.download(&model, &url).await.unwrap();
+    assert_eq!(got, ResolvedDownload::Torrent(TORRENT.to_vec()));
+    assert_eq!(bench.cookies().await, ["sid=abc123"]);
+}
+
+#[tokio::test]
+async fn an_engine_failure_is_told_apart_from_a_tracker_failure() {
+    let Some(guest) = guest() else { return };
+    let server = always(200, LANTERN_ROWS).await;
+    // Too little for the engine to even start.
+    let starved = guest.with_memory_limit(1024 * 1024);
+    let bench = Bench::new(&starved, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&server.base]);
+    let model = bench.insert(&yaml, json!({})).await;
+    let run = bench.search(&model).await;
+    assert_eq!(
+        run.result,
+        Err(IndexerError::search_failed("The Prowlarr engine failed"))
+    );
+    let url = format!("{}/dl/1.torrent", server.base);
+    let grab = bench.download(&model, &url).await;
+    assert!(matches!(grab, Err(GrabFailure::Engine(_))), "{grab:?}");
+    assert_eq!(count(&server), 0);
+}
+
+#[tokio::test]
+async fn a_third_call_waits_for_a_slot() {
+    let Some(guest) = guest() else { return };
+    let server = always(200, LANTERN_ROWS).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&server.base]);
+    let model = bench.insert(&yaml, json!({})).await;
+    let far = Instant::now() + Duration::from_mins(1);
+    let first = bench.slots.acquire(far).await.unwrap();
+    let _second = bench.slots.acquire(far).await.unwrap();
+
+    let short = Duration::from_millis(300);
+    let began = Instant::now();
+    let run = bench
+        .search_with(&model, &SearchOptions::default(), short)
+        .await;
+    assert_eq!(run.result, Err(IndexerError::Timeout("Timed out".into())));
+    assert!(began.elapsed() >= short, "it waited for a slot");
+    assert_eq!(run.http_requests, Some(0));
+    assert_eq!(count(&server), 0);
+
+    let release = async {
+        tokio::time::sleep(short).await;
+        drop(first);
+    };
+    let (run, ()) = tokio::join!(bench.search(&model), release);
+    assert_eq!(titles(&run).len(), 2);
+}
+
+/// The only test that takes the server's own slots.
+#[tokio::test]
+async fn the_servers_slots_are_shared_by_the_whole_process() {
+    let soon = Instant::now() + Duration::from_millis(50);
+    let _first = Slots::process_wide().acquire(soon).await.unwrap();
+    let _second = Slots::process_wide().acquire(soon).await.unwrap();
+    let third = Slots::process_wide().acquire(soon).await;
+    assert!(matches!(third, Err(IndexerError::Timeout(_))));
+}

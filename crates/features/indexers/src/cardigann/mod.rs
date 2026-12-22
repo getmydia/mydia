@@ -167,6 +167,15 @@ impl ParsedDefinition {
             .collect()
     }
 
+    /// Whether the tracker is private, when its type says.
+    pub fn private(&self) -> Option<bool> {
+        match self.kind.as_str() {
+            "private" | "semi-private" => Some(true),
+            "public" => Some(false),
+            _ => None,
+        }
+    }
+
     /// Default settings values (`settings[].default`).
     pub fn default_config(&self) -> BTreeMap<String, Value> {
         let mut map = BTreeMap::new();

@@ -15,6 +15,11 @@
 )]
 mod common;
 
+/// Finds the compiled Cardigann engine, as its own crate's tests do.
+#[allow(dead_code, reason = "its pin helpers are for the engine crate's tests")]
+#[path = "../../../shared/cardigann_engine/tests/support/mod.rs"]
+mod cardigann_guest;
+
 #[path = "adapters.rs"]
 mod adapters;
 
@@ -47,6 +52,9 @@ mod jobs;
 
 #[path = "manual.rs"]
 mod manual;
+
+#[path = "prowlarr_adapter.rs"]
+mod prowlarr_adapter;
 
 #[path = "prowlarr_delivery.rs"]
 mod prowlarr_delivery;
