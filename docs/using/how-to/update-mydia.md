@@ -52,11 +52,7 @@ services:
     image: ghcr.io/getmydia/mydia:master-pg
 ```
 
-!!! warning "`:master` is amd64 only"
-    The `:master` and `:master-pg` builds are `linux/amd64` and nothing else. They
-    will not run on a Raspberry Pi, an arm64 server, or Apple Silicon. Only tagged
-    releases are built multi-arch, so on arm64 hardware you are limited to `:latest`,
-    `:beta`, or a pinned version.
+Both tags are multi-arch: they run on x86-64 (amd64) and arm64, like the releases.
 
 The `:master` tag:
 
@@ -65,9 +61,6 @@ The `:master` tag:
 - Not recommended for production
 - Moves only when a change passes its tests
 - Is not covered by release notes, so read the commit log if something changes under you
-
-If you want pre-release builds on arm64, use `:beta` (or `:beta-pg`), which is
-published from tagged pre-releases and is multi-arch.
 
 Looking for player betas instead? See [Try beta builds](beta-builds.md), which covers every platform.
 

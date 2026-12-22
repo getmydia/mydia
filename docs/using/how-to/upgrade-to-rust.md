@@ -5,7 +5,7 @@ settings and the same player as the Elixir server, which ends with version 0.21.
 
 - `master` and `master-pg` are the Rust server now. The next release will be too;
   until then `latest` stays on 0.21.
-- These images are for x86-64 (amd64) only. Releases are also built for arm64.
+- The images run on x86-64 (amd64) and arm64.
 - One image covers both databases. The `-pg` tags are the same image with
   PostgreSQL as the default database.
 - `next`, the tag the Rust server was previewed under, still works and is the
