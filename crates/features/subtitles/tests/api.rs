@@ -231,6 +231,33 @@ async fn restricted_user_subtitles_404() {
     }
 }
 
+/// Elixir resolves `file` over `MediaFile.versions/0`, as it does a movie's.
+#[tokio::test]
+async fn an_extra_is_not_a_subtitle_source() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(None).await;
+        let movie = env.movie("movie").await;
+        let extra = env.file(movie, None, "{}").await;
+        let sidecar = env.sidecar(extra, "srt", SRT).await;
+        env.sql(&[format!(
+            "UPDATE media_files SET extra_kind = 'featurette' WHERE id = '{extra}'"
+        )])
+        .await;
+        for (uri, message) in [
+            (format!("file/{extra}"), "Media not found"),
+            (format!("file/{extra}/{sidecar}"), "Media not found"),
+            (format!("movie/{movie}"), "No media files available"),
+        ] {
+            let reply = env
+                .get(&format!("/api/player/v1/subtitles/{uri}"), Some(&ann))
+                .await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND, "{uri}");
+            assert_eq!(reply.json(), json!({ "error": message }), "{uri}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn media_token_accepted_on_subtitle_route() {
     for backend in backends() {

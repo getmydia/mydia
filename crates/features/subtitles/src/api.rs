@@ -70,7 +70,8 @@ async fn resolve(
     let make: fn(Uuid) -> FileRef = match kind {
         "movie" => FileRef::Movie,
         "episode" => FileRef::Episode,
-        "file" => FileRef::File,
+        // An extra is not a subtitle source: Elixir reads `MediaFile.versions/0`.
+        "file" => FileRef::Version,
         _ => {
             return Err(error(
                 StatusCode::BAD_REQUEST,

@@ -205,7 +205,8 @@ pub(crate) async fn resolve_file(
     let make: fn(Uuid) -> FileRef = match content_type {
         "movie" => FileRef::Movie,
         "episode" => FileRef::Episode,
-        "file" => FileRef::File,
+        // An extra is not a candidate: Elixir reads `MediaFile.versions/0`.
+        "file" => FileRef::Version,
         _ => return Err(ResolveError::InvalidContentType),
     };
     let not_found = || ResolveError::NotFound(content_type.to_owned());

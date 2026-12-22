@@ -914,6 +914,28 @@ async fn rest_candidates_have_the_elixir_shape() {
     }
 }
 
+/// Elixir resolves `file` over `MediaFile.versions/0`, as it does a movie's.
+#[tokio::test]
+async fn an_extra_has_no_candidates() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(Restrictions::default()).await;
+        let (_, extra) = env.movie("movie", &h264_mkv()).await;
+        env.sql(&[format!(
+            "UPDATE media_files SET extra_kind = 'featurette' WHERE id = '{extra}'"
+        )])
+        .await;
+        let (status, body) = env
+            .get(
+                &format!("/api/v1/stream/file/{extra}/candidates"),
+                Some(&ann),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    }
+}
+
 #[tokio::test]
 async fn rest_candidates_errors() {
     for backend in backends() {
