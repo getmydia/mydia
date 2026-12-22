@@ -17,7 +17,7 @@ use chrono::{DateTime, TimeZone as _, Utc};
 use common::{File, Fixture, Item};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_library::Library;
 use mydia_library::entities::episodes;
 use mydia_library::hooks::{ActiveDownloads, DownloadActivity, ItemKey, ProgressData, WatchState};
@@ -783,5 +783,32 @@ async fn api_items_expose_original_and_alternative_titles() {
             show_item.alternative_titles,
             vec!["Alias".to_owned(), "Alias".to_owned()]
         );
+    }
+}
+
+/// The Library API's `episodes` come as Elixir preloads them, unordered.
+#[tokio::test]
+async fn api_items_as_stored_keep_the_episode_order() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(test_db.db());
+        let show = fx.insert_show(Item::new("Harbour Nine")).await;
+        let mut stored = Vec::new();
+        for (n, number) in [3, 1, 2].into_iter().enumerate() {
+            let id = fx.insert_episode(show, number, None, true).await;
+            let sql = format!(
+                "UPDATE episodes SET inserted_at = '2026-01-01T00:00:0{n}Z' WHERE id = '{id}'"
+            );
+            execute_all(test_db.db(), &[&sql]).await;
+            stored.push(number);
+        }
+        let numbers = |items: Vec<mydia_library::api_items::ApiItem>| -> Vec<i32> {
+            items[0].episodes.iter().map(|e| e.episode_number).collect()
+        };
+        let lib = lib(test_db.db());
+        let as_stored = lib.api_items_as_stored(&[show]).await.unwrap();
+        assert_eq!(numbers(as_stored), stored, "{backend:?}");
+        let sorted = lib.api_items(&[show]).await.unwrap();
+        assert_eq!(numbers(sorted), [1, 2, 3], "{backend:?}");
     }
 }

@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
+use mydia_db::dialect::ScanOrder as _;
 use mydia_db::dialect::json_text;
 use mydia_db::types::{DbDate, DbUuid};
 use sea_orm::sea_query::{Expr, ExprTrait as _};
@@ -121,7 +122,22 @@ impl Library {
     /// The items of `ids` that exist, in no particular order, with their
     /// status as of today's UTC date (Elixir's `Date.utc_today/0`) and the
     /// download activity hook.
+    /// Episodes come by season, number and id.
     pub async fn api_items(&self, ids: &[Uuid]) -> Result<Vec<ApiItem>, LibraryError> {
+        self.load_api_items(ids, false).await
+    }
+
+    /// [`Library::api_items`] with the episodes as stored: the Library API
+    /// lists them as Elixir preloads them, without an order.
+    pub async fn api_items_as_stored(&self, ids: &[Uuid]) -> Result<Vec<ApiItem>, LibraryError> {
+        self.load_api_items(ids, true).await
+    }
+
+    async fn load_api_items(
+        &self,
+        ids: &[Uuid],
+        as_stored: bool,
+    ) -> Result<Vec<ApiItem>, LibraryError> {
         let conn = self.db.conn();
         let mut rows = Vec::new();
         for chunk in ids.chunks(CHUNK) {
@@ -149,7 +165,7 @@ impl Library {
             .collect();
 
         let file_counts = self.version_file_counts(&movies).await?;
-        let mut episodes_by_show = self.episodes_by_show(&shows).await?;
+        let mut episodes_by_show = self.episodes_by_show(&shows, as_stored).await?;
         let episode_ids: Vec<Uuid> = episodes_by_show
             .values()
             .flatten()
@@ -244,22 +260,31 @@ impl Library {
         Ok(file_counts)
     }
 
-    /// The episodes of each show of `shows`, by season, number and id.
+    /// The episodes of each show of `shows`: as stored, or by season, number
+    /// and id.
     async fn episodes_by_show(
         &self,
         shows: &[Uuid],
+        as_stored: bool,
     ) -> Result<HashMap<Uuid, Vec<episodes::Model>>, LibraryError> {
         let mut episodes_by_show: HashMap<Uuid, Vec<episodes::Model>> = HashMap::new();
         for chunk in shows.chunks(CHUNK) {
             let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
-            for e in episodes::Entity::find()
-                .filter(episodes::Column::MediaItemId.is_in(keys))
-                .order_by_asc(episodes::Column::SeasonNumber)
-                .order_by_asc(episodes::Column::EpisodeNumber)
-                .order_by_asc(episodes::Column::Id)
-                .all(self.db.conn())
-                .await?
-            {
+            let select = episodes::Entity::find().filter(episodes::Column::MediaItemId.is_in(keys));
+            let select = if as_stored {
+                select.order_by_stored(
+                    self.db.backend(),
+                    episodes::Entity,
+                    episodes::Column::InsertedAt,
+                    episodes::Column::Id,
+                )
+            } else {
+                select
+                    .order_by_asc(episodes::Column::SeasonNumber)
+                    .order_by_asc(episodes::Column::EpisodeNumber)
+                    .order_by_asc(episodes::Column::Id)
+            };
+            for e in select.all(self.db.conn()).await? {
                 episodes_by_show
                     .entry(e.media_item_id.0)
                     .or_default()

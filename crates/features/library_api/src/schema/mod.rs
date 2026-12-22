@@ -161,7 +161,11 @@ impl LibCtx {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
-        let items = self.library().api_items(ids).await.map_err(internal)?;
+        let items = self
+            .library()
+            .api_items_as_stored(ids)
+            .await
+            .map_err(internal)?;
         let found: Vec<Uuid> = items.iter().map(|i| i.id).collect();
         let changed = crate::revisions::live_changed_at(&self.state.db, &found)
             .await

@@ -419,7 +419,11 @@ async fn items_without_markers(
     if live.is_empty() {
         return Ok(HashMap::new());
     }
-    let items = lib.library().api_items(live).await.map_err(internal)?;
+    let items = lib
+        .library()
+        .api_items_as_stored(live)
+        .await
+        .map_err(internal)?;
     let profiles = lib.profiles().await?;
     let changed: HashMap<Uuid, _> = page
         .iter()

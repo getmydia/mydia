@@ -71,7 +71,11 @@ async fn load_item(
     let Some(id) = cast_uuid(id) else {
         return Ok(Err(UserError::invalid_id(field)));
     };
-    let items = lib.library().api_items(&[id]).await.map_err(internal)?;
+    let items = lib
+        .library()
+        .api_items_as_stored(&[id])
+        .await
+        .map_err(internal)?;
     Ok(match items.first() {
         Some(item) => Ok((id, item.kind == "tv_show")),
         None => Err(UserError::not_found("media item", field)),
@@ -386,7 +390,11 @@ impl Mutation {
             let Some(id) = cast_uuid(&input.id) else {
                 return Ok(failure(UserError::invalid_id(field)));
             };
-            let items = lib.library().api_items(&[id]).await.map_err(internal)?;
+            let items = lib
+                .library()
+                .api_items_as_stored(&[id])
+                .await
+                .map_err(internal)?;
             if items.is_empty() {
                 return Ok(failure(UserError::not_found("media item", field)));
             }
