@@ -919,6 +919,51 @@ fn is_download_grab_wiring_error(error: &str) -> bool {
     error.contains("DownloadGrab hook is not registered")
 }
 
+// ---- Search limits ----
+
+/// `config :mydia, :episode_monitor`: how many searches one run makes and how
+/// far apart, so a large backlog does not exhaust the indexers' quotas or get
+/// the user banned. What a limit leaves out is picked up by a later run. Tests
+/// provide their own as a service.
+#[derive(Debug, Clone, Copy)]
+pub struct SearchLimits {
+    /// `:max_searches_per_run`, over all shows of one sweep.
+    pub per_run: usize,
+    /// `:max_searches_per_show`; checked before each season, so a season
+    /// that has started is finished.
+    pub per_show: usize,
+    /// `:max_searches_per_season`, the episodes searched one by one.
+    pub per_season: usize,
+    /// `:search_delay_ms`, the pause after each automatic search.
+    pub delay: std::time::Duration,
+}
+
+impl Default for SearchLimits {
+    fn default() -> Self {
+        Self {
+            per_run: 200,
+            per_show: 10,
+            per_season: 5,
+            delay: std::time::Duration::from_secs(3),
+        }
+    }
+}
+
+impl SearchLimits {
+    fn from_state(state: &AppState) -> Self {
+        state
+            .services
+            .get::<Self>()
+            .map_or_else(Self::default, |limits| *limits)
+    }
+
+    async fn pause(&self) {
+        if !self.delay.is_zero() {
+            tokio::time::sleep(self.delay).await;
+        }
+    }
+}
+
 // ---- MovieSearch ----
 
 pub struct MovieSearchWorker {
@@ -1173,6 +1218,7 @@ impl Worker for MovieSearchWorker {
                             tracing::warn!(media_item_id = %movie.id, %error, "Movie search failed");
                         }
                     }
+                    SearchLimits::from_state(&self.state).pause().await;
                 }
                 Outcome::Ok
             }
@@ -1587,7 +1633,16 @@ impl TVShowSearchWorker {
                 .or_default()
                 .push(episode);
         }
-        for (season_number, missing) in seasons {
+        let limits = SearchLimits::from_state(&self.state);
+        for (season_number, mut missing) in seasons {
+            if !force_season_pack && outcome.searches >= limits.per_show {
+                tracing::warn!(
+                    media_item_id = %show.id,
+                    searches_for_show = outcome.searches,
+                    "Per-show search limit reached, skipping remaining seasons"
+                );
+                break;
+            }
             let total = show
                 .episodes
                 .iter()
@@ -1607,26 +1662,37 @@ impl TVShowSearchWorker {
                         | SearchAttempt::Deferred
                         | SearchAttempt::RateLimited
                         | SearchAttempt::Duplicate,
-                    ) => {
-                        outcome.searches += 1;
-                    }
-                    Ok(SearchAttempt::NoResults | SearchAttempt::NoPacks) => {
-                        outcome.searches += 1;
-                        fallback = true;
-                    }
+                    ) => {}
+                    Ok(SearchAttempt::NoResults | SearchAttempt::NoPacks) => fallback = true,
                     Err(error) => outcome.errors.push(error),
                 }
+                outcome.searches += 1;
             }
             if fallback {
-                for episode in missing {
-                    match self
+                // `prioritize_episodes/1`: newest first, so the limit drops
+                // the oldest.
+                missing.sort_by_key(|episode| std::cmp::Reverse(episode.air_date));
+                if missing.len() > limits.per_season {
+                    tracing::warn!(
+                        media_item_id = %show.id,
+                        season_number,
+                        episodes_skipped = missing.len() - limits.per_season,
+                        "Per-season search limit reached, skipping remaining episodes"
+                    );
+                }
+                for episode in missing.into_iter().take(limits.per_season) {
+                    if let Err(error) = self
                         .search_episode(show, episode, service, args, true, true)
                         .await
                     {
-                        Ok(_) => outcome.searches += 1,
-                        Err(error) => outcome.errors.push(error),
+                        outcome.errors.push(error);
                     }
+                    outcome.searches += 1;
+                    limits.pause().await;
                 }
+            }
+            if !force_season_pack {
+                limits.pause().await;
             }
         }
         Ok(outcome)
@@ -2010,15 +2076,31 @@ impl Worker for TVShowSearchWorker {
                     Err(error) => return Outcome::Error(error),
                 };
                 let mut errors = Vec::new();
+                let mut searches = 0;
+                let limits = SearchLimits::from_state(&self.state);
                 for show in shows {
+                    if searches >= limits.per_run {
+                        tracing::warn!(
+                            searches_performed = searches,
+                            "Global search limit reached, stopping execution"
+                        );
+                        break;
+                    }
                     match self
                         .search_show(&show, &service, None, &args, true, false)
                         .await
                     {
-                        Ok(outcome) => errors.extend(outcome.errors),
+                        Ok(outcome) => {
+                            searches += outcome.searches;
+                            errors.extend(outcome.errors);
+                        }
                         Err(error) => errors.push(error),
                     }
                 }
+                tracing::info!(
+                    searches_performed = searches,
+                    "Automatic episode search completed"
+                );
                 if let Some(error) = errors
                     .iter()
                     .find(|error| is_download_grab_wiring_error(error))

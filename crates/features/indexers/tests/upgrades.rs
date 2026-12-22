@@ -31,7 +31,9 @@ use mydia_indexers::IndexersFeature;
 use mydia_indexers::backoff::SearchBackoffs;
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput};
 use mydia_indexers::hooks::{DownloadGrab, GrabError, GrabTarget};
-use mydia_indexers::jobs::{self, MOVIE_SEARCH, TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP};
+use mydia_indexers::jobs::{
+    self, MOVIE_SEARCH, SearchLimits, TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
+};
 use mydia_indexers::model::{ManualGrabInput, ManualGrabOutcome, SearchResult};
 use mydia_jobs::{Job, JobState, Jobs, WorkerDef};
 use mydia_library::hooks::{EpisodeSeasonKey, UpgradeDownloadInfo, UpgradeDownloads};
@@ -189,6 +191,12 @@ fn build_state(env: &Env, configure: impl FnOnce(&mut ServicesBuilder)) -> AppSt
         .insert::<dyn UpgradeDownloads>(Arc::new(env.downloads.clone()))
         .unwrap();
     services.insert(env.jobs.clone()).unwrap();
+    services
+        .insert(Arc::new(SearchLimits {
+            delay: std::time::Duration::ZERO,
+            ..SearchLimits::default()
+        }))
+        .unwrap();
     configure(&mut services);
     AppState {
         db: env.db.clone(),

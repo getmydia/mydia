@@ -39,7 +39,7 @@ use mydia_indexers::hooks::{
 };
 use mydia_indexers::jobs::{
     self, CARDIGANN_HEALTH_CHECK, DEFINITION_SYNC, INDEXER_STATS_CLEANUP, MOVIE_SEARCH,
-    TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
+    SearchLimits, TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
 };
 use mydia_indexers::model::{ManualGrabInput, ManualGrabOutcome, SearchResult};
 use mydia_indexers::service::IndexersService;
@@ -65,6 +65,11 @@ fn build_state_with(
     let mut services = ServicesBuilder::default();
     let events = EventBus::with_clock(64, env.clock.clone());
     configure(&mut services, &events);
+    // Kept when the test provided its own.
+    let _ = services.insert(Arc::new(SearchLimits {
+        delay: std::time::Duration::ZERO,
+        ..SearchLimits::default()
+    }));
     let state = AppState {
         db: env.db.db().clone(),
         events: events.clone(),
@@ -2858,6 +2863,117 @@ async fn season_pack_search_falls_back_to_individual_episodes_when_no_packs() {
         assert_eq!(calls.len(), 1, "{calls:?}");
         assert_eq!(calls[0].1.episode_id, Some(ep1));
         assert!(calls[0].1.episode_ids.is_empty());
+    }
+}
+
+/// `count` aired episodes a season, the first one the oldest.
+async fn insert_backlog(db: &mydia_db::Db, title: &str, seasons: i32, count: i32) -> Uuid {
+    let show_id = Uuid::new_v4();
+    insert_media_item(db, show_id, "tv_show", title, true).await;
+    for season in 1..=seasons {
+        for number in 1..=count {
+            insert_episode_with_air_date(
+                db,
+                Uuid::new_v4(),
+                show_id,
+                season,
+                number,
+                true,
+                Some(&format!("2024-{season:02}-{number:02}")),
+            )
+            .await;
+        }
+    }
+    show_id
+}
+
+fn searched(server: &FakeServer) -> Vec<String> {
+    let requests = server.requests.lock().unwrap();
+    requests
+        .iter()
+        .filter_map(|request| request.query_value("q").map(str::to_owned))
+        .collect()
+}
+
+#[tokio::test]
+async fn tv_searches_stop_at_the_season_and_show_limits_newest_first() {
+    for backend in backends() {
+        for mode in ["all_monitored", "show", "season"] {
+            let server = FakeServer::start(FakeServer::handler(|_| {
+                common::xml_response(200, torznab_xml(&[]))
+            }))
+            .await;
+            let env = common::test_env(backend, &[], "").await;
+            create_jackett(&env, &server.base).await;
+            let show_id = insert_backlog(env.db.db(), "Long Show", 3, 7).await;
+            let state = build_state(&env, |_| {});
+            let worker = jobs::workers(&state)
+                .into_iter()
+                .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+                .unwrap();
+            assert_eq!(
+                worker
+                    .perform(&job(
+                        TV_SHOW_SEARCH.name,
+                        json!({"mode": mode, "media_item_id": show_id, "season_number": 1}),
+                    ))
+                    .await,
+                mydia_jobs::Outcome::Ok
+            );
+            // A pack and five episodes a season; the third season is left for
+            // a later run once ten searches were made.
+            let seasons = if mode == "season" { 1 } else { 2 };
+            let expected: Vec<String> = (1..=seasons)
+                .flat_map(|season| {
+                    std::iter::once(format!("Long Show S{season:02}")).chain(
+                        (3..=7)
+                            .rev()
+                            .map(move |number| format!("Long Show S{season:02}E{number:02}")),
+                    )
+                })
+                .collect();
+            assert_eq!(searched(&server), expected, "{mode}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn tv_sweep_stops_at_the_run_limit_and_paces_its_searches() {
+    for backend in backends() {
+        let server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(200, torznab_xml(&[]))
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        create_jackett(&env, &server.base).await;
+        for title in ["First Show", "Second Show", "Third Show"] {
+            insert_backlog(env.db.db(), title, 1, 2).await;
+        }
+        let delay = std::time::Duration::from_millis(20);
+        let state = build_state(&env, |services| {
+            services
+                .insert(Arc::new(SearchLimits {
+                    per_run: 4,
+                    delay,
+                    ..SearchLimits::default()
+                }))
+                .unwrap();
+        });
+        let worker = jobs::workers(&state)
+            .into_iter()
+            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+            .unwrap();
+        let started = Instant::now();
+        assert_eq!(
+            worker
+                .perform(&job(TV_SHOW_SEARCH.name, json!({"mode": "all_monitored"})))
+                .await,
+            mydia_jobs::Outcome::Ok
+        );
+        // Two shows of a pack and two episodes: the third would start past
+        // the limit. A pause follows each episode and each season.
+        assert_eq!(searched(&server).len(), 6);
+        assert!(started.elapsed() >= delay * 6);
     }
 }
 
