@@ -218,7 +218,12 @@
   (function () {
     var form = document.getElementById("occurrence-navigation");
     form.querySelector("select").addEventListener("change", function (event) {
-      window.location = form.dataset.base + event.target.value + form.dataset.query;
+      window.location.assign(
+        "/" +
+          form.dataset.base.replace(/^\/+/, "") +
+          encodeURIComponent(event.target.value) +
+          form.dataset.query,
+      );
     });
 
     var toggle = document.getElementById("show-app-frames");
