@@ -6,23 +6,28 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:built_in_torrent.api_port"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_engine::args_put_global_flags_before_server_start",
+    "mydia-downloads::integration::built_in_config::a_tunneled_client_needs_unprivileged_ports",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.download_limit_kib"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_engine::args_put_global_flags_before_server_start",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.download_path"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_config::defaults_match_elixir_so_an_install_carries_over",
+    "mydia-downloads::integration::built_in_engine::args_put_global_flags_before_server_start",
 ]
 
 [[entry]]
@@ -30,49 +35,63 @@ id = "config:built_in_torrent.enabled"
 status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_config::automatic_is_on_only_for_a_new_install_or_a_recorded_one",
+    "mydia-downloads::integration::built_in_config::an_explicit_value_wins_over_everything_the_rule_looks_at",
+    "mydia-downloads::integration::built_in_manager::it_starts_lists_the_client_and_stops_rqbit_on_shutdown",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.listen_port"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_engine::args_put_global_flags_before_server_start",
+    "mydia-downloads::integration::built_in_engine::autostart_runs_rqbit_with_credentials_on_the_configured_port",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.min_free_space_gb"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_policies::below_the_reserve_only_downloading_torrents_are_paused_and_recorded",
+    "mydia-downloads::integration::built_in_policies::a_changed_reserve_applies_and_a_failed_record_write_is_retried",
+    "mydia-downloads::integration::grab::initiate_download_refuses_a_managed_grab_when_disk_space_is_low",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.priority"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_manager::live_settings_reach_the_running_client_and_others_replace_it",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.seed_goal_action"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_policies::a_torrent_that_reached_its_target_is_paused_once",
+    "mydia-downloads::integration::built_in_policies::the_remove_action_leaves_imported_rows_to_removal",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.seed_ratio"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_policies::a_torrent_that_reached_its_target_is_paused_once",
+    "mydia-downloads::integration::built_in_config::a_seeding_target_needs_a_ratio_or_a_time_and_zero_counts",
 ]
-notes = "SIMPLIFIED: SettingDef registered and default/env tested; represented as String because SettingKind has no Float, and the managed built-in rqbit client is not ported."
+notes = "Stored and read as text and parsed as a float, since SettingKind has no Float; the accepted values and the form's messages are Elixir's."
 
 [[entry]]
 id = "config:built_in_torrent.seed_time"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_policies::a_seed_time_target_counts_observed_time_only",
 ]
 
 [[entry]]
@@ -80,20 +99,27 @@ id = "config:built_in_torrent.state_path"
 status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_engine::args_put_global_flags_before_server_start",
+    "mydia-downloads::integration::built_in_policies::the_record_survives_a_restart_and_drops_removed_torrents",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.through_vpn"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_config::torrents_go_through_an_enabled_vpn_unless_turned_off",
+    "mydia-downloads::integration::built_in_manager::tunneled_torrents_run_only_while_the_tunnel_is_verified",
+    "mydia-downloads::integration::built_in_manager::torrents_kept_off_the_tunnel_ignore_the_vpn",
+    "mydia-vpn::integration::service::an_unusable_through_vpn_value_falls_through_to_the_next_layer",
 ]
 
 [[entry]]
 id = "config:built_in_torrent.upload_limit_kib"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::integration::built_in_engine::args_put_global_flags_before_server_start",
 ]
 
 [[entry]]
@@ -444,7 +470,20 @@ id = "integration:download_client:rqbit"
 status = "verified"
 evidence = [
     "mydia-downloads::integration::adapters::rqbit_adapter_uses_info_hash_and_mbps_stats",
+    "mydia-downloads::integration::built_in_engine::a_tunneled_command_enters_the_netns_through_vpn_exec",
+    "mydia-downloads::integration::built_in_engine::a_child_that_keeps_exiting_backs_off_and_crashes_after_five_restarts",
+    "mydia-downloads::integration::built_in_engine::a_tunneled_engine_never_starts_without_a_tunnel_address",
+    "mydia-downloads::integration::built_in_engine::rqbit_does_not_inherit_secrets",
+    "mydia-downloads::integration::built_in_engine::an_rqbit_left_by_a_killed_server_is_stopped_on_the_next_start",
+    "mydia-downloads::integration::built_in_engine::rqbit_is_stopped_when_the_engine_is_dropped_or_its_task_aborted",
+    "mydia-downloads::integration::built_in_engine::a_sigkilled_server_takes_rqbit_with_it",
+    "mydia-downloads::integration::built_in_manager::the_gate_starts_only_on_an_up_tunnel_with_a_passed_torrent_leak_check",
+    "mydia-downloads::integration::built_in_manager::tunneled_torrents_run_only_while_the_tunnel_is_verified",
+    "mydia-downloads::integration::built_in_manager::an_adapter_call_reports_the_status_reason_instead_of_calling_rqbit",
+    "mydia-downloads::integration::built_in_config::only_what_rqbit_depends_on_changes_the_restart_key",
+    "mydia-downloads::integration::built_in_policies::the_operator_chooses_files_until_the_import",
 ]
+notes = "The adapter, and the managed rqbit process of the built-in client (src/built_in/): command line (with --fastresume, Elixir commit 1216245f6), state directory, credentials and vpn-exec invocation as in Elixir. Deliberate additions: a pid file and a watchdog shell stop rqbit when the server dies without stopping it (Elixir relied on its port wrapper), and a failed instance start is retried after 5, 30 and then every 60 s. Off Unix there is no watchdog; a killed server's rqbit is stopped on the next start only where the platform has /proc. The evidence covers a fake rqbit; the real rqbit 9.0.1 was exercised by hand (download, SIGKILL, resume, settings change, shutdown), not in CI."
 
 [[entry]]
 id = "integration:download_client:rtorrent"
@@ -499,7 +538,7 @@ evidence = [
     "mydia-downloads::integration::monitor::download_monitor_adopts_legacy_prefix_orphan_on_own_client",
     "mydia-downloads::integration::monitor::download_monitor_tags_legacy_orphan_for_grouping",
 ]
-notes = "SIMPLIFIED: rqbit early import and built-in seeding/disk-space/VPN policies are not ported yet (NEXT-10, NEXT-11). Ported and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection (with auto_reject cap suppression), orphan re-adoption onto the client holding the torrent with orphan-state clearing (renamed client, disabled-then-enabled client, legacy \"Removed from download client\" rows) and the legacy-orphan grouping-tag backfill, pre-completion bad-content rejection (no importable video extension, auto_reject search-backoff cap and download.auto_reject_suppressed), post-import junk sweep, untracked-torrent matching and adoption (ExternalPolicy, ReleaseIntake, TorrentMatcher, Library::match_candidates/torrent_already_imported, creates the manual download row, records `download.adopted` and reports panics to ErrorReporter), the external-torrent scan after adoption (ExternalTorrents + Classifier: every enabled qbittorrent/transmission/rqbit client including `ignore`, tracked-row and batched Library::imported_torrent_pairs subtraction, ExternalPolicy decisions, ReleaseIntake parse and TorrentMatcher::find_top_candidates_in suggestions, cached on `Downloads` for the views, failed clients named; Elixir's PubSub scan-updated broadcast and ExternalTorrents.remove/2 belong with the external-torrents views), client-removal follow-up and fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`, and attributes the reject as `system`/`download_monitor`."
+notes = "Ported and tested: `EarlyImport` (finished files of a running rqbit download are imported before the rest) and `BuiltIn.Policies` (junk file deselection, the operator's seeding target), completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection (with auto_reject cap suppression), orphan re-adoption onto the client holding the torrent with orphan-state clearing (renamed client, disabled-then-enabled client, legacy \"Removed from download client\" rows) and the legacy-orphan grouping-tag backfill, pre-completion bad-content rejection (no importable video extension, auto_reject search-backoff cap and download.auto_reject_suppressed), post-import junk sweep, untracked-torrent matching and adoption (ExternalPolicy, ReleaseIntake, TorrentMatcher, Library::match_candidates/torrent_already_imported, creates the manual download row, records `download.adopted` and reports panics to ErrorReporter), the external-torrent scan after adoption (ExternalTorrents + Classifier: every enabled qbittorrent/transmission/rqbit client including `ignore`, tracked-row and batched Library::imported_torrent_pairs subtraction, ExternalPolicy decisions, ReleaseIntake parse and TorrentMatcher::find_top_candidates_in suggestions, cached on `Downloads` for the views, failed clients named; Elixir's PubSub scan-updated broadcast and ExternalTorrents.remove/2 belong with the external-torrents views), client-removal follow-up and fast-followup enqueue. Escalated stall rejection suppresses the queue cancellation event (`Queue.reject_release/2` `event: :none`), emitting only `download.failed`, and attributes the reject as `system`/`download_monitor`."
 
 [[entry]]
 id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"
@@ -526,7 +565,7 @@ evidence = [
 [[entry]]
 id = "page:/admin/clients"
 status = "ported"
-notes = "SIMPLIFIED: SPA `/admin/clients` matches the Elixir `admin_page` chrome (hub heading, lifted tab strip, count, descriptor line with the client web UI link, pending-download count on delete) with client CRUD, type-specific fields, test, enable/priority and runtime read-only detection; `ClientSummary` carries the page fields (runtime, category(ies), external_torrents, watch_folder, provider, remote_fetch_enabled, web_ui_url) and `GET /built-in` reports the built-in torrent panel, but the managed rqbit engine is not ported so the panel always reports `running: false` with the Elixir-derived off reason and `enable_locked: true` (hiding the Enable button, which could never start the engine). Missing: unsaved-config test route; the SPA needs a label for `unavailable`. Component tests in web/src/features/downloads/DownloadsPages.test.tsx; server tests in downloads_api.rs (`client_summary_reports_page_fields`, `queue_issue_support_routes`)."
+notes = "SIMPLIFIED: SPA `/admin/clients` matches the Elixir `admin_page` chrome (hub heading, lifted tab strip, count, descriptor line with the client web UI link, pending-download count on delete) with client CRUD, type-specific fields, test, enable/priority and runtime read-only detection; `ClientSummary` carries the page fields (runtime, category(ies), external_torrents, watch_folder, provider, remote_fetch_enabled, web_ui_url) and the built-in client's panel and form (`GET`/`PUT /built-in`, `POST /built-in/restart`) show its engine, VPN, port, disk and warnings, turn it on, restart it after a crash and save its settings with Elixir's two confirmations; the form reports invalid fields on save, not on every keystroke. Missing: unsaved-config test route; the SPA needs a label for `unavailable`. Component tests in web/src/features/downloads/DownloadsPages.test.tsx and BuiltIn.test.tsx; server tests in downloads_api.rs (`client_summary_reports_page_fields`, `queue_issue_support_routes`, `built_in_torrent_client_routes`)."
 
 [[entry]]
 id = "page:/admin/path-mappings"
@@ -541,7 +580,7 @@ notes = "SIMPLIFIED: SPA `/admin/release-blacklist` matches the Elixir admin chr
 [[entry]]
 id = "page:/downloads"
 status = "ported"
-notes = "SIMPLIFIED: SPA `/downloads` follows the Elixir LiveView: Downloads/Issues/External tabs with `tab, view, q, client, status, kind, download` query state, stats bar, toolbar (segmented view, search, client select, status chips, sort), library titles on rows (`attach_titles` through the library slice's public API), per-kind issue classification, removed-client banners with `POST /removed-clients/clear`, selection mode with batch retry/dismiss/delete, the detail modal and the post-import re-match (`Change match`) action and `RematchDialog` (`downloads_change_match_*` tests; backend `POST /api/v1/downloads/:id/rematch` enqueues `Mydia.Jobs.MediaRematch`). The SPA invalidates the download lists, sidebar badge and library queries on all five `download.*` bus topics (`web/src/features/downloads/api.ts`), and polls every 3 s while work is in flight. Not ported: the External tab's torrent scan (always the empty state), `needs_matching` issues (the client scan), the manual match-files dialog (Match files opens the details), the stall grace countdown and Keep waiting, and the seeding-goal chip. Component tests in web/src/features/downloads/DownloadsPages.test.tsx; `GET /api/v1/downloads/` is also served with a trailing slash (downloads_api::download_queue_routes_lifecycle)."
+notes = "SIMPLIFIED: SPA `/downloads` follows the Elixir LiveView: Downloads/Issues/External tabs with `tab, view, q, client, status, kind, download` query state, stats bar, toolbar (segmented view, search, client select, status chips, sort), library titles on rows (`attach_titles` through the library slice's public API), per-kind issue classification, removed-client banners with `POST /removed-clients/clear`, selection mode with batch retry/dismiss/delete, the detail modal and the post-import re-match (`Change match`) action and `RematchDialog` (`downloads_change_match_*` tests; backend `POST /api/v1/downloads/:id/rematch` enqueues `Mydia.Jobs.MediaRematch`). The SPA invalidates the download lists, sidebar badge and library queries on all five `download.*` bus topics (`web/src/features/downloads/api.ts`), and polls every 3 s while work is in flight. Not ported: the External tab's torrent scan (always the empty state), `needs_matching` issues (the client scan), the manual match-files dialog (Match files opens the details), the stall grace countdown and Keep waiting. The seeding-goal chip and hit-and-run warning, the low-disk banner (`GET /built-in/disk`) and the drawer's file selection (`GET`/`PUT /{id}/files`) are ported. Component tests in web/src/features/downloads/DownloadsPages.test.tsx and BuiltIn.test.tsx; `GET /api/v1/downloads/` is also served with a trailing slash (downloads_api::download_queue_routes_lifecycle)."
 
 [[entry]]
 id = "route:GET /api/v1/downloads/clients"
@@ -625,7 +664,7 @@ evidence = [
     "mydia-downloads::integration::grab::initiate_download_pushes_tracker_seeding_limits",
     "mydia-downloads::integration::grab::initiate_download_passes_the_default_priority",
 ]
-notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import, async removal and `Queue.initiate_download/2` (duplicate/active/existing-file checks, target checks, client selection, metadata persistence, unique retry and magnet undo; `DownloadsGrab` registered for `Mydia.Jobs.MovieSearch`/`TVShowSearch`), deferred remove-after-import seeding guards use frozen tracker terms instead of the built-in client's operator seeding target, and reject_release supports Elixir's event option (`RejectEvent::None` suppresses `download.cancelled`, used by the monitor's stall escalation which emits `download.failed`); monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor. `History.list_downloads_with_status` supports Elixir's `bounded: true` mode (default per-client wait 2 s, polls clients in parallel capped at 10, falls back to a last-known-status cache keyed by client name and dates stale rows with `status_as_of`; an absent or uncached client reads as unknown, never missing), and queue actions take `actor_type`/`actor_id` from callers (REST `user`/<user id>, Library API `user`/<user id> or `system`/`library_api_key`, DownloadMonitor `system`/`download_monitor`). Reads also back `DownloadsTrackerGrabCounts` (the indexers `TrackerGrabCounts` hook, registered by `provide`): last-24h `downloads` rows with an indexer, counted by `tracker_key`, feeding `skip_capped_trackers`; the `TrackerGrabRecency` hook (`DownloadsTrackerGrabRecency`) exposes the latest grab per tracker key in the 30-day window for `tracker_sightings` stale detection. Ported and tested: TorrentFetch (indexers egress client, redirects/magnet redirects, scoped cookies, Cardigann download blocks, HTML magnet scraping, FlareSolverr, body classification, tracker enrichment, banned info-hash refusal + ban aliasing), regrab through `Queue.initiate_download/2` (duplicate checks, no silent client fallback, per-content-type categories), replacement search by library item type (deleted items skipped), seedbox remote-fetch interception/SFTP pull, path-mapping retry/apply and download lifecycle events (`download.started`/`updated`/`completed`/`failed`/`imported`). `Queue.initiate_download/2` selects wanted files (WantedFiles over rqbit's pre-add listing, `only_files`/`initial_peers` and selection metadata), guards the built-in download volume (DiskGuard over `built_in_torrent.download_path`/`min_free_space_gb`), pushes the initial SeedingLimits best-effort after the add and passes the default Priority (`normal`) to adapters (`FilePreview`/`Downloads.preview_files/2` is not ported); presence/undo uses the prepared info hash for magnets and torrent files, so NZB/unknown URL adds are never undone. Re-match (`Queue.rematch_imported_download/3`) is exposed at `POST /api/v1/downloads/:id/rematch`: it validates the imported single-target row, the single imported file and the destination library, updates the target and enqueues `Mydia.Jobs.MediaRematch` (the worker's own ledger entry belongs to the library slice), and list views annotate `rematch_eligible` through `Library::count_imported_files_by_download/1`; tests in downloads/tests/rematch.rs. Manual search context reads `downloads` and `release_blacklist` through the `ManualSearchDownloads` hook (`blocking_downloads`, `prior_attempts`), and manual grabs go through `DownloadGrab::initiate_manual` (`Grabber.grab_async/2`: optimistic client-less row, background task, and `download.grab_completed`/`download.grab_failed`/`download.grab_duplicate` events; `manual: true`, category/target/season-pack options, no release-blacklist refusal or existing-files check); tests in downloads/tests/manual.rs. `DownloadsUpgradeHooks` implements the library `UpgradeDownloads` hook (`downloads`/`release_blacklist` occupying state, active season-pack filtering, download title/season-pack info, `upgrade_rejected` blacklist for single releases and redundant upgrades with season packs skipped); `DownloadGrab::initiate` honours `GrabTarget.manual` and stamps `upgrade_target_media_file_id`/`upgrade_reason`; tests in downloads/tests/upgrades.rs and grab.rs."
+notes = "SIMPLIFIED: writes are covered by the monitor, queue retry/import, async removal and `Queue.initiate_download/2` (duplicate/active/existing-file checks, target checks, client selection, metadata persistence, unique retry and magnet undo; `DownloadsGrab` registered for `Mydia.Jobs.MovieSearch`/`TVShowSearch`), deferred remove-after-import seeding guards use the frozen tracker terms and the built-in client's operator seeding target, and reject_release supports Elixir's event option (`RejectEvent::None` suppresses `download.cancelled`, used by the monitor's stall escalation which emits `download.failed`); monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor. `History.list_downloads_with_status` supports Elixir's `bounded: true` mode (default per-client wait 2 s, polls clients in parallel capped at 10, falls back to a last-known-status cache keyed by client name and dates stale rows with `status_as_of`; an absent or uncached client reads as unknown, never missing), and queue actions take `actor_type`/`actor_id` from callers (REST `user`/<user id>, Library API `user`/<user id> or `system`/`library_api_key`, DownloadMonitor `system`/`download_monitor`). Reads also back `DownloadsTrackerGrabCounts` (the indexers `TrackerGrabCounts` hook, registered by `provide`): last-24h `downloads` rows with an indexer, counted by `tracker_key`, feeding `skip_capped_trackers`; the `TrackerGrabRecency` hook (`DownloadsTrackerGrabRecency`) exposes the latest grab per tracker key in the 30-day window for `tracker_sightings` stale detection. Ported and tested: TorrentFetch (indexers egress client, redirects/magnet redirects, scoped cookies, Cardigann download blocks, HTML magnet scraping, FlareSolverr, body classification, tracker enrichment, banned info-hash refusal + ban aliasing), regrab through `Queue.initiate_download/2` (duplicate checks, no silent client fallback, per-content-type categories), replacement search by library item type (deleted items skipped), seedbox remote-fetch interception/SFTP pull, path-mapping retry/apply and download lifecycle events (`download.started`/`updated`/`completed`/`failed`/`imported`). `Queue.initiate_download/2` selects wanted files (WantedFiles over rqbit's pre-add listing, `only_files`/`initial_peers` and selection metadata), guards the running built-in client's download volume (DiskGuard), pushes the initial SeedingLimits best-effort after the add and passes the default Priority (`normal`) to adapters (`FilePreview`/`Downloads.preview_files/2` is not ported); presence/undo uses the prepared info hash for magnets and torrent files, so NZB/unknown URL adds are never undone. Re-match (`Queue.rematch_imported_download/3`) is exposed at `POST /api/v1/downloads/:id/rematch`: it validates the imported single-target row, the single imported file and the destination library, updates the target and enqueues `Mydia.Jobs.MediaRematch` (the worker's own ledger entry belongs to the library slice), and list views annotate `rematch_eligible` through `Library::count_imported_files_by_download/1`; tests in downloads/tests/rematch.rs. Manual search context reads `downloads` and `release_blacklist` through the `ManualSearchDownloads` hook (`blocking_downloads`, `prior_attempts`), and manual grabs go through `DownloadGrab::initiate_manual` (`Grabber.grab_async/2`: optimistic client-less row, background task, and `download.grab_completed`/`download.grab_failed`/`download.grab_duplicate` events; `manual: true`, category/target/season-pack options, no release-blacklist refusal or existing-files check); tests in downloads/tests/manual.rs. `DownloadsUpgradeHooks` implements the library `UpgradeDownloads` hook (`downloads`/`release_blacklist` occupying state, active season-pack filtering, download title/season-pack info, `upgrade_rejected` blacklist for single releases and redundant upgrades with season packs skipped); `DownloadGrab::initiate` honours `GrabTarget.manual` and stamps `upgrade_target_media_file_id`/`upgrade_reason`; tests in downloads/tests/upgrades.rs and grab.rs."
 
 [[entry]]
 id = "table:path_mapping_configs"
