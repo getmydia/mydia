@@ -38,6 +38,7 @@ pub mod listing;
 pub mod maintenance;
 pub mod match_candidates;
 pub mod match_media;
+pub(crate) mod metadata_changes;
 pub mod minimum_availability;
 pub mod nfo;
 pub mod pages;

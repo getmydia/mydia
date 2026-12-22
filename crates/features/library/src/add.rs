@@ -8,7 +8,7 @@ use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, EntityTrait as _,
     IntoActiveModel as _, QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
-    TransactionTrait as _,
+    TransactionTrait as _, TryIntoModel as _,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -17,6 +17,7 @@ use crate::edits::ItemUpdated;
 use crate::entities::{episodes, media_items};
 use crate::hooks::ProviderEpisode;
 use crate::maintenance::reclassify::classify;
+use crate::metadata_changes::{same_episode_metadata, same_metadata, updated_record};
 use crate::{Library, LibraryError};
 
 /// The metadata resolved for a title to add. Built by the caller from the
@@ -730,15 +731,10 @@ pub(crate) async fn upsert_episodes_txn(
             }
             Some(row) => {
                 let old_title = row.title.clone();
-                let mut am = row.into_active_model();
-                am.season_number = Set(ep.season_number);
-                am.episode_number = Set(ep.episode_number);
-                am.title = Set(ep.title.clone());
-                am.air_date = Set(ep.air_date.map(DbDate));
-                am.metadata = Set(ep.metadata_json.clone());
-                am.absolute_number = Set(ep.absolute_number);
-                am.provider_episode_id = Set(ep.provider_episode_id.clone());
-                am.updated_at = Set(now);
+                let Some(am) = episode_update(row, ep, now) else {
+                    written += 1;
+                    continue;
+                };
                 let sp = txn.begin().await?;
                 if am.update(&sp).await.is_ok() {
                     sp.commit().await?;
@@ -758,6 +754,36 @@ pub(crate) async fn upsert_episodes_txn(
         }
     }
     Ok((written, changes))
+}
+
+/// The write that brings `row` up to date with the provider's `ep`, or `None`
+/// when it already is: a refresh must not move `updated_at` on every episode
+/// of a show.
+pub(crate) fn episode_update(
+    row: episodes::Model,
+    ep: &ProviderEpisode,
+    now: UtcSeconds,
+) -> Option<episodes::ActiveModel> {
+    let unchanged = row.season_number == ep.season_number
+        && row.episode_number == ep.episode_number
+        && row.absolute_number == ep.absolute_number
+        && row.provider_episode_id == ep.provider_episode_id
+        && row.title == ep.title
+        && row.air_date == ep.air_date.map(DbDate)
+        && same_episode_metadata(row.metadata.as_deref(), ep.metadata_json.as_deref());
+    if unchanged {
+        return None;
+    }
+    let mut am = row.into_active_model();
+    am.season_number = Set(ep.season_number);
+    am.episode_number = Set(ep.episode_number);
+    am.absolute_number = Set(ep.absolute_number);
+    am.provider_episode_id = Set(ep.provider_episode_id.clone());
+    am.title = Set(ep.title.clone());
+    am.air_date = Set(ep.air_date.map(DbDate));
+    am.metadata = Set(ep.metadata_json.clone());
+    am.updated_at = Set(now);
+    Some(am)
 }
 
 /// `Mydia.Media.EpisodePlaceholder.title_change?/2`: true when replacing
@@ -979,7 +1005,9 @@ pub(crate) async fn write_identity_txn(
     // `Refresh.identity_attrs/1` writes `metadata.imdb_id` as is, a nil
     // included.
     am.imdb_id = Set(write.imdb_id.clone());
-    am.metadata = Set(write.metadata_json.clone());
+    if !same_metadata(old.metadata.as_deref(), write.metadata_json.as_deref()) {
+        am.metadata = Set(write.metadata_json.clone());
+    }
     am.tmdb_id = Set(new_tmdb);
     am.tvdb_id = Set(new_tvdb);
     if old.r#type == "tv_show"
@@ -995,8 +1023,13 @@ pub(crate) async fn write_identity_txn(
     }
     am.content_rating_age = Set(write.content_rating_age);
     am.category = Set(new_category);
-    am.updated_at = Set(now);
-    let saved = am.update(txn).await?;
+    // An unchanged item keeps its `updated_at`.
+    let saved = if am.clone().try_into_model()? == old {
+        old.clone()
+    } else {
+        am.updated_at = Set(now);
+        am.update(txn).await?
+    };
     Ok(Some(IdentityWriteOutcome {
         old,
         saved,
@@ -1043,40 +1076,14 @@ impl Library {
                 }),
             });
         }
-        let mut changes = Map::new();
-        let mut put = |field: &str, old_v: Value, new_v: Value| {
-            if old_v != new_v {
-                changes.insert(field.to_owned(), json!({"old": old_v, "new": new_v}));
-            }
-        };
-        put("title", json!(old.title), json!(saved.title));
-        put(
-            "original_title",
-            json!(old.original_title),
-            json!(saved.original_title),
-        );
-        put("year", json!(old.year), json!(saved.year));
-        put("imdb_id", json!(old.imdb_id), json!(saved.imdb_id));
-        put("tmdb_id", json!(old.tmdb_id), json!(saved.tmdb_id));
-        put("tvdb_id", json!(old.tvdb_id), json!(saved.tvdb_id));
-        put("category", json!(old.category), json!(saved.category));
-        let mut metadata = Map::new();
-        metadata.insert("title".into(), json!(saved.title));
-        metadata.insert("media_type".into(), json!(saved.r#type));
-        metadata.insert("reason".into(), json!(write.reason));
-        if !changes.is_empty() {
-            metadata.insert("changes".into(), Value::Object(changes));
+        if let Some(record) = updated_record(
+            &old,
+            &saved,
+            (&write.actor_type, &write.actor_id),
+            &write.reason,
+        ) {
+            self.events.publish(record);
         }
-        self.events.publish(ActivityRecord {
-            category: "media".into(),
-            kind: "media_item.updated".into(),
-            actor_type: Some(write.actor_type.clone()),
-            actor_id: Some(write.actor_id.clone()),
-            resource_type: Some("media_item".into()),
-            resource_id: Some(saved.id.0),
-            severity: Severity::Info,
-            metadata: Value::Object(metadata),
-        });
         self.events.publish(ItemUpdated { id: saved.id.0 });
         saved
     }

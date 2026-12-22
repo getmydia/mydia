@@ -26,6 +26,7 @@ use crate::hooks::{
     ProviderMetadata,
 };
 use crate::imports::runs::ImportCandidatesChanged;
+use crate::metadata_changes::updated_record;
 use crate::{Library, LibraryError};
 
 /// Confidence at or above which unattended ingest promotes a match.
@@ -392,6 +393,8 @@ pub struct PromotionSuccess {
     changed_item: bool,
     /// The item `Media.create_media_item/3` created when this promotion ran.
     created_item: Option<CreatedItem>,
+    /// The activity record of an existing item the promotion enriched.
+    enriched: Option<ActivityRecord>,
 }
 
 /// The new item a promotion created (`Media.create_media_item/3`): it
@@ -872,7 +875,7 @@ impl Library {
                         return Err(promo_db(PromotionError::MixedGroup));
                     }
 
-                    let (media_item, changed_item) =
+                    let (media_item, changed_item, enriched) =
                         persist_media_item(txn, &prepare, &now).await?;
                     if prepare.operation == PrepareOperation::Create
                         || prepare.operation == PrepareOperation::Update
@@ -949,6 +952,7 @@ impl Library {
                         media_item_id: media_item.id.0,
                         changed_item,
                         created_item,
+                        enriched,
                     })
                 })
             })
@@ -988,6 +992,9 @@ impl Library {
                 None,
             )
             .await;
+        }
+        if let Some(record) = &result.enriched {
+            self.events.publish(record.clone());
         }
         if result.changed_item {
             self.events.publish(crate::ItemUpdated {
@@ -1434,7 +1441,7 @@ async fn persist_media_item(
     txn: &DatabaseTransaction,
     prepared: &Prepared,
     now: &UtcSeconds,
-) -> Result<(media_items::Model, bool), DbError> {
+) -> Result<(media_items::Model, bool, Option<ActivityRecord>), DbError> {
     match prepared.operation {
         PrepareOperation::Create => {
             let attrs = &prepared.attrs;
@@ -1474,7 +1481,7 @@ async fn persist_media_item(
                 minimum_availability: Set(None),
             };
             let saved = model.insert(txn).await?;
-            Ok((saved, true))
+            Ok((saved, true, None))
         }
         PrepareOperation::Update => {
             let Some(id) = prepared.media_item_id else {
@@ -1488,6 +1495,7 @@ async fn persist_media_item(
                 ))));
             };
             let attrs = &prepared.attrs;
+            let old = item.clone();
             let mut am = item.into_active_model();
             am.title = Set(attrs.title.clone());
             am.original_title = Set(attrs.original_title.clone());
@@ -1505,7 +1513,13 @@ async fn persist_media_item(
             }
             am.updated_at = Set(*now);
             let saved = am.update(txn).await?;
-            Ok((saved, true))
+            let enriched = updated_record(
+                &old,
+                &saved,
+                ("system", "media_context"),
+                "Metadata enriched",
+            );
+            Ok((saved, true, enriched))
         }
         PrepareOperation::StampSource => {
             let Some(id) = prepared.media_item_id else {
@@ -1522,7 +1536,7 @@ async fn persist_media_item(
             am.metadata_source = Set(prepared.attrs.metadata_source.clone());
             am.updated_at = Set(*now);
             let saved = am.update(txn).await?;
-            Ok((saved, true))
+            Ok((saved, true, None))
         }
         PrepareOperation::Reuse => {
             let Some(id) = prepared.media_item_id else {
@@ -1535,7 +1549,7 @@ async fn persist_media_item(
                     "media item {id:?} is missing"
                 ))));
             };
-            Ok((item, false))
+            Ok((item, false, None))
         }
     }
 }
@@ -1584,16 +1598,9 @@ async fn upsert_episodes(
                 }
             }
             Some(row) => {
-                let mut am = row.into_active_model();
-                am.season_number = Set(season);
-                am.episode_number = Set(number);
-                am.absolute_number = Set(ep.absolute_number);
-                am.provider_episode_id = Set(ep.provider_episode_id.clone());
-                am.title = Set(ep.title.clone());
-                am.air_date = Set(ep.air_date.map(DbDate));
-                am.metadata = Set(ep.metadata_json.clone());
-                am.updated_at = Set(now);
-                am.update(txn).await.map_err(db_promo_from_sea)?;
+                if let Some(am) = crate::add::episode_update(row, ep, now) {
+                    am.update(txn).await.map_err(db_promo_from_sea)?;
+                }
             }
         }
     }
