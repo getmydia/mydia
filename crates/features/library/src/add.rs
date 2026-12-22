@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::edits::ItemUpdated;
 use crate::entities::{episodes, media_items};
+use crate::fix_match::content_rating_age;
 use crate::hooks::ProviderEpisode;
 use crate::maintenance::reclassify::classify;
 use crate::metadata_changes::{same_episode_metadata, same_metadata, updated_record};
@@ -268,7 +269,7 @@ impl Library {
             library_path_id: Set(library_path_id.map(DbUuid)),
             monitor_new_seasons: Set(monitor_new_seasons.clone()),
             season_order: Set(None),
-            content_rating_age: Set(None),
+            content_rating_age: Set(content_rating_age(metadata_owned.as_deref())),
             last_language_check_at: Set(None),
             download_audio_language: Set(None),
             metadata_source_pinned: Set(false),

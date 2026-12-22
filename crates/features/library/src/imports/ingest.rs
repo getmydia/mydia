@@ -21,6 +21,7 @@ use uuid::Uuid;
 use super::queue_errors;
 use super::runs::require_editor;
 use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
+use crate::fix_match::content_rating_age;
 use crate::hooks::{
     CandidateMatchOutcome, CandidateMatchResult, MetadataFetchError, ProviderEpisode,
     ProviderMetadata,
@@ -78,6 +79,8 @@ pub enum PromotionError {
     },
     Storage(String),
     FileMissing,
+    /// An accept or delete is queued for the candidate.
+    Queued,
     LibraryPathMissing(Uuid),
     CandidateMissing(Uuid),
     StaleCandidate(Uuid),
@@ -85,6 +88,12 @@ pub enum PromotionError {
     NoFileImported(Vec<(Uuid, PromotionError)>),
     Raised(String),
     Db(String),
+}
+
+impl From<sea_orm::DbErr> for PromotionError {
+    fn from(e: sea_orm::DbErr) -> Self {
+        db_promo_from_sea(e)
+    }
 }
 
 impl PromotionError {
@@ -112,6 +121,7 @@ impl PromotionError {
             }
             Self::Storage(msg) => format!("{{:storage, \"{msg}\"}}"),
             Self::FileMissing => ":file_missing".to_owned(),
+            Self::Queued => ":queued".to_owned(),
             Self::LibraryPathMissing(id) => format!("{{:library_path_missing, \"{id}\"}}"),
             Self::CandidateMissing(id) => format!("{{:candidate_missing, \"{id}\"}}"),
             Self::StaleCandidate(id) => format!("{{:stale_candidate, \"{id}\"}}"),
@@ -204,7 +214,7 @@ impl std::fmt::Display for PromotionError {
     clippy::needless_pass_by_value,
     reason = "structured error conversion at a transaction boundary"
 )]
-fn promo_db(e: PromotionError) -> DbError {
+pub(super) fn promo_db(e: PromotionError) -> DbError {
     DbError::Query(sea_orm::DbErr::Custom(format!(
         "__PROMO__{}",
         serde_json::to_string(&e).unwrap_or_else(|_| "\"unknown\"".to_owned())
@@ -215,7 +225,7 @@ fn promo_db(e: PromotionError) -> DbError {
     clippy::needless_pass_by_value,
     reason = "structured error conversion at a transaction boundary"
 )]
-fn db_promo(e: DbError) -> PromotionError {
+pub(super) fn db_promo(e: DbError) -> PromotionError {
     let text = e.to_string();
     if let Some(rest) = text.split("__PROMO__").nth(1)
         && let Ok(err) = serde_json::from_str::<PromotionError>(rest)
@@ -295,7 +305,7 @@ fn snapshot(m: &import_candidates::Model) -> CandidateSnapshot {
     }
 }
 
-fn parsed_map(raw: Option<&str>) -> Map<String, Value> {
+pub(super) fn parsed_map(raw: Option<&str>) -> Map<String, Value> {
     raw.and_then(|s| serde_json::from_str::<Value>(s).ok())
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default()
@@ -1201,7 +1211,8 @@ impl Library {
                         media_item_id,
                     )
                     .await?;
-                if operation == PrepareOperation::Create {
+                // Only a show has a provider choice to keep.
+                if operation == PrepareOperation::Create && media_type == "tv_show" {
                     attrs.metadata_source_pinned = self
                         .should_pin_provider(&resolved_provider, candidate.library_path_id)
                         .await;
@@ -1473,7 +1484,7 @@ async fn persist_media_item(
                 library_path_id: Set(None),
                 monitor_new_seasons: Set(Some("all".to_owned())),
                 season_order: Set(None),
-                content_rating_age: Set(None),
+                content_rating_age: Set(content_rating_age(attrs.metadata_json.as_deref())),
                 last_language_check_at: Set(None),
                 download_audio_language: Set(None),
                 metadata_source_pinned: Set(attrs.metadata_source_pinned),
@@ -1502,6 +1513,7 @@ async fn persist_media_item(
             am.year = Set(attrs.year);
             am.imdb_id = Set(attrs.imdb_id.clone());
             am.metadata = Set(attrs.metadata_json.clone());
+            am.content_rating_age = Set(content_rating_age(attrs.metadata_json.as_deref()));
             if let Some(id) = attrs.tmdb_id {
                 am.tmdb_id = Set(Some(id));
             }
@@ -1797,7 +1809,7 @@ async fn promote_file_in_savepoint(
     Ok(file.id)
 }
 
-fn insert_error_text(error: &sea_orm::DbErr) -> String {
+pub(super) fn insert_error_text(error: &sea_orm::DbErr) -> String {
     let text = error.to_string();
     // Ecto changeset messages are field-prefixed and sentence-like; keep the
     // database text recognizable in queue_error.

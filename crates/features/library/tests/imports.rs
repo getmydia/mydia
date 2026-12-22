@@ -186,6 +186,22 @@ impl MetadataLookup for FakeLookup {
                 ),
                 episodes: Vec::new(),
             }),
+            ("tmdb", 990_101) => Ok(ProviderMetadata {
+                provider_type: "tmdb".into(),
+                provider_id: 990_101,
+                media_type: "movie".into(),
+                title: "Harbor Lights".into(),
+                original_title: Some("Harbor Lights".into()),
+                year: Some(1999),
+                tmdb_id: Some(990_101),
+                tvdb_id: None,
+                imdb_id: None,
+                metadata_json: Some(
+                    r#"{"title":"Harbor Lights","release_date":"1999-03-30","content_rating":"R"}"#
+                        .into(),
+                ),
+                episodes: Vec::new(),
+            }),
             ("tvdb", 81189) if media_type == "tv_show" => Ok(ProviderMetadata {
                 provider_type: "tvdb".into(),
                 provider_id: 81189,
@@ -319,6 +335,22 @@ impl MetadataLookup for FakeLookup {
                     is_sample: false,
                     is_trailer: false,
                     is_extra: extra,
+                })
+            } else if lower.contains("harbor") {
+                CandidateMatchOutcome::Matched(CandidateMatchResult {
+                    candidate_id: candidate.id,
+                    provider_type: "tmdb".into(),
+                    provider_id: "990101".into(),
+                    title: "Harbor Lights".into(),
+                    year: Some(1999),
+                    media_type: "movie".into(),
+                    confidence: 0.95,
+                    from_local_db: false,
+                    season: None,
+                    episodes: Vec::new(),
+                    is_sample: false,
+                    is_trailer: false,
+                    is_extra: false,
                 })
             } else if lower.contains("breaking") {
                 let episode = tv_episode_number(&candidate.relative_path);
@@ -735,6 +767,38 @@ async fn scan_promotion_of_a_new_item_publishes_media_item_added() {
             }],
             "{backend:?}"
         );
+    }
+}
+
+/// `CandidatePromotion.stamp_pin/2` pins shows only, and
+/// `MediaItem.put_content_rating_age/1` derives the age on the create itself:
+/// an age-limited user does not see an item without one.
+#[tokio::test]
+async fn scan_promotion_of_a_movie_sets_its_rating_age_and_never_pins_a_provider() {
+    for backend in backends() {
+        let e = env(
+            backend,
+            "movies",
+            Some("tvdb"),
+            &["Harbor.Lights.1999.1080p.mkv"],
+        )
+        .await;
+        e.lib
+            .start_import_run(&admin(), e.lp_id, ImportMode::Unattended, Some(&e.jobs))
+            .await
+            .unwrap();
+        e.run_import_job().await;
+
+        let items = e
+            .query(
+                "SELECT CAST(content_rating_age AS TEXT) AS age, \
+                 CASE WHEN metadata_source_pinned THEN 'yes' ELSE 'no' END AS pinned \
+                 FROM media_items",
+            )
+            .await;
+        assert_eq!(items.len(), 1, "{backend:?}");
+        assert_eq!(items[0]["age"], "17", "{backend:?}");
+        assert_eq!(items[0]["pinned"], "no", "{backend:?}");
     }
 }
 

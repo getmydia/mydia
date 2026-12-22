@@ -264,7 +264,9 @@ fn extract_year(meta: &Value, fallback: Option<i32>) -> Option<i32> {
         .or(fallback)
 }
 
-fn content_rating_age(metadata_json: Option<&str>) -> Option<i32> {
+/// `MediaItem.put_content_rating_age/1`: the age column derived from the
+/// metadata's content rating, for every write that sets the metadata.
+pub(crate) fn content_rating_age(metadata_json: Option<&str>) -> Option<i32> {
     let meta = metadata_value(metadata_json);
     min_age(meta.get("content_rating").and_then(Value::as_str))
 }

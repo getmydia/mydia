@@ -526,14 +526,11 @@ impl MetadataMatcher {
         if results.is_empty() {
             return Err(MatchError::NoMatchesFound);
         }
-        let best = results
-            .iter()
-            .filter_map(|r| {
-                let result_title = r.display_title()?;
-                let score = calculate_series_match_score(r, result_title, title, parsed.year);
-                Some((r, result_title, score))
-            })
-            .max_by(|a, b| a.2.total_cmp(&b.2));
+        let best = best_scored(results.iter().filter_map(|r| {
+            let result_title = r.display_title()?;
+            let score = calculate_series_match_score(r, result_title, title, parsed.year);
+            Some((r, result_title, score))
+        }));
 
         match best {
             Some((series, result_title, score)) if score >= 0.5 => {
@@ -555,19 +552,25 @@ impl MetadataMatcher {
     }
 }
 
+/// The highest-scored result, the earliest one on a tie: providers list the
+/// best-known title first, and `Enum.max_by/2` keeps it where
+/// [`Iterator::max_by`] would keep the last.
+fn best_scored<'a>(
+    scored: impl Iterator<Item = (&'a SearchResult, &'a str, f64)>,
+) -> Option<(&'a SearchResult, &'a str, f64)> {
+    scored.reduce(|best, next| if next.2 > best.2 { next } else { best })
+}
+
 fn select_best_movie_match(
     results: &[SearchResult],
     parsed: &ParsedPathInfo,
     search_title: &str,
 ) -> Result<MatchResult, MatchError> {
-    let best = results
-        .iter()
-        .filter_map(|r| {
-            let result_title = r.display_title()?;
-            let score = calculate_movie_match_score(r, result_title, search_title, parsed.year);
-            Some((r, result_title, score))
-        })
-        .max_by(|a, b| a.2.total_cmp(&b.2));
+    let best = best_scored(results.iter().filter_map(|r| {
+        let result_title = r.display_title()?;
+        let score = calculate_movie_match_score(r, result_title, search_title, parsed.year);
+        Some((r, result_title, score))
+    }));
 
     match best {
         Some((r, result_title, score)) if score >= 0.5 => Ok(MatchResult {
@@ -589,14 +592,11 @@ fn select_best_tv_match(
     parsed: &ParsedPathInfo,
     search_title: &str,
 ) -> Result<MatchResult, MatchError> {
-    let best = results
-        .iter()
-        .filter_map(|r| {
-            let result_title = r.display_title()?;
-            let score = calculate_tv_match_score(r, result_title, search_title, parsed.year);
-            Some((r, result_title, score))
-        })
-        .max_by(|a, b| a.2.total_cmp(&b.2));
+    let best = best_scored(results.iter().filter_map(|r| {
+        let result_title = r.display_title()?;
+        let score = calculate_tv_match_score(r, result_title, search_title, parsed.year);
+        Some((r, result_title, score))
+    }));
 
     match best {
         Some((r, result_title, score)) if score >= 0.5 => {
@@ -1012,5 +1012,37 @@ impl CandidateMatcher for MetadataCandidateMatcher {
             .ingest_candidate_matches(&outcomes, mydia_library::imports::IngestPolicy::Unattended)
             .await
             .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "tests")]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// TVDB sends no popularity, so a show and its namesake with a year
+    /// suffix score the same when the file names no year.
+    #[test]
+    fn a_tie_keeps_the_first_result() {
+        let hit = |id: i64, title: &str, aired: &str| {
+            SearchResult::from_api(
+                &json!({"id": id, "name": title, "first_air_date": aired}),
+                Some(MediaKind::TvShow),
+            )
+        };
+        let results = [
+            hit(1, "Lantern Harbor", "2002-09-20"),
+            hit(2, "Lantern Harbor Lane", "2021-02-03"),
+            hit(3, "Lantern Harbor (2017)", "2017-06-29"),
+        ];
+        let parsed = parse_candidate_path(
+            "/tv/Lantern Harbor/Season 01/Lantern.Harbor.S01E01.mkv",
+            "/tv",
+            "series",
+        );
+        let matched = select_best_tv_match(&results, &parsed, "Lantern Harbor").unwrap();
+        assert_eq!(matched.provider_id, "1");
     }
 }
