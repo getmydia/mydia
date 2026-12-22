@@ -1,19 +1,16 @@
-# Rust checks, NIFs and bundled plugin wasm, built with crane.
-#
-# Replaces the old CI `Rust` job (scripts/check-rust.sh, check-plugins.sh,
-# test-plugins.sh, the per-crate `cargo test` steps and the p2p core's wasm
-# build) and the former ci-server.yml, with the same commands and flags.
+# Rust checks for the crates outside the root Cargo workspace, built with
+# crane: the player's crates, mydia_media_names and the plugin guests, with the
+# commands and flags of scripts/check-rust.sh, check-plugins.sh and
+# test-plugins.sh. The workspace itself is checked by cargo in the devenv shell
+# (.github/workflows/ci-server.yml).
 #
 # Every crate gets three checks, `rust-<name>-fmt`, `-clippy` and `-test`,
 # sharing one dependency build (`buildDepsOnly`). They run cargo's default
-# profile, as plain `cargo clippy` and `cargo test` do. The NIFs and plugin
-# guests are release builds, as Rustler (prod) and the plugins Mix compiler
-# make them, so they have their own release dependency builds.
+# profile, as plain `cargo clippy` and `cargo test` do.
 #
-# The crate list below mirrors the manifest globs in scripts/check-rust.sh
-# (native/* minus cardigann_guest, plus player/rust/*); a new crate needs an
-# entry here, and the ci-crate-list check (nix/ci/guards.nix) fails until it
-# has one.
+# The crate list below mirrors the manifest globs in scripts/check-rust.sh; a
+# new crate needs an entry here, and the ci-crate-list check
+# (nix/ci/guards.nix) fails until it has one.
 { ... }:
 
 {
@@ -101,36 +98,8 @@
       crates = [
         {
           name = "mydia_media_names";
-          dir = "native/mydia_media_names";
-          set = sources.nativeCrate "mydia_media_names";
-        }
-        {
-          name = "mydia_p2p";
-          dir = "native/mydia_p2p";
-          set = sources.nativeCrate "mydia_p2p";
-        }
-        {
-          # `test-introspection` exposes only a counter. Without it
-          # `two_sends_to_one_unconnected_peer_share_a_dial` is compiled out.
-          name = "mydia_p2p_core";
-          dir = "native/mydia_p2p_core";
-          set = sources.nativeCrate "mydia_p2p_core";
-          testArgs = "--features test-introspection";
-        }
-        {
-          name = "mydia_plugin_macros";
-          dir = "native/mydia_plugin_macros";
-          set = sources.nativeCrate "mydia_plugin_macros";
-        }
-        {
-          name = "mydia_plugin_sdk";
-          dir = "native/mydia_plugin_sdk";
-          set = sources.nativeCrate "mydia_plugin_sdk";
-        }
-        {
-          name = "mydia_subsync";
-          dir = "native/mydia_subsync";
-          set = sources.nativeCrate "mydia_subsync";
+          dir = "crates/shared/mydia_media_names";
+          set = sources.sharedCrate "mydia_media_names";
         }
         {
           # The Samba integration tests need a root smbd
@@ -149,51 +118,11 @@
           dir = "player/rust/mydia_player_p2p";
           set = sources.playerCrate "mydia_player_p2p";
         }
-        {
-          # The former ci-server.yml's commands: no --all-features on clippy, and the
-          # playback tests synthesize media with ffmpeg and probe with ffprobe.
-          name = "server";
-          dir = "server";
-          set = sources.server;
-          clippyArgs = "--all-targets -- -D warnings";
-          testArgs = "--all";
-          testInputs = [ pkgs.ffmpeg-headless ];
-        }
       ];
 
       crateBuilds = map (c: { inherit (c) name; } // mkRustChecks c) crates;
       crateChecks = lib.foldl' (acc: b: acc // b.checks) { } crateBuilds;
       crateDeps = lib.listToAttrs (map (b: lib.nameValuePair "cargoDeps-${b.name}" b.cargoDeps) crateBuilds);
-
-      # The p2p core's browser build. `--no-default-features` drops `host`, so
-      # the host-target clippy above never sees this cfg path. ring compiles C
-      # through cc-rs, which needs an unwrapped clang and llvm-ar for wasm32
-      # (the nix cc wrappers inject host flags clang rejects; see devenv.nix).
-      p2pCoreWasm =
-        let
-          wasmFlags = "--locked --target wasm32-unknown-unknown --no-default-features";
-          common = crateArgs {
-            name = "mydia_p2p_core-wasm";
-            dir = "native/mydia_p2p_core";
-            set = sources.nativeCrate "mydia_p2p_core";
-            profile = "";
-          } // {
-            cargoExtraArgs = wasmFlags;
-            doCheck = false;
-            CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
-            AR_wasm32_unknown_unknown = "${pkgs.llvmPackages.llvm}/bin/llvm-ar";
-          };
-          cargoArtifacts = craneLib.buildDepsOnly common;
-        in
-        craneLib.mkCargoDerivation (common // {
-          inherit cargoArtifacts;
-          pnameSuffix = "-check";
-          buildPhaseCargoCommand = ''
-            cargoWithProfile build ${wasmFlags}
-            cargoWithProfile clippy ${wasmFlags} -- -D warnings
-          '';
-          doInstallCargoArtifacts = false;
-        });
 
       # Every plugin lock, vendored together for the script-driven check.
       pluginLocks =
@@ -234,57 +163,34 @@
         doInstallCargoArtifacts = false;
       };
 
-      # One bundled plugin guest, as lib/mix/tasks/compile/plugins.ex builds
-      # it: `cargo build --release --target wasm32-wasip2` in the crate dir.
-      mkPluginWasm = name:
-        let
-          common = crateArgs {
-            name = "plugin-${name}";
-            dir = "plugins/${name}";
-            set = sources.plugins;
-            profile = "release";
-          } // {
-            cargoExtraArgs = "--locked --target wasm32-wasip2";
-            doCheck = false;
-          };
-        in
-        craneLib.buildPackage (common // {
-          cargoArtifacts = craneLib.buildDepsOnly common;
-          installPhaseCommand = ''
-            mkdir -p $out
-            cp target/wasm32-wasip2/release/${name}.wasm $out/
-          '';
-        });
-
-      pluginWasm = pkgs.runCommand "ci-plugin-wasm" { } ''
-        mkdir -p $out
-        ${lib.concatMapStrings (n: ''
-          cp ${mkPluginWasm n}/${n}.wasm $out/
-        '') bundledPlugins}
-      '';
-
-      # A Rustler NIF, release profile, at lib/lib<crate>.so.
-      mkNif = name:
-        let
-          common = crateArgs {
-            name = "nif-${name}";
-            dir = "native/${name}";
-            set = sources.nativeCrate name;
-            profile = "release";
-          } // {
-            cargoExtraArgs = "--locked --lib";
-            doCheck = false;
-          };
-        in
-        craneLib.buildPackage (common // {
-          cargoArtifacts = craneLib.buildDepsOnly common;
-          installPhaseCommand = ''
-            mkdir -p $out/lib
-            # Rustler names the NIF .so on every platform.
-            cp target/release/lib${name}${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} \
-              $out/lib/lib${name}.so
-          '';
-        });
+      # The server and the relay for the player-e2e VM test
+      # (nix/tests/player-e2e.nix): a dev-profile build, so the server embeds
+      # its placeholder SPA (crates/server/build.rs) and nobody ships it. The
+      # image is what ships (Dockerfile). The dependencies are their own
+      # derivation, which player-e2e's job pushes (scripts/ci-plan.sh, `also`),
+      # so a server edit compiles the workspace crates alone.
+      e2eCommon = {
+        pname = "mydia-e2e-binaries";
+        version = "0";
+        src = sources.toSource sources.workspace;
+        strictDeps = true;
+        nativeBuildInputs = [ pkgs.cmake pkgs.perl ];
+        dontUseCmakeConfigure = true;
+        CARGO_PROFILE = "";
+        cargoExtraArgs = "--locked -p mydia-server -p mydia-relay --bin mydia --bin mydia-relay";
+        doCheck = false;
+      };
+      # crane's default also runs `cargo check`, whose output only clippy uses.
+      e2eDeps = craneLib.buildDepsOnly (e2eCommon // {
+        buildPhaseCargoCommand = "cargoWithProfile build ${e2eCommon.cargoExtraArgs}";
+      });
+      e2eBinaries = craneLib.buildPackage (e2eCommon // {
+        cargoArtifacts = e2eDeps;
+        installPhaseCommand = ''
+          install -D target/debug/mydia $out/bin/mydia
+          install -D target/debug/mydia-relay $out/bin/mydia-relay
+        '';
+      });
 
       # The player's flutter_rust_bridge library, release profile, at
       # lib/libmydia_player_p2p.so, as cargokit builds it for `flutter build
@@ -316,7 +222,6 @@
         });
 
       rustChecks = crateChecks // {
-        rust-p2p-core-wasm = p2pCoreWasm;
         rust-plugins = rustPlugins;
       };
     in
@@ -325,7 +230,7 @@
       # for player-linux (nix/ci/player.nix).
       _module.args.ciRust = {
         crateDirs = map (c: c.dir) crates;
-        inherit playerP2pSo;
+        inherit playerP2pSo e2eBinaries;
       };
 
       ciChecks = rustChecks;
@@ -333,10 +238,9 @@
       ciRustAttrs = builtins.attrNames rustChecks;
 
       ciInternal = crateDeps // {
-        nifs-mydia_p2p = mkNif "mydia_p2p";
-        nifs-mydia_subsync = mkNif "mydia_subsync";
         player-p2p-so = playerP2pSo;
-        inherit pluginWasm;
+        e2e-binaries = e2eBinaries;
+        e2e-binaries-deps = e2eDeps;
       };
     };
 }

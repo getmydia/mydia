@@ -8,7 +8,7 @@
 # the historical `./dev` command vocabulary.
 #
 # Unchanged, intentionally NOT devenv-backed:
-#   - relay <build|push|restart|deploy|logs>   (Docker + kubectl; logs is curl)
+#   - relay <build|logs>                 (Docker; logs is curl)
 #   - player android <build|run|tv-run|shell>  (nix devShell .#android /
 #     .#android-tv, native Nix)
 #   - player macos <build|run>            (host Xcode/CocoaPods/rustup toolchain)
@@ -47,7 +47,7 @@ if [ ! -f "$ROOT_DIR/devenv.nix" ]; then
 fi
 
 # Run a command inside the devenv shell (loads the env if not already active).
-# Usage: in_shell mix deps.get
+# Usage: in_shell cargo nextest run
 in_shell() {
     devenv shell -- "$@"
 }
@@ -67,29 +67,16 @@ in_player() {
     devenv shell -- bash -c 'cd player && exec "$@"' _ "$@"
 }
 
-# Create and migrate the development database.
-#
-# Under Postgres this asks the process daemon to start the server FIRST, so the
-# daemon stays the single owner of the postmaster. Letting devenv start Postgres
-# as a task dependency instead is what produced "lock file postmaster.pid
-# already exists" alongside a running `./dev up -d`.
-#
-# `devenv processes start` talks to the process daemon over its native socket,
-# which does not exist until some daemon is already running — so on a cold
-# worktree (no `./dev up -d` yet) it errors immediately. Fall back to
-# `devenv up -d postgres`, which starts just that one process detached with no
-# daemon required. Both forms are tolerated failing: if Postgres genuinely
-# cannot start, the mydia:ecto task's own readiness poll reports it with a
-# better message than devenv does, and it names the host and port.
-ensure_dev_db() {
-    case "${DATABASE_TYPE:-}" in
-        postgres|postgresql)
-            devenv processes start postgres 2>/dev/null \
-                || devenv up -d postgres \
-                || true
-            ;;
-    esac
-    devenv tasks run mydia:ecto
+# Run the server binary's CLI against the database `devenv up` serves, with the
+# same defaults as processes.mydia in devenv.nix.
+mydia_cli() {
+    devenv shell -- bash -c '
+        if [ "${DATABASE_TYPE-}" = postgres ] || [ "${DATABASE_TYPE-}" = postgresql ]; then
+            export DATABASE_HOST=127.0.0.1 DATABASE_PORT="$MYDIA_PG_PORT" DATABASE_NAME=mydia_dev DATABASE_USER=postgres
+        else
+            export DATABASE_PATH="${DATABASE_PATH:-$DEVENV_STATE/mydia_dev.db}"
+        fi
+        exec cargo run --quiet --bin mydia -- "$@"' _ "$@"
 }
 
 # Show help if no arguments provided
@@ -104,37 +91,29 @@ Each git worktree runs its own stack on deterministic, non-colliding ports
 with direnv (auto) or run any command below.
 
 ${YELLOW}Process Lifecycle (devenv processes):${NC}
-  up [-d]              Start the stack (phoenix + flutter codegen, +postgres if
-                      DATABASE_TYPE=postgres). Add -d for background.
+  up [-d]              Start the stack (mydia, vite, postgres). Add -d for
+                      background.
   down                 Stop background processes
   stop                 Stop processes
   start                Start processes in the background
   restart              Restart the background stack
-  logs <process>       Show recent logs for a process (e.g. 'logs phoenix';
+  logs <process>       Show recent logs for a process (e.g. 'logs mydia';
                        no live-follow — use foreground 'up' to stream live)
   ps                   List managed processes and their status
   killall              Force-kill ALL devenv process trees on every worktree
-                      (daemons, phx.server BEAMs, dart codegen, watchers,
-                      devenv-managed Postgres). Docker services and the
-                      metadata_relay release are left untouched.
+                      (daemons, servers, dart codegen, watchers,
+                      devenv-managed Postgres).
 
-${YELLOW}Shells & Mix:${NC}
+${YELLOW}Shells:${NC}
   shell                Open an interactive devenv shell
   bash                 Open a bash shell in the devenv environment
-  iex                  Start IEx (iex -S mix)
-  mix <args>           Run a mix command
-  mix precommit        Run precommit checks natively (compact summary)
 
 ${YELLOW}Development Commands:${NC}
-  test [args]          Run tests (mix test) natively, with test-DB setup
-  feature-test [args]  Run Wallaby browser tests (uses in-shell chromedriver)
-  format               Format code (mix format)
-  dialyzer [args]      Run Dialyzer (mix dialyzer, MIX_ENV=test)
-  deps.get             Install dependencies
-  db.setup             Create and migrate the development database
-  ecto.migrate         Run database migrations
-  ecto.reset           Reset database
-  phx.server           Start the Phoenix server (foreground)
+  check                Format, lint and test the server and the web UI
+  test [args]          Run the Rust tests (cargo nextest run --workspace)
+  web-test [args]      Run the web UI's unit tests (Vitest)
+  web-e2e [args]       Build the web UI and run its Playwright tests
+  format               Format the Rust and web code
 
 ${YELLOW}User Management:${NC}
   user list [--role=R] List all users (optionally filter by role)
@@ -144,11 +123,16 @@ ${YELLOW}User Management:${NC}
   user reset-password <id> [--password=P]
                        Reset a user's password
 
+${YELLOW}Plugins:${NC}
+  plugin install <wasm> <manifest> [--approve]
+                       Install a plugin you are writing
+
 ${YELLOW}Player (Flutter):${NC}
   flutter <args>       Run any flutter command (in player/)
   player setup         Install deps and run code generation
   player test [args]   Run the whole player suite as parallel bundles
-  player build         Build + deploy web assets to priv/static/player
+  player build         Build the web player to player/build/web, which
+                       'up' serves at /player
   player icons [--check]
                        Regenerate web icons from assets/*.svg (--check verifies
                        the committed set is still current)
@@ -179,11 +163,10 @@ ${YELLOW}Player Flatpak (native, uses host flatpak + flatpak-builder):${NC}
   player flatpak clean  Remove build-dir/, staged-repo/ and .flatpak-builder/
                        build/install accept --branch=<name> (default: stable).
 
-${YELLOW}Metadata Relay (Docker + kubectl):${NC}
-  relay deploy         Build, push :dev image, and redeploy to k8s
-  relay build          Build :dev Docker image only
-  relay push           Push :dev image to ghcr.io
-  relay restart        Restart deployment (pull latest image)
+${YELLOW}Metadata Relay:${NC}
+  relay build          Build a local metadata-relay image from Dockerfile.relay
+                       (production still deploys from master, see
+                       docs/relay/cutover.md)
   relay logs <device|LOG-code> [--since 1h] [--until T] [--level warn]
                        [--tag X] [--session S] [--grep text]
                        Print a player's uploaded logs (MYDIA_RELAY_DASHBOARD_USER,
@@ -191,9 +174,8 @@ ${YELLOW}Metadata Relay (Docker + kubectl):${NC}
 
 ${YELLOW}Examples:${NC}
   ./dev up -d                    # Start the stack in the background
-  ./dev logs phoenix             # Show Phoenix logs
-  ./dev mix test                 # Run tests
-  ./dev mix ecto.migrate         # Run migrations
+  ./dev logs mydia               # Show the server's logs
+  ./dev test -p mydia-downloads  # Test one crate
   ./dev user list                # List all users
   ./dev player logs              # Show recent build_runner (codegen) logs
 
@@ -201,78 +183,28 @@ EOF
     exit 0
 fi
 
-# ── Native precommit: reproduce the historical 6-step compact summary ─────────
-# (Mirrors the prior Docker run_precommit; now native against the active adapter.
-# Default SQLite serializes async tests; set DATABASE_TYPE=postgres to run the
-# warm-Postgres parallel path. This adapter choice is the deferred tuning item
-# from the migration plan's Open Questions.)
-print_test_rerun_hints() {
-    echo ""
-    echo -e "${YELLOW}── Re-run failed tests ──${NC}"
-    echo "  ./dev test --failed              Re-run previously failed tests"
-    echo "  ./dev test path/to_test.exs:42   Re-run a specific test"
-    echo "  ./dev test path/to_test.exs      Re-run a specific file"
+# Run each check in one devenv shell, all of them even after a failure.
+run_checks() {
+    devenv shell -- bash <<'CHECKS'
+set -uo pipefail
+failed=()
+step() {
+    local label="$1"; shift
+    echo "── $label"
+    "$@" || failed+=("$label")
 }
-
-run_precommit() {
-    # Run all eight steps inside a SINGLE devenv shell so the environment (and the
-    # enterShell setup-task guards) load once and _build/test stays warm across
-    # steps — no per-step shell re-entry, no recompilation between steps. Runs
-    # against the active adapter (SQLite by default; DATABASE_TYPE=postgres keeps
-    # async tests parallel — the deferred KTD6 tuning knob).
-    #
-    # KEEP IN SYNC with the `precommit` alias in mix.exs. This function is a
-    # reimplementation, not a wrapper, so a step added there is NOT picked up
-    # here. Credo was missing for exactly that reason and a --strict regression
-    # reached CI green-locally, red-in-CI.
-    devenv shell -- bash <<'PRECOMMIT'
-set +e
-GREEN='\033[0;32m'; RED='\033[0;31m'; NC='\033[0m'
-export MIX_ENV=test
-declare -a FAILED_STEPS FAILED_OUTPUTS
-any_failed=0
-
-run_step() {
-    local label="$1" cmd="$2" output exit_code start elapsed
-    printf "  %-30s" "$label"
-    start=$SECONDS
-    output=$(eval "$cmd" 2>&1); exit_code=$?
-    elapsed=$(( SECONDS - start ))
-    if [ $exit_code -eq 0 ]; then
-        local summary=""
-        [ "$label" = "Tests" ] && summary=$(echo "$output" | grep -oE '[0-9]+ tests?, [0-9]+ failures?' | tail -1)
-        if [ -n "$summary" ]; then echo -e "${GREEN}✓${NC} $summary (${elapsed}s)"; else echo -e "${GREEN}✓${NC} ${elapsed}s"; fi
-    else
-        echo -e "${RED}✗${NC} ${elapsed}s"
-        local f; f=$(mktemp /tmp/mydia-precommit-XXXXXX.log); echo "$output" > "$f"
-        local filtered; filtered=$(echo "$output" | sed 's/\x1b\[[0-9;]*m//g' | sed -n '/^  [0-9]\+) /,/^$/p; /^Finished in/p; /^[0-9]\+ tests\?/p')
-        [ -z "$filtered" ] && filtered=$(echo "$output" | tail -20)
-        FAILED_STEPS+=("$label"); FAILED_OUTPUTS+=("$(printf '%s\n\nFull output: %s' "$filtered" "$f")")
-        any_failed=1
-    fi
-}
-
-echo "Precommit"
-run_step "Dependencies" "mix deps.get >/dev/null 2>&1 || mix deps.get"
-run_step "Compile"      "mix compile --warnings-as-errors"
-run_step "Unused deps"  "mix deps.unlock --unused"
-run_step "Format"       "mix format --check-formatted"
-run_step "Credo"        "mix credo --strict"
-run_step "Gettext"      "mix gettext.extract --check-up-to-date"
-run_step "Ratchet"      "mix mydia.ratchet"
-run_step "Tests"        "./scripts/test-partitioned.sh --warnings-as-errors --color"
-
-echo ""
-if [ ${#FAILED_OUTPUTS[@]} -gt 0 ]; then
-    for i in "${!FAILED_STEPS[@]}"; do
-        echo -e "${RED}── ${FAILED_STEPS[$i]} ──${NC}"
-        echo "${FAILED_OUTPUTS[$i]}"
-        echo ""
-    done
+step "Rust format"  cargo fmt --all --check
+step "Web lint"     pnpm -C web lint
+step "Clippy"       cargo clippy --workspace --all-targets --locked -- -D warnings
+step "Rust tests"   cargo nextest run --workspace --locked
+step "Web tests"    pnpm -C web test
+echo
+if [ ${#failed[@]} -gt 0 ]; then
+    printf 'Failed: %s\n' "${failed[@]}"
+    exit 1
 fi
-
-if [ $any_failed -ne 0 ]; then echo -e "${RED}✗ Precommit failed${NC}"; exit 1; else echo -e "${GREEN}✓ Precommit passed${NC}"; exit 0; fi
-PRECOMMIT
+echo "All checks passed"
+CHECKS
 }
 
 # ── killall: reclaim CPU/RAM from stale devenv processes ───────────────────────
@@ -282,18 +214,14 @@ PRECOMMIT
 # parent already exited.
 #
 # Only devenv's OWN signatures are matched directly — `daemon-processes` (the
-# wrapped process manager), `devenv-processes-{phoenix,postgres,flutter-codegen}`
+# wrapped process manager), `devenv-processes-{mydia,vite,postgres,flutter-codegen}`
 # (the wrapper scripts), and `.devenv/state/postgres` (devenv's Postgres data
 # dir). These are unambiguous, so an unrelated process can never match.
-# Everything else — the phx.server BEAMs, dart codegen, inotify/esbuild/tailwind
-# watchers, and Postgres backends — is reached only as a DESCENDANT of those
+# Everything else — the server, dart codegen, Vite, and Postgres backends — is reached only as a DESCENDANT of those
 # roots, so an unrelated project's dev server or watcher is never touched. This
 # also covers Postgres orphan cleanup: a killed postmaster's backends are
 # already in the target set as its descendants, so they are reaped without ever
 # matching an arbitrary `postgres:` process by name.
-#
-# Docker services (mydia_metadata_relay, mydia_prowlarr) and the metadata_relay
-# release BEAM are left untouched.
 kill_all_dev_processes() {
     local snap pid ppid args roots="" pids="" count
     snap="$(ps -eo pid=,ppid=,args=)"
@@ -398,8 +326,8 @@ case "$COMMAND" in
             echo -e "${YELLOW}      Run './dev up' (foreground) to stream all processes live.${NC}"
         fi
         if [ ${#log_args[@]} -eq 0 ]; then
-            echo -e "${YELLOW}Specify a process, e.g.:${NC} ./dev logs phoenix"
-            echo "Managed processes: phoenix, flutter-codegen (plus postgres when DATABASE_TYPE=postgres)."
+            echo -e "${YELLOW}Specify a process, e.g.:${NC} ./dev logs mydia"
+            echo "Managed processes: mydia, vite, postgres, flutter-codegen."
             echo "Use './dev ps' to list them, or './dev up' (foreground) to stream all live."
             exit 0
         fi
@@ -412,7 +340,7 @@ case "$COMMAND" in
         kill_all_dev_processes
         ;;
 
-    # ── Shells & mix ─────────────────────────────────────────────────────────
+    # ── Shells ─────────────────────────────────────────────────────────
     shell|sh)
         echo -e "${GREEN}Entering devenv shell...${NC}"
         devenv shell
@@ -421,93 +349,40 @@ case "$COMMAND" in
         echo -e "${GREEN}Opening bash in the devenv environment...${NC}"
         in_shell bash
         ;;
-    iex)
-        echo -e "${GREEN}Starting IEx...${NC}"
-        # An IEx session against an unmigrated dev database is useless, and this
-        # is the common command that needs one without going through `./dev up`.
-        ensure_dev_db
-        if [ $# -gt 0 ]; then
-            in_shell iex "$@"
-        else
-            in_shell iex -S mix
-        fi
-        ;;
-    mix)
-        if [[ "$1" == "precommit" ]]; then
-            run_precommit
-        elif [[ "$1" == "test" ]]; then
-            echo -e "${GREEN}Running tests...${NC}"
-            test_exit_code=0
-            in_shell mix test --color "${@:2}" || test_exit_code=$?
-            [ $test_exit_code -ne 0 ] && print_test_rerun_hints
-            exit $test_exit_code
-        else
-            in_shell mix "$@"
-        fi
-        ;;
 
     # ── Development shortcuts ────────────────────────────────────────────────
-    test)
-        echo -e "${GREEN}Running tests...${NC}"
-        test_exit_code=0
-        if [ $# -eq 0 ]; then
-            # Whole suite: run partitions side by side (scripts/test-partitioned.sh).
-            in_shell ./scripts/test-partitioned.sh --color "$@" || test_exit_code=$?
-        else
-            in_shell mix test --color "$@" || test_exit_code=$?
-        fi
-        [ $test_exit_code -ne 0 ] && print_test_rerun_hints
-        exit $test_exit_code
+    check)
+        run_checks
         ;;
-    feature-test)
-        echo -e "${GREEN}Running feature tests (Wallaby browser tests)...${NC}"
-        in_shell env MIX_ENV=test ./scripts/run-feature-tests.sh "$@"
+    test)
+        if [ $# -eq 0 ]; then
+            in_shell cargo nextest run --workspace
+        else
+            in_shell cargo nextest run "$@"
+        fi
+        ;;
+    web-test)
+        in_shell pnpm -C web test "$@"
+        ;;
+    web-e2e)
+        in_shell_sh "pnpm -C web build && cargo build --bin mydia"
+        in_shell pnpm -C web e2e "$@"
         ;;
     format)
-        echo -e "${GREEN}Formatting code...${NC}"
-        in_shell mix format
-        ;;
-    dialyzer)
-        echo -e "${GREEN}Running Dialyzer...${NC}"
-        in_shell mix dialyzer "$@"
-        ;;
-    deps.get)
-        echo -e "${GREEN}Installing dependencies...${NC}"
-        in_shell mix deps.get
-        ;;
-    ecto.migrate)
-        echo -e "${GREEN}Running migrations...${NC}"
-        in_shell mix ecto.migrate
-        ;;
-    ecto.reset)
-        echo -e "${GREEN}Resetting database...${NC}"
-        in_shell mix ecto.reset
-        ;;
-    db.setup)
-        echo -e "${GREEN}Setting up the development database...${NC}"
-        ensure_dev_db
-        ;;
-    phx.server)
-        echo -e "${GREEN}Starting Phoenix server...${NC}"
-        # `./dev up` gets this ordering from processes.phoenix.after; the
-        # foreground shortcut bypasses the process graph, so do it by hand.
-        ensure_dev_db
-        in_shell mix phx.server
+        in_shell_sh "cargo fmt --all && pnpm -C web fix"
         ;;
 
     # ── User management ──────────────────────────────────────────────────────
     user)
         if [ $# -eq 0 ]; then
             echo -e "${RED}Error: user command requires a subcommand${NC}"
-            echo "Usage: ./dev user <list|add|delete|reset-password> [args...]"
+            echo "Usage: ./dev user <list|add|delete|reset-password|set-role|reset-2fa> [args...]"
             exit 1
         fi
-        # mix mydia.user boots the full supervision tree (Mix.Task.run("app.start")),
-        # which dies in ClientHealth.init/1 against an unmigrated database. This is
-        # the documented dev user-management path, so it needs the same guard as
-        # iex/phx.server rather than assuming `./dev up` already ran.
-        ensure_dev_db
-        in_shell mix mydia.user "$@"
+        mydia_cli user "$@"
+        ;;
+    plugin)
+        mydia_cli plugin "$@"
         ;;
 
     # ── Flutter / player ─────────────────────────────────────────────────────
@@ -530,10 +405,7 @@ case "$COMMAND" in
                 # cycle. Flutter's own build prints that its service worker is
                 # deprecated and slated for removal.
                 in_shell_sh "cd player && flutter build web --release --base-href /player/ --tree-shake-icons --pwa-strategy=none"
-                echo -e "${GREEN}Copying build output to priv/static/player...${NC}"
-                in_shell_sh "rm -rf priv/static/player && cp -r player/build/web priv/static/player"
-                in_shell_sh "[ -f player/web/manifest.json ] && cp player/web/manifest.json priv/static/player/ || true"
-                echo -e "${GREEN}Build deployed successfully!${NC}"
+                echo -e "${GREEN}Built player/build/web.${NC} './dev restart' serves it at /player."
                 ;;
             icons)
                 shift
@@ -977,53 +849,16 @@ case "$COMMAND" in
         esac
         ;;
 
-    # ── Metadata relay deployment (Docker + kubectl, unchanged) ──────────────
+    # ── Metadata relay ───────────────────────────────────────────────────────
+    # No push or deploy here: production runs the `elixir` branch's relay until the
+    # cutover in docs/relay/cutover.md, and both would replace it.
     relay)
-        RELAY_IMAGE="ghcr.io/getmydia/mydia/metadata-relay:dev"
-        RELAY_NAMESPACE="metadata-relay"
-        RELAY_DEPLOYMENT="metadata-relay"
         case "$1" in
             build)
-                echo -e "${GREEN}Building metadata-relay:dev Docker image...${NC}"
-                docker build -f metadata-relay/Dockerfile -t "$RELAY_IMAGE" .
-                echo -e "${GREEN}Build complete!${NC}"
-                ;;
-            push)
-                echo -e "${GREEN}Pushing metadata-relay:dev to ghcr.io...${NC}"
-                docker push "$RELAY_IMAGE"
-                echo -e "${GREEN}Push complete!${NC}"
-                ;;
-            restart)
-                echo -e "${GREEN}Restarting metadata-relay deployment...${NC}"
-                kubectl rollout restart deployment/"$RELAY_DEPLOYMENT" -n "$RELAY_NAMESPACE"
-                kubectl rollout status deployment/"$RELAY_DEPLOYMENT" -n "$RELAY_NAMESPACE" --timeout=120s
-                echo -e "${GREEN}Deployment restarted successfully!${NC}"
-                ;;
-            deploy)
-                echo -e "${GREEN}Building, pushing, and deploying metadata-relay:dev...${NC}"
-                echo -e "${YELLOW}[1/3] Building Docker image...${NC}"
-                docker build -f metadata-relay/Dockerfile -t "$RELAY_IMAGE" . || { echo -e "${RED}Build failed!${NC}"; exit 1; }
-                echo -e "${GREEN}Build complete!${NC}"
-                echo -e "${YELLOW}[2/3] Pushing to ghcr.io...${NC}"
-                docker push "$RELAY_IMAGE" || { echo -e "${RED}Push failed!${NC}"; exit 1; }
-                PUSHED_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$RELAY_IMAGE" 2>/dev/null | cut -d'@' -f2)
-                echo -e "${GREEN}Push complete!${NC}"
-                echo -e "${YELLOW}[3/3] Restarting deployment...${NC}"
-                kubectl rollout restart deployment/"$RELAY_DEPLOYMENT" -n "$RELAY_NAMESPACE"
-                kubectl rollout status deployment/"$RELAY_DEPLOYMENT" -n "$RELAY_NAMESPACE" --timeout=120s || { echo -e "${RED}Deployment failed!${NC}"; exit 1; }
-                RUNNING_DIGEST=$(kubectl get pod -n "$RELAY_NAMESPACE" -l app.kubernetes.io/name=metadata-relay -o jsonpath='{.items[0].status.containerStatuses[0].imageID}' 2>/dev/null | cut -d'@' -f2)
-                if [ -n "$PUSHED_DIGEST" ] && [ -n "$RUNNING_DIGEST" ]; then
-                    if [ "$PUSHED_DIGEST" = "$RUNNING_DIGEST" ]; then
-                        echo -e "${GREEN}Image digests match!${NC}"
-                    else
-                        echo -e "${YELLOW}Warning: Digests don't match (may need time to pull)${NC}"
-                    fi
-                fi
-                echo -e "${GREEN}Deployment complete!${NC}"
+                docker build -f Dockerfile.relay -t metadata-relay:local .
                 ;;
             logs)
-                # Reads GET /logs/raw on the relay. See metadata-relay/README.md,
-                # "Player Log Ingestion".
+                # Reads GET /logs/raw on the relay. See crates/relay/AGENTS.md.
                 shift
                 target="${1:-}"
                 if [ -z "$target" ]; then
@@ -1075,7 +910,7 @@ case "$COMMAND" in
                 ;;
             *)
                 echo -e "${RED}Error: Unknown relay command: $1${NC}"
-                echo "Usage: ./dev relay <deploy|build|push|restart|logs>"
+                echo "Usage: ./dev relay <build|logs>"
                 exit 1
                 ;;
         esac

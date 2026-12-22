@@ -10,132 +10,98 @@ here silently replaces the project's front page with this document. It did, from
 46cbdfdb0 until it was noticed. Any new doc in this directory needs a name other
 than `README.md`.
 
-## The NixOS module tests skip human PRs and block nothing
+## The workflows
 
-`nixos-module` and `nixos-module-postgres` (`nix/checks/flake-module.nix`) boot
-the package in a QEMU VM. They are flake checks, no longer gated on
-`flake.lock`, and they build `packages.default` and `packages.postgres` as
-inputs (`ciInternal.package-default`, `ciInternal.package-postgres`), which
-is why there is no separate `Build / Packages` job.
+| Workflow | What it does |
+|---|---|
+| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on Windows and its release build, and on pushes to `master` calls `ci-docker.yml` and then moves `:master`, `:master-pg` and `:next`. |
+| `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
+| `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:master-<commit>`. |
+| `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
+| `ci-player.yml` | What Nix does not cover for the player. |
+| `ci-nix.yml`, `ci-security.yml` | Generated files and pins, dependency scans. |
 
-`scripts/ci-plan.sh` lists them apart from the other checks, and ci.yml
-builds them in their own matrix job, `Nix / NixOS (<name>)`, which
-`Nix / Checks` does not include, so they are not part of `Test` or
-`Test / PostgreSQL`. A QEMU boot on a shared runner is the slowest and
-flakiest build in the set, and gating every merge on them would make a VM
-hiccup a merge blocker.
+The metadata relay in production is still the Elixir one. It deploys from the
+`elixir` branch, which keeps `deploy-relay.yml`, as 0.21.x releases of the Elixir
+server do with that branch's `release.yml`. `relay-release.yml` here takes over at
+the cutover (`docs/relay/cutover.md`).
 
-They also skip most pull requests. When this was decided the packages took
-`src = ../..`, so a docs-only or translation-only PR rebuilt both, about 28
-runner-minutes and 16 minutes of wall clock per PR, for a result nobody had
-to read. The packages now take the `mydiaPackage` file set
-(`nix/ci/sources.nix`: the Elixir app, assets, the NIF and plugin crates and
-the Cardigann guest directory), so an edit outside it leaves them, and these
-tests, cached; the PR policy has not been revisited since. The job runs on
-master pushes, on manual dispatches, and on
-pull requests opened by Dependabot; master pins include its outputs.
-Dependabot is the exception because the Dependabot gate merges with
-`GITHUB_TOKEN`, which starts no master run (see "Dependabot merges through
-a gate, not GitHub's auto-merge"), so a
-dependency or `flake.lock` bump gets no other NixOS run, and the gate
-accepts only SUCCESS, SKIPPED or NEUTRAL, so a red VM test holds the bump
-back. On any other PR the `Nix / Plan` summary still lists the NixOS tests
-the cache lacks, marked as not built, and no `Nix / NixOS` job appears.
-When both are already in the cache (a passed result for exactly this
-input), the planner leaves the matrix empty and the job is skipped.
+### From a push to `master` to the `:master` tag
 
-So a red `Nix / NixOS` on master is a real signal nobody is forced to read.
-For any `.nix`, `flake.lock` or packaging change, get the result before
-merging: build the affected checks locally
-(`nix build .#checks.x86_64-linux.<name> -L`), or dispatch CI on the branch
-(`gh workflow run ci.yml --ref <branch>`), which runs the NixOS jobs and
-pushes their outputs, so master's own run then finds them cached.
+Nothing waits for anything it does not need: lint, the test build, the web job,
+the Nix checks and the image all start at once. Only `Publish :master` waits, for
+`Guards`, `Nix / Checks`, `Server`, `Rust / SMB integration` and `Docker`, and
+then points `:master` at the digest `Docker` already published.
 
-## npmDeps.hash must move with package-lock.json
+- **`:master` is verified, `:master-<commit>` is not.** The commit tag appears as soon
+  as the image is built and smoke-tested, whatever the checks of that commit say
+  later. To know whether they passed, look at the commit's `CI` run.
+- **`:master-pg` and `:next` move with it.** `:next` is the same digest. `:master-pg`
+  is that image with `DATABASE_TYPE=postgres` as its default, because the Elixir
+  `-pg` images had the adapter compiled in and needed no variable.
+- **Windows and `Server / release-build` do not hold the image back.** They
+  turn the run red through `Test`.
+- **No macOS runner starts on a push or a pull request.** GitHub is short on them.
+  The server's macOS tests run in `release-server.yml` and the macOS player builds
+  in the release (`player-macos.yml`). Dispatch `release-server.yml`, or
+  `player-ondemand.yml` with `build_macos`, to check a branch.
+- **The image is not a release build.** It uses the `next` Cargo profile
+  (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
+  units, because the last compile of the release profile alone takes over 20
+  minutes. `release-build` keeps the release profile compiling.
+- **A newer push cancels the runs before it, except the oldest that can still
+  publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:master`
+  where it is for as long as pushes arrive faster than a run finishes. A run that
+  has published, or whose Linux checks failed, is canceled even if
+  Windows is still going. `Publish :master` itself is never canceled (its condition
+  starts with `always()`), and never moves the tag back to an older commit.
+- **Tests compile once.** `test-build` makes a `cargo nextest archive` and the
+  `test (n)` jobs each run a slice of it, so another shard costs a runner but no
+  compile time. Each uploads its own JUnit report, and `parity check` reads them
+  all.
 
-`npmDeps.hash` in `nix/packages/flake-module.nix` is a fixed-output derivation
-hash and must be bumped in the same commit as any `assets/package-lock.json`
-change. `relayNpmDeps.hash` in the same file is the same for
-`metadata-relay/assets/package-lock.json` (the `metadata-relay` package, which
-the player-e2e VM test runs). Everything below covers both: the pairs are
-listed once, in `npm_deps_targets` in `scripts/lib/npm-deps-hash.sh`. A stale
-value fails the Nix build as
-`error: hash mismatch in fixed-output derivation '...npm-deps.drv'`, with the
-correct value on the `got:` line.
+### The Actions cache budget
 
-Two things keep it in step:
+The Actions cache is limited to 10 GB for the whole repository
+and evicts the least recently used entries first. Keep large things out
+of it:
 
-- The devenv pre-commit hook `npm-deps-hash` runs
-  `scripts/update-npm-deps-hash.sh` whenever either lockfile is staged. It
-  rewrites the hash and stops the commit; stage `flake-module.nix` and commit
-  again. `scripts/regenerate-derived.sh` (run by `dependabot-fixup.yml`)
-  rewrites both after a Dependabot bump.
-- `Check / Generated Freshness` recomputes the hash on every pull request and
-  fails with the pinned and computed values side by side.
+- The Nix store comes from cache.nixos.org, cache.mydia.dev and devenv's cache.
+- Docker layers are `buildcache*` tags on the GHCR packages (`type=registry`).
+- No workflow caches the Flutter SDK (about 2 GB per platform).
+- The Rust caches (one per compiling server job, Windows included) are
+  written by `master` only, hold third-party crates only, and are saved once per
+  `Cargo.lock`.
 
-Both compute the hash with `prefetch-npm-deps` from the flake's pinned nixpkgs
-(`scripts/lib/npm-deps-hash.sh`) and compare strings. Never gate this by
-building `.#packages.x86_64-linux.default.npmDeps`. A fixed-output derivation's
-store path depends only on its declared hash, so an unbumped hash names the path
-master already built, the binary cache substitutes it, nothing is fetched, and
-the build passes. `Check / Flutter Pin` ran exactly that step. It passed on #967,
-which changed the lockfile and left the hash, and master's `CI / Nix` went red
-on the merge. The hash had drifted twice before (`d1109d65c`, `f00681d22`, 15
-red master runs, fixed in #584), both times while the NixOS module tests still
-ran on master pushes only.
+Check it with `gh api repos/getmydia/mydia/actions/cache/usage`.
 
-The package now builds in ci.yml's NixOS module jobs, so a stale hash that gets
-past the freshness check shows as a red `Nix / NixOS (<name>)` (the package
-builds inside that job; the blocking `Nix / Input` wave never builds what only
-the NixOS tests need). Those jobs block nothing and skip human pull requests
-(see "The NixOS module tests skip human PRs and block nothing"), so on those
-the freshness check is the only pre-merge guard: after a `package-lock.json`
-change, dispatch CI on the branch or build `.#packages.x86_64-linux.default`
-locally before merging. When one is red, grep its log for `hash mismatch` first. It is a one-line fix
-(`./scripts/update-npm-deps-hash.sh`) and it masks everything downstream,
-since the build aborts before the Rust crate vendoring even starts.
+### Nix and Cargo side by side
 
-## The Elixir and OTP pins each live in one file
+The player, the plugins, the crates outside the server workspace and the sites
+are flake checks under `nix/ci/`, planned by `scripts/ci-plan.sh`: a check whose
+result is in the binary cache is not built again. `nix/ci/README.md` describes
+them. Reproduce one with `nix build .#checks.x86_64-linux.<name> -L`.
 
-`.elixir-version` holds the Elixir minor and `.otp-version` the OTP major, and
-nothing else may name either. `beam-version.nix` resolves the pair from one
-nixpkgs beam set and throws when the pinned nixpkgs lacks the OTP set or the
-Elixir attribute under it. `devenv.nix` imports that resolver and is the
-toolchain for local development. `nix/toolchains.nix` imports it too, for the release build in
-`nix/packages/flake-module.nix`, the NixOS module VM tests and every flake
-check under `nix/ci/`.
+The server workspace is not a flake check, except as an input of `player-e2e`.
+Its jobs run `cargo` in the devenv shell, with the compiled dependencies in the
+Actions cache (`cargo-cache` in `.github/actions/nix-shell`). They used kache
+until its cache turned out never to hit: every job shared one key, the smallest
+job saved first, and Actions cache entries cannot be replaced.
 
-The Dockerfile's builder is digest-pinned and cannot read a file, so
-`ci-nix.yml`'s `Check / BEAM Pin` job (`scripts/check-beam-pin.sh`) parses its
-`hexpm/elixir` tag instead and asserts three things: the Elixir minor matches
-`.elixir-version`, the OTP major matches `.otp-version`, and the builder's
-Alpine minor matches the runtime stage's `FROM alpine:`, because the release
-carries the builder's ERTS into the runtime image. Patches differ by design:
-devenv and the Nix release take whatever their lock resolves, and the
-Dockerfile names its own, because only it builds against musl, where OTP 29.1
-is the floor (the Dockerfile's builder comment explains why).
+### The Docker image
 
-This replaced a comment in `devenv.nix` asking three files to be kept in sync
-by hand. That comment omitted `nix/packages/flake-module.nix`, which floated
-to whatever `beam.packages.erlang_28` defaulted to and drifted onto Elixir
-1.18.4 while `devenv.nix`/CI held 1.19.5 and the Dockerfile ran 1.19.x. The
-visible symptom was the `Test / NixOS Module (SQLite)` and `(PostgreSQL)`
-jobs going red on master with every other job green, unnoticed pre-merge
-because at the time neither ran on pull requests.
+Each part has its own stage, so a change to one leaves the others cached: the
+Flutter web player, the web UI, the server, rqbit, gluetun, passt and vpn-exec.
+The server compiles its dependencies first (`cargo chef cook`), and the build
+identity (`BUILD_VERSION`, `BUILD_COMMIT`) enters after that step. The `guards`
+check fails if it moves before it, because every commit would then rebuild all
+dependencies.
 
-The OTP major had the same problem in a different shape: it was written by
-hand as a nixpkgs attribute name in `devenv.nix` (twice), the Elixir resolver
-and `nix/packages/flake-module.nix`, plus the Dockerfile tag, and nothing
-checked that they agreed. Bumping it now means editing `.otp-version` and the
-Dockerfile's builder tag and digest.
-
-The Rust pin has the same shape and one more consumer, since the wasip2 plugin
-guests' WASI version tracks it. See `plugins/README.md`.
-
-nix and Docker also share the repo `tmp/` (ExUnit's `:tmp_dir`) unless isolated.
-`compose.yml` mounts `tmp_dir_cache:/app/tmp` so Docker running as root and nix
-running as the local uid do not leave each other root-owned leftovers, which
-surfaced as `File.Error: permission denied` during test cleanup.
+`ci-docker.yml` builds the `layer-cache` stage first. It holds every layer that
+does not depend on the commit, and its build is what writes the registry cache
+(`buildcache-next`), so a server that does not compile, a failing smoke test or a
+canceled run cannot lose the compiled dependencies. A new stage that takes long
+belongs in it.
 
 ## A caller granting too few permissions kills the whole run
 
@@ -165,7 +131,7 @@ validates.
 Weblate's translation PRs (author `app/hosted-weblate`, branch
 `weblate-mydia-default`) go through the same gate and merge the same way, with
 one extra condition: every changed file must be an ARB under
-`player/lib/l10n/` or a `.po` under `priv/gettext/`. Translations come from a
+`player/lib/l10n/` or a JSON file under `web/src/i18n/locales/`. Translations come from a
 public platform and merge unreviewed, which is accepted because they are display
 text whose keys and placeholders CI checks. A Weblate PR that also carries code
 (a maintainer's locale wiring, say) waits for a human. The file check fails
@@ -284,16 +250,14 @@ without the App's secrets still works; it just never retries.
 
 ## Dependabot: cadence, groups and the fixup
 
-`.github/dependabot.yml` runs monthly, in five multi-ecosystem groups plus
+`.github/dependabot.yml` runs monthly, in multi-ecosystem groups plus
 nix and actions:
 
 | Group | Covers |
 |---|---|
-| `backend` | mix `/`, npm `/assets` |
-| `relay` | mix and npm under `/metadata-relay` |
 | `player` | pub, the player's Rust crate, both fastlane Gemfiles |
-| `rust` | `/server`, `native/*`, `plugins/*` |
-| `tooling` | `/site`, `/docs` |
+| `rust` | the server workspace, `crates/shared/*`, `plugins/*` |
+| `tooling` | `/web`, `/site`, `/docs` |
 | `nix` | `flake.lock`, and `devenv.lock` through the fixup (below) |
 | `actions` | github-actions, alone because the gate cannot merge it (above) |
 
@@ -302,21 +266,17 @@ Majors are ignored everywhere except actions, and every entry has a seven-day
 still open immediately, majors included. Take a major deliberately: bump it on
 a branch of your own.
 
-Some dependencies have their version updates ignored by name because their bumps need work nothing
-automates: `fine`, `lazy_html`, `wasmex` and `heroicons` (hand-pinned hashes
-in `nix/packages/flake-module.nix`), `tailwindcss` (pinned across npm, config
-and nix), and `flutter_rust_bridge` on both sides (needs a codegen run). The
-comments in `dependabot.yml` say what each one moves. Their security updates
-still open; for `fine`, `wasmex`, `tailwindcss` and `flutter_rust_bridge` the
-freshness check then fails until the pin moves, so they wait for a person
-rather than merging.
+Some dependencies have their version updates ignored by name because their bumps
+need work nothing automates, such as `flutter_rust_bridge` on both sides (needs a
+codegen run). The comments in `dependabot.yml` say what each one moves. Their
+security updates still open, and the freshness check then fails until a person
+moves the pin.
 
 ### The fixup regenerates derived files
 
 `dependabot-fixup.yml` runs `scripts/regenerate-derived.sh` on every Dependabot
-pull request except github-actions bumps, which touch no manifest it regenerates from. The script rewrites `deps.nix` from `mix.lock` with `mix2nix`,
-refreshes every Cargo.lock listed in `scripts/lib/cargo-lock-dirs.sh`, and
-recomputes `npmDeps.hash` with `prefetch-npm-deps`, copies flake.lock's nixpkgs
+pull request except github-actions bumps, which touch no manifest it regenerates from. The script
+refreshes every Cargo.lock listed in `scripts/lib/cargo-lock-dirs.sh` and copies flake.lock's nixpkgs
 node into `devenv.lock` (`scripts/sync-devenv-nixpkgs.sh`), then runs
 `check-generated-freshness.sh`. Run it locally the same way.
 
@@ -334,15 +294,10 @@ moves too.
 Every check a nix bump needs runs on its pull request, because the gate's
 merge starts no workflows on master (the trap that left the Cardigann guest
 unpublished). `flake.lock` moving changes the toolchain under every flake
-check, so the whole `ci.yml` check matrix reruns, NixOS module tests
-included (they run on Dependabot's PRs for exactly this reason); and the
+check, so the whole `ci.yml` check matrix reruns; and the
 fixup touches nothing under
 `.github/workflows/`, which the gate could not merge. `nixpkgs-android` is
 ignored: it moves by hand, with Flutter.
-
-A bump can fail for reasons no fixup can repair: `beam-version.nix` aborts when
-the new nixpkgs no longer ships the OTP major in `.otp-version`, and the NixOS
-module checks catch a package that no longer builds. Fix those by hand on the Dependabot branch.
 
 If anything changed, the workflow pushes one commit,
 `chore(deps): regenerate derived files`, with the App token. A push made with
@@ -456,438 +411,6 @@ Two checks now hold the line:
   reports `BLOCKED`. The player E2E runs no `pub get` of its own: its client
   works on a copy of `player-codegen`, like the other player checks.
 
-## Quality gates
-
-PR #186 (merged 2026-06-05) removed dead-code and duplicate-code grandfathering.
-
-Credo is a true hard gate. CI runs `mix credo --strict`, every check is either
-enabled and gating at zero or set to `false` with a rationale, and there is no
-`exit_status: 0` anywhere, enforced by a grep guard in the `elixir-lint` flake
-check (`nix/ci/elixir.nix`). The policy is documented in `CONTRIBUTING.md`.
-`StructBracketAccess` was retired, since the type checker owns struct-access
-safety, and `Refactor.Apply` is `false` because its only sites are intentional
-`apply/3` behaviour dispatch in `library_item.ex` that the type checker rejects as
-direct calls.
-
-mix_unused is advisory by design and must not be promoted to blocking. A Phoenix
-app's export analysis has irreducible false positives: controller actions via
-router `apply` dispatch, HEEx function components, behaviour callbacks, and
-default-argument arity artifacts, where for instance `count_books/1` is the
-opts-arity of a live `count_books/0` and cannot be deleted. Ignores are
-rule-shaped, as regexes or predicates, in `mix.exs`'s `unused_ignore/0`, including
-a behaviour-callback predicate `MydiaQuality.behaviour_callback?/1`.
-
-Four gotchas around it:
-
-- The mix_unused `:unused` compiler must be prepended (`[:unused | base]`).
-  Appending (`base ++ [:unused]`) produces no report in this version. It is gated
-  to `Mix.env() in [:dev, :test]` and `UNUSED_CHECK=true`.
-- The report runs on master pushes only, not on pull requests. It recompiles all
-  765 files a second time and cost 199s of every run, measured 2026-09-03, for
-  output nothing is gated on. It is the last step of ci.yml's `Lint / Ratchet`
-  job, behind `if: github.event_name == 'push'`, and its failure is ignored.
-  Run it yourself with `UNUSED_CHECK=true ./dev mix compile --force`.
-- Build-time helper modules referenced by `mix.exs` must be inlined in `mix.exs`
-  rather than kept in a separate root file. The Docker build's
-  `mix deps.get --only prod` layer copies only `mix.exs` and `mix.lock`, so a
-  sibling `Code.require_file("mix_quality.ex")` fails with `(Code.LoadError) enoent`
-  and breaks all image builds.
-- The `mix compile --warnings-as-errors` gate runs in CI's test-env compile, so
-  test-only warnings such as a duplicate `@doc` in `test/support/` fail CI even
-  when a local dev-env compile is clean. Reproduce with
-  `MIX_ENV=test mix compile --warnings-as-errors --force`.
-
-### Dialyzer
-
-The `dialyzer` flake check runs `mix dialyzer --format github` in
-`MIX_ENV=test` on top of the SQLite test build and fails on any finding. The
-PLTs are their own derivation, `ciInternal.dialyzer-plt`, built from the
-compiled dependencies and the toolchain but not from `lib/`: an app edit
-reuses the cached PLT, and a `mix.lock`, `patches/` or BEAM pin change
-rebuilds it. A patch change therefore never meets a PLT built from other patch
-content, which the old version-keyed Actions cache had to arrange by hand
-(dialyxir compares dependency versions, not beam contents).
-The `elixir-lint` check greps `mix.exs` for `ignore_warnings`, `lib/` and
-`test/support/` for `@dialyzer`, and checks for a `.dialyzer_ignore.exs` file
-(Dialyxir loads it by default without any `mix.exs` setting). It fails if any
-of the three appears. The policy is in `CONTRIBUTING.md`.
-
-### Rust lint and test-warning gates
-
-Every crate under `native/` (minus `cardigann_guest`), `player/rust/` and
-`server/` has three flake checks, `rust-<crate>-fmt`, `-clippy` and `-test`,
-with the commands and flags `scripts/check-rust.sh` and the old per-crate
-`cargo test` steps used; `rust-plugins` runs `scripts/check-plugins.sh` and
-`scripts/test-plugins.sh`, and `rust-p2p-core-wasm` the p2p core's browser
-build and clippy (`nix/ci/rust.nix`). `scripts/check-rust.sh` finds crates by
-glob, so the `native-rust` pre-commit hook gates a new crate at once; the
-checks need an entry in `nix/ci/rust.nix`'s crate list, and the
-`ci-crate-list` check fails until the two agree.
-
-`mydia_smb`'s Samba integration tests need a root smbd, which the sandbox
-cannot provide, so `rust-mydia_smb-test` skips them. ci.yml's `Rust / SMB
-integration` job runs them against a real Samba
-(`player/rust/mydia_smb/tests/samba/run-samba.sh`) with
-`MYDIA_SMB_REQUIRE_HARNESS=1`, which turns a harness that failed to start
-into a failure.
-
-The SQLite and PostgreSQL shards run `mix test --warnings-as-errors`, which
-aborts the run after the tests finish when a test file emitted a compile warning. LiveViewTest
-warnings raise through `config :phoenix_live_view, :test_warnings, :raise` in
-`config/test.exs`, so they fail the individual test instead.
-
-### Watching test-suite speed
-
-The regression signal is already free on every run: ExUnit's
-`Finished in Xs (Ys async, Zs sync)` line. Sync time is the number that matters
-here, because `test/test_helper.exs` pins `max_cases: 1` on SQLite and
-`Mydia.DataCase` forces database tests to `async: false`, so the suite is
-overwhelmingly serial and a slowdown shows up as sync time climbing. Measured on
-master 2026-09-03: `876.4 seconds (59.1s async, 817.3s sync)`. Since the suite
-is sharded (below), each shard prints its own line, so compare a shard against
-the same shard rather than against that whole-suite figure.
-
-To find *which* tests are slow, profile on demand rather than in CI:
-
-```bash
-devenv shell -- bash -c 'MIX_ENV=test mix test --slowest-modules 20'
-```
-
-Do not add `--slowest` or `--slowest-modules` to the CI invocations. Both
-automatically set `--trace`, and `--trace` forces `--max-cases 1` and sets the
-test timeout to `:infinity` (`mix help test`; ExUnit's `max_cases/1` checks
-`opts[:trace]` before any explicit `--max-cases`). On the PostgreSQL job that
-silently serializes the whole suite, and on both jobs it means a hung test runs
-until the GitHub job timeout instead of failing fast.
-
-## ci.yml: the flake-check graph
-
-The backend's checks are flake checks under `nix/ci/`: Elixir format, lint
-and Dialyzer, the SQLite and PostgreSQL shards, the Wallaby browser suite
-(`e2e-browser`), every Rust crate's fmt, clippy and tests, the plugins, the
-relay's suite, the NixOS module VM tests and the repository guards. The
-player's Linux, web and VM checks are flake checks too (`nix/ci/player.nix`:
-`player-analyze`, `player-l10n-test`, `player-icons`, `player-test`,
-`player-test-web`, `player-web`, `player-linux`). Each is a derivation whose hash covers exactly the
-files and toolchain it reads (every `src` is a `lib.fileset`), and every
-built output goes to the niks3 binary cache, `cache.mydia.dev`. A run builds
-what changed and substitutes the rest, so there is no path filter and no
-Actions cache in `ci.yml`: the derivation graph is the filter. The graph,
-with what each derivation reads, is in `nix/ci/README.md`, "The derivation
-graph". In short: a `lib/` edit rebuilds the two test builds and everything
-on top of them and leaves the dependency builds, the PLT, the NIFs and the
-Rust and relay checks cached; a `test/` edit reruns only the shards; a
-workflow edit reruns only `ci-workflow-triggers`. A
-Weblate `.po`-only PR
-rebuilds the test build and runs every shard, because Gettext compiles the
-catalogs into the backend; the old `Translations` fast path is gone. A
-player-only PR runs only the player checks, and a backend-only PR finds
-every player check cached.
-
-The jobs, in order:
-
-- `Nix / Plan` runs `scripts/ci-plan.sh`: `nix-eval-jobs
-  --check-cache-status` over `checks.x86_64-linux`, which lists the checks
-  the cache lacks, and the `ciInternal` derivations (compiled deps, test
-  builds, NIFs, the PLT, rustfs) that two or more of them still need.
-- `Nix / Input (<name>)` builds each of those shared inputs once and pushes
-  it, so the check jobs substitute it instead of each building its own copy.
-  It is skipped for fork PRs, which cannot push, and for Dependabot runs,
-  which may not get an OIDC token: inputs built where a push may fail only
-  duplicate what each check job then builds for itself. A few inputs are
-  forced (the `$forced` list in `ci-plan.sh`): they become inputs with a
-  single consumer. `package-default` is one, because `player-e2e` is its
-  only blocking consumer and, built inside that job, it started only after
-  the test builds, about 15 minutes of package build in front of the VM
-  test. As an input it builds from plan time, in parallel with them. A
-  forced input can name attributes its job builds and pushes with it (the
-  plan's `also`): `package-default` takes `package-mix-deps`, a link farm
-  of the release's compiled Mix dependencies. `mixRelease` builds each as
-  its own derivation, a build-time input the package's push never uploads,
-  so until they were pushed this way every package build recompiled all of
-  them, about 8 of its 13 minutes.
-- `Nix / <check>` is one job per uncached check: `scripts/ci-nix-build.sh`,
-  then a push of the output.
-- `Nix / NixOS (<name>)` builds the uncached NixOS module VM tests the same
-  way, outside the verdict, on master pushes, manual dispatches and
-  Dependabot PRs only (see "The NixOS module tests skip human PRs and block
-  nothing").
-- `Nix / Checks` aggregates plan, inputs and checks: success when the plan
-  succeeded and each of the two build jobs succeeded or was skipped (an
-  empty matrix).
-- `Nix / Pins` runs on master only and pins every check and `ciInternal`
-  output as `master-<name>` (below). It never fails the run.
-
-### Reading the plan
-
-The `Plan` step's summary, "Nix plan", says how many inputs and checks this
-run builds and lists them with their group (`sqlite`, `postgres`, `lint`,
-`rust`, `server`, `relay`, `nixos`, `other`); everything else was already
-cached. The step log prints the same as JSON. A check missing from the matrix
-passed on an earlier run with identical inputs, and its log is in the cache:
-`nix build .#checks.x86_64-linux.<name>` substitutes the output and
-`result/test.log` (shards, Rust tests, relay) or `result/log` (the other
-Elixir checks) is the run that cached it. An evaluation error fails the plan
-with an `::error::` naming the attribute.
-
-### Reproducing a check locally
-
-    nix build .#checks.x86_64-linux.<name> -L
-
-builds exactly what CI builds, in the same sandbox. With `cache.mydia.dev`
-as a substituter (key
-`cache.mydia.dev-1:5zkoQR4Gcrx1EEQ1GvHRPQ7EoHm8gNrrVoeAqX3ioFg=`) the inputs
-come from the cache; devenv's shell does not set it, so pass
-`--option extra-substituters https://cache.mydia.dev --option
-extra-trusted-public-keys <key>` or add both to `nix.conf`. `nix log` on a
-failed derivation shows its output again. New files must be visible to git
-(`git add -N`) before Nix sees them. What the sandbox means for tests is in
-`test/README.md`, "Sandboxed CI runs": no network, `--seed 0`, only the files
-and tools the check lists. Four tests that need a real network interface or
-a default route are tagged `:external` there and no longer run in CI
-(`DirectUrlsTest` "includes local URLs", two `DirectUrlRefresherTest` cases
-and a `Plugins.Net.GateTest` connect timeout); run them with
-`./dev mix test --include external <file>`.
-
-### Pushing from a workstation
-
-The devenv pre-push hook `nix-cache-push` (`scripts/nix-cache-push-hook.sh`)
-builds the pushed commit's outputs in the background and pushes them with
-`scripts/nix-cache-push.sh`, so CI finds them already built. It never blocks
-or fails a push and is a silent no-op without the niks3 admin token in
-`~/.config/mydia/niks3-token`. `MYDIA_NIX_PUSH` selects what it builds:
-`builds` (the default, every `ciInternal` output, the expensive compile
-artifacts), `all` (the checks too, which runs the suites) or `off`. Its log is
-`.devenv/state/nix-cache-push.log`. `scripts/nix-cache-push.sh <attr>...`
-pushes chosen attributes by hand.
-
-### niks3
-
-CI pushes through niks3 at `niks3.mydia.dev` with a GitHub OIDC token, so
-only `Nix / Input`, `Nix / <check>`, `Nix / NixOS` and `Nix / Pins` hold
-`id-token: write`. A push that fails three times warns and never fails the
-job. niks3 garbage-collects unpinned paths after 14 days; PR runs push
-without a pin, and `Nix / Pins` refreshes the `master-<name>` pins on every
-master run, so master's newest closure never ages out. Deployment, secrets,
-the signing key and health checks are in
-`infra/kubernetes/apps/nix-cache/README.md`. The pin count is
-
-    kubectl --context k3s-can1 -n nix-cache exec deploy/niks3-postgres -- \
-      psql -U niks3 -c 'select count(*) from pins'
-
-### Jobs outside the sandbox
-
-- `Guards` runs the one guard that reads the workflows with `yq` (below).
-  The file-only guards (Rust toolchain pin, Rust lint tables, Docker
-  build-identity placement, pre-migration backup task, devenv shell-entry
-  purity) are the `guards` check in `nix/ci/guards.nix`.
-- `Lint / Ratchet` runs `mix mydia.ratchet --from-git-merge-base
-  origin/master`, which reads git history, and on master pushes the advisory
-  `mix_unused` report. It does not compile the app: Mix recompiles only a
-  handful of files (about 14). `scripts/ci-restore-test-build.sh --mount`
-  bind-mounts the checkout at `/build/source` (Mix records absolute paths)
-  and lays the cached `ciInternal.mydiaTestBuild-sqlite` over it with every
-  file dated to the epoch, and the job runs Mix in `nix develop .#ci`
-  (`nix/ci/README.md`, "Outside the sandbox").
-- `Rust / SMB integration` runs `mydia_smb`'s Samba tests (above).
-- `Build / Android` builds the release APK when its inputs changed (below).
-
-The Wallaby browser suite is the `e2e-browser` check (`nix/ci/tests.nix`),
-not a job: nixpkgs chromium and chromedriver over the SQLite test build and
-`ciInternal.assets`. CI uploads no screenshots: tests write them only by an
-explicit `take_screenshot`, and a local
-`nix build .#checks.x86_64-linux.e2e-browser --keep-failed` keeps them under
-the path the failed check prints.
-
-### Build / Android runs when its inputs change
-
-`Build / Android` is the one player build that is not a derivation. Making it
-one needs a Gradle dependency lockfile for nixpkgs' `mitmCache` to fetch
-from, refreshed on every Android dependency bump, and Flutter's Android
-engine artifacts have never been proven inside the sandbox. So it is an
-ordinary job in `ci.yml`, but the plan still decides whether it runs, through
-a stamp (`nix/ci/android.nix`):
-
-- `legacyPackages.x86_64-linux.ciAndroid.stamp` is a tiny derivation naming
-  the source of everything the job reads (the player app, `player/android`,
-  `mydia_player_p2p` and its path deps, the GraphQL schema,
-  `scripts/check-apk-abis.sh`, `ci.yml`, minus Markdown) and the `.#android`
-  shell's `.drv`, so a `flake.lock`, Flutter or toolchain change counts as an
-  input change.
-  It holds those as plain strings, with no store references.
-- `Nix / Plan` reports `android: true` while cache.mydia.dev lacks the stamp,
-  and the job runs; otherwise it is skipped. Of the 80 PRs merged before
-  this changed, 39 touched none of those inputs (Markdown is excluded).
-- The job pushes the stamp as its last step, after the APK built and passed
-  `scripts/check-apk-abis.sh`, so only a passing build marks inputs as done.
-  Fork PRs and Dependabot cannot push, so for them it runs every time.
-  `Build / Android` is not a required context, so a skip blocks nothing.
-
-Its toolchain is `nix develop .#android`, the shell `./dev player android
-build` uses. Before building, the job realises `ciAndroid.shell` (the shell's
-`inputDerivation`) and pushes every input of it except the `androidsdk`
-composition (`scripts/ci-android-shell-push.sh`, which refuses to push at all
-if any of those inputs' closures reaches the SDK). The SDK, NDK, platforms and
-build tools are unfree; their licence forbids redistribution and
-cache.mydia.dev is publicly readable, so each run still unpacks them (about
-8 GB). The Rust toolchain with its Android targets was the one free input no
-cache carried. Never add `ciAndroid.shell` to `ciInternal`, the pins or any
-push: its closure is the SDK. There is no `actions/cache`; pub and Gradle
-fetch on each run. The steps are `flutter pub get --enforce-lockfile`,
-`flutter pub run build_runner build` and `flutter build apk --release
---target-platform android-arm,android-arm64`, then
-`scripts/check-apk-abis.sh` and the `mydia-player-android-apk` artifact.
-
-### ci-player.yml: what Nix does not cover
-
-`ci-player.yml` keeps the Windows build and the Flatpak jobs
-(`Flatpak / Validate metadata`, `Flatpak / Build`). None of them is a
-required context, so it carries a workflow-level `paths:` filter on push and
-pull_request (player/, native/, the GraphQL schema, `rust-toolchain.toml`
-and the workflow itself) instead of the `changes` job it had while it held
-required checks. A PR that changes only translated ARB catalogs, not the
-`app_en.arb` template, does not trigger it; `player-l10n-test` covers those.
-`Test / macOS native`, `Test / iOS native` and `Test / Windows native` run
-only on `workflow_dispatch`. Run them by hand before merging a change to
-native player code. On every push they queued CI for hours on 2026-12-07:
-the account has few macOS slots, three Mac jobs of 15 to 25 minutes each
-went out per player push, and they held account-wide slots the required
-checks needed. A new long job does not go on every push.
-
-No macOS runner starts on a push or a pull request. `Build / macOS` was the
-last one, and it was removed because GitHub is short on them. The macOS app
-builds in the release (`player-macos.yml`) and, for a branch, through
-`player-ondemand.yml` with `build_macos`. A change that breaks only the macOS
-build surfaces there, so dispatch one before merging a risky native change.
-
-`Test / macOS native` (`test-macos-native`) runs `macos/RunnerTests` through
-`xcodebuild test` on the Debug app, on the same `xcode-27` image as the
-release build. It covers the window plugin's native tests (media_kit_hdr's surface
-plugin is tested in its own repository). It does not
-play video: the hosted runner's only GPU is Apple's paravirtual one, where
-gpu-next segfaults in MoltenVK and the texture path traps in media_kit_video's
-OpenGL pixel format helper, so `integration_test/mac_surface_test.dart` skips
-itself there and is not run. No CI job covers macOS playback; it is checked on
-a Mac by hand (`player/docs/playback.md`, "The integration test"). On failure
-the job uploads the app's unified log, any crash reports and the xcresult as
-`test-macos-native-logs`. Real playback in CI is the Linux E2E
-(`player/docs/testing.md`, "The playback E2E"), inside `Test / Player E2E`.
-The AppImage dry run is `ci-player-appimage.yml`, filtered on the packaging
-files alone.
-
-The Linux bundle CI builds (`player-linux`) is not uploaded: its runpath
-points into `/nix/store`, so it runs nowhere else. Release Linux bundles
-come from `player-linux.yml`.
-
-`ci-nix.yml` consolidates the non-VM pin, freshness, release-note, Apple-target,
-guard, and Dependabot-gate checks into two runners (`Check / Repo Contracts` and
-`Check / Pins & Freshness`) so non-VM PR checks share one Nix setup
-instead of eight runners.
-
-### Shards
-
-The SQLite suite runs as four checks (`test-sqlite-{1..4}`) and the
-PostgreSQL suite as three (`test-postgres-{1..3}`), each its own job using
-`mix test --partitions` (`nix/ci/tests.nix`). SQLite stays at `max_cases: 1`
-inside every shard, since the suite shares one writer per database, and each
-shard has its own database in its own sandbox. `config/test.exs` suffixes
-`MIX_TEST_PARTITION` to the database name, which lets
-`scripts/test-partitioned.sh` run the same partitions side by side on one
-machine. `--partitions` sorts the test files and deals them out round-robin,
-not by duration, so adding a test file can shift later files to another
-shard. If one shard runs well over the others, raise the count in
-`tests.nix` (`shards "sqlite" 4`) rather than moving files by hand. The tests
-do not run with `--cover`.
-
-### Aggregators
-
-The names `Test`, `Test / PostgreSQL`, `Test / E2E Browser`, `Test / Player`,
-`Test / Player E2E` and `Build / Web` are required by the Master ruleset, and
-they sit on aggregator jobs (`test`, `test-postgres-result`, `test-e2e-result`,
-`test-player-result`, `test-player-e2e-result`, `build-web-result`), as do `Build / Linux` and
-`Check / Web icons` (`build-linux-result`, `icons-result`), which kept their
-names from `ci-player.yml`. `Test` needs `Guards`, `Nix / Checks`,
-`Lint / Ratchet` and `Rust / SMB integration`; the others need
-`Nix / Checks`. A matrix leg's result is not addressable through `needs`, so
-every aggregator gates on the whole check matrix: a failing Rust check also
-reds `Test / Player`, and a failing `player-test` reds `Test / PostgreSQL`.
-`Build / Android` is a plain job, not an aggregator, and not required: the
-plan skips it when its stamp is cached. The NixOS VM tests are not in that matrix and gate
-neither. Each has `if: always()` and a step that fails unless
-every job it needs concluded `success` or `skipped`, so the aggregator itself
-concludes success or failure and never `skipped`. The `Guard the required-check aggregators` step in `Guards` checks
-with `yq` that each required name sits on exactly one job whose `if` is
-`always()`. See `ci-flakes.md`, "Why the list was short".
-
-### Compile-time config and the test build
-
-Every consumer of `ciInternal.mydiaTestBuild-*` (the shards, `elixir-lint`,
-`dialyzer`, `ci-workflow-triggers`, `e2e-browser`, the ratchet) must run Mix
-with the same compile-time configuration the build had, or Mix recompiles
-every file of the app: it stores each app's compile-time config in the
-manifest, and when the `:mydia` app's config differs it recompiles all of it.
-The build sets `MYDIA_PREBUILT_NIFS=1`, `MYDIA_PREBUILT_PLUGINS=1`,
-`MYDIA_SKIP_CARDIGANN_FETCH=1` and, for the PostgreSQL build,
-`DATABASE_TYPE=postgres` (the `env` in `nix/ci/elixir.nix`); the checks and
-`devShells.ci` take that same `env`.
-Anything that varies per shard or per run (partition numbers, database names,
-ports, temp paths, `CI`) belongs in `config/runtime.exs`, which Mix does not
-track, or in a different app's config, never under `:mydia` in
-`config/test.exs`. `config/test.exs` used to put `MIX_TEST_PARTITION` in the
-Repo database name, and under the old Actions cache every job that restored
-another job's `_build` recompiled all ~1455 files, 3 to 4.5 minutes per job,
-until 2026-11-20. "Compiling 1455 files" in a shard log is the symptom. To
-check a candidate locally, compile, `touch config/test.exs`, change the
-variable and compile again: a handful of files is fine, all of them is this
-bug.
-
-### The Actions cache budget
-
-`ci.yml` no longer uses the Actions cache. The rest of this is history that
-still shapes the other workflows. The Actions cache has a 10 GB limit per
-repository, and it is evicted least recently used first. On 2026-10-15 it
-held 10.6 GB, 3.8 GB of that two
-`flutter-windows` SDK entries, so eviction had been dropping the 155 MB `_build`
-cache and about 5 of 12 PR runs recompiled deps and NIFs from scratch. Dropping
-the Windows SDK cache was not enough. Later that day the cache held 10.79 GB:
-7.2 GB in 163 `buildkit-blob-*` entries (Docker `type=gha` layer caches written
-with `mode=max`), 2.2 GB in one `flutter-macos-stable-*` SDK entry, and only
-about 0.7 GB for everything `ci.yml` needs. Warm PR CI measured about 8 minutes
-and cold about 20, so the cure was to get the big entries out of the budget:
-
-- No workflow caches the Flutter SDK (`subosito/flutter-action` without
-  `cache: true`; the release builds set it up once, in
-  `.github/actions/player-flutter-prep`). Once the Docker blobs were gone, `ci-player.yml` took their
-  place: about 2 GB per platform per player PR. The SDK download costs about a
-  minute. Pub caches are small and stay on the Windows and macOS jobs; the
-  Linux, web and Android player builds keep none (the Nix checks read pub
-  packages from the `player-pub-cache` derivation, and `Build / Android`
-  fetches on each run).
-- Docker layer caches no longer use `type=gha`. They are `type=registry` tags
-  named `buildcache*` on the existing public GHCR packages, which do not count
-  against the Actions cache: `:buildcache-sqlite` and `:buildcache-postgres`
-  (written by `ci-docker.yml` and, for amd64 only, `release.yml`) and
-  `:buildcache-cwasm-<arch>` (`cardigann-cwasm.yml`, never on pull requests) on
-  the main image package, and `metadata-relay:buildcache` (`ci-relay.yml`
-  publish). Tags on
-  existing packages rather than a new package, because a new package starts
-  private and fork PRs and anonymous pulls must be able to read the cache.
-  Exports use `mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true`,
-  which GHCR needs for cache manifests and which keeps a failed cache push from
-  failing the build.
-- `ci-nix.yml` and `dependabot-fixup.yml` install Nix through the `nix-ci`
-  action with `push: 'false'`, so they read cache.mydia.dev, which ci.yml's
-  flake checks fill through niks3, and push nothing. The `mydia` Cachix cache
-  is now written only by `release.yml` and `deploy-web-player.yml`. Nothing
-  uses magic-nix-cache, which stored every store path as its own Actions
-  cache entry (2,226 entries, 1.1 GB on 2026-10-30).
-
-Check the budget with:
-
-```bash
-gh api repos/getmydia/mydia/actions/cache/usage
-```
-
 ## The player suite runs as one bundle
 
 The `player-test` check runs the suite as one bundle, not file by file.
@@ -905,11 +428,10 @@ browser (`player-test-web`) and television-tier runs still use plain
 ## The player E2E is a blocking VM test
 
 `Test / Player E2E` is the aggregator over the `player-e2e` check
-(`nix/tests/player-e2e.nix`): a `nixosTest` with a metadata-relay VM, a
-server VM running the NixOS module on `packages.default`, and a client VM
+(`nix/tests/player-e2e.nix`): a `nixosTest` with a relay VM and a
+server VM, both running the Rust binaries (`ciInternal.e2e-binaries`), and a client VM
 that runs `integration_test/all_tests.dart` under Xvfb through
-`scripts/e2e/run-tests.sh`. Unlike the NixOS module tests it is not
-`nixos-`-prefixed, so it builds in the blocking `Nix / Checks` matrix, whose
+`scripts/e2e/run-tests.sh`. It builds in the blocking `Nix / Checks` matrix, whose
 job enables KVM for it, and a red run reds every aggregator, not only
 `Test / Player E2E`. It has no retry: as with every check, a pass is cached
 and a failure reruns on the next push. Run it locally with
@@ -942,9 +464,10 @@ node that sorts before `relay` would shift it). Running `flutter drive
 --use-application-binary` on the bundle instead was ruled out: only
 `flutter test` writes the per-test JSON report `assert-test-count.sh` reads.
 
-`package-default` is a forced `Nix / Input` (`ci-plan.sh`), so on a backend
-PR the release package builds from plan time, in parallel with the test
-builds, instead of inside this job after them.
+The job also pushes the server's compiled dependencies
+(`ciInternal.e2e-binaries-deps`) and the player bundle, which only this check
+needs (`also` in `ci-plan.sh`). Without that, each server edit compiled both
+again.
 
 The VM test boots the Nix package, not the release image, so it cannot catch
 a `Dockerfile` that fails to build. The Docker-compose workflow it replaced
@@ -959,113 +482,6 @@ builds that stage alone,
 with `push: false` and the `:buildcache-sqlite` registry cache read-only (no
 login, so fork PRs build too, and no cache export). It is not required.
 Push runs build and publish the full image as before.
-
-## The precompiled Cardigann guest
-
-`cardigann-cwasm.yml` precompiles the published Cardigann guest to a `.cwasm`
-for x86_64 and aarch64, each on a native runner through the Dockerfile's
-`cwasm-out` target, so the artifact is built by the release image's own Wasmex
-and wasmtime. It runs on a guest, Dockerfile, Wasmex pin or engine-config
-change, and again when the `Cardigann guest` workflow completes on master (the
-guest is only downloadable once that has published it). `cardigann-guest.yml`
-runs on every `master` push without a path filter (exiting in seconds when
-`cardigann-guest-<hash>` already exists) and supports `workflow_dispatch` so a
-Dependabot merge with `GITHUB_TOKEN` cannot leave a new guest hash permanently
-unpublished. Pull requests build both
-architectures and upload them as run artifacts, but never publish. On master the
-`publish` job creates the immutable release
-`cardigann-cwasm-<hash>-wasmtime<ver>-cfg<n>` holding both `.cwasm.gz` files with
-their `.sha256`, plus `.LICENSE` and `.NOTICE`. It is the only producer of
-`cardigann-cwasm-*` releases; never create one by hand. It is soft: an image
-built before the release exists has no `.cwasm` pin and compiles the guest
-locally on first boot. The wasmtime version in the tag is read from the Wasmex
-crate's `Cargo.toml` on GitHub at the tag matching `mix.lock`, and
-`scripts/cardigann_precompile.exs` fails the build if that disagrees with the
-crate it actually compiled against.
-
-## The Docker image builds the NIFs and bundled plugins in their own stages
-
-`Dockerfile` builds `mydia_p2p` and `mydia_subsync` in a `nifs` stage that
-copies only those crates (plus `mydia_p2p_core`), and the bundled WASM plugin
-guests (`plex`, `simkl_sync`, `webhook_notifier`) in a parallel `plugins` stage
-that copies only `native/mydia_plugin_sdk/`, `native/mydia_plugin_macros/`,
-and `plugins/`. `builder` copies the
-two `.so` files into `priv/native/` and the `.wasm` files into `priv/plugins/`,
-and sets `ENV MYDIA_PREBUILT_NIFS=1` and `ENV MYDIA_PREBUILT_PLUGINS=1` so
-`mix compile` loads them instead of running cargo when only Elixir/config
-changed. Before this, Rustler built the NIFs and `:plugins` built the WASM
-guests after `COPY lib`. Both stages are cached through the `:buildcache-*`
-registry tags, with cargo target dirs kept in BuildKit cache mounts.
-
-cargo runs from each crate directory, not through Rustler, because each crate's
-`.cargo/config.toml` already turns `crt-static` off on musl. A probe after
-`mix compile` loads both modules and fails the image build if a NIF does not
-load. A new `use Rustler` crate needs nothing to keep working: it builds through
-Rustler in `builder` as before, just slowly. To move it to the `nifs` stage, make
-all three edits together: the `nifs` COPY and loop, the `skip_compilation?` line
-in `config/prod.exs`, and the probe's module list. Adding the `skip_compilation?`
-line without the stage still passes `mix compile`, because Rustler then does
-nothing at compile time and nothing loads the `.so`. Only the probe catches it,
-and only if the module is in its list, which is why the list must grow in the
-same edit. Without it the image would build and fail at boot.
-
-The built-in torrent engine and the VPN have stages of their own. `rqbit` is
-`cargo install rqbit --version "$RQBIT_VERSION" --locked` on the toolchain
-stage, with `openssl-dev` and `openssl-libs-static` added: the musl target
-links statically and fails with `cannot find -lssl` otherwise. The result is a
-static-pie binary with no runtime library dependency. `gluetun` is
-`golang:alpine` cloning the tag in `vendor/gluetun/VERSION`, applying
-`vendor/gluetun/patches/*.patch` with `git am` and building with
-`CGO_ENABLED=0`. The runtime stage copies both binaries; `rqbit` and
-`torrent-curl` are setgid `mydia-torrent`. Each stage builds alone with
-`docker build --target rqbit .` or `--target gluetun .`. Rebasing the patches
-is in `vendor/gluetun/README.md`. `passt` builds pasta from the upstream tag in
-`vendor/passt/VERSION` with `vendor/passt/patches/` applied, and the runtime
-and `vpn-netns-test` stages install it in place of Alpine's `passt` package;
-`vendor/passt/README.md` says why and when the patch can go.
-
-`Docker / VPN netns e2e` (`vpn-netns-e2e` in `ci-docker.yml`) proves the VPN
-kill switch on the runner's real kernel with no VPN account, on pull requests
-that touch its inputs (`docker/vpn-*`, `vendor/gluetun/`, `vendor/passt/`,
-the `Dockerfile`) and on every master push. It builds the `vpn-netns-test` stage (Alpine with
-pasta, nftables, gluetun, vpn-exec and the root loop, no Elixir release)
-with the read-only `:buildcache-sqlite` cache, then runs
-`docker/vpn-netns-e2e.sh` in it with `--network host`, Docker's default
-seccomp profile, `--cap-drop ALL` and only `NET_ADMIN`, `SYS_ADMIN`, `SETUID`,
-`SETGID` and `NET_BIND_SERVICE`. `ubuntu-latest` also enforces Docker's
-default AppArmor profile, `docker-default`, which denies every mount; the
-script's first line prints the confinement, so a log that does not say
-`docker-default (enforce)` did not test it. That profile is why the VPN
-namespace is built with no mount at all, and together with the seccomp
-profile's `pivot_root()` denial it is why pasta is built from source with a
-patch (`vendor/passt/`); this job is what catches a pasta that stops
-starting, or a mount creeping back in. A machine without AppArmor passes
-checks this runner fails.
-The script sources `vpn-preflight` with `VPN_PREFLIGHT_FUNCTIONS_ONLY=1` and
-uses its own `netns_up`, `start_pasta` and `engine_start`, so it tests the
-code that ships, and prints one `PASS`, `FAIL` or `SKIP` line per check: user
-mydia gets nothing out over IPv4 or IPv6 through vpn-exec while root does,
-mydia's DNS lands on gluetun's resolver, gluetun leaves `/etc/resolv.conf`
-alone, pasta forwards the loopback ports, and gluetun started on bogus PIA
-credentials (so its tunnel never comes up) has an HTTP proxy that answers
-through pasta and still fetches nothing. Host networking means a bug could
-touch the runner itself, so the job snapshots `ip route`, `ip rule` (both
-families), `ip netns list` and `sudo nft -s list ruleset` (`-s` drops the
-counters) before the run and fails on any difference after it. Run it locally
-with `docker build --target vpn-netns-test -t mydia-vpn-test .` and the same
-`docker run` line.
-
-## Docker tags
-
-`ci-docker.yml` pushes `:master` and `:master-pg` on every master push, which is
-the rolling bleeding-edge tag. `release.yml` pushes `:beta` (and `-pg`) for any
-tagged prerelease, so `:beta` is the most recent tagged prerelease rather than
-every commit. `:latest` is the stable tagged release. The PostgreSQL suffix is
-`-pg`, not `-postgres` (`matrix.tag_suffix`).
-
-In release notes, `:master` is the tag that runs unreleased changes ahead of
-tagged versions. Note that "beta" can also legitimately mean the TestFlight open
-beta for the iOS player, which is a distinct concept.
 
 ## Releases are draft-first
 
@@ -1091,7 +507,7 @@ or `CI / Nix` runs finishing. They are a separate signal and
 waiting on them just stalls the release.
 
 Prerelease versus stable is inferred from the tag (`-beta`, `-rc`, `-alpha`).
-Prereleases skip three things: the bundled `priv/changelog/<version>.md` check is
+Prereleases skip three things: the bundled `crates/features/system/priv/changelog/<version>.md` check is
 stable-only, so a beta needs no changelog commit and `testflight-notes.sh` falls
 back to player commit subjects; `Deploy Docs` and `Deploy Web Player` are both
 skipped, the latter because web.mydia.dev has no staging copy; and Docker gets

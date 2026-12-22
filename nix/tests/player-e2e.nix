@@ -2,10 +2,8 @@
 # server, metadata-relay and Jellyfin, as four VMs on the test VLAN (no
 # internet).
 #
-#   relay    packages.metadata-relay, with a test-only environment, on
-#            port 4001.
-#   server   the NixOS module (nix/module.nix) on packages.default, in E2E
-#            configuration. mydia-e2e-seed, a oneshot after mydia.service,
+#   relay    mydia-relay, with a test-only environment, on port 4001.
+#   server   `mydia serve` on SQLite, in E2E configuration. mydia-e2e-seed, a oneshot after mydia.service,
 #            runs scripts/e2e/seed.sh and then writes /run/mydia-e2e-seeded.
 #   jellyfin services.jellyfin from nixpkgs. jellyfin-e2e-seed, a oneshot
 #            after jellyfin.service, runs scripts/e2e/seed-jellyfin.sh (the
@@ -26,14 +24,14 @@
 # firewall can open it; without P2P_BIND_PORT iroh picks a random port and
 # the NixOS firewall drops it. With no relay reachable, the server reports
 # Ready, and so mints pairing claims carrying its addresses, only after
-# iroh's 30 s relay wait (RELAY_WAIT in native/mydia_p2p_core); run-tests.sh
+# iroh's 30 s relay wait (RELAY_WAIT in crates/shared/mydia_p2p_core); run-tests.sh
 # retries claim-code generation for 60 s, which covers it.
 #
 # Readiness is capped at 300 s from boot: relay /health, server /health,
 # the seeded markers and scripts/e2e/assert-seeded.sh. Any failure prints the
 # journals of both services (and the seed unit). On success the journals and
 # the client's log are copied into $out.
-{ pkgs, lib, mydiaPackage, relayPackage, ciPlayer }:
+{ pkgs, lib, serverPackage, ciPlayer }:
 
 let
   # scripts/e2e as a store directory: seed.sh runs assert-seeded.sh beside it.
@@ -139,61 +137,61 @@ pkgs.testers.nixosTest {
         DASHBOARD_USERNAME = "admin";
         DASHBOARD_PASSWORD = "admin";
         RENDEZVOUS_MASTER_PEPPER = "test-pepper-not-for-production";
-        RELEASE_COOKIE = "metadata-relay-e2e";
-        RELEASE_DISTRIBUTION = "none";
-        RELEASE_TMP = "/var/lib/relay/tmp";
         HOME = "/var/lib/relay";
       };
-      # As the Dockerfile's docker-entrypoint.sh: migrate, then start.
       serviceConfig = {
         Type = "exec";
         DynamicUser = true;
         StateDirectory = "relay";
-        ExecStartPre = "${relayPackage}/bin/metadata_relay eval MetadataRelay.Release.migrate()";
-        ExecStart = "${relayPackage}/bin/metadata_relay start";
+        WorkingDirectory = "/var/lib/relay";
+        ExecStart = "${serverPackage}/bin/mydia-relay";
       };
     };
     networking.firewall.allowedTCPPorts = [ 4001 ];
     virtualisation.memorySize = 1024;
   };
 
-  nodes.server = { config, nodes, ... }:
+  nodes.server = { nodes, ... }:
     let
-      # `bin/mydia rpc` against the running node, for seed.sh and
-      # assert-seeded.sh, which call it by this name. The module's distribution is
-      # switched on below so rpc can reach it.
-      mydiaCli = pkgs.writeShellScriptBin "mydia-e2e-cli" ''
-        export RELEASE_COOKIE=${config.systemd.services.mydia.environment.RELEASE_COOKIE}
-        export RELEASE_DISTRIBUTION=sname RELEASE_NODE=mydia
-        exec ${mydiaPackage}/bin/mydia "$@"
-      '';
+      environment = {
+        HOME = "/var/lib/mydia";
+        MYDIA_DATA_DIR = "/var/lib/mydia";
+        DATABASE_PATH = "/var/lib/mydia/mydia.db";
+        PORT = "4000";
+        PHX_HOST = "server";
+        PHX_IP = "0.0.0.0";
+        SECRET_KEY_BASE = "E2ETestSecretKeyBase123456789012345678901234567890123456789012345";
+        GUARDIAN_SECRET_KEY = "E2ETestGuardianSecretKey12345678901234567890123456789012345678";
+        ENABLE_REMOTE_ACCESS = "true";
+        # By address, as the client's URLs (mkClientRun).
+        METADATA_RELAY_URL = "http://${nodes.relay.networking.primaryIPAddress}:4001";
+        PUBLIC_IP_ENABLED = "false";
+        DIRECT_URLS_USE_HTTP = "true";
+        EXTERNAL_PORT = "4000";
+        P2P_BIND_PORT = toString p2pPort;
+      };
     in
     {
-      imports = [ ../module.nix ];
+      users.groups.mydia = { };
+      users.users.mydia = {
+        isSystemUser = true;
+        group = "mydia";
+        home = "/var/lib/mydia";
+      };
 
-      services.mydia = {
-        enable = true;
-        package = mydiaPackage;
-        host = "server";
-        listenAddress = "0.0.0.0";
-        secretKeyBaseFile = pkgs.writeText "e2e-secret-key-base"
-          "E2ETestSecretKeyBase123456789012345678901234567890123456789012345";
-        guardianSecretKeyFile = pkgs.writeText "e2e-guardian-secret-key"
-          "E2ETestGuardianSecretKey12345678901234567890123456789012345678";
-        extraEnvironment = {
-          ENABLE_REMOTE_ACCESS = "true";
-          # By address, as the client's URLs (mkClientRun).
-          METADATA_RELAY_URL = "http://${nodes.relay.networking.primaryIPAddress}:4001";
-          PUBLIC_IP_ENABLED = "false";
-          DIRECT_URLS_USE_HTTP = "true";
-          EXTERNAL_PORT = "4000";
-          PHX_CHECK_ORIGIN = "false";
-          E2E_ADMIN_EMAIL = adminEmail;
-          E2E_ADMIN_PASSWORD = adminPassword;
-          P2P_BIND_PORT = toString p2pPort;
-          # The module runs with distribution off; rpc needs it on.
-          RELEASE_DISTRIBUTION = "sname";
-          RELEASE_NODE = "mydia";
+      systemd.services.mydia = {
+        description = "mydia";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network.target" ];
+        path = [ pkgs.ffmpeg-headless ];
+        inherit environment;
+        serviceConfig = {
+          Type = "exec";
+          User = "mydia";
+          Group = "mydia";
+          StateDirectory = "mydia";
+          WorkingDirectory = "/var/lib/mydia";
+          ExecStart = "${serverPackage}/bin/mydia serve";
         };
       };
 
@@ -202,8 +200,8 @@ pkgs.testers.nixosTest {
         wantedBy = [ "multi-user.target" ];
         after = [ "mydia.service" ];
         requires = [ "mydia.service" ];
-        path = [ mydiaCli pkgs.bash pkgs.coreutils pkgs.gnugrep pkgs.curl pkgs.ffmpeg ];
-        environment = {
+        path = [ serverPackage pkgs.bash pkgs.coreutils pkgs.gnugrep pkgs.curl pkgs.ffmpeg pkgs.sqlite pkgs.util-linux ];
+        environment = environment // {
           E2E_ADMIN_EMAIL = adminEmail;
           E2E_ADMIN_PASSWORD = adminPassword;
         };
@@ -221,7 +219,7 @@ pkgs.testers.nixosTest {
         '';
       };
 
-      environment.systemPackages = [ mydiaCli ];
+      environment.systemPackages = [ pkgs.sqlite ];
       networking.firewall.allowedTCPPorts = [ 4000 ];
       networking.firewall.allowedUDPPorts = [ p2pPort ];
       virtualisation.memorySize = 2048;
@@ -323,7 +321,7 @@ pkgs.testers.nixosTest {
             )
             server.succeed("test -f /run/mydia-e2e-seeded")
             server.succeed(
-                "E2E_ADMIN_EMAIL=${adminEmail} sh ${e2eScripts}/assert-seeded.sh"
+                "DATABASE_PATH=/var/lib/mydia/mydia.db E2E_ADMIN_EMAIL=${adminEmail} sh ${e2eScripts}/assert-seeded.sh"
             )
         with subtest("jellyfin seeded"):
             jellyfin.wait_until_succeeds(

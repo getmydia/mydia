@@ -6,6 +6,10 @@ https://hosted.weblate.org/projects/mydia/
 You need a free Weblate account, no git and no code. Translations reach Mydia
 as pull requests that a maintainer merges, and ship in the next release.
 
+Weblate still translates the web interface through the Elixir server's gettext
+files, which are on the `elixir` branch. A maintainer imports them into
+`web/src/i18n/locales/` with `pnpm -C web i18n:import`.
+
 ## Translating
 
 1. Open the project, pick the `default` component (the interface) or `errors`

@@ -1,29 +1,28 @@
-# devenv inputs. See https://devenv.sh/reference/options/
-#
-# Pinned to nixos-unstable for parity with flake.nix, which resolves the
-# Elixir/OTP pair through beam-version.nix from this same channel. devenv.lock
-# pins the exact rev and must stay on flake.lock's: run
-# scripts/sync-devenv-nixpkgs.sh after updating either, and
-# check-generated-freshness.sh fails CI when they differ. The
-# Android shell (nix/devShells) deliberately uses its own `nixpkgs-android`
-# input instead, so its SDK/NDK set does not drift with this.
+# devenv inputs (https://devenv.sh/reference/yaml-options/). The environment
+# itself is devenv.nix; see AGENTS.md "Dev environment".
 inputs:
   nixpkgs:
+    # The same revision as flake.lock's, so this shell and the Nix checks share
+    # one package set: scripts/sync-devenv-nixpkgs.sh after updating either.
     url: github:NixOS/nixpkgs/nixos-unstable
-  # Backs languages.rust (channel/version/targets/components). Follows nixpkgs
-  # so the Rust toolchain and the rest of the shell share one package set,
-  # mirroring flake.nix.
+  # The Rust toolchain named in rust-toolchain.toml (pkgs.rust-bin).
   rust-overlay:
     url: github:oxalica/rust-overlay
+    overlays:
+      - default
     inputs:
       nixpkgs:
         follows: nixpkgs
-  # Backs git-hooks.hooks (Rust/mix/dart pre-commit hooks). Follows nixpkgs.
+  # Backs git-hooks.hooks.
   git-hooks:
     url: github:cachix/git-hooks.nix
     inputs:
       nixpkgs:
         follows: nixpkgs
 
-# pkgs.flutter (and its Android/SDK closure) is unfree.
+# A port another program holds is an error, never a silently different port:
+# the environment's URLs (MYDIA_TEST_POSTGRES_URL, ...) name the fixed ones.
+strict_ports: true
+
+# pkgs.flutter is unfree.
 allowUnfree: true

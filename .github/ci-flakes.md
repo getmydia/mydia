@@ -779,7 +779,7 @@ average 43 from a concurrent agent plus `./dev mix compile --force`. Check `upti
 before concluding a `render_async` failure is real, and trust the CI job over a
 loaded local box.
 
-## Rust (`native/mydia_p2p_core`)
+## Rust (`crates/shared/mydia_p2p_core`)
 
 **`an_unreachable_dial_does_not_block_other_commands`**
 (`tests/on_demand_dial.rs`), `a black-holed peer should not connect`.

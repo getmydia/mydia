@@ -14,7 +14,7 @@
 #
 # Bumping `channel` is not just a newer compiler. The bundled plugin guests are
 # wasip2 components whose WASI world tracks the Rust version (1.96 emits wasi
-# 0.2.6; newer stable emits 0.2.9), and the runtime host is wasmex 0.18.1 /
+# 0.2.6; newer stable emits 0.2.9), and the runtime host is
 # wasmtime 51, which implements wasi:cli/command@0.2.12. A guest whose world the
 # host's wasmtime does not implement fails to instantiate at runtime, so a
 # channel bump moves both sides and needs the plugin tests re-run.
@@ -27,4 +27,5 @@
 [toolchain]
 channel = "1.97.0"
 profile = "minimal"
+components = ["clippy", "rustfmt"]
 targets = ["wasm32-wasip2"]

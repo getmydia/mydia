@@ -22,7 +22,7 @@ instance, approved and enabled.
 2. From your Mydia checkout, install it with absolute paths:
 
     ```bash
-    ./dev mix mydia.plugin install /abs/path/my_plugin.wasm /abs/path/manifest.json --approve
+    ./dev plugin install /abs/path/my_plugin.wasm /abs/path/manifest.json --approve
     ```
 
     `--approve` grants the capabilities the manifest declares. Without it the
@@ -30,15 +30,7 @@ instance, approved and enabled.
     Installing the same slug again replaces the bytes and manifest and clears the
     grant, so pass `--approve` each time or approve it again in the UI.
 
-3. Restart the server so it loads the install:
-
-    ```bash
-    ./dev restart
-    ```
-
-The task starts its own copy of the app, so while the server is running it logs
-a harmless `Failed to bind iroh endpoint` error. The install itself still
-succeeds.
+A running server loads the install at once.
 
 `install` refuses a bundled plugin's slug. To replace those bytes, see
 [Replace a bundled plugin's bytes](#replace-a-bundled-plugins-bytes).
@@ -149,7 +141,7 @@ server boots, so this needs one-time setup:
    checkout:
 
     ```bash
-    native/mydia_plugin_sdk/sideload.sh /path/to/my-plugin --name my-plugin
+    crates/shared/mydia_plugin_sdk/sideload.sh /path/to/my-plugin --name my-plugin
     ```
 
     It builds the crate and copies the component to

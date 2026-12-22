@@ -1,0 +1,259 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:database.path"
+status = "verified"
+evidence = [
+    "mydia-config::integration::bootstrap::sqlite_path_from_env",
+    "mydia-config::integration::bootstrap::defaults_match_elixir",
+]
+
+[[entry]]
+id = "config:database.pool_size"
+status = "verified"
+evidence = [
+    "mydia-config::integration::bootstrap::pool_size_defaults_per_backend",
+    "mydia-config::integration::bootstrap::pool_size_from_env",
+    "mydia-config::integration::bootstrap::invalid_pool_size_names_key_and_source",
+]
+notes = "The settings API shows Elixir's default 5 for an unset value, while a Postgres pool really defaults to 10."
+
+[[entry]]
+id = "config:logging.format"
+status = "verified"
+evidence = [
+    "mydia-http::settings::tests::logging_settings_match_elixir_schema_and_env",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Schema field default `[$level] $message\n`, stored category logging, no environment variable. Elixir's Logger formatter is configured in config.exs and does not read this schema field; the setting is surfaced by the config API as in Elixir."
+
+[[entry]]
+id = "config:logging.level"
+status = "verified"
+evidence = [
+    "mydia-http::settings::tests::logging_settings_match_elixir_schema_and_env",
+    "mydia-server::logging::tests::log_filter_follows_log_level_and_rust_log",
+    "mydia-server::logging::tests::mydia_debug_turns_on_debug_logging",
+]
+notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence), and MYDIA_DEBUG=true turns on debug logging as in config/dev.exs and Mydia.Logger.debug_mode?."
+
+[[entry]]
+id = "config:oban.max_age_days"
+status = "verified"
+evidence = [
+    "mydia-jobs::integration::settings::defs_match_elixir_schema",
+    "mydia-jobs::integration::settings::defaults_env_and_stored_rows",
+    "mydia-jobs::integration::engine::prune_deletes_finished_jobs_older_than_max_age",
+]
+notes = "Read once when the job engine starts, as Elixir reads it when Oban starts. Rows are pruned by completed_at/cancelled_at/discarded_at (Oban Basic uses scheduled_at for completed rows)."
+
+[[entry]]
+id = "config:oban.poll_interval"
+status = "verified"
+evidence = [
+    "mydia-jobs::integration::settings::defs_match_elixir_schema",
+    "mydia-jobs::integration::settings::defaults_env_and_stored_rows",
+    "mydia-jobs::integration::engine::stage_promotes_due_scheduled_and_retryable_jobs",
+]
+notes = "Read once when the job engine starts. It paces the stager and each queue's fallback poll; inserts through `Jobs` wake their queue at once."
+
+[[entry]]
+id = "config:proxy.bypass"
+status = "verified"
+evidence = [
+    "mydia-net::integration::client::proxy_settings_match_elixir_schema",
+    "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "proxy.bypass (MYDIA_PROXY_BYPASS) wins over NO_PROXY/no_proxy; comma-separated domain/IP/CIDR entries use Mydia.Net.Proxy.Bypass and loopback/private/single-label hosts always go direct."
+
+[[entry]]
+id = "config:proxy.indexers"
+status = "ported"
+evidence = [
+    "mydia-net::integration::client::proxy_settings_match_elixir_schema",
+    "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::integration::client::proxy_categories_route_independently",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Boolean proxy.indexers (MYDIA_PROXY_INDEXERS, default true; yes/on/no/off env forms like ProxyEnv). Indexer adapters, definitions and search use the indexers egress category; TorrentHash URL fetches also use the indexer client attached to download adapters (`AdapterConfig::indexer_client`)."
+
+[[entry]]
+id = "config:proxy.metadata"
+status = "verified"
+evidence = [
+    "mydia-net::integration::client::proxy_settings_match_elixir_schema",
+    "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::integration::client::proxy_categories_route_independently",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Boolean proxy.metadata (MYDIA_PROXY_METADATA, default true). The metadata service and subtitle provider clients select the metadata egress category."
+
+[[entry]]
+id = "config:proxy.other"
+status = "verified"
+evidence = [
+    "mydia-net::integration::client::proxy_settings_match_elixir_schema",
+    "mydia-net::integration::client::proxy_url_applies_to_other_category",
+    "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::integration::client::proxy_categories_route_independently",
+    "mydia-plugins::integration::net_gate::plugin_request_uses_the_other_egress_category_proxy",
+    "mydia-plugins::integration::net_gate::plugin_request_refuses_when_the_vpn_proxy_is_down",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Boolean proxy.other (MYDIA_PROXY_OTHER, default true) switches the generic/untagged egress category off. Plugin egress (the SSRF gate's allowlisted and approved requests) uses the `other` category: the configured proxy carries them, a pinned private approved endpoint goes direct, and a `proxy.target = vpn` request refuses with `ProxyUnavailable` while the VPN gate is down."
+
+[[entry]]
+id = "config:proxy.target"
+status = "verified"
+evidence = [
+    "mydia-net::integration::client::proxy_settings_match_elixir_schema",
+    "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::integration::client::proxy_target_vpn_follows_gate_readiness_and_credentials",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Select url/vpn, default url, MYDIA_PROXY_TARGET (trimmed and lowercased like ProxyEnv). target=vpn routes through gluetun's loopback proxy while the VPN gate marks it ready with credentials, with the proxy credentials read at request time; without a configured VPN, while connecting/down/leaking, or without credentials it fails closed with ProxyUnavailable rather than going direct."
+
+[[entry]]
+id = "config:proxy.url"
+status = "verified"
+evidence = [
+    "mydia-net::integration::client::proxy_settings_match_elixir_schema",
+    "mydia-net::integration::client::proxy_url_applies_to_other_category",
+    "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "proxy.url (MYDIA_PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. An unusable URL is logged and ignored, leaving requests direct, as Elixir."
+
+[[entry]]
+id = "config:server.guardian_secret_key"
+status = "verified"
+evidence = [
+    "mydia-server::integration::boot::boot_refuses_short_guardian_secret",
+    "mydia-accounts::integration::crypto::verifies_elixir_guardian_token",
+]
+notes = "Boot refuses an unset key or one shorter than 32 characters after trimming (Elixir's production check); the raw, untrimmed bytes sign tokens."
+
+[[entry]]
+id = "config:server.host"
+status = "verified"
+evidence = [
+    "mydia-config::integration::bootstrap::defaults_match_elixir",
+    "mydia-config::integration::bootstrap::server_defaults_type",
+    "mydia-config::sections::tests::listen_ip_reads_phx_ip_like_runtime_exs",
+]
+notes = "The schema field and HOST env; the TCP listener binds on PHX_IP like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot)."
+
+[[entry]]
+id = "config:server.port"
+status = "verified"
+evidence = [
+    "mydia-config::integration::bootstrap::defaults_match_elixir",
+    "mydia-config::integration::bootstrap::invalid_port_names_key_and_source",
+]
+
+[[entry]]
+id = "config:server.secret_key_base"
+status = "verified"
+evidence = [
+    "mydia-accounts::integration::crypto::decrypts_elixir_totp_secret",
+    "mydia-accounts::integration::crypto::wrong_secret_key_base_does_not_decrypt",
+]
+notes = "Used only to decrypt TOTP secrets; mydia-rs has no Phoenix session or LiveView signing."
+
+[[entry]]
+id = "config:server.url_host"
+status = "verified"
+evidence = [
+    "mydia-config::integration::bootstrap::url_host_beats_phx_host",
+    "mydia-accounts::api::me::tests::origin_omits_default_ports",
+]
+
+[[entry]]
+id = "config:server.url_scheme"
+status = "verified"
+evidence = [
+    "mydia-config::integration::bootstrap::defaults_match_elixir",
+    "mydia-config::integration::bootstrap::valid_url_schemes_load_from_env_and_yaml",
+    "mydia-config::integration::bootstrap::invalid_url_scheme_from_env_fails_config_load",
+    "mydia-config::integration::bootstrap::invalid_url_scheme_from_yaml_fails_config_load",
+    "mydia-config::integration::overlay::valid_url_scheme_rows_apply_and_invalid_ones_fail_load",
+    "mydia-config::integration::registry::parse_value_matches_elixir_casts",
+    "mydia-http::settings::tests::url_scheme_is_an_http_https_select",
+    "mydia-accounts::api::me::tests::origin_omits_default_ports",
+]
+notes = "Validated as `http` or `https` (exact, untrimmed, case-sensitive) like Elixir's `validate_inclusion(:url_scheme, [\"http\", \"https\"])`: an invalid environment variable or YAML file fails config load, and a `config_settings` row that casts to a string but is outside the set fails reload. The settings registry exposes it as a select with those two options. Also sets Secure on the session cookie when `https`."
+
+[[entry]]
+id = "route:FORWARD /api/graphiql"
+status = "verified"
+evidence = [
+    "mydia-server::integration::graphql::graphiql_page_is_served_in_debug_builds",
+    "mydia-streaming::integration::player_web::player_paths_match_whole_segments",
+]
+notes = "Mounted in debug builds only (crates/server/src/graphql.rs), as Elixir's dev_routes; GraphiQL rather than Absinthe's playground, sending x-mydia-csrf for cookie sessions. Behind `ENABLE_PLAYER` like `/api/graphql`."
+
+[[entry]]
+id = "route:FORWARD /api/graphql"
+status = "verified"
+evidence = [
+    "mydia-server::integration::graphql::unknown_field_uses_absinthe_text",
+    "mydia-server::integration::graphql::unknown_argument_uses_absinthe_text",
+    "mydia-server::integration::graphql::complexity_201_rejected_200_accepted",
+    "mydia-server::integration::graphql::executor_handle_runs_p2p_without_complexity_limit",
+    "mydia-server::integration::graphql::player_schema_roots_are_absinthe_names",
+    "mydia-server::integration::graphql::player_disabled_404s_graphql",
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::every_player_document_validates",
+    "mydia-server::integration::player_contract::every_non_public_root_field_requires_auth",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-server::integration::graphql::bad_bearer_is_http_401",
+    "mydia-server::integration::graphql::anonymous_protected_field_says_authentication_required",
+    "mydia-server::integration::graphql::media_token_does_not_authenticate_graphql",
+    "mydia-server::integration::graphql::cookie_post_needs_csrf_header",
+    "mydia-server::integration::graphql::requests_are_read_as_absinthe_plug_reads_them",
+    "mydia-server::integration::remote_access_api::http_graphql_touches_the_device_last_seen_at",
+]
+notes = "An HTTP request authenticated with a device-bound access token touches its paired device (`DeviceDirectory::touch`, AbsintheContext's `RemoteAccess.touch_device_from_claims/1`), so an actively used HTTP player does not read as offline; a plain sign-in carries no device and writes nothing. Schema assembly from every slice's objects (`mydia_server::graphql`), whose SDL equals Elixir's (`parity/graphql`, mydia 870a9ecb0) and which validates every player document. Auth (cookie with CSRF, bearer, API key; a media token is not a credential), Absinthe's error texts and complexity limit (200; skipped for p2p) and the `ENABLE_PLAYER` switch (404 `PLAYER_DISABLED`). GET and POST (JSON or `application/graphql`) as Absinthe.Plug's legacy path: 405 for a mutation over GET, 400 without a document; no batching. Differential replay of `parity/replay/player.toml` against Elixir: 70 requests, no mismatches, on SQLite and Postgres. Known differences: the validation text for an invalid enum value differs from Absinthe's; a failed non-null field nulls only itself (no propagation to parents, so fallible fields are nullable)."
+
+[[entry]]
+id = "table:oban_jobs"
+status = "verified"
+evidence = [
+    "mydia-jobs::integration::elixir_rows::reads_every_elixir_row",
+    "mydia-jobs::integration::elixir_rows::runs_and_updates_elixir_rows_in_oban_encodings",
+    "mydia-jobs::integration::elixir_rows::unique_cancel_reset_and_prune_see_elixir_rows",
+    "mydia-jobs::integration::elixir_rows::admin_queries_over_elixir_rows",
+    "mydia-jobs::integration::insert::default_unique_is_period_60_on_args_queue_worker",
+    "mydia-jobs::integration::insert::concurrent_unique_inserts_insert_once",
+    "mydia-jobs::integration::engine::concurrent_fetches_never_claim_a_job_twice",
+    "mydia-jobs::integration::engine::unknown_workers_are_left_alone",
+    "mydia-jobs::integration::engine::boot_resets_stale_executing_jobs_before_queues_start",
+    "mydia-server::integration::boot::boot_starts_the_job_engine_with_feature_workers",
+]
+notes = "Reused: the kernel jobs crate (`crates/kernel/jobs`) is in-house and uses Oban's table as it stands in the baseline (decision record docs/decisions/0001-jobs.md; spec §3.4). Pending jobs survive adoption. Rows written by Oban 2.24.2 on both backends (tests/fixtures) are read, run and updated in Oban's encodings (errors as JSON-string entries on SQLite and jsonb objects on Postgres; attempted_by `[node]` / `{node,uuid}`). Deviations: a job whose worker no mydia-rs feature registers is never fetched and stays untouched in its state (Oban fetches it and retries it), so adopted rows of workers not ported yet wait until their worker is ported (mydia-jobs::engine::unknown_workers_are_left_alone); the unique lock is the blocking pg_advisory_xact_lock; cron dedupes through a unique guard instead of leader election and cron_name is not phash2; the SQLite stale reset writes attempted_by `[]` (Elixir writes NULL into a NOT NULL column); error texts carry no stack trace; inserted_at is written with microseconds instead of the column default. SIMPLIFIED: cron deduplication uses a unique guard (`CRON_GUARD`) instead of Oban's leader election, and `cron_name` is not phash2 (unobservable to users; the row meta differs)."
+unobservable = "cron rows are deduplicated by a unique guard instead of leader election and their cron_name differs from phash2; schedules, runs and the admin jobs page behave the same"
+
+[[entry]]
+id = "table:perf_rollups"
+status = "dropped"
+notes = "Developer diagnostics: hourly metric rollups read only through `bin/mydia rpc 'Mydia.Perf.print_report(...)'`, with no UI or API. mydia-rs uses tracing and the system slice's /metrics. The table stays in the baseline schema so adopted databases keep it; nothing writes it."
+
+[[entry]]
+id = "table:schema_migrations"
+status = "verified"
+evidence = [
+    "mydia-db::integration::entities::schema_migrations_load_from_baseline",
+    "mydia-db::integration::migrate::installs_baseline_on_empty_database",
+    "mydia-db::integration::migrate::adopts_current_elixir_database",
+]
+notes = "Elixir's Ecto ledger: mydia-rs reads and verifies its versions against the baseline on both backends, refuses older/newer/unknown databases, and records adopted retired versions; feature migrations live in mydia_migrations, so the Elixir ledger is never rewritten."
+
+[[entry]]
+id = "table:user_favorites"
+status = "dropped"
+notes = "Deprecated since migration 20251228233656, which moved favorites into collections; Elixir keeps it only for rollback and never reads or writes it. Stays in the baseline schema."

@@ -1,0 +1,83 @@
+{
+ "id": 6384,
+ "name": "Keanu Reeves",
+ "biography": "   ",
+ "birthday": "1964-09-02",
+ "place_of_birth": "Beirut, Lebanon",
+ "known_for_department": "Acting",
+ "profile_path": "/k.jpg",
+ "combined_credits": {
+  "cast": [
+   {
+    "id": 603,
+    "media_type": "movie",
+    "title": "The Matrix",
+    "character": "Neo",
+    "release_date": "1999-03-30",
+    "vote_count": 100,
+    "vote_average": 8.0,
+    "genre_ids": [
+     28
+    ],
+    "origin_country": [
+     "US"
+    ],
+    "poster_path": "/m.jpg"
+   },
+   {
+    "id": 603,
+    "media_type": "movie",
+    "title": "The Matrix",
+    "character": "Neo / Anderson",
+    "release_date": "1999-03-30",
+    "vote_count": 100,
+    "episode_count": null
+   },
+   {
+    "id": 1396,
+    "media_type": "tv",
+    "name": "Breaking Bad",
+    "character": "Gaffer",
+    "first_air_date": "2008-01-20",
+    "vote_count": 50,
+    "genre_ids": [
+     18
+    ],
+    "origin_country": [
+     "US"
+    ]
+   },
+   {
+    "id": 999,
+    "media_type": "tv",
+    "name": "Talk Show",
+    "first_air_date": "2020-01-01",
+    "genre_ids": [
+     10767
+    ],
+    "character": "Host"
+   },
+   {
+    "id": 777,
+    "media_type": "tv",
+    "name": "Unaired Show",
+    "first_air_date": "2099-01-01",
+    "vote_count": 100000,
+    "genre_ids": [
+     18
+    ]
+   },
+   {
+    "id": 888,
+    "media_type": "movie",
+    "name": "",
+    "title": ""
+   },
+   {
+    "id": 889,
+    "media_type": "book",
+    "title": "Ignored"
+   }
+  ]
+ }
+}

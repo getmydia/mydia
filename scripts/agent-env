@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Claude Code SessionStart hook (.claude/settings.json): loads the worktree's
+# devenv environment (devenv.nix) into the session. Its variables are appended
+# to $CLAUDE_ENV_FILE, which Claude Code runs before every Bash command. It
+# starts no service: `devenv up` does that.
+#
+# The exports come from scripts/devenv-exports, cached per worktree. Stdout goes
+# into Claude's context: one summary line. Never fails the session.
+set -uo pipefail
+
+if [ -z "${CLAUDE_ENV_FILE-}" ]; then
+  echo "mydia: agent-env: CLAUDE_ENV_FILE is not set; nothing to do" >&2
+  exit 0
+fi
+
+root="${CLAUDE_PROJECT_DIR:-$PWD}"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The session's own environment, before any devenv exports: every worktree's
+# exports are built against it (see scripts/devenv-exports).
+base="$CLAUDE_ENV_FILE.mydia-base"
+env -0 >"$base"
+file="$("$scripts/devenv-exports" "$root" "$base")" || {
+  echo "mydia: agent-env: the devenv environment is not loaded (see AGENTS.md, \"Dev environment\")" >&2
+  exit 0
+}
+
+{
+  printf 'source %q\n' "$file"
+  printf '__mydia_base=%q\n' "$base"
+  cat <<'SNIPPET'
+# A command run in another worktree than the session started in gets that
+# worktree's environment (ports, Postgres URL), from its own cached exports.
+if __mydia_r="$(git rev-parse --show-toplevel 2>/dev/null)" && [ "$__mydia_r" != "${DEVENV_ROOT-}" ] &&
+  [ -x "$__mydia_r/scripts/devenv-exports" ] &&
+  __mydia_f="$("$__mydia_r/scripts/devenv-exports" "$__mydia_r" "$__mydia_base" 2>/dev/null)"; then
+  source "$__mydia_f"
+fi
+# The cached exports name whichever server answered when they were built.
+# Resolve the URL before every command, so database tests reach the Postgres
+# that answers now (this worktree's, else another worktree's of the repository).
+if __mydia_pg="$("${DEVENV_ROOT-}/scripts/test-postgres-url" 2>/dev/null)" && [ -n "$__mydia_pg" ]; then
+  export MYDIA_TEST_POSTGRES_URL="$__mydia_pg"
+fi
+unset __mydia_r __mydia_f __mydia_pg __mydia_base
+SNIPPET
+} >>"$CLAUDE_ENV_FILE"
+
+# shellcheck disable=SC1090
+source "$file"
+pg_url="$("${DEVENV_ROOT-}/scripts/test-postgres-url" 2>/dev/null || true)"
+if [ -n "$pg_url" ]; then
+  pg_note="Postgres at $pg_url (MYDIA_TEST_POSTGRES_URL)"
+else
+  pg_note="WARNING: no Postgres answers at ${MYDIA_TEST_POSTGRES_URL:-unset}; database tests will run on SQLite only (start one with: devenv up -d postgres)"
+fi
+echo "devenv loaded: $(rustc --version 2>/dev/null | cut -d' ' -f1-2), PORT=${PORT-?}, $pg_note"
+unset pg_url pg_note

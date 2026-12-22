@@ -1,0 +1,149 @@
+{#- ErrorTracker.Web.Live.Dashboard (dashboard.html.heex). The LiveView
+    events are HTTP: the search form is a GET, "Previous/Next page" are links
+    (`page` query parameter) and the row buttons are POSTs that answer 303
+    back to this page. -#}
+{% extends "errors_layout.html" %}
+{% block content %}
+<form id="search" method="get" action="/errors" class="mb-4 text-black grid md:grid-cols-4 grid-cols-2 gap-2">
+  <input
+    name="reason"
+    value="{{ search.reason }}"
+    type="text"
+    placeholder="Error"
+    class="border text-sm rounded-lg block p-2.5 bg-gray-700 border-gray-600 placeholder-gray-400 text-white focus:ring-blue-500 focus:border-blue-500"
+  />
+  <input
+    name="source_line"
+    value="{{ search.source_line }}"
+    type="text"
+    placeholder="Source line"
+    class="border text-sm rounded-lg block p-2.5 bg-gray-700 border-gray-600 placeholder-gray-400 text-white focus:ring-blue-500 focus:border-blue-500"
+  />
+  <input
+    name="source_function"
+    value="{{ search.source_function }}"
+    type="text"
+    placeholder="Source function"
+    class="border text-sm rounded-lg block p-2.5 bg-gray-700 border-gray-600 placeholder-gray-400 text-white focus:ring-blue-500 focus:border-blue-500"
+  />
+  <select
+    name="status"
+    class="border text-sm rounded-lg block p-2.5 bg-gray-700 border-gray-600 placeholder-gray-400 text-white focus:ring-blue-500 focus:border-blue-500"
+  >
+    <option value=""{% if search.status.is_empty() %} selected{% endif %}>All</option>
+    <option value="unresolved"{% if search.status == "unresolved" %} selected{% endif %}>
+      Unresolved
+    </option>
+    <option value="resolved"{% if search.status == "resolved" %} selected{% endif %}>
+      Resolved
+    </option>
+  </select>
+  <noscript><button type="submit" class="rounded-lg bg-sky-500 hover:bg-sky-700 py-2 px-4 text-sm text-white">Search</button></noscript>
+</form>
+<script>
+  (function () {
+    var form = document.getElementById("search");
+    form.addEventListener("change", function () { form.submit(); });
+  })();
+</script>
+
+<div class="relative overflow-x-auto shadow-md sm:rounded-lg ring-1 ring-gray-900">
+  <table class="w-full text-sm text-left rtl:text-right text-gray-400 table-fixed">
+    <thead class="text-xs uppercase bg-gray-900">
+      <tr>
+        <th scope="col" class="px-4 pr-2 w-72">Error</th>
+        <th scope="col" class="px-4 py-3 w-72">Occurrences</th>
+        <th scope="col" class="px-4 py-3 w-28">Status</th>
+        <th scope="col" class="px-4 py-3 w-28"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if rows.is_empty() %}
+      <tr>
+        <td colspan="4" class="text-center py-8 font-extralight">
+          No errors to show 🎉
+        </td>
+      </tr>
+      {% endif %}
+      {% for row in rows %}
+      <tr id="error-{{ row.id }}" class="border-b bg-gray-400/10 border-y border-gray-900 hover:bg-gray-800/60 last-of-type:border-b-0">
+        <td scope="row" class="px-4 py-4 font-medium text-white relative">
+          <a href="{{ row.href }}" class="absolute inset-1">
+            <span class="sr-only">({{ row.kind }}) {{ row.reason }}</span>
+          </a>
+          <p class="whitespace-nowrap text-ellipsis overflow-hidden">
+            ({{ row.kind }}) {{ row.reason }}
+          </p>
+          {% if row.has_source %}
+          <p class="whitespace-nowrap text-ellipsis overflow-hidden font-normal text-gray-400">
+            {{ row.source_function }}
+            <br />
+            {{ row.source_line }}
+          </p>
+          {% endif %}
+        </td>
+        <td class="px-4 py-4">
+          <p>Last: {{ row.last }}</p>
+          <p>Total: {{ row.total }}</p>
+        </td>
+        <td class="px-4 py-4">
+          {% if row.resolved %}
+          <span class="text-sm font-medium me-2 py-1 px-2 rounded-lg ring-1 ring-inset bg-emerald-400/10 text-emerald-300 ring-emerald-400/20">Resolved</span>
+          {% else %}
+          <span class="text-sm font-medium me-2 py-1 px-2 rounded-lg ring-1 ring-inset bg-red-400/10 text-red-300 ring-red-400/20">Unresolved</span>
+          {% endif %}
+        </td>
+        <td class="px-4 py-4 text-center">
+          <div class="flex justify-between">
+            {% if row.resolved %}
+            <form method="post" action="/errors/{{ row.id }}/unresolve" id="unresolve-{{ row.id }}">
+              {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+              <button type="submit" class="phx-submit-loading:opacity-75 rounded-lg bg-sky-500 hover:bg-sky-700 py-2 px-4 text-sm text-white active:text-white/80">
+                Unresolve
+              </button>
+            </form>
+            {% else %}
+            <form method="post" action="/errors/{{ row.id }}/resolve" id="resolve-{{ row.id }}">
+              {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+              <button type="submit" class="phx-submit-loading:opacity-75 rounded-lg bg-sky-500 hover:bg-sky-700 py-2 px-4 text-sm text-white active:text-white/80">
+                Resolve
+              </button>
+            </form>
+            {% endif %}
+
+            {% if row.muted %}
+            <form method="post" action="/errors/{{ row.id }}/unmute" id="unmute-{{ row.id }}">
+              {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+              <button type="submit" class="phx-submit-loading:opacity-75 py-[11.5px] text-sm font-semibold text-sky-500 hover:text-white/80">
+                {% include "errors_icon_bell.html" %} Unmute
+              </button>
+            </form>
+            {% else %}
+            <form method="post" action="/errors/{{ row.id }}/mute" id="mute-{{ row.id }}">
+              {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+              <button type="submit" class="phx-submit-loading:opacity-75 py-[11.5px] text-sm font-semibold text-sky-500 hover:text-white/80">
+                {% include "errors_icon_bell_slash.html" %} Mute
+              </button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="mt-10 w-full flex">
+  {% if let Some(href) = prev_href %}
+  <a id="prev-page" href="{{ href }}" class="flex items-center justify-center px-4 h-10 text-base font-medium text-gray-400  bg-gray-900 border border-gray-400 rounded-lg hover:bg-gray-800 hover:text-white">
+    Previous page
+  </a>
+  {% endif %}
+  {% if let Some(href) = next_href %}
+  <a id="next-page" href="{{ href }}" class="flex items-center justify-center px-4 h-10 text-base font-medium text-gray-400 bg-gray-900 border border-gray-400 rounded-lg hover:bg-gray-800 hover:text-white">
+    Next page
+  </a>
+  {% endif %}
+</div>
+{% endblock %}

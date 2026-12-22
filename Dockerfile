@@ -66,8 +66,8 @@ COPY player/rust_builder ./rust_builder
 # context, so this must track the pubspec.
 COPY player/assets ./assets
 
-# Copy the GraphQL schema (resolves symlink from priv/graphql/)
-COPY priv/graphql/schema.graphql ./lib/graphql/schema.graphql
+# Copy the GraphQL schema (resolves the symlink from parity/graphql/)
+COPY parity/graphql/schema.graphql ./lib/graphql/schema.graphql
 
 # Install dependencies, generate code, and build
 # Cache pub packages to avoid re-downloading 1656 dependencies each build
@@ -82,135 +82,79 @@ RUN --mount=type=cache,target=/root/.pub-cache,sharing=locked \
     flutter build web --release --base-href /player/ --tree-shake-icons --pwa-strategy=none
 
 # ============================================
-# Elixir Build Stage
+# Server Build Stages
 # ============================================
-# hexpm/elixir rather than the official elixir image, because its tags name
-# the exact Elixir, OTP and Alpine versions (<elixir>-erlang-<otp>-alpine-
-# <alpine>), and the official image's tags cannot say which Alpine a builder
-# runs on. That matters twice here:
-#
-# - The release this stage builds carries this stage's ERTS into the runtime
-#   stage (mix.exs declares no `releases`, so include_erts defaults to true).
-#   That ERTS links against this Alpine's libcrypto, ncurses and libstdc++, so
-#   the Alpine minor here must equal the runtime stage's `FROM alpine:` minor.
-# - musl 1.2.6 (Alpine 3.24 and later) rejects any sigaltstack() size below
-#   sysconf(_SC_MINSIGSTKSZ). On a CPU with a large XSAVE area (AVX-512, AMX)
-#   that exceeds the fixed size older ERTS asked for, and the VM aborted at
-#   startup with "sys_sigaltstack(): Failed to set alternate signal stack".
-#   OTP fixed its side in erlang/otp#11376, first released in OTP 29.1. On a
-#   musl 1.2.6 base, never pin an OTP patch older than that.
-#
-# Digest-pinned too: nothing bumps it automatically (.github/dependabot.yml has
-# no docker ecosystem). ci-nix.yml's "Check / BEAM Pin" job asserts the tag's
-# Elixir minor, OTP major and Alpine minor against .elixir-version,
-# .otp-version and the runtime stage.
-FROM hexpm/elixir:1.20.4-erlang-29.1-alpine-3.24.2@sha256:b6fda8246507074bd84911c234bfc9b346c391b2be7f9fd275e37d9bc5a049b6 AS toolchain
+# The admin SPA (web/), embedded into the server binary.
+FROM node:24-alpine AS web
+ARG PNPM_VERSION=12.9.0
+WORKDIR /src
+RUN npm install -g "pnpm@${PNPM_VERSION}"
+COPY web/package.json web/pnpm-lock.yaml ./web/
+RUN pnpm -C web install --frozen-lockfile
+COPY web ./web
+RUN pnpm -C web build
 
-# The official elixir image sets this and hexpm/elixir does not. Without it the
-# VM falls back to latin1 native filename encoding.
-ENV LANG=C.UTF-8
-
-# Install build dependencies
-#
-# cmake is for lazy_html's source fallback. Its precompiled NIF comes from a
-# GitHub release through :httpc, which rejects GitHub's redirect once its
-# headers pass 10 KB ({:header_too_long, {:max, 10240}}), and they did in
-# October 2026. Tailwind has the same problem; see mix mydia.tailwind_install.
-RUN apk add --no-cache \
-    build-base \
-    cmake \
-    git \
-    nodejs \
-    npm \
-    sqlite-dev \
-    postgresql16-dev \
-    curl \
-    ca-certificates
-
-# Rust via rustup (not apk) so the wasm32 target is available for the bundled
-# plugin guests built by the :plugins mix compiler — apk's rust cannot
-# `rustup target add`. The same host toolchain still builds the p2p NIF.
-# Keep the default CARGO_HOME (/root/.cargo) so the existing registry/git cache
-# mounts on the compile steps below still apply.
-#
-# The version is NOT named here. rust-toolchain.toml is copied in first and
-# `rustup toolchain install` (no argument) reads both the channel and the
-# wasm32-wasip2 target from it, which is also where the wasi-0.2.6 / wasmex
-# constraint is documented. CI fails the build if this file names a Rust
-# version again.
-WORKDIR /app
+# Rust via rustup, on the runtime stage's Alpine. The version is NOT named
+# here: `rustup toolchain install` (no argument) reads rust-toolchain.toml. CI
+# fails the build if this file names a Rust version.
+FROM alpine:3.24 AS rust-toolchain
+RUN apk add --no-cache build-base cmake curl git ca-certificates perl
+WORKDIR /src
 COPY rust-toolchain.toml ./
 ENV PATH="/root/.cargo/bin:${PATH}"
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     | sh -s -- -y --default-toolchain none --profile minimal --no-modify-path && \
     rustup toolchain install
 
-# Increase hex timeout for slow networks/CI
-ENV HEX_HTTP_TIMEOUT=300000
+# The server's manifests alone, as a cargo-chef recipe: it stays byte for byte
+# the same until a Cargo.toml, Cargo.lock or the toolchain changes.
+FROM rust-toolchain AS server-recipe
+ARG CARGO_CHEF_VERSION=0.1.78
+RUN cargo install cargo-chef --version "${CARGO_CHEF_VERSION}" --locked
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY parity ./parity
+# Not `--bin mydia`: that prunes the recipe's Cargo.lock, and `cook --locked`
+# then refuses it.
+RUN cargo chef prepare --recipe-path /recipe.json
 
-# Install Hex and Rebar
-RUN mix local.hex --force && mix local.rebar --force
+# The server: one static musl binary with both database backends, the SPA and
+# the bundled plugin guests (crates/features/plugins/bundled) in it.
+# server-deps compiles the third-party crates, in a layer the registry cache
+# keeps across commits; most of the build is there.
+FROM rust-toolchain AS server-deps
+COPY --from=server-recipe /root/.cargo/bin/cargo-chef /root/.cargo/bin/cargo-chef
+COPY --from=server-recipe /recipe.json /recipe.json
+# A Cargo profile: `release` for releases, `next` for the `:master` image.
+ARG SERVER_PROFILE=release
+ENV SERVER_PROFILE=${SERVER_PROFILE}
+RUN cargo chef cook --profile "$SERVER_PROFILE" --locked --recipe-path /recipe.json -p mydia-server --bin mydia
 
-# ── nifs: the Rustler crates, built apart from lib/ ──────────────────────────
-# `mix compile` used to build these in `builder`, after `COPY lib`, so any
-# Elixir change rebuilt iroh from scratch (5m20s of the player E2E image build
-# on 2026-10-30). Built here from the crates alone, the layer stays cached in
-# the registry until native/ or the toolchain changes. Each crate's
-# .cargo/config.toml turns crt-static off on musl, the one flag Rustler's own
-# build would have needed, so cargo runs from the crate directory. The output
-# names match what Rustler copies to priv/native/ (no lib prefix).
-#
-# The target dirs are cache mounts, so only the two .so files in /out persist
-# in the layer. Left in the layer, target/ is about a GB that the mode=max
-# registry cache would push on every native/ change and pull on every cache
-# hit. The mounts also make local rebuilds after a native/ change incremental;
-# CI runners start them cold, and the registry layer cache still covers
-# unchanged crates.
-FROM toolchain AS nifs
-COPY native/mydia_p2p_core ./native/mydia_p2p_core
-COPY native/mydia_p2p ./native/mydia_p2p
-COPY native/mydia_subsync ./native/mydia_subsync
-RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
-    --mount=type=cache,target=/root/.cargo/git,sharing=locked \
-    --mount=type=cache,target=/app/native/mydia_p2p/target,sharing=locked \
-    --mount=type=cache,target=/app/native/mydia_subsync/target,sharing=locked \
-    set -eu; mkdir -p /out; \
-    for crate in mydia_p2p mydia_subsync; do \
-      (cd "native/$crate" && cargo build --release --locked); \
-      cp "native/$crate/target/release/lib$crate.so" "/out/$crate.so"; \
-    done
+FROM server-deps AS server
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY parity ./parity
+COPY --from=web /src/web/dist ./web/dist
 
-# ── plugins: bundled WASM guests, built apart from lib/ ─────────────────────
-# Mirrors `nifs` above: `mix compile` used to build every `plugins/*/` guest
-# after `COPY lib`, so any Elixir change rebuilt all bundled crates from scratch
-# (~133s on every backend change's server image build). Built here from
-# the SDK and `plugins/` alone, the layer stays cached in the registry until
-# `plugins/`, `native/mydia_plugin_sdk/`, `native/mydia_plugin_macros/`, or the
-# toolchain changes. Target dirs stay in BuildKit cache mounts so only the
-# compact `.wasm` outputs land in `/out`.
-FROM toolchain AS plugins
-COPY native/mydia_plugin_sdk ./native/mydia_plugin_sdk
-COPY native/mydia_plugin_macros ./native/mydia_plugin_macros
-COPY plugins ./plugins
-RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
-    --mount=type=cache,target=/root/.cargo/git,sharing=locked \
-    --mount=type=cache,target=/app/plugins/plex/target,sharing=locked \
-    --mount=type=cache,target=/app/plugins/simkl_sync/target,sharing=locked \
-    --mount=type=cache,target=/app/plugins/webhook_notifier/target,sharing=locked \
-    set -eu; mkdir -p /out; \
-    for manifest in plugins/*/Cargo.toml; do \
-      dir="$(dirname "$manifest")"; \
-      name="$(basename "$dir")"; \
-      (cd "$dir" && cargo build --release --target wasm32-wasip2); \
-      cp "$dir/target/wasm32-wasip2/release/$name.wasm" "/out/$name.wasm"; \
-    done
+# Build identity, read at compile time (crates/kernel/http/src/router.rs).
+# BUILD_VERSION is empty for branch builds; BUILD_COMMIT is the SHA. Both
+# change per build and BuildKit folds them into every RUN's cache key below, so
+# they must stay under the dependency layer. CI guards the placement.
+ARG BUILD_VERSION=""
+ENV BUILD_VERSION=${BUILD_VERSION}
+ARG BUILD_COMMIT=""
+ENV BUILD_COMMIT=${BUILD_COMMIT}
+RUN cargo build --profile "$SERVER_PROFILE" --locked -p mydia-server --bin mydia && \
+    install -D "target/$SERVER_PROFILE/mydia" /out/mydia && \
+    rm -rf target
 
 # ── rqbit: the built-in torrent engine ───────────────────────────────────────
-FROM toolchain AS rqbit
+FROM rust-toolchain AS rqbit
 ARG RQBIT_VERSION=9.0.1
 # rqbit links libssl and libcrypto, and the musl target links statically, so the
-# link fails with "cannot find -lssl" without the static archives.
-RUN apk add --no-cache openssl-dev openssl-libs-static
+# link fails with "cannot find -lssl" without the static archives. Its build
+# script builds rqbit's own web UI with npm.
+RUN apk add --no-cache openssl-dev openssl-libs-static nodejs npm
 RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     --mount=type=cache,target=/root/.cargo/git,sharing=locked \
     cargo install rqbit --version "${RQBIT_VERSION}" --locked --root /out
@@ -226,8 +170,9 @@ RUN mkdir -p /out && \
 
 # ── gluetun: upstream, pinned by vendor/gluetun/VERSION ──────────────────────
 # With vendor/gluetun/patches/ applied: one so gluetun can be told not to
-# write the container's /etc/resolv.conf, and an upstream fix for public IP
-# lookups that stop once ipinfo is rate-limited (vendor/gluetun/README.md).
+# write the container's /etc/resolv.conf, an upstream fix for public IP
+# lookups that stop once ipinfo is rate-limited, and one that asks PIA for a
+# new forwarded port once it rejects the saved one (vendor/gluetun/README.md).
 FROM golang:1.26-alpine AS gluetun
 RUN apk add --no-cache git
 COPY vendor/gluetun /vendor-gluetun
@@ -262,189 +207,7 @@ RUN set -eu; \
       if [ -e "$f" ]; then cp -P "$f" /out/; fi; \
     done
 
-# ── deps: Hex dependencies on top of the toolchain ───────────────────────────
-FROM toolchain AS deps
-
-# Database type: sqlite (default) or postgres
-# This is a BUILD-TIME argument that determines which database adapter is compiled into the release
-# It CANNOT be changed at runtime - each Docker image is built for a specific database
-ARG DATABASE_TYPE=sqlite
-
-# BUILD_COMMIT is deliberately not declared here. Its value changes on every
-# commit, so setting it at this height makes every RUN below uncacheable. It
-# lives beside BUILD_VERSION just above `mix compile`; the full explanation is
-# in the comment there, and ci.yml fails the build if it moves back up.
-
-# Set build environment
-ENV MIX_ENV=prod
-ENV DATABASE_TYPE=${DATABASE_TYPE}
-
-# Create app directory
-WORKDIR /app
-
-# Copy dependency manifests
-COPY mix.exs mix.lock ./
-
-# Install dependencies
-# Cache hex packages to avoid re-downloading each build
-RUN --mount=type=cache,target=/root/.hex,sharing=locked \
-    mix deps.get --only prod
-
-# Apply patches to dependencies
-# Fix ueberauth_oidcc to respect user-provided response_mode option
-# This prevents auto-selection of JARM modes (query.jwt) which some OIDC providers
-# advertise but don't properly support
-COPY patches/ueberauth_oidcc_request.ex ./deps/ueberauth_oidcc/lib/ueberauth_oidcc/request.ex
-
-# Patch Wasmex to add a portable ISA baseline (EngineConfig.isa_baseline), which
-# the `cwasm` stage below compiles the published Cardigann .cwasm with so it
-# loads on any CPU of its architecture. The patch lives in the Rust half of the
-# NIF, so Wasmex is built from source below instead of downloading its
-# precompiled NIF.
-# `mix deps.patch` is the step every `mix deps.get` runs in dev and CI. It
-# skipped in the deps.get layer above, which has no patches/ yet.
-COPY patches/wasmex ./patches/wasmex
-RUN mix deps.patch
-
-# Compile dependencies
-# Cache cargo registry for Rust NIF compilation (wasmex).
-# WASMEX_BUILD=1 makes rustler_precompiled build the patched NIF from source.
-# Set as ENV, not a prefix on the command: ci.yml anchors on a bare
-# `mix deps.compile` line.
-ENV WASMEX_BUILD=1
-RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
-    --mount=type=cache,target=/root/.cargo/git,sharing=locked \
-    --mount=type=cache,target=/app/deps/wasmex/native/wasmex/target,sharing=locked \
-    mix deps.compile
-
-# Prove the Wasmex patch took effect: the patched NIF decodes isa_baseline as
-# a bool and rejects anything else, while Wasmex's precompiled download never
-# reads the field and builds the engine.
-RUN elixir -pa "_build/prod/lib/*/ebin" -e ' \
-      config = %{%Wasmex.EngineConfig{} | isa_baseline: :not_a_boolean}; \
-      patched = try do Wasmex.Engine.new(config); false rescue ErlangError -> true end; \
-      true = patched; \
-      IO.puts("wasmex NIF is patched")'
-
-# ── builder: the application on top of deps (cwasm below also reuses deps) ───
-FROM deps AS builder
-
-# Copy application source
-COPY config ./config
-COPY priv ./priv
-COPY lib ./lib
-COPY assets ./assets
-COPY native ./native
-# Prebuilt in the `nifs` and `plugins` stages. MYDIA_PREBUILT_NIFS and
-# MYDIA_PREBUILT_PLUGINS skip cargo during `mix compile`, so `mix compile` loads
-# the prebuilt .so and .wasm artifacts without rebuilding Rust crates on every
-# Elixir change. Keep `mix compile` on its own line (the ci.yml guard matches it).
-COPY --from=nifs /out/mydia_p2p.so /out/mydia_subsync.so ./priv/native/
-ENV MYDIA_PREBUILT_NIFS=1
-COPY --from=plugins /out/*.wasm ./priv/plugins/
-ENV MYDIA_PREBUILT_PLUGINS=1
-
-# Copy Flutter build output from flutter-builder stage
-COPY --from=flutter-builder /app/player/build/web ./priv/static/player
-
-# Build identity. BUILD_VERSION is set by CI from the git tag and defaults to
-# "dev" for local builds. BUILD_COMMIT is the SHA, set for master and release
-# builds so the version renders as "X.Y.Z*<short-commit>".
-#
-# Both are read at compile time: mix.exs reads BUILD_VERSION for the project
-# version, and Mydia.System captures BUILD_COMMIT into a module attribute. Both
-# also change per build, so this position, below the dependency layers and above
-# `mix compile`, is load-bearing in both directions.
-#
-# Higher is wrong. BuildKit folds a RUN's environment into its ExecOp cache key,
-# while a COPY is a FileOp that ignores it, so a commit-varying ENV above
-# `mix deps.get` and `mix deps.compile` leaves those two permanently uncacheable
-# in both ci-docker.yml and release.yml. That asymmetry is
-# what hid the bug for so long: the build log showed `COPY mix.exs mix.lock` as
-# CACHED with every RUN beneath it missing, which reads as impossible. Here it
-# costs nothing, because the source COPYs above already vary per commit.
-#
-# Lower is also wrong. `mix release` recompiles nothing, so setting BUILD_COMMIT
-# after `mix compile` leaves Mydia.System's attribute nil and drops the commit
-# suffix from the version and from crash reports, with no build or test failure
-# to catch it. ci.yml guards this placement.
-ARG BUILD_VERSION=""
-ENV BUILD_VERSION=${BUILD_VERSION}
-ARG BUILD_COMMIT=""
-ENV BUILD_COMMIT=${BUILD_COMMIT}
-
-# Compile the application. The Rustler NIFs come from `nifs` and the bundled
-# plugin guests come from `plugins`; cargo no longer runs here. Keep `mix
-# compile` on its own line for the ci.yml build-identity guard.
-RUN \
-    mix compile
-
-# Prove the prebuilt NIFs load. Rustler's on_load fails the module load when
-# the .so is missing or built for the wrong libc, which would otherwise surface
-# only at boot as "module Mydia.P2p is not available".
-RUN elixir -pa "_build/prod/lib/*/ebin" -e ' \
-      for m <- [Mydia.P2p, Mydia.Subsync], do: {:module, ^m} = Code.ensure_loaded(m); \
-      IO.puts("prebuilt NIFs load")'
-
-# The Cardigann wasm guest is NOT in the image. Installs that opt in with
-# Prowlarr's engine (CARDIGANN_ENGINE=prowlarr, or the Indexers page) download it into their data directory on first boot,
-# verified against a SHA-256 pinned at build time: either
-# native/cardigann_guest/ARTIFACT_SHA256, or the release's `.sha256` sidecar,
-# fetched here (only the 64-character sidecar, never the guest) into
-# priv/cardigann/. The :cardigann_guest compiler does not fetch in a
-# prod build.
-#
-# The guest is published after a master push, so a build of a commit that
-# changes it can have no sidecar yet. That is soft by default (the engine then
-# reports "no published Cardigann engine for this build") and fatal for release
-# images, which pass CARDIGANN_REQUIRE_PIN=true.
-ARG CARDIGANN_REQUIRE_PIN=false
-RUN if [ "$CARDIGANN_REQUIRE_PIN" = "true" ]; then \
-      mix mydia.cardigann_guest pin --require; \
-    else \
-      mix mydia.cardigann_guest pin; \
-    fi
-
-# The precompiled guest for this image's architecture (buildx runs this stage
-# once per platform). Soft for every image: without it an install compiles the
-# guest on first boot, as before. Only the 64-character sidecar is fetched.
-RUN mix mydia.cardigann_guest pin --cwasm
-
-# Fail the build if a bundled plugin's wasm artifact was not produced (the
-# :plugins compiler graceful-skips a missing toolchain, so this is the guard
-# that a release image never ships without its bundled plugins).
-RUN for m in priv/plugins/*.json; do \
-      [ -e "$m" ] || continue; \
-      w="priv/plugins/$(basename "$m" .json).wasm"; \
-      test -f "$w" || { echo "ERROR: missing built plugin artifact $w" >&2; exit 1; }; \
-    done
-
-# Build Phoenix assets
-# Cache npm packages to avoid re-downloading each build
-RUN --mount=type=cache,target=/root/.npm,sharing=locked \
-    cd assets && \
-    npm ci --prefix . --progress=false --no-audit --loglevel=error && \
-    cd .. && \
-    mix assets.deploy
-
-# Build release
-RUN mix release
-
-# Precompiles the Cardigann guest for this platform, for
-# .github/workflows/cardigann-cwasm.yml. Built only with --target cwasm-out and a
-# `guest` build context holding cardigann.wasm; never part of the image.
-FROM deps AS cwasm
-ARG CWASM_ASSET
-COPY lib/mydia/indexers/cardigann/wasm/engine_config.ex lib/mydia/indexers/cardigann/wasm/engine_config.ex
-COPY scripts/cardigann_precompile.exs ./scripts/cardigann_precompile.exs
-RUN --mount=from=guest,target=/guest \
-    test -n "$CWASM_ASSET" && \
-    elixir -pa "_build/prod/lib/*/ebin" scripts/cardigann_precompile.exs /guest/cardigann.wasm /out "$CWASM_ASSET"
-
-FROM scratch AS cwasm-out
-COPY --from=cwasm /out/ /
-
-# ── vpn-netns-test: the VPN pieces alone, for the netns e2e (no Elixir release) ─
+# ── vpn-netns-test: the VPN pieces alone, for the netns e2e (no server) ─
 # Same Alpine as the runtime stage. Built with
 # `docker build --target vpn-netns-test`; it is never the default target.
 FROM alpine:3.24 AS vpn-netns-test
@@ -470,20 +233,10 @@ RUN chmod 755 /usr/local/bin/vpn-preflight /usr/local/bin/vpn-netns-e2e
 # ============================================
 # Runtime Stage
 # ============================================
-# Bare Alpine, not an erlang image. mix.exs declares no `releases`, so
-# include_erts defaults to true and the release carries the ERTS the builder
-# produced; an image's own OTP would never run. The shared libraries that ERTS
-# and the Rust NIFs link against are installed explicitly below.
-#
-# The Alpine minor must equal the builder tag's, because that bundled ERTS
-# links against the builder's libcrypto, ncurses and libstdc++. The tag floats
-# within the minor so security patches still arrive. See the builder stage for
-# why a musl 1.2.6 base needs OTP 29.1 or later.
-FROM alpine:3.24
-
-# Database type: sqlite (default) or postgres
-# This argument is only used for image labels - the actual adapter is already compiled
-ARG DATABASE_TYPE=sqlite
+# Everything in the image but the server itself, which the last stage adds. The
+# server binary is static; the packages below are the tools it runs. One image
+# serves both databases: DATABASE_TYPE is read at runtime.
+FROM alpine:3.24 AS runtime
 
 # Add OCI labels following LinuxServer.io standards
 LABEL org.opencontainers.image.title="Mydia" \
@@ -492,15 +245,11 @@ LABEL org.opencontainers.image.title="Mydia" \
       org.opencontainers.image.source="https://github.com/getmydia/mydia" \
       org.opencontainers.image.vendor="Mydia" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later" \
-      org.opencontainers.image.database="${DATABASE_TYPE}" \
       maintainer="Mydia"
 
 # Install runtime dependencies including LSIO-compatible tools
-# libpq is needed for PostgreSQL connections at runtime
 # sqlite provides the sqlite3 CLI for database inspection
 # openssl is needed for self-signed certificate generation
-# libstdc++ and ncurses-libs came from the erlang base this image used to use;
-# the bundled ERTS and the Rust NIFs link against them
 # VA and Vulkan drivers for hardware transcoding and libplacebo tonemapping.
 # ffmpeg links libva unconditionally and advertises `vaapi` in -hwaccels
 # whether or not a driver exists, so without these the feature detects as
@@ -521,7 +270,6 @@ LABEL org.opencontainers.image.title="Mydia" \
 ARG TARGETARCH
 RUN apk add --no-cache \
     sqlite \
-    libpq \
     curl \
     ca-certificates \
     ffmpeg \
@@ -536,8 +284,6 @@ RUN apk add --no-cache \
     tzdata \
     shadow \
     openssl \
-    libstdc++ \
-    ncurses-libs \
     openvpn \
     iptables \
     ip6tables \
@@ -559,7 +305,7 @@ COPY --from=passt /out/ /usr/local/bin/
 # provides and Alpine's package does not.
 RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
 # vpn-exec enters the vpn netns for rqbit and curl. Only group mydia may run it,
-# and its file capability is the only privilege the BEAM's children ever get.
+# and its file capability is the only privilege the server's children ever get.
 COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
@@ -579,8 +325,8 @@ RUN mkdir -p /app /config /data /media && \
 # Set working directory
 WORKDIR /app
 
-# Copy release from builder
-COPY --from=builder --chown=mydia:mydia /app/_build/prod/rel/mydia ./
+# The Flutter web player the server serves at /player
+COPY --from=flutter-builder /app/player/build/web /app/player
 
 # Copy entrypoint script
 COPY docker-entrypoint-prod.sh /docker-entrypoint.sh
@@ -590,12 +336,11 @@ RUN chmod +x /docker-entrypoint.sh
 COPY scripts/mydia-cli.sh /usr/local/bin/mydia-cli
 RUN chmod +x /usr/local/bin/mydia-cli
 
-# Set environment variables
-# Note: DATABASE_TYPE is NOT set here - it's a build-time argument only
-# The database adapter is compiled into the release and cannot be changed at runtime
+# Everything the server writes goes to the volumes: MYDIA_DATA_DIR holds the
+# certificates, provisioned tools and the CLI's admin channel.
 ENV HOME=/app \
-    MIX_ENV=prod \
-    PHX_SERVER=true \
+    MYDIA_DATA_DIR=/config \
+    MYDIA_PLAYER_WEB_DIR=/app/player \
     DATABASE_PATH=/config/mydia.db \
     P2P_KEYPAIR_PATH=/config/p2p_keypair.bin \
     PORT=4000 \
@@ -615,4 +360,20 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
 
 # Set entrypoint and default command
 ENTRYPOINT ["/docker-entrypoint.sh"]
-CMD ["/app/bin/mydia", "start"]
+CMD ["/app/bin/mydia", "serve"]
+
+# ── layer-cache: everything that does not depend on the commit ───────────────
+# ci-docker.yml builds this target first and exports the registry cache from
+# it, so a server that fails to compile, or a canceled run, does not lose the
+# dependency layers. One COPY per stage to keep; the image never uses it.
+FROM scratch AS layer-cache
+COPY --from=server-deps /recipe.json /server-deps
+COPY --from=web /src/web/dist/index.html /web
+COPY --from=vpn-netns-test /usr/local/bin/vpn-netns-e2e /vpn-netns-test
+COPY --from=runtime /docker-entrypoint.sh /runtime
+
+# ── The image ────────────────────────────────────────────────────────────────
+# The server is the last layer: an update that changes nothing else downloads
+# nothing else. Must stay the last stage, which is what a plain build makes.
+FROM runtime
+COPY --from=server /out/mydia /app/bin/mydia

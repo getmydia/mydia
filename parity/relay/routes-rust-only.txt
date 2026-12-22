@@ -1,0 +1,7 @@
+POST /errors/:id/mute
+POST /errors/:id/resolve
+POST /errors/:id/unmute
+POST /errors/:id/unresolve
+POST /feedback/:id/archive
+POST /feedback/:id/github-ref
+POST /feedback/:id/read

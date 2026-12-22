@@ -1,0 +1,486 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:subtitle_providers.api_key"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:subtitle_providers.enabled"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:subtitle_providers.name"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:subtitle_providers.password"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:subtitle_providers.priority"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:subtitle_providers.type"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:subtitle_providers.username"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "gql:Mutation.downloadSubtitle"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::graphql::subtitle_search_reports_unreachable_providers",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+notes = "Stores `<media basename>.<language>.<format>` beside the media file and a `subtitles` row (origin `provider`), enqueuing `Mydia.Jobs.SubtitleResync` as Elixir does. S3-backed library paths are written through the storage backend."
+
+[[entry]]
+id = "gql:Mutation.setSubtitleOffset"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:Query.subtitleContent"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:Query.subtitleSearch"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::graphql::subtitle_search_reports_unreachable_providers",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+notes = "Every enabled, eligible provider is searched concurrently with its own timeout and the in-memory circuit breaker; candidates are scored and signed (15 minutes)."
+
+[[entry]]
+id = "gql:Query.subtitleTrackSettings"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.downloadCount"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.format"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.hashMatch"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.hearingImpaired"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.language"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.providerName"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.rating"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.releaseName"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleCandidate.score"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+    "mydia-subtitles::scoring::tests::parses_common_release_names",
+    "mydia-subtitles::scoring::tests::identical_release_name_scores_full_release_block",
+    "mydia-subtitles::scoring::tests::release_name_without_audio_totals_97",
+    "mydia-subtitles::scoring::tests::release_factors_use_elixir_weights",
+    "mydia-subtitles::scoring::tests::nil_on_both_sides_awards_zero_and_is_unmatched",
+    "mydia-subtitles::scoring::tests::reference_falls_back_to_analyzed_columns",
+    "mydia-subtitles::scoring::tests::degenerate_inputs_score_release_block_zero",
+    "mydia-subtitles::scoring::tests::hash_match_awards_100_only_when_search_has_a_hash",
+    "mydia-subtitles::scoring::tests::rating_and_popularity_round_like_elixir",
+    "mydia-subtitles::scoring::tests::worked_example_candidates_rank_as_specified",
+]
+notes = "Same weights as Elixir's `Scoring` (release group 20, source 12, resolution 10, codec 5, audio 3; metadata 50; hash 100; rating 20; popularity 10); the release name is parsed with the shared `mydia_release_parser` (`ReleaseParser.parse(name, standardize: true)`), including analyzed-column fallback through `QualityExtractor.standardize`. The unit tests above cover the weights, factors and parsed release-name fields."
+
+[[entry]]
+id = "gql:SubtitleCandidate.token"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.error"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.name"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.quotaRemaining"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.quotaTotal"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
+
+[[entry]]
+id = "gql:SubtitleSearchPayload.providers"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleSearchPayload.results"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.content"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.deliverable"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.embedded"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.forced"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.format"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.hearingImpaired"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.language"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.title"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.trackId"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrack.url"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrackSetting.offsetMs"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "gql:SubtitleTrackSetting.trackRef"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::integration::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+
+[[entry]]
+id = "integration:subtitle:gestdown"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::gestdown_searches_an_episode_by_tvdb_and_downloads",
+    "mydia-subtitles::integration::search::gestdown_retries_transient_get_responses",
+    "mydia-subtitles::integration::search::gestdown_retries_a_dropped_connection",
+    "mydia-subtitles::integration::search::gestdown_does_not_retry_a_bad_request",
+    "mydia-subtitles::integration::search::gestdown_gives_up_after_three_retries",
+    "mydia-subtitles::integration::search::provider_deadline_bounds_retry_waits",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). GETs retry as Req's `:safe_transient` default: 408/429/500/502/503/504 and transient transport errors, three retries, `Retry-After` on 429/503 and exponential backoff with jitter otherwise; the chain's per-provider deadline still bounds search retries."
+
+[[entry]]
+id = "integration:subtitle:open_subtitles"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+    "mydia-subtitles::integration::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+    "mydia-subtitles::integration::search::opensubtitles_retries_transient_get_responses",
+    "mydia-subtitles::integration::search::opensubtitles_posts_are_not_retried",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). GETs retry as Req's `:safe_transient` default; `/login` and `/api/v1/download` POSTs are sent once. `quota_info` (`/infos/user`) is not ported: Elixir never calls it."
+
+[[entry]]
+id = "integration:subtitle:relay"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::search::relay_retries_server_errors_and_rate_limits",
+    "mydia-subtitles::integration::search::chain_dedupes_by_priority_and_times_out_slow_providers",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). A connection failure reads `Could not reach the provider` (Elixir: `Search failed: {:network_error, ...}`)."
+
+[[entry]]
+id = "integration:subtitle:sub_dl"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::search::subdl_searches_by_tmdb_and_unzips_the_download",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`)."
+
+[[entry]]
+id = "job:Mydia.Jobs.SubtitleResync"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::manage_api::offsets_resync_and_season_fetch_over_rest",
+    "mydia-subtitles::integration::jobs::subtitle_resync_worker_handles_invalid_missing_and_real_files",
+    "mydia-subtitles::integration::jobs::subtitle_search_worker_searches_missing_languages_and_enqueues_resync",
+    "mydia-subtitles::integration::jobs::subtitle_workers_enforce_unique_dedup_rules",
+]
+notes = "Runs on `subsync` (max_attempts 3, unique 300 s on worker+args for incomplete states), enqueued after provider downloads, sidecar adoption and manual REST `POST /api/v1/subtitles/resync` requests; malformed UUIDs and missing files succeed as no-ops."
+
+[[entry]]
+id = "job:Mydia.Jobs.SubtitleSearch"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::jobs::subtitle_search_worker_searches_missing_languages_and_enqueues_resync",
+    "mydia-subtitles::integration::jobs::subtitle_workers_enforce_unique_dedup_rules",
+    "mydia-subtitles::integration::manage_api::offsets_resync_and_season_fetch_over_rest",
+]
+notes = "Runs on `search` (max_attempts 3, unique 60 s on args), reading `downloads.subtitle_language` (default `en`), searching each season file sequentially for missing languages, and auto-downloading at score >= 100. Enqueued by `POST /api/v1/subtitles/seasons/{n}/fetch` (the media page's fetch-season action)."
+
+[[entry]]
+id = "page:/admin/subtitle-providers"
+status = "verified"
+evidence = [
+    "subtitles.spec.ts::admin_manages_subtitle_providers",
+]
+notes = "SPA page over `/api/v1/subtitles/providers`. Deliberate deviation: stored secrets are never sent back; the form leaves a secret field blank to keep it."
+
+[[entry]]
+id = "route:GET /api/player/v1/subtitles/:type/:id"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::api::embedded_srt_extracted_to_vtt",
+    "mydia-subtitles::integration::api::restricted_user_subtitles_404",
+    "mydia-subtitles::integration::api::media_token_accepted_on_subtitle_route",
+    "mydia-subtitles::integration::api::external_track_of_other_file_is_403",
+]
+notes = "Embedded tracks come from the stored stream list (live ffprobe only without one). Deliberate deviations: a bitmap embedded track is listed but not deliverable; an unknown embedded index is 404 (Elixir fails with 500); sidecar bodies are read as lossy UTF-8 (a Latin-1 file is garbled); an embedded track's cache lives under the temp directory (`<tmp>/mydia-subtitles/<file>/`)."
+
+[[entry]]
+id = "route:GET /api/player/v1/subtitles/:type/:id/:track"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::api::sidecar_is_converted_and_shifted",
+    "mydia-subtitles::integration::api::external_track_of_other_file_is_403",
+    "mydia-subtitles::integration::api::image_track_415_and_bad_format_400",
+    "mydia-subtitles::integration::format::srt_to_vtt_and_back_match_elixir_goldens",
+    "mydia-subtitles::integration::format::offset_shift_clamps_and_drops",
+    "mydia-subtitles::integration::format::ass_offset_respects_format_line",
+]
+notes = "Deliberate fix: embedded extraction to VTT uses `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects). An embedded image track answers 415 (Elixir fails extraction with 500). S3-backed sidecars are read through the storage backend. A bad format is 400, an external track of another file 403, a sidecar body is read as lossy UTF-8, and an unknown embedded index is 404 (Elixir 500)."
+
+[[entry]]
+id = "table:media_hashes"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::entities::entities_load_from_baseline",
+    "mydia-subtitles::integration::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+]
+notes = "Read by the provider search (OpenSubtitles hash and size). As in Elixir, nothing writes it."
+
+[[entry]]
+id = "table:subtitle_provider_configs"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::entities::entities_load_from_baseline",
+    "mydia-subtitles::integration::providers_api::admin_creates_edits_toggles_tests_and_deletes_providers",
+    "mydia-subtitles::integration::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+
+[[entry]]
+id = "table:subtitle_track_settings"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::manage_api::upload_and_delete_subtitle_over_rest",
+    "mydia-subtitles::integration::manage_api::offsets_resync_and_season_fetch_over_rest",
+    "mydia-subtitles::integration::entities::entities_load_from_baseline",
+    "mydia-subtitles::integration::graphql::set_offset_requires_editor_and_bounds",
+    "mydia-subtitles::integration::graphql::track_settings_sorted",
+    "mydia-subtitles::integration::api::sidecar_is_converted_and_shifted",
+]
+
+[[entry]]
+id = "table:subtitles"
+status = "verified"
+evidence = [
+    "mydia-subtitles::integration::manage_api::rescan_adopts_and_reaps_sidecars_over_rest",
+    "mydia-subtitles::integration::manage_api::upload_and_delete_subtitle_over_rest",
+    "mydia-subtitles::integration::manage_api::search_and_download_candidates_over_rest",
+    "mydia-subtitles::integration::entities::entities_load_from_baseline",
+    "mydia-subtitles::integration::delivery::hook_lists_tracks_and_reads_content",
+    "mydia-subtitles::integration::api::sidecar_is_converted_and_shifted",
+    "mydia-subtitles::integration::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::integration::sidecars::reconcile_adopts_owned_sidecars_and_reaps_vanished_rows",
+    "mydia-subtitles::integration::sidecars::reconcile_keeps_provider_rows_skips_bad_and_duplicate_sidecars",
+    "mydia-subtitles::integration::sidecars::reconcile_uses_longest_prefix_ownership_and_file_ranking",
+]
+notes = "Rows are written by the provider download (origin `provider`), by sidecar reconciliation at library scan and after candidate promotion (origin `sidecar`, language and forced/SDH flags parsed from the filename), by uploaded files (`POST /api/v1/subtitles/upload`, origin `upload`), and deleted with their file and stored offset (`DELETE /api/v1/subtitles/{id}`). Sidecar reconciliation adopts owned sidecar files and reaps rows whose file is gone (with the stored track offset); `POST /api/v1/subtitles/rescan` reconciles one media file on demand."

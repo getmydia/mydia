@@ -1,0 +1,233 @@
+{#- MetadataRelayWeb.FeedbackLive.Index (index.html.heex). The LiveView events
+    are HTTP here: the filter form is a GET, "Expand message" a <details>, and
+    mark read / archive / save the GitHub reference are POSTs that carry the
+    filters back as hidden fields. -#}
+{% extends "app.html" %}
+{% block content %}
+  <section id="feedback-dashboard" class="space-y-6">
+    <section class="hero rounded-box border border-base-300 bg-base-100 shadow-xl">
+      <div class="hero-content w-full flex-col items-stretch gap-8 px-6 py-8 lg:flex-row lg:items-center lg:justify-between">
+        <div class="max-w-2xl space-y-4">
+          <div class="badge badge-primary badge-lg">Maintainer dashboard</div>
+
+          <div class="space-y-2">
+            <h1 class="text-4xl font-semibold tracking-tight">Feedback triage</h1>
+            <p class="text-base leading-7 text-base-content/70">
+              Review product feedback from Mydia instances, focus on unread items first, and keep GitHub filing notes attached to each submission.
+            </p>
+          </div>
+        </div>
+
+        <div class="stats stats-vertical rounded-box border border-base-300 bg-base-200/70 shadow-sm sm:stats-horizontal">
+          <div id="feedback-stat-total" class="stat">
+            <div class="stat-title">Total</div>
+            <div class="stat-value text-3xl">{{ summary.total }}</div>
+            <div class="stat-desc">All submissions</div>
+          </div>
+          <div id="feedback-stat-unread" class="stat">
+            <div class="stat-title">Unread</div>
+            <div class="stat-value text-3xl text-primary">{{ summary.unread }}</div>
+            <div class="stat-desc">Needs review</div>
+          </div>
+          <div id="feedback-stat-read" class="stat">
+            <div class="stat-title">Read</div>
+            <div class="stat-value text-3xl text-info">{{ summary.read }}</div>
+            <div class="stat-desc">Acknowledged</div>
+          </div>
+          <div id="feedback-stat-archived" class="stat">
+            <div class="stat-title">Archived</div>
+            <div class="stat-value text-3xl text-neutral">{{ summary.archived }}</div>
+            <div class="stat-desc">Filed away</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="feedback-controls" class="card border border-base-300 bg-base-100 shadow-sm">
+      <div class="card-body gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div class="space-y-1">
+          <h2 class="card-title text-lg">Inbox filters</h2>
+          <p id="feedback-filter-summary" class="text-sm text-base-content/70">
+            {{ filter_summary }}
+          </p>
+        </div>
+
+        <form
+          id="feedback-filters"
+          method="get"
+          action="/feedback"
+          class="grid w-full gap-4 sm:grid-cols-2 lg:w-auto lg:min-w-[24rem]"
+        >
+          <label class="form-control w-full">
+            <div class="label pb-2">
+              <span class="label-text font-medium">State</span>
+            </div>
+            <select id="feedback-filter-state" name="state" class="select select-bordered w-full">
+              <option value="unread"{% if filters.state == "unread" %} selected{% endif %}>Unread</option>
+              <option value="read"{% if filters.state == "read" %} selected{% endif %}>Read</option>
+              <option value="archived"{% if filters.state == "archived" %} selected{% endif %}>Archived</option>
+              <option value="all"{% if filters.state == "all" %} selected{% endif %}>All</option>
+            </select>
+          </label>
+
+          <label class="form-control w-full">
+            <div class="label pb-2">
+              <span class="label-text font-medium">Type</span>
+            </div>
+            <select id="feedback-filter-type" name="type" class="select select-bordered w-full">
+              <option value="all"{% if filters.type == "all" %} selected{% endif %}>All</option>
+              <option value="bug"{% if filters.type == "bug" %} selected{% endif %}>Bug</option>
+              <option value="idea"{% if filters.type == "idea" %} selected{% endif %}>Idea</option>
+              <option value="question"{% if filters.type == "question" %} selected{% endif %}>Question</option>
+            </select>
+          </label>
+
+          <button type="submit" id="feedback-filters-apply" class="btn btn-primary">Apply filters</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="feedback-submissions" class="space-y-4">
+      {% if submissions.is_empty() %}
+      <section
+        id="feedback-empty-state"
+        class="hero rounded-box border border-dashed border-base-300 bg-base-100 shadow-sm"
+      >
+        <div class="hero-content py-12 text-center">
+          <div class="max-w-md space-y-3">
+            <h2 class="text-2xl font-semibold">Nothing to triage right now</h2>
+            <p class="text-base-content/70">{{ empty_copy }}</p>
+          </div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% for submission in submissions %}
+      <article
+        id="feedback-{{ submission.id }}"
+        class="card border border-base-300 bg-base-100 shadow-sm transition-shadow hover:shadow-md"
+      >
+        <div class="card-body gap-5">
+          <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+            <div class="min-w-0 flex-1 space-y-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-lg font-semibold {{ submission.type_badge }}">
+                  {{ submission.type_label }}
+                </span>
+                <span class="badge badge-outline font-medium {{ submission.state_badge }}">
+                  {{ submission.state_label }}
+                </span>
+                {% if let Some(github_ref) = submission.github_ref %}
+                <span class="badge badge-outline badge-info">
+                  Filed as {{ github_ref }}
+                </span>
+                {% endif %}
+              </div>
+
+              <div class="space-y-2">
+                <p
+                  id="feedback-message-{{ submission.id }}"
+                  class="feedback-message whitespace-pre-wrap text-base leading-7 text-base-content/90"
+                >
+                  {{ submission.preview }}
+                </p>
+
+                {% if submission.expandable %}
+                <details id="toggle-expand-{{ submission.id }}">
+                  <summary class="btn btn-ghost btn-xs px-0 normal-case text-primary hover:bg-transparent">
+                    Expand message
+                  </summary>
+                  <p
+                    id="feedback-message-full-{{ submission.id }}"
+                    class="feedback-message whitespace-pre-wrap text-base leading-7 text-base-content/90"
+                  >
+                    {{ submission.message }}
+                  </p>
+                </details>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap gap-2 xl:justify-end">
+              {% if submission.state == "unread" %}
+              <form method="post" action="/feedback/{{ submission.id }}/read">
+                <input type="hidden" name="state" value="{{ filters.state }}" />
+                <input type="hidden" name="type" value="{{ filters.type }}" />
+                <button
+                  id="mark-read-{{ submission.id }}"
+                  type="submit"
+                  class="btn btn-secondary btn-sm"
+                >
+                  Mark read
+                </button>
+              </form>
+              {% endif %}
+              {% if submission.state != "archived" %}
+              <form method="post" action="/feedback/{{ submission.id }}/archive">
+                <input type="hidden" name="state" value="{{ filters.state }}" />
+                <input type="hidden" name="type" value="{{ filters.type }}" />
+                <button
+                  id="archive-{{ submission.id }}"
+                  type="submit"
+                  class="btn btn-outline btn-sm"
+                >
+                  Archive
+                </button>
+              </form>
+              {% endif %}
+            </div>
+          </div>
+
+          <dl class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div class="rounded-box bg-base-200/70 p-4">
+              <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Contact</dt>
+              <dd class="mt-2 text-sm font-medium text-base-content/80">{{ submission.contact }}</dd>
+            </div>
+            <div class="rounded-box bg-base-200/70 p-4">
+              <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Instance</dt>
+              <dd class="mt-2 text-sm font-medium text-base-content/80">{{ submission.instance }}</dd>
+            </div>
+            <div class="rounded-box bg-base-200/70 p-4">
+              <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Version</dt>
+              <dd class="mt-2 text-sm font-medium text-base-content/80">{{ submission.version }}</dd>
+            </div>
+            <div class="rounded-box bg-base-200/70 p-4">
+              <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Source IP</dt>
+              <dd class="mt-2 text-sm font-medium text-base-content/80">{{ submission.source_ip }}</dd>
+            </div>
+            <div class="rounded-box bg-base-200/70 p-4">
+              <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Received</dt>
+              <dd class="mt-2 text-sm font-medium text-base-content/80">{{ submission.received }}</dd>
+            </div>
+          </dl>
+
+          <form
+            id="feedback-github-ref-{{ submission.id }}"
+            method="post"
+            action="/feedback/{{ submission.id }}/github-ref"
+            class="grid gap-3 rounded-box border border-base-300/80 bg-base-200/40 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+          >
+            <input type="hidden" name="state" value="{{ filters.state }}" />
+            <input type="hidden" name="type" value="{{ filters.type }}" />
+            <label class="form-control w-full">
+              <div class="label pb-2">
+                <span class="label-text font-medium">GitHub reference</span>
+                <span class="label-text-alt text-base-content/60">Issue or PR tracking handle</span>
+              </div>
+              <input
+                id="github-ref-input-{{ submission.id }}"
+                type="text"
+                name="github_ref"
+                value="{{ submission.github_ref_value }}"
+                placeholder="gh#123"
+                class="input input-bordered w-full"
+              />
+            </label>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+  </section>
+{% endblock %}

@@ -240,8 +240,7 @@ Build the component and install it with the manifest from step 1. The
 
 ```bash
 cargo build --release --target wasm32-wasip2
-./dev mix mydia.plugin install target/wasm32-wasip2/release/tallyho.wasm manifest.json --approve
-./dev restart
+./dev plugin install target/wasm32-wasip2/release/tallyho.wasm manifest.json --approve
 ```
 
 ## 6. Add an instance

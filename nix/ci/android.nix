@@ -39,7 +39,7 @@
           ci.sources.playerApp
           ci.sources.playerAndroid
           (ci.sources.playerCrate "mydia_player_p2p")
-          (at "priv/graphql/schema.graphql")
+          (at "parity/graphql/schema.graphql")
           (at "scripts/check-apk-abis.sh")
           (at ".github/workflows/ci.yml")
         ])

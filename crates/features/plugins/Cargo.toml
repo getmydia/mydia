@@ -1,0 +1,61 @@
+[package]
+name = "mydia-plugins"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+blake2.workspace = true
+chrono.workspace = true
+mydia-accounts = { path = "../accounts" }
+mydia-collections = { path = "../collections" }
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-downloads = { path = "../downloads" }
+mydia-events = { path = "../../kernel/events" }
+mydia-http = { path = "../../kernel/http" }
+mydia-indexers = { path = "../indexers" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-media-servers = { path = "../media_servers" }
+mydia-metadata = { path = "../metadata" }
+mydia-net = { path = "../../kernel/net" }
+mydia-requests = { path = "../requests" }
+mydia-settings = { path = "../settings" }
+mydia-streaming = { path = "../streaming" }
+mydia-system = { path = "../system" }
+regex.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+sea-orm.workspace = true
+sea-orm-migration.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "net"] }
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+wasmtime.workspace = true
+wasmtime-wasi.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tower.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

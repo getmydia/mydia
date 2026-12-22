@@ -8,7 +8,7 @@
 #
 # Output (stdout, one compact line):
 #
-#   {"inputs":[{"name","attr","group"[,"also"]}...],"checks":[{"name","attr","group"}...],
+#   {"inputs":[{"name","attr","group"[,"also"]}...],"checks":[{"name","attr","group"[,"also"]}...],
 #    "nixos":[{"name","attr","group"}...],"android":true|false,
 #    "all":[{"name","out"}...]}
 #
@@ -76,6 +76,11 @@
 #   `package-mix-deps` links them all, so its push carries them, and the
 #   next package build substitutes them.
 #
+#   A check carries `also` in the same way. player-e2e's names the server's
+#   compiled dependencies and the client's warm start: only player-e2e needs
+#   them, so no input job builds them, and a passing check pushes only its own
+#   closure. Without this every server edit recompiled both (12 minutes).
+#
 # group: the check family, from the name prefix (sqlite, postgres, lint,
 #   rust, relay, server, nixos, other), for aggregators that filter results.
 #
@@ -128,7 +133,9 @@ jq -c -n --arg system "$system" \
 
   # Forced inputs and what each builds alongside: see "inputs" in the header.
   {"package-default": ["package-mix-deps"]} as $forced
-  | ($android | map(select(.attr == "stamp")) | first) as $stamp
+  | {"player-e2e": ["e2e-binaries-deps", "player-e2e-bundle"]} as $checkAlso
+  | def also($names): if $names == [] then {} else {also: ($names | map("ciInternal.\(.)"))} end;
+  ($android | map(select(.attr == "stamp")) | first) as $stamp
   | if $stamp == null then error("legacyPackages.\($system).ciAndroid has no stamp") else . end
   | ($checks | map(select(.cacheStatus != "cached"))) as $uncached
   | ($internal
@@ -144,11 +151,10 @@ jq -c -n --arg system "$system" \
       | map($nameOf[first] as $name | select(length >= 2 or ($forced | has($name))) | $name)
       | sort) as $inputs
   | ($uncached | map(.attr) | sort
-      | map({name: ., attr: "checks.\($system).\(.)", group: group})) as $built
+      | map({name: ., attr: "checks.\($system).\(.)", group: group} + also($checkAlso[.] // []))) as $built
   | {
       inputs: ($inputs | map({name: ., attr: "ciInternal.\(.)", group: group}
-                 + (($forced[.] // []) as $also
-                    | if $also == [] then {} else {also: ($also | map("ciInternal.\(.)"))} end))),
+                 + also($forced[.] // []))),
       checks: ($built | map(select(.group != "nixos"))),
       nixos: ($built | map(select(.group == "nixos"))),
       android: ($stamp.cacheStatus != "cached"),

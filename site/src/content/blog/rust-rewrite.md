@@ -5,7 +5,9 @@ summary: "Why Mydia Server is being rewritten in Rust on the next branch, how th
 tags: ["development", "server", "rust"]
 ---
 
-Mydia Server is being rewritten in Rust on the [`next`](https://github.com/getmydia/mydia/tree/next) branch.
+Mydia Server is being rewritten in Rust on the `next` branch.
+
+**Update:** `next` is now merged into [`master`](https://github.com/getmydia/mydia), and the `master` image is the Rust server. The `next` image tag keeps working and is the same image.
 
 ## But why?
 
@@ -38,12 +40,12 @@ I've been slowly testing and I'm switching my own server over to the Rust versio
 The preview is published as `ghcr.io/getmydia/mydia:next` and works as a drop-in replacement with your existing database, settings, credentials, and Mydia Player. A few things to keep in mind:
 
 - The image is currently **x86-64 (`amd64`) only**.
-- **One image covers both SQLite and PostgreSQL** (there is no `next-pg` tag). With PostgreSQL, `DATABASE_TYPE=postgres` must be set.
-- `next` updates on every change that passes CI. To stay on a specific build, use its `next-<commit>` tag.
+- **One image covers both SQLite and PostgreSQL** (there is no `next-pg` tag). With PostgreSQL, set `DATABASE_TYPE=postgres`, or use `master-pg`, which does it for you.
+- `next` updates on every change that passes CI. To stay on a specific build, use its `master-<commit>` tag.
 
 ### Before you switch
 
-1. **Run the latest `master` image once.** The Rust server only opens a database that the Elixir server has already migrated up to date (right now that means `ghcr.io/getmydia/mydia:master`, or `master-pg` for PostgreSQL). Start it, wait for the web UI to load, then stop it. If migrations are missing, or if `master` is temporarily ahead of `next`, the Rust server refuses to start without touching the database.
+1. **Run version 0.21 once.** The Rust server only opens a database that the last Elixir release has already migrated up to date (`ghcr.io/getmydia/mydia:0.21`, or `0.21-pg` for PostgreSQL). Start it, wait for the web UI to load, then stop it. If migrations are missing, the Rust server refuses to start without touching the database.
 2. **Back up `/config` while Mydia is stopped**, and dump your database if you use PostgreSQL:
 
 ```bash
@@ -91,7 +93,7 @@ To switch your main container, change the image to `ghcr.io/getmydia/mydia:next`
 
 To go back, stop the container, restore your backup from before the switch, and put the old image back. Don't start the Elixir server on a database that `next` has written to.
 
-The full guide is in [`docs/using/how-to/try-next.md`](https://github.com/getmydia/mydia/blob/next/docs/using/how-to/try-next.md). If you hit a bug, please [open a GitHub issue](https://github.com/getmydia/mydia/issues), mention that you are running `next`, and include the output of:
+The full guide is in [`docs/using/how-to/upgrade-to-rust.md`](https://github.com/getmydia/mydia/blob/master/docs/using/how-to/upgrade-to-rust.md). If you hit a bug, please [open a GitHub issue](https://github.com/getmydia/mydia/issues), mention that you are running `next`, and include the output of:
 
 ```bash
 docker compose exec mydia /app/bin/mydia --version

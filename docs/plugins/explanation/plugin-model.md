@@ -53,7 +53,7 @@ authors never hand-write the generated binding boilerplate.
 
 A plugin is a Wasm **component** built for `wasm32-wasip2` against the
 canonical WIT contract `mydia:plugin@1.8.0`, living at
-`native/mydia_plugin_sdk/wit/plugin.wit`.
+`crates/shared/mydia_plugin_sdk/wit/plugin.wit`.
 
 It **exports** handlers the host calls (events, schedules, the setup wizard,
 health checks, pages, shelves) and **imports** the host's capabilities (HTTP,
@@ -169,7 +169,7 @@ grant on every call rather than trusting the manifest.
 
 There is a third path, for the plugin you are still writing. A **sideloaded**
 plugin is installed from a `.wasm` file and manifest on the operator's own disk,
-with `mix mydia.plugin install` in development or `mydia-cli plugin install` in
+with `./dev plugin install` in development or `mydia-cli plugin install` in
 production. Its bytes are trusted the way the override directory is: the file
 came from the operator, so there is no catalog hash to verify against. Its
 capabilities are not trusted. It installs inactive and waits for approval like

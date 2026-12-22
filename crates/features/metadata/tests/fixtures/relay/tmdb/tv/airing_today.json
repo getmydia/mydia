@@ -1,0 +1,25 @@
+{
+ "page": 1,
+ "total_pages": 1,
+ "results": [
+  {
+   "id": 6666,
+   "name": "Today Show",
+   "original_name": "Today Show",
+   "first_air_date": "2026-02-01",
+   "overview": "Today Show overview",
+   "poster_path": "/p6666.jpg",
+   "backdrop_path": "/b6666.jpg",
+   "popularity": 80.1,
+   "vote_average": 8.4,
+   "vote_count": 900,
+   "genre_ids": [
+    18
+   ],
+   "origin_country": [
+    "US"
+   ],
+   "original_language": "en"
+  }
+ ]
+}

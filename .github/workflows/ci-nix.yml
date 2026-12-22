@@ -13,8 +13,6 @@ concurrency:
 jobs:
   # Runs the cheap repo/workflow/release-script contract tests on one runner,
   # keeping the footprint small while still failing fast on contract breaks.
-  # The NixOS module VM tests that used to live here are the nixos-module
-  # flake checks in ci.yml.
   changes:
     name: Check / Repo Contracts
     runs-on: ubuntu-latest
@@ -75,15 +73,18 @@ jobs:
       - name: Assert the flake-check planner against its fixtures
         run: ./scripts/tests/ci-plan-test.sh
 
+      - name: Assert which superseded runs get canceled
+        run: ./scripts/tests/ci-supersede-test.sh
+
       - name: Assert the master pin refresh against its stubs
         run: ./scripts/tests/ci-nix-pin-test.sh
 
-  # Combines Flutter pin checks, BEAM pin checks, and generated-artifact
-  # freshness onto one Nix/Cachix setup instead of provisioning three separate
+  # Combines Flutter pin checks and generated-artifact
+  # freshness onto one Nix/Cachix setup instead of provisioning separate
   # runners on every PR.
   #
-  # Note for editors: this file is in scope for both the Flutter and BEAM pin
-  # scans below, so do not write a version literal near those names in comments
+  # Note for editors: this file is in scope for the Flutter pin scan
+  # below, so do not write a version literal near that name in comments
   # or code here.
   pins-and-freshness:
     name: Check / Pins & Freshness
@@ -140,9 +141,6 @@ jobs:
           fi
           echo "OK: environment.flutter is '$expected'."
 
-      - name: Assert .elixir-version and .otp-version are the only pins
-        run: ./scripts/check-beam-pin.sh
-
       # rustup reads rust-toolchain.toml, so `cargo metadata --locked` resolves
       # with the same toolchain the Nix build uses.
       - name: Install the pinned Rust toolchain
@@ -158,16 +156,6 @@ jobs:
 
       - name: Assert the Android shell resolves the pinned Flutter
         run: nix eval --raw .#packages.x86_64-linux.flutter.version
-
-      - name: Assert the BEAM resolver agrees with nixpkgs
-        run: |
-          nix eval --raw --impure --expr '
-            let
-              pin = import ./beam-version.nix {
-                pkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux;
-              };
-            in
-            "Elixir ${pin.elixir.version} on OTP ${pin.erlang.version}\n"'
 
       - name: Assert generated artifacts match their manifests
         run: ./scripts/check-generated-freshness.sh

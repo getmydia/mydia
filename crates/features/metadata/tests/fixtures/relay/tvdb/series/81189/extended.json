@@ -1,0 +1,192 @@
+{
+ "status": "success",
+ "data": {
+  "id": 81189,
+  "name": "Breaking Bad (native)",
+  "originalName": null,
+  "year": "2008",
+  "firstAired": "2008-01-20",
+  "lastAired": "2013-09-29",
+  "overview": "Native overview",
+  "originalLanguage": "eng",
+  "originalCountry": "usa",
+  "score": 1234,
+  "status": {
+   "id": 2,
+   "name": "Ended"
+  },
+  "image": "https://artworks.thetvdb.com/banners/posters/81189-10.jpg",
+  "artworks": [
+   {
+    "id": 1,
+    "image": "https://artworks.thetvdb.com/banners/banner.jpg",
+    "type": 1,
+    "width": 758,
+    "height": 140,
+    "language": "eng"
+   },
+   {
+    "id": 2,
+    "image": "https://artworks.thetvdb.com/banners/fanart.jpg",
+    "type": 3,
+    "width": 1920,
+    "height": 1080,
+    "language": null
+   },
+   {
+    "id": 3,
+    "image": "https://artworks.thetvdb.com/banners/poster2.jpg",
+    "type": 2,
+    "width": 680,
+    "height": 1000,
+    "language": "eng"
+   }
+  ],
+  "genres": [
+   {
+    "id": 3,
+    "name": "Drama",
+    "slug": "drama"
+   },
+   {
+    "id": 17,
+    "name": "Thriller"
+   }
+  ],
+  "characters": [
+   {
+    "name": "Jesse Pinkman",
+    "peopleType": "Actor",
+    "personName": "Aaron Paul",
+    "sort": 2,
+    "image": "https://artworks.thetvdb.com/jesse.jpg"
+   },
+   {
+    "name": "Walter White",
+    "peopleType": "Actor",
+    "personName": "Bryan Cranston",
+    "sort": 1,
+    "personImgURL": "https://artworks.thetvdb.com/bryan.jpg"
+   },
+   {
+    "name": "Someone",
+    "peopleType": "Actor",
+    "personName": "Dup Name"
+   },
+   {
+    "name": "Creator",
+    "peopleType": "Director",
+    "personName": "Vince Gilligan"
+   }
+  ],
+  "contentRatings": [
+   {
+    "name": "TV-MA",
+    "country": "usa"
+   },
+   {
+    "name": "18",
+    "country": "zzz"
+   },
+   {
+    "country": "gbr"
+   }
+  ],
+  "remoteIds": [
+   {
+    "id": "tt0903747",
+    "type": 2,
+    "sourceName": "IMDB"
+   },
+   {
+    "id": "1396",
+    "type": 12,
+    "sourceName": "TheMovieDB.com"
+   }
+  ],
+  "aliases": [
+   {
+    "language": "eng",
+    "name": "BB"
+   },
+   {
+    "language": "eng",
+    "name": "Breaking Bad (2008)"
+   }
+  ],
+  "translations": {
+   "nameTranslations": [
+    {
+     "language": "deu",
+     "name": "Breaking Bad DE"
+    },
+    {
+     "language": "eng",
+     "name": "Breaking Bad"
+    }
+   ],
+   "overviewTranslations": [
+    {
+     "language": "eng",
+     "overview": "A high school chemistry teacher..."
+    }
+   ]
+  },
+  "trailers": [],
+  "episodes": [
+   {
+    "id": 1
+   },
+   {
+    "id": 2
+   },
+   {
+    "id": 3
+   }
+  ],
+  "seasons": [
+   {
+    "id": 30272,
+    "number": 1,
+    "type": {
+     "id": 1,
+     "type": "official",
+     "name": "Aired Order"
+    },
+    "image": "https://artworks.thetvdb.com/s1.jpg"
+   },
+   {
+    "id": 30271,
+    "number": 0,
+    "type": {
+     "id": 1,
+     "type": "official"
+    }
+   },
+   {
+    "id": 40001,
+    "number": 1,
+    "type": {
+     "id": 2,
+     "type": "dvd"
+    }
+   },
+   {
+    "id": 40002,
+    "number": 2,
+    "type": {
+     "id": 2,
+     "type": "dvd"
+    }
+   },
+   {
+    "id": 50001,
+    "number": 1,
+    "type": {
+     "id": 3,
+     "type": "absolute"
+    }
+   }
+  ]
+ }
+}

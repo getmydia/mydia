@@ -42,7 +42,7 @@ so do not change anything in `native/` or `player/rust/` in response to it.
 ## v1.7.0 (2026-12-10)
 
 Both relays move from v1.6.0 to v1.7.0 alongside the iroh 1.7.0 bump in
-`native/mydia_p2p_core`, after `verify-image.sh` passed against the
+`crates/shared/mydia_p2p_core`, after `verify-image.sh` passed against the
 multi-platform digest. cae1-2 (basestar) went first, from the nixos repo, and
 both iroh 1.6 and 1.7 clients took it as their home relay afterwards. cae1-1
 rolls when this directory merges.
@@ -70,7 +70,7 @@ relay answers `Peer Temp Key: X25519`.
 ## v1.6.0 (2026-12-03)
 
 Both relays moved from v1.5.0 to v1.6.0 on 2026-12-03, alongside the iroh 1.6.0
-bump in `native/mydia_p2p_core`, after `verify-image.sh` passed against the
+bump in `crates/shared/mydia_p2p_core`, after `verify-image.sh` passed against the
 multi-platform digest. v1.6.0 adds relay protocol v3, which binds a client's
 handshake signature to the relay URL it dialed so a malicious relay cannot
 replay it to ours (GHSA-6c8f-xpqm-ff3v), and carries noq's fix for a crash from
@@ -96,7 +96,7 @@ each had its pre-rollout connected-node count back.
 ## v1.5.0 (2026-11-20)
 
 Both relays moved from v1.4.2 to v1.5.0 on 2026-11-20, alongside the iroh 1.5.0
-bump in `native/mydia_p2p_core`, after `verify-image.sh` passed against the
+bump in `crates/shared/mydia_p2p_core`, after `verify-image.sh` passed against the
 multi-platform digest. cae1-1 is this directory's deployment on can-1; cae1-2
 runs on basestar from the NixOS config (`modules/hosts/basestar/services/iroh-relay.nix`
 in the nixos repo), which carries the same pin and must move with this one.

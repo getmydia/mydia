@@ -1,0 +1,45 @@
+{
+ "status": "success",
+ "data": {
+  "id": 30272,
+  "number": 1,
+  "name": null,
+  "image": "https://artworks.thetvdb.com/s1.jpg",
+  "translations": {
+   "nameTranslations": [
+    {
+     "language": "deu",
+     "name": "Staffel 1"
+    }
+   ],
+   "overviewTranslations": []
+  },
+  "episodes": [
+   {
+    "id": 349232,
+    "seasonNumber": 1,
+    "number": 1,
+    "name": "Pilot (native)",
+    "aired": "2008-01-20",
+    "runtime": 58,
+    "absoluteNumber": 1,
+    "image": "https://artworks.thetvdb.com/e1.jpg"
+   },
+   {
+    "id": 349233,
+    "seasonNumber": 1,
+    "number": 2,
+    "name": "Cat's in the Bag...",
+    "aired": "2008-01-27",
+    "runtime": 48,
+    "absoluteNumber": 2
+   },
+   {
+    "id": 349234,
+    "seasonNumber": 1,
+    "number": null,
+    "name": "Unnumbered"
+   }
+  ]
+ }
+}

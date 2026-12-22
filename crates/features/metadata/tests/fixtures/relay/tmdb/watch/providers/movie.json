@@ -1,0 +1,30 @@
+{
+ "results": [
+  {
+   "provider_id": 337,
+   "provider_name": "Disney Plus",
+   "logo_path": "/d.jpg",
+   "display_priority": 1,
+   "display_priorities": {
+    "CA": 4
+   }
+  },
+  {
+   "provider_id": 8,
+   "provider_name": "Netflix",
+   "logo_path": "/n.jpg",
+   "display_priority": 0,
+   "display_priorities": {
+    "CA": 2
+   }
+  },
+  {
+   "provider_id": 0,
+   "provider_name": "Broken"
+  },
+  {
+   "provider_id": 9,
+   "provider_name": "Prime"
+  }
+ ]
+}
