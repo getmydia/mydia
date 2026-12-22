@@ -1,0 +1,37 @@
+---
+id: selectors-filters
+name: Selectors Filters
+description: Cardigann download fixture
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://fixture.example/
+settings:
+  - name: prefix
+    type: text
+    default: "https://cloak.example/?url="
+download:
+  selectors:
+    - selector: "#download a"
+      attribute: href
+      filters:
+        - name: replace
+          args: ["{{ .Config.prefix }}", ""]
+        - name: urldecode
+        - name: regexp
+          args: (magnet:.*)
+caps:
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: search
+  rows:
+    selector: tr
+  fields:
+    title:
+      selector: a
+    download:
+      selector: a
+      attribute: href

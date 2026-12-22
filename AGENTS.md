@@ -1,59 +1,219 @@
-This is a web application written using the Phoenix web framework.
+# AGENTS.md
 
-## About Mydia
+Mydia is a self-hosted media manager for movies and TV shows, in two apps: the server (this repository's root Cargo workspace, `web/` and `Dockerfile`) and the Flutter player (`player/`). The server is one Rust binary (`mydia`): a SeaORM data layer that runs on SQLite or Postgres against the schema the Elixir server created, a REST/OpenAPI API for a TypeScript SPA, and a player GraphQL API. See the [design spec](https://board.mydia.dev/NEXT/pages/169) for goals, decisions and phases.
 
-Mydia is a self-hosted media management application for organizing and tracking TV shows and movies. It helps users:
+## Branches
 
-- Manage their personal media libraries
-- Track TV show episodes and seasons
-- Organize movies and their metadata
-- Monitor media files and their locations
-- Automatically fetch metadata from external sources
+`master` is the Rust server. It replaced the Elixir server in December 2026, by a merge that kept both histories.
 
-The application is designed to be deployed on personal servers or home lab environments, giving users complete control over their media collection data.
+- **`elixir`** holds the last Elixir server (0.21) and the Elixir metadata relay that production still runs. It takes only fixes for those two: 0.21.x releases are dispatched from it with its own `release.yml`, and the relay deploys from `metadata-relay-v*` tags on it until the cutover (`docs/relay/cutover.md`). Never merge `elixir` into `master`; port the fix.
+- **No Elixir here.** `nix/ci/guards.nix` fails on any Elixir file outside `parity/`. In these docs "Elixir" and "the Elixir checkout" mean the `elixir` branch (a second worktree of this repository, `git worktree add ../mydia-elixir origin/elixir`); the parity tools read it from there. The commit the port tracks is `tracked_mydia_commit` in `parity/slices.toml`.
+- **Image.** Every push publishes `ghcr.io/getmydia/mydia:master-<sha>` once the image builds and passes `scripts/docker-smoke.sh` (`ci-docker.yml`), one image for both databases; `:master`, `:master-pg` (the same image with `DATABASE_TYPE=postgres` as its default) and `:next` (its old name) move to it only when the commit's Linux checks pass (`publish-master` in `ci.yml`).
+- **Shared crates.** `crates/shared/` is the only copy of what the `elixir` branch keeps in `native/`; the player and the plugin guests depend on it by path. `player/`, `plugins/`, `plugins-extra/`, `crates/shared/mydia_media_names` and the plugin fixtures are outside the root workspace, each crate with its own lock file.
 
-## Remote Access Architecture (P2P)
+## Directory map
 
-Mydia uses a decentralized **p2p** architecture for remote access.
+```
+crates/
+  kernel/      core, db, jobs, events, http, config, media, net (shared infrastructure)
+  features/    one crate per feature slice
+  shared/      crates shared with the player and the plugins (p2p core, plugin SDK, media names, subtitle
+               sync, the V3 release-name parser) and the Cardigann .NET guest
+  server/      the binary: registers features, embeds the SPA, CLI
+  relay/       mydia-relay, the metadata relay (its own binary and image; see crates/relay/AGENTS.md)
+web/           TypeScript SPA (src/features/<feature> mirrors crates/features)
+player/        the Flutter player (player/CLAUDE.md)
+plugins/       WebAssembly plugin guests bundled in the server; plugins-extra/ are published separately
+parity/        inventory generator, reports, the GraphQL contract, and the Elixir helpers that drive the Elixir server
+Dockerfile     the server image; Dockerfile.relay the relay's (relay-v* tags, docs/relay/cutover.md)
+docker/ vendor/  the built-in VPN's helpers and patched gluetun and passt
+nix/           the server's Nix package (nix/packages), the NixOS module (nix/module.nix) and flake checks for
+               the player, plugins and out-of-workspace crates (nix/ci/README.md)
+docs/          user documentation (docs.mydia.dev), and, unpublished, docs/plan, docs/decisions, docs/relay, docs/release.md
+site/ infra/   the website and the Kubernetes manifests
+```
 
-### Key Components
+`Cargo.toml` lists workspace `members` explicitly (no globs). A new crate must be added to `members`, or, when it is not part of the server, to `exclude`.
 
-- **Core (Rust)**: The shared networking logic is implemented in a pure Rust crate (`native/mydia_p2p_core`) on top of [iroh](https://www.iroh.computer/). This ensures protocol parity between client and server.
-- **Backend (Elixir)**: The Phoenix app wraps the core crate using a Rustler NIF (`Mydia.P2p`). It acts as a permanent node.
-- **Frontend (Flutter)**: The player app wraps the same core crate using `flutter_rust_bridge`. It connects to the backend for discovery and control.
+## Slice rules (spec section 3.2)
 
-### Connectivity
+A slice is one crate under `crates/features/` owning one product area end to end: domain logic and service API, its SeaORM entities and queries, post-baseline migrations, REST routes and OpenAPI paths, player GraphQL types, job workers and cron, events, settings keys, tests, `PARITY.toml`, and its own `AGENTS.md`. Each exposes one value implementing the kernel `Feature` trait.
 
-- **Identity**: Every node has an Ed25519 keypair; the public key is its node ID.
-- **Discovery**: Nodes publish signed records mapping their key to their current addresses and relay, distributed over DNS by iroh's default discovery service.
-- **Transport**: QUIC over UDP, encrypted with TLS 1.3.
-- **Relay**: A relay introduces peers and carries traffic until hole punching succeeds, and stays in the data path when it fails (symmetric NAT, some corporate firewalls). Mydia operates one; iroh's public relays are the fallback.
-- **Media**: Media streams (HLS) are served over the p2p connection (via a local proxy in the client).
+1. Slices depend on kernel crates freely.
+2. A slice uses another slice only through its public service API, never its entities or tables. The dependency graph has no cycles.
+3. Cross-slice reactions go through events where possible.
+4. Slices are coarse, roughly one per Elixir context group. Avoid many thin slices.
+5. API layers are thin: REST handlers and GraphQL resolvers call the service API and hold no business logic.
 
-There is no libp2p, no Kademlia DHT, no mDNS, no TCP, and no Noise handshake. An earlier revision of this file described that design; it was replaced by iroh. Check `native/mydia_p2p_core/Cargo.toml` before relying on any of this.
+Activity log entries (Elixir's `events` table) are published as `mydia_events::activity::ActivityRecord` (topic `activity.record`, audience `Nobody`, so SSE never forwards them); the `system` slice stores them.
 
-## Metadata Relay Service
+Every slice error enum implements `mydia_core::error::Classify`. Inject time through `mydia_core::clock::Clock`.
 
-Mydia uses a companion service called **metadata-relay**, which is a developer-owned service that:
+Settings: a slice declares each key it owns as a `const SettingDef` in `src/settings.rs` (`SettingDef::new(key, stored category, Elixir label, kind).env(..).default(..)`, default copied from Elixir; add `.direct_lookup()` for a key in Elixir's `Schema.Paths` `@direct_keys`, which its runtime config never holds) and returns them from `settings()`; the kernel's `server.*`/`database.*` defs are `mydia_http::kernel_settings()`. `SettingKind` picks the parse semantics: `Bool` accepts Elixir's lenient forms (`yes`/`on`/`no`/`off` too), `StrictBool` is `Loader.parse_boolean/1`'s trimmed, case-insensitive `true`/`false`/`1`/`0` only, `Select` matches its options exactly, and `CaseFoldingSelect` trims and case-folds like Elixir's env enum parsers. Read a value per request with `config.current().typed(&DEF)` (env, database, YAML, kernel default, then the def default); write only through `mydia_settings::Settings`, which reloads the config. As in Elixir, a stored `config_settings` row that does not cast for its kernel section field is skipped with a warning (`Ignoring unusable config_settings row`, logged once per loaded config); an invalid environment value still fails. List-valued declarations no `Section` models (YAML lists and indexed env vars, such as `indexers:`/`INDEXER_<N>_*`) are validated by the slice that owns them through `Feature::config_validators`, which config load and reload run after the kernel sections: a failing entry refuses boot with a `ConfigError::Section` naming each key and its source instead of being skipped.
 
-- **Proxies metadata requests** to external services like TVDB and TMDB
-- **Protects API keys** by avoiding direct client-to-service connections
-- **Reduces rate limiting issues** by centralizing API requests
-- **Prevents API key leakage** in client applications
+Paths: stored paths (database columns, strings passed between slices, API fields) use `/` on every OS. Convert at the filesystem boundary with `mydia_core::paths::{to_stored, to_native}` (`absolute`, `relative` and `expand` work on stored strings; all are the identity on Unix); never store `to_string_lossy()` of a native path.
 
-### Key Points
+Data root: `mydia_config::data_root(env)` (`Config::data_root`) resolves `MYDIA_DATA_DIR` (or `--data-dir`, which sets it) non-empty, else macOS `~/Library/Application Support/mydia`, Windows `%ProgramData%\mydia`, Linux `priv/data`. Boot (`run_with`, the CLI's database boot) and `mydia service install` create the root when missing (`ensure_data_root`); `mydia_db::connect` also creates a SQLite file's missing parent directories (as exqlite does; never for in-memory URLs), so a custom `DATABASE_PATH` under a missing directory connects; `mydia service install` writes the absolute data root and config path into the plist/Windows command line. Generated media (covers, thumbnails, posters, avatars) live apart from it, in `generated_media_base()`: `MYDIA_GENERATED_DIR`, else `/data/generated` (debug builds `priv/generated`). Certificates, the p2p keypair, relay cache, provisioned tools (`<data root>/tools`) and, on macOS/Windows, the default SQLite `mydia_dev.db` derive from it; Linux keeps the relative `mydia_dev.db`.
 
-- The metadata-relay service is **developed together with mydia** but **deployed completely separately**
-- Mydia instances connect to metadata-relay instead of hitting TVDB/TMDB directly
-- This architecture allows multiple mydia instances to share a single metadata-relay deployment
-- The service handles authentication and rate limiting centrally
+Array columns (`TextArray`) need the entity's `before_save` re-encode hook; bulk writes and filters on array columns go through a `mydia-db` dialect helper (to be added with the first consumer).
 
-### When Working on Metadata Integration
+Every `utoipa::path` sets an explicit, globally unique `operation_id` named `<slice>_<verb>_<noun>` (e.g. `accounts_get_me`, `settings_legacy_show`; kernel routes use `http_`). Generated TS types key operations by this id, so a duplicate silently mixes up slices; `every_operation_has_a_unique_operation_id` (crates/server/tests) enforces it.
 
-- **Always** use the metadata-relay endpoints instead of direct TVDB/TMDB API calls
-- **Never** embed TVDB or TMDB API keys directly in the mydia application
-- Configure the metadata-relay base URL via application configuration
-- Handle metadata-relay service failures gracefully with appropriate error messages
+## Media (`crates/kernel/media`)
+
+`mydia-media` resolves `ffmpeg`, `ffprobe` and `fpcalc` through `find_tool` in order: the explicit setting (`tools.ffmpeg_path`/`tools.ffprobe_path`/`tools.fpcalc_path`), a provisioned copy under `<data root>/tools/`, then `PATH` (with `PATHEXT` on Windows). `configure_tools` holds the process-wide `ToolLookup`, set at server boot and on `settings.config_reloaded`; `Tools::from_env` and fingerprint's `fpcalc` lookup use it. Streaming's command runner also resolves `ffmpeg` through `find_tool`, and its hardware/tonemap probe re-runs on `system.media_tools_changed` (`mydia_events::tools::MediaToolsChanged`, in the kernel so streaming need not depend on `system`), published when a provisioning run installs tools or a config reload reapplies the lookup. The `system` slice owns the pinned build manifest (`src/tools/manifest.rs`, exact URLs + SHA-256), archive verification/extraction (`src/tools/archive.rs`), the `ToolsProvisioner` service and `/api/v1/system/tools*`; extraction stages every wanted binary and commits them atomically only after all are found (restoring the previous binaries on failure), with download and uncompressed-extraction size caps and unique temporary download names (`.download-<index>-<uuid>.<ext>`) cleaned up on failure and, when a crash orphaned them, swept at the start of the next run (under its single-flight guard); the server binary calls `mydia_system::tools::boot_provision(&server.services)` after `run`, so library tests that call `run` never download. It owns every child process through `ManagedChild`: `kill_on_drop(true)`, stdin null, stderr drained into a 5-line tail, and `Drop` kills it, so no ffmpeg outlives the request or session that started it. Spawn ffmpeg only through `Tools::spawn`. A failed run is `MediaError::Failed { exit_code, stderr_tail }`, where `exit_code` (`exit_code(&ExitStatus)`) matches Elixir's `System.cmd/3` status, `128 + signal` on Unix when a signal killed the child. `Tools::run_merged` runs a tool with stderr merged into stdout on one pipe (`stderr_to_stdout: true`, keeping write order) for callers whose parse depends on the combined output, as Elixir's thumbnail duration probe does. `probe`/`keyframe_before` wrap ffprobe, `range::respond` serves a local file with single-range 200/206/416/404 semantics like Elixir's `RangeHelper`, and `mime::for_path` is its extension map. Tests that need ffmpeg use the `test-support` feature (`synth::video`, `require_ffmpeg()`): they return early when ffmpeg is absent, unless `MYDIA_REQUIRE_FFMPEG=1` (set in CI and expected in the dev shell), which makes absence a panic.
+
+## Net (`crates/kernel/net`)
+
+`mydia-net` is the one outbound HTTP client (`reqwest`, rustls with the ring provider). `Client::new(&Config)` follows `Mydia.Net`'s proxy rule for the `other` egress category; `Client::for_category(Egress::Indexers|Metadata|Other, &Config)` selects a category, each with its own `proxy.indexers`/`proxy.metadata`/`proxy.other` switch (default on): `proxy.url` (`MYDIA_PROXY_URL`, else `HTTPS_PROXY`/`HTTP_PROXY`), `proxy.bypass` (`MYDIA_PROXY_BYPASS`, else `NO_PROXY`, curl semantics); loopback, private IPs, single-label names and `localhost` always go direct. `proxy.target = vpn` routes through the built-in VPN's gluetun proxy (`127.0.0.1:<vpn.proxy_port>`): `mydia_net::vpn` holds the gate's readiness, `proxy-authorization` header and refusal reason (written by the `vpn` slice's gate), long-lived clients pick up new credentials without a restart, and a request is refused with `ProxyUnavailable` (never direct) when the VPN is unconfigured, not ready or leaking. `Client::for_proxy(url, headers)` is an explicit always-proxied client for the VPN leak check, and `Client::direct()` is Elixir's never-proxied `:direct` category. Methods take a timeout: `get_json`, `get_text`, `post_json` (any status is an answer), `delete`, `raw(RawRequest)` (any method, query, headers; returns status, lowercased headers and the body bytes; optionally pins one host to a resolved address and caps the response body), and `download_to_file(url, dest, timeout, max_bytes)` (streams a 2xx body to a file within a byte cap, removing a partial destination on failure; used by the pinned media-tool provisioner) and `download_to_file_resume(url, dest, offset, timeout, max_bytes)` (sends a Range for `offset > 0`, appends a 206, restarts on a 200, leaves written bytes for a later resume and returns the total size; used by the debrid fetcher). Every request carries `mydia/<BUILD_VERSION>`. The process environment's proxy variables are read only through the `Config`, never by reqwest itself.
+
+## Kernel HTTP (`crates/kernel/http`)
+
+- Auth extractors (`mydia_http::auth`): `MaybeUser`, `CurrentUser` (401 when anonymous), `AtLeast<R>` with the aliases `EditorUser` (user or admin) and `AdminUser` (403 when below). They resolve the caller once per request through the `Authenticator` that `accounts` provides: `Authorization: Bearer`, then the `mydia_session` cookie, then the API key (`x-api-key`, then `?api_key=`); only the winning credential is checked, and an invalid cookie or bearer is a 401, never anonymous (a bad bearer never falls back to the cookie). The bearer wins so that the `/player` web player, which sends its session JWT as a bearer while the browser adds the cookie, is bearer-authenticated and CSRF-exempt. Rejections use Elixir's `{"error", "message"}` bodies. `AuthFailure::Internal` renders a 500 in the `ApiError` shape: a database error while resolving a cookie, bearer, API key or calendar feed token is logged and returns it (Elixir raises), never anonymous. A handler that changes state for a signed-in user must take one of these extractors.
+- Media tokens (`mydia_http::media_auth`): `StreamUser` (stream, HLS, subtitle routes) and `DownloadUser` (the offline-download file) are `MediaUser<P>` and the only extractors that accept a paired device's media token. Regular credentials win; otherwise the token is a Bearer that failed as an access token, then `?token=`; media-token requests are CSRF-exempt. `Authenticator::media_token` (accounts) checks it, with remote access and device state from the `mydia_accounts::hooks::DeviceDirectory` hook (remote_access). Failures are `MediaAuthFailure` with `MediaAuth`'s bodies. `Principal::device_id` is the paired device (access token `device_id` claim or media token `sub`).
+- CSRF: a cookie-authenticated request with a method other than GET, HEAD or OPTIONS needs `x-mydia-csrf: 1` (`CSRF_HEADER`), checked in the extractors; otherwise 403 `Missing CSRF header`. Bearer and API-key requests are exempt; the generated SPA client always sends it. Form routes outside `/api` (`POST /auth/local/login`, `POST /auth/login/totp`) take no auth extractor and use a login-CSRF guard on `Sec-Fetch-Site`/`Origin`/`Referer` instead.
+- Stream links (`GET /stream/{token}/{filename}`) authenticate by their signed token alone; the route reloads the token's user with `Authenticator::stream_link(user_id)` (`AuthMethod::StreamLink`) on every request.
+- Origins: `public_origin(&ServerConfig)` for links the server hands out (feed URLs); `request_origin(uri, headers)` for links that must work for whoever asked (as Elixir after `Plug.RewriteOn`); `ClientIp` is the socket peer (no `X-Forwarded-For`).
+- CORS: any origin (`*`), headers `content-type`, `authorization`, `x-request-id`, methods GET/HEAD/POST/PUT/DELETE/OPTIONS, no credentials — Elixir's `Corsica` before the router, except plugin page paths (`/plugins/{slug}/app*`) that answer their own preflight.
+- Server boot (`crates/server/src/lib.rs`): the TCP listener and the HTTPS listener bind on `PHX_IP` (`::`, `0.0.0.0`, a dotted IPv4, or unset = `0.0.0.0`) instead of `HOST`. With the player on, boot ensures the self-signed certificate (`mydia_remote_access::certificates` under `mydia_config::data_root`) and serves HTTPS on `HTTPS_PORT` (default 4443); with the player off neither exists. Boot applies the tool lookup (`mydia_system::tools::apply_lookup`) and a task watches `settings.config_reloaded` to rebuild it and ask `ToolsProvisioner` to recheck; the provisioner publishes `system.media_tools_changed` when a run installs tools or a reload reapplies the lookup, and streaming re-probes. `MYDIA_DEBUG=true` enables debug logging (`logging::log_filter_for`). Before migrations, `mydia_db::backup` takes the SQLite `VACUUM INTO` snapshot (skip with `SKIP_BACKUPS`, warn on Postgres, keep the last 10, verify the SQLite header, boot on despite failure); `mydia_db::table_archive` dumps tables to durable NDJSON for destructive migrations. Internal (`500`) HTTP responses (including caught panics, never expected 4xx or deliberate 503s) feed the system `ErrorTracker` through `error_tracker::track` with `MydiaWeb.ErrorTrackerFilter`'s redaction (iCal feed path, sensitive query keys, `authorization`/`cookie`/`set-cookie`/`x-api-key` headers). Anything else reports unexpected failures through the kernel `mydia_core::error_report::ErrorReporter` hook (`services.get::<dyn ErrorReporter>()`, implemented by `system`): the job engine reports every failed attempt, and a per-item rescue uses `error_report::catch_panic`.
+- CLI: the `mydia` binary (also built as `mydia-cli`) has `serve`, `openapi`, `user list|add|delete|reset-password|set-role|reset-2fa`, `plugin install <wasm> <manifest> [--approve]` and `service install|uninstall|start|stop` (launchd user agent on macOS, Windows SCM service; unsupported elsewhere), matching `Mix.Tasks.Mydia.User` / `Mydia.Plugins.CLI`: boot the database/config (migrations and backup), prompt for missing passwords, non-interactive flags, Elixir messages and exit statuses, through the slices' public service APIs. `plugin install` first posts to the running server's authenticated local admin channel: a loopback-only ephemeral listener whose address and random token sit in `admin_channel.json` (mode 0600) under the data root and which the server removes on shutdown, so the plugin is live without a restart; with no channel file or connection the CLI falls back to the offline database install, while an answer the server refuses fails without installing offline. `--data-dir` is the global form of `MYDIA_DATA_DIR`; `--windows-service` is the hidden SCM entry that reports service status and turns Stop/Shutdown into the server shutdown future. The binary calls `boot_provision` after `run`; `mydia service` never boots the database.
+- Services and hooks: `Feature::provide` registers trait objects in `Services` (`services.insert::<dyn Trait>(Arc)`), and handlers look them up from `AppState.services`. A slice that must call "up" the dependency graph does it through a trait defined by the lower slice or the kernel: `mydia_http::auth::Authenticator` (accounts), `mydia_system::hooks::BuiltInHealthSource` (downloads, the built-in torrent client's alerts), `mydia_library::hooks::DownloadActivity` (downloads, for the listing's Downloading status), `mydia_library::hooks::EpisodeKeeps` (collections, carrying Smart Space keeps through the TV provider switch's transaction and keeping an episode restored from a Smart Space cleanup), and the player GraphQL's `WatchState`/`MediaPreferences` (streaming), `SubtitleTracks` (subtitles), `FavoriteState`/`SearchExtras`/`SectionExclusions` (collections) and `LibraryPathDirectory` (settings) and `CuratedLists` (metadata, for `trendingInLibrary`). Kernel hooks that `accounts` implements: `Authenticator` (including `media_token`, `stream_link` and the plugin frame `credential_fingerprint`) and `SessionProfiles` (`profile`, `issue_session_token`, for the `/player` shell); `remote_access` implements `accounts`' `DeviceDirectory` and `system`'s `InstanceIdentity`. Phase 2 added these edges (all acyclic): `streaming`, `subtitles`, `collections` and `remote_access` depend on `library` (visibility, playable files, artwork); `streaming` on `subtitles` (session VTT and bitmap tracks; `subtitles` never depends on `streaming`); `remote_access` on `streaming`, `accounts`, `settings` and `system`. Phase 3: `collections` on `streaming`, `downloads`, `accounts` and `system` (Smart Space's inputs, through their public APIs); `downloads` on `vpn` (whether torrents may use the tunnel); `plugins` on `system` (a plugin's rows in the activity log).
+- Events and SSE: slices publish typed events on `EventBus` (`Event::TOPIC`, `Event::audience()`); `GET /api/v1/events?topics=a,b` streams them as Server-Sent Events to signed-in users the audience admits (`Everyone`, `MinRole`, `UserOrMinRole`, `Nobody`), with a resync event after lag. Topics so far: `accounts.restrictions_changed` (`mydia_events::access::RestrictionsChanged`, in the kernel so lower slices such as streaming can react), `system.media_tools_changed` (`mydia_events::tools::MediaToolsChanged`, in the kernel for the same reason; `Nobody`, so streaming re-probes without exposing it), `vpn.status_changed` (`mydia_events::vpn::VpnStatusChanged`, in the kernel so `system` can react without depending on `vpn`; admins; the health-alert watcher re-gathers at once and the settings and downloads pages refresh), `downloads.built_in_status` (`mydia_events::built_in::BuiltInStatusChanged`, in the kernel for the same reason; everyone, no payload), `library.item_updated`, `library.scan_started`/`scan_completed`/`scan_failed` (admins), `settings.config_reloaded`, `settings.library_paths_changed`, `activity.created`, `streaming.session_started`/`session_updated`/`session_ended` (admins), `streaming.job_updated` (everyone signed in; a detail page shows a file's pre-transcode progress), `streaming.thumbnail_generation_started`/`_progress`/`_completed`/`_cancelled` (`Nobody`), `remote_access.claim_consumed` (the user and admins), `plugins.log_added` (admins; one per stored plugin log line, for the logs modal's live tail), `metadata.item_action_finished` (the user who started it and admins), `indexers.item_search_finished` (users and up; an automatic search a detail page started), `jobs.started`/`jobs.finished` (admins), `download.started`/`download.updated`/`download.completed`/`download.failed`/`download.imported`/`download.grab_completed`/`download.grab_failed`/`download.grab_duplicate`/`download.external_updated` (everyone signed in; downloads publish their lifecycle on the bus as well as the `activity.record` ledger); `activity.record` is `Nobody`. The SPA refreshes queries with `registerEventInvalidations(topic, queryKeys)`.
+
+## Jobs (`crates/kernel/jobs`)
+
+`mydia-jobs` replaces Oban in-house on the `oban_jobs` table (decision record `docs/decisions/0001-jobs.md`; details in `crates/kernel/jobs/AGENTS.md`). To add a worker in a slice:
+
+- Declare `pub const MY_WORKER: WorkerDef = WorkerDef::new("Mydia.Jobs.MyWorker").queue("media").max_attempts(3).unique(Unique::new().keys(&["id"]));`, using the Elixir module name and its `use Oban.Worker` options. The queue must be one of `mydia_jobs::QUEUES` (Elixir's 16).
+- Implement `Worker` with `#[mydia_jobs::async_trait]`: `fn def(&self) -> &WorkerDef` and `async fn perform(&self, job: &Job) -> Outcome` (`Ok`, `Error(reason)`, `ErrorTerm(term)`, `Exception { kind, message }`, `Snooze(secs)`, `Cancel(reason)`, `Discard(reason)`; a `Result<(), E: Display>` converts; `ErrorTerm` records an inspected Elixir term such as `:file_not_found` and `Exception` a raised exception's banner such as a `FunctionClauseError`, both retrying like `Error`). Override `backoff` for a custom `backoff/1`.
+- Return it from `Feature::workers(&self, state: &AppState)` and cron entries from `Feature::cron()` as `CronEntry::new("0 */6 * * *", MY_WORKER).args(json!({..}))` (UTC, no catch-up).
+- Enqueue through `state.services.get::<mydia_jobs::Jobs>()`: `insert(MY_WORKER.new_job(args))` returns `Inserted { job, conflict }`; `insert_in(&txn, ..)` joins a `Db::write_txn`; `insert_all` ignores unique options, as Oban's. `NewJob` overrides per insert: `.schedule_in(secs)`, `.scheduled_at(dt)`, `.unique(..)`, `.no_unique()`, `.queue(..)`, `.priority(..)`, `.meta(..)`. `Unique::new()` is Oban's default (60 s on args, queue, worker; every state but cancelled/discarded); `.infinity()`, `.period(s)`, `.fields(&[UniqueField::..])`, `.keys(&[..])`, `.states(UniqueStates::..)`, `.timestamp(..)` give the other forms.
+- The engine starts after every feature's `after_start` (put work that must precede any job there) and stops before the features' `stop`. Events: `jobs.started`, `jobs.finished` (admins). A fetch claims only rows whose worker some feature registers; rows of other (not yet ported) workers stay untouched in their state.
+
+## Kernel GraphQL (`crates/kernel/graphql`)
+
+The player schema is one async-graphql schema. Each slice that owns player fields has `src/graphql.rs` with `XQuery`/`XMutation` (`#[derive(MergedObject, Default)]`), merged by `crates/server/src/graphql.rs` into `RootQueryType`/`RootMutationType`; add a slice's objects to the tuple there. Served at `GET`/`POST /api/graphql` (GraphiQL at `/api/graphiql` in debug builds). The Elixir contract is snapshotted in `parity/graphql/` by `scripts/sync-graphql-contract.sh <mydia-repo> <commit>` (the schema, the Library API schema `library.graphql`, the player's own documents under `parity/graphql/player/` and the commit in `COMMIT`); `crates/server/tests/player_contract.rs` compares the whole SDL, validates every player document and runs them on the fixture library. The whole player schema ships in Phase 2, including the fields `library`, `accounts`, `collections` and `system` own. Player auth: `MediaUser` extractors accept a paired device's media token on stream, HLS, subtitle and download-file routes only; GraphQL takes a cookie, bearer or API key.
+
+- Context: every request carries `GqlCtx { state, principal, source, device_profile }`; resolvers use `CtxExt` (`ctx.gql()`, `ctx.user()?`). Every root field except `login`, `verifyTotp`, `refreshMediaToken`, `refreshAccessToken`, `serverCompatibility`, and the anonymous-empty playback rails `continueWatching`, `upNext` and `unwatched` (Elixir's `DiscoveryResolver` answers `[]` when signed out) carries `#[graphql(guard = "RequireAuth")]` (message `Authentication required`); a resolver refusing access returns `errors::unauthorized()`. `errors::message_with(msg, details)` is Elixir's `{:error, message:, details:}`: `details` sits at the top level of the error object.
+- Errors: `errors::absinthe_compat` (run by the executor) rewrites validation texts to Absinthe's and nulls failed fields in `data`; `errors::to_json` writes the body. async-graphql never propagates a failed non-null field to its parent, so a field that can fail must be nullable as in Elixir. `errors::ComplexityLimit` is Absinthe's `max_complexity: 200` (skipped for `Source::P2p`); `ComplexityLimit::with_root_costs` adds per-root-field costs (the Library API schema, `library_api`, a second schema at `/api/library/graphql` with its own `x-api-key` auth through `Authenticator::library_api_key`).
+- `node_id` (`movie:<id>`, `season:<show>:<n>`, ...; only `Season.id` and `node(id:)`), `cursor::paginate` (Elixir's in-memory pagination; edge cursors page-relative, `pageInfo` absolute; `PageInfoData` is plain data, the GraphQL `PageInfo` type belongs to `library`), scalars `GqlDateTime::{secs, usec}` and `GqlDate`, `sdl::{canonicalize, diff, definitions}` for SDL gates.
+- p2p: `GraphqlHandle` (registered in `Services` before any `provide`, filled when the router is built) gives the `GraphqlExecutor`.
+- Resolvers must be `async` (async-graphql); test files allow `clippy::unused_async`.
+
+## UI parity against Elixir
+
+`scripts/ui-parity.sh` compares the SPA against the Elixir LiveView UI at the commit in `crates/kernel/db/baseline/BASELINE.toml` (screen-by-screen screenshots, text/controls model, interactive states). It seeds through `parity/elixir/ui-seed.exs`, caches Elixir baselines under `~/.cache/mydia-rs-ui`, and writes per-run artifacts under `web/visual/out/`. `--live` compares both apps directly and refreshes baselines; without it the cached Elixir baselines are used. The screen catalog and its coverage guard live in `web/visual/` (see `web/visual/README.md`); the curated gap register is `docs/plan/ui-parity-gaps.md`. The differential run needs the Elixir checkout and is local/manual like `scripts/relay-replay.sh`; the catalog coverage test runs in `pnpm -C web test`.
+
+## Tests
+
+```
+cargo nextest run --workspace                      # all tests
+cargo nextest run -p mydia-core                    # one crate
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
+```
+
+Each crate builds its integration tests as one binary, `integration`: `Cargo.toml` sets `autotests = false` and a `[[test]]` with `path = "tests/main.rs"`, and `tests/main.rs` lists every `tests/*.rs` as `#[path = "<file>.rs"] mod <file>;` (so `include_str!` paths stay relative to `tests/`) and declares the shared helpers (`mod common;`, `mod support;`) once, which the files reach as `use crate::common;`. One binary per file linked a full copy of the dependencies per file, hundreds of GB of `target/` over time. A new test file must be added to `tests/main.rs`; `integration_tests_are_one_binary` (mydia-server) fails otherwise. Run one file's tests with `cargo nextest run -p <crate> --test integration <file>::`.
+
+Test and run switches for the player (Phase 2):
+
+- `MYDIA_REQUIRE_FFMPEG=1` makes missing ffmpeg a failure instead of a skip (CI and the dev shell set it); run the full suite with it.
+- The relay's Redis tests each start their own `redis-server` (on `PATH` in the dev shell) and skip without one; `MYDIA_REQUIRE_REDIS=1` (CI) makes its absence a failure.
+- `MYDIA_TEST_P2P=1` enables `tests/p2p.rs::two_hosts_end_to_end_graphql` in `mydia-remote-access` (two real iroh hosts on loopback, no relay). Otherwise no test starts an iroh host or touches the network, and server tests set `ENABLE_REMOTE_ACCESS=false`.
+- `ENABLE_PLAYER` (default on; `false` or `0` turns off `/player`, `/api/graphql`, the stream, HLS, playback and download routes, thumbnails and `/api/player/v1`, answering 404) and `ENABLE_REMOTE_ACCESS` (default on, and only while the player is on). `MYDIA_PLAYER_WEB_DIR` is the Flutter web build `/player` serves (none: 404; the server ships no build). `P2P_KEYPAIR_PATH` (else `$MYDIA_DATA_DIR/p2p_keypair.bin`) is the p2p identity: reuse an Elixir install's file to keep its node id.
+- `scripts/replay.sh --requests parity/replay/player.toml` replays the player GraphQL and routes against Elixir (see "Differential replay").
+
+CI (`ci.yml`) also runs the suite natively on Windows (the `native` job, `Server / test-windows-latest` and `Server / clippy-windows-latest`; a failure there does not hold back the Linux image), and `release-server.yml` runs it on macOS (arm64), which no push or pull request does because macOS runners are scarce: clippy and nextest over the workspace except `mydia-relay`, with ffmpeg installed. Gate a test that needs Unix-only APIs with `#[cfg(unix)]`; build expected stored paths with `mydia_core::paths::to_stored`, not `display()`.
+
+Database tests run on SQLite always, and on Postgres when `MYDIA_TEST_POSTGRES_URL` is set and a server answers there. The dev shell sets it to the worktree's own server, which runs under `devenv up` (below); start it with `devenv up -d postgres` before running database tests. When nothing answers on the worktree's own port, shell entry reuses another worktree's answering Postgres of the same repository (its port is derived from its path), exports that URL and prints which server it picked; when no server answers anywhere it prints a warning that database tests will run on SQLite only. `scripts/test-postgres-url` prints the resolved URL (exit 1 when none answers), and Claude sessions re-resolve it before every command (`scripts/agent-env`). CI starts its own server and sets `MYDIA_REQUIRE_POSTGRES=1`, which makes a missing URL or server a failure.
+
+## Dev environment (devenv)
+
+`devenv.nix` (with `devenv.yaml` and `devenv.lock`) defines the dev environment (Linux only): the toolchain from `rust-toolchain.toml`, nextest, mold, kache, Node 24, pnpm, Postgres 17, `redis-server`, ffmpeg and Playwright's Chromium, and outside CI the player's tools (Flutter from `player/.fvmrc`, wasm-pack, rqbit) and the git hooks. Enter it with `direnv allow` (`.envrc`) or `devenv shell`; without either, run commands as `devenv shell -- <command>`. Entering it starts nothing. `devenv up` starts everything: this worktree's Postgres, `mydia serve` (`processes.mydia`, on `PORT`) and Vite (`processes.vite`, on `VITE_PORT`, after `pnpm -C web install`); `devenv up -d postgres` starts only the database, `devenv processes down` stops them all. CI runs the server jobs (`ci-server.yml`) in the same shell and the player, plugin and guard checks through the flake (`nix/ci/`). Claude Code sessions load it through the SessionStart hook in `.claude/settings.json` (`scripts/agent-env`, which caches each worktree's exports in `.devenv/agent-exports.sh` through `scripts/devenv-exports`); a command run in a different worktree from the one the session started in gets that worktree's environment. The SessionEnd hook (`.claude/hooks/stop-worktree-devenv.sh`) stops what `devenv up` started in a `.claude/worktrees/` checkout.
+
+Each git worktree is its own devenv project, with its state under `.devenv/` (gitignored):
+
+- **Ports.** `PORT` (used by `mydia serve`) is `20000 + (first 8 hex digits of sha256(worktree path) mod 400) * 10`, computed in `devenv.nix`. `VITE_PORT` (used by `pnpm -C web dev`, which proxies `/api` to `PORT`) is `PORT + 1`, and `MYDIA_PG_PORT` is `PORT + 2`. `devenv.yaml` sets `strict_ports`, so a port another program holds is an error, never a silently different port.
+- **Postgres.** Each worktree has its own server, run by `devenv up` (data in `.devenv/state/postgres`, listening on `127.0.0.1:$MYDIA_PG_PORT`, trust auth on loopback, `fsync=off` because its data is disposable: delete that directory to start over). `MYDIA_TEST_POSTGRES_URL` (`postgres://postgres@127.0.0.1:$MYDIA_PG_PORT/postgres`) is always set, but on shell entry `scripts/test-postgres-url` resolves the URL database tests actually use: this worktree's server if it answers, otherwise another worktree's answering Postgres of the same repository (the shell exports that URL and prints `using ...`), otherwise the URL stays at this worktree's port and the shell warns that database tests will run on SQLite only. An explicit `MYDIA_TEST_POSTGRES_URL` naming a server outside the repository's worktrees is never replaced. `devenv shell -- scripts/test-postgres-url` prints the choice and exits 1 when none answers; `devenv up -d postgres` starts this worktree's server. Bare `psql` opens the `mydia_dev` database. `processes.mydia` runs `mydia serve` on SQLite in `.devenv/state/mydia_dev.db`, or with `DATABASE_TYPE=postgres` on the `mydia_dev` database. Entering the shell stops a server the old `scripts/dev-pg` left running on the same port (`.dev/pg`; delete `.dev/` afterwards); until then `devenv up` reports that port in use. `processes.mydia` generates its `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY` once per worktree (`.devenv/state/mydia-secrets`) unless the environment sets them.
+- **target/.** Every worktree builds into its own `target/`, so no build waits for another worktree's cargo lock and deleting a worktree frees its build. On first shell entry a linked worktree without `target/` gets a copy of the main checkout's `target/debug` (`scripts/seed-target`, the devenv task `mydia:seed-target`): `cp --reflink=auto` under cargo's lock, so on btrfs or XFS it is instant and shares disk blocks until a crate is rebuilt, and the first build compiles only what differs between the checkouts. Cargo never deletes old artifacts, so a long-lived `target/` (the main checkout's above all) grows with every dependency, feature and flag change: `cargo clean` it now and then.
+- **kache.** Outside CI the shell sets `RUSTC_WRAPPER` to kache (`pkgs.kache`) and puts its shims (`pkgs.kache.shims`: `cargo`, `cc`, `rustdoc`, ...) first on `PATH`, so compiler outputs are cached in `~/.cache/kache` and shared by every worktree and checkout; kache's Cargo shim also seeds a new `target/` from units another checkout built. `kache stats --last-build` and `kache explain` inspect a build, `kache clean --stale 14d` frees old targets, `kache daemon stop` stops the background daemon, and `KACHE_DISABLED=1` bypasses kache for one command. The first edit to a crate in a restored target rebuilds it and its dependents incrementally (not from cache) until incremental state exists. In CI the shell leaves kache out (`CI` is set): the cargo jobs restore their compiled dependencies from the Actions cache instead (`.github/ci.md`, "The Actions cache budget").
+- **Overrides.** `devenv.local.nix` (gitignored) is merged into `devenv.nix`, for example `{ env.PORT = "31330"; }` when two worktrees land on the same slot; the other ports follow `PORT`.
+
+Dev builds compile the dependencies with `opt-level = 1` and keep only line tables (`[profile.dev]` in `Cargo.toml`); set `CARGO_PROFILE_DEV_DEBUG=true` for full debug info. The dev environment's tests are `devenv shell -- scripts/test-dev-env.sh [case...]`.
+
+## Releases
+
+Releases are cut from `master` by `.github/workflows/release.yml`. Native macOS (arm64) and Windows (x64) server binaries are built by `.github/workflows/release-server.yml`, dispatch only for now; its tag path expects strict-semver `v<major>.<minor>.<patch>[-prerelease]` tags. `relay-v*` tags stay with `relay-release.yml` (see `docs/relay/cutover.md`). The workflow is not devenv-based: `meta` validates the tag or dispatch input, `web` builds `web/dist`, `macos` and `windows` build and smoke-test the binaries, and `publish` writes `SHA256SUMS`, attests both assets and creates or updates the GitHub Release. `workflow_dispatch` (input `version`, default `0.0.0-dev`) is a dry run that never runs `publish`. Builds get `BUILD_VERSION` (the tag without `v`) and `BUILD_COMMIT` (`github.sha`) through the environment at compile time: `mydia_http::build_version()` is the bare version used for OpenAPI `info.version`, `mydia_http::server_version()` the display string (`<version>*<sha7>`, used by `--version`, `/api/v1/health`, `serverCompatibility` and `mydia_build_info`), and `mydia_system::compat::release_version()` the bare version used by update-check. Cargo.toml versions are not bumped per release. Secrets are repository Actions secrets: Apple (`APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`) are required on tags, so missing ones fail the `macos` job and block publishing; Windows (`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`) are optional, so an unsigned Windows binary is allowed, while a PFX without its password fails on tags. Operator steps, verification and rollback: [`docs/release.md`](docs/release.md); spec: https://board.mydia.dev/NEXT/pages/180, plan: https://board.mydia.dev/NEXT/pages/181.
+
+## SPA (`web/`)
+
+React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `pnpm -C web build` writes `web/dist`, which the `mydia` binary embeds; debug builds fall back to a placeholder, release builds require the real dist.
+
+- Feature folders mirror slices: `web/src/features/<slice>/` with its pages, tests and a `routes.tsx` registered in `web/src/router.tsx`.
+- Call the API only through the generated `api` client (`web/src/api/client.ts`, openapi-fetch) inside TanStack Query hooks. No hand-written `fetch`, no hand-written response types.
+- After changing a Rust handler or its OpenAPI schema, run `pnpm -C web gen:api` and commit `web/src/api/schema.d.ts` (CI fails if it is stale).
+- Translations ([`web/i18n/README.md`](web/i18n/README.md)): every text a user sees goes through `t()`/`pt()`/`nt()`/`npt()` (`useT()` in components, `web/src/i18n`) with the English text as a literal msgid; text in a table is marked with `msgid()`, and a server message is shown with `errorText()` or `serverText()`. After changing UI text run `pnpm -C web i18n:extract` and commit `web/i18n/*.pot`; `web/i18n/i18n.test.ts` fails on a stale template and on untranslated English in JSX. Weblate writes the `.po` files (never edit them by hand), and the Vite plugin `web/i18n/plugin.ts` builds the catalogs from them, so no generated catalog is committed.
+- Shell and auth (`web/src/app`): pages needing a signed-in user are children of the `authed` layout route in `router.tsx` (guarded by `requireAuth()`); `/admin/*` routes add `beforeLoad: requireAuth("admin")`. Use `useMe()` for the user (`signedIn()` drops every cached query but `bootstrap`, so a new sign-in never shows the last user's data), `RequireRole` to hide UI by role, `registerEventInvalidations(topic, queryKeys)` to refresh queries on live events, `useEventPayload(topic, fn)` to act on a live event's payload (e.g. the activity feed's live insert), and `posterUrl`/`backdropUrl`/`stillUrl`/`profileUrl` (`app/media.ts`) for images. Component tests render the whole app with `renderApp(path)` and stub the API with `stubApi({...})` from `web/src/test/app.tsx`.
+- Lint and format: Biome (`web/biome.json`, pinned exactly in `package.json`) owns formatting (width 100, double quotes, semicolons, trailing commas), import order and lint rules (`recommended` plus stricter ones: no `any`, no `!` non-null assertions outside tests, block statements, exhaustive hook deps, no floating or misused promises, no `console` outside tests). `pnpm -C web lint` (`biome ci`, warnings fail) must pass before committing and runs in CI; `pnpm -C web fix` applies formatting, import order and safe fixes. Never turn a rule off for the codebase to get a check through: suppress one spot with `// biome-ignore lint/<group>/<rule>: <reason>` (in JSX, `{/* biome-ignore ... */}`). Markup that mirrors Elixir's LiveView for UI parity and trips an a11y rule is suppressed this way with the reason `mirrors Elixir markup (UI parity)`. Generated files (`src/api/schema.d.ts`, `*.generated.ts`) are excluded. Mechanical reformat commits go in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
+- Checks: `pnpm -C web lint`, `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). The dev shell provides Chromium. `@playwright/test` is pinned to nixpkgs' Playwright, so bump both together: the shell warns when they differ. `MYDIA_E2E_CHROMIUM` still overrides the browser.
+- e2e projects run `setup` (creates the admin) → `seed` (`e2e/seed.ts` loads `e2e/fixtures/library.sql`, Elixir encodings, into the server's SQLite file `MYDIA_E2E_DB` with `node:sqlite`, Node ≥ 22.5) → `app`.
+
+## Simplified code
+
+Wherever code simplifies, approximates or stubs Elixir behaviour (a reduced parser, partial semantics, missing edge cases, a fail-closed shortcut, a stub, a timer instead of a job), mark it on that code with `// SIMPLIFIED(<ledger surface id or slice>): <what differs from Elixir and what a full port needs>`, and start the matching sentence in the ledger entry's `notes` with `SIMPLIFIED:`. Such an entry is not `verified` unless the simplification is unobservable, in which case the entry says why in `unobservable = "<reason>"`. `rg 'SIMPLIFIED'` lists them all, for the sweep before cutover.
+
+## Wiring checks
+
+`parity check` also checks that code is connected, not only that it compiles and passes its own tests (`parity/src/wiring.rs`; "code" is production code: outside `tests/`, `benches/`, `examples/` and before a file's first `#[cfg(test)]`):
+
+- A `SIMPLIFIED(<id>)` marker on a `verified` entry, or a `verified` entry whose notes contain `SIMPLIFIED:`, fails unless the entry has `unobservable`.
+- A `SettingDef` const no code reads (`&NAME`, `NAME.<field>`, or its key as a string literal outside its definition) fails unless it carries `.unconsumed("<what is missing>")`; a `verified` `config:<key>` entry for such a key fails.
+- A `WorkerDef` const nothing enqueues (no `new_job`, no `CronEntry`, no other mention outside its definition, `Worker::def` and re-exports) fails unless it carries `.not_enqueued("<what is missing>")`; a `verified` `job:<name>` entry for such a worker fails.
+- A production `impl` of a hook trait (a trait in `crates/features/<slice>/src/hooks.rs`) that keeps one of the trait's default method bodies fails unless `parity/wiring.toml` lists `"<Trait>::<method> for <Impl>"` under `[hook_defaults]` with a reason.
+
+Each allowance fails once it is stale (the setting is read, the worker enqueued, the method implemented), so remove it with the fix. At runtime, `crates/server/tests/wiring.rs` boots the server and fails when a slice looks up a hook (`services.get::<dyn Trait>()`) that no feature provides, unless the test lists it in `OPTIONAL` (absent by configuration, or a test seam) or `NOT_PROVIDED` (a known gap) with a reason.
+
+## Parity evidence
+
+A ledger entry marked `verified` lists evidence tests, and `parity check --junit <file>` (repeatable; reports are merged, worst outcome wins) requires each to have passed. An evidence string is `<classname>::<name>` exactly as the JUnit reporter writes it:
+
+- Rust (nextest): `mydia-indexers::integration::api::lists_indexers` (binary id, then test path): an integration test's binary id is `<package>::integration` and its path starts with its file's module (`api` for `tests/api.rs`); a unit test's binary id is the package alone (`mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir`).
+- Playwright e2e (`web/test-results/junit.xml`): `<spec file>::<test title>`, e.g. `smoke.spec.ts::app_loads_and_reports_health`. Titles are snake_case and unique per spec file. Spec files in subfolders of `web/e2e/` would appear with their relative path as classname. Playwright projects (`setup`, which creates the first admin, `seed`, which loads `e2e/fixtures/library.sql`, then `app`, signed in as the admin via `e2e/.auth/admin.json`) do not change the format: the project name only appears as the suite's `hostname`, so a spec must run in one project only.
+
+CI runs `check` with one `--junit` per test shard and one for the e2e. Locally: `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml --junit web/test-results/junit.xml` after `cargo nextest run --workspace --profile ci` and `pnpm -C web e2e`.
+
+An entry is `verified` when its surface works as in Elixir apart from parts owned by slices of later phases, which its `notes` name with their phase; deliberate deviations are named in `notes` too. A surface missing anything inside its own phase's scope stays `ported`, with `notes` listing what is missing.
+
+## Differential replay
+
+`scripts/replay.sh <elixir-db-copy> <port-left> <port-right>` runs Elixir mydia and `mydia serve` on two copies of one database (a SQLite file or a `postgres://` URL) and replays `parity/replay/v1.toml` against both with `parity replay`; `scripts/replay.sh --init <dest>` builds a seeded install to replay against. `scripts/replay.sh --requests parity/replay/player.toml ...` replays the player API (GraphQL `document` + `variables` + `operation`, per-request `headers`, `compare_headers`/`ignore_body` for streaming routes); it turns the player on for Elixir, which answers 404 otherwise. The script header lists its environment (`MYDIA_ELIXIR`, `MYDIA_ELIXIR_PATH`, `MYDIA_REPLAY_PG_CONTAINER`, ...). Every `ignore` or `sort_arrays_by` in a request file names the deviation it covers.
+
+The metadata relay has its own: `devenv shell -- scripts/relay-replay.sh <mydia-repo>` runs the Elixir relay (a throwaway worktree at `parity/relay/COMMIT` with `parity/relay/replay.patch`) and `mydia-relay` against the fake upstream `parity relay-upstream` (hand-built answers in `parity/relay/upstream/`), replays `parity/replay/relay.toml` (raw bodies in `parity/relay/requests/`, Ed25519 test keys in `parity/relay/keys/`), then compares the two data directories and the upstream counts with `parity relay-state` (rules in `parity/relay/state.toml`). Request files can also `unfill` a captured per-side value, `sort_lines` of a text body and `ignore_headers`; `state.toml` can `exclude_rows`, each with a reason.
+
+The release parser has its own: `scripts/release-parser-diff.sh <mydia-repo>` seeds a throwaway Elixir library (`parity/elixir/replay-seed.exs init`: two movies and a show with episodes), builds one input list from release-style names of the seeded items plus the harvested Sonarr/Radarr/bitmagnet corpus (`crates/shared/mydia_release_parser/tests/fixtures`), parses it with Elixir (`parity/elixir/release-parser-dump.exs`) and Rust (`parity release-parse`), and compares the normalized dumps with `parity release-diff`. Every difference must be listed in `parity/release-parser/exceptions.toml` with a reason; an exception matching no difference fails. It is local/manual like the relay replay.
+
+## Git
+
+The pre-commit hooks (`devenv.nix`, `git-hooks.hooks`) run in the devenv shell: commit with direnv loaded or through `devenv shell -- git commit ...`. devenv installs them on shell entry and generates `.pre-commit-config.yaml` (git-ignored).
+
+**Verify every commit landed with `git show --stat`.**
+
+Two independent mechanisms cause a `git commit` to exit 0 having committed less
+than you asked for.
+
+The prek pre-commit hook stashes unstaged changes on every commit, runs the
+cargo, web and dart checks, then restores. Anything left unstaged is
+excluded from the commit, which still exits 0. Stage everything intended for a
+commit before invoking `git commit` (`git add -A`, or name every path). A lone
+` M` in `git status --porcelain` right after a commit is the tell; fix with
+`git add <path> && git commit --amend --no-edit` while it is unpushed.
+
+That stash also briefly holds `.git/index.lock`, so back-to-back `git commit`s in
+a single shell command race the previous commit's still-running hook and fail with
+`fatal: Unable to create '.git/index.lock': File exists`. Run each commit in its
+own step. The lock is the hook's, not another session's. Only `rm -f
+.git/index.lock` after confirming it is stale, and never bypass the hook with
+`--no-verify`.
 
 ## Player (Flutter)
 
@@ -116,729 +276,17 @@ Linux desktop packaging, native for a third reason: `flatpak-builder` drives bub
 - `flatpak-builder` shells out to `appstreamcli` on the host during export. Without it the build dies at the very last step, *after* mpv, libplacebo, libass, Flutter and the Rust cdylib have all compiled.
 - Build state (`build-dir/`, `staged-repo/`, `.flatpak-builder/`) always lands in the **main checkout**, never the current worktree, so the builder cache is shared, the `staged` remote survives a worktree deletion, and the 80M `build-dir` stays clear of the `dart-analyze` pre-commit hook, which ignores `.gitignore` and blocks every commit once it walks build output. Override with `MYDIA_FLATPAK_BUILD_DIR`, `MYDIA_FLATPAK_STATE_DIR`, `MYDIA_FLATPAK_REPO`.
 
-## Project guidelines
+## Specs and plans
 
-- Use `mix precommit` alias when you are done with all changes and fix any pending issues
-- Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
+Specs and plans live on Board (https://board.mydia.dev), project NEXT for the Rust server and MYD for everything else, never in the repo. The pre-commit hook rejects `design/` (except `design/brand/`) and the planning folders under `docs/`. Board is public, so a link is fine in a PR body; code, comments and docs still state the reasoning inline.
 
-### Download client gotchas
-
-- Debrid provider modules live under `lib/mydia/downloads/client/debrid/providers/` and are exercised with Bypass tests under `test/mydia/downloads/client/debrid/providers/`.
-- TorBox is documented as bypass-only in `Mydia.Downloads.Client.Debrid.Providers.TorBox`: treat live-account failures as provider/client integration issues until proven otherwise.
-- Req multipart file fields must use the `{body, opts}` shape, for example `file: {bin, filename: "release.torrent", content_type: "application/x-bittorrent"}`. `Req.Utils.encode_form_part/2` only has clauses for `{name, {value, opts}}` and `{name, value}`, so a three-element `{name, value, opts}` tuple raises `FunctionClauseError` on *every* upload, not just malformed ones. Field names that are not valid keyword keys (`:"files[]"`) still need the explicit two-tuple form `{:"files[]", {bin, opts}}`.
-- TorBox no-seed states such as `"stalled (no seeds)"` are provider-side stalls, not immediate terminal failures. Keep them active so `DownloadMonitor`/`StallDetector` can observe them over the configured grace window before escalation.
-
-### DRY Patterns (Don't Repeat Yourself)
-
-**Extract repeated logic into private functions:**
-
-    # BAD: duplicated validation logic
-    def create_show(attrs) do
-      if String.length(attrs["title"] || "") > 0 do
-        # ...
-      end
-    end
-
-    def update_show(show, attrs) do
-      if String.length(attrs["title"] || "") > 0 do
-        # ...
-      end
-    end
-
-    # GOOD: extract to private function
-    defp valid_title?(attrs), do: String.length(attrs["title"] || "") > 0
-
-**Use `with` for sequential operations instead of nested case:**
-
-    # BAD: deeply nested case statements
-    case fetch_show(id) do
-      {:ok, show} ->
-        case fetch_seasons(show) do
-          {:ok, seasons} ->
-            case update_metadata(show, seasons) do
-              {:ok, updated} -> {:ok, updated}
-              {:error, reason} -> {:error, reason}
-            end
-          {:error, reason} -> {:error, reason}
-        end
-      {:error, reason} -> {:error, reason}
-    end
-
-    # GOOD: flat with statement
-    with {:ok, show} <- fetch_show(id),
-         {:ok, seasons} <- fetch_seasons(show),
-         {:ok, updated} <- update_metadata(show, seasons) do
-      {:ok, updated}
-    end
-
-**Centralize business logic in context modules:**
-
-- **Never** duplicate query logic across LiveViews or controllers
-- **Always** put queries and business logic in context modules (e.g., `Mydia.Media`, `Mydia.Libraries`)
-- Create reusable query functions: `list_shows/1`, `get_show!/1`, `list_shows_with_seasons/1`
-
-**Leverage existing components - check before creating:**
-
-- **Always** check `core_components.ex` before creating new UI components
-- **Always** use `<.input>`, `<.button>`, `<.modal>`, `<.table>` from core components
-- **Never** duplicate styling - if a pattern repeats 3+ times, extract to a component
-
-**Create shared function components for repeated UI patterns:**
-
-    # In core_components.ex or a dedicated components module
-    attr :show, :map, required: true
-    def show_card(assigns) do
-      ~H"""
-      <div class="card bg-base-100 shadow-xl">
-        <figure><img src={@show.poster_url} /></figure>
-        <div class="card-body">
-          <h2 class="card-title">{@show.title}</h2>
-        </div>
-      </div>
-      """
-    end
-
-**Use module attributes for repeated values:**
-
-    # BAD: magic strings scattered throughout
-    def fetch_metadata(show) do
-      Req.get("https://api.metadata-relay.example.com/shows/#{show.id}")
-    end
-
-    # GOOD: module attribute
-    @metadata_relay_url Application.compile_env(:mydia, :metadata_relay_url)
-
-    def fetch_metadata(show) do
-      Req.get("#{@metadata_relay_url}/shows/#{show.id}")
-    end
-
-### Development environment
-
-This project uses [devenv.sh](https://devenv.sh) for local development, auto-loaded per git worktree via [direnv](https://direnv.net). The daily loop runs natively (no Docker dev container); each worktree derives its own non-colliding ports and isolated state. **Always** use the `./dev` command wrapper (a thin shim over devenv) instead of running commands directly:
-
-- **Process lifecycle**: `./dev up [-d]`, `./dev down`, `./dev restart`, `./dev logs <process>`, `./dev ps`
-- **Interactive shells**: `./dev shell`, `./dev iex`, `./dev bash`
-- **Mix commands**: `./dev mix <args>` (e.g., `./dev mix test`, `./dev mix ecto.migrate`)
-- **Common shortcuts**: `./dev test`, `./dev format`, `./dev deps.get`, `./dev ecto.migrate`
-
-Prerequisites: Nix, devenv, and direnv (see `docs/contributing/setup.md`). Run `./dev` without arguments to see all available commands.
-
-**Examples**:
-
-- `./dev up -d` - Start the worktree stack in the background
-- `./dev test` - Run all tests (automatically sets up test database)
-- `./dev mix ecto.migrate` - Run database migrations
-- `./dev shell` - Open an interactive devenv shell
-- `./dev logs phoenix` - Show the Phoenix process logs
-
-### User management
-
-- **Development**: `./dev mix mydia.user <command>` (list, add, delete, reset-password)
-- **Production container**: `mydia-cli user <command>` (wraps the mix task via release eval)
-- **Default dev credentials**: username `admin`, password `adminadmin`
-
-### Git Guidelines
-
-**Run git commands inside the devenv shell:**
-
-Always run `git` (especially `git commit`) from inside the devenv shell — i.e. with direnv loaded in the worktree, or via `devenv shell -- git commit -m "message"`.
-
-The pre-commit hooks (defined in `devenv.nix` under `git-hooks.hooks`) lint Rust via the toolchain pinned in `rust-toolchain.toml`. Running git outside the devenv environment can fail to find the toolchain on `PATH` and is not guaranteed to use the same compiler the hooks expect. devenv installs the hooks automatically on shell entry; it owns the generated `.pre-commit-config.yaml` (git-ignored).
-
-**Working with uncommitted changes:**
-
-Uncommitted changes from other agents or sessions are normal. Focus on your task and leave unrelated changes alone.
-
-**Basic workflow:**
-
-- Check status: `git status` and `git diff` to see what you're changing
-- Make your changes directly to files as needed
-- Stage your files: `git add <your-files>`
-- Commit your work when ready
-- If you need to unstage specific files: `git restore --staged <file>`
-
-**When compilation errors occur:**
-
-- Errors in your code → fix them
-- Errors in other files → ignore them, continue with your task, another agent will handle it
-- Run specific tests that work: `./dev mix test test/your_test.exs`
-
-**Selective staging:**
-
-To commit only some files when multiple files are staged:
-
-```bash
-# Unstage the files you don't want to commit
-git restore --staged file3.ex file4.ex
-
-# Commit the remaining staged files
-git commit -m "message"
-```
-
-**Verify every commit landed with `git show --stat`.**
-
-Two independent mechanisms cause a `git commit` to exit 0 having committed less
-than you asked for.
-
-The prek pre-commit hook stashes unstaged changes on every commit, runs `mix
-format` plus the cargo and dart checks, then restores. Anything left unstaged is
-excluded from the commit, which still exits 0. Stage everything intended for a
-commit before invoking `git commit` (`git add -A`, or name every path). A lone
-` M` in `git status --porcelain` right after a commit is the tell; fix with
-`git add <path> && git commit --amend --no-edit` while it is unpushed.
-
-That stash also briefly holds `.git/index.lock`, so back-to-back `git commit`s in
-a single shell command race the previous commit's still-running hook and fail with
-`fatal: Unable to create '.git/index.lock': File exists`. Run each commit in its
-own step. The lock is the hook's, not another session's. Only `rm -f
-.git/index.lock` after confirming it is stale, and never bypass the hook with
-`--no-verify`.
-
-`./dev shell -- <cmd>` and `./dev bash -c "<cmd>"` both silently discard the
-command you pass them: the `dev` script's `shell` case ignores its arguments and
-its `bash` case does not forward `"$@"`. `./dev shell -- git commit -m "msg"`
-prints normal-looking output and exits 0 having committed nothing. Use
-`devenv shell -- <cmd>` directly, and for commits
-`devenv shell -- git commit -F <msgfile>`. `./dev mix <args>` does forward
-correctly.
-
-**Worktrees**
-
-New worktrees branch from `origin/master`, which is often newer than the local
-main checkout, so the worktree can contain code the main checkout has never seen.
-Enter the worktree **before reading a single file**: the harness blocks writes to
-the shared checkout but never reads, so exploring first and entering later
-silently poisons everything already read. A plan built on stale reads looks
-perfectly implemented and can revert someone else's merged fix. Verify a finished
-diff against `origin/master`, not against your own plan, and treat a file the plan
-never mentioned appearing in `--stat` as the tell.
-
-A new worktree's first devenv shell copies the main checkout's `deps/`, compiled
-dependencies and `native/*/target` (`scripts/seed-worktree-build.sh`, reflinked
-on btrfs), so it compiles only the mydia app and what differs: about 2 minutes
-instead of 8. Keep the main checkout's `_build` warm and new worktrees stay
-cheap.
-
-`origin/master` also moves during long runs, and a sibling worktree may be
-building the same feature right now. Before writing a spec, check
-`ls .claude/worktrees/` for an in-flight worktree matching your topic, and
-the MYD project on Board for an open issue on it.
-
-A worktree can be **deleted mid-session**. The symptom is a sudden enormous
-failure count (one run reported 666 failures out of 9594, almost all
-`UndefinedFunctionError ... module is not available` plus `File.Error`) against a
-checkout that no longer exists. Commit and push each logical change as you finish
-it rather than batching; origin is the only durable copy. When a suite suddenly
-fails en masse that way, check `ls` of the worktree and `git worktree list` before
-debugging the code.
-
-**Migration filenames.** Migrations here are habitually stamped with round numbers
-(`20260811130000`), and with many parallel branches in flight two routinely pick
-the same version. `Ecto.Migrator` raises `migration version N is duplicated`, and
-because `lib/mydia/application.ex` starts `{Ecto.Migrator, ...}` in the
-supervision tree, a duplicate is a boot failure on every install. It only appears
-once both branches merge, so neither PR's CI catches it. Prefer a real timestamp,
-and check every remote branch before finalising a filename:
-
-```bash
-git fetch --all --prune   # git branch -r reads local tracking refs only
-for b in $(git branch -r --format='%(refname:short)' | grep -v HEAD); do
-  git ls-tree -r --name-only "$b" -- priv/repo/migrations 2>/dev/null | xargs -r -n1 basename
-done | cut -d_ -f1 | sort | uniq -d
-```
-
-**Editing `./dev` itself.** The script starts with `set -e`, so
-`some_command; code=$?` dies before the assignment runs. Use
-`exit_code=0; some_command || exit_code=$?`.
-
-**Babysitting PRs.** When asked to create a PR and babysit it until merged:
-- Push the branch to origin (`git push -u origin <branch>`) and create the PR (`gh pr create`).
-- Enable auto-merge immediately (`gh pr merge <pr-number> --auto --merge`).
-- Poll checks and review comments (`gh pr checks <pr-number>`, `gh pr view <pr-number> --comments`).
-- Actively review and resolve CodeRabbit comments or reviewer feedback: evaluate technical validity, apply changes, run `./dev mix precommit`, commit inside devenv shell, and push to update the PR.
-- Monitor until CI checks complete and the PR is successfully merged into `master`.
-- Only clean up or delete the worktree after the merge is verified.
-
-### Specs and plans
-
-Specs and implementation plans live on Board (https://board.mydia.dev), in
-project MYD, never in the repo. Board is a self-hosted Lific instance on can-1
-(`infra/kubernetes/apps/board/`): anyone can read it, only the maintainer and
-their agents can write. The pre-commit hook rejects `design/` and the planning
-folders under `docs/` (which publishes to docs.mydia.dev). Write them through
-the `board` MCP server:
-
-1. A brainstorm ends with one MYD issue per feature, in backlog, titled with
-   the feature name and carrying its area labels (Player, Server, Downloads,
-   Media, Web UI, Infra, CI, Website, Relay). The spec is a page in the Specs
-   folder titled `Spec: <topic>`, with the same labels, linked from the issue's
-   description. When it is approved, the issue moves to todo.
-2. The implementation plan is `Plan: <topic>`, a page in the Plans folder,
-   linked from the same issue.
-3. The branch name and PR title carry the identifier (`MYD-N`). omp and
-   subagents that need the plan as a file get a copy fetched into the
-   gitignored `.superpowers/`. That copy is scratch: revisions go back to the
-   Board page.
-4. The issue moves to active when work starts and done when the PR merges;
-   its pages move to complete.
-
-Board is public, so a link to an issue or page is fine in a PR body. Code,
-comments and docs still state the reasoning behind a decision inline rather
-than sending the reader elsewhere. The specs and plans that used to live in
-`design/` are Board pages, and the "design/ import map" page maps each old
-path to its issue and page. Issue numbers match the MYD numbers they had in
-Linear, which is retired. Agent run scratch (briefs, ledgers, review packages)
-stays in `.superpowers/`, and code never cites it.
-
-### Where the deeper notes live
-
-Hard-won specifics live next to the code they describe rather than in this file.
-Read the relevant one before working in that area:
+## Where the deeper notes live
 
 | Doc | Covers |
 | --- | --- |
-| `lib/mydia/media/README.md` | media_files/media_item invariants, scanning, monitoring, promotion |
-| `priv/repo/README.md` | SQLite vs PostgreSQL portability and Ecto gotchas |
-| `test/README.md` | running the suite, and the traps where passing is the bug |
-| `lib/mydia_web/schema/README.md` | the GraphQL contract and the Rust SDL parity gate |
-| `lib/mydia_web/components/README.md` | daisyUI, core components, CSS |
-| `lib/mydia_web/gettext/README.md` | translating the web UI: conventions, locale resolution, catalog checks |
-| `lib/mydia/metadata/README.md` | what TVDB and TMDB actually send |
-| `lib/mydia/streaming/README.md` | where codec data lives, streaming candidates |
-| `lib/mydia/storage/README.md` | the storage seam, S3 libraries, presigned-URL redaction, writes, multipart and the in-bucket trash |
-| `lib/mydia/config/README.md` | layered config lifecycle |
-| `lib/mydia/downloads/README.md`, `lib/mydia/indexers/README.md` | trackerless releases, Torznab categories, release ranking |
-| `native/README.md`, `plugins/README.md` | NIF crates, p2p, wasip2 guests, the host-vs-plugin ownership rule |
-| `.github/ci.md`, `.github/ci-flakes.md` | CI mechanics, releases, the flake catalogue |
-| `player/docs/` | player workflow, testing, Riverpod, packaging |
-| `player/lib/core/sources/README.md` | Plex, Stash and Jellyfin sources: storage, connection race, credentials, playback seam |
-| `player/lib/core/backup/README.md` | the player's encrypted cloud backup: keys, record kinds, live vs restore, the recovery key on paired devices, failures |
-| `design/brand/README.md` | the logo, name casing ("Mydia" in text), wordmark use, colours and typefaces |
-
-### Phoenix v1.8 guidelines
-
-- **Always** begin your LiveView templates with `<Layouts.app flash={@flash} ...>` which wraps all inner content
-- The `MyAppWeb.Layouts` module is aliased in the `my_app_web.ex` file, so you can use it without needing to alias it again
-- Anytime you run into errors with no `current_scope` assign:
-  - You failed to follow the Authenticated Routes guidelines, or you failed to pass `current_scope` to `<Layouts.app>`
-  - **Always** fix the `current_scope` error by moving your routes to the proper `live_session` and ensure you pass `current_scope` as needed
-- Phoenix v1.8 moved the `<.flash_group>` component to the `Layouts` module. You are **forbidden** from calling `<.flash_group>` outside of the `layouts.ex` module
-- Out of the box, `core_components.ex` imports an `<.icon name="hero-x-mark" class="w-5 h-5"/>` component for for hero icons. **Always** use the `<.icon>` component for icons, **never** use `Heroicons` modules or similar
-- **Always** use the imported `<.input>` component for form inputs from `core_components.ex` when available. `<.input>` is imported and using it will will save steps and prevent errors
-- If you override the default input classes (`<.input class="myclass px-2 py-1 rounded-lg">)`) class with your own values, no default classes are inherited, so your
-  custom classes must fully style the input
-
-### JS and CSS guidelines
-
-- **Use Tailwind CSS with DaisyUI** to create polished, responsive, and visually stunning interfaces.
-- Tailwindcss v4 **no longer needs a tailwind.config.js** and uses a new import syntax in `app.css`:
-
-      @import "tailwindcss" source(none);
-      @source "../css";
-      @source "../js";
-      @source "../../lib/my_app_web";
-
-- **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
-- **Never** use `@apply` when writing raw css
-- **Use DaisyUI 5.x components** for consistent, accessible UI elements:
-  - DaisyUI provides semantic component classes (btn, card, modal, etc.)
-  - Combine DaisyUI components with custom Tailwind classes for specific styling
-  - Use DaisyUI's built-in theming system for dark/light modes
-  - Reference: https://daisyui.com/components/
-- Out of the box **only the app.js and app.css bundles are supported**
-  - You cannot reference an external vendor'd script `src` or link `href` in the layouts
-  - You must import the vendor deps into app.js and app.css to use them
-  - **Prefer** file-based hooks in `assets/js/` for hooks longer than a few lines. Colocated JS (`<script :type={ColocatedJS}>`) is available for template-local hooks. Raw `<script>` tags without `:type={ColocatedJS}` remain discouraged.
-
-### DaisyUI Component Guidelines
-
-- **Always use DaisyUI semantic component classes** for UI elements:
-  - Buttons: `btn`, `btn-primary`, `btn-secondary`, `btn-ghost`, `btn-sm`, etc.
-  - Cards: `card`, `card-body`, `card-title`, `card-actions`
-  - Modals: `modal`, `modal-box`, `modal-action`, `modal-backdrop`
-  - Forms: `input`, `input-bordered`, `select`, `checkbox`, `radio`, `textarea`
-  - Navigation: `menu`, `drawer`, `navbar`, `tabs`, `breadcrumbs`
-  - Feedback: `alert`, `badge`, `progress`, `loading`, `toast`
-  - Layout: `divider`, `collapse`, `dropdown`
-- **Combine DaisyUI with Tailwind utilities** for custom spacing, colors, and responsive design:
-  - Example: `<button class="btn btn-primary px-8 py-4 text-lg">Click Me</button>`
-- **Use DaisyUI's size and color modifiers** consistently:
-  - Sizes: `btn-xs`, `btn-sm`, `btn-md`, `btn-lg`
-  - Colors: `btn-primary`, `btn-secondary`, `btn-accent`, `btn-info`, `btn-success`, `btn-warning`, `btn-error`
-  - States: `btn-disabled`, `btn-loading`, `btn-ghost`, `btn-outline`
-- **Leverage DaisyUI themes** for dark/light mode support:
-  - Configure custom theme in tailwind config if needed
-  - Use semantic color names (`primary`, `secondary`, `accent`, `base-100`, etc.)
-- **Reference DaisyUI documentation** for complete component APIs and variants
-- **Prefer real form inputs styled as components** where daisyUI supports it. A
-  multi-select chip row is `<div class="filter">` holding
-  `<input type="checkbox" class="btn">` elements, which daisyUI renders as
-  primary-filled chips when checked. Do not hand-roll chips out of raw Tailwind.
-
-### Component Organization
-
-Components follow a three-tier system:
-
-- `lib/mydia_web/components/core_components.ex` — Framework-level components (input, button, modal, table, icon). Always globally imported.
-- `lib/mydia_web/components/<domain>_components.ex` — Shared domain components (LibraryComponents, CollectionComponents, etc.). Globally imported via `html_helpers` only if used by 3+ LiveViews.
-- `lib/mydia_web/live/<feature>_live/components.ex` — LiveView-specific components. Never globally imported. Used only by the sibling LiveView.
-- No component file should exceed ~500 LOC. Split by sub-domain if larger.
-- When a function component needs its own `handle_event`, promote it to a LiveComponent or extract it into its own LiveView.
-
-### UI/UX & design guidelines
-
-- **Produce world-class UI designs** with a focus on usability, aesthetics, and modern design principles
-- Implement **subtle micro-interactions** (e.g., button hover effects, and smooth transitions)
-- Ensure **clean typography, spacing, and layout balance** for a refined, premium look
-- Focus on **delightful details** like hover effects, loading states, and smooth page transitions
-
-<!-- usage-rules-start -->
-
-<!-- phoenix:elixir-start -->
-
-## Elixir guidelines
-
-- Elixir lists **do not support index based access via the access syntax**
-
-  **Never do this (invalid)**:
-
-      i = 0
-      mylist = ["blue", "green"]
-      mylist[i]
-
-  Instead, **always** use `Enum.at`, pattern matching, or `List` for index based list access, ie:
-
-      i = 0
-      mylist = ["blue", "green"]
-      Enum.at(mylist, i)
-
-- Elixir variables are immutable, but can be rebound, so for block expressions like `if`, `case`, `cond`, etc
-  you _must_ bind the result of the expression to a variable if you want to use it and you CANNOT rebind the result inside the expression, ie:
-
-      # INVALID: we are rebinding inside the `if` and the result never gets assigned
-      if connected?(socket) do
-        socket = assign(socket, :val, val)
-      end
-
-      # VALID: we rebind the result of the `if` to a new variable
-      socket =
-        if connected?(socket) do
-          assign(socket, :val, val)
-        end
-
-- **Never** nest multiple modules in the same file as it can cause cyclic dependencies and compilation errors
-- **Never** use map access syntax (`changeset[:field]`) on structs as they do not implement the Access behaviour by default. For regular structs, you **must** access the fields directly, such as `my_struct.field` or use higher level APIs that are available on the struct if they exist, `Ecto.Changeset.get_field/2` for changesets
-- Elixir's standard library has everything necessary for date and time manipulation. Familiarize yourself with the common `Time`, `Date`, `DateTime`, and `Calendar` interfaces by accessing their documentation as necessary. **Never** install additional dependencies unless asked or for date/time parsing (which you can use the `date_time_parser` package)
-- Don't use `String.to_atom/1` on user input (memory leak risk)
-- Predicate function names should not start with `is_` and should end in a question mark. Names like `is_thing` should be reserved for guards
-- Elixir's builtin OTP primitives like `DynamicSupervisor` and `Registry`, require names in the child spec, such as `{DynamicSupervisor, name: MyApp.MyDynamicSup}`, then you can use `DynamicSupervisor.start_child(MyApp.MyDynamicSup, child_spec)`
-- Use `Task.async_stream(collection, callback, options)` for concurrent enumeration with back-pressure. The majority of times you will want to pass `timeout: :infinity` as option
-- **Always** use Structs instead of plain maps for proper type safety and compile-time guarantees. Structs provide:
-
-  - Compile-time validation of field names (typos in field names will be caught at compile time)
-  - Clear documentation of expected fields
-  - Pattern matching on struct type
-  - Better tooling support and code completion
-
-  **Never do this (maps)**:
-
-      def create_user(name, email) do
-        %{name: name, email: email, role: "user"}
-      end
-
-  Instead, **always** define and use a struct:
-
-      defmodule User do
-        defstruct [:name, :email, role: "user"]
-      end
-
-      def create_user(name, email) do
-        %User{name: name, email: email}
-      end
-
-  **For JSON parsing and external data**, parse to a map then immediately convert to a struct using `Ecto.Changeset` or similar:
-
-      # Parse JSON
-      {:ok, json_map} = Jason.decode(json_string)
-
-      # Immediately validate and convert to struct
-      changeset = User.changeset(%User{}, json_map)
-
-      case Ecto.Changeset.apply_action(changeset, :insert) do
-        {:ok, user_struct} -> # Work with type-safe struct
-        {:error, changeset} -> # Handle validation errors
-      end
-
-## Mix guidelines
-
-- Read the docs and options before using tasks (by using `mix help task_name`)
-- To debug test failures, run tests in a specific file with `mix test test/my_test.exs` or run all previously failed tests with `mix test --failed`
-- `mix deps.clean --all` is **almost never needed**. **Avoid** using it unless you have good reason
-<!-- phoenix:elixir-end -->
-
-<!-- phoenix:phoenix-start -->
-
-## Phoenix guidelines
-
-- Remember Phoenix router `scope` blocks include an optional alias which is prefixed for all routes within the scope. **Always** be mindful of this when creating routes within a scope to avoid duplicate module prefixes.
-
-- You **never** need to create your own `alias` for route definitions! The `scope` provides the alias, ie:
-
-      scope "/admin", AppWeb.Admin do
-        pipe_through :browser
-
-        live "/users", UserLive, :index
-      end
-
-  the UserLive route would point to the `AppWeb.Admin.UserLive` module
-
-- `Phoenix.View` no longer is needed or included with Phoenix, don't use it
-<!-- phoenix:phoenix-end -->
-
-<!-- phoenix:ecto-start -->
-
-## Ecto Guidelines
-
-### Database
-
-- This project supports **both SQLite and PostgreSQL**. SQLite is the default adapter (development, test, and the typical self-hosted deployment); PostgreSQL is selected via the `DATABASE_TYPE` env var (`postgres`/`postgresql`). See `config/config.exs`.
-- **Prefer portable, adapter-agnostic SQL** for everyday queries and migrations so the same code runs on both adapters.
-- **Migrations that change column types, nullability, or constraints must handle both adapters.** PostgreSQL supports `ALTER COLUMN` directly; SQLite generally requires a table rebuild (rename → create → copy → drop) or is a no-op when the change is meaningless on SQLite (e.g. `varchar(255)` vs `text`, which SQLite stores identically). Use `Mydia.Repo.Migrations.Helpers` (`postgres?/0`, `sqlite?/0`, `recreate_table/1`, etc.) and branch on the adapter — see `priv/repo/migrations/20260223100000_fix_array_columns_for_postgres.exs` for the Postgres-only / SQLite no-op pattern.
-- **Never use `:string` for a column in a migration. Always use `:text`.** A bare `:string` becomes `varchar(255)` on PostgreSQL but unconstrained `TEXT` on SQLite, so an over-long write passes in development and fails in production with `ERROR 22001 (string_data_right_truncation)`. This shipped the same bug twice. Ecto schemas still declare `field :name, :string` either way; only the migration type changes. `test/mydia/repo/migrations/no_varchar_columns_test.exs` enforces this on both adapters. Enforce length limits in changesets with `validate_length/3`, where they are visible and adapter-independent.
-- **Avoid PostgreSQL-only features** (e.g. extensions, advanced types) unless they degrade gracefully or are guarded behind an adapter check, since SQLite remains the default.
-
-### General Guidelines
-
-- **Always** preload Ecto associations in queries when they'll be accessed in templates, ie a message that needs to reference the `message.user.email`
-- Remember `import Ecto.Query` and other supporting modules when you write `seeds.exs`
-- `Ecto.Schema` fields always use the `:string` type, even for `:text`, columns, ie: `field :name, :string`
-- `Ecto.Changeset.validate_number/2` **DOES NOT SUPPORT the `:allow_nil` option**. By default, Ecto validations only run if a change for the given field exists and the change value is not nil, so such as option is never needed
-- You **must** use `Ecto.Changeset.get_field(changeset, :field)` to access changeset fields
-- Fields which are set programatically, such as `user_id`, must not be listed in `cast` calls or similar for security purposes. Instead they must be explicitly set when creating the struct
-<!-- phoenix:ecto-end -->
-
-<!-- phoenix:html-start -->
-
-## Phoenix HTML guidelines
-
-- Phoenix templates **always** use `~H` or .html.heex files (known as HEEx), **never** use `~E`
-- **Always** use the imported `Phoenix.Component.form/1` and `Phoenix.Component.inputs_for/1` function to build forms. **Never** use `Phoenix.HTML.form_for` or `Phoenix.HTML.inputs_for` as they are outdated
-- When building forms **always** use the already imported `Phoenix.Component.to_form/2` (`assign(socket, form: to_form(...))` and `<.form for={@form} id="msg-form">`), then access those forms in the template via `@form[:field]`
-- **Always** add unique DOM IDs to key elements (like forms, buttons, etc) when writing templates, these IDs can later be used in tests (`<.form for={@form} id="product-form">`)
-- For "app wide" template imports, you can import/alias into the `my_app_web.ex`'s `html_helpers` block, so they will be available to all LiveViews, LiveComponent's, and all modules that do `use MyAppWeb, :html` (replace "my_app" by the actual app name)
-
-- Elixir supports `if/else` but **does NOT support `if/else if` or `if/elsif`. **Never use `else if` or `elseif` in Elixir**, **always\*\* use `cond` or `case` for multiple conditionals.
-
-  **Never do this (invalid)**:
-
-      <%= if condition do %>
-        ...
-      <% else if other_condition %>
-        ...
-      <% end %>
-
-  Instead **always** do this:
-
-      <%= cond do %>
-        <% condition -> %>
-          ...
-        <% condition2 -> %>
-          ...
-        <% true -> %>
-          ...
-      <% end %>
-
-- HEEx require special tag annotation if you want to insert literal curly's like `{` or `}`. If you want to show a textual code snippet on the page in a `<pre>` or `<code>` block you _must_ annotate the parent tag with `phx-no-curly-interpolation`:
-
-      <code phx-no-curly-interpolation>
-        let obj = {key: "val"}
-      </code>
-
-  Within `phx-no-curly-interpolation` annotated tags, you can use `{` and `}` without escaping them, and dynamic Elixir expressions can still be used with `<%= ... %>` syntax
-
-- HEEx class attrs support lists, but you must **always** use list `[...]` syntax. You can use the class list syntax to conditionally add classes, **always do this for multiple class values**:
-
-      <a class={[
-        "px-2 text-white",
-        @some_flag && "py-5",
-        if(@other_condition, do: "border-red-500", else: "border-blue-100"),
-        ...
-      ]}>Text</a>
-
-  and **always** wrap `if`'s inside `{...}` expressions with parens, like done above (`if(@other_condition, do: "...", else: "...")`)
-
-  and **never** do this, since it's invalid (note the missing `[` and `]`):
-
-      <a class={
-        "px-2 text-white",
-        @some_flag && "py-5"
-      }> ...
-      => Raises compile syntax error on invalid HEEx attr syntax
-
-- **Never** use `<% Enum.each %>` or non-for comprehensions for generating template content, instead **always** use `<%= for item <- @collection do %>`
-- HEEx HTML comments use `<%!-- comment --%>`. **Always** use the HEEx HTML comment syntax for template comments (`<%!-- comment --%>`)
-- HEEx allows interpolation via `{...}` and `<%= ... %>`, but the `<%= %>` **only** works within tag bodies. **Always** use the `{...}` syntax for interpolation within tag attributes, and for interpolation of values within tag bodies. **Always** interpolate block constructs (if, cond, case, for) within tag bodies using `<%= ... %>`.
-
-  **Always** do this:
-
-        <div id={@id}>
-          {@my_assign}
-          <%= if @some_block_condition do %>
-            {@another_assign}
-          <% end %>
-        </div>
-
-  and **Never** do this – the program will terminate with a syntax error:
-
-        <%!-- THIS IS INVALID NEVER EVER DO THIS --%>
-        <div id="<%= @invalid_interpolation %>">
-          {if @invalid_block_construct do}
-          {end}
-        </div>
-
-  <!-- phoenix:html-end -->
-
-<!-- phoenix:liveview-start -->
-
-## Phoenix LiveView guidelines
-
-- **Never** use the deprecated `live_redirect` and `live_patch` functions, instead **always** use the `<.link navigate={href}>` and `<.link patch={href}>` in templates, and `push_navigate` and `push_patch` functions LiveViews
-- **Avoid LiveComponent's** unless you have a strong, specific need for them
-- LiveViews should be named like `AppWeb.WeatherLive`, with a `Live` suffix. When you go to add LiveView routes to the router, the default `:browser` scope is **already aliased** with the `AppWeb` module, so you can just do `live "/weather", WeatherLive`
-- Remember anytime you use `phx-hook="MyHook"` and that js hook manages its own DOM, you **must** also set the `phx-update="ignore"` attribute
-- **Prefer** file-based hooks in `assets/js/` for hooks longer than a few lines. Colocated JS (`<script :type={ColocatedJS}>`) is available for template-local hooks.
-
-### LiveView 1.2 features
-
-Mydia runs on LiveView 1.2. The following features are available:
-- **Colocated CSS** (`<style :type={ColocatedCSS}>`) — template-local CSS extracted at compile time. Not currently in use; Tailwind/DaisyUI via `assets/css/` remains the primary styling path.
-- **Colocated JS** (`<script :type={ColocatedJS}>`) — template-local JS extracted at compile time. Available for new hooks; existing hooks remain file-based in `assets/js/`.
-- **JS struct auto-encoding** — `Phoenix.LiveView.JS` structs are automatically encoded when passed to `push_event`. No code changes needed.
-- **Per-module debug annotations** — `@debug_heex_annotations` can be set per LiveView module to override the global config.
-- **Test warning configuration** — individual test warning categories can be raised, warned, or ignored via `config :phoenix_live_view, :test_warnings`.
-- **TagFormatter** — a behaviour for formatting `<script>` and `<style>` tags in HEEx at compile time. Not currently in use.
-
-### LiveView streams
-
-- **Always** use LiveView streams for collections for assigning regular lists to avoid memory ballooning and runtime termination with the following operations:
-
-  - basic append of N items - `stream(socket, :messages, [new_msg])`
-  - resetting stream with new items - `stream(socket, :messages, [new_msg], reset: true)` (e.g. for filtering items)
-  - prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`
-  - deleting items - `stream_delete(socket, :messages, msg)`
-
-- When using the `stream/3` interfaces in the LiveView, the LiveView template must 1) always set `phx-update="stream"` on the parent element, with a DOM id on the parent element like `id="messages"` and 2) consume the `@streams.stream_name` collection and use the id as the DOM id for each child. For a call like `stream(socket, :messages, [new_msg])` in the LiveView, the template would be:
-
-      <div id="messages" phx-update="stream">
-        <div :for={{id, msg} <- @streams.messages} id={id}>
-          {msg.text}
-        </div>
-      </div>
-
-- LiveView streams are _not_ enumerable, so you cannot use `Enum.filter/2` or `Enum.reject/2` on them. Instead, if you want to filter, prune, or refresh a list of items on the UI, you **must refetch the data and re-stream the entire stream collection, passing reset: true**:
-
-      def handle_event("filter", %{"filter" => filter}, socket) do
-        # re-fetch the messages based on the filter
-        messages = list_messages(filter)
-
-        {:noreply,
-        socket
-        |> assign(:messages_empty?, messages == [])
-        # reset the stream with the new messages
-        |> stream(:messages, messages, reset: true)}
-      end
-
-- LiveView streams _do not support counting or empty states_. If you need to display a count, you must track it using a separate assign. For empty states, you can use Tailwind classes:
-
-      <div id="tasks" phx-update="stream">
-        <div class="hidden only:block">No tasks yet</div>
-        <div :for={{id, task} <- @stream.tasks} id={id}>
-          {task.name}
-        </div>
-      </div>
-
-  The above only works if the empty state is the only HTML block alongside the stream for-comprehension.
-
-- **Never** use the deprecated `phx-update="append"` or `phx-update="prepend"` for collections
-
-### LiveView tests
-
-- `Phoenix.LiveViewTest` module and `LazyHTML` (included) for making your assertions
-- Form tests are driven by `Phoenix.LiveViewTest`'s `render_submit/2` and `render_change/2` functions
-- Come up with a step-by-step test plan that splits major test cases into small, isolated files. You may start with simpler tests that verify content exists, gradually add interaction tests
-- **Always reference the key element IDs you added in the LiveView templates in your tests** for `Phoenix.LiveViewTest` functions like `element/2`, `has_element/2`, selectors, etc
-- **Never** tests again raw HTML, **always** use `element/2`, `has_element/2`, and similar: `assert has_element?(view, "#my-form")`
-- Instead of relying on testing text content, which can change, favor testing for the presence of key elements
-- Focus on testing outcomes rather than implementation details
-- Be aware that `Phoenix.Component` functions like `<.form>` might produce different HTML than expected. Test against the output HTML structure, not your mental model of what you expect it to be
-- When facing test failures with element selectors, add debug statements to print the actual HTML, but use `LazyHTML` selectors to limit the output, ie:
-
-      html = render(view)
-      document = LazyHTML.from_fragment(html)
-      matches = LazyHTML.filter(document, "your-complex-selector")
-      IO.inspect(matches, label: "Matches")
-
-### Form handling
-
-#### Creating a form from params
-
-If you want to create a form based on `handle_event` params:
-
-    def handle_event("submitted", params, socket) do
-      {:noreply, assign(socket, form: to_form(params))}
-    end
-
-When you pass a map to `to_form/1`, it assumes said map contains the form params, which are expected to have string keys.
-
-You can also specify a name to nest the params:
-
-    def handle_event("submitted", %{"user" => user_params}, socket) do
-      {:noreply, assign(socket, form: to_form(user_params, as: :user))}
-    end
-
-#### Creating a form from changesets
-
-When using changesets, the underlying data, form params, and errors are retrieved from it. The `:as` option is automatically computed too. E.g. if you have a user schema:
-
-    defmodule MyApp.Users.User do
-      use Ecto.Schema
-      ...
-    end
-
-And then you create a changeset that you pass to `to_form`:
-
-    %MyApp.Users.User{}
-    |> Ecto.Changeset.change()
-    |> to_form()
-
-Once the form is submitted, the params will be available under `%{"user" => user_params}`.
-
-In the template, the form form assign can be passed to the `<.form>` function component:
-
-    <.form for={@form} id="todo-form" phx-change="validate" phx-submit="save">
-      <.input field={@form[:field]} type="text" />
-    </.form>
-
-Always give the form an explicit, unique DOM ID, like `id="todo-form"`.
-
-#### Avoiding form errors
-
-**Always** use a form assigned via `to_form/2` in the LiveView, and the `<.input>` component in the template. In the template **always access forms this**:
-
-    <%!-- ALWAYS do this (valid) --%>
-    <.form for={@form} id="my-form">
-      <.input field={@form[:field]} type="text" />
-    </.form>
-
-And **never** do this:
-
-    <%!-- NEVER do this (invalid) --%>
-    <.form for={@changeset} id="my-form">
-      <.input field={@changeset[:field]} type="text" />
-    </.form>
-
-- You are FORBIDDEN from accessing the changeset in the template as it will cause errors
-- **Never** use `<.form let={f} ...>` in the template, instead **always use `<.form for={@form} ...>`**, then drive all form references from the form assign as in `@form[:field]`. The UI should **always** be driven by a `to_form/2` assigned in the LiveView module that is derived from a changeset
-<!-- phoenix:liveview-end -->
-
-<!-- usage-rules-end -->
+| `crates/**/AGENTS.md` | each slice and kernel crate: what it owns, its deviations, its tests |
+| `plugins/README.md` | plugin guests, the SDK, the host-vs-plugin ownership rule |
+| `nix/ci/README.md`, `.github/ci.md`, `.github/ci-flakes.md` | CI mechanics, releases, the flake catalogue |
+| `player/docs/`, `player/lib/core/sources/README.md`, `player/lib/core/backup/README.md` | the player |
+| `web/visual/README.md` | UI comparison against the Elixir server |
+| `web/i18n/README.md` | translating the web UI |

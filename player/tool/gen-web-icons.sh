@@ -18,9 +18,8 @@
 # changed. When that happens --check fails once; the fix is to run
 # `./dev player icons` and commit the result. That is expected, not a bug.
 #
-# The backend copies (priv/static/images/logo.svg and
-# priv/static/images/icons/icon-{192,512}.png) are hand-maintained and are not
-# produced by this script. Keep them in sync manually after a brand edit.
+# The server's copy (web/public/images/logo.svg) is hand-maintained and is not
+# produced by this script. Keep it in sync manually after a brand edit.
 
 set -euo pipefail
 

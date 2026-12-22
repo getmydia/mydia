@@ -1,0 +1,266 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:smart_space.enabled"
+status = "verified"
+evidence = [
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::integration::settings::smart_space_enabled_env_uses_elixirs_strict_boolean",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
+
+[[entry]]
+id = "config:smart_space.grace_days"
+status = "verified"
+evidence = [
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
+
+[[entry]]
+id = "config:smart_space.selected_users"
+status = "verified"
+evidence = [
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
+
+[[entry]]
+id = "config:smart_space.unit"
+status = "verified"
+evidence = [
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::integration::settings::smart_space_unit_env_case_folds",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
+
+[[entry]]
+id = "config:smart_space.watched_by"
+status = "verified"
+evidence = [
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::integration::settings::smart_space_watched_by_env_case_folds",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
+
+[[entry]]
+id = "cron:30 5 * * * Mydia.Jobs.SmartSpaceCleanup"
+status = "verified"
+evidence = [
+    "mydia-collections::integration::smart_space_cleanup::cron_schedules_at_05_30_utc_and_dedupes_within_minute",
+]
+
+[[entry]]
+id = "gql:Collection.description"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Collection.id"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Collection.itemCount"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Collection.name"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Collection.posterPaths"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Collection.type"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Collection.visibility"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Mutation.toggleFavorite"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Query.collection"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Query.collectionItems"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::smart_collection_items_follow_rules",
+    "mydia-collections::integration::favorites::favorites_ordered_like_elixir",
+]
+notes = "Smart collections list their rules' matches (`first` replaces the rules' limit); unusable rules list nothing."
+
+[[entry]]
+id = "gql:Query.collections"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:Query.favorites"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:ToggleFavoriteResult.isFavorite"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "gql:ToggleFavoriteResult.mediaItemId"
+status = "verified"
+evidence = [
+    "mydia-server::integration::player_contract::sdl_equals_elixir",
+    "mydia-server::integration::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::integration::favorites::sdl_matches_elixir_for_collections_types",
+]
+
+[[entry]]
+id = "job:Mydia.Jobs.SmartSpaceCleanup"
+status = "verified"
+evidence = [
+    "mydia-collections::integration::smart_space_cleanup::worker_trashes_eligible_episodes_unmonitors_and_records_events",
+    "mydia-collections::integration::smart_space_cleanup::worker_skips_when_selected_users_misconfigured_without_failing_job",
+    "mydia-collections::integration::smart_space_cleanup::run_respects_cap_without_splitting_episode_groups",
+]
+notes = "Runs `SmartSpace::run` via `Mydia.Jobs.SmartSpaceCleanup` (`maintenance`, max_attempts 3, unique 3600 s): trashes due files with `reason: smart_space`, applies the 200-file episode-group cap, unmonitors/re-monitors episodes, and records `smart_space.cleanup`/`smart_space.run`/`smart_space.misconfigured` activity events."
+
+[[entry]]
+id = "page:/admin/smart-space"
+status = "verified"
+evidence = [
+    "collections.spec.ts::admin_smart_space_page_loads",
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Some Smart Space texts have no Spanish or Brazilian Portuguese translation yet, as in Elixir (English until Weblate has one)."
+
+[[entry]]
+id = "page:/collections"
+status = "ported"
+evidence = [
+    "collections.spec.ts::create_manual_collection_and_add_items",
+    "collections.spec.ts::create_smart_collection_with_rules_editor",
+    "mydia-server::integration::collections_api::collections_api_crud_items_and_preview",
+]
+notes = "SIMPLIFIED: a `within_last` days value is capped at a million (unobservable for real libraries; Elixir has no cap). Play All opens the web player queue (`GET /collections/{id}/playable`). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups; the SPA marks the section pages as Elixir does (`<dialog open>` modals with the same ids, view toggle as a segmented control)."
+
+[[entry]]
+id = "page:/collections/:id"
+status = "ported"
+evidence = [
+    "collections.spec.ts::create_manual_collection_and_add_items",
+    "collections.spec.ts::pin_smart_collection_as_section",
+    "mydia-server::integration::collections_api::collections_api_crud_items_and_preview",
+]
+notes = "Play All opens the web player queue like the list page. Elixir has no reorder control, so the SPA has none either (the `items/order` endpoint stays for API clients)."
+
+[[entry]]
+id = "table:collection_items"
+status = "verified"
+evidence = [
+    "mydia-collections::integration::entities::entities_load_from_baseline",
+    "mydia-collections::integration::favorites::favorites_ordered_like_elixir",
+    "mydia-collections::integration::favorites::restricted_user_favorites_hide_items",
+]
+
+[[entry]]
+id = "table:collections"
+status = "verified"
+evidence = [
+    "mydia-collections::integration::entities::entities_load_from_baseline",
+    "mydia-collections::integration::favorites::toggle_favorite_creates_collection_lazily_and_flips",
+    "mydia-collections::integration::manage::create_collection_creates_a_smart_collection_with_rules",
+    "mydia-collections::integration::manage::changeset_reports_elixirs_messages",
+    "mydia-collections::integration::sections::pinning_appends_to_the_end_of_the_existing_sections",
+]
+
+[[entry]]
+id = "table:smart_space_keeps"
+status = "verified"
+evidence = [
+    "mydia-collections::integration::entities::entities_load_from_baseline",
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+    "mydia-collections::integration::smart_space_keeps::carry_episode_keeps_to_seasons_adds_one_per_unkept_season",
+    "mydia-collections::integration::smart_space_restore::scan_restore_keeps_a_smart_space_cleaned_episode",
+    "mydia-collections::integration::smart_space_restore::trash_restore_keeps_a_smart_space_cleaned_episode",
+]
+notes = "Keep, unkeep, list and `carry_episode_keeps_to_seasons/1` are ported. `library`'s TV provider switch (`FixMatch.adopt`) invokes the carry through the `mydia_library::hooks::EpisodeKeeps` hook before deleting the old episodes, inside the switch transaction, so a failed carry rolls the switch back; restoring a trashed file Smart Space cleaned up keeps its episode through the same hook. The service API and tests exercise it too."
+
+[[entry]]
+id = "table:smart_space_overrides"
+status = "verified"
+evidence = [
+    "mydia-collections::integration::entities::entities_load_from_baseline",
+    "mydia-collections::integration::smart_space_overrides::partial_custom_update_keeps_unit_and_updates_grace",
+    "mydia-collections::integration::smart_space_overrides::override_of_an_unknown_show_is_rejected",
+    "mydia-server::integration::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Per-show override row (`Rules.get_override/list_overrides/put_override`). `put_override` upserts through `Override.changeset/2`'s checks on the resulting row: a field absent from the attrs keeps what the row holds (so a partial `custom` update retains a stored unit or grace), a blank unit casts to nil, `inherit` deletes the row and is never stored, and only TV shows may carry an override."
+

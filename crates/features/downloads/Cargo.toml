@@ -1,0 +1,57 @@
+[package]
+name = "mydia-downloads"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
+mydia-http = { path = "../../kernel/http" }
+mydia-indexers = { path = "../indexers" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-net = { path = "../../kernel/net" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
+mydia-settings = { path = "../settings" }
+mydia-system = { path = "../system" }
+mydia-vpn = { path = "../vpn" }
+quick-xml = "0.42"
+rand.workspace = true
+regex.workspace = true
+russh.workspace = true
+russh-sftp.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "fs", "io-util", "process"] }
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+tower.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

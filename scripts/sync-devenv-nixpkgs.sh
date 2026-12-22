@@ -2,9 +2,8 @@
 # Keep devenv.lock's nixpkgs on flake.lock's revision.
 #
 # devenv.yaml and flake.nix both follow nixos-unstable, and devenv.yaml says the
-# two locks must agree: the devenv shell CI tests in and the package the Nix
-# build ships should come from one package set, and beam-version.nix resolves
-# the Elixir/OTP pair from it. Dependabot updates flake.lock only, so its nixpkgs
+# two locks must agree: the devenv shell the server is tested in and the Nix
+# checks should come from one package set, with one Flutter. Dependabot updates flake.lock only, so its nixpkgs
 # bumps would leave devenv.lock behind.
 #
 #   scripts/sync-devenv-nixpkgs.sh          copy flake.lock's node into devenv.lock

@@ -1,0 +1,41 @@
+[package]
+name = "mydia-requests"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
+mydia-http = { path = "../../kernel/http" }
+mydia-indexers = { path = "../indexers" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-metadata = { path = "../metadata" }
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+tracing.workspace = true
+utoipa.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
+mydia-config = { path = "../../kernel/config" }
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tower.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

@@ -1,0 +1,24 @@
+//! HTTP kernel: the `Feature` trait, shared state, the service registry,
+//! error mapping, the API router and the merged `OpenAPI` document.
+
+pub mod auth;
+mod csrf;
+mod error;
+mod feature;
+pub mod media_auth;
+mod openapi;
+mod origin;
+mod router;
+pub mod services;
+mod settings;
+mod sse;
+mod state;
+
+pub use csrf::CSRF_HEADER;
+pub use error::{ApiError, InternalErrorDetail};
+pub use feature::{BoxedFuture, Feature, ProvideCtx};
+pub use openapi::merged_openapi;
+pub use origin::{ClientIp, public_origin, request_origin};
+pub use router::{api_router, build_commit, build_version, server_version};
+pub use settings::kernel_settings;
+pub use state::AppState;

@@ -6,7 +6,7 @@
 # something generated from it behind:
 #
 #   #612 (18:58Z) raised `base64` to 0.23 in mydia_p2p_core/Cargo.toml without
-#   regenerating native/mydia_p2p/Cargo.lock, which still pinned 0.22.1. Every
+#   regenerating crates/shared/mydia_p2p/Cargo.lock, which still pinned 0.22.1. Every
 #   `CI / Nix` run failed for the next five days.
 #
 #   #613 (19:01Z) raised the Rust bridge dependency on both the Dart and the
@@ -126,99 +126,6 @@ else
   echo "note: cargo not on PATH, skipping the lockfile half of this check" >&2
 fi
 
-# --- Nix pins and Elixir/asset manifests -------------------------------------
-#
-# nix/packages/flake-module.nix and deps.nix pin versions and hashes that must
-# stay in lockstep with mix.lock and assets/package.json. Because the NixOS VM
-# and package tests run on master push only, a mismatch here passes PR CI and
-# breaks master CI once merged.
-if [ -f nix/packages/flake-module.nix ] && [ -f mix.lock ] && [ -f assets/package.json ]; then
-  if command -v python3 >/dev/null 2>&1; then
-    if ! err="$(python3 - << 'PYEOF' 2>&1
-import re, sys
-
-status = 0
-
-with open("nix/packages/flake-module.nix") as f:
-    nix_text = f.read()
-with open("mix.lock") as f:
-    mix_lock = f.read()
-with open("assets/package.json") as f:
-    pkg_json = f.read()
-
-fine_pin = re.search(r'fineVersion\s*=\s*"([^"]+)"', nix_text)
-fine_lock = re.search(r'"fine":\s*\{:hex,\s*:fine,\s*"([^"]+)"', mix_lock)
-if fine_pin and fine_lock and fine_pin.group(1) != fine_lock.group(1):
-    print(f"fine version mismatch: nix/packages/flake-module.nix ({fine_pin.group(1)}) != mix.lock ({fine_lock.group(1)})")
-    status = 1
-
-wasmex_pin = re.search(r'wasmexVersion\s*=\s*"([^"]+)"', nix_text)
-wasmex_lock = re.search(r'"wasmex":\s*\{:hex,\s*:wasmex,\s*"([^"]+)"', mix_lock)
-if wasmex_pin and wasmex_lock and wasmex_pin.group(1) != wasmex_lock.group(1):
-    print(f"wasmex version mismatch: nix/packages/flake-module.nix ({wasmex_pin.group(1)}) != mix.lock ({wasmex_lock.group(1)})")
-    status = 1
-
-tailwind_pin = re.search(r'tailwindVersion\s*=\s*"([^"]+)"', nix_text)
-tailwind_pkg = re.search(r'"tailwindcss":\s*"[\^~=]*([^"]+)"', pkg_json)
-if tailwind_pin and tailwind_pkg and tailwind_pin.group(1) != tailwind_pkg.group(1):
-    print(f"tailwind version mismatch: nix/packages/flake-module.nix ({tailwind_pin.group(1)}) != assets/package.json ({tailwind_pkg.group(1)})")
-    status = 1
-
-import os
-
-# deps.nix beside each mix.lock it was generated from: the app's, and
-# metadata-relay's (its own Mix project, built by nix/ci/relay.nix).
-for project in [".", "metadata-relay"]:
-    lock_path = os.path.normpath(os.path.join(project, "mix.lock"))
-    deps_path = os.path.normpath(os.path.join(project, "deps.nix"))
-    if not os.path.exists(deps_path):
-        continue
-
-    with open(lock_path) as f:
-        lock_text = f.read()
-    with open(deps_path) as f:
-        deps_nix = f.read()
-
-    mix_deps = {}
-    for m in re.finditer(r'"([a-zA-Z0-9_]+)":\s*\{:hex,\s*:[a-zA-Z0-9_]+,\s*"([^"]+)",.*?\"hexpm\",\s*"([^"]+)"\}', lock_text):
-        mix_deps[m.group(1)] = (m.group(2), m.group(3))
-
-    nix_deps = {}
-    for m in re.finditer(r'^\s*([a-zA-Z0-9_]+)\s*=\s*build(?:Mix|Rebar3|ErlangMk)\s+rec\s*\{', deps_nix, re.MULTILINE):
-        name = m.group(1)
-        start = m.end()
-        end = deps_nix.find('    };', start)
-        block = deps_nix[start:end]
-        ver_m = re.search(r'version\s*=\s*"([^"]+)"', block)
-        sha_m = re.search(r'sha256\s*=\s*"([^"]+)"', block)
-        if ver_m and sha_m:
-            nix_deps[name] = (ver_m.group(1), sha_m.group(1))
-
-    missing = set(mix_deps.keys()) - set(nix_deps.keys())
-    if missing:
-        print(f"{deps_path} is missing dependencies from {lock_path}: {', '.join(sorted(missing))}")
-        status = 1
-
-    mismatches = []
-    for k, (m_ver, m_sha) in mix_deps.items():
-        if k in nix_deps:
-            n_ver, n_sha = nix_deps[k]
-            if m_ver != n_ver or m_sha != n_sha:
-                mismatches.append(f"{k} ({lock_path} {m_ver} vs {deps_path} {n_ver})")
-    if mismatches:
-        print(f"{deps_path} version/hash mismatch with {lock_path}: {', '.join(mismatches)}")
-        status = 1
-
-sys.exit(status)
-PYEOF
-)"; then
-      fail "Nix dependency pins do not match manifests:
-$(echo "$err" | sed 's/^/    /')
-  Run ./scripts/regenerate-derived.sh for a deps.nix, or update nix/packages/flake-module.nix to match mix.lock / assets/package.json."
-    fi
-  fi
-fi
-
 # --- devenv.lock nixpkgs: on flake.lock's revision --------------------------
 #
 # Dependabot's nix ecosystem bumps flake.lock only. Without this a nixpkgs bump
@@ -248,30 +155,15 @@ else
   echo "note: nix not on PATH, skipping the player/pubspec.lock.json half of this check" >&2
 fi
 
-# --- Nix npm dependencies: lockfile matches the pinned hash -----------------
+# --- nix/packages/web-deps.json: the web UI's dependencies for Nix ----------
 #
-# Recomputes the hash and compares strings. Building `.#...npmDeps` instead
-# proves nothing: see scripts/lib/npm-deps-hash.sh for why a cache hit passes
-# it with a stale hash, which is how #967 merged green and broke master.
-if command -v nix >/dev/null 2>&1; then
-  # shellcheck source=scripts/lib/npm-deps-hash.sh
-  source "$root/scripts/lib/npm-deps-hash.sh"
-  for npm_target in "${npm_deps_targets[@]}"; do
-    read -r npm_lockfile npm_binding <<<"$npm_target"
-    npm_pinned="$(npm_deps_hash_pinned "$npm_binding")"
-    if ! npm_computed="$(npm_deps_hash "$npm_lockfile")"; then
-      fail "could not compute the $npm_binding hash of $npm_lockfile (see above)."
-    elif [ "$npm_computed" != "$npm_pinned" ]; then
-      fail "$npm_binding.hash in $npm_deps_flake_module is stale for $npm_lockfile:
-    pinned:   $npm_pinned
-    computed: $npm_computed
-  Run ./scripts/update-npm-deps-hash.sh and commit the result."
-    else
-      echo "$npm_binding.hash matches $npm_lockfile ($npm_computed)."
-    fi
-  done
-else
-  echo "note: nix not on PATH, skipping the npmDeps.hash half of this check" >&2
+# The Nix package fetches web/pnpm-lock.yaml's packages against a hash. The file
+# also names the lock that hash is for, so this needs no download. An
+# interrupted regenerate-derived.sh leaves the hash empty.
+if ! grep -qF "\"$(sha256sum web/pnpm-lock.yaml | cut -d' ' -f1)\"" nix/packages/web-deps.json ||
+  ! grep -q '"sha256-' nix/packages/web-deps.json; then
+  fail "nix/packages/web-deps.json is stale for web/pnpm-lock.yaml.
+  Run ./scripts/regenerate-derived.sh and commit the result."
 fi
 
 if [ "$status" -eq 0 ]; then

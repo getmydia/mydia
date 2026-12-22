@@ -1,0 +1,42 @@
+{
+ "page": 1,
+ "total_pages": 7,
+ "results": [
+  {
+   "id": 78,
+   "title": "Blade Runner",
+   "original_title": "Blade Runner",
+   "release_date": "1982-06-25",
+   "overview": "Blade Runner overview",
+   "poster_path": "/p78.jpg",
+   "backdrop_path": "/b78.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  },
+  {
+   "id": 603,
+   "title": "The Matrix",
+   "original_title": "The Matrix",
+   "release_date": "1999-03-30",
+   "overview": "The Matrix overview",
+   "poster_path": "/p603.jpg",
+   "backdrop_path": "/b603.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  }
+ ]
+}

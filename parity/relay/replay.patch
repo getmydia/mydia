@@ -1,0 +1,222 @@
+diff --git a/metadata-relay/lib/metadata_relay/music/client.ex b/metadata-relay/lib/metadata_relay/music/client.ex
+index c1e610674..e7fcac8b9 100644
+--- a/metadata-relay/lib/metadata_relay/music/client.ex
++++ b/metadata-relay/lib/metadata_relay/music/client.ex
+@@ -13,7 +13,7 @@ defmodule MetadataRelay.Music.Client do
+   def get_mb(path, opts \\ []) do
+     client =
+       Req.new(
+-        base_url: @mb_base_url,
++        base_url: upstream_url("RELAY_UPSTREAM_MUSICBRAINZ_URL", @mb_base_url),
+         headers: [
+           {"user-agent", @user_agent},
+           {"accept", "application/json"}
+@@ -47,7 +47,7 @@ defmodule MetadataRelay.Music.Client do
+   def get_caa(path) do
+     client =
+       Req.new(
+-        base_url: @caa_base_url,
++        base_url: upstream_url("RELAY_UPSTREAM_COVERART_URL", @caa_base_url),
+         headers: [
+           {"user-agent", @user_agent}
+         ]
+@@ -67,4 +67,14 @@ defmodule MetadataRelay.Music.Client do
+         {:error, reason}
+     end
+   end
++
++  # Replay fork (mydia-rs parity/relay/replay.patch, never upstreamed): the
++  # RELAY_UPSTREAM_* variables point the relay at a fake upstream. Unset or
++  # blank means the production URL.
++  defp upstream_url(name, default) do
++    case String.trim(System.get_env(name) || "") do
++      "" -> default
++      url -> url
++    end
++  end
+ end
+diff --git a/metadata-relay/lib/metadata_relay/open_library/client.ex b/metadata-relay/lib/metadata_relay/open_library/client.ex
+index 6066e2c74..53a624039 100644
+--- a/metadata-relay/lib/metadata_relay/open_library/client.ex
++++ b/metadata-relay/lib/metadata_relay/open_library/client.ex
+@@ -10,7 +10,7 @@ defmodule MetadataRelay.OpenLibrary.Client do
+   """
+   def new do
+     Req.new(
+-      base_url: @base_url,
++      base_url: upstream_url("RELAY_UPSTREAM_OPENLIBRARY_URL", @base_url),
+       headers: [
+         {"accept", "application/json"},
+         {"user-agent", "MetadataRelay/1.0 (https://github.com/my-org/metadata-relay)"}
+@@ -38,4 +38,14 @@ defmodule MetadataRelay.OpenLibrary.Client do
+         {:error, reason}
+     end
+   end
++
++  # Replay fork (mydia-rs parity/relay/replay.patch, never upstreamed): the
++  # RELAY_UPSTREAM_* variables point the relay at a fake upstream. Unset or
++  # blank means the production URL.
++  defp upstream_url(name, default) do
++    case String.trim(System.get_env(name) || "") do
++      "" -> default
++      url -> url
++    end
++  end
+ end
+diff --git a/metadata-relay/lib/metadata_relay/subdl/client.ex b/metadata-relay/lib/metadata_relay/subdl/client.ex
+index f8462baf4..d60cb892c 100644
+--- a/metadata-relay/lib/metadata_relay/subdl/client.ex
++++ b/metadata-relay/lib/metadata_relay/subdl/client.ex
+@@ -29,7 +29,7 @@ defmodule MetadataRelay.SubDL.Client do
+   @spec search(keyword()) :: {:ok, map()} | {:error, term()}
+   def search(params) do
+     with {:ok, api_key} <- api_key() do
+-      @api_base_url
++      upstream_url("RELAY_UPSTREAM_SUBDL_API_URL", @api_base_url)
+       |> client()
+       |> Req.get(url: "/api/v1/subtitles", params: [{:api_key, api_key} | params])
+       |> handle_response()
+@@ -52,7 +52,7 @@ defmodule MetadataRelay.SubDL.Client do
+   """
+   @spec fetch_archive(String.t()) :: {:ok, binary()} | {:error, term()}
+   def fetch_archive(path) do
+-    @download_base_url
++    upstream_url("RELAY_UPSTREAM_SUBDL_DL_URL", @download_base_url)
+     |> client()
+     |> Req.get(url: path, decode_body: false)
+     |> handle_response()
+@@ -105,4 +105,14 @@ defmodule MetadataRelay.SubDL.Client do
+         if String.trim(key) == "", do: {:error, :not_configured}, else: {:ok, key}
+     end
+   end
++
++  # Replay fork (mydia-rs parity/relay/replay.patch, never upstreamed): the
++  # RELAY_UPSTREAM_* variables point the relay at a fake upstream. Unset or
++  # blank means the production URL.
++  defp upstream_url(name, default) do
++    case String.trim(System.get_env(name) || "") do
++      "" -> default
++      url -> url
++    end
++  end
+ end
+diff --git a/metadata-relay/lib/metadata_relay/tmdb/client.ex b/metadata-relay/lib/metadata_relay/tmdb/client.ex
+index 0e8797a67..44ef85e83 100644
+--- a/metadata-relay/lib/metadata_relay/tmdb/client.ex
++++ b/metadata-relay/lib/metadata_relay/tmdb/client.ex
+@@ -27,7 +27,7 @@ defmodule MetadataRelay.TMDB.Client do
+   """
+   def new do
+     base_opts = [
+-      base_url: @base_url,
++      base_url: upstream_url("RELAY_UPSTREAM_TMDB_URL", @base_url),
+       headers: [
+         {"accept", "application/json"},
+         {"content-type", "application/json"}
+@@ -94,4 +94,14 @@ defmodule MetadataRelay.TMDB.Client do
+         key
+     end
+   end
++
++  # Replay fork (mydia-rs parity/relay/replay.patch, never upstreamed): the
++  # RELAY_UPSTREAM_* variables point the relay at a fake upstream. Unset or
++  # blank means the production URL.
++  defp upstream_url(name, default) do
++    case String.trim(System.get_env(name) || "") do
++      "" -> default
++      url -> url
++    end
++  end
+ end
+diff --git a/metadata-relay/lib/metadata_relay/tvdb/auth.ex b/metadata-relay/lib/metadata_relay/tvdb/auth.ex
+index 99167720f..2be83d132 100644
+--- a/metadata-relay/lib/metadata_relay/tvdb/auth.ex
++++ b/metadata-relay/lib/metadata_relay/tvdb/auth.ex
+@@ -123,7 +123,7 @@ defmodule MetadataRelay.TVDB.Auth do
+       |> Req.new()
+       |> ReqAdapter.attach(Application.get_env(:metadata_relay, :tvdb_http_adapter))
+ 
+-    case Req.post(request, url: @auth_url) do
++    case Req.post(request, url: auth_url()) do
+       {:ok, %{status: 200, body: %{"data" => %{"token" => token}}}} ->
+         # Parse JWT to get expiration time
+         expires_at = parse_token_expiry(token)
+@@ -193,4 +193,22 @@ defmodule MetadataRelay.TVDB.Auth do
+ 
+     Process.send_after(self(), :refresh_token, delay)
+   end
++
++  # The login URL is `<RELAY_UPSTREAM_TVDB_URL>/login` when it is set.
++  defp auth_url do
++    case upstream_url("RELAY_UPSTREAM_TVDB_URL", nil) do
++      nil -> @auth_url
++      base -> base <> "/login"
++    end
++  end
++
++  # Replay fork (mydia-rs parity/relay/replay.patch, never upstreamed): the
++  # RELAY_UPSTREAM_* variables point the relay at a fake upstream. Unset or
++  # blank means the production URL.
++  defp upstream_url(name, default) do
++    case String.trim(System.get_env(name) || "") do
++      "" -> default
++      url -> url
++    end
++  end
+ end
+diff --git a/metadata-relay/lib/metadata_relay/tvdb/client.ex b/metadata-relay/lib/metadata_relay/tvdb/client.ex
+index d84613611..1e9951994 100644
+--- a/metadata-relay/lib/metadata_relay/tvdb/client.ex
++++ b/metadata-relay/lib/metadata_relay/tvdb/client.ex
+@@ -36,7 +36,7 @@ defmodule MetadataRelay.TVDB.Client do
+     case GenServer.call(auth_server, :get_token) do
+       {:ok, token} ->
+         base_opts = [
+-          base_url: @base_url,
++          base_url: upstream_url("RELAY_UPSTREAM_TVDB_URL", @base_url),
+           headers: [
+             {"accept", "application/json"},
+             {"content-type", "application/json"},
+@@ -97,4 +97,14 @@ defmodule MetadataRelay.TVDB.Client do
+         {:error, reason}
+     end
+   end
++
++  # Replay fork (mydia-rs parity/relay/replay.patch, never upstreamed): the
++  # RELAY_UPSTREAM_* variables point the relay at a fake upstream. Unset or
++  # blank means the production URL.
++  defp upstream_url(name, default) do
++    case String.trim(System.get_env(name) || "") do
++      "" -> default
++      url -> url
++    end
++  end
+ end
+diff --git a/metadata-relay/lib/metadata_relay/update_check/releases.ex b/metadata-relay/lib/metadata_relay/update_check/releases.ex
+index b5a53a4f2..c07efa023 100644
+--- a/metadata-relay/lib/metadata_relay/update_check/releases.ex
++++ b/metadata-relay/lib/metadata_relay/update_check/releases.ex
+@@ -83,7 +83,7 @@ defmodule MetadataRelay.UpdateCheck.Releases do
+   def refresh do
+     request =
+       Req.new(
+-        url: @releases_url,
++        url: upstream_url("RELAY_UPSTREAM_GITHUB_URL", @releases_url),
+         params: [per_page: 50],
+         headers: [{"accept", "application/vnd.github+json"}],
+         receive_timeout: 10_000,
+@@ -138,4 +138,14 @@ defmodule MetadataRelay.UpdateCheck.Releases do
+       _ -> nil
+     end
+   end
++
++  # Replay fork (mydia-rs parity/relay/replay.patch, never upstreamed): the
++  # RELAY_UPSTREAM_* variables point the relay at a fake upstream. Unset or
++  # blank means the production URL.
++  defp upstream_url(name, default) do
++    case String.trim(System.get_env(name) || "") do
++      "" -> default
++      url -> url
++    end
++  end
+ end

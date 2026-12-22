@@ -1,0 +1,12 @@
+schema {
+  mutation: RootMutationType
+  query: RootQueryType
+}
+
+type RootQueryType {
+  node(id: ID!): String
+}
+
+type RootMutationType {
+  login(username: String!): String
+}

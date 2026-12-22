@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.."
 
 readonly SCRIPT="scripts/testflight-notes.sh"
 readonly MAX_CHARS=4000
+readonly CHANGELOG_DIR="crates/features/system/priv/changelog"
 
 fail=0
 err="$(mktemp)"
@@ -21,7 +22,7 @@ trap 'git tag -d "$PROBE_TAG" >/dev/null 2>&1 || true; rm -f "$err"' EXIT
 
 note_failure() { echo "FAIL: $*" >&2; fail=1; }
 
-for f in priv/changelog/*.md; do
+for f in "$CHANGELOG_DIR"/*.md; do
   version="$(basename "$f" .md)"
 
   if ! out="$("$SCRIPT" "$version" HEAD "v${version}" 2>"$err")"; then
@@ -54,18 +55,21 @@ done
 # an assertion about the fixture rather than anything about the script. Point it
 # at the newest released version, never the one in flight.
 readonly FIXTURE=0.13.0
-readonly FIXTURE_FILE="priv/changelog/${FIXTURE}.md"
+readonly FIXTURE_FILE="$CHANGELOG_DIR/${FIXTURE}.md"
 
 extract_player() { awk '/^## Player$/ { i = 1; next } /^## / { i = 0 } i' "$1"; }
 
 # The fixture has to keep carrying the constructs, or every "did not survive"
 # case below passes by vacuum. Decided here by grep against the file, the same
 # way section membership is decided above.
-extract_player "$FIXTURE_FILE" | grep -q '^### ' ||
+#
+# Not grep -q: it exits at the first match, awk then dies of SIGPIPE, and
+# pipefail turns the match into a failure.
+extract_player "$FIXTURE_FILE" | grep '^### ' >/dev/null ||
   note_failure "${FIXTURE}: no '### ' under '## Player', so the subheading assertions prove nothing"
-extract_player "$FIXTURE_FILE" | grep -qF '`' ||
+extract_player "$FIXTURE_FILE" | grep -F '`' >/dev/null ||
   note_failure "${FIXTURE}: no backticks under '## Player', so the backtick assertion proves nothing"
-extract_player "$FIXTURE_FILE" | grep -qF '(#' ||
+extract_player "$FIXTURE_FILE" | grep -F '(#' >/dev/null ||
   note_failure "${FIXTURE}: no PR references under '## Player', so the PR-ref assertion proves nothing"
 
 out="$("$SCRIPT" "$FIXTURE" HEAD "v${FIXTURE}" 2>/dev/null)"
@@ -164,4 +168,4 @@ fi
 git tag -d "$PROBE_TAG" >/dev/null 2>&1 || true
 
 [ "$fail" -eq 0 ] || exit 1
-echo "testflight notes: all $(find priv/changelog -name '*.md' | wc -l | tr -d ' ') bundled changelogs pass"
+echo "testflight notes: all $(find "$CHANGELOG_DIR" -name '*.md' | wc -l | tr -d ' ') bundled changelogs pass"

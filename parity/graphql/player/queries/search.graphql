@@ -1,0 +1,53 @@
+#import '../fragments/artwork_fragment.graphql'
+
+query Search($query: String!, $types: [SearchResultType], $first: Int) {
+  search(query: $query, types: $types, first: $first) {
+    totalCount
+    sections {
+      type
+      totalCount
+      results {
+        id
+        type
+        title
+        year
+        tmdbId
+        tvdbId
+        imdbId
+        subtitle
+        seasonNumber
+        episodeNumber
+        parentId
+        score
+        artwork {
+          ...ArtworkFragment
+        }
+      }
+    }
+  }
+}
+
+# Servers before 0.17.0 lack tmdbId/tvdbId/imdbId on SearchResult.
+query SearchNoIds($query: String!, $types: [SearchResultType], $first: Int) {
+  search(query: $query, types: $types, first: $first) {
+    totalCount
+    sections {
+      type
+      totalCount
+      results {
+        id
+        type
+        title
+        year
+        subtitle
+        seasonNumber
+        episodeNumber
+        parentId
+        score
+        artwork {
+          ...ArtworkFragment
+        }
+      }
+    }
+  }
+}

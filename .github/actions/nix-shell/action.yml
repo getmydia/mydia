@@ -1,0 +1,42 @@
+name: devenv shell
+description: >-
+  Installs Nix and devenv. Jobs run their commands in the shell through
+  `defaults.run.shell: devenv shell -- bash -eo pipefail {0}`.
+inputs:
+  cargo-cache:
+    description: >-
+      'true' to restore the job's compiled dependencies from the Actions cache.
+      `master` saves them, once per Cargo.lock and only the third-party crates;
+      other refs read them. A job that fails or is canceled saves nothing,
+      because an entry is never replaced and would stay incomplete. A job that
+      does more after compiling sets CACHE_ON_FAILURE=true in $GITHUB_ENV at
+      that point, which saves whatever happens next.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    # The shell substitutes from the binary caches. Its store is about 2 GB, so
+    # keeping it in the Actions cache would crowd out the compiler caches
+    # (.github/ci.md, "The Actions cache budget").
+    - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      with:
+        extra_nix_config: |
+          experimental-features = nix-command flakes
+          extra-substituters = https://cache.mydia.dev https://devenv.cachix.org
+          extra-trusted-public-keys = cache.mydia.dev-1:5zkoQR4Gcrx1EEQ1GvHRPQ7EoHm8gNrrVoeAqX3ioFg= devenv.cachix.org-1:w1cLUi8dvvhaXAsEqJBf2jvG3lOivBMXrVa1V2iupGM=
+          trusted-users = root runner
+    # devenv from the nixpkgs revision devenv.lock pins, so CI's devenv moves
+    # only with the lock.
+    - name: Install devenv
+      shell: bash
+      run: nix profile install "github:NixOS/nixpkgs/$(jq -r .nodes.nixpkgs.locked.rev devenv.lock)#devenv"
+    # devenv.lock is in the key, not only in the hash: build scripts are linked
+    # against the glibc it pins and do not run under another.
+    - name: Restore compiled dependencies
+      if: inputs.cargo-cache == 'true'
+      uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ hashFiles('devenv.lock') }}
+        cmd-format: devenv shell -- {0}
+        cache-bin: 'false'
+        save-if: ${{ github.ref == 'refs/heads/master' }}

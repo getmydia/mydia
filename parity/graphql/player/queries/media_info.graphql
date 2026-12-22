@@ -1,0 +1,21 @@
+#import '../fragments/media_info_fragment.graphql'
+
+query MovieMediaInfo($id: ID!) {
+  movie(id: $id) {
+    id
+    title
+    files {
+      ...MediaInfoFragment
+    }
+  }
+}
+
+query EpisodeMediaInfo($id: ID!) {
+  episode(id: $id) {
+    id
+    title
+    files {
+      ...MediaInfoFragment
+    }
+  }
+}

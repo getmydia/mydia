@@ -1,7 +1,7 @@
 # Canonical Rust lint set for every first-party crate.
 #
 # Each crate's Cargo.toml carries a copy of these tables ([workspace.lints] in
-# server/Cargo.toml). scripts/check-rust-lints.sh fails pre-commit and CI when a
+# the root Cargo.toml). scripts/check-rust-lints.sh fails pre-commit and CI when a
 # copy is missing an entry or holds a different value. A crate may ADD entries
 # (for example a check-cfg list) but may not drop or weaken one.
 #

@@ -358,5 +358,5 @@ ffmpeg -y -f lavfi -i testsrc2=duration=5:size=1280x720:rate=24 \
 ## References
 
 - **Architecture**: See `AGENTS.md` for P2P architecture details
-- **Protocol**: See `native/mydia_p2p_core/src/lib.rs` for HLS protocol implementation
+- **Protocol**: See `crates/shared/mydia_p2p_core/src/lib.rs` for HLS protocol implementation
 - **Server**: See `lib/mydia/p2p/server.ex` for server-side streaming handlers

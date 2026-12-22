@@ -1,0 +1,1078 @@
+//! Boot sequence on every backend, against throwaway databases.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    deprecated,
+    reason = "test helpers: a setup failure must fail the test; ring is the test TLS provider"
+)]
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use axum::Router;
+use axum::routing::get;
+use mydia_config::{LoadOptions, SettingDef, SettingKind};
+use mydia_db::harness::{TestDb, backends};
+use mydia_db::migrate::{BASELINE_MIGRATION_NAME, baseline_sql};
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, ProvideCtx};
+use mydia_server::{BootError, BoundServer, run, run_with};
+use sea_orm::{ConnectionTrait, Statement};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+const GUARDIAN_SECRET: &str = "e2e-secret-key-that-is-at-least-32-chars";
+
+/// A throwaway data directory shared by the tests that boot the whole server
+/// (the self-signed certificate lives there; one generation covers them all).
+fn data_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_path_buf();
+        std::mem::forget(dir);
+        path
+    })
+    .clone()
+}
+
+fn options(db: &TestDb) -> LoadOptions {
+    options_with(db, &[])
+}
+
+fn options_with(db: &TestDb, extra: &[(&str, &str)]) -> LoadOptions {
+    let mut env = HashMap::from([
+        // No p2p node in tests (Elixir's `start_remote_access: false`).
+        ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        ("DATABASE_URL".to_owned(), db.url().to_owned()),
+        ("PORT".to_owned(), "0".to_owned()),
+        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("HTTPS_PORT".to_owned(), "0".to_owned()),
+        (
+            "MYDIA_DATA_DIR".to_owned(),
+            data_dir().display().to_string(),
+        ),
+        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+    ]);
+    for (key, value) in extra {
+        env.insert((*key).to_owned(), (*value).to_owned());
+    }
+    LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env,
+    }
+}
+
+/// Starts the server; the returned sender stops it.
+async fn start(db: &TestDb) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
+    start_with(db, &[]).await
+}
+
+async fn start_with(
+    db: &TestDb,
+    extra: &[(&str, &str)],
+) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(options_with(db, extra), async move {
+        let _ = rx.await;
+    })
+    .await
+    .unwrap_or_else(|err| panic!("{:?}: boot failed: {err}", db.db().backend()));
+    (server, tx)
+}
+
+/// The raw HTTP/1.1 response to a browser-like request, headers and body.
+async fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)]) -> String {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\n");
+    for (name, value) in headers {
+        let _ = write!(request, "{name}: {value}\r\n");
+    }
+    request.push_str("Connection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.unwrap();
+    response
+}
+
+async fn fetch(addr: SocketAddr, path: &str) -> String {
+    request(addr, "GET", path, &[("Accept", "text/html")]).await
+}
+
+fn header_value(response: &str, name: &str) -> Option<String> {
+    let needle = format!("{}:", name.to_ascii_lowercase());
+    response.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        (format!("{key}:").to_ascii_lowercase() == needle).then(|| value.trim().to_owned())
+    })
+}
+
+fn status(response: &str) -> u16 {
+    response.split_whitespace().nth(1).unwrap().parse().unwrap()
+}
+
+async fn status_of(addr: SocketAddr, path: &str) -> u16 {
+    status(&fetch(addr, path).await)
+}
+
+/// The baseline and every feature migration, in the order they apply.
+fn every_migration() -> Vec<String> {
+    let mut names: Vec<String> = mydia_server::features()
+        .iter()
+        .flat_map(|feature| feature.migrations())
+        .map(|migration| migration.name)
+        .collect();
+    names.push(BASELINE_MIGRATION_NAME.to_owned());
+    names.sort();
+    names
+}
+
+async fn ledger(db: &TestDb) -> Vec<String> {
+    let conn = db.db().conn();
+    conn.query_all_raw(Statement::from_string(
+        conn.get_database_backend(),
+        "SELECT name FROM mydia_migrations ORDER BY name",
+    ))
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| row.try_get_by_index(0).unwrap())
+    .collect()
+}
+
+/// Environment for a fresh install whose data root does not exist yet.
+fn fresh_install_options(data_root: &Path, database_path: Option<&Path>) -> LoadOptions {
+    let mut env = HashMap::from([
+        ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        ("PORT".to_owned(), "0".to_owned()),
+        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("HTTPS_PORT".to_owned(), "0".to_owned()),
+        ("MYDIA_DATA_DIR".to_owned(), data_root.display().to_string()),
+        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+    ]);
+    if let Some(path) = database_path {
+        env.insert("DATABASE_PATH".to_owned(), path.display().to_string());
+    }
+    LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env,
+    }
+}
+
+#[tokio::test]
+async fn boot_creates_a_missing_data_root_before_connecting() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("missing/nested/data-root");
+    let db_path = root.join("mydia_dev.db");
+    let opts = fresh_install_options(&root, Some(&db_path));
+    assert!(!root.exists());
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async move {
+        let _ = rx.await;
+    })
+    .await
+    .expect("boot creates the missing data root and opens SQLite");
+    assert!(root.is_dir(), "the data root is created before connect");
+    assert!(db_path.exists(), "the SQLite file opens under it");
+    assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+/// On macOS and Windows the default SQLite file lives under the data root, so
+/// a fresh install opens it only when boot creates the root first.
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+async fn boot_creates_the_default_data_root_before_sqlite_connect() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("missing/Library/Application Support/mydia");
+    let opts = fresh_install_options(&root, None);
+    assert!(!root.exists());
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async move {
+        let _ = rx.await;
+    })
+    .await
+    .expect("boot creates the default data root and opens SQLite");
+    assert!(root.is_dir(), "the default data root is created");
+    assert!(root.join("mydia_dev.db").exists());
+    assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn boots_on_empty_database_and_installs_baseline() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start(&db).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+        assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn boot_seeds_the_default_quality_profile_setting() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start(&db).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+
+        let directory = server
+            .services
+            .get::<dyn mydia_quality::QualityDirectory>()
+            .expect("quality directory");
+        let profiles = directory.list_profiles().await.unwrap();
+        let any = profiles
+            .iter()
+            .find(|profile| profile.name == "Any")
+            .unwrap_or_else(|| panic!("{backend:?}: the Any profile is seeded"));
+        assert!(any.is_default, "{backend:?}");
+
+        let conn = db.db().conn();
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                "SELECT value, category, description FROM config_settings \
+                 WHERE key = 'media.default_quality_profile_id'",
+            ))
+            .await
+            .unwrap()
+            .unwrap_or_else(|| panic!("{backend:?}: the default profile row exists"));
+        let value: Option<String> = row.try_get_by_index(0).unwrap();
+        assert_eq!(
+            value.as_deref(),
+            Some(any.id.to_string().as_str()),
+            "{backend:?}"
+        );
+        let category: String = row.try_get_by_index(1).unwrap();
+        assert_eq!(category, "media", "{backend:?}");
+        let description: Option<String> = row.try_get_by_index(2).unwrap();
+        assert_eq!(
+            description.as_deref(),
+            Some("Default quality profile for adding media"),
+            "{backend:?}"
+        );
+
+        assert_eq!(directory.default_profile_id(), Some(any.id), "{backend:?}");
+        let default_profile = directory.get_default_profile().await.unwrap().unwrap();
+        assert_eq!(default_profile.id, any.id, "{backend:?}");
+        assert_eq!(default_profile.name, "Any");
+
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+/// Inserts a `media.default_quality_profile_id` row directly, as an install
+/// that already stored it would have.
+async fn insert_default_quality_profile_setting(db: &TestDb, value: &str) {
+    let row_id = uuid::Uuid::new_v4();
+    db.db()
+        .conn()
+        .execute_unprepared(&format!(
+            "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+             VALUES ('{row_id}', 'media.default_quality_profile_id', '{value}', 'media', \
+             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn boot_keeps_an_existing_default_quality_profile_setting() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let chosen = uuid::Uuid::new_v4();
+        db.db()
+            .conn()
+            .execute_unprepared(&format!(
+                "INSERT INTO quality_profiles (id, name, inserted_at, updated_at) \
+                 VALUES ('{chosen}', 'Chosen', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+            .await
+            .unwrap();
+        insert_default_quality_profile_setting(&db, &chosen.to_string()).await;
+        let (server, stop) = start(&db).await;
+        let directory = server
+            .services
+            .get::<dyn mydia_quality::QualityDirectory>()
+            .expect("quality directory");
+        let default_profile = directory.get_default_profile().await.unwrap().unwrap();
+        assert_eq!(default_profile.id, chosen, "{backend:?}");
+        assert_eq!(default_profile.name, "Chosen");
+        let profiles = directory.list_profiles().await.unwrap();
+        assert!(
+            profiles
+                .iter()
+                .filter(|profile| profile.is_default)
+                .all(|profile| profile.id == chosen),
+            "{backend:?}"
+        );
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn boot_does_not_reseed_a_cleared_default_quality_profile_setting() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        insert_default_quality_profile_setting(&db, "").await;
+        let (server, stop) = start(&db).await;
+        let directory = server
+            .services
+            .get::<dyn mydia_quality::QualityDirectory>()
+            .expect("quality directory");
+        assert_eq!(directory.default_profile_id(), None, "{backend:?}");
+        assert!(
+            directory.get_default_profile().await.unwrap().is_none(),
+            "{backend:?}"
+        );
+        assert!(
+            directory
+                .list_profiles()
+                .await
+                .unwrap()
+                .iter()
+                .all(|profile| !profile.is_default),
+            "{backend:?}"
+        );
+        let conn = db.db().conn();
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                "SELECT value FROM config_settings \
+                 WHERE key = 'media.default_quality_profile_id'",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let value: Option<String> = row.try_get_by_index(0).unwrap();
+        assert_eq!(value.as_deref(), Some(""), "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn boots_on_elixir_database_and_adopts_it() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        db.db()
+            .conn()
+            .execute_unprepared(baseline_sql(backend))
+            .await
+            .unwrap();
+        let (server, stop) = start(&db).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+        assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn refuses_to_boot_on_older_elixir_database() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let conn = db.db().conn();
+        conn.execute_unprepared(baseline_sql(backend))
+            .await
+            .unwrap();
+        conn.execute_unprepared("DELETE FROM schema_migrations WHERE version = 20261213123300")
+            .await
+            .unwrap();
+
+        let err = run(options(&db), std::future::ready(()))
+            .await
+            .expect_err("an older Elixir database must be refused");
+        assert!(matches!(err, BootError::Database(_)), "{err:?}");
+        let message = err.to_string();
+        assert!(message.contains("20261213123300"), "{backend:?}: {message}");
+        // The version it was found at: the highest one still present.
+        let found: i64 = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                "SELECT max(version) FROM schema_migrations",
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .try_get_by_index(0)
+            .unwrap();
+        assert!(
+            message.contains(&found.to_string()),
+            "{backend:?}: {message}"
+        );
+    }
+}
+
+#[test]
+fn version_flag_prints_the_build_version() {
+    let output = assert_cmd::Command::cargo_bin("mydia")
+        .unwrap()
+        .arg("--version")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        format!("mydia {}\n", mydia_http::server_version())
+    );
+}
+
+#[test]
+fn openapi_subcommand_prints_valid_json() {
+    let output = assert_cmd::Command::cargo_bin("mydia")
+        .unwrap()
+        .arg("openapi")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let doc: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    assert!(doc["paths"]["/api/v1/health"].is_object(), "{doc}");
+}
+
+/// The service the probe feature provides and then looks up in `start`.
+struct ProbeService;
+
+/// A feature recording the order of its boot hooks.
+struct Probe {
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl Feature for Probe {
+    fn name(&self) -> &'static str {
+        "probe"
+    }
+
+    fn settings(&self) -> Vec<SettingDef> {
+        vec![SettingDef::new(
+            "probe.flag",
+            "probe",
+            "Probe flag",
+            SettingKind::Bool,
+        )]
+    }
+
+    fn provide(&self, _ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        self.log.lock().unwrap().push("provide".to_owned());
+        services.insert(Arc::new(ProbeService))
+    }
+
+    fn start(&self, state: &AppState) {
+        let service = state.services.get::<ProbeService>().is_some();
+        let setting = state.settings.get("probe.flag").is_some();
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("start service={service} setting={setting}"));
+    }
+
+    fn stop(&self, _state: &AppState) -> mydia_http::BoxedFuture {
+        let log = Arc::clone(&self.log);
+        Box::pin(async move { log.lock().unwrap().push("stop".to_owned()) })
+    }
+
+    fn browser_routes(&self) -> Router<AppState> {
+        Router::new()
+            .route("/x-test", get(|| async { "browser" }))
+            // Like an event stream: answers, then never ends.
+            .route(
+                "/x-endless",
+                get(|| async {
+                    axum::body::Body::from_stream(tokio_stream::pending::<
+                        Result<Vec<u8>, std::io::Error>,
+                    >())
+                }),
+            )
+    }
+
+    fn legacy_routes(&self) -> Router<AppState> {
+        Router::new().route("/api/v1/x-legacy", get(|| async { "legacy" }))
+    }
+}
+
+#[tokio::test]
+async fn shutdown_does_not_wait_for_endless_responses() {
+    let db = TestDb::empty(backends()[0]).await;
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let features: Vec<Arc<dyn Feature>> = vec![Arc::new(Probe {
+        log: Arc::clone(&log),
+    })];
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run_with(options(&db), features, async move {
+        let _ = rx.await;
+    })
+    .await
+    .unwrap();
+    let mut stream = TcpStream::connect(server.addr).await.unwrap();
+    stream
+        .write_all(b"GET /x-endless HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .unwrap();
+    let mut head = [0_u8; 12];
+    stream.read_exact(&mut head).await.unwrap();
+    assert_eq!(&head, b"HTTP/1.1 200");
+
+    let _ = tx.send(());
+    let limit = mydia_server::HTTP_SHUTDOWN_GRACE + std::time::Duration::from_secs(5);
+    tokio::time::timeout(limit, server.handle)
+        .await
+        .expect("the server stops while a response is still open")
+        .unwrap()
+        .unwrap();
+    assert_eq!(log.lock().unwrap().last().map(String::as_str), Some("stop"));
+}
+
+#[tokio::test]
+async fn boot_runs_provide_then_start_and_mounts_browser_and_legacy_routes() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let features: Vec<Arc<dyn Feature>> = vec![Arc::new(Probe {
+            log: Arc::clone(&log),
+        })];
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let server = run_with(options(&db), features, async move {
+            let _ = rx.await;
+        })
+        .await
+        .unwrap_or_else(|err| panic!("{backend:?}: boot failed: {err}"));
+        assert_eq!(
+            *log.lock().unwrap(),
+            ["provide", "start service=true setting=true"],
+            "{backend:?}"
+        );
+
+        let browser = fetch(server.addr, "/x-test").await;
+        assert_eq!(status(&browser), 200, "{browser}");
+        assert!(browser.ends_with("browser"), "{browser}");
+        let legacy = fetch(server.addr, "/api/v1/x-legacy").await;
+        assert_eq!(status(&legacy), 200, "{legacy}");
+        assert!(legacy.ends_with("legacy"), "{legacy}");
+
+        let spa = fetch(server.addr, "/nope").await;
+        assert_eq!(status(&spa), 200, "{spa}");
+        assert!(spa.contains("<div id=\"root\">"), "{spa}");
+        let api = fetch(server.addr, "/api/v1/nope")
+            .await
+            .to_ascii_lowercase();
+        assert_eq!(status(&api), 404, "{api}");
+        assert!(api.contains("content-type: application/json"), "{api}");
+
+        let _ = tx.send(());
+        server.handle.await.unwrap().unwrap();
+        assert_eq!(
+            log.lock().unwrap().last().map(String::as_str),
+            Some("stop"),
+            "{backend:?}: stop runs once serving ends"
+        );
+    }
+}
+
+#[tokio::test]
+async fn boot_refuses_short_guardian_secret() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    for secret in [
+        None,
+        Some("x".repeat(31)),
+        Some(format!("  {}  ", "x".repeat(31))),
+    ] {
+        let mut opts = options(&db);
+        match &secret {
+            Some(secret) => opts
+                .env
+                .insert("GUARDIAN_SECRET_KEY".to_owned(), secret.clone()),
+            None => opts.env.remove("GUARDIAN_SECRET_KEY"),
+        };
+        let err = run(opts, std::future::ready(()))
+            .await
+            .expect_err("a short guardian secret must be refused");
+        assert!(matches!(err, BootError::Config(_)), "{err:?}");
+        let message = err.to_string();
+        assert!(message.contains("server.guardian_secret_key"), "{message}");
+        if let Some(secret) = secret {
+            assert!(
+                !message.contains(secret.trim()),
+                "echoes the secret: {message}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn boot_refuses_invalid_declared_indexer() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let err = run(
+        options_with(
+            &db,
+            &[
+                ("INDEXER_1_NAME", "BadIndexer"),
+                ("INDEXER_1_TYPE", "prowlarr"),
+            ],
+        ),
+        std::future::ready(()),
+    )
+    .await
+    .expect_err("an invalid declared indexer must be refused");
+    assert!(matches!(err, BootError::Config(_)), "{err:?}");
+    let message = err.to_string();
+    assert!(message.contains("INDEXER_1_BASE_URL"), "{message}");
+    assert!(message.contains("can't be blank"), "{message}");
+}
+
+#[tokio::test]
+async fn boot_refuses_invalid_declared_storage_backend() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let err = run(
+        options_with(
+            &db,
+            &[
+                ("STORAGE_BACKEND_1_NAME", "bad name"),
+                ("STORAGE_BACKEND_1_BUCKET", "media"),
+                ("STORAGE_BACKEND_1_ACCESS_KEY_ID", "AK"),
+                ("STORAGE_BACKEND_1_SECRET_ACCESS_KEY", "SK"),
+            ],
+        ),
+        std::future::ready(()),
+    )
+    .await
+    .expect_err("an invalid declared storage backend must be refused");
+    assert!(matches!(err, BootError::Config(_)), "{err:?}");
+    let message = err.to_string();
+    assert!(message.contains("STORAGE_BACKEND_1_NAME"), "{message}");
+    assert!(
+        message.contains("use letters, digits, dot, dash or underscore"),
+        "{message}"
+    );
+}
+
+#[tokio::test]
+async fn cors_allows_any_origin_and_answers_preflight_before_auth() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (server, stop) = start(&db).await;
+
+    let preflight = request(
+        server.addr,
+        "OPTIONS",
+        "/api/v1/health",
+        &[
+            ("Origin", "https://player.example"),
+            ("Access-Control-Request-Method", "GET"),
+            (
+                "Access-Control-Request-Headers",
+                "authorization, content-type",
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(status(&preflight), 200, "{preflight}");
+    assert_eq!(
+        header_value(&preflight, "access-control-allow-origin").as_deref(),
+        Some("*"),
+        "{preflight}"
+    );
+    let methods = header_value(&preflight, "access-control-allow-methods").unwrap_or_default();
+    for method in ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"] {
+        assert!(methods.contains(method), "{methods}: {preflight}");
+    }
+    let allow_headers =
+        header_value(&preflight, "access-control-allow-headers").unwrap_or_default();
+    for header in ["content-type", "authorization", "x-request-id"] {
+        assert!(
+            allow_headers.contains(header),
+            "{allow_headers}: {preflight}"
+        );
+    }
+    assert!(
+        header_value(&preflight, "access-control-allow-credentials").is_none(),
+        "Corsica with origins * does not allow credentials: {preflight}"
+    );
+
+    let response = request(
+        server.addr,
+        "GET",
+        "/api/v1/health",
+        &[("Origin", "https://player.example")],
+    )
+    .await;
+    assert_eq!(status(&response), 200, "{response}");
+    assert_eq!(
+        header_value(&response, "access-control-allow-origin").as_deref(),
+        Some("*"),
+        "{response}"
+    );
+
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn https_listener_serves_the_self_signed_certificate() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (server, stop) = start(&db).await;
+    let https_addr = server
+        .https_addr
+        .expect("the HTTPS listener runs while the player is on");
+    let dir = data_dir();
+    assert!(dir.join("mydia-self-signed.pem").exists());
+    assert!(dir.join("mydia-self-signed-key.pem").exists());
+
+    // Connect with rustls and accept the self-signed certificate.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let verifier = Arc::new(NoVerifier);
+    let config = rustls::ClientConfig::builder()
+        .dangerous()
+        .with_custom_certificate_verifier(verifier)
+        .with_no_client_auth();
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    let stream = TcpStream::connect(https_addr).await.unwrap();
+    let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+    let mut tls = connector.connect(name, stream).await.unwrap();
+    tls.write_all(b"GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut response = Vec::new();
+    tls.read_to_end(&mut response).await.unwrap();
+    let response = String::from_utf8_lossy(&response);
+    assert_eq!(status(&response), 200, "{response}");
+    assert!(response.contains("\"status\":\"ok\""), "{response}");
+
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+#[derive(Debug)]
+struct NoVerifier;
+
+impl rustls::client::danger::ServerCertVerifier for NoVerifier {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        rustls::crypto::ring::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+/// A feature whose routes fail with an internal error, for the error tracker.
+struct FailingFeature;
+
+/// A typed slice error, as `ApiError::from` names it for the tracker.
+#[derive(Debug)]
+struct ProbeError;
+
+impl std::fmt::Display for ProbeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("database exploded")
+    }
+}
+
+impl mydia_core::error::Classify for ProbeError {
+    fn kind(&self) -> mydia_core::error::ErrorKind {
+        mydia_core::error::ErrorKind::Internal
+    }
+}
+
+async fn boom() -> mydia_http::ApiError {
+    mydia_http::ApiError::from(ProbeError)
+}
+
+/// An internal error with no type behind it.
+async fn untyped_boom() -> mydia_http::ApiError {
+    mydia_http::ApiError::new(
+        mydia_core::error::ErrorKind::Internal,
+        "internal",
+        "database exploded",
+    )
+}
+
+impl Feature for FailingFeature {
+    fn name(&self) -> &'static str {
+        "errprobe"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        Router::new().route("/boom", get(boom))
+    }
+
+    fn legacy_routes(&self) -> Router<AppState> {
+        Router::new().route("/calendar/feed/{token}", get(untyped_boom))
+    }
+}
+
+#[tokio::test]
+async fn internal_errors_feed_the_error_tracker_with_redacted_context() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run_with(
+        options(&db),
+        vec![Arc::new(FailingFeature) as Arc<dyn Feature>],
+        async move {
+            let _ = rx.await;
+        },
+    )
+    .await
+    .unwrap();
+
+    let response = request(
+        server.addr,
+        "GET",
+        "/api/v1/errprobe/boom?token=abc123&page=2",
+        &[
+            ("Authorization", "Bearer super-secret"),
+            ("Cookie", "mydia_session=secret"),
+            ("X-Api-Key", "api-key-secret"),
+        ],
+    )
+    .await;
+    assert_eq!(status(&response), 500, "{response}");
+    assert!(response.contains("\"internal error\""), "{response}");
+    assert!(!response.contains("database exploded"), "{response}");
+
+    let feed = request(server.addr, "GET", "/calendar/feed/feed-token", &[]).await;
+    assert_eq!(status(&feed), 500, "{feed}");
+
+    // Expected client errors are not tracked.
+    assert_eq!(status(&fetch(server.addr, "/api/v1/nope").await), 404);
+
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+
+    let conn = db.db().conn();
+    let count: i64 = conn
+        .query_one_raw(Statement::from_string(
+            conn.get_database_backend(),
+            "SELECT COUNT(*) FROM error_tracker_errors",
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index(0)
+        .unwrap();
+    assert_eq!(count, 2, "two internal responses, no 404");
+
+    let rows = conn
+        .query_all_raw(Statement::from_string(
+            conn.get_database_backend(),
+            "SELECT e.kind, e.reason, e.source_line, e.source_function, o.context \
+             FROM error_tracker_errors e JOIN error_tracker_occurrences o ON o.error_id = e.id \
+             ORDER BY e.id",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    let first = &rows[0];
+    let kind: String = first.try_get_by_index(0).unwrap();
+    let reason: String = first.try_get_by_index(1).unwrap();
+    let source_line: String = first.try_get_by_index(2).unwrap();
+    let source_function: String = first.try_get_by_index(3).unwrap();
+    let context_raw: String = first.try_get_by_index(4).unwrap();
+    // The type's crate (this test binary, `integration`) and name.
+    assert_eq!(
+        kind, "integration.ProbeError",
+        "kind is the error type's name"
+    );
+    assert_eq!(reason, "database exploded");
+    assert_eq!(source_line, "HTTP 500");
+    assert_eq!(source_function, "GET /api/v1/errprobe/boom");
+    let context: serde_json::Value = serde_json::from_str(&context_raw).unwrap();
+    assert_eq!(context["request.method"], "GET");
+    assert_eq!(context["request.path"], "/api/v1/errprobe/boom");
+    assert_eq!(context["request.query"], "token=%5BREDACTED%5D&page=2");
+    assert_eq!(context["request.headers"]["authorization"], "[REDACTED]");
+    assert_eq!(context["request.headers"]["cookie"], "[REDACTED]");
+    assert_eq!(context["request.headers"]["x-api-key"], "[REDACTED]");
+
+    let second_kind: String = rows[1].try_get_by_index(0).unwrap();
+    assert_eq!(second_kind, "HTTPInternalError", "no type behind the error");
+    let second_context_raw: String = rows[1].try_get_by_index(4).unwrap();
+    let second_context: serde_json::Value = serde_json::from_str(&second_context_raw).unwrap();
+    assert_eq!(second_context["request.path"], "/calendar/feed/[REDACTED]");
+}
+
+const JOB_WORKER: mydia_jobs::WorkerDef = mydia_jobs::WorkerDef::new("Mydia.Jobs.BootProbe");
+
+/// Registers a worker that reports each job it runs, and enqueues one job
+/// through the `Jobs` service in `after_start`.
+struct JobsProbe(tokio::sync::mpsc::UnboundedSender<i64>);
+
+struct ProbeWorker(tokio::sync::mpsc::UnboundedSender<i64>);
+
+#[mydia_jobs::async_trait]
+impl mydia_jobs::Worker for ProbeWorker {
+    fn def(&self) -> &mydia_jobs::WorkerDef {
+        &JOB_WORKER
+    }
+
+    async fn perform(&self, job: &mydia_jobs::Job) -> mydia_jobs::Outcome {
+        let _ = self.0.send(job.id);
+        mydia_jobs::Outcome::Ok
+    }
+}
+
+impl Feature for JobsProbe {
+    fn name(&self) -> &'static str {
+        "jobs_probe"
+    }
+
+    fn workers(&self, _state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        vec![Arc::new(ProbeWorker(self.0.clone()))]
+    }
+
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        vec![mydia_jobs::CronEntry::new("* * * * *", JOB_WORKER)]
+    }
+
+    fn after_start(&self, state: &AppState) -> mydia_http::BoxedFuture {
+        let jobs = state.services.get::<mydia_jobs::Jobs>().unwrap();
+        Box::pin(async move {
+            jobs.insert(JOB_WORKER.new_job(serde_json::json!({"probe": 1})))
+                .await
+                .unwrap();
+        })
+    }
+}
+
+/// The jobs page lists the scheduled jobs in Elixir's crontab order, so every
+/// job this server schedules has its place in it.
+#[tokio::test]
+async fn every_scheduled_job_has_its_place_on_the_jobs_page() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (server, stop) = start_with(&db, &[]).await;
+    let crontab = server
+        .services
+        .get::<mydia_jobs::Crontab>()
+        .expect("crontab service");
+    let scheduled: std::collections::BTreeSet<_> = crontab
+        .entries()
+        .iter()
+        .map(|entry| entry.worker.name)
+        .collect();
+    assert_eq!(
+        scheduled,
+        mydia_system::jobs_admin::SCHEDULE_ORDER
+            .into_iter()
+            .collect()
+    );
+    let _ = stop.send(());
+}
+
+#[tokio::test]
+async fn boot_with_player_disabled_prunes_the_segment_scheduler_and_queue() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start_with(&db, &[("ENABLE_PLAYER", "false")]).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+
+        let crontab = server
+            .services
+            .get::<mydia_jobs::Crontab>()
+            .expect("crontab service");
+        assert!(
+            crontab
+                .entries()
+                .iter()
+                .all(|entry| entry.worker.name != "Mydia.Jobs.SegmentDetectionScheduler"),
+            "{backend:?}: the player's scheduler cron must be pruned"
+        );
+        assert!(
+            crontab
+                .entries()
+                .iter()
+                .any(|entry| entry.worker.name == "Mydia.Jobs.FileAnalysis"),
+            "{backend:?}: other cron entries stay registered"
+        );
+
+        let jobs = server.services.get::<mydia_jobs::Jobs>().expect("jobs");
+        let pending = jobs
+            .insert(
+                mydia_library::segments::SEGMENT_DETECTION.new_job(serde_json::json!({
+                    "media_item_id": uuid::Uuid::new_v4().to_string(),
+                    "season_number": 1,
+                })),
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let row = jobs.get(pending.job.id).await.unwrap().unwrap();
+        assert_eq!(row.state, mydia_jobs::JobState::Available, "{backend:?}");
+        assert_eq!(row.attempt, 0);
+        assert!(row.attempted_at.is_none());
+
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn boot_starts_the_job_engine_with_feature_workers() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (tx, mut ran) = tokio::sync::mpsc::unbounded_channel();
+        let (stop, rx) = tokio::sync::oneshot::channel::<()>();
+        let features: Vec<Arc<dyn Feature>> = vec![Arc::new(JobsProbe(tx))];
+        let server = run_with(options(&db), features, async move {
+            let _ = rx.await;
+        })
+        .await
+        .unwrap();
+        let id = tokio::time::timeout(std::time::Duration::from_secs(10), ran.recv())
+            .await
+            .unwrap_or_else(|_| panic!("{backend:?}: the job never ran"))
+            .unwrap();
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+        let conn = db.db().conn();
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                format!("SELECT CAST(state AS TEXT) FROM oban_jobs WHERE id = {id}"),
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let state: String = row.try_get_by_index(0).unwrap();
+        assert_eq!(state, "completed", "{backend:?}");
+    }
+}

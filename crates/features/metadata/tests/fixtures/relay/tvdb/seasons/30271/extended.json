@@ -1,0 +1,23 @@
+{
+ "status": "success",
+ "data": {
+  "id": 30271,
+  "number": 0,
+  "name": "Specials",
+  "image": null,
+  "translations": {
+   "nameTranslations": [],
+   "overviewTranslations": []
+  },
+  "episodes": [
+   {
+    "id": 349231,
+    "seasonNumber": 0,
+    "number": 1,
+    "name": "Special",
+    "aired": "2007-12-01",
+    "runtime": null
+   }
+  ]
+ }
+}

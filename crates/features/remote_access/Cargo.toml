@@ -1,0 +1,65 @@
+[package]
+name = "mydia-remote-access"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-graphql.workspace = true
+axum.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures = "0.3"
+rcgen.workspace = true
+# Only for the node id a keypair gives (`iroh::SecretKey`); the version and
+# features are `mydia_p2p_core`'s.
+iroh = { version = "1.7.0", default-features = false, features = ["tls-ring-ml-kem"] }
+mydia-accounts = { path = "../accounts" }
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
+mydia-graphql = { path = "../../kernel/graphql" }
+mydia-http = { path = "../../kernel/http" }
+mydia-library = { path = "../library" }
+mydia-net = { path = "../../kernel/net" }
+mydia_p2p_core = { path = "../../shared/mydia_p2p_core" }
+mydia-settings = { path = "../settings" }
+mydia-streaming = { path = "../streaming" }
+mydia-system = { path = "../system" }
+# Interface addresses for direct URLs; already in the tree through iroh.
+netdev = { version = "0.48", default-features = false }
+rand.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "time"] }
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+async-graphql.workspace = true
+axum.workspace = true
+chrono.workspace = true
+mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+# `FakeS3` for the S3-backed p2p stream tests.
+mydia-library = { path = "../library", features = ["test-support"] }
+# `Host::new_offline` for the loopback test (no relays).
+mydia_p2p_core = { path = "../../shared/mydia_p2p_core", features = ["test-introspection"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

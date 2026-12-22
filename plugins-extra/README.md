@@ -8,7 +8,7 @@ Their settings can also come from the environment, for example for the
 Assistant:
 
 ```bash
-PLUGIN_0_SLUG=assistant-openai
+PLUGIN_0_SLUG=assistant
 PLUGIN_0_SETTINGS='{"base_url":"https://api.openai.com/v1","api_key":"sk-...","model":"gpt-4.1-mini","shelf_model":"gpt-4.1-nano"}'
 ```
 
@@ -24,7 +24,7 @@ package, so an extra plugin needs no nix vendoring block.
 Each plugin is its own cargo crate:
 
     plugins-extra/<crate>/
-      Cargo.toml       # cdylib, depends on ../../native/mydia_plugin_sdk
+      Cargo.toml       # cdylib, depends on ../../crates/shared/mydia_plugin_sdk
       Cargo.lock
       manifest.json    # the plugin manifest (docs/plugins/reference/manifest.md)
       src/lib.rs

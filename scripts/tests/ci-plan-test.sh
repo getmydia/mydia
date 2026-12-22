@@ -42,7 +42,7 @@ expect_json() {
 }
 
 # The build matrices alone; `all` has its own case.
-matrices() { jq -c '{inputs, checks, nixos}' <<<"$1" 2>/dev/null || printf '%s' "$1"; }
+matrices() { jq -c '{inputs, checks}' <<<"$1" 2>/dev/null || printf '%s' "$1"; }
 
 # Store paths are fixture names, never real outputs.
 drv() { printf '/nix/store/%032d-%s.drv' 0 "$1"; }
@@ -97,10 +97,12 @@ write_android cached
 : > "$STUB_LOG"
 out="$("$SCRIPT")" || note_failure "one uncached check: exited non-zero"
 expect_json "one uncached check" \
-  '{"inputs":[],"checks":[{"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"}],"nixos":[]}' \
+  '{"inputs":[],"checks":[{"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"}]}' \
   "$(matrices "$out")"
 grep -q -- '--flake \.#checks\.x86_64-linux ' "$STUB_LOG" || note_failure "checks not evaluated from .#checks.x86_64-linux"
 grep -q -- '--check-cache-status' "$STUB_LOG" || note_failure "--check-cache-status not passed"
+grep -q -- '--flake \.#checks\.x86_64-linux .*--select .*nixos-' "$STUB_LOG" \
+  || note_failure "the nixos-* checks are evaluated: they belong to ci-nixos.yml"
 grep -q -- '--force-recurse' "$STUB_LOG" || note_failure "--force-recurse not passed"
 grep -q -- '--flake \.#legacyPackages\.x86_64-linux\.ciAndroid .*--check-cache-status' "$STUB_LOG" \
   || note_failure "ciAndroid not evaluated with --check-cache-status"
@@ -109,10 +111,6 @@ expect_json "cached stamp skips Build / Android" 'false' "$(jq -c .android <<<"$
 # 2. Shared inputs: a ciInternal derivation that 2+ uncached checks still need
 #    is an input, named by its first alias; one needed by a single check, or a
 #    shared derivation outside ciInternal, is not. "local" is not "cached".
-#    The nixos group goes to its own list (outside the Nix / Checks verdict),
-#    and its needs do not count toward inputs: dialyzer-plt is needed by
-#    dialyzer and nixos-module, two checks, yet is no input, because the
-#    blocking inputs wave must never build what only the NixOS tests need.
 {
   job test-sqlite-1 notBuilt test-sqlite-1 mydia-test-build-sqlite mix-deps-compiled some-shared-tool
   job test-sqlite-2 notBuilt test-sqlite-2 mydia-test-build-sqlite mix-deps-compiled some-shared-tool
@@ -121,8 +119,6 @@ expect_json "cached stamp skips Build / Android" 'false' "$(jq -c .android <<<"$
   job rust-server-test local
   job rust-mydia_subsync-test cached
   job relay-test notBuilt relay-test
-  job nixos-module notBuilt nixos-module dialyzer-plt
-  job nixos-module-postgres cached
   job zz-unknown notBuilt zz-unknown
 } > "$FIXTURES/checks.jsonl"
 out="$("$SCRIPT")" || note_failure "shared inputs: exited non-zero"
@@ -139,37 +135,15 @@ expect_json "shared inputs" '{
     {"name":"test-sqlite-1","attr":"checks.x86_64-linux.test-sqlite-1","group":"sqlite"},
     {"name":"test-sqlite-2","attr":"checks.x86_64-linux.test-sqlite-2","group":"sqlite"},
     {"name":"zz-unknown","attr":"checks.x86_64-linux.zz-unknown","group":"other"}
-  ],
-  "nixos": [
-    {"name":"nixos-module","attr":"checks.x86_64-linux.nixos-module","group":"nixos"}
   ]
 }' "$(matrices "$out")"
 
-# 2b. A ciInternal derivation both NixOS checks need, and nothing else, is
-#     still no input: it builds inside the NixOS jobs, never in the wave in
-#     front of the blocking checks.
-{
-  job nixos-module notBuilt nixos-module mydia-test-build-postgres
-  job nixos-module-postgres notBuilt nixos-module-postgres mydia-test-build-postgres
-  job elixir-format notBuilt elixir-format
-} > "$FIXTURES/checks.jsonl"
-out="$("$SCRIPT")" || note_failure "nixos-only input: exited non-zero"
-expect_json "nixos-only input" '{
-  "inputs": [],
-  "checks": [{"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"}],
-  "nixos": [
-    {"name":"nixos-module","attr":"checks.x86_64-linux.nixos-module","group":"nixos"},
-    {"name":"nixos-module-postgres","attr":"checks.x86_64-linux.nixos-module-postgres","group":"nixos"}
-  ]
-}' "$(matrices "$out")"
-
-# 2c. A forced input (package-default, the release package player-e2e boots)
+# 2b. A forced input (package-default, the release package player-e2e boots)
 #     is an input with a single consumer, so it builds from plan time rather
 #     than inside player-e2e after the test builds, and carries the
 #     attributes its job builds and pushes alongside it (`also`): the
 #     package's Mix dependencies, which are build-time inputs only and so
-#     never reach the cache with the package itself. A NixOS-only need still
-#     never forces it into the blocking wave.
+#     never reach the cache with the package itself.
 internal package-default mydia-package >> "$FIXTURES/internal.jsonl"
 {
   job player-e2e notBuilt player-e2e mydia-package
@@ -181,14 +155,11 @@ expect_json "forced input, one consumer" '{
               "also":["ciInternal.package-mix-deps"]}],
   "checks": [
     {"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"},
-    {"name":"player-e2e","attr":"checks.x86_64-linux.player-e2e","group":"other"}
-  ],
-  "nixos": []
+    {"name":"player-e2e","attr":"checks.x86_64-linux.player-e2e","group":"other",
+     "also":["ciInternal.e2e-binaries-deps","ciInternal.player-e2e-bundle"]}
+  ]
 }' "$(matrices "$out")"
 
-{ job nixos-module notBuilt nixos-module mydia-package; } > "$FIXTURES/checks.jsonl"
-out="$("$SCRIPT")" || note_failure "forced input, nixos-only: exited non-zero"
-expect_json "forced input, nixos-only need" '[]' "$(jq -c .inputs <<<"$out")"
 write_internal
 
 # 3. Everything cached: both matrices empty, printed as [] so the workflow's
@@ -201,7 +172,7 @@ write_internal
   job test-sqlite-1 cached
 } > "$FIXTURES/checks.jsonl"
 out="$("$SCRIPT")" || note_failure "all cached: exited non-zero"
-grep -q '"inputs":\[\],"checks":\[\],"nixos":\[\],' <<<"$out" || note_failure "all cached: got '$out', wanted compact empty matrices"
+grep -q '"inputs":\[\],"checks":\[\],' <<<"$out" || note_failure "all cached: got '$out', wanted compact empty matrices"
 expect_json "all for pins" "$(jq -cn --arg o "$(outp '')" '[
   {name: "dialyzer-plt", out: "\($o)dialyzer-plt"},
   {name: "elixir-format", out: "\($o)elixir-format"},
@@ -247,15 +218,14 @@ write_internal
 # 4. Group classification of the real check name prefixes.
 {
   for name in test-sqlite-3 test-postgres-2 elixir-lint ci-fileset-coverage \
-    rust-mydia_p2p-clippy rust-p2p-core-wasm rust-plugins rust-server-fmt \
-    nixos-module-postgres; do
+    rust-mydia_p2p-clippy rust-p2p-core-wasm rust-plugins rust-server-fmt; do
     job "$name" notBuilt "$name"
   done
 } > "$FIXTURES/checks.jsonl"
 out="$("$SCRIPT")" || note_failure "groups: exited non-zero"
 expect_json "groups" \
-  '{"ci-fileset-coverage":"lint","elixir-lint":"lint","nixos-module-postgres":"nixos","rust-mydia_p2p-clippy":"rust","rust-p2p-core-wasm":"rust","rust-plugins":"rust","rust-server-fmt":"server","test-postgres-2":"postgres","test-sqlite-3":"sqlite"}' \
-  "$(jq -c '.checks + .nixos | map({(.name): .group}) | add' <<<"$out")"
+  '{"ci-fileset-coverage":"lint","elixir-lint":"lint","rust-mydia_p2p-clippy":"rust","rust-p2p-core-wasm":"rust","rust-plugins":"rust","rust-server-fmt":"server","test-postgres-2":"postgres","test-sqlite-3":"sqlite"}' \
+  "$(jq -c '.checks | map({(.name): .group}) | add' <<<"$out")"
 
 # 5. An evaluation error fails the plan and names the attribute.
 {

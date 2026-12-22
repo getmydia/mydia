@@ -1,0 +1,54 @@
+[package]
+name = "mydia-subtitles"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-graphql.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
+mydia-db = { path = "../../kernel/db" }
+mydia-graphql = { path = "../../kernel/graphql" }
+mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-media = { path = "../../kernel/media" }
+mydia-net = { path = "../../kernel/net" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
+mydia_subsync = { path = "../../shared/mydia_subsync" }
+rand.workspace = true
+regex.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+zip = { workspace = true, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+async-trait.workspace = true
+mydia-events = { path = "../../kernel/events" }
+mydia-media = { path = "../../kernel/media", features = ["test-support"] }
+tempfile.workspace = true
+tower.workspace = true
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+url.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

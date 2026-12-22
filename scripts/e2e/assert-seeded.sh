@@ -7,8 +7,7 @@ set -eu
 
 ADMIN_EMAIL="${E2E_ADMIN_EMAIL:-admin@test.local}"
 VIDEO_PATH="/media/movies/e2e-test-video.mp4"
-# As in seed.sh.
-MYDIA_CLI=mydia-e2e-cli
+: "${DATABASE_PATH:?the server's SQLite database}"
 
 fail() {
     echo "ASSERT FAILED: $1" >&2
@@ -17,27 +16,15 @@ fail() {
 
 [ -f "$VIDEO_PATH" ] || fail "test video missing at $VIDEO_PATH"
 
-RESULT=$($MYDIA_CLI rpc "
-    alias Mydia.{Accounts, Media, Repo, RemoteAccess}
-    alias Mydia.Settings.LibraryPath
+has() {
+    count=$(sqlite3 -readonly -cmd '.timeout 10000' "$DATABASE_PATH" "SELECT count(*) FROM $2") ||
+        fail "could not query $1"
+    [ "$count" -gt 0 ] || fail "$1"
+}
 
-    checks = [
-      {\"admin user\", Accounts.get_user_by_email(\"$ADMIN_EMAIL\") != nil},
-      {\"remote access config\", RemoteAccess.get_config() != nil},
-      {\"remote access enabled\", Mydia.Player.remote_access_enabled?()},
-      {\"library path\", Repo.get_by(LibraryPath, path: \"/media/movies\") != nil},
-      {\"media item\", Repo.aggregate(Media.MediaItem, :count) > 0},
-      {\"media file\", Repo.aggregate(Mydia.Library.MediaFile, :count) > 0}
-    ]
-
-    case Enum.reject(checks, fn {_label, ok} -> ok end) do
-      [] -> IO.puts(\"SEED_OK\")
-      [{label, _} | _] -> IO.puts(\"SEED_MISSING: \" <> label)
-    end
-")
-
-case "$RESULT" in
-    *SEED_OK*) echo "Seed assertions passed." ;;
-    *SEED_MISSING:*) fail "$(echo "$RESULT" | grep SEED_MISSING)" ;;
-    *) fail "could not evaluate seed state; rpc said: $RESULT" ;;
-esac
+has "admin user" "users WHERE email = '$ADMIN_EMAIL' AND role = 'admin'"
+has "remote access config" "remote_access_config"
+has "library path" "library_paths WHERE path = '/media/movies'"
+has "media item" "media_items"
+has "media file" "media_files"
+echo "Seed assertions passed."

@@ -1,0 +1,36 @@
+---
+id: infohash-direct
+name: Infohash Direct
+description: Cardigann download fixture
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://fixture.example/
+download:
+  infohash:
+    usebeforeresponse: false
+    hash:
+      selector: :root
+      filters:
+        - name: regexp
+          args: ([a-f0-9]{40})
+    title:
+      selector: :root
+      filters:
+        - name: regexp
+          args: <h1>(.+?)</h1>
+caps:
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: search
+  rows:
+    selector: tr
+  fields:
+    title:
+      selector: a
+    download:
+      selector: a
+      attribute: href

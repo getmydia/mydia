@@ -7,8 +7,7 @@
 # packages, image names, database users, compose services, CLI commands, code.
 #
 # Usage: scripts/check-brand-name.sh [file...]
-# With no arguments it scans the English user-facing text: the gettext
-# template's msgids, the player's English ARB values, the site's pages and
+# With no arguments it scans the English user-facing text: the player's English ARB values, the site's pages and
 # content, the docs and the README.
 #
 # What is not prose, and is skipped:
@@ -27,7 +26,6 @@ if [[ $# -eq 0 ]]; then
   cd "$root"
   mapfile -t files < <(
     {
-      echo priv/gettext/default.pot
       echo player/lib/l10n/app_en.arb
       echo README.md
       git ls-files -- 'site/src/*.astro' 'site/src/*.md' 'site/src/*.mdx' 'docs/*.md'

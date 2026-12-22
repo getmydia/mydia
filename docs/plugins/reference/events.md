@@ -26,7 +26,7 @@ per-event fields in the tables below live under `metadata`. `config` is the
 operator's settings for the instance receiving the call. Both are `{}` when
 empty.
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:58-70; lib/mydia/plugins.ex:319-330; lib/mydia/plugins/host.ex:635-647; lib/mydia/plugins/dispatcher.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:58-70; lib/mydia/plugins.ex:319-330; lib/mydia/plugins/host.ex:635-647; lib/mydia/plugins/dispatcher.ex -->
 
 ## Delivery rules
 

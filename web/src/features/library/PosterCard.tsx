@@ -1,0 +1,510 @@
+import { useRouter } from "@tanstack/react-router";
+import type { MouseEvent, ReactNode } from "react";
+import type { components } from "../../api/schema";
+import { posterUrl } from "../../app/media";
+import { useT } from "../../i18n";
+import { Icon, type IconName } from "./icons";
+
+export type Row = components["schemas"]["LibraryRow"];
+type Availability = components["schemas"]["LibraryAvailability"];
+type State = components["schemas"]["LibraryStatus"];
+type ShowStatus = components["schemas"]["ShowStatus"];
+type T = ReturnType<typeof useT>;
+
+/** `Accounts.PosterFields.@catalog`, in its order, with Elixir's labels. */
+export const POSTER_FIELDS = [
+  "playback",
+  "quality",
+  "status",
+  "category",
+  "year",
+  "episodes",
+  "content_rating",
+  "show_status",
+] as const;
+export type PosterField = (typeof POSTER_FIELDS)[number];
+export const DEFAULT_POSTER_FIELDS: PosterField[] = [
+  "playback",
+  "quality",
+  "status",
+  "category",
+  "year",
+  "episodes",
+];
+
+/** `PosterFields.resolve/1`: a list gives its known keys in catalog order; anything else the defaults. */
+export function resolvePosterFields(stored: unknown): PosterField[] {
+  if (!Array.isArray(stored)) {
+    return DEFAULT_POSTER_FIELDS;
+  }
+  return POSTER_FIELDS.filter((key) => stored.includes(key));
+}
+
+export function posterFieldLabel(t: T, key: PosterField): string {
+  switch (key) {
+    case "playback":
+      return t("Watched");
+    case "quality":
+      return t("Quality");
+    case "status":
+      return t.pt("poster field", "Status");
+    case "category":
+      return t("Category");
+    case "year":
+      return t("Year");
+    case "episodes":
+      return t("Episodes");
+    case "content_rating":
+      return t("Age rating");
+    case "show_status":
+      return t("Show status");
+  }
+}
+
+/** `MydiaWeb.Formatters.format_file_size/1`: binary units, two decimals, Elixir float text. */
+export function formatFileSize(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) {
+    return "—";
+  }
+  const units: [number, string][] = [
+    [1024 ** 4, "TB"],
+    [1024 ** 3, "GB"],
+    [1024 ** 2, "MB"],
+    [1024, "KB"],
+  ];
+  for (const [size, unit] of units) {
+    if (bytes >= size) {
+      const rounded = String(Math.round((bytes / size) * 100) / 100);
+      return `${rounded.includes(".") ? rounded : `${rounded}.0`} ${unit}`;
+    }
+  }
+  return `${bytes} B`;
+}
+
+/** `DownloadService.parse_resolution_height/1`, enough to rank the listing's resolutions. */
+function height(resolution: string): number {
+  const p = /(\d{3,4})p/i.exec(resolution);
+  if (p) {
+    return Number(p[1]);
+  }
+  if (/4k/i.test(resolution)) {
+    return 2160;
+  }
+  if (/8k/i.test(resolution)) {
+    return 4320;
+  }
+  return 0;
+}
+
+/** The card's quality badge: the tallest resolution, ranked by height, not lexically. */
+export function qualityBadge(resolutions: string[]): string | null {
+  let best: string | null = null;
+  for (const r of resolutions) {
+    if (best === null || height(r) > height(best)) {
+      best = r;
+    }
+  }
+  return best;
+}
+
+const STATE_COLOR: Record<State, string> = {
+  downloaded: "badge-success",
+  downloading: "badge-info",
+  missing: "badge-error",
+  partial: "badge-warning",
+  upcoming: "badge-outline",
+  tba: "badge-warning",
+};
+const STATE_ICON: Record<State, IconName> = {
+  downloaded: "check-circle",
+  downloading: "arrow-down-tray",
+  missing: "exclamation-circle",
+  partial: "minus-circle",
+  upcoming: "clock",
+  tba: "question-mark-circle",
+};
+const MUTED = "badge-outline opacity-60";
+
+/** `AvailabilityStatus.color/1`: an unmonitored item keeps its hue, faded. */
+function statusColor(s: Availability): string {
+  if (s.monitored) {
+    return STATE_COLOR[s.state];
+  }
+  return s.state === "upcoming" ? MUTED : `${STATE_COLOR[s.state]} ${MUTED}`;
+}
+
+/** `StatusLabels.availability/1`. */
+export function statusLabel(t: T, s: Availability): string {
+  const state = {
+    downloaded: () => t.pt("download", "Downloaded"),
+    downloading: () => t.pt("download", "Downloading"),
+    missing: () => t.pt("download", "Missing"),
+    partial: () => t.pt("availability", "Partial"),
+    upcoming: () => t.pt("availability", "Upcoming"),
+    tba: () => t.pt("availability", "TBA"),
+  }[s.state]();
+  return s.monitored ? state : t.pt("availability", "%{status} · Not monitored", { status: state });
+}
+
+export function StatusBadge({
+  status,
+  size = "xs",
+  tip,
+  className = "tooltip-right",
+}: {
+  status: Availability;
+  size?: "xs" | "sm";
+  /** The tooltip, when it says more than the label. */
+  tip?: string;
+  className?: string;
+}) {
+  const t = useT();
+  const label = statusLabel(t, status);
+  return (
+    <span className={`tooltip ${className}`} data-tip={tip ?? label}>
+      <span
+        className={`badge badge-${size} ${statusColor(status)}`}
+        role="img"
+        aria-label={label}
+        data-state={status.state}
+      >
+        <Icon name={STATE_ICON[status.state]} className="h-3 w-3" />
+      </span>
+    </span>
+  );
+}
+
+const CATEGORY_CLASS: Record<string, string> = {
+  movie: "badge-primary",
+  anime_movie: "badge-secondary",
+  cartoon_movie: "badge-accent",
+  tv_show: "badge-primary",
+  anime_series: "badge-secondary",
+  cartoon_series: "badge-accent",
+};
+
+export function categoryLabel(t: T, category: string): string {
+  switch (category) {
+    case "movie":
+      return t("Movie");
+    case "anime_movie":
+    case "anime_series":
+      return t("Anime");
+    case "cartoon_movie":
+    case "cartoon_series":
+      return t("Cartoon");
+    case "tv_show":
+      return t("TV");
+    default:
+      return t("Unknown");
+  }
+}
+
+export function CategoryBadge({
+  category,
+  size = "xs",
+  override = false,
+}: {
+  category: string;
+  size?: "xs" | "sm";
+  override?: boolean;
+}) {
+  const t = useT();
+  const label = categoryLabel(t, category);
+  const title = override
+    ? t("%{category} (Manual override)", { category: label })
+    : t("%{category} (Auto-detected)", { category: label });
+  return (
+    <span
+      className={`badge badge-${size} inline-flex items-center ${override ? "gap-1" : ""} ${CATEGORY_CLASS[category] ?? "badge-ghost"}`}
+      title={title}
+    >
+      {override && (
+        <Icon name="pencil-square" className={size === "xs" ? "h-2.5 w-2.5" : "h-3 w-3"} />
+      )}
+      {label}
+    </span>
+  );
+}
+
+const SHOW_STATUS_DOT: Record<ShowStatus, string> = {
+  continuing: "status-success",
+  ended: "bg-base-content/40",
+  canceled: "status-error",
+  upcoming: "status-info",
+};
+
+export function ShowStatusBadge({ status }: { status: ShowStatus }) {
+  const t = useT();
+  const label = {
+    continuing: () => t.pt("show status", "Continuing"),
+    ended: () => t.pt("show status", "Ended"),
+    canceled: () => t.pt("show status", "Canceled"),
+    upcoming: () => t.pt("show status", "Upcoming"),
+  }[status]();
+  return (
+    <span className="badge badge-ghost badge-xs gap-1" data-status={status}>
+      <span className={`status ${SHOW_STATUS_DOT[status]}`} />
+      {label}
+    </span>
+  );
+}
+
+/** `Messages.format_episode_count/1`: shows only. */
+export function episodeCountText(t: T, row: Row): string | null {
+  const c = row.episode_count;
+  return c
+    ? t("%{downloaded}/%{total} episodes", { downloaded: c.downloaded, total: c.expected })
+    : null;
+}
+
+type Progress = NonNullable<Row["progress"]>;
+const percent = (p: Progress) => p.completion_percentage ?? 0;
+
+/** `progress_bar/1`: only between 0 and 90 %. Not gated by the playback field, as in Elixir. */
+export function ProgressBar({ progress }: { progress: Progress | null | undefined }) {
+  if (!progress || percent(progress) <= 0 || percent(progress) >= 90) {
+    return null;
+  }
+  return (
+    <div
+      className="absolute right-0 bottom-0 left-0 z-10 h-1 bg-base-300"
+      data-testid="progress-bar"
+    >
+      <div
+        className="h-full bg-primary transition-all duration-300"
+        style={{ width: `${Math.min(percent(progress), 100)}%` }}
+      />
+    </div>
+  );
+}
+
+/** `poster_badges/1`'s playback badge: Continue for a started, unwatched title; Watched once watched. */
+export function PlaybackBadge({ progress }: { progress: Progress | null | undefined }) {
+  const t = useT();
+  if (!progress) {
+    return null;
+  }
+  if (progress.watched) {
+    return (
+      <span className="badge badge-success badge-sm gap-1 shadow-md">
+        <Icon name="check" className="h-3 w-3" /> {t("Watched")}
+      </span>
+    );
+  }
+  if (percent(progress) > 0) {
+    return <span className="badge badge-primary badge-sm shadow-md">{t("Continue")}</span>;
+  }
+  return null;
+}
+
+/** The list view's progress badge: Watched, else the rounded percentage. */
+export function ListProgressBadge({ progress }: { progress: Progress | null | undefined }) {
+  const t = useT();
+  if (!progress) {
+    return null;
+  }
+  if (progress.watched) {
+    return (
+      <span className="badge badge-success badge-sm shrink-0 gap-1">
+        <Icon name="check" className="h-3 w-3" /> {t("Watched")}
+      </span>
+    );
+  }
+  return (
+    <span className="badge badge-primary badge-sm shrink-0">{Math.round(percent(progress))}%</span>
+  );
+}
+
+export const formatYear = (t: T, year: number | null | undefined) =>
+  year == null ? t("N/A") : String(year);
+
+/** A client-side link to the detail page; modified clicks keep the browser's behaviour. */
+export function DetailLink({
+  href,
+  className,
+  label,
+  onActivate,
+  children,
+  id,
+  current,
+}: {
+  href: string;
+  className?: string;
+  id?: string;
+  /** Marks the link as the current page (`aria-current="page"`). */
+  current?: boolean;
+  label?: string;
+  /** In selection mode a click selects instead of navigating. */
+  onActivate?: () => void;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (onActivate) {
+      e.preventDefault();
+      onActivate();
+      return;
+    }
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    e.preventDefault();
+    void router.navigate({ href });
+  };
+  return (
+    <a
+      id={id}
+      href={href}
+      className={className}
+      aria-label={label}
+      aria-current={current ? "page" : undefined}
+      onClick={onClick}
+    >
+      {children}
+    </a>
+  );
+}
+
+export function MonitorButton({
+  monitored,
+  onToggle,
+  className,
+  iconClass,
+}: {
+  monitored: boolean;
+  onToggle: () => void;
+  className: string;
+  iconClass: string;
+}) {
+  const t = useT();
+  const label = monitored ? t.pt("monitoring", "Unmonitor") : t.pt("monitoring", "Monitor");
+  return (
+    <button type="button" className={className} title={label} aria-label={label} onClick={onToggle}>
+      <Icon name="bookmark" solid={monitored} className={iconClass} />
+    </button>
+  );
+}
+
+export type CardProps = {
+  row: Row;
+  href: string;
+  fields: PosterField[];
+  canEdit: boolean;
+  selecting: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+  onToggleMonitored: () => void;
+};
+
+/** One grid card (`index.html.heex`'s grid card view). */
+export function PosterCard({
+  row,
+  href,
+  fields,
+  canEdit,
+  selecting,
+  selected,
+  onToggleSelect,
+  onToggleMonitored,
+}: CardProps) {
+  const t = useT();
+  const show = (key: PosterField) => fields.includes(key);
+  const quality = show("quality") ? qualityBadge(row.resolutions) : null;
+  const p = row.progress;
+  const playback = show("playback") && !!p && (p.watched || (p.completion_percentage ?? 0) > 0);
+  const episodes = show("episodes") ? episodeCountText(t, row) : null;
+  const showStatus = show("show_status") ? row.show_status : null;
+  const meta = (
+    ["status", "category", "year", "episodes", "content_rating", "show_status"] as const
+  ).some(show);
+  return (
+    <li
+      id={`grid-item-${row.id}`}
+      className="group relative h-full"
+      data-selected={selected ? "true" : "false"}
+    >
+      {canEdit && !selecting && (
+        <MonitorButton
+          monitored={!!row.monitored}
+          onToggle={onToggleMonitored}
+          className="absolute top-2 left-2 z-10 rounded-lg p-1 transition-all duration-200 hover:scale-110 hover:bg-base-200 active:scale-95"
+          iconClass={row.monitored ? "h-5 w-5 text-primary" : "h-5 w-5 opacity-60"}
+        />
+      )}
+      <div
+        className={`card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl ${selected ? "ring-2 ring-primary" : ""}`}
+      >
+        <div className="relative">
+          <DetailLink
+            href={href}
+            label={row.title}
+            onActivate={selecting ? onToggleSelect : undefined}
+          >
+            <figure className="relative aspect-[2/3] overflow-hidden rounded-t-box bg-base-300">
+              <img
+                src={posterUrl(row.poster_path)}
+                alt=""
+                loading="lazy"
+                className="h-full w-full object-cover"
+              />
+              <ProgressBar progress={row.progress} />
+              {(playback || quality) && (
+                <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
+                  {playback && <PlaybackBadge progress={row.progress} />}
+                  {quality && <span className="badge badge-primary badge-sm">{quality}</span>}
+                </div>
+              )}
+            </figure>
+          </DetailLink>
+          {selecting && (
+            <label className="absolute bottom-2 left-2 z-20">
+              <input
+                type="checkbox"
+                className="checkbox checkbox-primary bg-base-100/90"
+                checked={selected}
+                onChange={onToggleSelect}
+                aria-label={t("Select %{title}", { title: row.title })}
+              />
+            </label>
+          )}
+        </div>
+        <div className="card-body gap-1 p-2 md:p-3">
+          <h3 className="line-clamp-2 text-sm font-semibold" title={row.title}>
+            {row.title}
+          </h3>
+          {meta && (
+            <div className="flex min-w-0 flex-col gap-1 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
+                  {show("status") && <StatusBadge status={row.status} />}
+                  {show("category") && row.category && (
+                    <CategoryBadge category={row.category} override={row.category_override} />
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
+                  {show("content_rating") && row.content_rating && (
+                    <span className="badge badge-outline badge-xs font-mono">
+                      {row.content_rating}
+                    </span>
+                  )}
+                  {show("year") && (
+                    <span className="shrink-0 text-xs whitespace-nowrap text-base-content/70">
+                      {formatYear(t, row.year)}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {(episodes || showStatus) && (
+                <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-base-content/70">
+                  {episodes && <span className="whitespace-nowrap">{episodes}</span>}
+                  {showStatus && <ShowStatusBadge status={showStatus} />}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}

@@ -1,7 +1,7 @@
 # Host functions
 
 The functions a plugin imports from the host, as defined in the `host`
-interface of the WIT contract (`native/mydia_plugin_sdk/wit/plugin.wit`, package
+interface of the WIT contract (`crates/shared/mydia_plugin_sdk/wit/plugin.wit`, package
 `mydia:plugin@1.8.0`). The functions a plugin exports for the host to call are
 in [Guest exports](guest-exports.md).
 
@@ -63,7 +63,7 @@ records are in `mydia_plugin_sdk::types`.
 | [`mark-watched-state`](#mark-watched-state) | `surfaces:write` `playback:watched` | 1.4 |
 | [`add-favorite`](#add-favorite) | `surfaces:write` `collections:favorite` | 1.4 |
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:10-50,541-668; lib/mydia/plugins/host_functions.ex (require_capability, require_surface call sites) -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:10-50,541-668; lib/mydia/plugins/host_functions.ex (require_capability, require_surface call sites) -->
 
 ## General
 
@@ -120,7 +120,7 @@ A non-2xx status is a normal response, not an error. Failures map as follows:
 | A malformed URL (scheme other than http or https, no host, userinfo, an ambiguous numeric host) or an unsupported method | `invalid-request` |
 | A private or blocked address, a failed lookup, a timeout, an oversized response or a transport failure | `network` |
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:96-111,551-553; lib/mydia/plugins/host_functions.ex:658-746; lib/mydia/plugins/net/gate.ex:145-160 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:96-111,551-553; lib/mydia/plugins/host_functions.ex:658-746; lib/mydia/plugins/net/gate.ex:145-160 -->
 
 ## Reading data
 
@@ -160,7 +160,7 @@ schedule handler it reads as the system.
 | `poster-path`, `backdrop-path` | `option<string>` |
 | `rating` | `option<f64>` |
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:70-94,113-117; lib/mydia/plugins/host_functions.ex:760-815 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:70-94,113-117; lib/mydia/plugins/host_functions.ex:760-815 -->
 
 ### data-list
 
@@ -258,7 +258,7 @@ event and schedule handlers.
 | `is-system` | `bool` | |
 | `updated-at` | `string` | |
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:121-179,261-279,380-411; lib/mydia/plugins/host_functions.ex:880-960; lib/mydia/plugins/page_reads.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:121-179,261-279,380-411; lib/mydia/plugins/host_functions.ex:880-960; lib/mydia/plugins/page_reads.ex -->
 
 ### search
 
@@ -294,7 +294,7 @@ event or schedule handler it returns `denied`.
 Catalog results stop after a bounded number of provider pages: see
 [Limits](limits.md#data-reads).
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:338-360,621-623; lib/mydia/plugins/page_reads.ex:37-55,287-292 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:338-360,621-623; lib/mydia/plugins/page_reads.ex:37-55,287-292 -->
 
 ## Store
 
@@ -349,7 +349,7 @@ Capability: [`state:kv`](capabilities.md#statekv). Contract 1.5.
 Writes every entry in one transaction, or none of them. A batch over the
 maximum returns `invalid-request` ([Limits](limits.md#storage)).
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:429-430,567-578,660-664; lib/mydia/plugins/host_functions.ex:817-880; lib/mydia/plugins/kv.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:429-430,567-578,660-664; lib/mydia/plugins/host_functions.ex:817-880; lib/mydia/plugins/kv.ex -->
 
 ## Watch state and favorites
 
@@ -432,7 +432,7 @@ coordinates. A title the user may not see is reported as `not-found`.
 `ensure-favorite-result` has `status`: `changed`, `already-favorited` or
 `not-found`. Re-adding an existing favorite writes nothing.
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:181-220,281-301,585-593,609-614; lib/mydia/plugins/host_functions.ex:1100-1200,1358-1366 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:181-220,281-301,585-593,609-614; lib/mydia/plugins/host_functions.ex:1100-1200,1358-1366 -->
 
 ## Accounts and links
 
@@ -563,7 +563,7 @@ Ungated. A timestamp that is not RFC 3339 returns `invalid-request`.
 | `pulled`, `pushed`, `skipped`, `errors` | `u32` | Counts. |
 | `message` | `option<string>` | Clipped ([Limits](limits.md#data-reads)). |
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:222-238,415-442,595-605,640-667; lib/mydia/plugins/host_functions.ex:1369-1610,1202-1260 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:222-238,415-442,595-605,640-667; lib/mydia/plugins/host_functions.ex:1369-1610,1202-1260 -->
 
 ## Page writes
 
@@ -662,7 +662,7 @@ Adds a favorite for the acting user. The argument is the same
 `favorite-target` as [`ensure-favorite`](#ensure-favorite), and its `user-id`
 is ignored.
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:330-378,616-638; lib/mydia/plugins/page_writes.ex:20-60,520-535; lib/mydia/plugins/page_context.ex:21-42 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:330-378,616-638; lib/mydia/plugins/page_writes.ex:20-60,520-535; lib/mydia/plugins/page_context.ex:21-42 -->
 
 ## Contract versions
 
@@ -688,4 +688,4 @@ against.
 | 1.7 | The shelf-feedback types (`shelf-rating`, `shelf-via`, `shelf-feedback`) and the `feedback` field on `shelf-request`. No new host functions. |
 | 1.8 | `vote-count` on `search-hit`. No new host functions. |
 
-<!-- source: native/mydia_plugin_sdk/wit/plugin.wit:1-51 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:1-51 -->

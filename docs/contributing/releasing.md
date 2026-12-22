@@ -19,7 +19,7 @@ instead.
 
 **1. Write the release notes into the repository.**
 
-Open a PR adding `priv/changelog/0.13.0.md`, containing only what changed in
+Open a PR adding `crates/features/system/priv/changelog/0.13.0.md`, containing only what changed in
 this release. Do not carry forward the previous version's content; the app
 stacks releases itself for anyone who skipped one.
 
@@ -40,7 +40,7 @@ gh release create v0.13.0 \
   --repo getmydia/mydia \
   --target "$SHA" \
   --draft \
-  --notes-file priv/changelog/0.13.0.md
+  --notes-file crates/features/system/priv/changelog/0.13.0.md
 ```
 
 Add `--prerelease` for a beta or rc.
@@ -123,7 +123,7 @@ holds only the patch's own changes, so the app never shows the same content
 twice. Concatenate at release time:
 
 ```bash
-cat priv/changelog/0.13.1.md priv/changelog/0.13.0.md > /tmp/notes.md
+cat crates/features/system/priv/changelog/0.13.1.md crates/features/system/priv/changelog/0.13.0.md > /tmp/notes.md
 
 gh release create v0.13.1 \
   --repo getmydia/mydia \
@@ -231,10 +231,10 @@ Or ship the pinned commit as-is and leave the rest for the next release:
 gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0 -f accept_drift=true
 ```
 
-**"v0.13.0 has no bundled release notes at priv/changelog/0.13.0.md in commit ab12cd34ef56."**
+**"v0.13.0 has no bundled release notes at crates/features/system/priv/changelog/0.13.0.md in commit ab12cd34ef56."**
 
 The notes PR from step 1 never got merged, or was merged after this draft was
-already pinned. Write `priv/changelog/0.13.0.md`, merge it, then re-pin the
+already pinned. Write `crates/features/system/priv/changelog/0.13.0.md`, merge it, then re-pin the
 draft to the new commit and dispatch again:
 
 ```bash
@@ -268,14 +268,28 @@ overwritten by the next attempt. And the build number, derived from the
 workflow run number, increases on every new dispatch. That is deliberate:
 TestFlight and the Play Store both reject a reused build number.
 
+## Releasing 0.21.x
+
+The Elixir server's patch releases come from the `elixir` branch and its own
+`release.yml`, with the notes in `priv/changelog/` there. Pin the draft to a
+commit of that branch and dispatch it with `--ref elixir`:
+
+```bash
+gh workflow run release.yml --repo getmydia/mydia --ref elixir -f version=v0.21.1
+```
+
+Do this only while 0.21 is the newest stable release. The workflow also moves the
+documentation's `latest` and the hosted web player, and does not check whether a
+newer release is out before it does.
+
 ## Docker tags
 
-Every tag has a `-pg` counterpart built against PostgreSQL. The unsuffixed tag
-is the SQLite build.
+One image serves SQLite and PostgreSQL. Every tag has a `-pg` counterpart, which is
+the same image with `DATABASE_TYPE=postgres` as its default.
 
 | Tag | Points at |
 | --- | --- |
-| `master`, `master-pg` | Every commit on master. Built by `ci-docker.yml`, not the release workflow. |
+| `master`, `master-pg` | The newest commit on master whose Linux checks passed. Moved by `ci.yml`, not the release workflow. `next` is an alias of `master`. |
 | `latest`, `latest-pg` | The newest published stable release. |
 | `beta`, `beta-pg` | The newest published prerelease. |
 | `0.13.0`, `0.13.0-pg` | That exact release. Never moves. |
@@ -670,7 +684,7 @@ master iOS upload dispatched while a branch iOS build runs waits for it.
 
 ## Release notes
 
-Notes are authored into `priv/changelog/<version>.md` and tracked in the
+Notes are authored into `crates/features/system/priv/changelog/<version>.md` and tracked in the
 repository. The app compiles that file into the image, and the draft's
 GitHub notes are produced from it too. Nothing is generated from the commit
 range.

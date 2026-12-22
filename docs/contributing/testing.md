@@ -1,272 +1,48 @@
 # Testing
 
-Mydia uses ExUnit for unit and integration testing with comprehensive LiveView test support.
+## Server
 
-## Running Tests
-
-### All Tests
+Rust tests run with [cargo-nextest](https://nexte.st):
 
 ```bash
-./dev mix test
+./dev test                                             # everything
+./dev test -p mydia-downloads                          # one crate
+./dev test -p mydia-downloads --test integration queue:: # one test file
 ```
 
-### Specific File
+Database tests always run on SQLite, and also on PostgreSQL when a server
+answers. Start one with `devenv up -d postgres`. Tests that need ffmpeg skip
+without it, unless `MYDIA_REQUIRE_FFMPEG=1` is set, as it is in the dev shell
+and in CI.
+
+Each crate builds its integration tests as one binary: add a new file to the
+crate's `tests/main.rs`.
+
+## Web UI
 
 ```bash
-./dev mix test test/mydia/libraries_test.exs
+./dev web-test   # Vitest
+./dev web-e2e    # Playwright against a real server
 ```
 
-### Specific Test
+See [Browser Testing](e2e-testing.md).
+
+## Player
 
 ```bash
-./dev mix test test/mydia/libraries_test.exs:42
+./dev player test   # the Flutter suite
+./dev player e2e    # server, relay and player in NixOS VMs (needs KVM)
 ```
 
-### Failed Tests Only
+## Comparing with the Elixir server
 
-```bash
-./dev mix test --failed
-```
+`parity/` records how the Elixir server behaves. The scripts that run both
+servers side by side need a checkout of the `elixir` branch and run locally, not in CI.
+[`AGENTS.md`](https://github.com/getmydia/mydia/blob/master/AGENTS.md) lists them.
 
-## Test Types
+## Continuous integration
 
-### Unit Tests
-
-Test individual modules and functions:
-
-```elixir
-defmodule Mydia.LibrariesTest do
-  use Mydia.DataCase
-
-  alias Mydia.Libraries
-
-  describe "list_libraries/0" do
-    test "returns all libraries" do
-      library = library_fixture()
-      assert Libraries.list_libraries() == [library]
-    end
-  end
-end
-```
-
-### Integration Tests
-
-Test multiple components together:
-
-```elixir
-defmodule Mydia.Downloads.PipelineTest do
-  use Mydia.DataCase
-
-  test "download pipeline processes release correctly" do
-    # Setup
-    movie = movie_fixture()
-    release = release_fixture(movie)
-
-    # Execute
-    {:ok, download} = Downloads.start_download(release)
-
-    # Verify
-    assert download.status == :downloading
-  end
-end
-```
-
-### LiveView Tests
-
-Test Phoenix LiveView components:
-
-```elixir
-defmodule MydiaWeb.LibraryLiveTest do
-  use MydiaWeb.ConnCase
-  import Phoenix.LiveViewTest
-
-  describe "index" do
-    test "lists all libraries", %{conn: conn} do
-      library = library_fixture()
-
-      {:ok, view, html} = live(conn, ~p"/libraries")
-
-      assert html =~ library.name
-    end
-
-    test "creates new library", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/libraries")
-
-      view
-      |> form("#library-form", library: %{name: "Movies"})
-      |> render_submit()
-
-      assert has_element?(view, "#library-list", "Movies")
-    end
-  end
-end
-```
-
-## Test Helpers
-
-### Data Case
-
-For tests that need database access:
-
-```elixir
-use Mydia.DataCase
-```
-
-Provides:
-
-- Database transactions (automatic rollback)
-- Fixture functions
-- Ecto helpers
-
-### Conn Case
-
-For web tests:
-
-```elixir
-use MydiaWeb.ConnCase
-```
-
-Provides:
-
-- Connection setup
-- Authentication helpers
-- LiveView testing
-
-### Fixtures
-
-Create test data with fixtures:
-
-```elixir
-defmodule Mydia.LibrariesFixtures do
-  def library_fixture(attrs \\ %{}) do
-    {:ok, library} =
-      attrs
-      |> Enum.into(%{
-        name: "Test Library",
-        path: "/test/path",
-        type: :movies
-      })
-      |> Mydia.Libraries.create_library()
-
-    library
-  end
-end
-```
-
-## Test Patterns
-
-### Testing LiveView Interactions
-
-```elixir
-test "user can search for media", %{conn: conn} do
-  {:ok, view, _html} = live(conn, ~p"/search")
-
-  # Fill in search form
-  view
-  |> element("#search-form")
-  |> render_submit(%{query: "Matrix"})
-
-  # Verify results appear
-  assert has_element?(view, "#search-results")
-  assert has_element?(view, ".result-item", "The Matrix")
-end
-```
-
-### Testing Form Validation
-
-```elixir
-test "shows validation errors", %{conn: conn} do
-  {:ok, view, _html} = live(conn, ~p"/libraries/new")
-
-  view
-  |> form("#library-form", library: %{name: ""})
-  |> render_change()
-
-  assert has_element?(view, ".error", "can't be blank")
-end
-```
-
-### Testing Flash Messages
-
-```elixir
-test "shows success message", %{conn: conn} do
-  {:ok, view, _html} = live(conn, ~p"/libraries")
-
-  view
-  |> form("#library-form", library: %{name: "New Library"})
-  |> render_submit()
-
-  assert render(view) =~ "Library created successfully"
-end
-```
-
-## Test Configuration
-
-### Test Database
-
-Tests use a separate database that's automatically created and migrated.
-
-### Async Tests
-
-Enable async for non-database tests:
-
-```elixir
-use ExUnit.Case, async: true
-```
-
-### Tags
-
-Skip or focus tests with tags:
-
-```elixir
-@tag :skip
-test "skipped test" do
-end
-
-@tag :slow
-test "slow test" do
-end
-```
-
-Run with:
-
-```bash
-./dev mix test --exclude slow
-./dev mix test --only slow
-```
-
-## Code Coverage
-
-Generate coverage report:
-
-```bash
-./dev mix test --cover
-```
-
-## Best Practices
-
-1. **Test behavior, not implementation** - Focus on what, not how
-2. **One assertion per test** - When practical
-3. **Clear test names** - Describe the scenario
-4. **Use fixtures** - Keep setup DRY
-5. **Deterministic tests** - No random failures
-
-## Continuous Integration
-
-Tests run automatically on:
-
-- Pull requests
-- Commits to main
-
-CI runs:
-
-- Code compilation (warnings as errors)
-- Formatting checks
-- Credo static analysis
-- Full test suite
-- Docker build verification
-
-## Next Steps
-
-- [E2E Testing](e2e-testing.md) - Browser-based testing with Wallaby
-- [Development Setup](setup.md) - Local environment setup
+`ci.yml` runs on every push and pull request. Nix builds the checks for the
+player, the plugins and the sites, and `ci-server.yml` runs the server and web
+UI checks with Cargo and pnpm. `ci-docker.yml` builds the image, starts it, and
+publishes it as `master-<commit>`; `master` moves to it once the Linux checks pass.

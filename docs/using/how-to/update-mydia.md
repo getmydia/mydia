@@ -39,6 +39,11 @@ services:
     image: ghcr.io/getmydia/mydia:master
 ```
 
+!!! warning "`:master` is the Rust server"
+    `:latest` is still the Elixir server (0.21). Read
+    [Upgrade to the Rust server](upgrade-to-rust.md) before you switch: a
+    database the Rust server has used cannot go back to `:latest`.
+
 PostgreSQL users need the `-pg` variant, exactly as with the stable tags:
 
 ```yaml
@@ -58,6 +63,7 @@ The `:master` tag:
 - May contain experimental features
 - May have breaking changes
 - Not recommended for production
+- Moves only when a change passes its tests
 - Is not covered by release notes, so read the commit log if something changes under you
 
 If you want pre-release builds on arm64, use `:beta` (or `:beta-pg`), which is

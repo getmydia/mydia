@@ -1,17 +1,16 @@
 # Full NixOS configuration for Mydia
 #
-# This example shows all available options.
+# This example shows most of the options. nix/module.nix has them all.
 #
 # Usage in your flake.nix:
-#   inputs.mydia.url = "github:owner/mydia";
+#   inputs.mydia.url = "github:getmydia/mydia";
 #   modules = [ mydia.nixosModules.default ./mydia.nix ];
 
-{ config, pkgs, ... }:
+{ ... }:
 
 {
   services.mydia = {
     enable = true;
-    package = pkgs.mydia;
 
     # Web server configuration
     host = "mydia.example.com";
@@ -20,7 +19,7 @@
     openFirewall = true;
 
     # Database and data
-    databasePath = "/var/lib/mydia/mydia.db";
+    database.path = "/var/lib/mydia/mydia.db";
     dataDir = "/var/lib/mydia";
 
     # Service user/group (defaults shown)
@@ -31,12 +30,11 @@
     secretKeyBaseFile = "/run/secrets/mydia/secret_key_base";
     guardianSecretKeyFile = "/run/secrets/mydia/guardian_secret";
 
-    # Media libraries
-    mediaLibraries = [
-      "/mnt/media/movies"
-      "/mnt/media/tv"
-      "/mnt/media/anime"
-    ];
+    # The folder that holds your libraries and downloads
+    mediaLibraries = [ "/mnt/media" ];
+
+    # Where the built-in torrent client saves downloads
+    torrentDownloadDir = "/mnt/media/downloads";
 
     # Logging
     logLevel = "info";  # debug, info, warning, error
@@ -94,8 +92,7 @@
 
     # Extra environment variables
     extraEnvironment = {
-      ENABLE_PLAYER = "true";
-      ENABLE_CARDIGANN = "true";
+      ENABLE_REMOTE_ACCESS = "false";
     };
   };
 

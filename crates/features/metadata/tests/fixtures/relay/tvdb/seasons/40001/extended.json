@@ -1,0 +1,18 @@
+{
+ "data": {
+  "id": 40001,
+  "number": 1,
+  "episodes": [
+   {
+    "id": 349232,
+    "seasonNumber": 1,
+    "number": 1
+   },
+   {
+    "id": 349233,
+    "seasonNumber": 1,
+    "number": 2
+   }
+  ]
+ }
+}
