@@ -37,6 +37,16 @@ pub(crate) fn routes() -> Router<AppState> {
                 .options(preflight)
                 .fallback(fallback_method),
         )
+        // `{*path}` does not match an empty path, and the page session's
+        // `frame_url` ends in this slash: without its own route the iframe
+        // falls through to the SPA shell.
+        .route(
+            "/plugins/{slug}/app/",
+            get(serve)
+                .post(serve)
+                .options(preflight)
+                .fallback(fallback_method),
+        )
         .route(
             "/plugins/{slug}/app/{*path}",
             get(serve)
