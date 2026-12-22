@@ -149,17 +149,40 @@ export const readCatalog = (locale: string): Catalog => ({
 });
 
 /**
- * A language's `Plural-Forms` formula, `n` to the index of its `msgstr[]`. It
- * is valid JavaScript as it stands; it comes from a public translation
- * platform and ends up in the bundle, so anything but arithmetic on `n` throws.
+ * A `Plural-Forms` formula, `n` to the index of its `msgstr[]`, as JavaScript.
+ * It comes from a public translation platform and ends up in the bundle, so
+ * this throws unless it is arithmetic on `n` alone (no call, no assignment)
+ * that names one of the `nplurals` forms for every count.
  */
-export function pluralExpression(locale: string): string {
-  const header = readMessages(poPath(locale, "default")).find((m) => m.msgid === "")?.msgstr[0];
-  const formula = /^Plural-Forms:.*\bplural=([^;\n]+)/m.exec(header ?? "")?.[1]?.trim();
-  if (!formula || !/^(?:\bn\b|[\d\s()?:%=!<>&|])+$/.test(formula)) {
-    throw new Error(`web/i18n/${locale}: missing or unsupported Plural-Forms: ${formula}`);
+export function parsePluralForms(header: string): string {
+  const [, nplurals, plural] =
+    /^Plural-Forms:.*\bnplurals=(\d+);.*\bplural=([^;\n]+)/m.exec(header) ?? [];
+  const formula = plural?.trim() ?? "";
+  const arithmetic =
+    /^(?:\bn\b|[\d\s()?:%]|[=!<>]=|[<>]|&&|\|\|)+$/.test(formula) && !/[\dn)]\s*\(/.test(formula);
+  if (!arithmetic) {
+    throw new Error(`missing or unsupported Plural-Forms: ${formula}`);
+  }
+  const form = new Function("n", `return Number(${formula})`) as (n: number) => number;
+  // Real formulas repeat every 100, or single out multiples of a million.
+  for (const n of [...Array(1001).keys(), 1_000_000]) {
+    const index = form(n);
+    if (!Number.isInteger(index) || index < 0 || index >= Number(nplurals)) {
+      throw new Error(`Plural-Forms names no form for ${n}: ${formula}`);
+    }
   }
   return formula;
+}
+
+/** A language's plural formula, from whichever of its catalogs has started. */
+export function pluralExpression(locale: string): string {
+  const path = DOMAINS.map((d) => poPath(locale, d)).find((p) => existsSync(p));
+  const header = path && readMessages(path).find((m) => m.msgid === "")?.msgstr[0];
+  try {
+    return parsePluralForms(header ?? "");
+  } catch (e) {
+    throw new Error(`web/i18n/${locale}: ${(e as Error).message}`);
+  }
 }
 
 /** The keys of every message the app can show, from the templates. */

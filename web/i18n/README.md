@@ -57,8 +57,10 @@ translations already are: moving a msgid between domains drops them.
 - `i18n.test.ts` runs with the web tests. It fails on a stale `.pot`, a msgid
   that is not a literal, English in JSX (text, `title`, `placeholder`,
   `aria-label`, `alt` and component props) that is not translated, a
-  translation whose placeholders differ from its msgid, and a fuzzy entry with
-  a translation. Product names, formats and units are allowed by the
+  translation whose placeholders differ from its msgid (only a plural form
+  used for 1 alone may leave out `%{count}`), and a fuzzy entry with a
+  translation. It and the build fail on a `Plural-Forms` header that is more
+  than arithmetic on `n` or names a form that does not exist. Product names, formats and units are allowed by the
   `UNTRANSLATED` list in `source.ts`; a code sample goes in a constant typed
   `string`.
 
