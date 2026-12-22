@@ -9,7 +9,8 @@
 #   sqlite    adds the options that only pass values on: a download client with
 #             a password, OIDC, and a library whose path holds a space.
 #   postgres  adds a second machine that connects to the first one's PostgreSQL
-#             over verified TLS with a password.
+#             over verified TLS with a password, and keeps its data in a
+#             directory of its own.
 { pkgs, lib, mydiaModule, database }:
 
 let
@@ -83,7 +84,11 @@ let
   };
 
   postgresNode = {
-    services.mydia.database.type = "postgres";
+    services.mydia.database = {
+      type = "postgres";
+      name = "media";
+      user = "media";
+    };
 
     networking.firewall.allowedTCPPorts = [ 5432 ];
     services.postgresql = {
@@ -106,6 +111,8 @@ let
 
   remoteNode = {
     security.pki.certificateFiles = [ "${tls}/ca.pem" ];
+    # Below the state directory, but not the one systemd creates.
+    services.mydia.dataDir = "/var/lib/mydia/custom";
     services.mydia.database = {
       type = "postgres";
       createLocally = false;
@@ -210,8 +217,13 @@ pkgs.testers.nixosTest {
 
     ${if isPostgres then ''
       with subtest("the data is in PostgreSQL"):
-          machine.succeed("sudo -u postgres psql -d mydia -tAc 'SELECT email FROM users' | grep smoke@test.local")
+          machine.succeed("sudo -u postgres psql -d media -tAc 'SELECT email FROM users' | grep smoke@test.local")
           machine.fail("test -e /var/lib/mydia/mydia.db")
+
+      with subtest("only the service's user can open the local database"):
+          machine.succeed("sudo -u mydia psql -U media -d media -c 'SELECT 1'")
+          machine.fail("sudo -u nobody psql -U media -d media -c 'SELECT 1'")
+          machine.fail("sudo -u nobody psql -w -h 127.0.0.1 -U media -d media -c 'SELECT 1'")
 
       with subtest("the built-in torrent client runs on a new install"):
           machine.wait_until_succeeds("pgrep -u mydia rqbit", timeout=60)

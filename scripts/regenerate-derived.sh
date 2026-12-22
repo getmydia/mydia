@@ -55,7 +55,7 @@ mv player/pubspec.lock.json.tmp player/pubspec.lock.json
 
 # Fetching with an empty hash fails, naming the right one.
 web_lock="$(sha256sum web/pnpm-lock.yaml | cut -d' ' -f1)"
-if ! grep -qF "\"$web_lock\"" nix/packages/web-deps.json; then
+if ! grep -qF "\"$web_lock\"" nix/packages/web-deps.json || ! grep -q '"sha256-' nix/packages/web-deps.json; then
   echo "nix/packages/web-deps.json <- web/pnpm-lock.yaml"
   write_web_deps() { printf '{\n  "lock": "%s",\n  "hash": "%s"\n}\n' "$web_lock" "$1" > nix/packages/web-deps.json; }
   write_web_deps ""

@@ -158,8 +158,10 @@ fi
 # --- nix/packages/web-deps.json: the web UI's dependencies for Nix ----------
 #
 # The Nix package fetches web/pnpm-lock.yaml's packages against a hash. The file
-# also names the lock that hash is for, so this needs no download.
-if ! grep -qF "\"$(sha256sum web/pnpm-lock.yaml | cut -d' ' -f1)\"" nix/packages/web-deps.json; then
+# also names the lock that hash is for, so this needs no download. An
+# interrupted regenerate-derived.sh leaves the hash empty.
+if ! grep -qF "\"$(sha256sum web/pnpm-lock.yaml | cut -d' ' -f1)\"" nix/packages/web-deps.json ||
+  ! grep -q '"sha256-' nix/packages/web-deps.json; then
   fail "nix/packages/web-deps.json is stale for web/pnpm-lock.yaml.
   Run ./scripts/regenerate-derived.sh and commit the result."
 fi

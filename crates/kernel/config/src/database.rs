@@ -121,6 +121,13 @@ impl DatabaseConfig {
             None => 5432,
         };
         let host = get(env, "DATABASE_HOST").unwrap_or("localhost");
+        // As in libpq, an absolute path is the directory of the server's Unix
+        // socket. A URL's host cannot hold one, so it goes in the query.
+        let (host, socket) = if host.starts_with('/') {
+            ("localhost", Some(host))
+        } else {
+            (host, None)
+        };
         let host = if host.contains(':') && !host.starts_with('[') {
             format!("[{host}]")
         } else {
@@ -150,6 +157,9 @@ impl DatabaseConfig {
             .filter(|mode| matches!(*mode, "disable" | "require" | "verify-ca" | "verify-full"))
             .unwrap_or("prefer");
         url.set_query(Some(&format!("sslmode={ssl}")));
+        if let Some(socket) = socket {
+            url.query_pairs_mut().append_pair("host", socket);
+        }
         Ok(DbConfig {
             url: url.into(),
             pool_size,

@@ -229,6 +229,22 @@ fn postgres_all_variables_and_ssl_disable() {
     );
 }
 
+/// An absolute path is the directory of the server's Unix socket.
+#[test]
+fn postgres_host_can_be_a_socket_directory() {
+    let e = env(&[
+        ("DATABASE_TYPE", "postgres"),
+        ("DATABASE_HOST", "/run/postgresql"),
+        ("DATABASE_USER", "mydia"),
+        ("DATABASE_SSL_MODE", "disable"),
+    ]);
+    let cfg = DatabaseConfig::default().resolve(&e).unwrap();
+    assert_eq!(
+        cfg.url,
+        "postgres://mydia@localhost:5432/mydia?sslmode=disable&host=%2Frun%2Fpostgresql"
+    );
+}
+
 /// Only libpq's strict modes are passed on; any other value keeps `prefer`.
 #[test]
 fn postgres_strict_ssl_modes_are_honoured() {

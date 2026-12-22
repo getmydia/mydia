@@ -555,7 +555,7 @@ For PostgreSQL deployments (using `latest-pg` image):
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `DATABASE_TYPE` | Set to `postgres` | `sqlite` |
-| `DATABASE_HOST` | PostgreSQL hostname | `localhost` |
+| `DATABASE_HOST` | PostgreSQL hostname, or the directory of its Unix socket (`/run/postgresql`) | `localhost` |
 | `DATABASE_PORT` | PostgreSQL port | `5432` |
 | `DATABASE_NAME` | Database name | `mydia` |
 | `DATABASE_USER` | Database username | `postgres` |

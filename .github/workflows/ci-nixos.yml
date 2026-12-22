@@ -12,6 +12,8 @@ on:
     branches:
       - master
     paths:
+      - 'flake.nix'
+      - 'nix/ci/sources.nix'
       - 'nix/module.nix'
       - 'nix/modules/**'
       - 'nix/packages/**'
@@ -24,6 +26,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - 'flake.nix'
+      - 'nix/ci/sources.nix'
       - 'nix/module.nix'
       - 'nix/modules/**'
       - 'nix/packages/**'

@@ -120,13 +120,13 @@ file, and its log names the variable.
 |---|---|---|---|
 | `database.type` | `"sqlite"` or `"postgres"` | `"sqlite"` | Backend |
 | `database.path` | path | `"/var/lib/mydia/mydia.db"` | SQLite file (sqlite only) |
-| `database.host` | str | `"localhost"` | Postgres host |
+| `database.host` | str | `"localhost"` | Postgres host. Not used with `createLocally`. |
 | `database.port` | port | `5432` | Postgres port |
 | `database.name` | str | `"mydia"` | Postgres database |
 | `database.user` | str | `"mydia"` | Postgres user |
 | `database.passwordFile` | path or null | `null` | File with the password. Not needed with `createLocally`. |
-| `database.createLocally` | bool | `true` | Provision a local PostgreSQL instance |
-| `database.sslMode` | `"verify"` or `"disable"` | `"disable"` | `verify` requires TLS and checks the certificate |
+| `database.createLocally` | bool | `true` | Provision a local PostgreSQL instance. Mydia signs in as its system user, without a password. `database.name` and `database.user` must be the same. |
+| `database.sslMode` | `"verify"` or `"disable"` | `"disable"` | `verify` requires TLS and checks the certificate. Not used with `createLocally`. |
 
 With `sslMode = "verify"` the certificate must come from an authority your system
 trusts. To add a private one:
@@ -216,14 +216,20 @@ stays where it is.
 1. Pin the flake to `github:getmydia/mydia/v0.21.0`, switch, and open the web
    interface once. The Rust server opens a database only if 0.21.0 has brought it
    up to date. Otherwise it refuses to start and changes nothing.
-2. Stop Mydia and make a copy to go back to:
+2. Stop Mydia and make a copy to go back to. Use your own paths and names if you
+   changed `dataDir` or the `database` options:
 
     ```bash
     sudo systemctl stop mydia
     sudo cp -a /var/lib/mydia /var/lib/mydia-before-rust
-    # PostgreSQL only
+    # Only if databasePath is outside dataDir
+    sudo cp -a /srv/mydia/mydia.db* /var/lib/mydia-before-rust/
+    # PostgreSQL only. For a server on another machine, add -h and -U
     sudo -u postgres pg_dump mydia > mydia.sql
     ```
+
+    Check that the copy holds `mydia.db`, or that `mydia.sql` has the
+    line `PostgreSQL database dump complete` near its end.
 
 3. Remove the version from the flake's URL, run `nix flake update mydia`, and
    switch.
@@ -232,8 +238,16 @@ Check these if you use them:
 
 - **`downloadClients`**: 0.21 ignored them, so you may have added the same client in
   the web interface. Both now show up. Remove one, or give them the same name.
-- **`database.sslMode = "verify"`**: 0.21 connected without TLS. The connection now
-  fails unless the server offers a certificate your system trusts.
+  For a client on another machine, set `useSsl` if it offers TLS: without it the
+  password crosses the network unencrypted.
+- **`mediaLibraries`**: 0.21 could only read these folders. Mydia can now write to
+  them, which importing and deleting need. Remove a folder from the list to keep it
+  read-only.
+- **`database.sslMode = "verify"`**: 0.21 connected without TLS. A connection to
+  another machine now fails unless the server offers a certificate your system
+  trusts.
+- **`database.createLocally`**: 0.21 let every account on the machine open the
+  database. Now only Mydia's system user can, over the Unix socket.
 - **`databasePath`** is now `database.path`. The old name still works, with a
   warning.
 

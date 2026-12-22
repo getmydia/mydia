@@ -13,6 +13,8 @@ let
 
   isPostgres = cfg.database.type == "postgres";
   isLocalPostgres = isPostgres && cfg.database.createLocally;
+  # A Unix socket carries no TLS, and needs none.
+  verifyTls = isPostgres && !isLocalPostgres && cfg.database.sslMode == "verify";
 
   downloadClientType = types.submodule {
     options = {
@@ -73,12 +75,14 @@ let
   } // optionalAttrs (config.time.timeZone != null) {
     TZ = config.time.timeZone;
   } // (if isPostgres then {
-    DATABASE_HOST = cfg.database.host;
+    # The local server is reached over its socket, where it knows the service by
+    # its system user (services.postgresql below): no password to keep.
+    DATABASE_HOST = if isLocalPostgres then "/run/postgresql" else cfg.database.host;
     DATABASE_PORT = toString cfg.database.port;
     DATABASE_NAME = cfg.database.name;
     DATABASE_USER = cfg.database.user;
-    DATABASE_SSL_MODE = if cfg.database.sslMode == "verify" then "verify-full" else "disable";
-  } // optionalAttrs (cfg.database.sslMode == "verify") {
+    DATABASE_SSL_MODE = if verifyTls then "verify-full" else "disable";
+  } // optionalAttrs verifyTls {
     # The server itself trusts only public authorities. This adds the ones in
     # security.pki.
     PGSSLROOTCERT = "/etc/ssl/certs/ca-certificates.crt";
@@ -114,7 +118,7 @@ let
 
   # Secrets by variable name, each the path of the file that holds it.
   # Configuration loads only when these are present, for mydia-cli too.
-  baseSecrets = optionalAttrs (isPostgres && cfg.database.passwordFile != null) {
+  baseSecrets = optionalAttrs (isPostgres && !isLocalPostgres && cfg.database.passwordFile != null) {
     DATABASE_PASSWORD = cfg.database.passwordFile;
   } // optionalAttrs cfg.oidc.enable {
     OIDC_CLIENT_ID = cfg.oidc.clientIdFile;
@@ -183,7 +187,7 @@ let
   databaseDir = dirOf cfg.database.path;
 
   # Directories to create. systemd makes and owns stateDir (StateDirectory).
-  createdDirs = lib.filter (dir: !isUnder stateDir dir) (lib.unique (
+  createdDirs = lib.filter (dir: dir != stateDir) (lib.unique (
     [ cfg.dataDir ]
     ++ optional (!isPostgres) databaseDir
     ++ optional (!isUnder cfg.dataDir cfg.torrentDownloadDir) cfg.torrentDownloadDir
@@ -258,7 +262,7 @@ in
       host = mkOption {
         type = types.str;
         default = "localhost";
-        description = "PostgreSQL host (only used when type = postgres).";
+        description = "PostgreSQL host. Not used with createLocally (only used when type = postgres).";
       };
 
       port = mkOption {
@@ -288,14 +292,20 @@ in
       createLocally = mkOption {
         type = types.bool;
         default = true;
-        description = "Whether to set up a PostgreSQL server on this machine (only used when type = postgres).";
+        description = ''
+          Whether to set up a PostgreSQL server on this machine (only used when
+          type = postgres). Mydia connects over its Unix socket and signs in as
+          its system user, without a password. `database.name` and
+          `database.user` must then be the same.
+        '';
       };
 
       sslMode = mkOption {
         type = types.enum [ "verify" "disable" ];
         default = "disable";
         description = ''
-          TLS for the PostgreSQL connection (only used when type = postgres).
+          TLS for the PostgreSQL connection (only used when type = postgres,
+          without createLocally).
           `verify` requires TLS and checks the server's certificate and host
           name. Add a private certificate authority with
           `security.pki.certificateFiles`.
@@ -473,13 +483,11 @@ in
         message = "services.mydia.listenAddress must be an IPv4 address or \"::\", not \"${cfg.listenAddress}\".";
       }
       {
-        assertion = !(isLocalPostgres && cfg.database.sslMode == "verify")
-          || config.services.postgresql.settings ? ssl;
+        assertion = isLocalPostgres -> cfg.database.name == cfg.database.user;
         message = ''
-          services.mydia.database.sslMode = "verify" now requires TLS, which the
-          PostgreSQL server that createLocally sets up does not offer. Leave
-          sslMode at "disable" for it, or set createLocally = false to use another
-          server.
+          services.mydia.database.name and services.mydia.database.user must be the
+          same with createLocally. To use a database with another owner, create both
+          yourself and set createLocally = false.
         '';
       }
     ];
@@ -562,11 +570,10 @@ in
         name = cfg.database.user;
         ensureDBOwnership = true;
       }];
-      # Allow the mydia user to connect via TCP without a password
-      authentication = ''
-        host ${cfg.database.name} ${cfg.database.user} 127.0.0.1/32 trust
-        host ${cfg.database.name} ${cfg.database.user} ::1/128 trust
-      '';
+      # Only the service's system user may sign in as the database user, which
+      # can have another name.
+      identMap = "mydia ${cfg.user} ${cfg.database.user}";
+      authentication = "local ${cfg.database.name} ${cfg.database.user} peer map=mydia";
     };
 
     networking.firewall.allowedTCPPorts = mkIf cfg.openFirewall [ cfg.port ];
