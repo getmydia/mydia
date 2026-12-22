@@ -962,6 +962,30 @@ impl Feature for JobsProbe {
     }
 }
 
+/// The jobs page lists the scheduled jobs in Elixir's crontab order, so every
+/// job this server schedules has its place in it.
+#[tokio::test]
+async fn every_scheduled_job_has_its_place_on_the_jobs_page() {
+    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let (server, stop) = start_with(&db, &[]).await;
+    let crontab = server
+        .services
+        .get::<mydia_jobs::Crontab>()
+        .expect("crontab service");
+    let scheduled: std::collections::BTreeSet<_> = crontab
+        .entries()
+        .iter()
+        .map(|entry| entry.worker.name)
+        .collect();
+    assert_eq!(
+        scheduled,
+        mydia_system::jobs_admin::SCHEDULE_ORDER
+            .into_iter()
+            .collect()
+    );
+    let _ = stop.send(());
+}
+
 #[tokio::test]
 async fn boot_with_player_disabled_prunes_the_segment_scheduler_and_queue() {
     for backend in backends() {

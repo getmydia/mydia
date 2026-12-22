@@ -26,6 +26,7 @@ use mydia_core::auth::Role;
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
 use mydia_plugins::ConfiguredPluginsFeature;
@@ -34,6 +35,7 @@ use mydia_plugins::logs::{self, NewLog};
 use mydia_plugins::runtime::{
     ContractVersion, GuestCall, GuestCallResult, GuestRuntime, PageResponse,
 };
+use sea_orm::TransactionTrait as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -518,6 +520,52 @@ async fn plugins_api_auth_lifecycle_settings_logs_sources_and_openapi() {
         assert_eq!(res.body.as_array().unwrap().len(), 1);
         assert_eq!(res.body[0]["message"], json!("hello from test"));
         assert_eq!(res.body[0]["source"], json!("guest"));
+
+        // Network requests and the update badge, both read from the activity
+        // log and only for this plugin.
+        let system = mydia_system::System::new(app.state.db.clone(), app.state.clock.clone());
+        let record = |kind: &str, actor: &str, metadata: Value| ActivityRecord {
+            category: "plugin".to_owned(),
+            kind: kind.to_owned(),
+            actor_type: Some("system".to_owned()),
+            actor_id: Some(actor.to_owned()),
+            resource_type: None,
+            resource_id: None,
+            severity: Severity::Info,
+            metadata,
+        };
+        let request = json!({
+            "slug": slug, "method": "GET", "url": "https://api.example.com/v1/items?page=2",
+            "host": "api.example.com", "status": 200, "bytes": 2048, "duration_ms": 41,
+            "outcome": "ok"
+        });
+        let entries = [
+            record("plugin.http_request", slug, request.clone()),
+            record("plugin.http_request", "another-plugin", request),
+            record(
+                "plugin.update_available",
+                slug,
+                json!({"slug": slug, "latest_version": "99.0.0"}),
+            ),
+        ];
+        let txn = app.state.db.conn().begin().await.unwrap();
+        for entry in &entries {
+            system.record_activity_in(&txn, entry).await.unwrap();
+        }
+        txn.commit().await.unwrap();
+        let requests = format!("/api/v1/plugins/{slug}/requests");
+        let res = app.call("GET", &requests, None, &admin).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body.as_array().unwrap().len(), 1);
+        assert_eq!(res.body[0]["host"], json!("api.example.com"));
+        assert_eq!(res.body[0]["status"], json!(200));
+        assert_eq!(res.body[0]["bytes"], json!(2048));
+        assert_eq!(res.body[0]["duration_ms"], json!(41));
+        assert_eq!(res.body[0]["outcome"], json!("ok"));
+        let res = app
+            .call("GET", &format!("/api/v1/plugins/{slug}"), None, &admin)
+            .await;
+        assert_eq!(res.body["available_update"], json!("99.0.0"));
 
         // Sources CRUD (no network fetch).
         let res = app

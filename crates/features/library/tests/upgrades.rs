@@ -2329,3 +2329,59 @@ async fn apply_analysis_enqueues_upgrade_finalize_only_for_superseding_files() {
         let _ = rig.jobs;
     }
 }
+
+#[tokio::test]
+async fn stuck_upgrades_counts_files_still_holding_their_old_copy_after_an_hour() {
+    for backend in backends() {
+        let rig = make_rig(backend).await;
+        assert_eq!(rig.library.stuck_upgrades().await.unwrap(), 0);
+        let movie = Uuid::new_v4();
+        insert_item(
+            &rig.db,
+            movie,
+            "movie",
+            "Paper Harbour",
+            None,
+            true,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await;
+        let old = Uuid::new_v4();
+        let stuck = Uuid::new_v4();
+        let recent = Uuid::new_v4();
+        for (id, supersedes) in [(old, None), (stuck, Some(old)), (recent, Some(old))] {
+            insert_file(
+                &rig.db,
+                id,
+                Some(movie),
+                None,
+                Some("1080p"),
+                None,
+                None,
+                None,
+                true,
+                false,
+                false,
+                supersedes,
+                None,
+            )
+            .await;
+        }
+        // Imported half an hour ago: finalize may still run.
+        exec(
+            &rig.db,
+            &format!(
+                "UPDATE media_files SET inserted_at = '2026-03-01T11:30:00Z' WHERE id = '{recent}'"
+            ),
+        )
+        .await;
+        assert_eq!(
+            rig.library.stuck_upgrades().await.unwrap(),
+            1,
+            "{backend:?}"
+        );
+    }
+}

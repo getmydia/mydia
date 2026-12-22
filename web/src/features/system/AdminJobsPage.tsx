@@ -151,6 +151,7 @@ function AdminTable<R>({
   id,
   rows,
   rowId,
+  rowKey = rowId,
   columns,
   actions,
   empty,
@@ -158,6 +159,8 @@ function AdminTable<R>({
   id: string;
   rows: readonly R[];
   rowId: (row: R) => string;
+  /** The React key, for rows whose id is not unique (a worker scheduled twice). */
+  rowKey?: (row: R) => string;
   columns: readonly Column<R>[];
   actions?: (row: R) => ReactNode;
   empty: string;
@@ -192,7 +195,7 @@ function AdminTable<R>({
         </thead>
         <tbody className="max-sm:block">
           {rows.map((row) => (
-            <tr key={rowId(row)} id={rowId(row)} className="max-sm:block max-sm:px-3 max-sm:py-2">
+            <tr key={rowKey(row)} id={rowId(row)} className="max-sm:block max-sm:px-3 max-sm:py-2">
               {columns.map((col) => (
                 <td key={col.label} data-label={col.label} className={cell}>
                   <div className="min-w-0 break-words">{col.render(row)}</div>
@@ -471,6 +474,7 @@ export function AdminJobsPage() {
           id="cron-jobs"
           rows={cronJobs}
           rowId={(job) => `cron-job-${cronSlug(job.worker)}`}
+          rowKey={(job) => `${job.worker} ${job.schedule}`}
           empty={t("No scheduled jobs configured.")}
           columns={[
             {
@@ -583,7 +587,7 @@ export function AdminJobsPage() {
             >
               <option value="">{t("All Jobs")}</option>
               {cronJobs.map((job) => (
-                <option key={job.worker} value={job.worker}>
+                <option key={`${job.worker} ${job.schedule}`} value={job.worker}>
                   {job.worker_name}
                 </option>
               ))}

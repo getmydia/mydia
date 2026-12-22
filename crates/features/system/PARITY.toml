@@ -120,16 +120,17 @@ evidence = [
     "mydia-system::integration::jobs_admin::trigger_enqueues_the_entry_with_its_args",
     "system.spec.ts::admin_jobs_page_lists_jobs",
 ]
-notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented and covered by a component test (`AdminJobsPage.test.tsx`) and Playwright e2e. The Scheduled Jobs table lists every feature's cron entries from the kernel `Crontab` service with next run, latest run and stats, and \"Trigger now\" enqueues an entry with its declared args (`GET /api/v1/system/jobs/schedule`, `POST /api/v1/system/jobs/trigger`); the page's chrome, tables and dialogs follow `JobsLive` (the queue-stats, worker, retry and discard widgets this port had before are gone, as Elixir has none). The \"failed\" history filter, which Elixir offers though no job has that state, lists nothing."
+notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented and covered by a component test (`AdminJobsPage.test.tsx`) and Playwright e2e. The Scheduled Jobs table lists every feature's cron entries from the kernel `Crontab` service in Elixir's crontab order (`jobs_admin::SCHEDULE_ORDER`) with next run, latest run and stats, and \"Trigger now\" enqueues an entry with its declared args (`GET /api/v1/system/jobs/schedule`, `POST /api/v1/system/jobs/trigger`); the page's chrome, tables and dialogs follow `JobsLive` (the queue-stats, worker, retry and discard widgets this port had before are gone, as Elixir has none). The \"failed\" history filter, which Elixir offers though no job has that state, lists nothing."
 
 [[entry]]
 id = "page:/admin/status"
 status = "ported"
 evidence = [
     "system.spec.ts::status_page_shows_database",
+    "mydia-library::integration::upgrades::stuck_upgrades_counts_files_still_holding_their_old_copy_after_an_hour",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "The page follows `AdminSystemLive`: hub tabs, System, Database and Configuration sections, the version linking to /changelog with the update-available badge. Download client and indexer counts come from the downloads and indexers APIs. SIMPLIFIED: the runtime stat reads \"Rust\" with the compiler version where Elixir shows its Elixir version, and the stuck-upgrades alert is not ported."
+notes = "The page follows `AdminSystemLive`: hub tabs, System, Database and Configuration sections, the version linking to /changelog with the update-available badge. Download client and indexer counts come from the downloads and indexers APIs. The stuck-upgrades alert counts through `GET /api/v1/library/upgrades/health`. SIMPLIFIED: the runtime stat reads \"Rust\" with the compiler version where Elixir shows its Elixir version."
 
 [[entry]]
 id = "page:/changelog"

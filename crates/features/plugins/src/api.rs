@@ -73,6 +73,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/{slug}/settings", patch(update_settings))
         .route("/{slug}/ceilings", put(put_ceilings))
         .route("/{slug}/logs", get(list_logs))
+        .route("/{slug}/requests", get(list_requests))
         .route("/{slug}/test", post(test_invoke))
         .route(
             "/{slug}/instances",
@@ -132,6 +133,7 @@ pub(crate) fn routes() -> Router<AppState> {
         update_settings,
         put_ceilings,
         list_logs,
+        list_requests,
         test_invoke,
         list_instances,
         create_instance,
@@ -157,6 +159,7 @@ pub(crate) fn routes() -> Router<AppState> {
         PluginInstanceView,
         PluginSourceView,
         PluginLogView,
+        PluginRequestView,
         PluginStoreView,
         PluginStoreItem,
         PluginPageLinkView,
@@ -216,6 +219,8 @@ pub struct PluginConfigView {
     /// Setting keys the environment or config file declares: read-only here,
     /// and dropped from a settings save.
     pub env_keys: Vec<String>,
+    /// The newer version the plugin's catalog offers, if any.
+    pub available_update: Option<String>,
     pub inserted_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -307,6 +312,49 @@ impl From<logs::LogRecord> for PluginLogView {
             test_run: log.test_run,
             instance_id: log.instance_id.map(|u| u.to_string()),
             inserted_at: log.inserted_at,
+        }
+    }
+}
+
+/// One gated outbound request (`net_row/1`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(as = PluginRequest)]
+pub struct PluginRequestView {
+    pub id: String,
+    pub inserted_at: DateTime<Utc>,
+    /// `info`, `warning` or `error`.
+    pub severity: String,
+    pub method: Option<String>,
+    pub url: Option<String>,
+    pub host: Option<String>,
+    pub status: Option<i64>,
+    pub bytes: Option<i64>,
+    pub duration_ms: Option<i64>,
+    /// `ok`, or why the request failed or was refused.
+    pub outcome: Option<String>,
+}
+
+impl From<mydia_system::ActivityView> for PluginRequestView {
+    fn from(event: mydia_system::ActivityView) -> Self {
+        let text = |key: &str| {
+            event
+                .metadata
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        let number = |key: &str| event.metadata.get(key).and_then(Value::as_i64);
+        Self {
+            method: text("method"),
+            url: text("url"),
+            host: text("host"),
+            status: number("status"),
+            bytes: number("bytes"),
+            duration_ms: number("duration_ms"),
+            outcome: text("outcome"),
+            id: event.id.to_string(),
+            inserted_at: event.inserted_at,
+            severity: event.severity,
         }
     }
 }
@@ -667,6 +715,7 @@ async fn config_view(
         role_ceilings: Value::Object(config.role_ceilings.clone()),
         settings_schema,
         env_keys: service.declared_setting_keys(config).await,
+        available_update: service.available_update(config).await?,
         inserted_at: config.inserted_at,
         updated_at: config.updated_at,
     })
@@ -1215,6 +1264,29 @@ async fn list_logs(
     let limit = query.limit.unwrap_or(200).min(1000);
     let rows = logs::recent(&state.db, &slug, level, query.query.as_deref(), limit).await?;
     Ok(Json(rows.into_iter().map(PluginLogView::from).collect()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/{slug}/requests",
+    operation_id = "plugins_list_requests",
+    tag = "plugins",
+    params(("slug" = String, Path, description = "Plugin slug")),
+    responses((
+        status = 200,
+        description = "The newest 200 outbound requests, newest first",
+        body = Vec<PluginRequestView>
+    ))
+)]
+async fn list_requests(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Json<Vec<PluginRequestView>>, ApiError> {
+    let rows = service(&state).network_requests(&slug, 200).await?;
+    Ok(Json(
+        rows.into_iter().map(PluginRequestView::from).collect(),
+    ))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

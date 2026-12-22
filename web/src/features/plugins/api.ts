@@ -7,6 +7,7 @@ export type PluginConfig = components["schemas"]["PluginConfig"];
 export type PluginInstance = components["schemas"]["PluginInstance"];
 export type PluginSource = components["schemas"]["PluginSource"];
 export type PluginLog = components["schemas"]["PluginLog"];
+export type PluginRequest = components["schemas"]["PluginRequest"];
 export type PluginStore = components["schemas"]["PluginStore"];
 export type PluginStoreItem = components["schemas"]["PluginStoreItem"];
 export type PluginPageLink = components["schemas"]["PluginPageLink"];
@@ -75,6 +76,7 @@ export const pluginsKeys = {
   sources: ["plugins", "sources"] as const,
   logs: (slug: string, level: string, query: string) =>
     ["plugins", "logs", slug, level, query] as const,
+  requests: (slug: string) => ["plugins", "requests", slug] as const,
   journal: (slug: string) => ["plugins", "journal", slug] as const,
   connectable: ["plugins", "connectable"] as const,
   grants: ["plugins", "grants"] as const,
@@ -263,6 +265,10 @@ export function listLogs(slug: string, level: string, query: string, limit = 200
       params: { path: { slug }, query: { level, query, limit } },
     }),
   );
+}
+
+export function listRequests(slug: string) {
+  return unwrap(api.GET(`${BASE}/{slug}/requests`, { params: { path: { slug } } }));
 }
 
 export function testInvoke(slug: string, event: string) {

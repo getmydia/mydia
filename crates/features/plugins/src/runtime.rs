@@ -23,15 +23,14 @@ use async_trait::async_trait;
 use chrono::Utc;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
-use mydia_db::types::{DbUuid, UtcMicros};
 use mydia_events::EventBus;
-use sea_orm::{ActiveModelTrait as _, Set};
 use serde_json::{Map, Value};
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use uuid::Uuid;
 
-use crate::entities::plugin_logs;
 use crate::error::PluginError;
+use crate::events::LogAdded;
+use crate::logs::{self, NewLog};
 
 /// The plugin contract version a guest was built against (the WIT package
 /// version). Newest first, as Elixir's `Host.@contracts`.
@@ -461,21 +460,28 @@ impl PluginRuntime {
         message: &str,
         metadata: Option<Value>,
     ) {
-        let model = plugin_logs::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            plugin_config_id: Set(None),
-            slug: Set(call.slug.clone()),
-            invocation_id: Set(call.invocation_id.clone()),
-            source: Set("host".to_owned()),
-            level: Set(level.to_owned()),
-            message: Set(Some(message.to_owned())),
-            metadata: Set(metadata.map(|m| m.to_string())),
-            test_run: Set(call.test_run),
-            inserted_at: Set(UtcMicros::new(self.clock.now())),
-            instance_id: Set(call.instance_id.map(DbUuid)),
-        };
-        if let Err(error) = model.insert(self.db.conn()).await {
-            tracing::debug!(%error, "plugin host log marker insert failed");
+        self.write_log(NewLog {
+            slug: call.slug.clone(),
+            invocation_id: call.invocation_id.clone(),
+            source: "host".to_owned(),
+            level: level.to_owned(),
+            message: Some(message.to_owned()),
+            metadata,
+            test_run: call.test_run,
+            instance_id: call.instance_id,
+            ..NewLog::default()
+        })
+        .await;
+    }
+
+    /// Stores a log line and publishes it (`Logs.create/1`). Logging never
+    /// fails the invocation it observes.
+    async fn write_log(&self, new: NewLog) {
+        match logs::create(&self.db, self.clock.as_ref(), new).await {
+            Ok(log) => {
+                self.events.publish(LogAdded { log });
+            }
+            Err(error) => tracing::debug!(%error, "plugin log insert failed"),
         }
     }
 
@@ -490,22 +496,17 @@ impl PluginRuntime {
         level: &str,
         message: &str,
     ) {
-        let model = plugin_logs::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            plugin_config_id: Set(None),
-            slug: Set(slug.to_owned()),
-            invocation_id: Set(invocation_id.to_owned()),
-            source: Set("host".to_owned()),
-            level: Set(level.to_owned()),
-            message: Set(Some(sanitize_log_message(message))),
-            metadata: Set(Some("{}".to_owned())),
-            test_run: Set(test_run),
-            inserted_at: Set(UtcMicros::new(self.clock.now())),
-            instance_id: Set(instance_id.map(DbUuid)),
-        };
-        if let Err(error) = model.insert(self.db.conn()).await {
-            tracing::debug!(%error, "plugin host log insert failed");
-        }
+        self.write_log(NewLog {
+            slug: slug.to_owned(),
+            invocation_id: invocation_id.to_owned(),
+            source: "host".to_owned(),
+            level: level.to_owned(),
+            message: Some(sanitize_log_message(message)),
+            test_run,
+            instance_id,
+            ..NewLog::default()
+        })
+        .await;
     }
 
     /// Log a guest line through the ungated `log` host function.
@@ -525,22 +526,17 @@ impl PluginRuntime {
             _ => "info",
         };
         let clean = sanitize_log_message(message);
-        let model = plugin_logs::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
-            plugin_config_id: Set(None),
-            slug: Set(slug.to_owned()),
-            invocation_id: Set(invocation_id.to_owned()),
-            source: Set("guest".to_owned()),
-            level: Set(normalized.to_owned()),
-            message: Set(Some(clean)),
-            metadata: Set(Some("{}".to_owned())),
-            test_run: Set(test_run),
-            inserted_at: Set(UtcMicros::new(self.clock.now())),
-            instance_id: Set(instance_id.map(DbUuid)),
-        };
-        if let Err(error) = model.insert(self.db.conn()).await {
-            tracing::debug!(%error, "plugin guest log insert failed");
-        }
+        self.write_log(NewLog {
+            slug: slug.to_owned(),
+            invocation_id: invocation_id.to_owned(),
+            source: "guest".to_owned(),
+            level: normalized.to_owned(),
+            message: Some(clean),
+            test_run,
+            instance_id,
+            ..NewLog::default()
+        })
+        .await;
     }
 
     pub fn events(&self) -> &EventBus {

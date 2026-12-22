@@ -74,6 +74,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/calendar/missing", get(calendar_missing))
         .route("/home", get(home))
         .route("/storage", get(storage))
+        .route("/upgrades/health", get(upgrade_health))
         .route("/scan", post(trigger_scan))
         .route("/paths/{id}/reorganize", post(reorganize_path))
         .route("/paths/{id}/rename", post(rename_path))
@@ -113,6 +114,7 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         calendar_missing,
         home,
         storage,
+        upgrade_health,
         trigger_scan,
         reorganize_path,
         rename_path,
@@ -940,6 +942,35 @@ pub(crate) async fn storage(
     CurrentUser(_p): CurrentUser,
 ) -> Result<Json<Storage>, ApiError> {
     Ok(Json(library(&state).storage_summary().await?))
+}
+
+/// Files whose automatic quality upgrade never finished.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct UpgradeHealth {
+    /// Files imported over an hour ago that still hold the copy they were
+    /// meant to replace.
+    stuck_upgrades: u64,
+}
+
+/// The status page's stuck-upgrades alert (`Mydia.Health.upgrade_health/0`).
+#[utoipa::path(
+    get,
+    path = "/upgrades/health",
+    operation_id = "library_get_upgrade_health",
+    tag = "library",
+    responses(
+        (status = 200, description = "Upgrades that never finished", body = UpgradeHealth),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn upgrade_health(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<UpgradeHealth>, ApiError> {
+    Ok(Json(UpgradeHealth {
+        stuck_upgrades: library(&state).stuck_upgrades().await?,
+    }))
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]

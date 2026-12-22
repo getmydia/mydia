@@ -397,6 +397,61 @@ export function logRowClass(level: string): string {
   }
 }
 
+const LOG_LEVEL_RANK: Record<string, number> = { debug: 0, info: 1, warn: 2, error: 3 };
+
+/** `level_visible?/2` and `query_visible?/2`: whether a live log line passes the modal's filters. */
+export function logVisible(
+  log: { level: string; message?: string | null },
+  level: string,
+  query: string,
+): boolean {
+  const term = query.trim().toLowerCase();
+  return (
+    (LOG_LEVEL_RANK[log.level] ?? 1) >= (LOG_LEVEL_RANK[level] ?? 0) &&
+    (term === "" || (log.message ?? "").toLowerCase().includes(term))
+  );
+}
+
+/** `net_path/1`: host and path of the audited URL; the full URL is the cell's tooltip. */
+export function requestPath(request: { url?: string | null; host?: string | null }): string {
+  if (!request.url) {
+    return request.host ?? "—";
+  }
+  const parsed = URL.canParse(request.url) ? new URL(request.url) : null;
+  return parsed?.hostname ? `${parsed.hostname}${parsed.pathname}` : request.url;
+}
+
+/** `net_row_class/1` */
+export function requestRowClass(severity: string): string {
+  switch (severity) {
+    case "warning":
+      return "text-warning";
+    case "error":
+      return "text-error";
+    default:
+      return "";
+  }
+}
+
+/** `net_outcome_class/1` */
+export function requestOutcomeClass(outcome: string | null | undefined): string {
+  if (outcome === "ok") {
+    return "badge-success";
+  }
+  return outcome ? "badge-error" : "badge-ghost";
+}
+
+/** `format_bytes/1`: a failed request has no body, so 0 is a dash. */
+export function requestSize(bytes: number | null | undefined): string {
+  if (!bytes || bytes < 0) {
+    return "—";
+  }
+  if (bytes >= 1_048_576) {
+    return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  }
+  return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
+}
+
 export function journalStatusLabel(status: string): string {
   switch (status) {
     case "undone":

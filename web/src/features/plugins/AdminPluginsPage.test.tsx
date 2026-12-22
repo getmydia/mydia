@@ -1,6 +1,7 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../../test/app";
+import { FakeEventSource } from "../../test/events";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -692,6 +693,81 @@ test("logs_modal_filters_activity_and_runs_test_event", async () => {
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Run test" }));
   expect(await screen.findByText("discord has no enabled instance to test.")).toBeInTheDocument();
+});
+
+test("logs_modal_lists_network_requests_and_tails_both_logs", async () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const request = {
+    id: "00000000-0000-4000-8000-0000000000n1",
+    inserted_at: "2026-12-15T10:00:00Z",
+    severity: "info",
+    method: "POST",
+    url: "https://api.example.com/v1/hooks?token=x",
+    host: "api.example.com",
+    status: 204,
+    bytes: 2048,
+    duration_ms: 41,
+    outcome: "ok",
+  };
+  const refused = {
+    ...request,
+    id: "00000000-0000-4000-8000-0000000000n2",
+    severity: "warning",
+    url: "https://blocked.example.com/",
+    status: null,
+    bytes: 0,
+    outcome: "host_not_allowed",
+  };
+  stubApi(
+    base({
+      "GET /api/v1/plugins": { body: [{ ...installedPlugin(), available_update: "2.0.0" }] },
+      "GET /api/v1/plugins/discord/logs": { body: [] },
+      "GET /api/v1/plugins/discord/requests": [{ body: [request] }, { body: [refused, request] }],
+    }),
+  );
+  renderApp("/admin/plugins");
+  const row = await findRow("Discord");
+  expect(within(row).getByText("update available")).toBeInTheDocument();
+  fireEvent.click(within(row).getByRole("button", { name: "Logs" }));
+  const dialog = screen.getByRole("dialog", { name: "Discord logs" });
+  await within(dialog).findByText(/No activity yet/);
+
+  const events = FakeEventSource.last!;
+  const line = {
+    id: "00000000-0000-4000-8000-0000000000l9",
+    slug: "discord",
+    invocation_id: "inv9",
+    source: "guest",
+    level: "info",
+    message: "live line",
+    metadata: {},
+    test_run: false,
+    instance_id: null,
+    inserted_at: "2026-12-15T10:00:01Z",
+  };
+  act(() => {
+    events.emit("plugins.log_added", { log: { ...line, slug: "other", message: "not mine" } });
+    events.emit("plugins.log_added", { log: line });
+  });
+  expect(await within(dialog).findByText("live line")).toBeInTheDocument();
+  expect(within(dialog).queryByText("not mine")).toBeNull();
+
+  fireEvent.click(within(dialog).getByRole("tab", { name: "Network" }));
+  const cell = within(dialog).getByText("api.example.com/v1/hooks");
+  expect(cell).toHaveAttribute("title", request.url);
+  const requestRow = cell.closest("tr")!;
+  for (const text of ["POST", "204", "2.0 KB", "41ms", "ok"]) {
+    expect(within(requestRow).getByText(text)).toBeInTheDocument();
+  }
+
+  act(() =>
+    events.emit("activity.created", {
+      event: { type: "plugin.http_request", actor_id: "discord" },
+    }),
+  );
+  const refusedRow = (await within(dialog).findByText("blocked.example.com/")).closest("tr")!;
+  expect(refusedRow).toHaveClass("text-warning");
+  expect(within(refusedRow).getByText("host_not_allowed")).toHaveClass("badge-error");
 });
 
 test("sources_add_preview_trust_and_remove_and_sideload", async () => {

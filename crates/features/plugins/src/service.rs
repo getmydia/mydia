@@ -37,6 +37,9 @@ use crate::sources::{self, SourceRecord};
 
 const MIN_PAGE_WAIT_MS: u64 = 2_000;
 
+/// The activity type the update check records.
+const UPDATE_AVAILABLE: &str = "plugin.update_available";
+
 /// Status returned by lifecycle mutations that may leave a plugin inactive.
 #[derive(Debug, Clone)]
 pub enum Activation {
@@ -150,6 +153,41 @@ impl PluginsService {
 
     pub async fn list_configs(&self) -> Result<Vec<ConfigRecord>, PluginError> {
         configs::list_db_configs(&self.db).await
+    }
+
+    /// The newer version the last update check found for `config`, while it
+    /// is still newer than the installed one. Elixir keeps its badge after
+    /// the update is installed, until the event is pruned.
+    pub async fn available_update(
+        &self,
+        config: &ConfigRecord,
+    ) -> Result<Option<String>, PluginError> {
+        let found = self
+            .system()
+            .system_actor_events(UPDATE_AVAILABLE, &config.slug, 1)
+            .await?;
+        Ok(found
+            .first()
+            .and_then(|event| event.metadata.get("latest_version"))
+            .and_then(Value::as_str)
+            .filter(|latest| configs::version_newer(latest, config.version.as_deref()))
+            .map(str::to_owned))
+    }
+
+    /// The gated requests a plugin made, newest first (`network_events/1`).
+    pub async fn network_requests(
+        &self,
+        slug: &str,
+        limit: u64,
+    ) -> Result<Vec<mydia_system::ActivityView>, PluginError> {
+        Ok(self
+            .system()
+            .system_actor_events(crate::net_gate::HTTP_REQUEST, slug, limit)
+            .await?)
+    }
+
+    fn system(&self) -> mydia_system::System {
+        mydia_system::System::new(self.db.clone(), self.clock.clone())
     }
 
     pub async fn get_config(&self, slug: &str) -> Result<Option<ConfigRecord>, PluginError> {
@@ -1161,7 +1199,7 @@ impl PluginsService {
         for update in &updates {
             self.events.publish(ActivityRecord {
                 category: "plugin".to_owned(),
-                kind: "plugin.update_available".to_owned(),
+                kind: UPDATE_AVAILABLE.to_owned(),
                 actor_type: Some("system".to_owned()),
                 actor_id: Some(update.slug.clone()),
                 resource_type: None,

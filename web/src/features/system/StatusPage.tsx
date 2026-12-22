@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { useT } from "../../i18n";
+import { nt, useT } from "../../i18n";
 import { clientsQuery } from "../downloads/api";
 import { indexersQuery } from "../indexers/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
@@ -170,6 +170,18 @@ export function StatusPage() {
   const paths = useQuery(libraryPathsQuery);
   const clients = useQuery(clientsQuery());
   const indexers = useQuery(indexersQuery());
+  // Not polled: a wedged upgrade lasts hours.
+  const upgrades = useQuery({
+    queryKey: ["library", "upgrade-health"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/library/upgrades/health");
+      if (error || !data) {
+        throw new Error("could not load the upgrade health", { cause: error });
+      }
+      return data;
+    },
+  });
+  const stuckUpgrades = upgrades.data?.stuck_upgrades ?? 0;
   const tools = useQuery({
     queryKey: ["system", "tools"],
     queryFn: async () => {
@@ -209,6 +221,29 @@ export function StatusPage() {
       {status.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
+        </div>
+      )}
+      {stuckUpgrades > 0 && (
+        <div id="stuck-upgrades-alert" className="alert alert-warning shadow-sm">
+          <Hero name="exclamation-triangle" className="w-5 h-5" />
+          <div className="flex-1">
+            <div className="font-medium">
+              {nt(
+                "%{count} file is stuck mid-upgrade",
+                "%{count} files are stuck mid-upgrade",
+                stuckUpgrades,
+              )}
+            </div>
+            <div className="text-sm opacity-80">
+              {t(
+                "Each one is holding its replacement and the copy it was meant to replace, so that disk space stays spoken for until the upgrade finishes. This happens when the finalize step never ran or failed after import. Look for failed %{worker} jobs.",
+                { worker: "UpgradeFinalize" },
+              )}
+            </div>
+          </div>
+          <AppLink to="/admin/jobs" className="btn btn-sm">
+            {t("View jobs")}
+          </AppLink>
         </div>
       )}
       {s && db && (

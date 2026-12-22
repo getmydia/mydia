@@ -28,6 +28,38 @@ const MAX_LIMIT: u64 = 100;
 const OBAN_TABLE: &str = "oban_jobs";
 const PG_STATE_TYPE: &str = "oban_job_state";
 
+/// The order Elixir lists its scheduled jobs in: its crontab's
+/// (`config/config.exs`). Here every feature brings its own entries, so the
+/// page sorts them; a worker not named here comes last.
+pub const SCHEDULE_ORDER: [&str; 26] = [
+    "Mydia.Jobs.PluginScheduler",
+    "Mydia.Jobs.DownloadMonitor",
+    "Mydia.Jobs.MovieSearch",
+    "Mydia.Jobs.TVShowSearch",
+    "Mydia.Jobs.EventCleanup",
+    "Mydia.Jobs.DefinitionSync",
+    "Mydia.Jobs.CardigannHealthCheck",
+    "Mydia.Jobs.ImportListScheduler",
+    "Mydia.Jobs.LibraryScanScheduler",
+    "Mydia.Jobs.SegmentDetectionScheduler",
+    "Mydia.Jobs.MetadataRefresh",
+    "Mydia.Jobs.AiringEpisodeRefresh",
+    "Mydia.Jobs.MetadataBackfill",
+    "Mydia.Jobs.TrashCleanup",
+    "Mydia.Jobs.SmartSpaceCleanup",
+    "Mydia.Jobs.SyncRunCleanup",
+    "Mydia.Jobs.MediaServerWatchedSync",
+    "Mydia.Jobs.BlacklistCleanup",
+    "Mydia.Jobs.IndexerStatsCleanup",
+    "Mydia.Jobs.FileAnalysis",
+    "Mydia.Jobs.ExtraClassification",
+    "Mydia.Jobs.PluginUpdateCheck",
+    "Mydia.Jobs.UpdateCheck",
+    "Mydia.Jobs.PluginLogCleanup",
+    "Mydia.Jobs.UpgradeSweep",
+    "Mydia.Jobs.LibraryRevisionClock",
+];
+
 /// A single error entry recorded on an `oban_jobs` row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct JobErrorView {
@@ -360,8 +392,16 @@ impl System {
     ) -> Result<ScheduleResponse, SystemError> {
         let jobs = self.jobs_handle(provided_jobs);
         let now = self.clock.now();
-        let mut items = Vec::with_capacity(crontab.entries().len());
-        for entry in crontab.entries() {
+        let mut entries: Vec<_> = crontab.entries().iter().collect();
+        // Stable: a worker's own entries keep their order.
+        entries.sort_by_key(|entry| {
+            SCHEDULE_ORDER
+                .iter()
+                .position(|worker| *worker == entry.worker.name)
+                .unwrap_or(SCHEDULE_ORDER.len())
+        });
+        let mut items = Vec::with_capacity(entries.len());
+        for entry in entries {
             let worker = entry.worker.name;
             let next_run = CronExpr::parse(&entry.expr)
                 .ok()

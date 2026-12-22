@@ -495,6 +495,9 @@ fn redact_url(url: &str) -> String {
     }
 }
 
+/// The activity type of a gated request; the feed hides it.
+pub const HTTP_REQUEST: &str = "plugin.http_request";
+
 fn audit(
     events: &EventBus,
     url: &str,
@@ -525,7 +528,7 @@ fn audit(
         .and_then(|u| u.host_str().map(str::to_owned));
     events.publish(ActivityRecord {
         category: "plugin".to_owned(),
-        kind: "plugin.http_request".to_owned(),
+        kind: HTTP_REQUEST.to_owned(),
         actor_type: Some("system".to_owned()),
         actor_id: Some(slug.to_owned()),
         resource_type: None,

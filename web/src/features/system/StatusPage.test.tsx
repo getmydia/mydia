@@ -69,6 +69,7 @@ function base(replies: unknown[], extra: Record<string, unknown> = {}) {
     "GET /api/v1/downloads/clients": { body: { data: [{ id: "c1" }, { id: "c2" }] } },
     "GET /api/v1/indexers/": { body: { data: [] } },
     "GET /api/v1/system/tools": { body: toolsStatus() },
+    "GET /api/v1/library/upgrades/health": { body: { stuck_upgrades: 0 } },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }
@@ -81,6 +82,7 @@ test("status_renders_database_health", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "System" })).toBeInTheDocument();
 
   await screen.findByText("Healthy");
+  expect(document.getElementById("stuck-upgrades-alert")).toBeNull();
   const db = section("database");
   expect(within(db).getByText("Healthy")).toHaveClass("badge-success");
   expect(within(db).getByText("SQLite")).toBeInTheDocument();
@@ -101,6 +103,22 @@ test("status_renders_database_health", async () => {
   await waitFor(() => expect(stat("Download Clients")).toHaveTextContent("2Configured"));
   expect(stat("Library Paths")).toHaveTextContent("1Configured");
   expect(stat("Indexers")).toHaveTextContent("0No indexers configured");
+});
+
+test("status_warns_about_stuck_upgrades", async () => {
+  stubApi(
+    base([status()], {
+      "GET /api/v1/library/upgrades/health": { body: { stuck_upgrades: 2 } },
+    }),
+  );
+  renderApp("/admin/status");
+  const title = await screen.findByText("2 files are stuck mid-upgrade");
+  const alert = title.closest<HTMLElement>("#stuck-upgrades-alert")!;
+  expect(alert).toHaveTextContent("Look for failed UpgradeFinalize jobs.");
+  expect(within(alert).getByRole("link", { name: "View jobs" })).toHaveAttribute(
+    "href",
+    "/admin/jobs",
+  );
 });
 
 test("status_shows_postgres_and_an_unhealthy_database", async () => {

@@ -9,6 +9,7 @@ use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     QuerySelect as _, Set,
 };
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -19,7 +20,7 @@ pub const SOURCES: &[&str] = &["guest", "wasi", "host"];
 pub const LEVELS: &[&str] = &["debug", "info", "warn", "error"];
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LogRecord {
     pub id: Uuid,
     pub plugin_config_id: Option<Uuid>,

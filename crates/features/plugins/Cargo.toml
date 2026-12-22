@@ -28,6 +28,7 @@ mydia-net = { path = "../../kernel/net" }
 mydia-requests = { path = "../requests" }
 mydia-settings = { path = "../settings" }
 mydia-streaming = { path = "../streaming" }
+mydia-system = { path = "../system" }
 regex.workspace = true
 reqwest.workspace = true
 ring.workspace = true

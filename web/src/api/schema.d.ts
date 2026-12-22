@@ -4384,6 +4384,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/upgrades/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The status page's stuck-upgrades alert (`Mydia.Health.upgrade_health/0`). */
+        get: operations["library_get_upgrade_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media-servers/configs": {
         parameters: {
             query?: never;
@@ -5690,6 +5707,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["plugins_deny_pending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_requests"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11797,6 +11830,8 @@ export interface components {
             };
         };
         PluginConfig: {
+            /** @description The newer version the plugin's catalog offers, if any. */
+            available_update?: string | null;
             capabilities: unknown;
             category?: string | null;
             description?: string | null;
@@ -11968,6 +12003,25 @@ export interface components {
             plugin_slug: string;
             session_id: string;
             surface: string;
+        };
+        /** @description One gated outbound request (`net_row/1`). */
+        PluginRequest: {
+            /** Format: int64 */
+            bytes?: number | null;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            host?: string | null;
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            method?: string | null;
+            /** @description `ok`, or why the request failed or was refused. */
+            outcome?: string | null;
+            /** @description `info`, `warning` or `error`. */
+            severity: string;
+            /** Format: int64 */
+            status?: number | null;
+            url?: string | null;
         };
         PluginSettingsInput: {
             settings: {
@@ -13673,6 +13727,15 @@ export interface components {
         UpdateSettingRequest: {
             /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
             value: string;
+        };
+        /** @description Files whose automatic quality upgrade never finished. */
+        UpgradeHealth: {
+            /**
+             * Format: int64
+             * @description Files imported over an hour ago that still hold the copy they were
+             *     meant to replace.
+             */
+            stuck_upgrades: number;
         };
         /** @description A user as the SPA sees it: the admin list's summary plus preferences. */
         User: {
@@ -24578,6 +24641,40 @@ export interface operations {
             };
         };
     };
+    library_get_upgrade_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Upgrades that never finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeHealth"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     media_servers_list_configs: {
         parameters: {
             query?: never;
@@ -27566,6 +27663,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_list_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest 200 outbound requests, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginRequest"][];
                 };
             };
         };

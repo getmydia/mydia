@@ -1302,6 +1302,18 @@ impl Library {
         }
     }
 
+    /// How many files are stuck mid-upgrade (`Mydia.Health.upgrade_health/0`):
+    /// they still name the file they supersede an hour after their import, so
+    /// `UpgradeFinalize` never ran or failed and both copies stay on disk.
+    pub async fn stuck_upgrades(&self) -> Result<u64, LibraryError> {
+        let cutoff = self.clock.now() - Duration::hours(1);
+        Ok(media_files::Entity::find()
+            .filter(media_files::Column::SupersedesMediaFileId.is_not_null())
+            .filter(media_files::Column::InsertedAt.lt(UtcSeconds::new(cutoff)))
+            .count(self.db.conn())
+            .await?)
+    }
+
     /// `Library.Analysis.maybe_enqueue_upgrade_finalize/1`: enqueues
     /// `Mydia.Jobs.UpgradeFinalize` when an analyzed file supersedes another.
     pub(crate) async fn maybe_enqueue_upgrade_finalize(

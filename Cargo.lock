@@ -4473,6 +4473,7 @@ dependencies = [
  "mydia-requests",
  "mydia-settings",
  "mydia-streaming",
+ "mydia-system",
  "regex",
  "reqwest",
  "ring",

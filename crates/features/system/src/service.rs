@@ -72,6 +72,33 @@ impl System {
         Ok(row.map(|r| r.inserted_at.get()))
     }
 
+    /// The newest entries of one type a system actor recorded, newest first
+    /// (`Events.list_events/1` with `type`, `actor_type: :system` and
+    /// `actor_id`). Unlike the feed it also reads the types the feed hides.
+    pub async fn system_actor_events(
+        &self,
+        kind: &str,
+        actor_id: &str,
+        limit: u64,
+    ) -> Result<Vec<crate::ActivityView>, SystemError> {
+        use sea_orm::{
+            ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
+        };
+
+        use crate::entities::events;
+
+        let rows = events::Entity::find()
+            .filter(events::Column::Type.eq(kind))
+            .filter(events::Column::ActorType.eq("system"))
+            .filter(events::Column::ActorId.eq(actor_id))
+            .order_by_desc(events::Column::InsertedAt)
+            .order_by_desc(events::Column::Id)
+            .limit(limit)
+            .all(self.db.conn())
+            .await?;
+        Ok(rows.into_iter().map(crate::ActivityView::from).collect())
+    }
+
     /// Deletes activity events older than `days` days (`Mydia.Events.delete_old_events/1`).
     pub async fn delete_old_events(&self, days: i64) -> Result<u64, SystemError> {
         use chrono::TimeDelta;

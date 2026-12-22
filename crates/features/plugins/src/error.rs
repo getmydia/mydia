@@ -201,6 +201,12 @@ impl From<sea_orm::DbErr> for PluginError {
     }
 }
 
+impl From<mydia_system::SystemError> for PluginError {
+    fn from(error: mydia_system::SystemError) -> Self {
+        Self::internal(error.to_string())
+    }
+}
+
 impl From<mydia_accounts::AccountsError> for PluginError {
     fn from(error: mydia_accounts::AccountsError) -> Self {
         Self::invalid_request(error.to_string())

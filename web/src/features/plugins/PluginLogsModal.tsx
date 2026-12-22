@@ -1,14 +1,33 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useEventPayload } from "../../app/events";
 import { formatDisplay, formatFull, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { type Flash, Modal } from "../accounts/adminUi";
-import { listLogs, type PluginConfig, pluginErrorMessage, pluginsKeys, testInvoke } from "./api";
-import { asMap, asStringList, logLevelLabel, logRowClass, sourceTag } from "./presentation";
+import {
+  listLogs,
+  listRequests,
+  type PluginConfig,
+  type PluginLog,
+  pluginErrorMessage,
+  pluginsKeys,
+  testInvoke,
+} from "./api";
+import {
+  asMap,
+  asStringList,
+  logLevelLabel,
+  logRowClass,
+  logVisible,
+  requestOutcomeClass,
+  requestPath,
+  requestRowClass,
+  requestSize,
+  sourceTag,
+} from "./presentation";
 
 const LEVELS = ["debug", "info", "warn", "error"] as const;
 
-// SIMPLIFIED(page:/admin/plugins): the Logs modal omits Elixir's Network tab (plugin.http_request rows are not listable: the activity feed hides them and no route filters events by type or actor) and has no live tail (there is no plugin log event topic); rows load when the modal opens or the filters change.
 export function PluginLogsModal({
   plugin,
   onClose,
@@ -20,7 +39,8 @@ export function PluginLogsModal({
 }) {
   const t = useT();
   const display = useTimeDisplay();
-  const [tab, setTab] = useState<"activity" | "test">("activity");
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<"activity" | "network" | "test">("activity");
   const [level, setLevel] = useState("debug");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -33,6 +53,28 @@ export function PluginLogsModal({
   const logs = useQuery({
     queryKey: pluginsKeys.logs(plugin.slug, level, debouncedQuery),
     queryFn: () => listLogs(plugin.slug, level, debouncedQuery, 200),
+  });
+
+  const requests = useQuery({
+    queryKey: pluginsKeys.requests(plugin.slug),
+    queryFn: () => listRequests(plugin.slug),
+  });
+
+  // The live tail: a new line or request goes on top.
+  useEventPayload("plugins.log_added", (payload) => {
+    const log = (payload as { log?: PluginLog } | null)?.log;
+    if (log?.slug === plugin.slug && logVisible(log, level, debouncedQuery)) {
+      queryClient.setQueryData<PluginLog[]>(
+        pluginsKeys.logs(plugin.slug, level, debouncedQuery),
+        (rows) => rows && [log, ...rows.filter((row) => row.id !== log.id)],
+      );
+    }
+  });
+  useEventPayload("activity.created", (payload) => {
+    const event = (payload as { event?: { type: string; actor_id?: string | null } } | null)?.event;
+    if (event?.type === "plugin.http_request" && event.actor_id === plugin.slug) {
+      void queryClient.invalidateQueries({ queryKey: pluginsKeys.requests(plugin.slug) });
+    }
   });
 
   const testMutation = useMutation({
@@ -61,6 +103,7 @@ export function PluginLogsModal({
 
   const testEvents = asStringList(asMap(plugin.granted_capabilities)["events:subscribe"]);
   const rows = logs.data ?? [];
+  const requestRows = requests.data ?? [];
 
   return (
     <Modal
@@ -80,6 +123,16 @@ export function PluginLogsModal({
           onClick={() => setTab("activity")}
         >
           {t("Activity")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="logs-tab-network"
+          aria-selected={tab === "network"}
+          className={`tab ${tab === "network" ? "tab-active" : ""}`}
+          onClick={() => setTab("network")}
+        >
+          {t("Network")}
         </button>
         <button
           type="button"
@@ -146,6 +199,73 @@ export function PluginLogsModal({
                 )}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {tab === "network" && (
+        <div role="tabpanel" className="mt-4 rounded-box border border-base-300 bg-base-100 p-4">
+          <h4 className="mb-2 font-semibold">{t("Network requests")}</h4>
+          <p className="mb-2 text-xs text-base-content/60">
+            {t(
+              "Every outbound request this plugin made, gated against its %{capability} allowlist.",
+              { capability: "net:http" },
+            )}
+          </p>
+          <div className="rounded bg-base-200 sm:overflow-x-auto">
+            <table className="table table-xs font-mono">
+              <thead>
+                <tr>
+                  <th className="max-sm:whitespace-normal">{t("Time")}</th>
+                  <th className="max-sm:hidden">{t("Method")}</th>
+                  <th className="max-sm:whitespace-normal">URL</th>
+                  <th className="text-right max-sm:whitespace-normal">{t("Status")}</th>
+                  <th className="text-right max-sm:hidden">{t("Size")}</th>
+                  <th className="text-right max-sm:hidden">{t("Time")}</th>
+                  <th className="max-sm:whitespace-normal">{t("Outcome")}</th>
+                </tr>
+              </thead>
+              <tbody id="plugin-net">
+                {requests.isSuccess && requestRows.length === 0 && (
+                  <tr id="plugin-net-empty">
+                    <td colSpan={7} className="text-base-content/60">
+                      {t("No recorded requests.")}
+                    </td>
+                  </tr>
+                )}
+                {requestRows.map((request) => (
+                  <tr key={request.id} className={requestRowClass(request.severity)}>
+                    <td
+                      className="whitespace-nowrap opacity-60 max-sm:whitespace-normal"
+                      title={formatFull(request.inserted_at, display)}
+                    >
+                      {formatDisplay(request.inserted_at, "time_seconds", display)}
+                    </td>
+                    <td className="whitespace-nowrap max-sm:hidden">{request.method || "GET"}</td>
+                    <td
+                      className="max-w-md truncate max-sm:max-w-none max-sm:whitespace-normal max-sm:break-all"
+                      title={request.url ?? undefined}
+                    >
+                      {requestPath(request)}
+                    </td>
+                    <td className="whitespace-nowrap text-right max-sm:whitespace-normal">
+                      {request.status ?? "—"}
+                    </td>
+                    <td className="whitespace-nowrap text-right max-sm:hidden">
+                      {requestSize(request.bytes)}
+                    </td>
+                    <td className="whitespace-nowrap text-right max-sm:hidden">
+                      {request.duration_ms == null ? "—" : `${request.duration_ms}ms`}
+                    </td>
+                    <td className="whitespace-nowrap max-sm:whitespace-normal">
+                      <span className={`badge badge-xs ${requestOutcomeClass(request.outcome)}`}>
+                        {request.outcome ?? "—"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

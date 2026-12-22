@@ -37,7 +37,7 @@ import {
 import { SideloadModal } from "./SideloadModal";
 import { SourcesCard } from "./SourcesCard";
 
-// SIMPLIFIED(page:/admin/plugins): the "update available" badge is omitted (plugin.update_available records are not exposed by any API route), as is the logs modal Network tab (plugin.http_request); Revoke is offered in the detail modal so POST /{slug}/revoke is reachable even though Elixir's admin UI has no revoke control.
+// Revoke is offered in the detail modal so POST /{slug}/revoke is reachable even though Elixir's admin UI has no revoke control.
 export function AdminPluginsPage() {
   const t = useT();
   const queryClient = useQueryClient();
@@ -289,6 +289,14 @@ export function AdminPluginsPage() {
                       >
                         {pluginStatusLabel(plugin.enabled)}
                       </span>
+                      {plugin.available_update && (
+                        <span
+                          id={`update-badge-${plugin.slug}`}
+                          className="badge badge-sm badge-warning"
+                        >
+                          {t("update available")}
+                        </span>
+                      )}
                       {plugin.needs_reapproval && (
                         <span
                           id={`reapproval-badge-${plugin.slug}`}
