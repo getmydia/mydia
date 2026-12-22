@@ -238,8 +238,13 @@ impl ProwlarrAdapter {
             };
             let after = codec::session_cookies(out.session);
             if out.releases.is_empty() {
-                if login_stopped(req.parsed, &report) && after == cookies {
+                if login_stopped(req.parsed, &report) {
                     return Ok(Searched::LoginStopped);
+                }
+                if !out.request_failed && login_refused(&report) {
+                    return Err(IndexerError::AuthenticationFailed(
+                        "Login failed".to_owned(),
+                    ));
                 }
                 if out.request_failed {
                     tracing::info!(
@@ -427,10 +432,11 @@ fn mirrors(req: &EngineRequest<'_>) -> Vec<String> {
     links
 }
 
-/// Every address the login form can be fetched from or sent to, for a login
-/// that can need a person.
+/// The address a login starts at on each link: the page with the form, or where
+/// a `post` login goes. The other methods submit nothing.
 fn login_urls(req: &EngineRequest<'_>) -> Vec<Url> {
-    let Some(login) = req.parsed.login.as_ref().filter(|l| l.needs_person()) else {
+    let login = req.parsed.login.as_ref();
+    let Some(login) = login.filter(|l| matches!(l.method.as_str(), "form" | "post")) else {
         return Vec::new();
     };
     let config = parse_config(req.model);
@@ -448,11 +454,10 @@ fn login_urls(req: &EngineRequest<'_>) -> Vec<Url> {
             &[],
             Some(&link),
         );
-        for template in [login.path.as_deref(), login.submitpath.as_deref()] {
-            let path = template.and_then(|template| try_render(template, &context));
-            let path = path.filter(|path| !path.is_empty());
-            urls.extend(path.and_then(|path| Url::parse(&scope::resolve(&link, &path)).ok()));
-        }
+        let path = login.path.as_deref();
+        let path = path.and_then(|template| try_render(template, &context));
+        let path = path.filter(|path| !path.is_empty());
+        urls.extend(path.and_then(|path| Url::parse(&scope::resolve(&link, &path)).ok()));
     }
     urls
 }
@@ -460,11 +465,19 @@ fn login_urls(req: &EngineRequest<'_>) -> Vec<Url> {
 /// Whether a search that came back empty stopped at a login that needs a
 /// person: the guest swallows that into the same empty page. An outage, a rate
 /// limit or a challenge can lead to the login page too, and says nothing about
-/// the session.
+/// the session. An accepted login needs nobody, however empty the search.
 fn login_stopped(parsed: &ParsedDefinition, report: &HostReport) -> bool {
     parsed.login.as_ref().is_some_and(|l| l.needs_person())
-        && matches!(report.login, LoginStage::Shown | LoginStage::Submitted)
+        && matches!(report.login, LoginStage::Shown | LoginStage::Answered)
         && !report.challenged
+}
+
+/// Whether a search that came back empty without a failed request stopped at a
+/// refused login. A refusal that no `error:` selector of the definition matches
+/// is not among them: the guest takes it for an accepted login and searches
+/// again, which is also what an honest empty search looks like.
+fn login_refused(report: &HostReport) -> bool {
+    report.login == LoginStage::Answered && !report.challenged
 }
 
 async fn stored_session(

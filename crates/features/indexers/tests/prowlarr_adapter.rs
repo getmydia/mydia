@@ -1423,3 +1423,161 @@ async fn a_failure_inside_a_download_block_names_the_cause() {
         }
     }
 }
+
+/// An empty result page of a tracker that leaves its menu out of it, which the
+/// engine takes for a logged-out page.
+const NO_MENU: &str = "<html><body>nothing found</body></html>";
+const REFUSED: &str = "<html><body><div class=\"error\">bad password</div></body></html>";
+
+/// A form login with a one-time code, which needs a person.
+fn quill_2fa() -> String {
+    let password = "    password: \"{{ .Config.password }}\"\n";
+    let setting = "  - {name: password, type: password, label: Password}\n";
+    let code = "    code: \"{{ .Config.2facode }}\"\n";
+    let code_setting = "  - {name: 2facode, type: text, label: Code}\n";
+    QUILL
+        .replace(password, &format!("{password}{code}"))
+        .replace(setting, &format!("{setting}{code_setting}"))
+}
+
+/// Logs in with one POST, without fetching the form first.
+fn quill_post() -> String {
+    QUILL
+        .replace("path: login.php", "path: takelogin.php")
+        .replace("method: form\n  form: form#login", "method: post")
+}
+
+fn redirect(to: &str) -> Answer {
+    let location = ("location".to_owned(), to.to_owned());
+    (302, vec![location], Vec::new())
+}
+
+/// The engine swallows a refused login into an empty page.
+#[tokio::test]
+async fn a_wrong_password_is_reported() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        for (yaml, submit) in [
+            (QUILL.to_owned(), "refused"),
+            (QUILL.to_owned(), "redirect"),
+            (QUILL.to_owned(), "refresh"),
+            (quill_post(), "refused"),
+            (quill_post(), "redirect"),
+        ] {
+            let server = serve(move |seen| match seen.path.as_str() {
+                "/login.php" if seen.query_value("bad").is_some() => FakeServer::text(200, REFUSED),
+                "/login.php" => FakeServer::text(200, fixture!("quill-login-page.html")),
+                "/takelogin.php" if submit == "refused" => FakeServer::text(200, REFUSED),
+                "/takelogin.php" if submit == "redirect" => redirect("/login.php?bad=1"),
+                "/takelogin.php" => {
+                    let refresh = ("refresh".to_owned(), "0;url=/login.php?bad=1".to_owned());
+                    (200, vec![refresh], Vec::new())
+                }
+                _ => FakeServer::text(200, LOGGED_OUT),
+            })
+            .await;
+            let bench = Bench::new(&guest, backend, &[]).await;
+            let yaml = linked(&yaml, &[&server.base]);
+            let model = bench.insert(&yaml, credentials()).await;
+            store_session(bench.env.db.db(), &model, &["sid=old"], start()).await;
+            let run = bench.search(&model).await;
+            assert_eq!(
+                run.result,
+                Err(IndexerError::AuthenticationFailed(
+                    "Login failed".to_owned()
+                )),
+                "{submit}"
+            );
+            // The engine sends the POST again when it follows a `Refresh`.
+            assert_eq!(paths(&server, "POST")[0], "/takelogin.php");
+            let health = bench.reload(&model).await.health_status;
+            assert_eq!(health.as_deref(), Some("unknown"));
+            assert_eq!(bench.cookies().await, ["sid=old"]);
+        }
+    }
+}
+
+/// The engine logs in again on every search of such a tracker, and only the
+/// repeated search tells the accepted login from a refused one.
+#[tokio::test]
+async fn an_empty_search_after_an_accepted_login_is_no_failure() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        for yaml in [QUILL.to_owned(), quill_post(), quill_2fa()] {
+            for (stored, redirects) in [
+                ("uid=5", false),
+                ("uid=5", true),
+                ("uid=4", false),
+                ("uid=4", true),
+            ] {
+                let server = serve(move |seen| match seen.path.as_str() {
+                    "/login.php" => FakeServer::text(200, fixture!("quill-login-page.html")),
+                    "/takelogin.php" => {
+                        let (status, mut headers, body) = if redirects {
+                            redirect("/index.php")
+                        } else {
+                            FakeServer::text(200, NO_ROWS)
+                        };
+                        headers.push(("set-cookie".to_owned(), "uid=5; Path=/".to_owned()));
+                        (status, headers, body)
+                    }
+                    "/index.php" => FakeServer::text(200, NO_ROWS),
+                    _ => FakeServer::text(200, NO_MENU),
+                })
+                .await;
+                let bench = Bench::new(&guest, backend, &[]).await;
+                let mut settings = credentials();
+                settings["2facode"] = json!("123456");
+                let model = bench
+                    .insert(&linked(&yaml, &[&server.base]), settings)
+                    .await;
+                store_session(bench.env.db.db(), &model, &[stored], start()).await;
+                let run = bench.search(&model).await;
+                assert_eq!(run.result, Ok(Vec::new()), "{stored} {redirects}");
+                assert_eq!(paths(&server, "POST"), ["/takelogin.php"]);
+                let health = bench.reload(&model).await.health_status;
+                assert_ne!(health.as_deref(), Some("needs_login"));
+                assert_eq!(bench.cookies().await, ["uid=5"]);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_empty_search_with_a_valid_session_is_no_failure() {
+    let Some(guest) = guest() else { return };
+    for yaml in [QUILL.to_owned(), quill_post(), quill_2fa()] {
+        let server = always(200, NO_ROWS).await;
+        let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let yaml = linked(&yaml, &[&server.base]);
+        let model = bench.insert(&yaml, credentials()).await;
+        store_session(bench.env.db.db(), &model, &["sid=valid"], start()).await;
+        assert_eq!(bench.search(&model).await.result, Ok(Vec::new()));
+        assert_eq!(paths(&server, "GET"), ["/search"]);
+        let health = bench.reload(&model).await.health_status;
+        assert_eq!(health.as_deref(), Some("unknown"));
+        assert_eq!(bench.cookies().await, ["sid=valid"]);
+    }
+}
+
+#[tokio::test]
+async fn a_refused_one_time_code_asks_for_a_person() {
+    let Some(guest) = guest() else { return };
+    let server = serve(|seen| match seen.path.as_str() {
+        "/login.php" => FakeServer::text(200, fixture!("quill-login-page.html")),
+        "/takelogin.php" => FakeServer::text(200, REFUSED),
+        _ => FakeServer::text(200, LOGGED_OUT),
+    })
+    .await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(&quill_2fa(), &[&server.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=old"], start()).await;
+    let run = bench.search(&model).await;
+    assert!(
+        matches!(run.result, Err(IndexerError::LoginRequired(_))),
+        "{run:?}"
+    );
+    let health = bench.reload(&model).await.health_status;
+    assert_eq!(health.as_deref(), Some("needs_login"));
+}

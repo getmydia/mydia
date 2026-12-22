@@ -60,8 +60,15 @@ pub struct HostOptions {
 
 /// What the guest did about logging in, which it does on its own when an answer
 /// looks logged out. It swallows how that went, so this follows its requests:
-/// the one that failed the check, the login page, a captcha image, the form,
-/// and the first request again.
+/// the one that failed the check, the login page, a captcha image, the form
+/// and the redirects after it.
+///
+/// Once the login is accepted the guest always sends the search again, straight
+/// after the submit's last answer: it never asks for `login.test.path` or a
+/// landing page. A refusal ends the whole call instead. The guest calls a
+/// login refused only on a 401 or when an `error:` selector of the definition
+/// matches, so a wrong password that no selector recognises looks accepted
+/// here, and the search comes back empty.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoginStage {
     #[default]
@@ -70,37 +77,69 @@ pub enum LoginStage {
     Asked,
     /// The tracker showed its login page.
     Shown,
+    /// The login was sent, and its answer redirects elsewhere.
     Submitted,
+    /// The login got its last answer. Refused, if this is where the call ends.
+    Answered,
+    /// The guest went on after the login.
+    Accepted,
     /// Something failed other than by refusing a visitor who is not logged in,
     /// so the login says nothing about the session. The guest tries one after
     /// an outage or a rate limit too.
     Broken,
 }
 
+/// One request of the guest's and its answer.
+struct Step {
+    /// The answer to the request before this one, `None` for no answer.
+    before: Option<u16>,
+    to_login: bool,
+    post: bool,
+    status: Option<u16>,
+    redirects: bool,
+}
+
 impl LoginStage {
-    /// The stage after one more exchange. `before` and `status` are the answers
-    /// to the exchange before it and to this one, `None` for no answer.
-    fn next(self, before: Option<u16>, to_login: bool, post: bool, status: Option<u16>) -> Self {
+    fn next(self, step: &Step) -> Self {
         let refused_at_worst =
             |status: Option<u16>| status.is_some_and(|s| s < 400 || s == 401 || s == 403);
         match self {
             // Without an earlier answer this is the search itself, on a tracker
             // that serves both from one URL.
-            Self::NotReached if !to_login || before.is_none() => Self::NotReached,
-            Self::NotReached if !refused_at_worst(before) => Self::Broken,
-            Self::NotReached | Self::Asked => match status {
-                Some(300..400) => Self::Asked,
-                Some(..300) => Self::Shown,
+            Self::NotReached if !step.to_login || step.before.is_none() => Self::NotReached,
+            Self::NotReached if !refused_at_worst(step.before) => Self::Broken,
+            // A `post` login has no page to ask for first.
+            Self::NotReached | Self::Asked | Self::Shown if step.post => step.submitted(),
+            Self::NotReached | Self::Asked => match step.status {
+                Some(..=399) if step.redirects => Self::Asked,
+                Some(..=399) => Self::Shown,
                 _ => Self::Broken,
             },
-            Self::Shown if post && refused_at_worst(status) => Self::Submitted,
             // A captcha image. Whether the tracker can serve it or not, it asks
             // for one.
-            Self::Shown if !post && status.is_some() => Self::Shown,
-            Self::Submitted if refused_at_worst(status) => Self::Submitted,
-            Self::Shown | Self::Submitted | Self::Broken => Self::Broken,
+            Self::Shown if step.status.is_some() => Self::Shown,
+            Self::Submitted => step.submitted(),
+            Self::Answered | Self::Accepted => Self::Accepted,
+            Self::Shown | Self::Broken => Self::Broken,
         }
     }
+}
+
+impl Step {
+    /// The stage after the login's own request or a redirect that follows it.
+    fn submitted(&self) -> LoginStage {
+        match self.status {
+            Some(..=399) if self.redirects => LoginStage::Submitted,
+            Some(..=399 | 401 | 403) => LoginStage::Answered,
+            _ => LoginStage::Broken,
+        }
+    }
+}
+
+/// Whether the guest takes the answer for a redirect, as Prowlarr's
+/// `HasHttpRedirect` does.
+fn redirects(reply: &RawReply) -> bool {
+    matches!(reply.status, 300..=303 | 307 | 308) || reply.header("refresh").is_some()
 }
 
 /// What the guest's requests came to, for the caller to explain a result the
@@ -367,10 +406,16 @@ impl Host for GuestHost {
         let result = self.exchange(&request).await;
         drop(timer);
         let status = result.as_ref().ok().map(|reply| reply.status);
-        let post = matches!(request.method, Method::Post);
+        let step = Step {
+            before,
+            to_login,
+            post: matches!(request.method, Method::Post),
+            status,
+            redirects: result.as_ref().is_ok_and(redirects),
+        };
         self.update(|report| {
             report.last_status = status;
-            report.login = report.login.next(before, to_login, post, status);
+            report.login = report.login.next(&step);
         });
 
         let method = request.method_name;

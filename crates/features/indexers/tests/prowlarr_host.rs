@@ -622,8 +622,26 @@ async fn a_login_is_followed_through_its_requests() {
         (&["a200", "l200"], LoginStage::Shown),
         (&["a403", "l200", "a404"], LoginStage::Shown),
         (&["a401", "l302", "a200"], LoginStage::Shown),
-        (&["a302", "l200", "Pa302", "a200"], LoginStage::Submitted),
-        (&["a200", "l200", "Pa403"], LoginStage::Submitted),
+        (&["a200", "l200", "Pa200"], LoginStage::Answered),
+        (&["a200", "l302", "Pa200"], LoginStage::Answered),
+        (&["a200", "l200", "Pa403"], LoginStage::Answered),
+        (&["a200", "Pl200"], LoginStage::Answered),
+        (&["Pl200"], LoginStage::NotReached),
+        (&["a200", "l200", "Pa302"], LoginStage::Submitted),
+        (&["a200", "l200", "Pa302", "a307"], LoginStage::Submitted),
+        (&["a302", "l200", "Pa302", "l200"], LoginStage::Answered),
+        (&["a200", "l200", "Pa200", "a200"], LoginStage::Accepted),
+        (&["a200", "l200", "Pa304", "a200"], LoginStage::Accepted),
+        (
+            &["a200", "l200", "Pa302", "a200", "a200"],
+            LoginStage::Accepted,
+        ),
+        (
+            &["a200", "l200", "Pa200", "a429", "l200"],
+            LoginStage::Accepted,
+        ),
+        (&["a200", "l200", "Pa302", "a503"], LoginStage::Broken),
+        (&["a429", "Pl200"], LoginStage::Broken),
         (&["a503", "a200", "l200"], LoginStage::Shown),
         (&["a429", "l200", "a200"], LoginStage::Broken),
         (&["a500", "l200"], LoginStage::Broken),
@@ -632,7 +650,6 @@ async fn a_login_is_followed_through_its_requests() {
         (&["a200", "l302", "a503"], LoginStage::Broken),
         (&["a200", "l200", "-"], LoginStage::Broken),
         (&["a200", "l200", "Pa503"], LoginStage::Broken),
-        (&["a200", "l200", "Pa200", "a429"], LoginStage::Broken),
     ] {
         let login = |status| Url::parse(&server.url(&format!("/l{status}"))).unwrap();
         let host = GuestHost::new(HostOptions {
