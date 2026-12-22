@@ -288,3 +288,60 @@ test("live_events_do_not_match_yesterday", async () => {
   expect(feedRows()).toHaveLength(1);
   expect(screen.queryByText("Updated: Today")).not.toBeInTheDocument();
 });
+
+test("search_and_job_events_expand_their_details", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/system/activity": page([
+        activity({
+          id: "00000000-0000-4000-8000-0000000000b1",
+          type: "search.completed",
+          category: "search",
+          metadata: {
+            title: "Harbour Lights",
+            query: "Harbour Lights 2031",
+            results_count: 2,
+            indexers_searched: 3,
+            score: 91.5,
+            breakdown: { quality: 60.25, language_matches: ["en", "ja"] },
+            selected_release: "Harbour.Lights.2031.1080p",
+            all_results: {
+              results: [
+                {
+                  title: "Harbour.Lights.2031.1080p",
+                  score: 91.5,
+                  seeders: 12,
+                  audio_languages: ["en"],
+                  audio_assumed: true,
+                },
+                {
+                  title: "Harbour.Lights.2030.720p",
+                  score: 0,
+                  seeders: 1,
+                  status: "rejected",
+                  rejection_reason: "year_mismatch: 2030",
+                },
+              ],
+            },
+          },
+        }),
+        activity({
+          id: "00000000-0000-4000-8000-0000000000b2",
+          type: "job.failed",
+          category: "system",
+          severity: "error",
+          metadata: { job_name: "Scan", queue: "media", attempt: 2, max_attempts: 3 },
+        }),
+      ]),
+    }),
+  );
+  renderApp("/activity");
+  const search = (await screen.findByText("View search details")).closest("details")!;
+  expect(within(search).getByText("Harbour Lights 2031")).toBeInTheDocument();
+  expect(within(search).getByText("Quality: 60.3")).toBeInTheDocument();
+  expect(within(search).getByText("Language matches: en+ja")).toBeInTheDocument();
+  expect(within(search).getByText("Wrong year")).toBeInTheDocument();
+  expect(within(search).getByText("EN (assumed)")).toBeInTheDocument();
+  const job = screen.getByText("View error details").closest("details")!;
+  expect(within(job).getByText("2/3")).toBeInTheDocument();
+});

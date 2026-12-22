@@ -13,6 +13,12 @@ import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
 import { addDays, todayIn } from "../library/calendarRange";
 import { shortDateUnpadded } from "../library/dateNames";
+import {
+  hasJobFailureDetails,
+  hasSearchDetails,
+  JobFailureDetails,
+  SearchDetails,
+} from "./EventDetails";
 import { Icon, type IconName } from "./icons";
 import {
   detail,
@@ -406,6 +412,8 @@ function EventRow({ event, zone, now }: { event: ActivityView; zone: string | nu
             </div>
           </details>
         )}
+        {hasJobFailureDetails(event) && <JobFailureDetails event={event} />}
+        {hasSearchDetails(event) && <SearchDetails event={event} />}
       </div>
     </li>
   );
