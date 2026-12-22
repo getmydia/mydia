@@ -5,7 +5,8 @@
 use chrono::{DateTime, Utc};
 use mydia_vpn::VpnConfig;
 use mydia_vpn::config::ConfigOptions;
-use mydia_vpn::status::{PortState, StatusSnapshot, VpnState};
+use mydia_vpn::status::{PortState, StatusSnapshot};
+use mydia_vpn::tile::{VpnTile, tile};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -55,24 +56,6 @@ pub struct BuiltInEngine {
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum BuiltInVpnState {
-    Off,
-    Connecting,
-    Connected,
-    Down,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct BuiltInVpn {
-    pub state: BuiltInVpnState,
-    pub provider: Option<String>,
-    pub public_ip: Option<String>,
-    /// Why it is down.
-    pub detail: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BuiltInPort {
@@ -110,7 +93,7 @@ pub struct BuiltInPanel {
     /// `None` when off, or when a running client's status is unknown.
     pub status: Option<BuiltInStatus>,
     /// The built-in VPN, while it is enabled.
-    pub vpn: Option<BuiltInVpn>,
+    pub vpn: Option<VpnTile>,
     pub priority: Option<i32>,
     /// Why it is off; set whenever `running` is false.
     pub off_reason: Option<OffReason>,
@@ -177,38 +160,6 @@ fn engine(state: &EngineState) -> BuiltInEngine {
     }
 }
 
-/// `VpnStatusComponents.vpn_tile/1`: up with a failed leak check side reads
-/// as down, with that side's reason.
-fn vpn(status: &StatusSnapshot) -> BuiltInVpn {
-    let plain = |state| BuiltInVpn {
-        state,
-        provider: None,
-        public_ip: None,
-        detail: None,
-    };
-    let down = |reason: &mydia_vpn::status::Reason| BuiltInVpn {
-        detail: Some(mydia_vpn::status::describe(reason)),
-        ..plain(BuiltInVpnState::Down)
-    };
-    match &status.vpn {
-        VpnState::Off => plain(BuiltInVpnState::Off),
-        VpnState::Connecting => plain(BuiltInVpnState::Connecting),
-        VpnState::Down(reason) => down(reason),
-        VpnState::Up {
-            provider,
-            public_ip,
-            ..
-        } => match status.blocking_reason() {
-            Some(reason) => down(&reason),
-            None => BuiltInVpn {
-                provider: provider.clone(),
-                public_ip: Some(public_ip.clone()),
-                ..plain(BuiltInVpnState::Connected)
-            },
-        },
-    }
-}
-
 fn vpn_port(port: &PortState) -> BuiltInPort {
     match port {
         PortState::Static(port) => BuiltInPort::Static { port: *port },
@@ -267,7 +218,7 @@ impl Downloads {
                 let status = self.built_in.status()?;
                 Some(status_view(&status, &runtime.config, vpn_status.as_ref()))
             }),
-            vpn: vpn_status.as_ref().map(vpn),
+            vpn: vpn_status.as_ref().map(tile),
             priority: runtime.map(|runtime| runtime.config.priority),
             off_reason: reason,
             off_detail: detail,

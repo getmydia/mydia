@@ -88,6 +88,24 @@ pub fn get(name: &str) -> Option<&'static Provider> {
     ALL.iter().find(|provider| provider.name == name)
 }
 
+/// The gluetun variables `provider` needs for `vpn_type` that the form cannot
+/// supply (`Providers.extra_env/2`): client certificates and keys, and
+/// `AirVPN`'s `WireGuard` preshared key. They go in the container environment
+/// as `MYDIA_VPN_<NAME>`.
+#[must_use]
+pub fn extra_env(provider: &str, vpn_type: &str) -> &'static [&'static str] {
+    match (provider, vpn_type) {
+        ("airvpn" | "cyberghost" | "vpn unlimited", "openvpn") => &["OPENVPN_CERT", "OPENVPN_KEY"],
+        ("airvpn", "wireguard") => &["WIREGUARD_PRESHARED_KEY"],
+        ("vpnsecure", "openvpn") => &[
+            "OPENVPN_CERT",
+            "OPENVPN_ENCRYPTED_KEY",
+            "OPENVPN_KEY_PASSPHRASE",
+        ],
+        _ => &[],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

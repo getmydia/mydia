@@ -10,16 +10,19 @@
 //! gate marks it ready with credentials, and fail closed otherwise (never
 //! falling back to direct, as Elixir's `Mydia.Net.Proxy` does).
 
+use std::time::{Duration, Instant};
+
 use mydia_config::{Config, SettingDef, SettingKind};
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
 use url::Url;
 
 use crate::bypass::{self, Entry};
-use crate::vpn;
+use crate::{client, vpn};
 
 const URL: SettingDef = SettingDef::new("proxy.url", "proxy", "proxy.url", SettingKind::String)
-    .env(&["MYDIA_PROXY_URL"]);
+    .env(&["MYDIA_PROXY_URL"])
+    .validate_with(validate_url);
 const BYPASS: SettingDef =
     SettingDef::new("proxy.bypass", "proxy", "proxy.bypass", SettingKind::String)
         .env(&["MYDIA_PROXY_BYPASS"]);
@@ -195,9 +198,15 @@ impl ProxyRule {
             let var = URL_VARS.iter().find(|v| env_var(config, v).is_some())?;
             (env_var(config, var)?, *var)
         };
-        let Some((url, auth)) = parse_url(&raw) else {
-            tracing::warn!("Ignoring outbound proxy: invalid proxy URL in {label}");
-            return None;
+        let (url, auth) = match parse_url(&raw) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                tracing::warn!(
+                    "Ignoring outbound proxy: invalid proxy URL in {label}: {}",
+                    error.reason()
+                );
+                return None;
+            }
         };
         Some(Self {
             target: Target::Url { url, auth },
@@ -277,27 +286,316 @@ impl ProxyRule {
     }
 }
 
+/// Why a proxy URL is refused (`Mydia.Net.Proxy.parse_error/0`). Never
+/// carries the URL, which may hold credentials.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProxyUrlError {
+    Invalid,
+    InvalidPort,
+    UnsupportedScheme(String),
+}
+
+impl ProxyUrlError {
+    /// `error_reason/1`.
+    #[must_use]
+    pub fn reason(&self) -> String {
+        match self {
+            Self::Invalid => "expected http://host:port or https://host:port".to_owned(),
+            Self::InvalidPort => "the port must be a number from 1 to 65535".to_owned(),
+            Self::UnsupportedScheme(scheme) => format!("{scheme} is not supported"),
+        }
+    }
+
+    /// The settings form's message (`Mydia.Config.Schema.Proxy`).
+    #[must_use]
+    pub fn form_message(&self) -> &'static str {
+        match self {
+            Self::InvalidPort => "must have a port from 1 to 65535",
+            _ => "must be an http:// or https:// proxy URL with a host",
+        }
+    }
+}
+
+type Credentials = (String, String);
+
 /// `Mydia.Net.Proxy.parse_url/1`: an `http` or `https` URL with a host and
 /// a port from 1 to 65535 (the scheme's default when absent). Returns the
 /// URL without credentials, and the percent-decoded credentials.
-fn parse_url(raw: &str) -> Option<(Url, Option<(String, String)>)> {
-    let mut url = Url::parse(raw).ok()?;
-    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none_or(str::is_empty) {
-        return None;
-    }
-    url.port_or_known_default().filter(|p| *p != 0)?;
+fn parse_url(raw: &str) -> Result<(Url, Option<Credentials>), ProxyUrlError> {
+    let mut url = parse_raw(raw)?;
     let auth = (!url.username().is_empty()).then(|| {
         let decode = |s: &str| percent_decode_str(s).decode_utf8_lossy().into_owned();
         (decode(url.username()), decode(url.password().unwrap_or("")))
     });
-    url.set_username("").ok()?;
-    url.set_password(None).ok()?;
-    Some((url, auth))
+    url.set_username("").map_err(|()| ProxyUrlError::Invalid)?;
+    url.set_password(None)
+        .map_err(|()| ProxyUrlError::Invalid)?;
+    Ok((url, auth))
+}
+
+/// The parsed URL with its credentials.
+fn parse_raw(raw: &str) -> Result<Url, ProxyUrlError> {
+    let raw = raw.trim();
+    // Without "://" the "scheme" is really a host or a user name.
+    let Some((scheme, _)) = raw.split_once("://") else {
+        return Err(ProxyUrlError::Invalid);
+    };
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme.is_empty() {
+        return Err(ProxyUrlError::Invalid);
+    }
+    if scheme != "http" && scheme != "https" {
+        return Err(ProxyUrlError::UnsupportedScheme(scheme));
+    }
+    let url = Url::parse(raw).map_err(|error| match error {
+        url::ParseError::InvalidPort => ProxyUrlError::InvalidPort,
+        _ => ProxyUrlError::Invalid,
+    })?;
+    if url.host_str().is_none_or(str::is_empty) {
+        return Err(ProxyUrlError::Invalid);
+    }
+    if url.port_or_known_default().is_none_or(|port| port == 0) {
+        return Err(ProxyUrlError::InvalidPort);
+    }
+    Ok(url)
+}
+
+/// `Schema.Proxy.validate_proxy_url/1`; blank falls back to the environment.
+fn validate_url(_config: &Config, _key: &str, raw: &str) -> Result<(), String> {
+    if raw.trim().is_empty() {
+        return Ok(());
+    }
+    parse_raw(raw)
+        .map(drop)
+        .map_err(|error| error.form_message().to_owned())
+}
+
+/// What stands for a password in [`ProxyOverview::url`].
+const MASK: &str = "****";
+
+/// `host:port`, naming the proxy in messages.
+fn endpoint(url: &Url) -> String {
+    format!(
+        "{}:{}",
+        url.host_str().unwrap_or_default(),
+        url.port_or_known_default().unwrap_or_default()
+    )
+}
+
+/// `display_url/4`: the port always shown, the password masked. A user with
+/// no password shows bare, so the mask never stands for a password that does
+/// not exist.
+fn display_url(url: &Url) -> String {
+    let user = url.username();
+    let credentials = match (user.is_empty(), url.password()) {
+        (true, None) => String::new(),
+        (false, None) => format!("{user}@"),
+        (_, Some(_)) => format!("{user}:{MASK}@"),
+    };
+    format!("{}://{credentials}{}", url.scheme(), endpoint(url))
+}
+
+/// The proxy as the settings page shows it
+/// (`AdminSettingsLive.ProxySettings`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent switches and facts of the settings page"
+)]
+pub struct ProxyOverview {
+    /// The URL the `url` target uses, its password masked.
+    pub url: Option<String>,
+    /// The URL comes from `HTTPS_PROXY` or `HTTP_PROXY`, usable or not.
+    pub url_from_standard_env: bool,
+    pub bypass: Option<String>,
+    /// The bypass list comes from `NO_PROXY`.
+    pub bypass_from_standard_env: bool,
+    /// `proxy.target = vpn`.
+    pub vpn_target: bool,
+    pub vpn_enabled: bool,
+    /// Whether requests go through any proxy, an unavailable VPN included.
+    pub configured: bool,
+    /// The variable or setting that cannot be used, and why.
+    pub config_error: Option<(String, String)>,
+    pub indexers: bool,
+    pub metadata: bool,
+    pub other: bool,
+}
+
+/// The raw URL of the `url` target and where it comes from.
+fn raw_url(config: &Config) -> Option<(String, &'static str, bool)> {
+    if let Some(url) = layered(config, &URL) {
+        return Some((url, "proxy.url", false));
+    }
+    URL_VARS
+        .iter()
+        .find_map(|var| env_var(config, var).map(|value| (value, *var, true)))
+}
+
+fn targets_vpn(config: &Config) -> bool {
+    layered(config, &TARGET).is_some_and(|target| target.eq_ignore_ascii_case("vpn"))
+}
+
+/// `ProxySettings.current/1`, without the sources of the layered values.
+#[must_use]
+pub fn overview(config: &Config) -> ProxyOverview {
+    let vpn_target = targets_vpn(config);
+    let vpn_enabled = vpn::vpn_proxy_settings(config).enabled;
+    let raw = raw_url(config);
+    let parsed = raw.as_ref().map(|(url, _, _)| parse_raw(url));
+    let url_error = match (&raw, &parsed) {
+        (Some((_, label, _)), Some(Err(error))) => Some(((*label).to_owned(), error.reason())),
+        _ => None,
+    };
+    let url = parsed.and_then(Result::ok).map(|url| display_url(&url));
+    let configured = vpn_target || url.is_some();
+    let layered_bypass = layered(config, &BYPASS);
+    // NO_PROXY means nothing without a proxy, so it is not shown then.
+    let env_bypass = (configured && layered_bypass.is_none())
+        .then(|| first_env(config, BYPASS_VARS))
+        .flatten();
+    let config_error = if vpn_target {
+        (!vpn_enabled).then(|| {
+            (
+                "proxy.target".to_owned(),
+                "the built-in VPN is not configured".to_owned(),
+            )
+        })
+    } else {
+        url_error
+    };
+    ProxyOverview {
+        url,
+        url_from_standard_env: raw.is_some_and(|(_, _, standard)| standard),
+        bypass_from_standard_env: env_bypass.is_some(),
+        bypass: layered_bypass.or(env_bypass),
+        vpn_target,
+        vpn_enabled,
+        configured,
+        config_error,
+        indexers: category_enabled(config, Egress::Indexers),
+        metadata: category_enabled(config, Egress::Metadata),
+        other: category_enabled(config, Egress::Other),
+    }
+}
+
+/// Puts the stored password back into a URL edited around its mask
+/// (`ProxySettings.unmask/3`). A URL without the mask is kept as typed;
+/// `None` when there is no password to restore for that user, since the mask
+/// would otherwise be saved as the literal password.
+#[must_use]
+pub fn unmask_url(config: &Config, submitted: &str) -> Option<String> {
+    let Ok(mut url) = parse_raw(submitted) else {
+        return Some(submitted.to_owned());
+    };
+    if url.password() != Some(MASK) {
+        return Some(submitted.to_owned());
+    }
+    let (stored, _, _) = raw_url(config)?;
+    let stored = parse_raw(&stored).ok()?;
+    let password = stored
+        .password()
+        .filter(|password| !password.is_empty() && stored.username() == url.username())?;
+    // Already percent-encoded, which `set_password` leaves alone.
+    url.set_password(Some(password)).ok()?;
+    Some(url.to_string().trim_end_matches('/').to_owned())
+}
+
+/// The answer to a proxy test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProxyTest {
+    pub status: u16,
+    pub ms: u64,
+}
+
+const TEST_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const TEST_ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Sends one GET to `url` through the configured proxy
+/// (`Mydia.Net.Proxy.test_connection/1`), skipping the bypass and category
+/// rules so the test always exercises the proxy. A VPN target that cannot
+/// carry requests is refused, never sent direct.
+///
+/// # Errors
+///
+/// What went wrong, naming the proxy but never its credentials.
+pub async fn test_connection(config: &Config, url: &str) -> Result<ProxyTest, String> {
+    let rule = ProxyRule::from_config(config).ok_or("No proxy is configured")?;
+    let (proxy_url, auth) = match &rule.target {
+        Target::Url { url, auth } => (
+            url.clone(),
+            auth.as_ref().map(|(user, pass)| {
+                reqwest::Proxy::all(url.clone()).map(|proxy| proxy.basic_auth(user, pass))
+            }),
+        ),
+        Target::Vpn { url, configured } => {
+            if !configured {
+                return Err(vpn::VPN_NOT_CONFIGURED_MESSAGE.to_owned());
+            }
+            let headers = vpn::proxy_headers();
+            let header = headers
+                .first()
+                .and_then(|(_, value)| reqwest::header::HeaderValue::from_str(value).ok());
+            let Some(header) = header.filter(|_| vpn::proxy_ready()) else {
+                return Err(vpn::blocking_message().unwrap_or(vpn::VPN_DOWN_MESSAGE.to_owned()));
+            };
+            (
+                url.clone(),
+                Some(reqwest::Proxy::all(url.clone()).map(|proxy| proxy.custom_http_auth(header))),
+            )
+        }
+    };
+    let endpoint = endpoint(&proxy_url);
+    let failed = |reason: &str| format!("connection through proxy {endpoint} failed: {reason}");
+    let proxy = auth
+        .unwrap_or_else(|| reqwest::Proxy::all(proxy_url))
+        .map_err(|error| failed(&root_cause(&error)))?;
+    let client = client::proxy_test_client(proxy, TEST_CONNECT_TIMEOUT, TEST_ANSWER_TIMEOUT)
+        .map_err(|error| failed(&root_cause(&error)))?;
+    let started = Instant::now();
+    match client.get(url).send().await {
+        // A plain-http request gets the proxy's own refusal as an answer.
+        Ok(response) if response.status().as_u16() == 407 => {
+            Err(format!("proxy {endpoint} requires authentication"))
+        }
+        Ok(response) => Ok(ProxyTest {
+            status: response.status().as_u16(),
+            ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        }),
+        Err(error) => {
+            let error = error.without_url();
+            let cause = root_cause(&error);
+            // SIMPLIFIED(page:/admin/settings): the HTTP client does not say which status refused the
+            // tunnel, so the message lacks Elixir's "(HTTP n)"; it needs an own CONNECT handshake.
+            Err(if cause.contains("proxy authorization required") {
+                format!("proxy {endpoint} requires authentication")
+            } else if cause.contains("unsuccessful") {
+                format!("proxy {endpoint} refused the tunnel")
+            } else if error.is_connect() && error.is_timeout() {
+                format!("proxy {endpoint} did not answer")
+            } else if error.is_timeout() {
+                failed("timeout")
+            } else {
+                failed(&cause)
+            })
+        }
+    }
+}
+
+/// The innermost cause, which names the failure without reqwest's layers.
+fn root_cause(error: &dyn std::error::Error) -> String {
+    let mut last = error;
+    while let Some(source) = last.source() {
+        last = source;
+    }
+    last.to_string()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::parse_url;
+    #![allow(clippy::unwrap_used, reason = "test code")]
+
+    use super::{ProxyUrlError, display_url, parse_raw, parse_url};
 
     #[test]
     fn parse_url_takes_http_and_https_with_credentials() {
@@ -305,7 +603,38 @@ mod tests {
         assert_eq!(url.as_str(), "http://proxy.example:3128/");
         assert_eq!(auth, Some(("us@er".to_owned(), "p#ss".to_owned())));
         assert!(parse_url("https://proxy.example").unwrap().1.is_none());
-        assert!(parse_url("socks5://proxy.example:1080").is_none());
-        assert!(parse_url("proxy.example:3128").is_none());
+        assert_eq!(
+            parse_url("socks5://proxy.example:1080").map(drop),
+            Err(ProxyUrlError::UnsupportedScheme("socks5".to_owned()))
+        );
+        assert_eq!(
+            parse_url("proxy.example:3128").map(drop),
+            Err(ProxyUrlError::Invalid)
+        );
+        for port in [
+            "http://proxy.example:0",
+            "http://proxy.example:70000",
+            "http://p:x1",
+        ] {
+            assert_eq!(
+                parse_url(port).map(drop),
+                Err(ProxyUrlError::InvalidPort),
+                "{port}"
+            );
+        }
+    }
+
+    #[test]
+    fn display_url_masks_only_a_password_that_exists() {
+        let show = |raw| display_url(&parse_raw(raw).unwrap());
+        assert_eq!(
+            show("http://user:secret@proxy.example"),
+            "http://user:****@proxy.example:80"
+        );
+        assert_eq!(
+            show("http://user@proxy.example:3128"),
+            "http://user@proxy.example:3128"
+        );
+        assert_eq!(show("https://[::1]:8443/"), "https://[::1]:8443");
     }
 }

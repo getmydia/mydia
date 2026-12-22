@@ -15,7 +15,9 @@ use axum::routing::any;
 use mydia_config::{Config, LoadOptions, SettingKind, load};
 use mydia_db::Backend;
 use mydia_db::harness::TestDb;
-use mydia_net::{Client, Egress, NetError, ProxyRule, user_agent};
+use mydia_net::{
+    Client, Egress, NetError, ProxyRule, proxy_overview, test_proxy, unmask_proxy_url, user_agent,
+};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -313,4 +315,146 @@ async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
         "{refused:?}"
     );
     vpn::reset();
+}
+
+#[tokio::test]
+async fn the_overview_masks_the_password_and_names_what_is_unusable() {
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let set = |env: &'static [(&str, &str)]| config(&db, env);
+
+    let direct = proxy_overview(&set(&[("NO_PROXY", ".lan")]).await);
+    assert!(!direct.configured);
+    assert_eq!((direct.url, direct.bypass), (None, None));
+
+    let fallback = proxy_overview(
+        &set(&[
+            ("HTTPS_PROXY", "http://user:secret@proxy.example:3128"),
+            ("NO_PROXY", ".lan"),
+        ])
+        .await,
+    );
+    assert_eq!(
+        fallback.url.as_deref(),
+        Some("http://user:****@proxy.example:3128")
+    );
+    assert!(fallback.url_from_standard_env && fallback.bypass_from_standard_env);
+    assert_eq!(fallback.bypass.as_deref(), Some(".lan"));
+
+    let unusable = proxy_overview(&set(&[("HTTP_PROXY", "socks5://u:secret@proxy:1080")]).await);
+    assert!(!unusable.configured);
+    assert_eq!(
+        unusable.config_error,
+        Some((
+            "HTTP_PROXY".to_owned(),
+            "socks5 is not supported".to_owned()
+        ))
+    );
+
+    let vpn = proxy_overview(&set(&[("MYDIA_PROXY_TARGET", "vpn")]).await);
+    assert!(vpn.configured && vpn.vpn_target && !vpn.vpn_enabled);
+    assert_eq!(
+        vpn.config_error,
+        Some((
+            "proxy.target".to_owned(),
+            "the built-in VPN is not configured".to_owned()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn a_masked_url_gets_the_stored_password_back_for_the_same_user_only() {
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let config = config(
+        &db,
+        &[("MYDIA_PROXY_URL", "http://user:p%23ss@proxy.example:3128")],
+    )
+    .await;
+    let unmask = |url| unmask_proxy_url(&config, url);
+    assert_eq!(
+        unmask("http://user:****@other.example:8080").as_deref(),
+        Some("http://user:p%23ss@other.example:8080")
+    );
+    assert_eq!(unmask("http://someone:****@proxy.example:3128"), None);
+    assert_eq!(
+        unmask("http://someone:typed@proxy.example:3128").as_deref(),
+        Some("http://someone:typed@proxy.example:3128")
+    );
+}
+
+/// A proxy that answers every request with `reply` and closes.
+async fn raw_proxy(reply: &'static str) -> u16 {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = [0_u8; 4096];
+            let _ = socket.read(&mut request).await;
+            let _ = socket.write_all(reply.as_bytes()).await;
+        }
+    });
+    port
+}
+
+#[tokio::test]
+async fn the_proxy_test_forces_the_proxy_and_names_it_without_credentials() {
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let test = async |proxy: &str, url: &str| {
+        test_proxy(&config(&db, &[("MYDIA_PROXY_URL", proxy)]).await, url).await
+    };
+    let none = test_proxy(&config(&db, &[]).await, "http://relay.example.test/health").await;
+    assert_eq!(none, Err("No proxy is configured".to_owned()));
+
+    // A loopback address would go direct for any other request.
+    let port = serve(echo("proxy")).await;
+    let answer = test(
+        &format!("http://user:secret@127.0.0.1:{port}"),
+        "http://127.0.0.1:9/health",
+    )
+    .await
+    .unwrap();
+    assert_eq!(answer.status, 200);
+
+    let refused = "HTTP/1.1 407 Proxy Authentication Required\r\ncontent-length: 0\r\n\r\n";
+    for scheme in ["http", "https"] {
+        let port = raw_proxy(refused).await;
+        let answer = test(
+            &format!("http://user:secret@127.0.0.1:{port}"),
+            &format!("{scheme}://relay.example.test/health"),
+        )
+        .await;
+        assert_eq!(
+            answer,
+            Err(format!("proxy 127.0.0.1:{port} requires authentication")),
+            "{scheme}"
+        );
+    }
+    let port = raw_proxy("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n").await;
+    let answer = test(
+        &format!("http://127.0.0.1:{port}"),
+        "https://relay.example.test/health",
+    )
+    .await;
+    assert_eq!(
+        answer,
+        Err(format!("proxy 127.0.0.1:{port} refused the tunnel"))
+    );
+
+    // Nothing listens there.
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let answer = test(
+        &format!("http://user:secret@127.0.0.1:{port}"),
+        "http://relay.example.test/health",
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        answer.starts_with(&format!(
+            "connection through proxy 127.0.0.1:{port} failed: "
+        )),
+        "{answer}"
+    );
+    assert!(!answer.contains("secret"), "{answer}");
 }

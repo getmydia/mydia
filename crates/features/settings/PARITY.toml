@@ -127,11 +127,13 @@ status = "ported"
 evidence = [
     "settings.spec.ts::admin_toggles_a_setting",
     "settings.spec.ts::settings_shows_proxy_vpn_smart_space_and_themes",
+    "mydia-vpn::integration::api::the_proxy_form_masks_restores_and_validates_the_url",
+    "mydia-vpn::integration::api::the_vpn_form_saves_its_fields_together_and_never_returns_secrets",
     "mydia-server::integration::settings_api::general_lists_categories_with_sources",
     "mydia-server::integration::settings_api::invalid_registered_row_is_listed_and_deletable",
     "mydia-server::integration::settings_api::auth_settings_cannot_lock_everyone_out",
 ]
-notes = "All listed sections are wired to /api/v1/settings/general: categories, invalid-settings alert, Themes (custom theme import/export/rename/delete backed by /api/v1/accounts/themes), Proxy, VPN (including write-only secret inputs), Smart Space, and Language (ui.default_locale plus metadata.language). Writes that would leave no sign-in method or OIDC enabled without credentials are rejected 422 before storing. Remaining gap: select rows other than ui.default_locale show raw option values because SettingDef carries no option labels."
+notes = "All listed sections are wired to /api/v1/settings/general: categories, invalid-settings alert, Themes (custom theme import/export/rename/delete backed by /api/v1/accounts/themes), Proxy (masked URL and a connection test, `/api/v1/vpn/proxy`), VPN (live status, write-only secret inputs and per-provider fields saved together, `/api/v1/vpn/settings`), Smart Space, and Language (ui.default_locale plus metadata.language). Writes that would leave no sign-in method or OIDC enabled without credentials are rejected 422 before storing. SIMPLIFIED: the proxy test's message for a proxy that refuses the tunnel lacks the HTTP status. Remaining gap: select rows other than ui.default_locale show raw option values because SettingDef carries no option labels."
 
 [[entry]]
 id = "route:DELETE /api/v1/config/:key"

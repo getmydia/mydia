@@ -41,14 +41,7 @@ pub fn normalize_identifier(raw: &str) -> String {
 /// `SettingDef::validate` for every `vpn.*` text and flag setting.
 pub fn validate(candidate: &Config, key: &str, raw: &str) -> Result<(), String> {
     let field = key.strip_prefix("vpn.").unwrap_or(key);
-    if field != "enabled" && field != "port_forwarding" {
-        if raw.contains(['\n', '\r']) {
-            return Err("cannot contain a line break".to_owned());
-        }
-        if raw.len() > MAX_VALUE_BYTES {
-            return Err(format!("should be at most {MAX_VALUE_BYTES} byte(s)"));
-        }
-    }
+    text_error(field, raw)?;
     for (blamed, message) in form_errors(candidate) {
         if !affects(field, blamed) || (blamed != field && locked(candidate, blamed)) {
             continue;
@@ -58,6 +51,20 @@ pub fn validate(candidate: &Config, key: &str, raw: &str) -> Result<(), String> 
         } else {
             format!("{blamed} {message}")
         });
+    }
+    Ok(())
+}
+
+/// A text field's own rules: one line, bounded.
+pub(crate) fn text_error(field: &str, raw: &str) -> Result<(), String> {
+    if field == "enabled" || field == "port_forwarding" {
+        return Ok(());
+    }
+    if raw.contains(['\n', '\r']) {
+        return Err("cannot contain a line break".to_owned());
+    }
+    if raw.len() > MAX_VALUE_BYTES {
+        return Err(format!("should be at most {MAX_VALUE_BYTES} byte(s)"));
     }
     Ok(())
 }
@@ -79,7 +86,7 @@ fn affects(field: &str, blamed: &str) -> bool {
     }
 }
 
-fn locked(candidate: &Config, field: &str) -> bool {
+pub(crate) fn locked(candidate: &Config, field: &str) -> bool {
     let def = match field {
         "provider" => &PROVIDER,
         "type" => &TYPE,
@@ -102,7 +109,7 @@ fn text(candidate: &Config, def: &SettingDef) -> Option<String> {
 
 /// Every error the form would report for `candidate`, in `validate_vpn/3`'s
 /// order, as `(field, message)`.
-fn form_errors(candidate: &Config) -> Vec<(&'static str, String)> {
+pub(crate) fn form_errors(candidate: &Config) -> Vec<(&'static str, String)> {
     let enabled = settings::is_enabled(candidate);
     let provider_text = text(candidate, &PROVIDER);
     if !enabled && provider_text.is_none() {

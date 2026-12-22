@@ -174,6 +174,22 @@ fn build_clients(
     }
 }
 
+/// A client that sends everything through `proxy`, for the proxy test.
+pub(crate) fn proxy_test_client(
+    proxy: reqwest::Proxy,
+    connect: Duration,
+    answer: Duration,
+) -> reqwest::Result<reqwest::Client> {
+    install_crypto_provider();
+    reqwest::Client::builder()
+        .user_agent(user_agent())
+        .no_proxy()
+        .proxy(proxy)
+        .connect_timeout(connect)
+        .read_timeout(answer)
+        .build()
+}
+
 impl Client {
     /// A client for the `other` egress category: the configured proxy
     /// applies, except to hosts the proxy rules send direct and when

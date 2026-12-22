@@ -22,7 +22,7 @@ use mydia_downloads::Downloads;
 use mydia_downloads::built_in::Runtime;
 use mydia_downloads::built_in::engine::{EngineOptions, Target};
 use mydia_downloads::built_in::manager::{RestartError, retry_delay, summarize_clients};
-use mydia_downloads::built_in::panel::{BuiltInEngineState, BuiltInVpnState, OffReason};
+use mydia_downloads::built_in::panel::{BuiltInEngineState, OffReason};
 use mydia_downloads::built_in::process::gone;
 use mydia_downloads::built_in::settings::{DisruptiveChange, SaveOutcome, check_field};
 use mydia_downloads::built_in::status::{BlockReason, EngineState};
@@ -36,6 +36,7 @@ use mydia_system::hooks::{BuiltInHealthSource, BuiltInObservations};
 use mydia_vpn::status::{
     LeakResult, LeakStatus, NetnsId, PortState, Reason, StatusSnapshot, VpnState,
 };
+use mydia_vpn::tile::VpnTileState;
 
 const VPN: (&str, &str) = ("MYDIA_VPN_SERVICE_PROVIDER", "mullvad");
 
@@ -497,7 +498,7 @@ async fn the_panel_shows_the_engine_the_vpn_and_the_fields() {
     let status = panel.status.unwrap();
     assert_eq!(status.engine.state, BuiltInEngineState::Running);
     let vpn = panel.vpn.unwrap();
-    assert_eq!(vpn.state, BuiltInVpnState::Connected);
+    assert_eq!(vpn.state, VpnTileState::Connected);
     assert_eq!(vpn.public_ip.as_deref(), Some("203.0.113.5"));
     let json = serde_json::to_value(&panel.fields).unwrap();
     let field = |name: &str| {
@@ -518,7 +519,7 @@ async fn the_panel_shows_the_engine_the_vpn_and_the_fields() {
 
     rig.put_vpn(down());
     let vpn = rig.service().built_in_panel().vpn.unwrap();
-    assert_eq!(vpn.state, BuiltInVpnState::Down);
+    assert_eq!(vpn.state, VpnTileState::Down);
     assert!(vpn.detail.unwrap().contains("VPN tunnel is down"));
     rig.service().stop_built_in().await;
 }

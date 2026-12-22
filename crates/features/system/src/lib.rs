@@ -17,7 +17,7 @@ pub mod jobs;
 pub mod jobs_admin;
 pub mod metrics;
 pub mod recorder;
-mod relay;
+pub mod relay;
 pub mod resource_decisions;
 mod service;
 pub mod settings;

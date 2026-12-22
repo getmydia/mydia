@@ -17,9 +17,10 @@ import {
 } from "../accounts/kit";
 import { type Row, SettingControl } from "./controls";
 import { LanguageSection } from "./LanguageSection";
-import { ProxySection, VpnSection } from "./ProxyVpn";
+import { ProxySection } from "./ProxySection";
 import { SmartSpaceCard } from "./SmartSpaceCard";
 import { ThemesSection } from "./ThemesSection";
+import { VpnSection } from "./VpnSection";
 
 export const settingsKey = ["admin", "settings"] as const;
 registerEventInvalidations("settings.config_reloaded", [[...settingsKey]]);
@@ -182,8 +183,8 @@ export function SettingsPage() {
 
       <ThemesSection onFlash={setFlash} />
 
-      {general.data && <ProxySection rows={byKey} onSave={onSave} />}
-      {general.data && <VpnSection rows={byKey} onSave={onSave} />}
+      <ProxySection onFlash={setFlash} />
+      <VpnSection onFlash={setFlash} />
 
       {sections.map(([name, rows]) => (
         <AdminSection

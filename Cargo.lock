@@ -4860,6 +4860,7 @@ dependencies = [
  "mydia-settings",
  "mydia-system",
  "regex",
+ "sea-orm",
  "serde",
  "serde_json",
  "sha2 0.11.3",

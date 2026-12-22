@@ -3,6 +3,7 @@
 mod api;
 pub mod config;
 mod error;
+pub mod form;
 pub mod gate;
 pub mod gluetun;
 pub mod health;
@@ -10,10 +11,12 @@ pub mod leak_check;
 pub mod manager;
 pub mod preflight;
 pub mod providers;
+pub mod proxy_form;
 pub mod service;
 pub mod settings;
 pub mod settings_file;
 pub mod status;
+pub mod tile;
 pub mod validation;
 
 pub use config::VpnConfig;

@@ -126,6 +126,9 @@ registerEventInvalidations("downloads.built_in_status", [
   downloadsKeys.clients(),
 ]);
 
+// The panel shows the built-in VPN's state too.
+registerEventInvalidations("vpn.status_changed", [downloadsKeys.builtIn()]);
+
 // A new scan of the clients landed, or a torrent left it.
 registerEventInvalidations("download.external_updated", [downloadsKeys.external()]);
 
@@ -202,8 +205,6 @@ export function builtInQuery() {
       }
       return data.data;
     },
-    // The built-in client's own changes arrive as events; the VPN's do not.
-    refetchInterval: (query) => (query.state.data?.vpn ? 10_000 : false),
   });
 }
 

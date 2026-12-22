@@ -35,7 +35,6 @@ pub struct ManagerOptions {
     pub apply_timeout: Option<Duration>,
     pub metadata_relay_url: Option<String>,
     pub base_url: Option<String>,
-    pub moved_keys: Vec<(String, String)>,
     /// False in tests that do not want a gate task spawned.
     pub start_gate: bool,
 }
@@ -49,10 +48,24 @@ impl Default for ManagerOptions {
             apply_timeout: None,
             metadata_relay_url: None,
             base_url: None,
-            moved_keys: Vec::new(),
             start_gate: true,
         }
     }
+}
+
+/// The `built_in_torrent.vpn_<field>` YAML keys that moved to `vpn.<field>`
+/// and are ignored, as sorted `(old, new)` names
+/// (`YamlMigrations.moved_vpn_keys/0`).
+fn moved_yaml_keys(config: &Config) -> Vec<(String, String)> {
+    let Some(serde_json::Value::Object(section)) = config.yaml_raw("built_in_torrent") else {
+        return Vec::new();
+    };
+    let mut keys: Vec<(String, String)> = section
+        .keys()
+        .filter_map(|old| Some((old.clone(), old.strip_prefix("vpn_")?.to_owned())))
+        .collect();
+    keys.sort();
+    keys
 }
 
 static CURRENT: OnceLock<Mutex<Option<VpnConfig>>> = OnceLock::new();
@@ -111,7 +124,7 @@ impl Manager {
     pub fn evaluate(&self, config: &Config) -> Result<(VpnConfig, String), String> {
         let options = ConfigOptions {
             gluetun_dir: self.options.gluetun_dir.clone(),
-            moved_keys: self.options.moved_keys.clone(),
+            moved_keys: moved_yaml_keys(config),
             ..ConfigOptions::default()
         };
         let vpn_config = VpnConfig::from_config(config, options);

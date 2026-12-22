@@ -75,8 +75,80 @@ const GENERAL = {
   invalid: [],
 };
 
+const field = (name: string, value: string, over: Record<string, unknown> = {}) => ({
+  name,
+  value,
+  source: "default",
+  env_var: "",
+  saved: false,
+  ...over,
+});
+
+const PROXY = {
+  configured: false,
+  config_error: null,
+  vpn_paused: null,
+  vpn_offered: false,
+  fields: [
+    field("url", ""),
+    field("bypass", ""),
+    field("target", "url"),
+    field("indexers", "true"),
+    field("metadata", "true"),
+    field("other", "true"),
+  ],
+};
+
+const VPN = {
+  enabled: false,
+  status: null,
+  torrent_leak: null,
+  proxy_leak: null,
+  warnings: [] as string[],
+  fields: [
+    field("enabled", "false"),
+    field("provider", ""),
+    field("type", ""),
+    field("openvpn_user", ""),
+    field("openvpn_password", ""),
+    field("wireguard_private_key", ""),
+    field("wireguard_addresses", ""),
+    field("server_countries", ""),
+    field("server_regions", ""),
+    field("server_cities", ""),
+    field("server_hostnames", ""),
+    field("port_forwarding", "false"),
+  ],
+  providers: [
+    {
+      name: "airvpn",
+      label: "AirVPN",
+      types: ["openvpn", "wireguard"],
+      port_forwarding: false,
+      extra_env: { wireguard: ["MYDIA_VPN_WIREGUARD_PRESHARED_KEY"] },
+    },
+    {
+      name: "privatevpn",
+      label: "PrivateVPN",
+      types: ["openvpn"],
+      port_forwarding: true,
+      extra_env: {},
+    },
+  ],
+  missing: [] as string[],
+  env_names: [] as string[],
+};
+
+/** `fields` with some values replaced. */
+const withFields = <T extends { fields: ReturnType<typeof field>[] }>(
+  view: T,
+  over: Record<string, Record<string, unknown>>,
+) => ({ ...view, fields: view.fields.map((f) => ({ ...f, ...over[f.name] })) });
+
 function base(extra: Record<string, unknown> = {}) {
   return {
+    "GET /api/v1/vpn/settings": { body: VPN },
+    "GET /api/v1/vpn/proxy": { body: PROXY },
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user() },
     "GET /api/v1/health": { body: { status: "ok", version: "0.1.0" } },
@@ -241,24 +313,6 @@ test("renders_proxy_vpn_smart_space_and_language_sections", async () => {
           categories: [
             ...GENERAL.categories,
             {
-              name: "Proxy",
-              rows: [
-                row({
-                  key: "proxy.url",
-                  label: "Proxy URL",
-                  value: "http://user:secret@proxy:8080",
-                  source: "database",
-                }),
-                row({ key: "proxy.indexers", label: "Proxy indexers", kind: "bool", value: true }),
-                row({ key: "proxy.metadata", label: "Proxy metadata", kind: "bool", value: false }),
-                row({ key: "proxy.other", label: "Proxy other", kind: "bool", value: true }),
-              ],
-            },
-            {
-              name: "VPN",
-              rows: [row({ key: "vpn.enabled", label: "Use the VPN", kind: "bool", value: false })],
-            },
-            {
               name: "Media",
               rows: [row({ key: "media.movies_path", label: "Movies Path", value: "/movies" })],
             },
@@ -311,8 +365,7 @@ test("renders_proxy_vpn_smart_space_and_language_sections", async () => {
   );
   renderApp("/admin/settings");
   expect(await screen.findByRole("heading", { name: "Outbound proxy" })).toBeInTheDocument();
-  expect(rowOf("proxy-url-value").textContent).toBe("http://user:****@proxy:8080");
-  expect(rowOf("proxy-categories-value").textContent).toBe("Used for: Indexers, Other");
+  expect(rowOf("proxy-url-value").textContent).toBe("Not configured: requests go direct");
   expect(screen.getByRole("heading", { name: "Built-in VPN" })).toBeInTheDocument();
   expect(rowOf("vpn-state-value").textContent).toBe("Not configured");
   expect(screen.getByRole("heading", { name: "Language" })).toBeInTheDocument();
@@ -645,4 +698,164 @@ test("crash_reporting_shows_its_figures_while_it_is_on", async () => {
   await waitFor(() =>
     expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument(),
   );
+});
+
+test("the_proxy_row_tests_the_proxy_and_shows_why_it_is_paused", async () => {
+  const proxy = withFields(
+    { ...PROXY, configured: true, vpn_offered: true, vpn_paused: "the VPN tunnel is connecting" },
+    {
+      url: { value: "http://user:****@proxy.example:8080", source: "standard_env" },
+      metadata: { value: "false" },
+    },
+  );
+  const calls = stubApi(
+    base({
+      "GET /api/v1/settings/general": { body: GENERAL },
+      "GET /api/v1/vpn/proxy": { body: proxy },
+      "POST /api/v1/vpn/proxy/test": { body: { status: 200, ms: 42, error: null } },
+      "PUT /api/v1/vpn/proxy": (call: Call) =>
+        (call.body as { values: Record<string, string> }).values.url?.startsWith("ftp")
+          ? {
+              body: {
+                saved: false,
+                confirm_off: false,
+                errors: { url: "must be an http:// or https:// proxy URL with a host" },
+              },
+            }
+          : { body: { saved: true, confirm_off: false, errors: {} } },
+    }),
+  );
+  renderApp("/admin/settings");
+  await screen.findByRole("heading", { name: "Outbound proxy" });
+  expect(rowOf("proxy-url-value").textContent).toBe("http://user:****@proxy.example:8080");
+  expect(rowOf("proxy-source").textContent).toBe("HTTP_PROXY env");
+  expect(rowOf("proxy-categories-value").textContent).toBe("Used for: Indexers, Other");
+  expect(rowOf("proxy-vpn-paused").textContent).toContain(
+    "paused until it reconnects: the VPN tunnel is connecting.",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Test proxy" }));
+  expect(
+    await screen.findByText("The metadata relay answered HTTP 200 through the proxy in 42 ms"),
+  ).toHaveClass("text-success");
+
+  fireEvent.click(within(rowOf("proxy-row")).getByRole("button", { name: "Edit" }));
+  const url = screen.getByLabelText("Proxy URL");
+  fireEvent.change(url, { target: { value: "ftp://proxy" } });
+  fireEvent.click(rowOf("proxy-save"));
+  expect(
+    await screen.findByText("must be an http:// or https:// proxy URL with a host"),
+  ).toBeInTheDocument();
+  fireEvent.change(url, { target: { value: "http://user:****@proxy.example:9090" } });
+  fireEvent.click(rowOf("proxy-save"));
+  expect(await screen.findByText("Proxy settings saved")).toBeInTheDocument();
+  // The answer was about the previous proxy.
+  expect(document.getElementById("proxy-test-result")).toBeNull();
+  const saved = calls.filter((c) => c.method === "PUT").at(-1)?.body;
+  expect(saved).toEqual({
+    values: {
+      url: "http://user:****@proxy.example:9090",
+      bypass: "",
+      target: "url",
+      indexers: "true",
+      metadata: "false",
+      other: "true",
+    },
+  });
+});
+
+test("the_vpn_row_shows_the_live_status_and_its_leak_checks", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/settings/general": { body: GENERAL },
+      "GET /api/v1/vpn/settings": {
+        body: {
+          ...VPN,
+          enabled: true,
+          status: {
+            state: "connected",
+            provider: "PrivateVPN",
+            public_ip: "203.0.113.9",
+            detail: null,
+          },
+          torrent_leak: { state: "verified", detail: null },
+          proxy_leak: { state: "failed", detail: "The proxy leaks." },
+          warnings: ["MYDIA_VPN_HTTPPROXY is set by Mydia itself."],
+        },
+      },
+    }),
+  );
+  renderApp("/admin/settings");
+  await screen.findByRole("heading", { name: "Built-in VPN" });
+  expect(rowOf("vpn-state-value").textContent).toBe(
+    "Connected: via PrivateVPN, public IP 203.0.113.9",
+  );
+  expect(rowOf("vpn-leak-torrent").textContent).toBe("Torrent traffic: verified");
+  expect(rowOf("vpn-leak-proxy").textContent).toBe("Proxy: failed. The proxy leaks.");
+  expect(rowOf("vpn-warnings").textContent).toContain("MYDIA_VPN_HTTPPROXY");
+});
+
+test("the_vpn_form_follows_the_provider_keeps_secrets_and_confirms_turning_off", async () => {
+  const vpn = withFields(
+    { ...VPN, enabled: true, env_names: ["MYDIA_VPN_TZ"] },
+    {
+      enabled: { value: "true" },
+      provider: { value: "airvpn", source: "database" },
+      type: { value: "wireguard", source: "database" },
+      wireguard_private_key: { saved: true, source: "database" },
+      wireguard_addresses: { value: "10.0.0.2/32" },
+    },
+  );
+  const calls = stubApi(
+    base({
+      "GET /api/v1/settings/general": { body: GENERAL },
+      "GET /api/v1/vpn/settings": { body: vpn },
+      "PUT /api/v1/vpn/settings": (call: Call) => {
+        const { values, confirm_off } = call.body as {
+          values: Record<string, string>;
+          confirm_off: boolean;
+        };
+        const asks = values.enabled === "false" && !confirm_off;
+        return { body: { saved: !asks, confirm_off: asks, errors: {} } };
+      },
+    }),
+  );
+  renderApp("/admin/settings");
+  await screen.findByRole("heading", { name: "Built-in VPN" });
+  fireEvent.click(within(rowOf("vpn-settings-row")).getByRole("button", { name: "Edit" }));
+  expect(rowOf("vpn-extra-env").textContent).toContain("MYDIA_VPN_WIREGUARD_PRESHARED_KEY");
+  expect(rowOf("vpn-env-names").textContent).toBe("MYDIA_VPN_TZ");
+  // The saved key is not shown; Replace opens an empty field.
+  expect(document.getElementById("vpn-field-wireguard_private_key")).toBeNull();
+  fireEvent.click(rowOf("vpn-secret-replace-wireguard_private_key"));
+  expect(screen.getByLabelText("WireGuard private key")).toHaveValue("");
+
+  // A provider with OpenVPN only asks for its sign-in, and offers port forwarding.
+  fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "privatevpn" } });
+  expect(screen.getByLabelText("OpenVPN username")).toBeInTheDocument();
+  expect(screen.getByLabelText("Ask the provider for a forwarded port")).toBeInTheDocument();
+  expect(document.getElementById("vpn-type")).toBeNull();
+
+  fireEvent.click(screen.getByLabelText("Run the built-in VPN"));
+  fireEvent.click(rowOf("vpn-settings-save"));
+  fireEvent.click(await screen.findByRole("button", { name: "Turn VPN off and save" }));
+  expect(await screen.findByText("VPN settings saved. Applying them now.")).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toMatchObject({
+    confirm_off: true,
+    values: { enabled: "false", provider: "privatevpn", type: "openvpn", port_forwarding: "false" },
+  });
+});
+
+test("the_vpn_form_says_what_the_container_still_needs", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/settings/general": { body: GENERAL },
+      "GET /api/v1/vpn/settings": { body: { ...VPN, missing: ["net_admin", "tun"] } },
+    }),
+  );
+  renderApp("/admin/settings");
+  await screen.findByRole("heading", { name: "Built-in VPN" });
+  fireEvent.click(within(rowOf("vpn-settings-row")).getByRole("button", { name: "Edit" }));
+  expect(rowOf("vpn-setup-card").textContent).toContain("Missing: TUN device");
+  expect(screen.getByLabelText("Run the built-in VPN")).toBeDisabled();
 });

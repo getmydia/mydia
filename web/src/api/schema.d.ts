@@ -7192,6 +7192,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vpn/proxy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The outbound proxy requests use, with its password masked. */
+        get: operations["vpn_get_proxy"];
+        /**
+         * Saves the outbound proxy's settings. Nothing is written while a field is
+         *     refused.
+         */
+        put: operations["vpn_save_proxy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vpn/proxy/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks the metadata relay for its health through the configured proxy. */
+        post: operations["vpn_test_proxy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vpn/restart": {
         parameters: {
             query?: never;
@@ -7203,6 +7241,27 @@ export interface paths {
         put?: never;
         /** Restarts (cycles) the Gluetun VPN tunnel. */
         post: operations["vpn_restart_tunnel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vpn/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The built-in VPN's live status and settings form. */
+        get: operations["vpn_get_settings"];
+        /**
+         * Saves the built-in VPN's settings and applies them. Nothing is written
+         *     while a field is refused or turning the VPN off is not confirmed.
+         */
+        put: operations["vpn_save_settings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7575,7 +7634,7 @@ export interface components {
             /** @description Whether the managed client runs. */
             running: boolean;
             status?: null | components["schemas"]["BuiltInStatus"];
-            vpn?: null | components["schemas"]["BuiltInVpn"];
+            vpn?: null | components["schemas"]["VpnTile"];
         };
         BuiltInPort: {
             /** @enum {string} */
@@ -7607,15 +7666,6 @@ export interface components {
             port?: null | components["schemas"]["BuiltInPort"];
             warnings: string[];
         };
-        BuiltInVpn: {
-            /** @description Why it is down. */
-            detail?: string | null;
-            provider?: string | null;
-            public_ip?: string | null;
-            state: components["schemas"]["BuiltInVpnState"];
-        };
-        /** @enum {string} */
-        BuiltInVpnState: "off" | "connecting" | "connected" | "down";
         /**
          * @description A bulk action.
          * @enum {string}
@@ -12181,6 +12231,45 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description A proxy setting that cannot be used. */
+        ProxyConfigError: {
+            /** @description The variable or setting that names it. */
+            name: string;
+            reason: string;
+        };
+        /** @description One field of the form. */
+        ProxyField: {
+            /** @description `target`, `url`, `bypass`, `indexers`, `metadata` or `other`. */
+            name: string;
+            source: components["schemas"]["VpnValueSource"];
+            /** @description The effective value; a URL's password is masked. */
+            value: string;
+        };
+        /** @description The row and its form. */
+        ProxySettingsView: {
+            config_error?: null | components["schemas"]["ProxyConfigError"];
+            /** @description Whether requests go through a proxy (one that is refused included). */
+            configured: boolean;
+            fields: components["schemas"]["ProxyField"][];
+            /** @description Whether the form offers the built-in VPN as the target. */
+            vpn_offered: boolean;
+            /** @description Why requests that use the built-in VPN are paused. */
+            vpn_paused?: string | null;
+        };
+        /** @description The answer to a proxy test: a status and time, or an error. */
+        ProxyTestResult: {
+            error?: string | null;
+            /**
+             * Format: int64
+             * @description How long it took, in milliseconds.
+             */
+            ms?: number | null;
+            /**
+             * Format: int32
+             * @description The metadata relay's HTTP status.
+             */
+            status?: number | null;
+        };
         PurgeOutcome: {
             label: string;
         };
@@ -12574,9 +12663,39 @@ export interface components {
             };
             saved: boolean;
         };
+        /** @description The submitted fields of the proxy form. Fields left out are not changed. */
+        SaveProxyRequest: {
+            values: {
+                [key: string]: string;
+            };
+        };
         SaveTorrentFilesRequest: {
             /** @description The indexes of the files to download. */
             indexes: number[];
+        };
+        /**
+         * @description The submitted fields of the VPN form, as text; a blank text field returns
+         *     to its default and a blank secret keeps the stored one. Fields left out are
+         *     not changed.
+         */
+        SaveVpnRequest: {
+            /** @description The user confirmed turning the VPN off. */
+            confirm_off?: boolean;
+            values: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description Whether the form was saved; when it was not, either the refused fields or
+         *     that turning the VPN off has to be confirmed.
+         */
+        SaveVpnResponse: {
+            confirm_off: boolean;
+            /** @description Messages by field. */
+            errors: {
+                [key: string]: string;
+            };
+            saved: boolean;
         };
         /** @description The scheduled jobs of the admin jobs page. */
         ScheduleResponse: {
@@ -13645,12 +13764,61 @@ export interface components {
             /** @description Tunnel status reported by Gluetun. */
             tunnel_status: string;
         };
+        /** @description One field of the form. */
+        VpnField: {
+            /** @description The variable that sets it, which makes it read-only. */
+            env_var: string;
+            name: string;
+            /** @description Whether a secret has a value. */
+            saved: boolean;
+            source: components["schemas"]["VpnValueSource"];
+            /** @description The effective value; empty for a secret. */
+            value: string;
+        };
+        /** @description One side of the leak check. */
+        VpnLeak: {
+            /** @description Why it failed. */
+            detail?: string | null;
+            state: components["schemas"]["VpnLeakState"];
+        };
+        /** @enum {string} */
+        VpnLeakState: "pending" | "verified" | "verified_public_only" | "not_tunneled" | "failed";
+        /** @description A provider the form offers. */
+        VpnProvider: {
+            /** @description The variables it also needs in the container environment, by VPN type. */
+            extra_env: {
+                [key: string]: string[];
+            };
+            label: string;
+            name: string;
+            port_forwarding: boolean;
+            /** @description Its VPN types, the default first. */
+            types: string[];
+        };
         /** @description Result of cycling the Gluetun tunnel (`POST /api/v1/vpn/restart`). */
         VpnRestartResult: {
             /** @description True once Gluetun accepted the stop and start cycle. */
             restarted: boolean;
             /** @description Tunnel status reported after restarting. */
             tunnel_status: string;
+        };
+        /** @description The row and its form. */
+        VpnSettingsView: {
+            enabled: boolean;
+            /** @description Other `MYDIA_VPN_*` variables passed to the VPN. */
+            env_names: string[];
+            fields: components["schemas"]["VpnField"][];
+            /**
+             * @description What the container still has to grant before the VPN can be turned on
+             *     (`net_admin`, `tun`, `sys_admin`, `pasta`, `vpn_exec`, `mydia_uid`).
+             */
+            missing: string[];
+            providers: components["schemas"]["VpnProvider"][];
+            proxy_leak?: null | components["schemas"]["VpnLeak"];
+            status?: null | components["schemas"]["VpnTile"];
+            torrent_leak?: null | components["schemas"]["VpnLeak"];
+            /** @description Configuration problems, shown even while off. */
+            warnings: string[];
         };
         /** @description Current configuration and live Gluetun tunnel status. */
         VpnStatus: {
@@ -13688,6 +13856,22 @@ export interface components {
             /** @description Normalized VPN protocol (`"openvpn"` or `"wireguard"`), if configured. */
             vpn_type?: string | null;
         };
+        /** @description The tunnel's state in one line. */
+        VpnTile: {
+            /** @description Why it is down. */
+            detail?: string | null;
+            /** @description The provider's display name. */
+            provider?: string | null;
+            public_ip?: string | null;
+            state: components["schemas"]["VpnTileState"];
+        };
+        /** @enum {string} */
+        VpnTileState: "off" | "connecting" | "connected" | "down";
+        /**
+         * @description The layer a value comes from.
+         * @enum {string}
+         */
+        VpnValueSource: "environment_variable" | "database" | "yaml" | "default" | "standard_env";
         /** @description A streaming service TMDB lists for a region (`WatchProvider`). */
         WatchProvider: {
             /** Format: int64 */
@@ -31610,6 +31794,91 @@ export interface operations {
             };
         };
     };
+    vpn_get_proxy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proxy and its settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxySettingsView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vpn_save_proxy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProxyRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether it was saved, and if not why */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveVpnResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vpn_test_proxy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The relay's answer, or what went wrong */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyTestResult"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     vpn_restart_tunnel: {
         parameters: {
             query?: never;
@@ -31644,6 +31913,64 @@ export interface operations {
             };
             /** @description VPN disabled or Gluetun unreachable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vpn_get_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The VPN's status and settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VpnSettingsView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vpn_save_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVpnRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether it was saved, and if not why */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveVpnResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

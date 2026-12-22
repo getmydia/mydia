@@ -4,6 +4,7 @@ import type { TimeDisplay } from "../../app/timeDisplay";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash } from "../accounts/adminUi";
+import { vpnTile } from "../settings/vpnApi";
 import {
   type BuiltInPanelData,
   builtInQuery,
@@ -77,27 +78,6 @@ function engineTile(t: Translate, engine: Status["engine"]): Tile {
         value: t("Crashed after %{n} restarts", { n: engine.restarts }),
         detail,
       };
-  }
-}
-
-/** `VpnStatusComponents.vpn_tile/1` and `vpn_tone/1`. */
-function vpnTile(t: Translate, vpn: NonNullable<BuiltInPanelData["vpn"]>): Tile {
-  switch (vpn.state) {
-    case "off":
-      return { tone: "neutral", value: t("Off") };
-    case "connecting":
-      return { tone: "warning", value: t("Connecting") };
-    case "connected":
-      return {
-        tone: "success",
-        value: t("Connected"),
-        detail: t("via %{provider}, public IP %{ip}", {
-          provider: vpn.provider ?? "?",
-          ip: vpn.public_ip ?? "?",
-        }),
-      };
-    case "down":
-      return { tone: "error", value: t("Down"), detail: vpn.detail };
   }
 }
 

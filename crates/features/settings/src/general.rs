@@ -235,19 +235,30 @@ impl Settings {
             return Ok(());
         };
         let mut writes = Vec::with_capacity(changes.len());
+        let mut normalized = Vec::with_capacity(changes.len());
+        // Each rule sees every change, so a value and the ones it needs (a VPN
+        // provider and its sign-in) can be saved together.
+        let mut candidate = self.config.current().as_ref().clone();
         for (key, value) in changes {
             let def = self.writable(key)?;
             let value = value.as_ref().map(|raw| def.normalized(raw));
+            candidate = candidate.with_overlay_change(def.key, value.as_deref());
+            normalized.push((def, value));
+        }
+        for (def, value) in normalized {
+            let refused = |reason: String| SettingsError::InvalidValue {
+                key: def.key.to_owned(),
+                reason,
+            };
             if let Some(raw) = &value {
-                validate(def, raw).map_err(|reason| SettingsError::InvalidValue {
-                    key: (*key).to_owned(),
-                    reason,
-                })?;
-                self.check_def_rule(def, raw)?;
+                validate(def, raw).map_err(refused)?;
+                def.check_change(&candidate, raw).map_err(refused)?;
             } else {
-                self.check_def_removal(def)?;
+                def.check_removal(&candidate).map_err(refused)?;
             }
-            self.check_auth_change(key, value.as_deref())?;
+            candidate
+                .validate_auth_with_overlay_change(def.key, value.as_deref())
+                .map_err(|error| refused(error.to_string()))?;
             writes.push((def.key.to_owned(), def.category.to_owned(), value));
         }
         let now = UtcSeconds::new(self.clock.now());

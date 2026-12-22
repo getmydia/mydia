@@ -10,5 +10,8 @@ mod raw;
 pub mod vpn;
 
 pub use client::{Client, JsonReply, NetError, user_agent};
-pub use proxy::{Egress, ProxyRule, settings as proxy_settings};
+pub use proxy::{
+    Egress, ProxyOverview, ProxyRule, ProxyTest, ProxyUrlError, overview as proxy_overview,
+    settings as proxy_settings, test_connection as test_proxy, unmask_url as unmask_proxy_url,
+};
 pub use raw::{Method, RawReply, RawRequest};

@@ -71,6 +71,14 @@ impl Preflight {
             .any(|(name, missing)| name == key && *missing)
     }
 
+    /// Every blocking key that is missing, in the setup card's order.
+    pub fn missing_keys(&self) -> Vec<String> {
+        KEYS.iter()
+            .filter(|key| **key != "src_valid_mark" && self.missing(key))
+            .map(|key| (*key).to_owned())
+            .collect()
+    }
+
     /// The first blocking reason, or `None` (`blocking_reason/1`).
     pub fn blocking_reason(&self) -> Option<PreflightReason> {
         if self.missing("net_admin") {
