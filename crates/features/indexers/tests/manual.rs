@@ -1037,6 +1037,99 @@ async fn manual_search_streams_progress_and_reports_the_fast_indexer_first() {
 }
 
 #[tokio::test]
+async fn manual_search_names_paused_indexers_and_a_retry_keeps_the_known_results() {
+    for backend in backends() {
+        let till = (Utc::now() + chrono::Duration::hours(2))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let prowlarr = FakeServer::start(FakeServer::handler(move |req| match req.path.as_str() {
+            "/api/v1/indexer" => FakeServer::json(
+                200,
+                &json!([{"id": 1, "name": "Amber Tracker", "enable": true}]),
+            ),
+            "/api/v1/indexerstatus" => {
+                FakeServer::json(200, &json!([{"indexerId": 1, "disabledTill": till}]))
+            }
+            "/api/v1/search" => FakeServer::json(200, &json!([])),
+            _ => FakeServer::text(404, "not found"),
+        }))
+        .await;
+        let jackett = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                torznab_xml(&[("Retried Release 1999 1080p WEB-DL x264", "retried", 80)]),
+            )
+        }))
+        .await;
+        let app = TestApp::new(backend, TestHooks::default()).await;
+        app.create_jackett(&jackett.base, "Retried Indexer").await;
+        ConfigStore::new(app.state.db.clone(), app.state.config.clone())
+            .create_indexer(IndexerConfigInput {
+                name: Some("Hub".to_owned()),
+                kind: Some("prowlarr".to_owned()),
+                base_url: Some(prowlarr.base.clone()),
+                api_key: Some("key".to_owned()),
+                ..IndexerConfigInput::default()
+            })
+            .await
+            .unwrap();
+
+        let (status, events) = app
+            .manual_search_events(Some("user-token"), Some(json!({"query": "Release 1999"})))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let start = &events[0];
+        assert_eq!(start["type"], "start", "{start}");
+        assert_eq!(start["profile"], false);
+        assert_eq!(start["cardigann"]["engine"], "builtin", "{start}");
+        let settled = |name: &str| {
+            events
+                .iter()
+                .find(|event| {
+                    event["type"] == "indexer_result" && event["indexer"]["indexer"] == name
+                })
+                .map(|event| event["indexer"].clone())
+                .unwrap()
+        };
+        assert_eq!(settled("Hub")["paused"][0]["name"], "Amber Tracker");
+        let retried = settled("Retried Indexer");
+        assert_eq!(retried["paused"], json!([]));
+
+        // Retrying one indexer ranks its answer with what is already listed,
+        // and a release listed twice stays one row.
+        let mut known = retried["results"][0]["result"].clone();
+        known["title"] = json!("Known Release 1999 1080p WEB-DL x264");
+        known["download_url"] = json!("http://example.test/known.torrent");
+        known["indexer"] = json!("Other Indexer");
+        let (status, response) = app
+            .call_manual_search(
+                Some("user-token"),
+                Some(json!({
+                    "query": "Release 1999",
+                    "indexer_ids": [retried["indexer_id"]],
+                    "known_results": [known, retried["results"][0]["result"]],
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(response["indexers_searched"], 1);
+        let mut titles: Vec<&str> = response["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["result"]["title"].as_str().unwrap())
+            .collect();
+        titles.sort_unstable();
+        assert_eq!(
+            titles,
+            [
+                "Known Release 1999 1080p WEB-DL x264",
+                "Retried Release 1999 1080p WEB-DL x264"
+            ]
+        );
+    }
+}
+
+#[tokio::test]
 async fn manual_grab_endpoint_creates_through_hook_and_maps_errors_and_validation() {
     for backend in backends() {
         let grab = Arc::new(FakeGrab::default());

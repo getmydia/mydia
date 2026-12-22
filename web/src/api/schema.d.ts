@@ -10735,6 +10735,8 @@ export interface components {
             error_type?: string | null;
             indexer: string;
             indexer_id: string;
+            /** @description The indexers Prowlarr skipped because it paused them after failures. */
+            paused: components["schemas"]["IndexerPausedIndexer"][];
             result_count: number;
             results: components["schemas"]["ManualSearchResult"][];
             status: components["schemas"]["IndexerProgressStatus"];
@@ -10747,8 +10749,14 @@ export interface components {
          */
         ManualSearchEvent: {
             blocking_downloads: components["schemas"]["BlockingDownload"][];
+            cardigann?: null | components["schemas"]["CardigannHealth"];
             existing_files?: null | components["schemas"]["ExistingFilesSummary"];
             indexers: components["schemas"]["ManualIndexerProgress"][];
+            /**
+             * @description Whether a quality profile scores the rows; without one they are
+             *     sorted by seeders.
+             */
+            profile: boolean;
             query: string;
             total: number;
             /** @enum {string} */
@@ -10774,6 +10782,12 @@ export interface components {
             /** Format: uuid */
             episode_id?: string | null;
             indexer_ids?: string[] | null;
+            /**
+             * @description Releases an earlier search of this dialog already found. They are
+             *     deduplicated and ranked together with the new ones, so retrying one
+             *     indexer keeps what the others returned.
+             */
+            known_results?: components["schemas"]["IndexerSearchResult"][];
             /** Format: int64 */
             max_results?: number | null;
             /** Format: uuid */

@@ -31,11 +31,12 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::admin::CardigannHealth;
 use crate::configs::{TrackerRuleRecord, tracker_key};
 use crate::hooks::{DownloadGrab, ManualSearchDownloads, TrackerGrabCounts};
 use crate::model::{
     BlockingDownload, IndexerSearchError, ManualGrabInput, ManualGrabOutcome, ManualSearchContext,
-    PriorAttempt, SearchResult,
+    PausedIndexer, PriorAttempt, SearchResult,
 };
 use crate::ranking::{self, RankedResult, RankingOptions, ScoreBreakdown};
 use crate::selection::{ManualRankingInput, build_manual_ranking_options};
@@ -57,6 +58,11 @@ pub struct ManualSearchRequest {
     pub categories: Option<Vec<i32>>,
     pub deadline_ms: Option<u64>,
     pub max_results: Option<u64>,
+    /// Releases an earlier search of this dialog already found. They are
+    /// deduplicated and ranked together with the new ones, so retrying one
+    /// indexer keeps what the others returned.
+    #[serde(default)]
+    pub known_results: Vec<SearchResult>,
 }
 
 /// One ranked manual-search row, carrying what its dialog row needs.
@@ -114,6 +120,8 @@ pub struct ManualIndexerProgress {
     pub error: Option<String>,
     pub error_type: Option<String>,
     pub duration_ms: u64,
+    /// The indexers Prowlarr skipped because it paused them after failures.
+    pub paused: Vec<PausedIndexer>,
     pub completed: usize,
     pub total: usize,
     pub results: Vec<ManualSearchResult>,
@@ -130,6 +138,11 @@ pub enum ManualSearchEvent {
         query: String,
         total: usize,
         indexers: Vec<ManualIndexerProgress>,
+        /// Whether a quality profile scores the rows; without one they are
+        /// sorted by seeders.
+        profile: bool,
+        /// The Cardigann trackers taking part, or null while Cardigann is off.
+        cardigann: Option<CardigannHealth>,
         existing_files: Option<ExistingFilesSummary>,
         blocking_downloads: Vec<BlockingDownload>,
     },
@@ -579,6 +592,8 @@ struct ManualSearchStream {
     caps: HashMap<String, (i64, i64)>,
     existing_files: Option<ExistingFilesSummary>,
     blocking: Vec<BlockingDownload>,
+    cardigann: Option<CardigannHealth>,
+    known_results: Vec<SearchResult>,
     tx: mpsc::Sender<Result<Bytes, Infallible>>,
 }
 
@@ -615,6 +630,7 @@ pub async fn manual_search_stream(
         indexer_ids: request.indexer_ids,
         deadline_ms: request.deadline_ms.unwrap_or(120_000),
         interactive: true,
+        report_paused: true,
         ..SearchAllOptions::default()
     };
     let media_type = match context.media_kind.as_deref() {
@@ -645,6 +661,10 @@ pub async fn manual_search_stream(
     let today = state.clock.now().date_naive();
     let existing_files = summarize_existing(&context, today);
     let blocking = blocking_downloads(state, &target).await;
+    let cardigann = service.cardigann_health().await.unwrap_or_else(|error| {
+        tracing::warn!(%error, "Cardigann summary lookup failed");
+        None
+    });
 
     let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(32);
     let stream = ManualSearchStream {
@@ -659,6 +679,8 @@ pub async fn manual_search_stream(
         caps,
         existing_files,
         blocking,
+        cardigann,
+        known_results: request.known_results,
         tx,
     };
     tokio::spawn(stream.run());
@@ -686,6 +708,8 @@ impl ManualSearchStream {
             caps,
             existing_files,
             blocking,
+            cardigann,
+            known_results,
             tx,
         } = self;
         let (notice_tx, mut notice_rx) = mpsc::unbounded_channel::<SearchNotice>();
@@ -709,7 +733,16 @@ impl ManualSearchStream {
             let _ = done_tx.send(SearchNotice::Finished(result));
         };
         let consume = async move {
-            let mut raw_pool: BTreeMap<(String, String), SearchResult> = BTreeMap::new();
+            let retrying = !known_results.is_empty();
+            let mut raw_pool: BTreeMap<(String, String), SearchResult> = known_results
+                .into_iter()
+                .map(|result| {
+                    (
+                        (result.download_url.clone(), result.indexer.clone()),
+                        result,
+                    )
+                })
+                .collect();
             let mut builder = ManualRowBuilder {
                 state: &state,
                 target: &target,
@@ -730,6 +763,8 @@ impl ManualSearchStream {
                             query: query.clone(),
                             total: indexers.len(),
                             indexers,
+                            profile: ranking_options.quality_profile.is_some(),
+                            cardigann: cardigann.clone(),
                             existing_files: existing_files.clone(),
                             blocking_downloads: blocking.clone(),
                         };
@@ -754,6 +789,7 @@ impl ManualSearchStream {
                                 error: progress.error.clone(),
                                 error_type: progress.error_type.clone(),
                                 duration_ms: progress.duration_ms,
+                                paused: progress.paused.clone(),
                                 completed: progress.completed,
                                 total: progress.total,
                                 results,
@@ -766,7 +802,13 @@ impl ManualSearchStream {
                     SearchNotice::Finished(result) => {
                         let event = match result {
                             Ok(response) => {
-                                let results = builder.final_rows(&response.results).await;
+                                // `response.results` holds only this search's own
+                                // releases; a retry answers with the whole pool.
+                                let results = if retrying {
+                                    builder.streaming_rows(&raw_pool).await
+                                } else {
+                                    builder.final_rows(&response.results).await
+                                };
                                 ManualSearchEvent::Done {
                                     response: ManualSearchResponse {
                                         query: query.clone(),
@@ -801,6 +843,7 @@ fn pending_indexer_progress(progress: &IndexerProgress) -> ManualIndexerProgress
         error: None,
         error_type: None,
         duration_ms: 0,
+        paused: Vec::new(),
         completed: progress.completed,
         total: progress.total,
         results: Vec::new(),

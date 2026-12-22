@@ -716,7 +716,7 @@ function manualResult(over: Record<string, unknown> = {}) {
     breakdown: {
       age: 1,
       audio_assumed: false,
-      audio_languages: ["English"],
+      audio_languages: ["en"],
       custom_format_score: 0,
       freeleech: 0,
       identity_penalty: 0,
@@ -747,7 +747,7 @@ function manualSearchResponse(over: Record<string, unknown> = {}) {
   return {
     query: "Long Show",
     results: [manualResult()],
-    indexer_errors: [{ indexer: "Bad Indexer", error: "Timed out", error_type: "timeout" }],
+    indexer_errors: [],
     indexers_searched: 2,
     existing_files: {
       kind: "season",
@@ -853,12 +853,13 @@ test("detail_manual_search_shows_results_context_and_grabs", async () => {
   expect(within(dialog).getByText("Failed 3h ago")).toBeInTheDocument();
   expect(within(dialog).getByText("permission denied")).toBeInTheDocument();
   expect(within(dialog).getByText("daily grab limit reached (5/5)")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "87" }));
   expect(
     within(dialog).getByText("Outside profile limits: resolution too low"),
   ).toBeInTheDocument();
-  expect(within(dialog).getByText(/Bad Indexer: Timed out/)).toBeInTheDocument();
 
-  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  // A release that failed before offers a retry in place of the plain download.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Failed — retry" }));
   await waitFor(() =>
     expect(
       calls.find((c) => c.method === "POST" && c.path === "/api/v1/indexers/grab")?.body,
@@ -926,7 +927,7 @@ const GRABBED_ID = grabOutcome.download.id;
 
 test("manual_search_grab_completed_event_marks_the_row_grabbed", async () => {
   const { calls, dialog, es, invalidate } = await grabFromManualSearch();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  fireEvent.click(document.getElementById("manual-download-0")!);
   expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
@@ -950,7 +951,7 @@ test("manual_search_grab_completed_event_marks_the_row_grabbed", async () => {
 
 test("manual_search_grab_failed_event_shows_the_reason_and_retries", async () => {
   const { calls, dialog, es, invalidate } = await grabFromManualSearch();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  fireEvent.click(document.getElementById("manual-download-0")!);
   expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
@@ -979,7 +980,7 @@ test("manual_search_grab_failed_event_shows_the_reason_and_retries", async () =>
 
 test("manual_search_grab_duplicate_event_marks_the_row_already_downloading", async () => {
   const { calls, dialog, es, invalidate } = await grabFromManualSearch();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  fireEvent.click(document.getElementById("manual-download-0")!);
   expect(await within(dialog).findByTitle("Grabbing…")).toBeDisabled();
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["library"] }));
@@ -1005,7 +1006,7 @@ test("manual_search_grab_event_before_the_grab_response_still_marks_the_row", as
     stream,
     contentType: "application/json",
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  fireEvent.click(document.getElementById("manual-download-0")!);
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/indexers/grab")).toBe(true));
   // The background task finished before the POST's answer was read.
   es.emit("download.grab_completed", { download_id: GRABBED_ID });
@@ -1043,6 +1044,7 @@ test("detail_manual_search_modal_streams_indexer_states_and_rows_as_they_arrive"
     error: null,
     error_type: null,
     duration_ms: 0,
+    paused: [],
     completed: 0,
     total: 2,
     results: [],
@@ -1051,6 +1053,8 @@ test("detail_manual_search_modal_streams_indexer_states_and_rows_as_they_arrive"
     type: "start",
     query: "Long Show",
     total: 2,
+    profile: true,
+    cardigann: null,
     existing_files: null,
     blocking_downloads: [],
     indexers: [pending("Fast Indexer", "fast"), pending("Slow Indexer", "slow")],
@@ -1069,6 +1073,7 @@ test("detail_manual_search_modal_streams_indexer_states_and_rows_as_they_arrive"
       error: null,
       error_type: null,
       duration_ms: 12,
+      paused: [],
       completed: 1,
       total: 2,
       results: [fastRow],
@@ -1097,6 +1102,7 @@ test("detail_manual_search_modal_streams_indexer_states_and_rows_as_they_arrive"
       error: null,
       error_type: null,
       duration_ms: 250,
+      paused: [],
       completed: 2,
       total: 2,
       results: [fastRow, slowRow],

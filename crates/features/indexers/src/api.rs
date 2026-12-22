@@ -600,14 +600,14 @@ pub(crate) async fn reset_failures(
     responses(
         (status = 200, description = "Retest outcomes and still-paused indexers", body = PausedIndexerRetest),
         (status = 401, description = "Not signed in"),
-        (status = 403, description = "Not an admin"),
+        (status = 403, description = "Neither an admin nor an editor"),
         (status = 404, description = "Indexer not found", body = IndexerErrorBody),
         (status = 503, description = "Prowlarr status request failed", body = IndexerErrorBody)
     )
 )]
 pub(crate) async fn retest_paused_indexers(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _editor: EditorUser,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     let service = service(&state);

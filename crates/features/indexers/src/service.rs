@@ -50,6 +50,8 @@ pub struct SearchAllOptions {
     /// A user's manual search; Cardigann keeps releases Prowlarr's validity
     /// rule would drop (see `AdapterSupport.drop_invalid_releases/3`).
     pub interactive: bool,
+    /// Fill [`IndexerProgress::paused`] for Prowlarr connections.
+    pub report_paused: bool,
 }
 
 impl Default for SearchAllOptions {
@@ -64,6 +66,7 @@ impl Default for SearchAllOptions {
             max_concurrency: 16,
             skip_capped_trackers: false,
             interactive: false,
+            report_paused: false,
         }
     }
 }
@@ -112,6 +115,9 @@ pub struct IndexerProgress {
     pub error: Option<String>,
     pub error_type: Option<String>,
     pub duration_ms: u64,
+    /// The indexers Prowlarr skipped because it paused them after failures;
+    /// read only with [`SearchAllOptions::report_paused`].
+    pub paused: Vec<PausedIndexer>,
     /// 1-based count of settled indexers when this entry was emitted.
     pub completed: usize,
     pub total: usize,
@@ -152,6 +158,9 @@ impl Target {
 }
 
 /// One search target's settled outcome in the fan-out.
+/// How long a settled Prowlarr search waits for the list of paused indexers.
+const PAUSED_READ_TIMEOUT: Duration = Duration::from_secs(10);
+
 struct TargetOutcome {
     name: String,
     indexer_id: String,
@@ -159,6 +168,7 @@ struct TargetOutcome {
     error: Option<IndexerError>,
     timed_out: bool,
     duration_ms: u64,
+    paused: Vec<PausedIndexer>,
 }
 
 /// Cheap-to-clone service over the shared state.
@@ -710,6 +720,7 @@ impl IndexersService {
                 error: None,
                 error_type: None,
                 duration_ms: 0,
+                paused: Vec::new(),
                 completed: 0,
                 total,
             })
@@ -741,6 +752,7 @@ impl IndexersService {
                         error: Some(IndexerError::Internal("Search cancelled".to_owned())),
                         timed_out: false,
                         duration_ms: 0,
+                        paused: Vec::new(),
                     },
                 };
                 (index, outcome)
@@ -775,6 +787,7 @@ impl IndexersService {
                         error,
                         error_type,
                         duration_ms: outcome.duration_ms,
+                        paused: outcome.paused.clone(),
                         completed,
                         total,
                     });
@@ -792,6 +805,7 @@ impl IndexersService {
                         error: Some(message),
                         error_type: Some("crashed".to_owned()),
                         duration_ms: 0,
+                        paused: Vec::new(),
                         completed,
                         total,
                     });
@@ -863,13 +877,26 @@ impl IndexersService {
             }
         };
         if let Ok((name, results, error)) = tokio::time::timeout(timeout, run).await {
+            let duration_ms = start.elapsed().as_millis() as u64;
+            // After the search, not before: an indexer that failed during this
+            // very search has just been paused. Outside the deadline and with
+            // a bound of its own, so a slow status read never costs results.
+            let paused = match target {
+                Target::Config(record) if opts.report_paused && record.kind == "prowlarr" => {
+                    tokio::time::timeout(PAUSED_READ_TIMEOUT, self.paused_indexer_list(&record.id))
+                        .await
+                        .unwrap_or_default()
+                }
+                _ => Vec::new(),
+            };
             TargetOutcome {
                 name,
                 indexer_id,
                 results,
                 error,
                 timed_out: false,
-                duration_ms: start.elapsed().as_millis() as u64,
+                duration_ms,
+                paused,
             }
         } else {
             self.record_timeout_event(target, start.elapsed()).await;
@@ -880,6 +907,7 @@ impl IndexersService {
                 error: Some(IndexerError::Timeout("Timed out".to_owned())),
                 timed_out: true,
                 duration_ms: start.elapsed().as_millis() as u64,
+                paused: Vec::new(),
             }
         }
     }

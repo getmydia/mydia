@@ -8,7 +8,7 @@ export type SearchResult = components["schemas"]["IndexerSearchResult"];
 export type TrackerTerms = components["schemas"]["TrackerTerms"];
 export type TrackerRule = components["schemas"]["TrackerRuleConfig"];
 export type CardigannDefinition = components["schemas"]["IndexerCardigannDefinition"];
-type PausedIndexer = components["schemas"]["IndexerPausedIndexer"];
+export type PausedIndexer = components["schemas"]["IndexerPausedIndexer"];
 type PausedIndexerRetest = components["schemas"]["IndexerPausedIndexerRetest"];
 export type IndexerHealth = components["schemas"]["IndexerHealth"];
 
@@ -165,6 +165,18 @@ function pausedRemaining(t: Translate, till: string, now: number): string {
   return t.pt("pause time left", "%{days}d", { days: Math.floor(seconds / 86_400) });
 }
 
+/** `paused_list/1`: "Amber Tracker (12m left), Birch Tracker (3h left)". */
+export function pausedList(t: Translate, paused: PausedIndexer[], now = Date.now()): string {
+  return paused
+    .map((p) =>
+      t("%{name} (%{remaining} left)", {
+        name: p.name,
+        remaining: pausedRemaining(t, p.disabled_till, now),
+      }),
+    )
+    .join(", ");
+}
+
 /** "2 indexers paused by Prowlarr: Amber Tracker (12m left), Birch Tracker (3h left)". */
 export function pausedSummary(t: Translate, paused: PausedIndexer[], now = Date.now()): string {
   const heading = t.nt(
@@ -172,13 +184,7 @@ export function pausedSummary(t: Translate, paused: PausedIndexer[], now = Date.
     "%{count} indexers paused by Prowlarr",
     paused.length,
   );
-  const list = paused.map((p) =>
-    t("%{name} (%{remaining} left)", {
-      name: p.name,
-      remaining: pausedRemaining(t, p.disabled_till, now),
-    }),
-  );
-  return `${heading}: ${list.join(", ")}`;
+  return `${heading}: ${pausedList(t, paused, now)}`;
 }
 
 /**
