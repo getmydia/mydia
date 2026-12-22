@@ -18,7 +18,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, Duration, SubsecRound as _, Utc};
 use mydia_config::SettingKind;
-use mydia_db::dialect::comparable_timestamp;
+use mydia_db::dialect::{ScanOrder as _, comparable_timestamp};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_quality::comparator::{
@@ -439,7 +439,12 @@ impl Library {
             let rows = media_files::Entity::find()
                 .filter(analyzed_condition())
                 .filter(media_files::Column::MediaItemId.is_in(keys))
-                .order_by_asc(media_files::Column::Id)
+                .order_by_stored(
+                    self.db.backend(),
+                    media_files::Entity,
+                    media_files::Column::InsertedAt,
+                    media_files::Column::Id,
+                )
                 .all(self.db.conn())
                 .await?;
             for row in rows {
@@ -1122,7 +1127,12 @@ impl Library {
         Ok(media_files::Entity::find()
             .filter(analyzed_condition())
             .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
-            .order_by_asc(media_files::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                media_files::Entity,
+                media_files::Column::InsertedAt,
+                media_files::Column::Id,
+            )
             .all(self.db.conn())
             .await?)
     }
@@ -1134,7 +1144,12 @@ impl Library {
         Ok(media_files::Entity::find()
             .filter(analyzed_condition())
             .filter(media_files::Column::EpisodeId.eq(DbUuid(episode_id)))
-            .order_by_asc(media_files::Column::Id)
+            .order_by_stored(
+                self.db.backend(),
+                media_files::Entity,
+                media_files::Column::InsertedAt,
+                media_files::Column::Id,
+            )
             .all(self.db.conn())
             .await?)
     }

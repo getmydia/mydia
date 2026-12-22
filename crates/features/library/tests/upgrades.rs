@@ -1334,6 +1334,64 @@ async fn merge_candidates_interleaves_and_unions_reasons() {
     );
 }
 
+/// Elixir's `Enum.max_by/2` keeps the first of equal scores, and its query
+/// has no order, so the file stored first wins.
+#[tokio::test]
+async fn equal_scores_keep_the_file_stored_first() {
+    for backend in backends() {
+        let rig = make_rig(backend).await;
+        let profile = rig.profile(true, Some(100), Some(5)).await;
+        let movie = Uuid::new_v4();
+        insert_item(
+            &rig.db,
+            movie,
+            "movie",
+            "Paper Lanterns",
+            Some(profile),
+            true,
+            Some(base_metadata("en")),
+            None,
+            None,
+            None,
+        )
+        .await;
+        let (first, second) = (Uuid::max(), Uuid::from_u128(1));
+        for id in [first, second] {
+            insert_file(
+                &rig.db,
+                id,
+                Some(movie),
+                None,
+                Some("1080p"),
+                Some("h264"),
+                Some("aac"),
+                Some(quality_metadata("AAC Stereo")),
+                true,
+                false,
+                false,
+                None,
+                Some(100),
+            )
+            .await;
+        }
+        exec(
+            &rig.db,
+            &format!(
+                "UPDATE media_files SET inserted_at = '2020-01-01T00:00:00Z' WHERE id = '{first}'"
+            ),
+        )
+        .await;
+        assert_eq!(
+            rig.library
+                .current_best_file_id(Some(movie), None)
+                .await
+                .unwrap(),
+            Some(first),
+            "{backend:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn current_best_file_id_and_audio_preference_changed() {
     for backend in backends() {
