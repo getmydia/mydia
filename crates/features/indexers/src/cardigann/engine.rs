@@ -15,6 +15,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use mydia_config::ConfigHandle;
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
+use mydia_core::error_report::catch_panic;
 use mydia_db::Db;
 use mydia_events::{Audience, Event, EventBus};
 use mydia_net::{Client, Egress};
@@ -50,6 +51,9 @@ const LONGEST_RETRY: Duration = Duration::from_mins(30);
 
 /// A download reports every chunk. Watchers need no more than four a second.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
+
+/// Shown for a panic, whose own text is not meant for people.
+const PANICKED: &str = "getting the Cardigann engine ready failed unexpectedly";
 
 /// Delivery and loading, faked in tests.
 #[async_trait]
@@ -515,15 +519,14 @@ impl CardigannEngines {
     /// transition replaces this one.
     async fn run_transition(self, generation: u64) {
         loop {
-            let error = match self.attempt(generation).await {
-                Ok(Some(engine)) => {
-                    self.cut_over(generation, engine);
-                    return;
-                }
-                Ok(None) => return,
-                Err(error) => error,
+            let failed = match catch_panic(self.attempt(generation)).await {
+                Ok(Ok(())) => return,
+                Ok(Err(error)) => self.fail(generation, error.to_string(), error.permanent()),
+                // Without this the switch would stay where it was for good,
+                // with nothing to retry.
+                Err(_) => self.fail(generation, PANICKED.to_owned(), false),
             };
-            let Some(wait) = self.fail(generation, &error) else {
+            let Some(wait) = failed else {
                 return;
             };
             sleep(wait).await;
@@ -533,18 +536,18 @@ impl CardigannEngines {
         }
     }
 
-    /// `None` when another transition replaced this one.
-    async fn attempt(
-        &self,
-        generation: u64,
-    ) -> Result<Option<Arc<dyn LoadedEngine>>, DeliveryError> {
+    /// Ends well when the engine is active, or when another transition replaced
+    /// this one.
+    async fn attempt(&self, generation: u64) -> Result<(), DeliveryError> {
         let published = Mutex::new(None);
         let progress = |bytes, total| self.progress(generation, &published, bytes, total);
         let path = self.0.source.deliver(&progress).await?;
         if !self.advance(generation, Transition::new(TransitionState::Loading)) {
-            return Ok(None);
+            return Ok(());
         }
-        self.0.source.load(&path).await.map(Some)
+        let engine = self.0.source.load(&path).await?;
+        self.cut_over(generation, engine);
+        Ok(())
     }
 
     fn progress(
@@ -595,12 +598,12 @@ impl CardigannEngines {
     }
 
     /// How long to wait before the next attempt, or `None` for no attempt.
-    fn fail(&self, generation: u64, error: &DeliveryError) -> Option<Duration> {
+    fn fail(&self, generation: u64, error: String, permanent: bool) -> Option<Duration> {
         let mut state = self.state();
         if state.generation != generation {
             return None;
         }
-        let wait = (!error.permanent()).then(|| retry_wait(state.failures));
+        let wait = (!permanent).then(|| retry_wait(state.failures));
         state.failures = state.failures.saturating_add(1);
         tracing::warn!(
             %error,
@@ -610,7 +613,7 @@ impl CardigannEngines {
         let retry_at =
             wait.map(|wait| self.0.clock.now() + TimeDelta::seconds(wait.as_secs() as i64));
         state.transition = Some(Transition {
-            error: Some(error.to_string()),
+            error: Some(error),
             retry_at,
             ..Transition::new(TransitionState::Failed)
         });

@@ -63,6 +63,7 @@ enum Step {
     Delivered,
     Loaded(Arc<FakeEngine>),
     Fail(DeliveryError),
+    Panic,
     /// Runs a function, then goes on to the next step without waiting.
     Then(Box<dyn FnOnce() + Send>, Box<Step>),
 }
@@ -102,6 +103,7 @@ impl FakeSource {
             run();
             step = *next;
         }
+        assert!(!matches!(step, Step::Panic), "secret {}", "detail");
         step
     }
 }
@@ -129,7 +131,7 @@ impl EngineSource for FakeSource {
                 Step::Progress(bytes, total) => progress(bytes, total),
                 Step::Delivered => break Ok(PathBuf::from("engine")),
                 Step::Fail(error) => break Err(error),
-                Step::Loaded(_) | Step::Then(..) => panic!("nothing was delivered"),
+                Step::Loaded(_) | Step::Panic | Step::Then(..) => panic!("nothing was delivered"),
             }
         };
         unfinished.1 = false;
@@ -142,7 +144,9 @@ impl EngineSource for FakeSource {
         match self.step().await {
             Step::Loaded(engine) => Ok(engine),
             Step::Fail(error) => Err(error),
-            Step::Progress(..) | Step::Delivered | Step::Then(..) => panic!("already delivered"),
+            Step::Progress(..) | Step::Delivered | Step::Panic | Step::Then(..) => {
+                panic!("already delivered")
+            }
         }
     }
 
@@ -714,6 +718,35 @@ async fn permanent_failures_wait_for_a_person() {
         settle().await;
         assert_eq!(bench.source.deliveries(), attempts + 1);
     }
+}
+
+#[tokio::test]
+async fn a_panic_is_a_failure_like_any_other() {
+    let bench = Bench::switching().await;
+    let text = "getting the Cardigann engine ready failed unexpectedly";
+    bench.step(Step::Panic).await;
+    assert_eq!(bench.retry_in(), Some(30));
+    assert_eq!(bench.transition().error.as_deref(), Some(text));
+
+    advance(30).await;
+    assert_eq!(bench.source.deliveries(), 2);
+    bench.step(Step::Delivered).await;
+    bench.step(Step::Panic).await;
+    assert_eq!(bench.retry_in(), Some(60));
+    assert_eq!(bench.transition().error.as_deref(), Some(text));
+
+    bench.engines.retry_now();
+    settle().await;
+    assert_eq!(bench.source.deliveries(), 3);
+    bench.step(Step::Panic).await;
+    bench.choose("builtin").await;
+    assert_eq!(bench.engines.snapshot().transition, None);
+    bench.choose("prowlarr").await;
+    bench.step(Step::Delivered).await;
+    bench
+        .step(Step::Loaded(Arc::new(FakeEngine::empty())))
+        .await;
+    assert_eq!(bench.engines.active(), EngineKind::Prowlarr);
 }
 
 #[tokio::test]
