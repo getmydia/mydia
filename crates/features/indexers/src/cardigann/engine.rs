@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
-use mydia_config::ConfigHandle;
+use mydia_config::{ConfigHandle, Source};
 use mydia_core::auth::Role;
 use mydia_core::clock::Clock;
 use mydia_core::error_report::catch_panic;
@@ -36,10 +36,12 @@ use crate::adapters::SearchOptions;
 use crate::adapters::cardigann::{
     CardigannConfig, SearchOutcome, search_defined, search_defined_with_session,
 };
-use crate::definitions::configured_cardigann_engine;
+use crate::admin::CardigannEngineStatus;
+use crate::definitions::{cardigann_enabled, configured_cardigann_engine};
 use crate::download::{self, CardigannDownloadResolution};
 use crate::error::IndexerError;
 use crate::model::SearchResult;
+use crate::settings::CARDIGANN_ENGINE;
 
 /// How long a health check's probe or a grab may take, since nothing else
 /// limits them.
@@ -71,8 +73,8 @@ pub trait EngineSource: Send + Sync {
     /// Loads the file and removes those of other versions.
     async fn load(&self, path: &Path) -> Result<Arc<dyn LoadedEngine>, DeliveryError>;
 
-    /// What [`Self::delete_cache`] would free, or `None` when there is nothing
-    /// to delete. Blocking.
+    /// What [`Self::delete_cache`] would free, without a download that is still
+    /// running, or `None` when there is nothing to delete. Blocking.
     fn cache_bytes(&self) -> Option<u64>;
 
     /// Blocking.
@@ -215,18 +217,10 @@ impl Transition {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Debug, Serialize, ToSchema)]
-#[schema(as = CardigannEngineSnapshot)]
-pub struct EngineSnapshot {
-    pub desired: EngineKind,
-    pub active: EngineKind,
-    pub transition: Option<Transition>,
-}
-
-/// The chosen or active engine changed, or getting it ready moved on. Admins
-/// only.
+/// The chosen or active engine changed, getting it ready moved on, or the
+/// downloaded file came or went. Admins only.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
-pub struct CardigannEngineChanged(pub EngineSnapshot);
+pub struct CardigannEngineChanged(pub CardigannEngineStatus);
 
 impl Event for CardigannEngineChanged {
     const TOPIC: &'static str = "indexers.cardigann_engine";
@@ -268,6 +262,13 @@ struct State {
     failures: u32,
     /// The cache is being deleted, so no download may start.
     removing: bool,
+    /// The size of the cached engine when it was last measured. Measuring reads
+    /// the disk, so nothing does that while it holds the state, and the events
+    /// of a download repeat this.
+    cache_bytes: Option<u64>,
+    /// Measurements started so far, and the latest of them that is done.
+    measurements: u64,
+    measured: u64,
 }
 
 impl State {
@@ -275,14 +276,6 @@ impl State {
         match self.loaded {
             Some(_) => EngineKind::Prowlarr,
             None => EngineKind::Builtin,
-        }
-    }
-
-    fn snapshot(&self) -> EngineSnapshot {
-        EngineSnapshot {
-            desired: self.desired,
-            active: self.active(),
-            transition: self.transition.clone(),
         }
     }
 
@@ -313,6 +306,9 @@ impl CardigannEngines {
             generation: 0,
             failures: 0,
             removing: false,
+            cache_bytes: None,
+            measurements: 0,
+            measured: 0,
         });
         Self(Arc::new(Inner {
             source,
@@ -344,6 +340,7 @@ impl CardigannEngines {
         }
         // Before the setting is read, so no change is missed.
         let mut reloads = self.0.events.subscribe::<ConfigReloaded>();
+        self.measure_soon();
         self.reconcile();
         let engines = self.clone();
         let task = tokio::spawn(async move {
@@ -434,31 +431,73 @@ impl CardigannEngines {
             }
             state.removing = true;
         }
+        let engines = self.clone();
         let removal = Removal(self.clone());
         // Runs to its end even when the caller stops waiting.
-        let deleted = spawn_blocking(move || removal.0.0.source.delete_cache()).await;
-        match deleted {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err(error)) => Err(IndexerError::Internal(format!(
+        let removed = tokio::spawn(async move {
+            let deleted = spawn_blocking(move || removal.0.0.source.delete_cache()).await;
+            engines.measure_cache().await;
+            deleted
+        });
+        match removed.await {
+            Ok(Ok(Ok(()))) => Ok(()),
+            Ok(Ok(Err(error))) => Err(IndexerError::Internal(format!(
                 "Could not delete the cached engine: {}",
                 error.kind()
             ))),
-            Err(_) => Err(IndexerError::Internal(
+            Ok(Err(_)) | Err(_) => Err(IndexerError::Internal(
                 "Could not delete the cached engine".to_owned(),
             )),
         }
     }
 
-    /// The size of the cached engine, or `None` when there is none.
-    pub async fn cache_bytes(&self) -> Option<u64> {
+    /// Looks up the size of the cached engine for [`Self::snapshot`], and
+    /// publishes it when it changed.
+    pub async fn measure_cache(&self) {
+        let measurement = {
+            let mut state = self.state();
+            state.measurements += 1;
+            state.measurements
+        };
         let source = self.0.source.clone();
-        spawn_blocking(move || source.cache_bytes())
-            .await
-            .unwrap_or_default()
+        let Ok(bytes) = spawn_blocking(move || source.cache_bytes()).await else {
+            return;
+        };
+        let mut state = self.state();
+        // One that started later knows better.
+        if measurement < state.measured {
+            return;
+        }
+        state.measured = measurement;
+        if state.cache_bytes != bytes {
+            state.cache_bytes = bytes;
+            self.publish(&state);
+        }
     }
 
-    pub fn snapshot(&self) -> EngineSnapshot {
-        self.state().snapshot()
+    /// [`Self::measure_cache`] in the background, so a slow disk holds up no
+    /// switch, and one that is undone still leaves the right size behind.
+    fn measure_soon(&self) {
+        let engines = self.clone();
+        tokio::spawn(async move { engines.measure_cache().await });
+    }
+
+    /// The state now, with the size of the cached engine as last measured.
+    pub fn snapshot(&self) -> CardigannEngineStatus {
+        self.status_of(&self.state())
+    }
+
+    fn status_of(&self, state: &State) -> CardigannEngineStatus {
+        let config = &self.0.config;
+        let source = config.current().resolve_def(&CARDIGANN_ENGINE).source;
+        CardigannEngineStatus {
+            enabled: cardigann_enabled(config),
+            locked: source == Source::Env,
+            desired: state.desired,
+            active: state.active(),
+            cache_bytes: state.cache_bytes,
+            transition: state.transition.clone(),
+        }
     }
 
     pub fn active(&self) -> EngineKind {
@@ -587,7 +626,7 @@ impl CardigannEngines {
 
     /// Called with the lock held, so events arrive in the order of the changes.
     fn publish(&self, state: &State) {
-        let event = CardigannEngineChanged(state.snapshot());
+        let event = CardigannEngineChanged(self.status_of(state));
         self.0.events.publish(event);
     }
 
@@ -600,7 +639,11 @@ impl CardigannEngines {
     /// transition replaces this one.
     async fn run_transition(self, generation: u64) {
         loop {
-            let failed = match catch_panic(self.attempt(generation)).await {
+            let attempt = catch_panic(self.attempt(generation)).await;
+            // Loading removes older versions, and a file that fails its
+            // checksum is removed too.
+            self.measure_soon();
+            let failed = match attempt {
                 Ok(Ok(())) => return,
                 Ok(Err(error)) => self.fail(generation, error.to_string(), error.permanent()),
                 // Without this the switch would stay where it was for good,
@@ -623,6 +666,8 @@ impl CardigannEngines {
         let published = Mutex::new(None);
         let progress = |bytes, total| self.progress(generation, &published, bytes, total);
         let path = self.0.source.deliver(&progress).await?;
+        // The file stays when the switch is undone while it loads.
+        self.measure_soon();
         if !self.advance(generation, Transition::new(TransitionState::Loading)) {
             return Ok(());
         }

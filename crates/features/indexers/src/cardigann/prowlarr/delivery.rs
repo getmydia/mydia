@@ -269,9 +269,7 @@ impl Delivery {
         };
         for (path, metadata) in files {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            if name == self.artifact.file_name.as_str()
-                || (name.contains(PART) && !older_than(&metadata, PART_MAX_AGE))
-            {
+            if name == self.artifact.file_name.as_str() || is_running_download(&name, &metadata) {
                 continue;
             }
             match std::fs::remove_file(&path) {
@@ -286,9 +284,14 @@ impl Delivery {
     }
 
     /// What [`Self::delete_cache`] would free, or `None` when there is nothing
-    /// to delete. Does blocking file work.
+    /// to delete. A download that may still be running does not count. Does
+    /// blocking file work.
     pub fn cache_bytes(&self) -> Option<u64> {
-        let files = self.files().ok()?;
+        let mut files = self.files().ok()?;
+        files.retain(|(path, metadata)| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            !is_running_download(&name, metadata)
+        });
         (!files.is_empty()).then(|| files.iter().map(|(_, metadata)| metadata.len()).sum())
     }
 
@@ -450,6 +453,11 @@ fn hex(digest: &[u8]) -> String {
         let _ = write!(hex, "{byte:02x}");
     }
     hex
+}
+
+/// Whether the file may belong to a download that is still running.
+fn is_running_download(name: &str, metadata: &Metadata) -> bool {
+    name.contains(PART) && !older_than(metadata, PART_MAX_AGE)
 }
 
 /// A time in the future counts as new: the clock may have been set back.

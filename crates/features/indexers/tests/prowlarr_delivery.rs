@@ -499,6 +499,12 @@ fn deleting_the_cache_leaves_other_files() {
     std::fs::write(dir.join("cardigann-old.wasm"), b"123").unwrap();
     std::fs::write(dir.join("unrelated.txt"), b"1").unwrap();
     assert_eq!(delivery.cache_bytes(), Some(8));
+    // Another server may still be downloading this one.
+    let part = dir.join("cardigann-new.cwasm.part-aaaaaa");
+    std::fs::write(&part, b"1234567").unwrap();
+    assert_eq!(delivery.cache_bytes(), Some(8));
+    age(&part, Duration::from_hours(2));
+    assert_eq!(delivery.cache_bytes(), Some(15));
     delivery.delete_cache().unwrap();
     assert_eq!(names(&dir), ["unrelated.txt"]);
     assert_eq!(delivery.cache_bytes(), None);

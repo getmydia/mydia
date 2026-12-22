@@ -13,13 +13,16 @@ use mydia_events::EventBus;
 use mydia_http::AppState;
 use mydia_http::services::Services;
 use mydia_net::{Client, Egress};
+use mydia_settings::{Settings, SettingsError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::adapters::{self, AdapterConfig, SearchOptions};
+use crate::admin::CardigannEngineStatus;
 use crate::cardigann::engine::{BuiltinEngine, CALL_TIMEOUT, CardigannEngines};
 use crate::cardigann::prowlarr::{Artifact, EngineKind, EngineRequest, ProwlarrSource};
 use crate::configs::{ConfigStore, TrackerRuleRecord};
@@ -36,6 +39,7 @@ use crate::model::{
     SearchResult,
 };
 use crate::ranking;
+use crate::settings::CARDIGANN_ENGINE;
 use crate::sightings::TrackerRow;
 use crate::stats::{self, SearchEventInput, SearchStatsSummary};
 
@@ -447,8 +451,40 @@ impl IndexersService {
     }
 
     /// The Cardigann engine picker's status.
-    pub fn cardigann_engine(&self) -> crate::admin::CardigannEngineStatus {
-        crate::admin::cardigann_engine_status(&self.config.current(), self.cardigann_enabled())
+    pub async fn cardigann_engine(&self) -> CardigannEngineStatus {
+        self.cardigann.measure_cache().await;
+        self.cardigann.snapshot()
+    }
+
+    /// Saves the choice and applies it. The answer already has the transition
+    /// that starts. Choosing the same engine again restarts nothing.
+    pub async fn choose_cardigann_engine(
+        &self,
+        settings: &Settings,
+        engine: &str,
+        actor: Uuid,
+    ) -> Result<CardigannEngineStatus, SettingsError> {
+        // First, so nothing waits between the switch and the answer.
+        self.cardigann.measure_cache().await;
+        let key = CARDIGANN_ENGINE.key;
+        settings.upsert(key, engine, Some(actor)).await?;
+        // The watcher of the configuration does this too, but at some point.
+        self.cardigann.reconcile();
+        Ok(self.cardigann.snapshot())
+    }
+
+    /// Repeats a failed switch now. Does nothing when none failed.
+    pub async fn retry_cardigann_engine(&self) -> CardigannEngineStatus {
+        self.cardigann.measure_cache().await;
+        self.cardigann.retry_now();
+        self.cardigann.snapshot()
+    }
+
+    pub async fn remove_cardigann_engine_cache(
+        &self,
+    ) -> Result<CardigannEngineStatus, IndexerError> {
+        self.cardigann.remove_cache().await?;
+        Ok(self.cardigann.snapshot())
     }
 
     // ---- Health ----

@@ -39,6 +39,7 @@ const MIN_ATTEMPT: Duration = Duration::from_secs(2);
 /// Which Cardigann engine did something.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
+#[schema(as = CardigannEngineKind)]
 pub enum EngineKind {
     Builtin,
     Prowlarr,
