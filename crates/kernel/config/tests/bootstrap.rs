@@ -229,6 +229,26 @@ fn postgres_all_variables_and_ssl_disable() {
     );
 }
 
+/// Only libpq's strict modes are passed on; any other value keeps `prefer`.
+#[test]
+fn postgres_strict_ssl_modes_are_honoured() {
+    for (mode, expected) in [
+        ("require", "require"),
+        ("verify-ca", "verify-ca"),
+        ("verify-full", "verify-full"),
+        ("verify", "prefer"),
+        ("", "prefer"),
+    ] {
+        let e = env(&[("DATABASE_TYPE", "postgres"), ("DATABASE_SSL_MODE", mode)]);
+        let cfg = DatabaseConfig::default().resolve(&e).unwrap();
+        assert_eq!(
+            cfg.url,
+            format!("postgres://postgres@localhost:5432/mydia?sslmode={expected}"),
+            "{mode}"
+        );
+    }
+}
+
 #[test]
 fn postgres_credentials_are_url_encoded() {
     let e = env(&[

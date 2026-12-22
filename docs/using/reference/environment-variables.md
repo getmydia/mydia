@@ -560,6 +560,7 @@ For PostgreSQL deployments (using `latest-pg` image):
 | `DATABASE_NAME` | Database name | `mydia` |
 | `DATABASE_USER` | Database username | `postgres` |
 | `DATABASE_PASSWORD` | Database password | - |
+| `DATABASE_SSL_MODE` | `disable` never uses TLS. `require` always does, without checking the server's certificate. `verify-ca` checks the certificate, and `verify-full` also checks the host name. Anything else uses TLS when the server offers it | `prefer` |
 | `POOL_SIZE` | Connection pool size | `10` |
 
 ## Remote Access (P2P)
@@ -685,6 +686,7 @@ incompatible 4K file would otherwise ask of it. Also settable under **Admin > Sy
 | `LOG_LEVEL` | Log level (debug, info, warning, error) | `info` |
 | `MYDIA_PERF_METRICS` | Records hourly performance timings (page loads, API calls, database queries, background jobs) in the database, kept 14 days, for diagnosing slowness. Set to `false`, `0`, `no`, or `off` to turn off | `true` |
 | `MYDIA_METRICS_ENABLED` | Serves Prometheus metrics at `/metrics`: memory, request latency, background jobs, library size, downloads and active streams. The endpoint has no authentication, so keep it off your public reverse proxy, including the HTTPS player port when the player is enabled. Accepts `true`, `1`, `yes`, `on`. See [Monitoring with Prometheus](../how-to/monitoring-with-prometheus.md) | `false` |
+| `MYDIA_GENERATED_DIR` | Folder for the files Mydia generates: covers, preview thumbnails, uploaded posters and avatars | `/data/generated` |
 | `SKIP_BACKUPS` | Skip the automatic database snapshot Mydia takes before applying pending migrations. SQLite only, since PostgreSQL has no automatic backup to skip. Accepts `true`, `1`, `yes`, `on` | `false` |
 
 See [Backing Up and Restoring](../how-to/backup-restore.md) for what the automatic backup does, where it writes, and what it does not protect you from.

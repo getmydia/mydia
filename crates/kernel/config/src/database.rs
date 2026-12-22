@@ -144,12 +144,11 @@ impl DatabaseConfig {
         ));
         // Elixir only ever distinguishes `disable` (ssl: false); anything else
         // keeps Postgrex's default. `prefer` negotiates TLS but falls back to
-        // plain, which is what such deployments rely on.
-        let ssl = if get(env, "DATABASE_SSL_MODE") == Some("disable") {
-            "disable"
-        } else {
-            "prefer"
-        };
+        // plain, which is what such deployments rely on. libpq's strict modes
+        // are honoured by name.
+        let ssl = get(env, "DATABASE_SSL_MODE")
+            .filter(|mode| matches!(*mode, "disable" | "require" | "verify-ca" | "verify-full"))
+            .unwrap_or("prefer");
         url.set_query(Some(&format!("sslmode={ssl}")));
         Ok(DbConfig {
             url: url.into(),
