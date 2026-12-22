@@ -96,6 +96,25 @@ async fn sign_in_pages_are_served_with_get() {
 }
 
 #[tokio::test]
+async fn a_client_that_takes_anything_gets_pages_but_not_missing_files() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let router = router(&db).await;
+        for (path, accept, status) in [
+            ("/", None, StatusCode::OK),
+            ("/", Some("*/*"), StatusCode::OK),
+            ("/auth/login", Some("*/*"), StatusCode::OK),
+            ("/assets/gone-1234.js", Some("*/*"), StatusCode::NOT_FOUND),
+            ("/missing.png", Some("image/png,*/*"), StatusCode::NOT_FOUND),
+            ("/", Some("application/json"), StatusCode::NOT_FOUND),
+        ] {
+            let response = get(&router, path, accept).await;
+            assert_eq!(response.status(), status, "{path} {accept:?}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn unknown_api_path_is_not_the_spa() {
     for backend in backends() {
         let db = TestDb::migrated(backend).await;

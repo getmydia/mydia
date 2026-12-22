@@ -29,15 +29,25 @@ fn file_response(path: &str, cache_control: &'static str, head: bool) -> Option<
     )
 }
 
-fn wants_html(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.contains("text/html"))
+/// Whether a path without a file of its own is a page of the app. A browser
+/// navigation always is. A client that takes anything (curl, an uptime
+/// monitor) gets the page too, unless it names a file: scripts and images are
+/// also fetched with `*/*`, and a missing one has to fail.
+fn wants_page(path: &str, headers: &HeaderMap) -> bool {
+    let accept = match headers.get(header::ACCEPT).map(|v| v.to_str()) {
+        None => "*/*",
+        Some(Ok(accept)) => accept,
+        Some(Err(_)) => return false,
+    };
+    if accept.contains("text/html") {
+        return true;
+    }
+    let names_file = path.rsplit('/').next().is_some_and(|n| n.contains('.'));
+    accept.contains("*/*") && !names_file
 }
 
-/// Router fallback: an exact embedded file, else `index.html` for browser
-/// navigations, else 404. `/api` paths are never served here.
+/// Router fallback: an exact embedded file, else `index.html` for a page of
+/// the app, else 404. `/api` paths are never served here.
 pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     let head = method == Method::HEAD;
     if method != Method::GET && !head {
@@ -57,7 +67,7 @@ pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
             return response;
         }
     }
-    if wants_html(&headers)
+    if wants_page(path, &headers)
         && let Some(response) = file_response("index.html", NO_CACHE, head)
     {
         return response;
