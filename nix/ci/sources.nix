@@ -73,6 +73,33 @@ let
       (fs.fileFilter (file: file.hasExt "md" || file.name == "PARITY.toml") (at "crates"))
     ]);
 
+  # What the shipped server (nix/packages) compiles: the workspace plus the
+  # release notes the system slice's build script bundles, which are Markdown
+  # and so not in `workspace`.
+  server = fs.unions [
+    workspace
+    (at "crates/features/system/priv/changelog")
+  ];
+
+  # The two files pnpm resolves the SPA's dependencies from.
+  webDeps = fs.unions [
+    (at "web/package.json")
+    (at "web/pnpm-lock.yaml")
+  ];
+
+  # The SPA as `vite build` reads it. Its tests and its type check run in the
+  # devenv shell (ci-server.yml).
+  web = fs.unions [
+    webDeps
+    (at "web/index.html")
+    (at "web/tsconfig.json")
+    (at "web/vite.config.ts")
+    (at "web/public")
+    (fs.difference (at "web/src")
+      (fs.fileFilter (file: lib.hasInfix ".test." file.name) (at "web/src")))
+    (fs.fileFilter (file: !(file.hasExt "md")) (at "web/i18n"))
+  ];
+
   # The Flutter player's platform directories, which the Linux and web
   # checks never read. Android has its own set (its build is a separate
   # check); the rest are built outside Nix (ci-player.yml's Windows
@@ -133,7 +160,8 @@ let
 
 in
 {
-  inherit sharedCrate playerCrate plugins pluginsExtra workspace playerApp playerAndroid
+  inherit sharedCrate playerCrate plugins pluginsExtra workspace server web webDeps
+    playerApp playerAndroid
     playerOtherPlatforms playerCodegen playerTestReads toSource playerCrateNames;
 
   # Union of the sets that cover codeDirs (flake-module.nix), for the coverage

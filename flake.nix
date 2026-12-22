@@ -36,6 +36,8 @@
         ./nix/checks/flake-module.nix
         ./nix/ci/flake-module.nix
         ./nix/devShells/flake-module.nix
+        ./nix/modules/flake-module.nix
+        ./nix/packages/flake-module.nix
       ];
     };
 }

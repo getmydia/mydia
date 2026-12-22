@@ -9,7 +9,7 @@
 # Output (stdout, one compact line):
 #
 #   {"inputs":[{"name","attr","group"[,"also"]}...],"checks":[{"name","attr","group"[,"also"]}...],
-#    "nixos":[{"name","attr","group"}...],"android":true|false,
+#    "android":true|false,
 #    "all":[{"name","out"}...]}
 #
 # `attr` is what the workflow passes to `nix build .#<attr>`.
@@ -30,19 +30,10 @@
 #   reports "cached" (in a configured substituter), "local" (in this store
 #   only) or "notBuilt". "local" is kept on purpose: on a fresh runner it
 #   means the cache lacks the path, and building it is a no-op that lets the
-#   build job push it. The `nixos` group (the NixOS module VM tests) is not
-#   in this list: see nixos.
-#
-# nixos: the uncached checks of the `nixos` group, selected the same way.
-#   The workflow builds them in their own matrix, which the `Nix / Checks`
-#   verdict does not include: a QEMU boot is the slowest and flakiest build
-#   in the set. (They were also kept apart because the package they boot took
-#   the whole repo as source and reran on nearly every commit; it now takes
-#   the `mydiaPackage` file set, so that reason is gone, but which jobs run
-#   is unchanged.) Their needs do not count
-#   toward `inputs`: the inputs wave sits in front of the blocking checks,
-#   so a derivation only the NixOS tests need (the packages) must never
-#   build or fail there. The NixOS jobs build it themselves.
+#   build job push it. The `nixos-*` checks (nix/tests, the NixOS module) are
+#   neither built nor evaluated here: ci-nixos.yml owns them. Each evaluates
+#   whole NixOS systems, which added over a minute to every plan, and the
+#   package they boot compiles the server with the shipping profile.
 #
 # inputs: the `ciInternal` derivations (compiled deps, test builds, the
 #   Dialyzer PLT, NIFs, plugin wasm, ...) that two or more of those checks
@@ -65,8 +56,7 @@
 #   package) is the one: player-e2e is its only blocking consumer, and
 #   built inside that job it starts only after the test builds, which put
 #   about 15 minutes of package build in front of the VM test. As an input
-#   it builds from plan time, in parallel with them. A NixOS-only need
-#   still never forces it.
+#   it builds from plan time, in parallel with them.
 #
 #   also: attributes a forced input's job builds and pushes with it, as
 #   `ciInternal.<name>`, present only when non-empty. The release package
@@ -82,7 +72,7 @@
 #   closure. Without this every server edit recompiled both (12 minutes).
 #
 # group: the check family, from the name prefix (sqlite, postgres, lint,
-#   rust, relay, server, nixos, other), for aggregators that filter results.
+#   rust, relay, server, other), for aggregators that filter results.
 #
 # An evaluation error on any attribute fails the plan with a ::error::
 # annotation naming it.
@@ -111,7 +101,8 @@ run_eval_jobs() {
   fi
 }
 
-run_eval_jobs "$tmp/checks.jsonl" "checks.$system" --check-cache-status
+run_eval_jobs "$tmp/checks.jsonl" "checks.$system" --check-cache-status --select \
+  'checks: removeAttrs checks (builtins.filter (name: builtins.match "nixos-.*" name != null) (builtins.attrNames checks))'
 run_eval_jobs "$tmp/internal.jsonl" "legacyPackages.$system.ciInternal"
 run_eval_jobs "$tmp/android.jsonl" "legacyPackages.$system.ciAndroid" --check-cache-status
 
@@ -125,7 +116,6 @@ jq -c -n --arg system "$system" \
     elif test("^rust-server-") then "server"
     elif test("^rust-") then "rust"
     elif test("^relay-") then "relay"
-    elif test("^nixos-") then "nixos"
     elif test("^(elixir-|dialyzer$|ci-)") then "lint"
     else "other" end;
 
@@ -144,7 +134,6 @@ jq -c -n --arg system "$system" \
       | map({key: .[0].drvPath, value: (map(.attr) | sort | first)})
       | from_entries) as $nameOf
   | ($uncached
-      | map(select(.attr | group != "nixos"))
       | map(.neededBuilds // [] | map(select($nameOf[.] != null)) | unique)
       | add // []
       | group_by(.)
@@ -155,8 +144,7 @@ jq -c -n --arg system "$system" \
   | {
       inputs: ($inputs | map({name: ., attr: "ciInternal.\(.)", group: group}
                  + also($forced[.] // []))),
-      checks: ($built | map(select(.group != "nixos"))),
-      nixos: ($built | map(select(.group == "nixos"))),
+      checks: $built,
       android: ($stamp.cacheStatus != "cached"),
       all: ($checks + $internal + [$stamp | .attr = "android-stamp"]
               | map({name: .attr, out: out_path} | select(.out))

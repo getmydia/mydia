@@ -4,10 +4,10 @@
 # authentication using agenix for secrets management.
 #
 # Usage in your flake.nix:
-#   inputs.mydia.url = "github:owner/mydia";
+#   inputs.mydia.url = "github:getmydia/mydia";
 #   modules = [ mydia.nixosModules.default ./mydia.nix ];
 
-{ config, pkgs, ... }:
+{ config, ... }:
 
 {
   # Secrets managed by agenix
@@ -20,7 +20,6 @@
 
   services.mydia = {
     enable = true;
-    package = pkgs.mydia;
 
     # Web server
     host = "mydia.example.com";
@@ -31,11 +30,8 @@
     secretKeyBaseFile = config.age.secrets.mydia-secret-key.path;
     guardianSecretKeyFile = config.age.secrets.mydia-guardian-secret.path;
 
-    # Media libraries
-    mediaLibraries = [
-      "/mnt/media/movies"
-      "/mnt/media/tv"
-    ];
+    # The folder that holds your libraries and downloads
+    mediaLibraries = [ "/mnt/media" ];
 
     # OIDC Authentication
     oidc = {
