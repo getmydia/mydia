@@ -14,5 +14,5 @@ pub use adapter::{
 pub use artifact::Artifact;
 pub use codec::guest_settings;
 pub use delivery::{Delivery, DeliveryError};
-pub use host::{GuestHost, HostOptions, HostReport};
+pub use host::{GuestHost, HostOptions, HostReport, LoginStage};
 pub use slots::Slots;

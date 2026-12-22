@@ -19,7 +19,7 @@ use url::Url;
 use utoipa::ToSchema;
 
 use super::codec::{self, Cookies};
-use super::host::{GuestHost, HostOptions, HostReport};
+use super::host::{GuestHost, HostOptions, HostReport, LoginStage};
 use super::slots::Slots;
 use crate::adapters::SearchOptions;
 use crate::adapters::cardigann::{FlareSolverrOptions, filter_results, search_candidates};
@@ -164,10 +164,9 @@ impl ProwlarrAdapter {
         let mut retried = false;
         loop {
             if let Searched::Answered(answer) = self
-                .search_mirrors(req, query, &stored, &net, tally)
+                .search_mirrors(req, query, &stored, &sessions, &net, tally)
                 .await?
             {
-                save_session(&sessions, model, &stored, &answer.cookies).await;
                 return Ok(answer);
             }
             tracing::info!(
@@ -187,16 +186,24 @@ impl ProwlarrAdapter {
 
     /// Prowlarr searches one site, and reports a failed request as an empty
     /// page. Mydia moves on to the definition's next link when that happens.
+    ///
+    /// There is one stored session for all links, and the next search starts
+    /// with it on the active link, or else the first. So it is written for the
+    /// link that will be that one: the first tried, even when its search failed
+    /// after the login, and then the one that takes over. A login on a link
+    /// between them is dropped.
     async fn search_mirrors(
         &self,
         req: &EngineRequest<'_>,
         query: &Query,
-        stored: &[String],
+        sent: &[String],
+        sessions: &SessionManager<'_>,
         net: &Client,
         tally: &mut Tally,
     ) -> Result<Searched, IndexerError> {
         let config = parse_config(req.model);
-        let cookies = codec::stored_cookies(stored);
+        let cookies = codec::stored_cookies(sent);
+        let mut stored = sent.to_vec();
         let mut links: Vec<Option<String>> = mirrors(req).into_iter().map(Some).collect();
         if links.is_empty() {
             links.push(None);
@@ -218,6 +225,8 @@ impl ProwlarrAdapter {
             let report = tally.add(host.report());
             let out = match result {
                 Ok(out) => out,
+                // The interface has this case, but the guest never uses it
+                // today: a search swallows the captcha into an empty page.
                 Err(CallError::Guest(EngineError::CaptchaRequired(_))) => {
                     return Ok(Searched::LoginStopped);
                 }
@@ -238,13 +247,16 @@ impl ProwlarrAdapter {
                         status = out.failed_status,
                         "A Cardigann mirror failed"
                     );
+                    if failure.is_none() {
+                        save_session(sessions, req.model, &mut stored, &after).await;
+                    }
                     failure = Some(codec::tracker_failure(out.failed_status, &report));
                     continue;
                 }
             }
+            save_session(sessions, req.model, &mut stored, &after).await;
             return Ok(Searched::Answered(Answer {
                 releases: out.releases,
-                cookies: after,
                 promoted_link: link.filter(|_| failure.is_some()),
                 challenged: report.challenged,
             }));
@@ -263,7 +275,7 @@ impl ProwlarrAdapter {
         let net = self.net();
         let sessions = SessionManager::new(&self.db, &net, self.clock.now());
         let stored = stored_session(&sessions, req.model).await;
-        let stored = stored.map_err(GrabFailure::Tracker)?;
+        let mut stored = stored.map_err(GrabFailure::Tracker)?;
         let host = self.host(req, &net);
         let mirror = mirrors(req).into_iter().next();
         let call = Call {
@@ -284,6 +296,8 @@ impl ProwlarrAdapter {
                 if let Some(reason) = engine_failure(&error) {
                     return Err(GrabFailure::Engine(reason));
                 }
+                // Never used by the guest today: a login stopped in a download
+                // would be a refused login.
                 if matches!(error, CallError::Guest(EngineError::CaptchaRequired(_))) {
                     return Err(GrabFailure::Tracker(
                         park(&sessions, req.model, &stored).await,
@@ -294,7 +308,7 @@ impl ProwlarrAdapter {
             }
         };
         let cookies = codec::session_cookies(out.session);
-        save_session(&sessions, req.model, &stored, &cookies).await;
+        save_session(&sessions, req.model, &mut stored, &cookies).await;
         Ok(match out.payload {
             DownloadPayload::Bytes(bytes) => ResolvedDownload::Torrent(bytes),
             DownloadPayload::Link(link) if link.starts_with("magnet:") => {
@@ -367,7 +381,6 @@ enum Searched {
 
 struct Answer {
     releases: Vec<Release>,
-    cookies: Cookies,
     promoted_link: Option<String>,
     challenged: bool,
 }
@@ -445,13 +458,13 @@ fn login_urls(req: &EngineRequest<'_>) -> Vec<Url> {
 }
 
 /// Whether a search that came back empty stopped at a login that needs a
-/// person: the guest swallows that into the same empty page. The tracker must
-/// have answered the last request, or an outage of its login page would park
-/// the definition.
+/// person: the guest swallows that into the same empty page. An outage, a rate
+/// limit or a challenge can lead to the login page too, and says nothing about
+/// the session.
 fn login_stopped(parsed: &ParsedDefinition, report: &HostReport) -> bool {
     parsed.login.as_ref().is_some_and(|l| l.needs_person())
-        && report.login_reached
-        && report.last_status.is_some_and(|status| status < 400)
+        && matches!(report.login, LoginStage::Shown | LoginStage::Submitted)
+        && !report.challenged
 }
 
 async fn stored_session(
@@ -461,22 +474,20 @@ async fn stored_session(
     Ok(sessions.stored_session(model.id).await?.unwrap_or_default())
 }
 
-/// Writes the session back when its cookies changed. The answer is good either
-/// way, so a failure is only logged.
+/// Writes the session back when its cookies changed, and `stored` with it. The
+/// answer is good either way, so a failure is only logged.
 async fn save_session(
     sessions: &SessionManager<'_>,
     model: &cardigann_definitions::Model,
-    stored: &[String],
+    stored: &mut Vec<String>,
     cookies: &Cookies,
 ) {
     if cookies.is_empty() || *cookies == codec::stored_cookies(stored) {
         return;
     }
-    let result = sessions
-        .store_if_unchanged(model, stored, &codec::cookie_strings(cookies))
-        .await;
-    match result {
-        Ok(true) => {}
+    let cookies = codec::cookie_strings(cookies);
+    match sessions.store_if_unchanged(model, stored, &cookies).await {
+        Ok(true) => *stored = cookies,
         Ok(false) => tracing::debug!(
             indexer = %model.indexer_id,
             "Kept a Cardigann session stored during the call"

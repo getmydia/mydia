@@ -58,6 +58,51 @@ pub struct HostOptions {
     pub login_urls: Vec<Url>,
 }
 
+/// What the guest did about logging in, which it does on its own when an answer
+/// looks logged out. It swallows how that went, so this follows its requests:
+/// the one that failed the check, the login page, a captcha image, the form,
+/// and the first request again.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginStage {
+    #[default]
+    NotReached,
+    /// The login page was asked for and redirects elsewhere.
+    Asked,
+    /// The tracker showed its login page.
+    Shown,
+    Submitted,
+    /// Something failed other than by refusing a visitor who is not logged in,
+    /// so the login says nothing about the session. The guest tries one after
+    /// an outage or a rate limit too.
+    Broken,
+}
+
+impl LoginStage {
+    /// The stage after one more exchange. `before` and `status` are the answers
+    /// to the exchange before it and to this one, `None` for no answer.
+    fn next(self, before: Option<u16>, to_login: bool, post: bool, status: Option<u16>) -> Self {
+        let refused_at_worst =
+            |status: Option<u16>| status.is_some_and(|s| s < 400 || s == 401 || s == 403);
+        match self {
+            // Without an earlier answer this is the search itself, on a tracker
+            // that serves both from one URL.
+            Self::NotReached if !to_login || before.is_none() => Self::NotReached,
+            Self::NotReached if !refused_at_worst(before) => Self::Broken,
+            Self::NotReached | Self::Asked => match status {
+                Some(300..400) => Self::Asked,
+                Some(..300) => Self::Shown,
+                _ => Self::Broken,
+            },
+            Self::Shown if post && refused_at_worst(status) => Self::Submitted,
+            // A captcha image. Whether the tracker can serve it or not, it asks
+            // for one.
+            Self::Shown if !post && status.is_some() => Self::Shown,
+            Self::Submitted if refused_at_worst(status) => Self::Submitted,
+            Self::Shown | Self::Submitted | Self::Broken => Self::Broken,
+        }
+    }
+}
+
 /// What the guest's requests came to, for the caller to explain a result the
 /// guest only reports as empty or failed.
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
@@ -66,8 +111,8 @@ pub struct HostReport {
     pub requests: u32,
     /// Time spent on requests, without the `requestDelay` waits.
     pub network: Duration,
-    /// A request went to one of the login URLs.
-    pub login_reached: bool,
+    /// How far the guest got with logging in.
+    pub login: LoginStage,
     /// An unsolved Cloudflare challenge.
     pub challenged: bool,
     /// How the proxy failed, from the last exchange only.
@@ -305,20 +350,14 @@ impl GuestHost {
 #[async_trait]
 impl Host for GuestHost {
     async fn http_request(&self, req: HttpReq) -> Result<HttpResp, HttpError> {
-        self.update(|report| {
+        let before = self.update(|report| {
             report.proxy_error = None;
-            report.last_status = None;
+            report.last_status.take()
         });
         let definition = &self.options.definition_id;
         let request = Request::new(req)?;
-        if self
-            .options
-            .login_urls
-            .iter()
-            .any(|login| same_endpoint(login, &request.url))
-        {
-            self.update(|report| report.login_reached = true);
-        }
+        let mut logins = self.options.login_urls.iter();
+        let to_login = logins.any(|login| is_login(login, &request.url));
         throttle_definition(definition, self.options.request_delay_ms).await;
 
         let timer = NetworkTimer {
@@ -327,13 +366,18 @@ impl Host for GuestHost {
         };
         let result = self.exchange(&request).await;
         drop(timer);
+        let status = result.as_ref().ok().map(|reply| reply.status);
+        let post = matches!(request.method, Method::Post);
+        self.update(|report| {
+            report.last_status = status;
+            report.login = report.login.next(before, to_login, post, status);
+        });
 
         let method = request.method_name;
         let host = request.url.host_str().unwrap_or_default();
         match &result {
             Ok(reply) => {
                 tracing::debug!(%definition, method, host, status = reply.status, "Cardigann request");
-                self.update(|report| report.last_status = Some(reply.status));
                 if reply.status == 429
                     && let Some(wait) = retry_after_ms(reply.header("retry-after"))
                 {
@@ -470,13 +514,17 @@ fn fold_header(headers: &mut Vec<(String, String)>, name: &str, value: &str) {
     }
 }
 
-/// Same scheme, host, port and path. The query is left out, since trackers add
-/// one to the login page (`login.php?returnto=`).
-fn same_endpoint(login: &Url, url: &Url) -> bool {
+/// Same scheme, host, port and path, with at least the login URL's own query:
+/// trackers add to it (`login.php?returnto=`), and some tell the login from the
+/// search by the query alone (`index.php?page=login`).
+fn is_login(login: &Url, url: &Url) -> bool {
     login.scheme() == url.scheme()
         && login.host() == url.host()
         && login.port_or_known_default() == url.port_or_known_default()
         && login.path() == url.path()
+        && login
+            .query_pairs()
+            .all(|pair| url.query_pairs().any(|given| given == pair))
 }
 
 fn is_challenge(reply: &RawReply) -> bool {

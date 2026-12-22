@@ -239,9 +239,10 @@ pub(super) fn call_failure(error: &CallError, report: &HostReport) -> IndexerErr
         EngineError::Cloudflare(_) => {
             IndexerError::search_failed("The tracker is behind a Cloudflare challenge")
         }
-        EngineError::ParseFailed(_) => {
+        // A `download:` block that got no page to look in ends here too.
+        EngineError::ParseFailed(_) => failed_request(report).unwrap_or_else(|| {
             IndexerError::ParseError("The tracker's answer could not be read".to_owned())
-        }
+        }),
         EngineError::Http(text) => http_failure(text, report),
         EngineError::Internal(_) => IndexerError::search_failed("The Prowlarr engine failed"),
     }
@@ -267,8 +268,15 @@ fn http_failure(text: &str, report: &HostReport) -> IndexerError {
     if text.starts_with("other: ") {
         return IndexerError::search_failed("The request to the tracker failed");
     }
-    match report.last_status {
-        Some(status) if status >= 400 => tracker_failure(Some(status), report),
-        _ => IndexerError::search_failed("The tracker did not answer with a torrent"),
-    }
+    failed_request(report)
+        .unwrap_or_else(|| IndexerError::search_failed("The tracker did not answer with a torrent"))
+}
+
+/// Why the call's last request failed, if it did.
+fn failed_request(report: &HostReport) -> Option<IndexerError> {
+    let failed = match report.last_status {
+        Some(status) => status >= 400,
+        None => report.requests > 0 || report.proxy_error.is_some(),
+    };
+    failed.then(|| tracker_failure(report.last_status, report))
 }

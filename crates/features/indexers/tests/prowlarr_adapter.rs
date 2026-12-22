@@ -1111,3 +1111,315 @@ async fn the_servers_slots_are_shared_by_the_whole_process() {
     let third = Slots::process_wide().acquire(soon).await;
     assert!(matches!(third, Err(IndexerError::Timeout(_))));
 }
+
+/// Searched with a session the tracker accepts, or accepted until now.
+async fn person_login_bench(
+    guest: &Guest,
+    backend: Backend,
+    links: &[&str],
+    login_path: &str,
+) -> (Bench, cardigann_definitions::Model) {
+    let bench = Bench::new(guest, backend, &[]).await;
+    let yaml = linked(QUILL_CAPTCHA, links).replace("path: login.php", login_path);
+    let model = bench.insert(&yaml, credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=valid"], start()).await;
+    (bench, model)
+}
+
+/// Prowlarr tries to log in after any answer of 400 or more, so an outage ends
+/// at the captcha of a login page that works.
+#[tokio::test]
+async fn an_outage_or_rate_limit_does_not_park() {
+    let Some(guest) = guest() else { return };
+    let challenge = "<html><head><title>Just a moment...</title></head><body></body></html>";
+    for backend in backends() {
+        for (status, body, expected) in [
+            (
+                429,
+                "no",
+                IndexerError::rate_limited("Rate limit exceeded", None, None, None),
+            ),
+            (
+                500,
+                "no",
+                IndexerError::search_failed_status("Server error: HTTP 500", 500),
+            ),
+            (
+                503,
+                "no",
+                IndexerError::search_failed_status("Server error: HTTP 503", 503),
+            ),
+            (
+                404,
+                "no",
+                IndexerError::search_failed_status("HTTP 404", 404),
+            ),
+            (
+                403,
+                challenge,
+                IndexerError::search_failed_status("HTTP 403", 403),
+            ),
+        ] {
+            let server = serve(move |seen| match seen.path.as_str() {
+                "/search" => FakeServer::text(status, body),
+                path => quill_page(path, "", fixture!("quill-captcha-page.html")),
+            })
+            .await;
+            let healthy = always(200, fixture!("quill-search.html")).await;
+            let links = [server.base.as_str(), healthy.base.as_str()];
+            for links in [&links[..1], &links[..]] {
+                let (bench, model) =
+                    person_login_bench(&guest, backend, links, "path: login.php").await;
+                let run = bench.search(&model).await;
+                if links.len() == 1 {
+                    assert_eq!(run.result, Err(expected.clone()));
+                } else {
+                    assert_eq!(titles(&run).len(), 1, "{status}");
+                    assert_eq!(run.promoted_link.as_ref(), Some(&healthy.base));
+                }
+                assert!(!paths(&server, "GET").is_empty());
+                let health = bench.reload(&model).await.health_status;
+                assert_eq!(health.as_deref(), Some("unknown"), "{status}");
+                assert_eq!(bench.cookies().await, ["sid=valid"]);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_connection_does_not_park() {
+    let Some(guest) = guest() else { return };
+    // The first connection a search makes, and the one for the captcha image.
+    for dropped in ["/search", "/captcha.png"] {
+        let base = serve_dropping(dropped, |path| {
+            quill_page(path, "", fixture!("quill-captcha-page.html"))
+        })
+        .await;
+        let (bench, model) =
+            person_login_bench(&guest, Backend::Sqlite, &[&base], "path: login.php").await;
+        let run = bench.search(&model).await;
+        let expected = IndexerError::ConnectionFailed("No answer from the tracker".to_owned());
+        assert_eq!(run.result, Err(expected), "{dropped}");
+        let health = bench.reload(&model).await.health_status;
+        assert_eq!(health.as_deref(), Some("unknown"), "{dropped}");
+        assert_eq!(bench.cookies().await, ["sid=valid"]);
+    }
+}
+
+/// Closes the connection of a request for `dropped` without an answer.
+async fn serve_dropping(dropped: &'static str, answer: fn(&str) -> Answer) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                let mut byte = [0];
+                if stream.read(&mut byte).await.unwrap_or(0) == 0 {
+                    break;
+                }
+                request.push(byte[0]);
+            }
+            let request = String::from_utf8_lossy(&request).into_owned();
+            let target = request.split(' ').nth(1).unwrap_or_default();
+            let path = target.split('?').next().unwrap_or_default();
+            if path == dropped {
+                continue;
+            }
+            let (status, _, body) = answer(path);
+            let head = format!(
+                "HTTP/1.1 {status} OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).await.unwrap();
+            stream.write_all(&body).await.unwrap();
+        }
+    });
+    base
+}
+
+/// Trackers serve the login and the search from one path, told apart by the
+/// query.
+#[tokio::test]
+async fn a_login_page_with_a_query_is_not_the_search_page() {
+    let Some(guest) = guest() else { return };
+    for (valid, parked) in [(true, false), (false, true)] {
+        let server = serve(move |seen| match seen.path.as_str() {
+            "/index.php" if seen.query_value("page") == Some("login") => {
+                FakeServer::text(200, fixture!("quill-captcha-page.html"))
+            }
+            "/index.php" if valid => FakeServer::text(200, NO_ROWS),
+            _ => FakeServer::text(200, LOGGED_OUT),
+        })
+        .await;
+        let yaml = linked(QUILL_CAPTCHA, &[&server.base])
+            .replace("path: login.php", "path: index.php?page=login")
+            .replace(
+                "- path: search",
+                "- path: index.php\n    - path: index.php?again=1",
+            );
+        let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+        let model = bench.insert(&yaml, credentials()).await;
+        store_session(bench.env.db.db(), &model, &["sid=valid"], start()).await;
+        let run = bench.search(&model).await;
+        let health = bench.reload(&model).await.health_status;
+        if parked {
+            assert!(matches!(run.result, Err(IndexerError::LoginRequired(_))));
+            assert_eq!(health.as_deref(), Some("needs_login"));
+        } else {
+            assert_eq!(run.result, Ok(Vec::new()));
+            assert_eq!(health.as_deref(), Some("unknown"));
+            assert_eq!(bench.cookies().await, ["sid=valid"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_captcha_image_that_fails_still_asks_for_a_person() {
+    let Some(guest) = guest() else { return };
+    for status in [404, 500] {
+        let server = serve(move |seen| match seen.path.as_str() {
+            "/captcha.png" => FakeServer::text(status, "no"),
+            path => quill_page(path, "", fixture!("quill-captcha-page.html")),
+        })
+        .await;
+        let (bench, model) =
+            person_login_bench(&guest, Backend::Sqlite, &[&server.base], "path: login.php").await;
+        let run = bench.search(&model).await;
+        assert!(
+            matches!(run.result, Err(IndexerError::LoginRequired(_))),
+            "{run:?}"
+        );
+        let health = bench.reload(&model).await.health_status;
+        assert_eq!(health.as_deref(), Some("needs_login"));
+    }
+}
+
+/// A tracker that accepts logins while its search page is down.
+async fn search_down() -> FakeServer {
+    serve(|seen| match seen.path.as_str() {
+        "/search" if seen.headers.contains_key("cookie") => FakeServer::text(404, "down"),
+        path => quill_page(path, "", fixture!("quill-login-page.html")),
+    })
+    .await
+}
+
+#[tokio::test]
+async fn a_login_is_kept_when_the_search_after_it_fails() {
+    let Some(guest) = guest() else { return };
+    for backend in backends() {
+        let server = search_down().await;
+        let bench = Bench::new(&guest, backend, &[]).await;
+        let yaml = linked(QUILL, &[&server.base]);
+        let model = bench.insert(&yaml, credentials()).await;
+        let run = bench.search(&model).await;
+        assert_eq!(
+            run.result,
+            Err(IndexerError::search_failed_status("HTTP 404", 404))
+        );
+        assert_eq!(paths(&server, "POST").len(), 1);
+        assert_eq!(bench.cookies().await, ["sid=abc123"]);
+    }
+}
+
+/// The one stored session goes to the link the next search starts with.
+#[tokio::test]
+async fn a_login_on_another_mirror_is_kept_only_when_that_mirror_takes_over() {
+    let Some(guest) = guest() else { return };
+    let named = |sid: &'static str, works: bool| {
+        serve(move |seen| {
+            let ours = seen
+                .headers
+                .get("cookie")
+                .is_some_and(|cookie| cookie.contains(sid));
+            match seen.path.as_str() {
+                "/takelogin.php" => (
+                    200,
+                    vec![("set-cookie".to_owned(), format!("sid={sid}; Path=/"))],
+                    NO_ROWS.as_bytes().to_vec(),
+                ),
+                "/search" if ours && works => FakeServer::text(200, fixture!("quill-search.html")),
+                "/search" if ours => FakeServer::text(404, "down"),
+                path => quill_page(path, "", fixture!("quill-login-page.html")),
+            }
+        })
+    };
+    let first = named("first", false).await;
+    let second = named("second", false).await;
+    let third = named("third", true).await;
+
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL, &[&first.base, &second.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    assert!(bench.search(&model).await.result.is_err());
+    assert_eq!(paths(&second, "POST").len(), 1);
+    assert_eq!(bench.cookies().await, ["sid=first"]);
+
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL, &[&first.base, &second.base, &third.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    let run = bench.search(&model).await;
+    assert_eq!(run.promoted_link.as_ref(), Some(&third.base));
+    assert_eq!(bench.cookies().await, ["sid=third"]);
+}
+
+/// The engine swallows a failure inside a `download:` block, and only says
+/// that no selector matched.
+#[tokio::test]
+async fn a_failure_inside_a_download_block_names_the_cause() {
+    let Some(guest) = guest() else { return };
+    let block = "download:\n  selectors:\n    - selector: a.torrent\n      attribute: href\n";
+    let forbidden = always(403, "no").await;
+    let limited = always(429, "no").await;
+    let closed = format!("http://{}", closed_port().await);
+    let proxy = closed_port().await;
+    let proxy_url = format!("http://{proxy}");
+    let cases = [
+        (
+            forbidden.base.as_str(),
+            &[][..],
+            Some(IndexerError::search_failed_status("HTTP 403", 403)),
+        ),
+        (
+            limited.base.as_str(),
+            &[],
+            Some(IndexerError::rate_limited(
+                "Rate limit exceeded",
+                None,
+                None,
+                None,
+            )),
+        ),
+        (
+            closed.as_str(),
+            &[],
+            Some(IndexerError::ConnectionFailed(
+                "No answer from the tracker".to_owned(),
+            )),
+        ),
+        (
+            "http://8.8.8.8:8080",
+            &[("MYDIA_PROXY_URL", proxy_url.as_str())],
+            None,
+        ),
+    ];
+    for (base, vars, expected) in cases {
+        let bench = Bench::new(&guest, Backend::Sqlite, vars).await;
+        let yaml = format!("{}\n{block}", linked(LANTERN, &[base]));
+        let model = bench.insert(&yaml, json!({})).await;
+        let grab = bench.download(&model, &format!("{base}/t/101")).await;
+        let Err(GrabFailure::Tracker(error)) = grab else {
+            panic!("{base}: {grab:?}");
+        };
+        if let Some(expected) = expected {
+            assert_eq!(error, expected);
+        } else {
+            let named = format!("connection through proxy {proxy} failed: ");
+            assert!(
+                matches!(&error, IndexerError::ConnectionFailed(text) if text.starts_with(&named)),
+                "{error:?}"
+            );
+        }
+    }
+}

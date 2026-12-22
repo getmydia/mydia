@@ -20,7 +20,7 @@ use flate2::write::GzEncoder;
 use mydia_cardigann_engine::{Header, Host as _, HttpError, HttpReq, HttpResp, LogLevel};
 use mydia_indexers::adapters::cardigann::FlareSolverrOptions;
 use mydia_indexers::cardigann::flaresolverr::{FlareSolverrSettings, clearance_lookup};
-use mydia_indexers::cardigann::prowlarr::{GuestHost, HostOptions};
+use mydia_indexers::cardigann::prowlarr::{GuestHost, HostOptions, LoginStage};
 use mydia_net::gate::AddressPolicy;
 use mydia_net::{Client, Egress, vpn};
 use serde_json::{Value, json};
@@ -583,12 +583,77 @@ async fn the_login_form_is_noticed() {
         server.url("/login.php/more"),
     ] {
         host.http_request(get(&url)).await.unwrap();
-        assert!(!host.report().login_reached, "{url}");
+        assert_eq!(host.report().login, LoginStage::NotReached, "{url}");
     }
     host.http_request(get(&server.url("/login.php?returnto=x")))
         .await
         .unwrap();
-    assert!(host.report().login_reached);
+    assert_eq!(host.report().login, LoginStage::Shown);
+}
+
+#[tokio::test]
+async fn a_login_url_with_a_query_needs_that_query() {
+    let server = Server::start(|_| respond(200, &[], "ok")).await;
+    let host = GuestHost::new(HostOptions {
+        login_urls: vec![Url::parse(&server.url("/index.php?page=login")).unwrap()],
+        ..options("lantern-login-query")
+    });
+    for path in ["/index.php", "/index.php?q=a", "/index.php?page=torrents"] {
+        host.http_request(get(&server.url(path))).await.unwrap();
+        assert_eq!(host.report().login, LoginStage::NotReached, "{path}");
+    }
+    let login = server.url("/index.php?returnto=x&page=login");
+    host.http_request(get(&login)).await.unwrap();
+    assert_eq!(host.report().login, LoginStage::Shown);
+}
+
+/// Each step is a request whose path ends in the status it is answered with:
+/// `l` is a login URL, `P` a POST, `-` a request nothing answers.
+#[tokio::test]
+async fn a_login_is_followed_through_its_requests() {
+    let server = Server::start(|seen| {
+        let path = seen.uri.trim_start_matches(['/', 'a', 'l']);
+        respond(path.parse().unwrap(), &[], "")
+    })
+    .await;
+    let closed = format!("http://{}/l", closed_port().await);
+    for (requests, expected) in [
+        (&["l200"][..], LoginStage::NotReached),
+        (&["a200", "l200"], LoginStage::Shown),
+        (&["a403", "l200", "a404"], LoginStage::Shown),
+        (&["a401", "l302", "a200"], LoginStage::Shown),
+        (&["a302", "l200", "Pa302", "a200"], LoginStage::Submitted),
+        (&["a200", "l200", "Pa403"], LoginStage::Submitted),
+        (&["a503", "a200", "l200"], LoginStage::Shown),
+        (&["a429", "l200", "a200"], LoginStage::Broken),
+        (&["a500", "l200"], LoginStage::Broken),
+        (&["a200", "l403"], LoginStage::Broken),
+        (&["a200", "-"], LoginStage::Broken),
+        (&["a200", "l302", "a503"], LoginStage::Broken),
+        (&["a200", "l200", "-"], LoginStage::Broken),
+        (&["a200", "l200", "Pa503"], LoginStage::Broken),
+        (&["a200", "l200", "Pa200", "a429"], LoginStage::Broken),
+    ] {
+        let login = |status| Url::parse(&server.url(&format!("/l{status}"))).unwrap();
+        let host = GuestHost::new(HostOptions {
+            login_urls: vec![
+                login(200),
+                login(302),
+                login(403),
+                Url::parse(&closed).unwrap(),
+            ],
+            ..options("lantern-login-stages")
+        });
+        for step in requests {
+            let method = if step.starts_with('P') { "POST" } else { "GET" };
+            let url = match step.trim_start_matches('P') {
+                "-" => closed.clone(),
+                path => server.url(&format!("/{path}")),
+            };
+            let _ = host.http_request(request(method, &url, &[], None)).await;
+        }
+        assert_eq!(host.report().login, expected, "{requests:?}");
+    }
 }
 
 /// A tracker behind Cloudflare: only the clearance cookie gets past it.
