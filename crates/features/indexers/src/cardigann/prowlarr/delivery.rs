@@ -553,7 +553,10 @@ fn insecure(cause: &str) -> bool {
         "certificate",
         "received fatal alert",
         "received corrupt message",
-        "received unexpected",
+        // Not just the first two words: the HTTP client says "received
+        // unexpected message from connection" where there is no TLS at all.
+        "received unexpected message: got",
+        "received unexpected handshake message",
         "peer is incompatible",
         "peer misbehaved",
         "peer doesn't support",
@@ -885,6 +888,22 @@ mod tests {
                 INSECURE,
             ),
             ("tls handshake eof", INSECURE, INSECURE),
+            (
+                "received unexpected message: got ApplicationData when expecting Handshake",
+                INSECURE,
+                INSECURE,
+            ),
+            (
+                "received unexpected handshake message: got Finished when expecting ServerHello",
+                INSECURE,
+                INSECURE,
+            ),
+            // The HTTP client's, about an answer it did not ask for.
+            (
+                "received unexpected message from connection",
+                UNREACHABLE,
+                PROXY,
+            ),
             ("operation timed out", STALLED, STALLED),
             ("dns error", UNREACHABLE, PROXY),
         ] {

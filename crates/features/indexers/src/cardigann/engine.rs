@@ -23,7 +23,7 @@ use mydia_settings::ConfigReloaded;
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
-use tokio::task::{AbortHandle, JoinHandle, spawn_blocking};
+use tokio::task::{AbortHandle, spawn_blocking};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use utoipa::ToSchema;
 
@@ -254,6 +254,8 @@ struct Inner {
     /// Never held across an await.
     state: Mutex<State>,
     watcher: Mutex<Option<AbortHandle>>,
+    /// The number of the last measurement that is done.
+    measured: watch::Sender<u64>,
 }
 
 struct State {
@@ -275,9 +277,12 @@ struct State {
     /// the disk, so nothing does that while it holds the state, and the events
     /// of a download repeat this.
     cache_bytes: Option<u64>,
-    /// Measurements started so far, and the latest of them that is done.
+    /// The number of the running measurement, and of the last one asked for,
+    /// which is the next one when the cache changed since the running one began.
+    /// There is never more than one at a time: on a disk that hangs, each holds
+    /// a thread that nothing gives back.
+    measuring: Option<u64>,
     measurements: u64,
-    measured: u64,
 }
 
 impl State {
@@ -316,8 +321,8 @@ impl CardigannEngines {
             failures: 0,
             removing: false,
             cache_bytes: None,
+            measuring: None,
             measurements: 0,
-            measured: 0,
         });
         Self(Arc::new(Inner {
             source,
@@ -327,6 +332,7 @@ impl CardigannEngines {
             clock,
             state,
             watcher: Mutex::default(),
+            measured: watch::Sender::new(0),
         }))
     }
 
@@ -350,7 +356,7 @@ impl CardigannEngines {
         // Before the setting is read, so no change is missed.
         let mut reloads = self.0.events.subscribe::<ConfigReloaded>();
         let mut cache_changes = self.0.source.cache_changes();
-        self.measure_soon();
+        self.request_measurement(true);
         self.reconcile();
         let engines = self.clone();
         let task = tokio::spawn(async move {
@@ -360,7 +366,9 @@ impl CardigannEngines {
                         Err(RecvError::Closed) => return,
                         _ => engines.reconcile(),
                     },
-                    Ok(()) = cache_changes.changed() => drop(engines.measure_soon()),
+                    Ok(()) = cache_changes.changed() => {
+                        engines.request_measurement(true);
+                    }
                 }
             }
         });
@@ -483,50 +491,73 @@ impl CardigannEngines {
         }
     }
 
-    /// Looks up the size of the cached engine for [`Self::snapshot`], and
-    /// publishes it when it changed. When it cannot be told, the last one
-    /// stays: "none" would take away the way to remove it.
+    /// Looks up the size of the cached engine for [`Self::snapshot`], after
+    /// whatever the caller did to the cache, and publishes it when it changed.
     pub async fn measure_cache(&self) {
-        let measurement = {
-            let mut state = self.state();
+        self.measurement(self.request_measurement(true)).await;
+    }
+
+    /// Returns the number of the measurement that answers this request. A
+    /// running one does, unless the cache `changed` after it began: then
+    /// another follows it, however many changes there were.
+    fn request_measurement(&self, changed: bool) -> u64 {
+        let mut state = self.state();
+        if let Some(running) = state.measuring {
+            if changed {
+                state.measurements = running + 1;
+            }
+        } else {
             state.measurements += 1;
-            state.measurements
-        };
-        let source = self.0.source.clone();
-        let bytes = match spawn_blocking(move || source.cache_bytes()).await {
-            Ok(Ok(bytes)) => bytes,
-            Ok(Err(error)) => {
+            state.measuring = Some(state.measurements);
+            // In the background, so a slow disk holds up nothing.
+            tokio::spawn(self.clone().run_measurements(state.measurements));
+        }
+        state.measurements
+    }
+
+    /// Waits until that measurement is done.
+    async fn measurement(&self, number: u64) {
+        let mut measured = self.0.measured.subscribe();
+        // Only fails when the sender is gone, which `self` has.
+        let _ = measured.wait_for(|done| *done >= number).await;
+    }
+
+    /// When the size cannot be told, the last one stays: "none" would take away
+    /// the way to remove the engine.
+    async fn run_measurements(self, mut number: u64) {
+        loop {
+            let source = self.0.source.clone();
+            let measured = spawn_blocking(move || source.cache_bytes()).await;
+            if let Ok(Err(error)) = &measured {
                 // The kind alone, which cannot name the directory.
                 let kind = error.kind();
                 tracing::warn!(%kind, "Cardigann: could not read the cached engine's size");
-                return;
             }
-            Err(_) => return,
-        };
-        let mut state = self.state();
-        // One that started later knows better.
-        if measurement < state.measured {
-            return;
+            let next = {
+                let mut state = self.state();
+                if let Ok(Ok(bytes)) = measured
+                    && state.cache_bytes != bytes
+                {
+                    state.cache_bytes = bytes;
+                    self.publish(&state);
+                }
+                state.measuring = Some(state.measurements).filter(|last| *last > number);
+                state.measuring
+            };
+            self.0.measured.send_replace(number);
+            let Some(next) = next else {
+                return;
+            };
+            number = next;
         }
-        state.measured = measurement;
-        if state.cache_bytes != bytes {
-            state.cache_bytes = bytes;
-            self.publish(&state);
-        }
-    }
-
-    /// [`Self::measure_cache`] in the background, so a slow disk holds up
-    /// nothing.
-    fn measure_soon(&self) -> JoinHandle<()> {
-        let engines = self.clone();
-        tokio::spawn(async move { engines.measure_cache().await })
     }
 
     /// The state with the size of the cached engine as it is now, or as last
     /// measured when the disk does not answer soon.
     pub async fn measured_snapshot(&self) -> CardigannEngineStatus {
+        let number = self.request_measurement(false);
         // Goes on after that, and publishes what it finds.
-        let _ = timeout(MEASURE_TIMEOUT, self.measure_soon()).await;
+        let _ = timeout(MEASURE_TIMEOUT, self.measurement(number)).await;
         self.snapshot()
     }
 

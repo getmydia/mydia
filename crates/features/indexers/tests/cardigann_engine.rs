@@ -1112,6 +1112,77 @@ async fn an_unreadable_cache_keeps_its_last_size() {
     assert_eq!(bench.engines.snapshot().cache_bytes, None);
 }
 
+/// Each look at the size takes a thread, which a disk that hangs does not give
+/// back. However often it is asked for, one look waits, and one more follows
+/// when something changed after that one began.
+#[tokio::test]
+async fn a_hung_disk_is_not_asked_again_and_again() {
+    let looks = |bench: &Bench| bench.source.measurements.load(Ordering::SeqCst);
+    for (changes, expected) in [(0, 1), (3, 2)] {
+        let bench = Bench::new(Backend::Sqlite, &[]).await;
+        let (disk, hung) = std::sync::mpsc::channel::<()>();
+        *bench.source.finish_measuring.lock().unwrap() = Some(hung);
+        bench.engines.start();
+        while looks(&bench) == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        for _ in 0..changes {
+            bench.source.cache_changed.send_replace(());
+            settle().await;
+        }
+        *bench.source.cached.lock().unwrap() = Some(5);
+        let engines = &bench.engines;
+        let asked = std::time::Instant::now();
+        let (one, two, three) = tokio::join!(
+            engines.measured_snapshot(),
+            engines.measured_snapshot(),
+            engines.measured_snapshot(),
+        );
+        assert!(asked.elapsed() < Duration::from_secs(5));
+        for status in [one, two, three] {
+            assert_eq!(status.cache_bytes, None);
+        }
+        assert_eq!(looks(&bench), 1);
+
+        drop(disk);
+        while engines.snapshot().cache_bytes.is_none() || looks(&bench) < expected {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        settle().await;
+        assert_eq!(looks(&bench), expected);
+        // The next one looks again.
+        *bench.source.cached.lock().unwrap() = Some(6);
+        assert_eq!(engines.measured_snapshot().await.cache_bytes, Some(6));
+        assert_eq!(looks(&bench), expected + 1);
+    }
+}
+
+/// A look that began before the deletion may still have seen the file.
+#[tokio::test]
+async fn a_removal_waits_for_a_look_that_began_after_it() {
+    let bench = Bench::new(Backend::Sqlite, &[]).await;
+    *bench.source.cached.lock().unwrap() = Some(5);
+    let (disk, hung) = std::sync::mpsc::channel::<()>();
+    *bench.source.finish_measuring.lock().unwrap() = Some(hung);
+    let engines = bench.engines.clone();
+    let early = tokio::spawn(async move { engines.measure_cache().await });
+    while bench.source.measurements.load(Ordering::SeqCst) == 0 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let engines = bench.engines.clone();
+    let removal = tokio::spawn(async move { engines.remove_cache().await });
+    while bench.source.deletions.load(Ordering::SeqCst) == 0 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!removal.is_finished());
+    drop(disk);
+    removal.await.unwrap().unwrap();
+    early.await.unwrap();
+    assert_eq!(bench.source.measurements.load(Ordering::SeqCst), 2);
+    assert_eq!(bench.engines.snapshot().cache_bytes, None);
+}
+
 /// A download that started during the deletion would lose its file.
 #[tokio::test]
 async fn a_switch_during_the_removal_starts_after_it() {

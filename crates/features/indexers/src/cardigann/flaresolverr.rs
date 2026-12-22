@@ -494,7 +494,8 @@ mod tests {
 
     #[test]
     fn clearance_ignores_requests_without_matching_cookies_or_user_agent() {
-        let url = "https://tracker.example.test/search";
+        // Its own host: the cache is shared by the whole process.
+        let url = "https://unmatched.example.test/search";
         let cookies = vec![SolvedCookie {
             name: "cf_clearance".to_owned(),
             value: "abc".to_owned(),
