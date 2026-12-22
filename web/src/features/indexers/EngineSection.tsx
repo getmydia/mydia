@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import type { Flash } from "../accounts/adminUi";
+import { ApiFailure, type Flash } from "../accounts/adminUi";
 import { EnvLockBadge } from "./adminChrome";
 import {
   type CardigannEngineKind,
@@ -15,7 +15,7 @@ import {
   retryCardigannEngine,
 } from "./api";
 import { HeroIcon } from "./heroicon";
-import { errorText, formatSize, type Translate } from "./presentation";
+import { formatSize, type Translate } from "./presentation";
 
 const DOCS_URL =
   "https://docs.mydia.dev/latest/using/how-to/cardigann-indexers/#using-the-prowlarr-based-engine-experimental";
@@ -44,9 +44,7 @@ function engineChoices(t: Translate): Engine[] {
     {
       key: "prowlarr",
       badge: t("Recommended for private trackers"),
-      subline: t(
-        "Prowlarr's Cardigann code, compiled from C# and built into Mydia. No Prowlarr server involved.",
-      ),
+      subline: t("Runs Prowlarr's own Cardigann code inside Mydia. No Prowlarr server involved."),
       pros: [
         t("Logs in to private trackers with Prowlarr's own code"),
         t("Runs Prowlarr's own engine, so results match Prowlarr closely"),
@@ -76,6 +74,16 @@ function transitionTitle(t: Translate, { state }: CardigannTransition): string {
   }
 }
 
+/** The server's reason, or `null` when it never answered. */
+function refusal(t: Translate, error: unknown): string | null {
+  if (!(error instanceof ApiFailure)) {
+    return null;
+  }
+  // A missing permission is answered without the usual envelope.
+  const { message } = (error.cause ?? {}) as { message?: unknown };
+  return error.message || (typeof message === "string" && message) || t("Unknown error");
+}
+
 /**
  * `CardigannEngineComponents.engine_section/1`: the engine summary line, the
  * picker behind "Change", and how far a switch is.
@@ -95,50 +103,72 @@ export function EngineSection({
   // Until the server answers. The mutation's own state arrives a tick late, and
   // React would put the radio back for that long.
   const [picked, setPicked] = useState<CardigannEngineKind | null>(null);
+  // Shown here and not at the top of the page, which a phone has scrolled away.
+  const [problem, setProblem] = useState<string | null>(null);
   const transition = status.transition ?? null;
 
-  // One at a time, so the answer to an earlier choice cannot come last.
-  const scope = { id: "cardigann-engine" };
-  const failed = (text: string) => {
-    onFlash({ kind: "error", text });
+  const alike = {
+    // One at a time, so the answer to an earlier choice cannot come last.
+    scope: { id: "cardigann-engine" },
+    // By default a browser without a network would hold the request back and
+    // send it later, with no word about it.
+    networkMode: "always",
+  } as const;
+  const starting = () => {
+    onFlash(null);
+    setProblem(null);
+  };
+  const failed = (error: unknown, tell: (reason: string) => string) => {
+    const reason = refusal(t, error);
+    setProblem(
+      reason === null
+        ? t("Could not reach the server. Check your connection and try again.")
+        : tell(reason),
+    );
     // A refusal means that this page shows an old state.
     void queryClient.invalidateQueries({ queryKey: indexersKeys.engine() });
   };
   const choose = useMutation({
-    scope,
+    ...alike,
     mutationFn: (engine: CardigannEngineKind) =>
       changeCardigannEngine(queryClient, () => chooseCardigannEngine(engine)),
-    onMutate: () => onFlash(null),
+    onMutate: starting,
     onError: (error) =>
-      failed(
-        t("Could not switch engine: %{reason}", { reason: errorText(error, t("Unknown error")) }),
-      ),
+      failed(error, (reason) => t("Could not switch engine: %{reason}", { reason })),
   });
-  // The buttons of these two disappear once they worked, which would send the
-  // keyboard back to the top of the page.
-  const keepPlace = () => section.current?.focus();
+  // The buttons of the next two disappear once they worked, which would send the
+  // keyboard back to the top of the page. Someone who went elsewhere stays there.
+  const pressed = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (pressed.current && !pressed.current.isConnected) {
+      pressed.current = null;
+      if (document.activeElement === document.body) {
+        section.current?.focus({ preventScroll: true });
+      }
+    }
+  });
   const retry = useMutation({
-    scope,
+    ...alike,
     mutationFn: () => changeCardigannEngine(queryClient, retryCardigannEngine),
-    onMutate: () => onFlash(null),
-    onSuccess: keepPlace,
-    onError: (error) => failed(errorText(error, t("An error occurred"))),
+    onMutate: starting,
+    onError: (error) => failed(error, (reason) => reason),
   });
   const removeCache = useMutation({
-    scope,
+    ...alike,
     mutationFn: (_bytes: number) => changeCardigannEngine(queryClient, removeCardigannEngineCache),
-    onMutate: () => onFlash(null),
+    onMutate: starting,
     onSuccess: (_status, bytes) => {
       onFlash({
         kind: "info",
         text: t("Removed the cached Prowlarr-based engine (%{size})", { size: formatSize(bytes) }),
       });
-      keepPlace();
     },
-    onError: (error) => failed(errorText(error, t("An error occurred"))),
+    onError: (error) => failed(error, (reason) => reason),
   });
 
   const pick = (engine: CardigannEngineKind) => {
+    // The end of the switch must not take the cards away from under the keyboard.
+    setExpanded(true);
     setPicked(engine);
     // Called for the last of several quick choices only.
     choose.mutate(engine, { onSettled: () => setPicked(null) });
@@ -147,6 +177,7 @@ export function EngineSection({
   // While library indexers are disabled no engine runs, and the choice waits.
   const shown = status.enabled ? status.active : status.desired;
   const switching = transition !== null && transition.state !== "failed";
+  const open = expanded || transition !== null;
   const cacheBytes = status.active === "builtin" && !transition ? status.cache_bytes : null;
 
   return (
@@ -162,14 +193,19 @@ export function EngineSection({
         <h3 id={headingId} className="font-semibold text-sm">
           {t("How library indexers run")}
         </h3>
-        {status.locked && <EnvLockBadge tip={t("Set by CARDIGANN_ENGINE")} />}
+        {status.locked && (
+          <>
+            <EnvLockBadge tip={t("Set by CARDIGANN_ENGINE")} />
+            <span className="text-xs opacity-70">{t("Set by CARDIGANN_ENGINE")}</span>
+          </>
+        )}
         <span className="text-sm opacity-70">
           {t("Engine:")}{" "}
           <span id="cardigann-engine-active" className="font-medium">
             {engineName(t, shown)}
           </span>
         </span>
-        {!transition && (
+        {!transition && !status.locked && (
           <button
             id="cardigann-engine-toggle"
             type="button"
@@ -191,7 +227,7 @@ export function EngineSection({
         {/* Apart from the panel, so the progress in it is not read out on every event. */}
         <p role="status" className="sr-only">
           {transition
-            ? [transitionTitle(t, transition), transition.error].filter(Boolean).join(" ")
+            ? [transitionTitle(t, transition), transition.error].filter(Boolean).join(". ")
             : `${t("Engine:")} ${engineName(t, shown)}`}
         </p>
       </div>
@@ -205,45 +241,64 @@ export function EngineSection({
           <HeroIcon name="hero-information-circle" className="w-5 h-5" />
           <span className="min-w-0 [overflow-wrap:anywhere]">
             {t(
-              "Library indexers are disabled by ENABLE_CARDIGANN. The chosen engine is used once they are enabled.",
+              "Library indexers are disabled by the ENABLE_CARDIGANN environment variable. The chosen engine is used once they are enabled.",
             )}
           </span>
         </div>
       )}
-      {(expanded || transition) && (
-        <div id="cardigann-engine-cards" className="space-y-3">
-          <div role="radiogroup" aria-labelledby={headingId} className="grid gap-3 sm:grid-cols-2">
-            {engineChoices(t).map((engine) => (
-              <EngineCard
-                key={engine.key}
-                engine={engine}
-                selected={engine.key === selected}
-                active={status.enabled && engine.key === status.active}
-                switching={switching && engine.key === "prowlarr"}
-                locked={status.locked}
-                onChoose={() => pick(engine.key)}
-              />
-            ))}
-          </div>
-          {cacheBytes != null && (
-            <button
-              id="cardigann-engine-remove-cache"
-              type="button"
-              className="btn btn-ghost btn-xs text-start max-sm:h-auto max-sm:py-1"
-              disabled={removeCache.isPending}
-              onClick={() => removeCache.mutate(cacheBytes)}
-            >
-              <HeroIcon name="hero-trash" className="w-3 h-3" />
-              {t("Remove cached Prowlarr-based engine (%{size})", { size: formatSize(cacheBytes) })}
-            </button>
-          )}
+      {open && (
+        <div
+          id="cardigann-engine-cards"
+          role="radiogroup"
+          aria-labelledby={headingId}
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          {engineChoices(t).map((engine) => (
+            <EngineCard
+              key={engine.key}
+              engine={engine}
+              selected={engine.key === selected}
+              active={status.enabled && engine.key === status.active}
+              switching={switching && engine.key === "prowlarr"}
+              locked={status.locked}
+              onChoose={() => pick(engine.key)}
+            />
+          ))}
+        </div>
+      )}
+      {(open || status.locked) && cacheBytes != null && (
+        <button
+          id="cardigann-engine-remove-cache"
+          type="button"
+          className="btn btn-ghost btn-xs text-start max-sm:h-auto max-sm:py-1"
+          // Disabling it would lose the keyboard's place if this fails.
+          aria-disabled={removeCache.isPending}
+          onClick={(event) => {
+            if (!removeCache.isPending) {
+              pressed.current = event.currentTarget;
+              removeCache.mutate(cacheBytes);
+            }
+          }}
+        >
+          <HeroIcon name="hero-trash" className="w-3 h-3" />
+          {t("Remove cached Prowlarr-based engine (%{size})", { size: formatSize(cacheBytes) })}
+        </button>
+      )}
+      {problem && (
+        <div id="cardigann-engine-problem" role="alert" className="alert alert-error flex">
+          <HeroIcon name="hero-x-circle" className="w-5 h-5 shrink-0" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{problem}</span>
         </div>
       )}
       {transition && (
         <TransitionPanel
           transition={transition}
+          locked={status.locked}
           retrying={retry.isPending}
-          onRetry={() => retry.mutate()}
+          onRetry={(button) => {
+            pressed.current = button;
+            retry.mutate();
+          }}
         />
       )}
     </section>
@@ -288,7 +343,7 @@ function EngineCard({
             value={engine.key}
             className="radio radio-primary radio-sm"
             aria-labelledby={`${id}-name`}
-            aria-describedby={`${id}-subline ${id}-points`}
+            aria-describedby={`${id}-state ${id}-badge ${id}-subline ${id}-points`}
             checked={selected}
             disabled={locked}
             onChange={onChoose}
@@ -296,8 +351,14 @@ function EngineCard({
           <span id={`${id}-name`} className="font-medium whitespace-nowrap">
             {engineName(t, engine.key)}
           </span>
-          {active && <span className="badge badge-success badge-sm">{t("Active")}</span>}
-          {switching && <span className="badge badge-info badge-sm">{t("Switching")}</span>}
+          {(active || switching) && (
+            <span
+              id={`${id}-state`}
+              className={`badge badge-sm ${switching ? "badge-info" : "badge-success"}`}
+            >
+              {switching ? t("Switching") : t("Active")}
+            </span>
+          )}
           {engine.badge && (
             <span id={`${id}-badge`} className="badge badge-primary badge-sm">
               {engine.badge}
@@ -317,7 +378,9 @@ function EngineCard({
           {engine.cons.map((con) => (
             <li key={con} className="flex gap-2 opacity-80">
               <HeroIcon name="hero-minus-circle" className="w-4 h-4 text-warning shrink-0" />
-              {con}
+              <span>
+                <span className="sr-only">{t("Drawback:")}</span> {con}
+              </span>
             </li>
           ))}
         </ul>
@@ -337,12 +400,14 @@ function downloaded({ bytes, total }: CardigannTransition): string {
 
 function TransitionPanel({
   transition,
+  locked,
   retrying,
   onRetry,
 }: {
   transition: CardigannTransition;
+  locked: boolean;
   retrying: boolean;
-  onRetry: () => void;
+  onRetry: (button: HTMLElement) => void;
 }) {
   const t = useT();
   const display = useTimeDisplay();
@@ -359,20 +424,25 @@ function TransitionPanel({
             <p className="font-medium">{title}</p>
             <p>{transition.error}</p>
             <p className="text-xs opacity-80">{t("Searches keep using the built-in engine.")}</p>
-            {transition.retry_at && (
-              <p className="text-xs opacity-80">
-                {t("Next attempt at %{time}.", {
-                  time: formatDisplay(transition.retry_at, "time", display),
-                })}
-              </p>
-            )}
+            <p className="text-xs opacity-80">
+              {transition.retry_at
+                ? t("Next attempt at %{time}.", {
+                    time: formatDisplay(transition.retry_at, "time", display),
+                  })
+                : t("Mydia will not try again by itself.")}
+              {!transition.retry_at && !locked && ` ${t("Choose Built-in to end the switch.")}`}
+            </p>
           </div>
           <button
             id="cardigann-engine-retry"
             type="button"
             className="btn btn-sm self-start sm:self-center"
-            disabled={retrying}
-            onClick={onRetry}
+            aria-disabled={retrying}
+            onClick={(event) => {
+              if (!retrying) {
+                onRetry(event.currentTarget);
+              }
+            }}
           >
             {t("Retry now")}
           </button>

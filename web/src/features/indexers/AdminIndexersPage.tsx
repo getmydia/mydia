@@ -303,7 +303,19 @@ export function AdminIndexersPage() {
   const fs = flaresolverr.data;
   const flaresolverrAvailable = Boolean(fs?.configured && fs.status !== "disabled");
   const engineStatus = engine.data;
-  // Without any and while they are disabled, only the engine section is left to say so.
+  // While they are disabled, the engine is only worth a mention if it matters:
+  // for the indexers there are, or for a choice or a file someone left. Once
+  // shown it stays, or undoing the choice would take the section away.
+  const engineMatters =
+    engineStatus !== undefined &&
+    (engineStatus.enabled ||
+      libraryDefinitions.length > 0 ||
+      engineStatus.desired === "prowlarr" ||
+      engineStatus.cache_bytes != null);
+  const [engineShown, setEngineShown] = useState(false);
+  if (engineMatters && !engineShown) {
+    setEngineShown(true);
+  }
   const libraryVisible = libraryDefinitions.length > 0 || Boolean(engineStatus?.enabled);
   const statsFor = (id: string) => stats.data?.[id] ?? [];
   const closeDropdown = () => {
@@ -548,7 +560,7 @@ export function AdminIndexersPage() {
         )
       )}
 
-      {loaded && (
+      {loaded && engineShown && (
         <AdminSection
           id="library-indexers-section"
           title={t("Library Indexers")}

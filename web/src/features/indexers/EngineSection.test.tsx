@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
@@ -40,8 +41,8 @@ const conflict = (message: string) => ({
   body: { error: { code: "conflict", message } },
 });
 
-async function openPage(initial: Status, extra: Routes = {}) {
-  const calls = stubApi({
+function routes(initial: Status, extra: Routes = {}): Routes {
+  return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/indexers/": { body: { data: [] } },
@@ -50,7 +51,11 @@ async function openPage(initial: Status, extra: Routes = {}) {
     "GET /api/v1/indexers/search/stats": { body: {} },
     [`GET ${ENGINE}`]: { body: initial },
     ...extra,
-  });
+  };
+}
+
+async function openPage(initial: Status, extra: Routes = {}) {
+  const calls = stubApi(routes(initial, extra));
   renderApp("/admin/indexers");
   const section = await screen.findByRole("region", { name: "How library indexers run" });
   return { calls, section: within(section) };
@@ -70,6 +75,44 @@ const emit = (payload: Status) =>
   settled(() => FakeEventSource.last!.emit("indexers.cardigann_engine", payload));
 const requests = (calls: Call[], method: string, path: string) =>
   calls.filter((call) => call.method === method && call.path === path);
+
+/** As a person does: the browser focuses what is clicked, `fireEvent` does not. */
+function click(element: HTMLElement) {
+  element.focus();
+  fireEvent.click(element);
+}
+const region = () => screen.getByRole("region", { name: "How library indexers run" });
+const lostConnection = () => {
+  throw new TypeError("Failed to fetch");
+};
+const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
+
+const LANTERN = {
+  id: "00000000-0000-4000-8000-0000000000aa",
+  indexer_id: "lantern-public",
+  name: "Lantern Public",
+  description: "Invented tracker",
+  language: "en-US",
+  type: "public",
+  encoding: "UTF-8",
+  links: { default: "http://lantern.example/" },
+  active_link: "http://lantern.example/",
+  link_status: null,
+  capabilities: {},
+  schema_version: "v11",
+  enabled: true,
+  in_library: true,
+  config: {},
+  health_status: "healthy",
+  last_health_check_at: null,
+  last_successful_query_at: null,
+  consecutive_failures: 0,
+  flaresolverr_required: false,
+  flaresolverr_enabled: false,
+  last_synced_at: null,
+  inserted_at: "2027-01-01T00:00:00Z",
+  updated_at: "2027-01-01T00:00:00Z",
+};
 
 /** A reply that is held back until `answer` is called. */
 function heldReply() {
@@ -118,15 +161,15 @@ test("a_choice_shows_before_the_server_answers", async () => {
 });
 
 test("a_refused_choice_shows_the_server_message", async () => {
-  await openPage(status(), {
+  const { section } = await openPage(status(), {
     [`PUT ${ENGINE}`]: conflict("Set by the CARDIGANN_ENGINE environment variable"),
   });
   change();
   fireEvent.click(card(PROWLARR_NAME));
-  const flash = await screen.findByText(
+  const error = await section.findByText(
     "Could not switch engine: Set by the CARDIGANN_ENGINE environment variable",
   );
-  expect(flash.closest("[role=alert]")).toBeInTheDocument();
+  expect(error.closest("[role=alert]")).toBeInTheDocument();
   expect(card("Built-in")).toBeChecked();
 });
 
@@ -173,16 +216,14 @@ test("state_changes_are_announced_and_progress_is_not", async () => {
   expect(live).toHaveTextContent(/^Downloading the Prowlarr-based engine$/);
   await emit(switching({ state: "downloading", bytes: 2 * MB, total: 20 * MB }));
   expect(live).toHaveTextContent(/^Downloading the Prowlarr-based engine$/);
-  await emit(switching({ state: "failed", error: "could not download it: timed out" }));
-  expect(live).toHaveTextContent(
-    "The Prowlarr-based engine is not available could not download it: timed out",
-  );
+  await emit(switching({ state: "failed", error: "It took too long." }));
+  expect(live).toHaveTextContent("The Prowlarr-based engine is not available. It took too long.");
   await emit(status({ desired: "prowlarr", active: "prowlarr" }));
   expect(live).toHaveTextContent("Engine: Prowlarr-based");
 });
 
 test("a_failure_shows_the_reason_as_text_and_can_be_retried", async () => {
-  const reason = "could not download the Cardigann engine: <b>timed out</b>";
+  const reason = "The server answered with <b>HTTP error 404</b>.";
   const { calls, section } = await openPage(
     switching({ state: "failed", error: reason, retry_at: "2027-03-01T10:20:00Z" }),
     { [`POST ${ENGINE}/retry`]: { body: switching({ state: "pending" }) } },
@@ -200,22 +241,36 @@ test("a_failure_shows_the_reason_as_text_and_can_be_retried", async () => {
     await screen.findByRole("progressbar", { name: "Preparing the Prowlarr-based engine" }),
   ).toBeInTheDocument();
   expect(requests(calls, "POST", `${ENGINE}/retry`)).toHaveLength(1);
-  // The button is gone, and the keyboard's place with it.
-  expect(screen.getByRole("region", { name: "How library indexers run" })).toHaveFocus();
 });
 
 test("a_permanent_failure_has_no_retry_time", async () => {
   await openPage(
-    switching({ state: "failed", error: "there is no Cardigann engine for haiku-m68k" }),
+    switching({
+      state: "failed",
+      error: "There is no Prowlarr-based engine for this platform (haiku-m68k).",
+    }),
   );
   expect(screen.getByRole("button", { name: "Retry now" })).toBeEnabled();
   expect(screen.queryByText(/Next attempt/)).not.toBeInTheDocument();
+  expect(screen.getByText(/Mydia will not try again by itself\./)).toHaveTextContent(
+    "Choose Built-in to end the switch.",
+  );
 });
 
-test("a_locked_engine_cannot_be_chosen", async () => {
-  const { section } = await openPage(status({ locked: true }));
-  change();
-  expect(section.getByText("ENV")).toHaveAttribute("data-tip", "Set by CARDIGANN_ENGINE");
+test("a_locked_permanent_failure_does_not_offer_the_builtin", async () => {
+  await openPage({ ...switching({ state: "failed", error: "It is damaged." }), locked: true });
+  expect(screen.getByText(/Mydia will not try again by itself\./)).toBeInTheDocument();
+  expect(screen.queryByText(/end the switch/)).not.toBeInTheDocument();
+});
+
+test("a_locked_engine_says_why_and_offers_no_change", async () => {
+  const { section } = await openPage(status({ locked: true, cache_bytes: MB }));
+  expect(section.getByText("Set by CARDIGANN_ENGINE")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
+  // Which engine runs is fixed, the unused file is not.
+  expect(removeButton()).toBeInTheDocument();
+
+  await emit({ ...switching({ state: "loading" }), locked: true });
   expect(card("Built-in")).toBeDisabled();
   expect(card(PROWLARR_NAME)).toBeDisabled();
 });
@@ -244,10 +299,12 @@ test("the_cached_engine_can_be_removed_only_while_the_builtin_is_idle", async ()
 
 test("a_refused_removal_shows_the_server_message", async () => {
   const message = "Switch to the built-in engine before removing the cached one";
-  await openPage(status({ cache_bytes: MB }), { [`DELETE ${ENGINE}/cache`]: conflict(message) });
+  const { section } = await openPage(status({ cache_bytes: MB }), {
+    [`DELETE ${ENGINE}/cache`]: conflict(message),
+  });
   change();
   fireEvent.click(removeButton()!);
-  expect((await screen.findByText(message)).closest("[role=alert]")).toBeInTheDocument();
+  expect((await section.findByText(message)).closest("[role=alert]")).toBeInTheDocument();
 });
 
 test("disabled_library_indexers_are_explained_and_do_not_look_like_a_stuck_switch", async () => {
@@ -255,7 +312,9 @@ test("disabled_library_indexers_are_explained_and_do_not_look_like_a_stuck_switc
   const { calls, section } = await openPage(chosen, {
     [`PUT ${ENGINE}`]: { body: status({ enabled: false }) },
   });
-  expect(section.getByText(/^Library indexers are disabled/)).toHaveTextContent("ENABLE_CARDIGANN");
+  expect(section.getByText(/^Library indexers are disabled/)).toHaveTextContent(
+    "disabled by the ENABLE_CARDIGANN environment variable.",
+  );
   expect(document.getElementById("cardigann-engine-active")).toHaveTextContent(PROWLARR_NAME);
   expect(screen.queryByRole("button", { name: /Add More/ })).not.toBeInTheDocument();
   change();
@@ -304,4 +363,197 @@ test("a_slow_load_does_not_undo_a_newer_event", async () => {
   await screen.findByRole("region", { name: "How library indexers run" });
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(document.getElementById("cardigann-engine-active")).toHaveTextContent(PROWLARR_NAME);
+});
+
+test("choosing_the_builtin_during_a_failure_keeps_the_picker_and_the_focus", async () => {
+  await openPage(switching({ state: "failed", error: "It took too long." }), {
+    [`PUT ${ENGINE}`]: { body: status({ cache_bytes: 107 * MB }) },
+  });
+  click(card("Built-in"));
+  await waitFor(() => expect(removeButton()).toBeInTheDocument());
+  expect(screen.queryByText("It took too long.")).not.toBeInTheDocument();
+  expect(card("Built-in")).toBeChecked();
+  expect(card("Built-in")).toHaveFocus();
+});
+
+test("choosing_a_card_keeps_the_focus_on_it", async () => {
+  await openPage(status(), { [`PUT ${ENGINE}`]: { body: switching({ state: "pending" }) } });
+  change();
+  click(card(PROWLARR_NAME));
+  await screen.findByRole("progressbar");
+  expect(card(PROWLARR_NAME)).toHaveFocus();
+});
+
+test("a_retry_that_worked_leaves_the_focus_in_the_section", async () => {
+  await openPage(switching({ state: "failed", error: "It took too long." }), {
+    [`POST ${ENGINE}/retry`]: { body: switching({ state: "pending" }) },
+  });
+  click(screen.getByRole("button", { name: "Retry now" }));
+  await screen.findByRole("progressbar");
+  await waitFor(() => expect(region()).toHaveFocus());
+});
+
+test("a_removal_leaves_the_focus_in_the_section", async () => {
+  await openPage(status({ cache_bytes: MB }), { [`DELETE ${ENGINE}/cache`]: { body: status() } });
+  change();
+  click(removeButton()!);
+  await waitFor(() => expect(removeButton()).not.toBeInTheDocument());
+  await waitFor(() => expect(region()).toHaveFocus());
+});
+
+test("a_slow_retry_does_not_take_the_focus_from_elsewhere", async () => {
+  const held = heldReply();
+  const { calls, section } = await openPage(
+    switching({ state: "failed", error: "It took too long." }),
+    { [`POST ${ENGINE}/retry`]: held.reply },
+  );
+  click(screen.getByRole("button", { name: "Retry now" }));
+  await waitFor(() => expect(requests(calls, "POST", `${ENGINE}/retry`)).toHaveLength(1));
+  const elsewhere = section.getByRole("link", { name: "How they compare" });
+  elsewhere.focus();
+  await held.answer(switching({ state: "pending" }));
+  expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  expect(elsewhere).toHaveFocus();
+});
+
+test("a_retry_that_fails_says_so_and_can_be_repeated", async () => {
+  const { calls, section } = await openPage(
+    switching({ state: "failed", error: "It took too long." }),
+    {
+      [`POST ${ENGINE}/retry`]: [conflict("Not now"), { body: switching({ state: "pending" }) }],
+    },
+  );
+  const retry = screen.getByRole("button", { name: "Retry now" });
+  click(retry);
+  const error = await section.findByText("Not now");
+  expect(error.closest("[role=alert]")).toBeInTheDocument();
+  expect(retry).toHaveFocus();
+
+  click(retry);
+  await screen.findByRole("progressbar");
+  expect(section.queryByText("Not now")).not.toBeInTheDocument();
+  expect(requests(calls, "POST", `${ENGINE}/retry`)).toHaveLength(2);
+});
+
+test("a_lost_connection_has_its_own_sentence", async () => {
+  const failed = switching({ state: "failed", error: "It took too long." });
+  const { section } = await openPage(failed, {
+    [`PUT ${ENGINE}`]: lostConnection,
+    [`POST ${ENGINE}/retry`]: lostConnection,
+  });
+  click(card("Built-in"));
+  expect((await section.findByText(UNREACHABLE)).closest("[role=alert]")).toBeInTheDocument();
+  expect(card(PROWLARR_NAME)).toBeChecked();
+  click(screen.getByRole("button", { name: "Retry now" }));
+  await waitFor(() => expect(section.queryByText(UNREACHABLE)).not.toBeInTheDocument());
+  expect(await section.findByText(UNREACHABLE)).toBeInTheDocument();
+});
+
+test("a_choice_made_offline_fails_and_is_not_sent_later", async () => {
+  const { calls, section } = await openPage(status(), { [`PUT ${ENGINE}`]: lostConnection });
+  change();
+  onlineManager.setOnline(false);
+  try {
+    click(card(PROWLARR_NAME));
+    expect(await section.findByText(UNREACHABLE)).toBeInTheDocument();
+    expect(card("Built-in")).toBeChecked();
+  } finally {
+    await settled(() => onlineManager.setOnline(true));
+  }
+  expect(requests(calls, "PUT", ENGINE)).toHaveLength(1);
+});
+
+test("a_403_shows_the_server_message", async () => {
+  const { section } = await openPage(status(), {
+    [`PUT ${ENGINE}`]: {
+      status: 403,
+      body: { error: "Forbidden", message: "You do not have permission to do this" },
+    },
+  });
+  change();
+  click(card(PROWLARR_NAME));
+  expect(
+    await section.findByText("Could not switch engine: You do not have permission to do this"),
+  ).toBeInTheDocument();
+  expect(card("Built-in")).toBeChecked();
+});
+
+test("of_two_quick_choices_the_last_one_wins", async () => {
+  const held = heldReply();
+  const { calls } = await openPage(status(), {
+    [`PUT ${ENGINE}`]: [held.reply, { body: status() }],
+  });
+  change();
+  click(card(PROWLARR_NAME));
+  click(card("Built-in"));
+  await waitFor(() => expect(requests(calls, "PUT", ENGINE)).toHaveLength(1));
+  await held.answer(switching({ state: "pending" }));
+  expect(card("Built-in")).toBeChecked();
+  await waitFor(() => expect(requests(calls, "PUT", ENGINE)).toHaveLength(2));
+  expect(requests(calls, "PUT", ENGINE).map((call) => call.body)).toEqual([
+    { engine: "prowlarr" },
+    { engine: "builtin" },
+  ]);
+  await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+  expect(card("Built-in")).toBeChecked();
+});
+
+test("a_card_is_described_with_its_badges_and_drawbacks", async () => {
+  await openPage(switching({ state: "loading" }));
+  expect(card("Built-in")).toHaveAccessibleDescription(/^Active Mydia's own Cardigann engine\./);
+  expect(card("Built-in")).toHaveAccessibleDescription(
+    /Drawback: Results can differ from Prowlarr's on some trackers$/,
+  );
+  expect(card(PROWLARR_NAME)).toHaveAccessibleDescription(
+    /^Switching Recommended for private trackers Runs Prowlarr's own Cardigann code inside Mydia\./,
+  );
+});
+
+test("disabled_library_indexers_without_any_trace_of_an_engine_show_nothing", async () => {
+  stubApi(routes(status({ enabled: false })));
+  renderApp("/admin/indexers");
+  // Shown once everything has loaded.
+  await screen.findByText(/^No indexers configured yet/);
+  expect(screen.queryByText("Library Indexers")).not.toBeInTheDocument();
+  expect(screen.queryByText("How library indexers run")).not.toBeInTheDocument();
+});
+
+test("disabled_library_indexers_with_a_cached_engine_show_the_section_until_the_page_closes", async () => {
+  await openPage(status({ enabled: false, cache_bytes: MB }), {
+    [`DELETE ${ENGINE}/cache`]: { body: status({ enabled: false }) },
+  });
+  change();
+  click(removeButton()!);
+  await waitFor(() => expect(removeButton()).not.toBeInTheDocument());
+  expect(region()).toBeInTheDocument();
+});
+
+test("disabled_library_indexers_that_exist_show_the_section", async () => {
+  await openPage(status({ enabled: false }), {
+    "GET /api/v1/indexers/cardigann/definitions": { body: [LANTERN] },
+  });
+  expect(screen.getByText("Lantern Public")).toBeInTheDocument();
+});
+
+test("a_running_switch_is_asked_for_every_ten_seconds", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { calls } = await openPage(status(), {
+      [`GET ${ENGINE}`]: [
+        { body: switching({ state: "loading" }) },
+        { body: status({ desired: "prowlarr", active: "prowlarr" }) },
+      ],
+    });
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(8_000));
+    expect(requests(calls, "GET", ENGINE)).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(requests(calls, "GET", ENGINE)).toHaveLength(2);
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    // Nothing is left to wait for.
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(requests(calls, "GET", ENGINE)).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
