@@ -884,6 +884,7 @@ async fn list_views(
 ) -> Result<Json<DownloadListResponse>, ApiError> {
     let mut data = service(state).list_downloads_with_status(params).await?;
     attach_titles(state, principal, &mut data).await?;
+    service(state).annotate_stalls(&mut data).await?;
     Ok(Json(DownloadListResponse { data }))
 }
 
@@ -986,11 +987,12 @@ pub(crate) async fn show_download(
 ) -> Result<Json<DownloadResponse>, ApiError> {
     let mut data = [service(&state).download_view(id).await?];
     attach_titles(&state, &principal, &mut data).await?;
+    service(&state).annotate_stalls(&mut data).await?;
     let [data] = data;
     Ok(Json(DownloadResponse { data }))
 }
 
-async fn load_row(
+pub(crate) async fn load_row(
     state: &AppState,
     id: Uuid,
 ) -> Result<crate::entities::downloads::Model, ApiError> {

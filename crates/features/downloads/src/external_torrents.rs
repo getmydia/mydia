@@ -17,11 +17,17 @@ use chrono::{DateTime, Utc};
 use mydia_core::error_report::{ErrorReport, ErrorReporter, StackFrame, panic_message};
 use mydia_library::Library;
 use mydia_release_parser::{MediaType, ParsedFileInfo};
+use serde_json::json;
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
+use uuid::Uuid;
 
 use crate::clients::adapter_for;
+use crate::entities::downloads;
+use crate::error::DownloadsError;
+use crate::events::ExternalScanUpdated;
 use crate::external_policy::{self, Decision};
+use crate::history::NewDownload;
 use crate::model::{ClientConfig, ClientType, DownloadState, DownloadStatus, ListOptions};
 use crate::release_intake::parse_release;
 use crate::service::Downloads;
@@ -263,12 +269,77 @@ impl Downloads {
             .clone()
     }
 
-    /// `ExternalTorrents.put/1`: stores a scan in the cache.
+    /// `ExternalTorrents.put/1`: stores a scan in the cache and tells the open
+    /// pages.
     pub fn put_external_scan(&self, scan: ExternalScan) {
         *self
             .external_scan
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = scan;
+        self.events.publish(ExternalScanUpdated {});
+    }
+
+    /// Drops one torrent from the cached scan, so it leaves the page without
+    /// waiting for the next scan.
+    fn forget_external_torrent(&self, id: &str) {
+        {
+            let mut scan = self
+                .external_scan
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            scan.needs_matching.retain(|torrent| torrent.id != id);
+            scan.external.retain(|torrent| torrent.id != id);
+        }
+        self.events.publish(ExternalScanUpdated {});
+    }
+
+    /// `Queue.adopt_external_torrent/3`: records a download for a torrent
+    /// Mydia did not start and queues its import. The row looks like one
+    /// Mydia grabbed, so everything downstream treats it as ordinary work.
+    /// A torrent that already has a row is `Conflict("already_tracked")`.
+    pub async fn adopt_external_torrent(
+        &self,
+        torrent: &ExternalTorrent,
+        media_item_id: Uuid,
+        episode_id: Option<Uuid>,
+    ) -> Result<downloads::Model, DownloadsError> {
+        let created = self
+            .create_download(NewDownload {
+                media_item_id: Some(media_item_id),
+                episode_id,
+                indexer: Some("manual".to_owned()),
+                title: torrent.title.clone(),
+                download_client: Some(torrent.client_name.clone()),
+                download_client_id: Some(torrent.client_id.clone()),
+                metadata: Some(json!({
+                    "size": torrent.size,
+                    "save_path": torrent.save_path,
+                    "matched_from_client": true,
+                })),
+                ..NewDownload::default()
+            })
+            .await;
+        if let Ok(_) | Err(DownloadsError::Conflict(_)) = &created {
+            self.forget_external_torrent(&torrent.id);
+        }
+        let download = created?;
+        self.enqueue_matched_import(&download, Some(&torrent.save_path))
+            .await?;
+        Ok(download)
+    }
+
+    /// `Queue.remove_external_torrent/2`: removes a torrent without a download
+    /// row from its client. One the client no longer has counts as removed.
+    pub async fn remove_external_torrent(
+        &self,
+        torrent: &ExternalTorrent,
+        delete_files: bool,
+    ) -> Result<(), DownloadsError> {
+        self.remove_client_torrent(&torrent.client_name, &torrent.client_id, delete_files)
+            .await
+            .map_err(|error| DownloadsError::unavailable(error.to_string()))?;
+        self.forget_external_torrent(&torrent.id);
+        Ok(())
     }
 
     /// `ExternalTorrents.find/1`: one torrent by its derived id across both

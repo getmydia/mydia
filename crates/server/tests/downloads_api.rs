@@ -20,15 +20,19 @@ use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::auth::Role;
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
-use mydia_db::types::UtcSeconds;
+use mydia_db::types::{UtcMicros, UtcSeconds};
 use mydia_downloads::Downloads;
+use mydia_downloads::external_torrents::{ExternalScan, ExternalTorrent, ExternalTorrentKind};
 use mydia_downloads::history::NewDownload;
+use mydia_downloads::model::DownloadState;
+use mydia_downloads::torrent_matcher::CandidateSuggestion;
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, ProvideCtx};
 use sea_orm::Set;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
+use uuid::Uuid;
 
 const SECRET: &str = "test-guardian-secret-key-0123456789abcdef";
 
@@ -242,7 +246,7 @@ async fn client_routes_legacy_shape_and_gating() {
         assert_eq!(refresh.status, StatusCode::ACCEPTED);
         assert_eq!(refresh.body["message"], "Health check refresh initiated");
 
-        let unknown = uuid::Uuid::new_v4();
+        let unknown = Uuid::new_v4();
         let missing = app
             .call(
                 "GET",
@@ -653,9 +657,9 @@ async fn queue_issue_support_routes() {
         let db = app.state.db.clone();
 
         // A movie and an episode of a show: the rows carry the library title and a link target.
-        let movie = uuid::Uuid::new_v4();
-        let show = uuid::Uuid::new_v4();
-        let episode = uuid::Uuid::new_v4();
+        let movie = Uuid::new_v4();
+        let show = Uuid::new_v4();
+        let episode = Uuid::new_v4();
         execute_all(
             &db,
             &[
@@ -701,7 +705,7 @@ async fn queue_issue_support_routes() {
         let list = app.call("GET", "/api/v1/downloads/", None, &user).await;
         assert_eq!(list.status, StatusCode::OK, "{}", list.body);
         let rows = list.body["data"].as_array().unwrap();
-        let find = |id: uuid::Uuid| {
+        let find = |id: Uuid| {
             rows.iter()
                 .find(|row| row["id"] == json!(id))
                 .unwrap_or_else(|| panic!("row {id} missing from {rows:?}"))
@@ -926,7 +930,7 @@ async fn client_form_values_can_be_tested_before_saving() {
         let stored = test(json!({"id": id, "config": {}}), &admin).await;
         assert_eq!(stored.body["data"]["status"], "healthy", "{}", stored.body);
         let missing = test(
-            json!({"id": uuid::Uuid::new_v4().to_string(), "config": {}}),
+            json!({"id": Uuid::new_v4().to_string(), "config": {}}),
             &admin,
         )
         .await;
@@ -1070,5 +1074,379 @@ async fn queue_mutations_refuse_guest_and_readonly() {
             service.get_download(id).await.unwrap().is_some(),
             "the row survives the refused mutations"
         );
+    }
+}
+
+fn foreign_torrent(id: &str, title: &str, suggested: Vec<CandidateSuggestion>) -> ExternalTorrent {
+    ExternalTorrent {
+        id: id.to_owned(),
+        client_name: "removed-client".to_owned(),
+        client_id: format!("hash-{id}"),
+        title: title.to_owned(),
+        kind: ExternalTorrentKind::NeedsMatching,
+        status: DownloadState::Seeding,
+        progress: 100.0,
+        size: 200,
+        download_speed: 0,
+        eta: None,
+        ratio: 0.5,
+        save_path: "/downloads/release".to_owned(),
+        parsed: None,
+        excluded_by_policy: false,
+        suggestions: suggested,
+    }
+}
+
+async fn insert_title(app: &App, id: Uuid, kind: &str, title: &str) {
+    execute_all(
+        &app.state.db,
+        &[&format!(
+            "INSERT INTO media_items (id, type, title, year, monitored, inserted_at, updated_at) \
+             VALUES ('{id}', '{kind}', '{title}', 2024, true, '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+}
+
+async fn insert_episode(app: &App, id: Uuid, show: Uuid, number: i32) {
+    execute_all(
+        &app.state.db,
+        &[&format!(
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, \
+             monitored, inserted_at, updated_at) \
+             VALUES ('{id}', '{show}', 1, {number}, 'Part {number}', true, '{TS}', '{TS}')"
+        )],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn external_torrents_are_listed_and_matched() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("bob", Role::User).await;
+        let guest = app.session("guest", Role::Guest).await;
+        let show = Uuid::new_v4();
+        let other_show = Uuid::new_v4();
+        let other_episode = Uuid::new_v4();
+        insert_title(&app, show, "tv_show", "Quiet Harbor").await;
+        insert_title(&app, other_show, "tv_show", "Lighthouse Road").await;
+        insert_episode(&app, other_episode, other_show, 1).await;
+        let suggestion = |id: Uuid| CandidateSuggestion {
+            media_item_id: id,
+            title: "Quiet Harbor".to_owned(),
+            confidence: 0.612,
+            match_reason: String::new(),
+        };
+        app.downloads().put_external_scan(ExternalScan {
+            needs_matching: vec![foreign_torrent(
+                "a1",
+                "Quiet.Harbour.S01.1080p",
+                vec![suggestion(show), suggestion(Uuid::new_v4())],
+            )],
+            external: vec![foreign_torrent("b2", "some-image.iso", Vec::new())],
+            scanned_at: Some(app.state.clock.now()),
+            failed_clients: vec!["other-client".to_owned()],
+        });
+
+        let scan = app
+            .call("GET", "/api/v1/downloads/external", None, &guest)
+            .await;
+        assert_eq!(scan.status, StatusCode::OK, "{}", scan.body);
+        let row = &scan.body["needs_matching"][0];
+        assert_eq!(row["client"], "removed-client");
+        assert_eq!(row["status"], "seeding");
+        // Only titles this user can open are suggested.
+        assert_eq!(
+            row["suggestions"],
+            json!([{"media_item_id": show, "title": "Quiet Harbor", "confidence": 0.612}])
+        );
+        assert_eq!(scan.body["external"][0]["id"], "b2");
+        assert_eq!(scan.body["failed_clients"], json!(["other-client"]));
+
+        let adopt = "/api/v1/downloads/external/a1/adopt";
+        for (path, body) in [
+            (adopt, json!({"media_item_id": show})),
+            ("/api/v1/downloads/external/rescan", json!({})),
+            ("/api/v1/downloads/external/b2/remove", json!({})),
+        ] {
+            let refused = app.call("POST", path, Some(body), &guest).await;
+            assert_eq!(refused.status, StatusCode::FORBIDDEN, "{path}");
+        }
+        let mismatch = app
+            .call(
+                "POST",
+                adopt,
+                Some(json!({"media_item_id": show, "episode_id": other_episode})),
+                &user,
+            )
+            .await;
+        assert_eq!(mismatch.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let unknown = app
+            .call(
+                "POST",
+                adopt,
+                Some(json!({"media_item_id": Uuid::new_v4()})),
+                &user,
+            )
+            .await;
+        assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+
+        let adopted = app
+            .call("POST", adopt, Some(json!({"media_item_id": show})), &user)
+            .await;
+        assert_eq!(adopted.status, StatusCode::CREATED, "{}", adopted.body);
+        assert_eq!(adopted.body["data"]["media_item_id"], json!(show));
+        let gone = app
+            .call("POST", adopt, Some(json!({"media_item_id": show})), &user)
+            .await;
+        assert_eq!(gone.status, StatusCode::NOT_FOUND, "{}", gone.body);
+
+        // Its client is not configured, so the torrent cannot be removed and
+        // stays listed.
+        let failed = app
+            .call(
+                "POST",
+                "/api/v1/downloads/external/b2/remove",
+                Some(json!({"delete_files": false})),
+                &user,
+            )
+            .await;
+        assert_eq!(failed.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(app.downloads().find_external_torrent("b2").is_some());
+
+        // The same torrent, now a tracked download, can still change titles.
+        let id = adopted.body["data"]["id"].as_str().unwrap();
+        let matched = app
+            .call(
+                "POST",
+                &format!("/api/v1/downloads/{id}/match"),
+                Some(json!({"media_item_id": other_show, "episode_id": other_episode})),
+                &user,
+            )
+            .await;
+        assert_eq!(matched.status, StatusCode::OK, "{}", matched.body);
+        assert_eq!(matched.body["data"]["media_item_id"], json!(other_show));
+        assert_eq!(matched.body["data"]["episode_id"], json!(other_episode));
+    }
+}
+
+#[tokio::test]
+async fn files_of_a_failed_import_are_matched_by_hand() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let root = tempfile::tempdir().unwrap();
+        let shared = mydia_core::paths::to_stored(root.path());
+        let folder = root.path().join("Quiet.Harbor.S01");
+        std::fs::create_dir_all(folder.join(".cache")).unwrap();
+        std::fs::write(folder.join("Quiet.Harbor.S01E02.mkv"), b"video").unwrap();
+        std::fs::write(folder.join("renamed.bin"), b"?").unwrap();
+        std::fs::write(folder.join(".cache").join("x.mkv"), b"?").unwrap();
+        std::fs::write(root.path().join("unrelated.mkv"), b"?").unwrap();
+        let folder = mydia_core::paths::to_stored(&folder);
+        let episode_file = format!("{folder}/Quiet.Harbor.S01E02.mkv");
+        let renamed = format!("{folder}/renamed.bin");
+
+        let client = app
+            .call(
+                "POST",
+                "/api/v1/downloads/clients",
+                Some(json!({
+                    "name": "box",
+                    "type": "transmission",
+                    "host": "127.0.0.1",
+                    "port": 9,
+                    "download_directory": shared,
+                })),
+                &admin,
+            )
+            .await;
+        assert_eq!(client.status, StatusCode::CREATED, "{}", client.body);
+
+        let show = Uuid::new_v4();
+        let (first, second, foreign) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let other_show = Uuid::new_v4();
+        insert_title(&app, show, "tv_show", "Quiet Harbor").await;
+        insert_title(&app, other_show, "tv_show", "Lighthouse Road").await;
+        insert_episode(&app, first, show, 1).await;
+        insert_episode(&app, second, show, 2).await;
+        insert_episode(&app, foreign, other_show, 1).await;
+
+        let create = async |id: &str, item: Option<Uuid>, metadata: Value| {
+            app.downloads()
+                .create_download(NewDownload {
+                    title: "Quiet.Harbor.S01.1080p".to_owned(),
+                    media_item_id: item,
+                    download_client: Some("box".to_owned()),
+                    download_client_id: Some(id.to_owned()),
+                    metadata: Some(metadata),
+                    ..NewDownload::default()
+                })
+                .await
+                .unwrap()
+                .id
+                .0
+        };
+        let recorded = json!([{
+            "path": renamed,
+            "name": "renamed.bin",
+            "size": 1,
+            "skip_reason": "not_video_extension",
+            "probe": {"status": "media", "detail": "matroska, h264"},
+            "parsed_season": 1,
+            "parsed_episode": 1,
+        }]);
+        let live = create(
+            "live",
+            Some(show),
+            json!({"save_path": folder, "import_candidates": recorded}),
+        )
+        .await;
+        let path = format!("/api/v1/downloads/{live}/match-files");
+        let listing = app.call("GET", &path, None, &admin).await;
+        assert_eq!(listing.status, StatusCode::OK, "{}", listing.body);
+        assert_eq!(listing.body["source"], "live");
+        assert_eq!(listing.body["target"], "tv_show");
+        assert_eq!(
+            listing.body["files"],
+            json!([
+                {
+                    "path": episode_file,
+                    "name": "Quiet.Harbor.S01E02.mkv",
+                    "size": 5,
+                    "skip_reason": null,
+                    "probe": null,
+                    "parsed_season": 1,
+                    "parsed_episode": 2,
+                    "missing": false,
+                },
+                {
+                    "path": renamed,
+                    "name": "renamed.bin",
+                    "size": 1,
+                    "skip_reason": "not_video_extension",
+                    "probe": {"status": "media", "detail": "matroska, h264"},
+                    "parsed_season": 1,
+                    "parsed_episode": 1,
+                    "missing": false,
+                },
+            ])
+        );
+        assert_eq!(listing.body["episodes"].as_array().unwrap().len(), 2);
+
+        let import = async |files: Value| {
+            app.call("POST", &path, Some(json!({"files": files})), &admin)
+                .await
+        };
+        for files in [
+            json!([{"path": renamed, "episode_id": foreign}]),
+            json!([{"path": renamed}]),
+        ] {
+            let refused = import(files).await;
+            assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(refused.body["error"]["message"], "invalid_target");
+        }
+        let elsewhere = import(json!([{"path": "/etc/hostname", "episode_id": first}])).await;
+        assert_eq!(elsewhere.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(elsewhere.body["error"]["message"], "no_files");
+        let queued = import(json!([
+            {"path": renamed, "episode_id": first},
+            {"path": episode_file, "episode_id": second},
+        ]))
+        .await;
+        assert_eq!(queued.status, StatusCode::ACCEPTED, "{}", queued.body);
+        assert_eq!(queued.body["queued"], 2);
+
+        // The client's shared folder holds other downloads, so only what the
+        // failed import recorded is shown.
+        let in_shared = create(
+            "shared",
+            None,
+            json!({
+                "save_path": shared,
+                "unresolved_files": [{"path": format!("{shared}/gone.mkv"), "size": 7}],
+            }),
+        )
+        .await;
+        let listing = app
+            .call(
+                "GET",
+                &format!("/api/v1/downloads/{in_shared}/match-files"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(listing.body["source"], "snapshot", "{}", listing.body);
+        assert_eq!(listing.body["target"], "unmatched");
+        assert_eq!(listing.body["files"].as_array().unwrap().len(), 1);
+        assert_eq!(listing.body["files"][0]["name"], "gone.mkv");
+        assert_eq!(listing.body["files"][0]["missing"], true);
+
+        let nothing = create("nothing", Some(show), json!({"save_path": shared})).await;
+        let listing = app
+            .call(
+                "GET",
+                &format!("/api/v1/downloads/{nothing}/match-files"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(listing.status, StatusCode::CONFLICT, "{}", listing.body);
+    }
+}
+
+#[tokio::test]
+async fn a_stalled_download_says_when_it_is_given_up_and_can_wait_longer() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("bob", Role::User).await;
+        let now = app.state.clock.now();
+        let movie = Uuid::new_v4();
+        insert_title(&app, movie, "movie", "Lighthouse Road").await;
+        let row = app
+            .downloads()
+            .create_download(NewDownload {
+                title: "Lighthouse.Road.2024.1080p".to_owned(),
+                media_item_id: Some(movie),
+                download_client: Some("removed-client".to_owned()),
+                download_client_id: Some("h".to_owned()),
+                ..NewDownload::default()
+            })
+            .await
+            .unwrap();
+        let id = row.id.0;
+        app.downloads()
+            .update_download(row, |active| {
+                active.stalled_since = Set(Some(UtcMicros::new(now)));
+            })
+            .await
+            .unwrap();
+        let path = format!("/api/v1/downloads/{id}");
+        let shown = app.call("GET", &path, None, &user).await;
+        // The default grace of an hour, times three.
+        let deadline = shown.body["data"]["stall_deadline_at"].as_str().unwrap();
+        assert_eq!(
+            DateTime::parse_from_rfc3339(deadline).unwrap(),
+            now + chrono::Duration::hours(3)
+        );
+        assert_eq!(shown.body["data"]["auto_reject_capped"], false);
+
+        let backoffs = mydia_indexers::backoff::SearchBackoffs::new(app.state.db.clone());
+        for _ in 0..3 {
+            backoffs
+                .record_failure("auto_reject", movie, "stalled", None, now)
+                .await
+                .unwrap();
+        }
+        let shown = app.call("GET", &path, None, &user).await;
+        assert_eq!(shown.body["data"]["auto_reject_capped"], true);
+
+        let waiting = app
+            .call("POST", &format!("{path}/keep-waiting"), None, &user)
+            .await;
+        assert_eq!(waiting.status, StatusCode::OK, "{}", waiting.body);
+        assert!(waiting.body["data"]["stalled_since"].is_null());
+        assert!(waiting.body["data"]["last_progress_at"].is_string());
     }
 }

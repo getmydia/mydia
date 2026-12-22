@@ -32,9 +32,9 @@ fn calculate_backoff(attempt: i32) -> i64 {
 }
 
 #[derive(Debug, Clone)]
-struct SourceEntry {
-    path: String,
-    size: Option<i64>,
+pub(crate) struct SourceEntry {
+    pub(crate) path: String,
+    pub(crate) size: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -75,7 +75,7 @@ fn entry_if_exists(path: &str) -> Vec<SourceEntry> {
     }
 }
 
-fn list_files_recursive(dir: &Path) -> Vec<SourceEntry> {
+pub(crate) fn list_files_recursive(dir: &Path) -> Vec<SourceEntry> {
     let mut out = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
         return out;
@@ -130,7 +130,7 @@ fn expanded(path: &str) -> String {
     mydia_core::paths::expand(&stored).unwrap_or(stored)
 }
 
-fn shared_download_root(save_path: &str, download_root: Option<&str>) -> bool {
+pub(crate) fn shared_download_root(save_path: &str, download_root: Option<&str>) -> bool {
     let Some(root) = download_root.filter(|r| !r.is_empty()) else {
         return false;
     };

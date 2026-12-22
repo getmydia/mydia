@@ -790,6 +790,12 @@ pub struct DownloadView {
     pub last_known_bytes: Option<i64>,
     pub last_observed_at: Option<DateTime<Utc>>,
     pub stalled_since: Option<DateTime<Utc>>,
+    /// When the download monitor gives up on a stalled download, removes it
+    /// and searches again. Set by the API layer on stalled rows only.
+    pub stall_deadline_at: Option<DateTime<Utc>>,
+    /// The title used up its automatic rejections, so the monitor leaves the
+    /// stalled download alone (`DownloadsLive.Rows.annotate_auto_reject_cap/1`).
+    pub auto_reject_capped: bool,
     pub in_client: Option<bool>,
     pub client_config_state: Option<String>,
     pub adoptable_client: Option<String>,

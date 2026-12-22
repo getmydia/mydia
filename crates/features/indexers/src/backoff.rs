@@ -2,6 +2,8 @@
 //!
 //! Schedule: 15m, 30m, 1h, 4h, 12h, 24h, 3 days, 7 days (cap).
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, Duration, SubsecRound as _, Utc};
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
@@ -197,6 +199,32 @@ impl SearchBackoffs {
             .order_by_asc(search_backoffs::Column::NextEligibleAt)
             .all(self.db.conn())
             .await?)
+    }
+
+    /// Of `resource_ids`, those with at least `min_failures` recorded
+    /// failures (`AutoRejectCap.exhausted_ids/1`'s query).
+    pub async fn with_failures(
+        &self,
+        resource_type: &str,
+        resource_ids: &[Uuid],
+        min_failures: i64,
+    ) -> Result<HashSet<Uuid>, crate::error::IndexerError> {
+        if resource_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        Ok(search_backoffs::Entity::find()
+            .filter(search_backoffs::Column::ResourceType.eq(resource_type))
+            .filter(
+                search_backoffs::Column::ResourceId
+                    .is_in(resource_ids.iter().map(|id| DbUuid(*id))),
+            )
+            .filter(search_backoffs::Column::SeasonNumber.is_null())
+            .filter(search_backoffs::Column::FailureCount.gte(min_failures))
+            .all(self.db.conn())
+            .await?
+            .into_iter()
+            .map(|row| row.resource_id.0)
+            .collect())
     }
 
     pub async fn info(

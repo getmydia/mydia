@@ -287,36 +287,52 @@ fn filter_extras_and_samples(files: &[SourceFile]) -> Vec<SourceFile> {
 /// `ImportCandidates.build/3`. The failure-time snapshot path has no download
 /// target context in scope, so names parse untargeted, matching Elixir's
 /// fallback when a download has no bound media item.
+/// One candidate row and whether its content is worth probing.
+fn candidate(file: &SourceFile, library_type: &str) -> (Value, bool) {
+    let parsed = mydia_release_parser::parse(&file.name);
+    let skip_reason = if !importable(file, library_type) {
+        Some("not_video_extension".to_owned())
+    } else if skip_detection(&file.path) {
+        None
+    } else {
+        detect(&file.path).reason()
+    };
+    // Elixir compares `candidate["size"] >= @probe_size_floor`, where a
+    // nil size (an atom) sorts above numbers: an unknown size is probed.
+    let probe = skip_reason.as_deref() == Some("not_video_extension")
+        && file
+            .size
+            .is_none_or(|size| size >= content_probe::PROBE_SIZE_FLOOR);
+    let row = json!({
+        "path": file.path,
+        "name": file.name,
+        "size": file.size,
+        "skip_reason": skip_reason,
+        "parsed_season": parsed.season,
+        "parsed_episode": parsed.primary_episode(),
+    });
+    (row, probe)
+}
+
+/// The candidate rows of a fresh folder listing, without `ffprobe` verdicts
+/// (`ImportCandidates.build_candidates/3`): the caller keeps the ones the
+/// failed import recorded.
+#[must_use]
+pub fn list_import_candidates(files: Vec<DownloadSourceFile>, library_type: &str) -> Vec<Value> {
+    files
+        .into_iter()
+        .map(|file| candidate(&SourceFile::from_hook(file), library_type).0)
+        .collect()
+}
+
 pub(crate) async fn build_candidates(files: &[SourceFile], library_type: &str) -> Value {
-    let mut candidates: Vec<(String, bool, Value)> = Vec::with_capacity(files.len());
-    for file in files {
-        let parsed = mydia_release_parser::parse(&file.name);
-        let skip_reason = if !importable(file, library_type) {
-            Some("not_video_extension".to_owned())
-        } else if skip_detection(&file.path) {
-            None
-        } else {
-            detect(&file.path).reason()
-        };
-        // Elixir compares `candidate["size"] >= @probe_size_floor`, where a
-        // nil size (an atom) sorts above numbers: an unknown size is probed.
-        let probe = skip_reason.as_deref() == Some("not_video_extension")
-            && file
-                .size
-                .is_none_or(|size| size >= content_probe::PROBE_SIZE_FLOOR);
-        candidates.push((
-            file.path.clone(),
-            probe,
-            json!({
-                "path": file.path,
-                "name": file.name,
-                "size": file.size,
-                "skip_reason": skip_reason,
-                "parsed_season": parsed.season,
-                "parsed_episode": parsed.primary_episode(),
-            }),
-        ));
-    }
+    let candidates: Vec<(String, bool, Value)> = files
+        .iter()
+        .map(|file| {
+            let (row, probe) = candidate(file, library_type);
+            (file.path.clone(), probe, row)
+        })
+        .collect();
     let probed: HashSet<String> = candidates
         .iter()
         .filter(|(_, probe, _)| *probe)

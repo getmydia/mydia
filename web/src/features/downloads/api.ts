@@ -29,6 +29,12 @@ export type BuiltInConfirm = NonNullable<SaveBuiltInResult["confirm"]>;
 export type SeedingGoal = components["schemas"]["SeedingGoalView"];
 export type TorrentFile = components["schemas"]["TorrentFile"];
 
+export type ExternalTorrents = components["schemas"]["ExternalTorrentsResponse"];
+export type ExternalTorrent = components["schemas"]["ExternalTorrentView"];
+export type MatchFiles = components["schemas"]["MatchFiles"];
+export type MatchFile = components["schemas"]["MatchFile"];
+export type MatchFileChoice = components["schemas"]["MatchFileChoice"];
+
 export type DownloadViewFilter = "active" | "imported" | "all";
 export type RemovalKind = "cancel" | "clear" | "reject";
 export type RetryKind = "import" | "regrab";
@@ -45,6 +51,7 @@ export const downloadsKeys = {
   pathMappingSuggestions: () => [...downloadsKeys.all, "path-mappings", "suggestions"] as const,
   builtIn: () => [...downloadsKeys.all, "built-in"] as const,
   builtInDisk: () => [...downloadsKeys.all, "built-in-disk"] as const,
+  external: () => [...downloadsKeys.all, "external"] as const,
   files: (id: string) => [...downloadsKeys.all, "files", id] as const,
   blacklist: (failureReason: string, page: number) =>
     [...downloadsKeys.all, "release-blacklist", failureReason, page] as const,
@@ -118,6 +125,9 @@ registerEventInvalidations("downloads.built_in_status", [
   downloadsKeys.builtInDisk(),
   downloadsKeys.clients(),
 ]);
+
+// A new scan of the clients landed, or a torrent left it.
+registerEventInvalidations("download.external_updated", [downloadsKeys.external()]);
 
 export function downloadsListQuery(view: DownloadViewFilter) {
   return queryOptions({
@@ -583,4 +593,114 @@ export async function rematchDownload(
     throw new StatusFailure(response.status, errorMessage(error), error);
   }
   return data;
+}
+
+function answered<T>(result: { data?: T; error?: unknown; response: Response }): T {
+  if (!result.response.ok || result.data === undefined) {
+    throw new StatusFailure(result.response.status, errorMessage(result.error), result.error);
+  }
+  return result.data;
+}
+
+/** The last scan for torrents Mydia does not manage (`ExternalTorrents.get/0`). */
+export function externalTorrentsQuery() {
+  return queryOptions({
+    queryKey: downloadsKeys.external(),
+    queryFn: async () => answered(await api.GET("/api/v1/downloads/external")),
+  });
+}
+
+export async function rescanExternalTorrents(): Promise<ExternalTorrents> {
+  return answered(await api.POST("/api/v1/downloads/external/rescan"));
+}
+
+export async function adoptExternalTorrent(id: string, mediaItemId: string): Promise<void> {
+  answered(
+    await api.POST("/api/v1/downloads/external/{id}/adopt", {
+      params: { path: { id } },
+      body: { media_item_id: mediaItemId },
+    }),
+  );
+}
+
+export async function removeExternalTorrent(id: string, deleteFiles: boolean): Promise<void> {
+  const { error, response } = await api.POST("/api/v1/downloads/external/{id}/remove", {
+    params: { path: { id } },
+    body: { delete_files: deleteFiles },
+  });
+  if (!response.ok) {
+    throw new StatusFailure(response.status, errorMessage(error), error);
+  }
+}
+
+/** Corrects a download's title before its import (`Queue.manually_match_download/3`). */
+export async function matchDownload(
+  id: string,
+  mediaItemId: string,
+  episodeId: string | null,
+): Promise<void> {
+  answered(
+    await api.POST("/api/v1/downloads/{id}/match", {
+      ...downloadPath(id),
+      body: { media_item_id: mediaItemId, episode_id: episodeId },
+    }),
+  );
+}
+
+export async function listMatchFiles(id: string): Promise<MatchFiles> {
+  return answered(await api.GET("/api/v1/downloads/{id}/match-files", downloadPath(id)));
+}
+
+/** Queues the import of the chosen files; answers how many. */
+export async function importMatchFiles(id: string, files: MatchFileChoice[]): Promise<number> {
+  const { queued } = answered(
+    await api.POST("/api/v1/downloads/{id}/match-files", { ...downloadPath(id), body: { files } }),
+  );
+  return queued;
+}
+
+export async function keepWaiting(id: string): Promise<void> {
+  answered(await api.POST("/api/v1/downloads/{id}/keep-waiting", downloadPath(id)));
+}
+
+/** A movie or show found in the library. */
+export type LibraryMatch = {
+  id: string;
+  title: string;
+  year: number | null;
+  type: "movie" | "tv_show";
+  posterPath: string | null;
+};
+
+const LIBRARY_MATCH_LIMIT = 10;
+
+/** `Media.list_media_items(search: query, limit: 10)`: movies and shows together, by title. */
+export function searchLibraryQuery(query: string) {
+  return queryOptions({
+    queryKey: [...downloadsKeys.all, "library-search", query] as const,
+    enabled: query.length >= 2,
+    retry: false,
+    queryFn: async (): Promise<LibraryMatch[]> => {
+      const pages = await Promise.all(
+        (["movie", "tv_show"] as const).map(async (type) => {
+          const { rows } = answered(
+            await api.GET("/api/v1/library/items", {
+              params: { query: { type, q: query, limit: LIBRARY_MATCH_LIMIT } },
+            }),
+          );
+          return rows.map((row) => ({
+            id: row.id,
+            title: row.title,
+            year: row.year ?? null,
+            type,
+            posterPath: row.poster_path ?? null,
+          }));
+        }),
+      );
+      return pages
+        .flat()
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .slice(0, LIBRARY_MATCH_LIMIT);
+    },
+  });
 }

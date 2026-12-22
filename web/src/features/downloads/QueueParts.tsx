@@ -23,16 +23,35 @@ import {
   progressValue,
   rowStatusDotClass,
   softStalled,
+  stallNotice,
   statusLabel,
   type summaryOf,
+  torrentStatusLabel,
 } from "./format";
 import { HeroIcon } from "./heroIcons";
-import { ISSUE_KINDS, type Issue, type IssueKind, issueKindLabel, slugify } from "./issues";
+import {
+  type DownloadIssue,
+  ISSUE_KINDS,
+  type Issue,
+  type IssueKind,
+  issueKindLabel,
+  slugify,
+  type TorrentIssue,
+} from "./issues";
+import { LibrarySearchForm } from "./LibrarySearchForm";
 import { type QueueSearch, type QueueTab, queuePath, STATUS_KEYS } from "./queueSearch";
 import { chipText, chipTitle } from "./seedingGoal";
 
 const anchor = (name: string) => ({ anchorName: name }) as CSSProperties;
 const anchored = (name: string) => ({ positionAnchor: name }) as CSSProperties;
+
+/** Closes the popover `list` before running a menu item's action. */
+const closing = (list: string, action: () => void) => () => {
+  (
+    document.getElementById(list) as (HTMLElement & { hidePopover?: () => void }) | null
+  )?.hidePopover?.();
+  action();
+};
 
 /** `ListComponents.empty_state/1`. */
 export function EmptyState({
@@ -507,6 +526,7 @@ export function DownloadActions({
   onCancel,
   onClear,
   onRematch,
+  onChangeMatch,
 }: {
   download: DownloadView;
   onDetails: () => void;
@@ -515,9 +535,11 @@ export function DownloadActions({
   onCancel: () => void;
   onClear: () => void;
   onRematch?: () => void;
+  onChangeMatch?: () => void;
 }) {
   const t = useT();
   const queue = download.imported_at == null;
+  const menu = `row-menu-list-${download.id}`;
   return (
     <div
       id={`row-actions-${download.id}`}
@@ -575,6 +597,36 @@ export function DownloadActions({
           </>
         )}
       </RowActions>
+      {queue && onChangeMatch && (
+        <>
+          <button
+            id={`row-menu-${download.id}`}
+            type="button"
+            className="btn btn-sm btn-ghost btn-square"
+            popoverTarget={menu}
+            style={anchor(`--row-menu-${download.id}`)}
+            aria-label={t("More actions")}
+          >
+            <HeroIcon name="ellipsis-vertical" className="size-4" />
+          </button>
+          <ul
+            id={menu}
+            popover="auto"
+            className="dropdown dropdown-end menu w-48 rounded-box bg-base-200 p-2 shadow"
+            style={anchored(`--row-menu-${download.id}`)}
+          >
+            <li>
+              <button
+                type="button"
+                id={`row-change-match-${download.id}`}
+                onClick={closing(menu, onChangeMatch)}
+              >
+                <HeroIcon name="pencil-square" className="size-4" /> {t("Change match")}
+              </button>
+            </li>
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -617,6 +669,7 @@ export function DownloadRow({
   onOpen,
   actions,
   onRejectStalled,
+  onKeepWaiting,
 }: {
   download: DownloadView;
   clientUrl: string | undefined;
@@ -627,6 +680,7 @@ export function DownloadRow({
   onOpen: () => void;
   actions: ReactNode;
   onRejectStalled: () => void;
+  onKeepWaiting: () => void;
 }) {
   const t = useT();
   const issue = importIssue(download);
@@ -765,13 +819,12 @@ export function DownloadRow({
           </div>
         )}
         {stalled && !removing && (
-          // SIMPLIFIED(downloads): Elixir also counts down the stall grace window ("Mydia will remove it in ...",
-          // or says replacement was capped) and offers "Keep waiting"; the grace config and a keep-waiting
-          // endpoint are not exposed yet, so this shows the elapsed time and the reject action only.
           <div className="text-xs text-warning flex flex-wrap items-center gap-1.5 mt-0.5">
             <div className="flex items-start gap-1.5 basis-full">
               <HeroIcon name="clock" className="size-3 shrink-0 mt-0.5" />
-              <span>{t("Download stalled")}</span>
+              <span id={download.auto_reject_capped ? `stall-capped-${download.id}` : undefined}>
+                {stallNotice(t, download)}
+              </span>
             </div>
             <button
               type="button"
@@ -780,6 +833,14 @@ export function DownloadRow({
               onClick={onRejectStalled}
             >
               {t("Remove and find another")}
+            </button>
+            <button
+              type="button"
+              id={`stall-keep-waiting-${download.id}`}
+              className="btn btn-xs btn-ghost shrink-0"
+              onClick={onKeepWaiting}
+            >
+              {t("Keep waiting")}
             </button>
           </div>
         )}
@@ -920,14 +981,11 @@ function UploadedMetric({ download }: { download: DownloadView }) {
   );
 }
 
+const waitsForMatch = (kind: IssueKind) => kind === "needs_matching" || kind === "unresolved";
 const statusClass = (kind: IssueKind) =>
-  kind === "unresolved" ? "status-warning" : kind === "missing" ? "status-neutral" : "status-error";
+  waitsForMatch(kind) ? "status-warning" : kind === "missing" ? "status-neutral" : "status-error";
 const reasonClass = (kind: IssueKind) =>
-  kind === "unresolved"
-    ? "text-warning"
-    : kind === "missing"
-      ? "text-base-content/60"
-      : "text-error";
+  waitsForMatch(kind) ? "text-warning" : kind === "missing" ? "text-base-content/60" : "text-error";
 
 /** `IssueComponents.issue_row/1`. */
 export function IssueRow({
@@ -944,6 +1002,12 @@ export function IssueRow({
   onApplyMapping,
   applyingMapping,
   onDismiss,
+  canEdit,
+  searchOpen,
+  matching,
+  onToggleSearch,
+  onMatch,
+  onRemoveTorrent,
 }: {
   issue: Issue;
   clientUrl: string | undefined;
@@ -958,16 +1022,23 @@ export function IssueRow({
   onApplyMapping?: () => void;
   applyingMapping?: boolean;
   onDismiss: () => void;
+  canEdit: boolean;
+  searchOpen: boolean;
+  matching: boolean;
+  onToggleSearch: () => void;
+  onMatch: (mediaItemId: string) => void;
+  onRemoveTorrent: () => void;
 }) {
   const t = useT();
   const kindLabel = issueKindLabel(t, issue.kind);
-  const download = issue.download;
   return (
     <li
       id={`issues-${issue.id}`}
       className="list-row items-center gap-3 py-2.5 hover:bg-base-300/40 transition-colors"
     >
-      <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
+      {issue.kind !== "needs_matching" && (
+        <SelectBox selectionMode={selectionMode} checked={selected} onToggle={onToggleSelect} />
+      )}
       <div className="list-col-grow min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           {/** biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity) */}
@@ -987,14 +1058,20 @@ export function IssueRow({
             <span className="font-medium text-sm truncate min-w-0">{issue.title}</span>
           )}
         </div>
-        <button
-          id={`issue-open-${issue.id}`}
-          type="button"
-          onClick={onOpen}
-          className="block max-w-full truncate text-left text-xs text-base-content/40 hover:text-base-content/70 cursor-pointer transition-colors max-sm:min-h-6"
-        >
-          {issue.subtitle ?? t("Details")}
-        </button>
+        {issue.kind !== "needs_matching" ? (
+          <button
+            id={`issue-open-${issue.id}`}
+            type="button"
+            onClick={onOpen}
+            className="block max-w-full truncate text-left text-xs text-base-content/40 hover:text-base-content/70 cursor-pointer transition-colors max-sm:min-h-6"
+          >
+            {issue.subtitle ?? t("Details")}
+          </button>
+        ) : (
+          issue.subtitle && (
+            <div className="truncate text-xs text-base-content/40">{issue.subtitle}</div>
+          )
+        )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs min-w-0">
           <span
             className={`truncate min-w-0 basis-full sm:basis-auto sm:flex-1 ${reasonClass(issue.kind)}`}
@@ -1004,16 +1081,28 @@ export function IssueRow({
           </span>
           {issue.kind === "import_failed" && (
             <>
-              {(download.import_retry_count ?? 0) > 0 && (
+              {(issue.download.import_retry_count ?? 0) > 0 && (
                 <span className="shrink-0 text-base-content/60">
-                  {t("Attempt #%{count}", { count: download.import_retry_count ?? 0 })}
+                  {t("Attempt #%{count}", { count: issue.download.import_retry_count ?? 0 })}
                 </span>
               )}
-              {download.import_next_retry_at && (
+              {issue.download.import_next_retry_at && (
                 <span className="shrink-0 text-base-content/60">
                   {t("Next retry: %{time}", {
-                    time: formatNextRetry(t, download.import_next_retry_at),
+                    time: formatNextRetry(t, issue.download.import_next_retry_at),
                   })}
+                </span>
+              )}
+            </>
+          )}
+          {issue.kind === "needs_matching" && (
+            <>
+              <span className="badge badge-xs badge-ghost">
+                {torrentStatusLabel(t, issue.torrent.status)}
+              </span>
+              {["downloading", "seeding"].includes(issue.torrent.status) && (
+                <span className="shrink-0 tabular-nums text-base-content/60">
+                  {formatProgress(issue.torrent.progress)}%
                 </span>
               )}
             </>
@@ -1022,26 +1111,102 @@ export function IssueRow({
             <ClientChip id={`issue-client-${issue.id}`} name={issue.client} url={clientUrl} />
           )}
         </div>
+        {issue.kind === "needs_matching" && searchOpen && (
+          <TorrentMatcher issue={issue} matching={matching} onMatch={onMatch} />
+        )}
       </div>
       <div className="flex items-center gap-1 shrink-0 max-sm:row-start-2 max-sm:col-span-full max-sm:justify-end max-sm:-mt-2">
-        <PrimaryAction
-          issue={issue}
-          onMatchFiles={onMatchFiles}
-          onRetryImport={onRetryImport}
-          onRetryDownload={onRetryDownload}
-          onRetryRemoval={onRetryRemoval}
-          onApplyMapping={onApplyMapping}
-          applyingMapping={applyingMapping}
-          onDismiss={onDismiss}
-        />
-        <IssueMenu
-          issue={issue}
-          onOpen={onOpen}
-          onMatchFiles={onMatchFiles}
-          onDismiss={onDismiss}
-        />
+        {issue.kind !== "needs_matching" ? (
+          <>
+            <PrimaryAction
+              issue={issue}
+              onMatchFiles={onMatchFiles}
+              onRetryImport={onRetryImport}
+              onRetryDownload={onRetryDownload}
+              onRetryRemoval={onRetryRemoval}
+              onApplyMapping={onApplyMapping}
+              applyingMapping={applyingMapping}
+              onDismiss={onDismiss}
+            />
+            <IssueMenu
+              issue={issue}
+              onOpen={onOpen}
+              onMatchFiles={onMatchFiles}
+              onDismiss={onDismiss}
+            />
+          </>
+        ) : (
+          canEdit && (
+            <>
+              <button
+                id={`issue-match-${issue.id}`}
+                type="button"
+                className="btn btn-sm btn-outline"
+                aria-expanded={searchOpen}
+                onClick={onToggleSearch}
+              >
+                <HeroIcon name="magnifying-glass" className="size-4" />
+                <span className="hidden sm:inline">{t("Match…")}</span>
+              </button>
+              <button
+                id={`issue-remove-torrent-${issue.id}`}
+                type="button"
+                className="btn btn-sm btn-ghost btn-square text-error"
+                title={t("Remove from client")}
+                aria-label={t("Remove from client")}
+                onClick={onRemoveTorrent}
+              >
+                <HeroIcon name="trash" className="size-4" />
+              </button>
+            </>
+          )
+        )}
       </div>
     </li>
+  );
+}
+
+/** The library titles a torrent may belong to, and a search for any other. */
+function TorrentMatcher({
+  issue: { torrent },
+  matching,
+  onMatch,
+}: {
+  issue: TorrentIssue;
+  matching: boolean;
+  onMatch: (mediaItemId: string) => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      {torrent.suggestions.length > 0 && (
+        <div className="mt-2">
+          <span className="text-xs text-base-content/60 mb-1 block">{t("Suggestions:")}</span>
+          <div className="flex flex-wrap gap-2">
+            {torrent.suggestions.map((suggestion) => (
+              <button
+                key={suggestion.media_item_id}
+                id={`adopt-${torrent.id}-${suggestion.media_item_id}`}
+                type="button"
+                className="btn btn-xs btn-outline btn-primary h-auto min-h-6 max-w-full whitespace-normal text-left"
+                disabled={matching}
+                onClick={() => onMatch(suggestion.media_item_id)}
+              >
+                <span className="line-clamp-2 min-w-0 break-words">{suggestion.title}</span>
+                <span className="badge badge-xs ml-1 shrink-0">
+                  {Math.round(suggestion.confidence * 100)}%
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <LibrarySearchForm
+        id={torrent.id}
+        disabled={matching}
+        onSelect={(item) => onMatch(item.id)}
+      />
+    </>
   );
 }
 
@@ -1055,7 +1220,7 @@ function PrimaryAction({
   applyingMapping,
   onDismiss,
 }: {
-  issue: Issue;
+  issue: DownloadIssue;
   onMatchFiles: () => void;
   onRetryImport: () => void;
   onRetryDownload: () => void;
@@ -1161,7 +1326,7 @@ function IssueMenu({
   onMatchFiles,
   onDismiss,
 }: {
-  issue: Issue;
+  issue: DownloadIssue;
   onOpen: () => void;
   onMatchFiles: () => void;
   onDismiss: () => void;
@@ -1169,12 +1334,7 @@ function IssueMenu({
   const t = useT();
   const id = issue.id;
   const list = `issue-menu-list-${id}`;
-  const close = (action: () => void) => () => {
-    (
-      document.getElementById(list) as (HTMLElement & { hidePopover?: () => void }) | null
-    )?.hidePopover?.();
-    action();
-  };
+  const close = (action: () => void) => closing(list, action);
   return (
     <>
       <button

@@ -7,6 +7,7 @@ import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
+  adoptExternalTorrent,
   applyPathMapping,
   builtInDiskQuery,
   clearCompleted,
@@ -16,22 +17,31 @@ import {
   dismissDownload,
   downloadsKeys,
   downloadsListQuery,
+  type ExternalTorrent,
+  externalTorrentsQuery,
+  keepWaiting,
+  listMatchFiles,
+  type MatchFiles,
   pauseDownload,
   type RetryKind,
   rejectDownload,
   removeDownload,
+  removeExternalTorrent,
+  rescanExternalTorrents,
   resumeDownload,
   retryDownload,
   retryRemoval,
   StatusFailure,
 } from "./api";
 import { LowDiskAlert } from "./BuiltInPanel";
+import { ExternalTab } from "./ExternalTab";
 import { FilesPanel } from "./FilesPanel";
 import type { Translate } from "./format";
 import {
   displayStatus,
   displayTitle,
   failureReasonLabel,
+  formatDuration,
   formatFileSize,
   formatNextRetry,
   formatProgress,
@@ -43,6 +53,7 @@ import {
   progressValue,
   rowState,
   softStalled,
+  stallElapsedSeconds,
   statusLabel,
   summaryOf,
 } from "./format";
@@ -55,6 +66,7 @@ import {
   rematchEligible,
   removedClientGroups,
 } from "./issues";
+import { MatchFilesModal } from "./MatchFilesModal";
 import {
   ActiveFilters,
   ClientShortcut,
@@ -69,7 +81,7 @@ import {
   TabBar,
 } from "./QueueParts";
 import { parseQueueSearch, type QueueSearch, queuePath } from "./queueSearch";
-import { RematchDialog } from "./RematchDialog";
+import { type MatchMode, RematchDialog } from "./RematchDialog";
 import { SegmentedControl } from "./Segmented";
 import { removalWarning } from "./seedingGoal";
 
@@ -234,17 +246,31 @@ export function DownloadsPage() {
     });
   const detailId = state.download;
   const setDetailId = (id: string | null) => go({ download: id });
-  const [removeConfirm, setRemoveConfirm] = useState<{
-    download: DownloadView;
-    kind: "cancel" | "clear";
-    deleteFiles: boolean;
-  } | null>(null);
-  const removalRisk = removalWarning(t, removeConfirm?.download.seeding_goal);
+  const [removeConfirm, setRemoveConfirm] = useState<
+    | { download: DownloadView; kind: "cancel" | "clear"; deleteFiles: boolean }
+    | { torrent: ExternalTorrent; kind: "clear"; deleteFiles: boolean }
+    | null
+  >(null);
+  const removeTitle =
+    removeConfirm &&
+    ("torrent" in removeConfirm ? removeConfirm.torrent.title : removeConfirm.download.title);
+  const removalRisk =
+    removeConfirm && "download" in removeConfirm
+      ? removalWarning(t, removeConfirm.download.seeding_goal)
+      : null;
   const [rejectTarget, setRejectTarget] = useState<DownloadView | null>(null);
   const [dismissTarget, setDismissTarget] = useState<DownloadView | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearDeleteFiles, setClearDeleteFiles] = useState(false);
-  const [rematchTarget, setRematchTarget] = useState<DownloadView | null>(null);
+  const [rematchTarget, setRematchTarget] = useState<{
+    download: DownloadView;
+    mode: MatchMode;
+  } | null>(null);
+  const [matchFiles, setMatchFiles] = useState<{
+    download: DownloadView;
+    listing: MatchFiles;
+  } | null>(null);
+  const [searchOpenFor, setSearchOpenFor] = useState<string | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
 
   useEffect(() => {
@@ -253,6 +279,7 @@ export function DownloadsPage() {
 
   const query = useQuery(downloadsListQuery("all"));
   const lowDisk = useQuery(builtInDiskQuery());
+  const scan = useQuery(externalTorrentsQuery());
   const allRows = query.data ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.lists() });
 
@@ -465,6 +492,94 @@ export function DownloadsPage() {
     },
   });
 
+  const refreshScan = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.external() });
+  const torrentVanished = () => {
+    dirtyFlash("error", t("That torrent is no longer in the client"));
+    void refreshScan();
+  };
+
+  const adopt = useMutation({
+    mutationFn: (vars: { torrentId: string; mediaItemId: string }) =>
+      adoptExternalTorrent(vars.torrentId, vars.mediaItemId),
+    onSuccess: () => {
+      dirtyFlash("info", t("Download matched and import queued"));
+      setSearchOpenFor(null);
+      void refresh();
+      void refreshScan();
+    },
+    onError: (e) => {
+      if (e instanceof StatusFailure && e.status === 404) {
+        torrentVanished();
+        return;
+      }
+      if (e instanceof StatusFailure && e.status === 409) {
+        dirtyFlash("info", t("That torrent is already tracked"));
+      } else {
+        dirtyFlash("error", t("Failed to match download"));
+      }
+      void refresh();
+      void refreshScan();
+    },
+  });
+
+  const removeTorrent = useMutation({
+    mutationFn: (vars: { id: string; deleteFiles: boolean }) =>
+      removeExternalTorrent(vars.id, vars.deleteFiles),
+    onSuccess: () => {
+      setRemoveConfirm(null);
+      dirtyFlash("info", t("Removed from the download client"));
+      void refreshScan();
+    },
+    onError: (e) => {
+      setRemoveConfirm(null);
+      if (e instanceof StatusFailure && e.status === 404) {
+        torrentVanished();
+      } else {
+        dirtyFlash("error", t("Could not remove that torrent from the client"));
+        void refreshScan();
+      }
+    },
+  });
+
+  const rescan = useMutation({
+    mutationFn: rescanExternalTorrents,
+    onSuccess: (data) => {
+      queryClient.setQueryData(downloadsKeys.external(), data);
+      dirtyFlash("info", t("Rescanned download clients"));
+    },
+    onError: (e) => dirtyFlash("error", failureMessage(e, t("An error occurred"))),
+  });
+
+  const openMatchFiles = useMutation({
+    mutationFn: async (download: DownloadView) => ({
+      download,
+      listing: await listMatchFiles(download.id),
+    }),
+    onSuccess: (opened) => {
+      setDetailId(null);
+      setMatchFiles(opened);
+    },
+    onError: (e) =>
+      e instanceof StatusFailure && e.status === 409
+        ? dirtyFlash(
+            "error",
+            t("Mydia could not read this download's folder and has no recorded listing for it."),
+          )
+        : actionError(e, failureMessage(e, t("An error occurred"))),
+  });
+
+  const wait = useMutation({
+    mutationFn: keepWaiting,
+    onSuccess: () => {
+      dirtyFlash("info", t("Stall timer reset. Mydia will keep waiting on this download."));
+      void refresh();
+    },
+    onError: (e) => {
+      actionError(e, t("Could not reset the stall timer"));
+      void refresh();
+    },
+  });
+
   const clients = useQuery(clientsQuery());
   const clientUrls = useMemo(() => {
     const urls: Record<string, string> = {};
@@ -477,7 +592,11 @@ export function DownloadsPage() {
   }, [clients.data]);
 
   const activeRows = useMemo(() => allRows.filter(isActiveRow), [allRows]);
-  const issues = useMemo(() => buildIssues(t, allRows), [t, allRows]);
+  const needsMatching = scan.data?.needs_matching;
+  const issues = useMemo(
+    () => buildIssues(t, needsMatching ?? [], allRows),
+    [t, needsMatching, allRows],
+  );
   const counts = useMemo(() => issueCounts(issues), [issues]);
   const removedGroups = useMemo(() => removedClientGroups(allRows), [allRows]);
   const viewRows = useMemo(() => {
@@ -525,6 +644,17 @@ export function DownloadsPage() {
           matchesQuery([issue.title, issue.subtitle], state.q),
       ),
     [issues, state.kind, state.client, state.q],
+  );
+
+  const external = scan.data?.external;
+  const filteredExternal = useMemo(
+    () =>
+      (external ?? []).filter(
+        (torrent) =>
+          (state.client == null || torrent.client === state.client) &&
+          matchesQuery([torrent.title], state.q),
+      ),
+    [external, state.client, state.q],
   );
 
   const summary = useMemo(() => summaryOf(activeRows), [activeRows]);
@@ -629,13 +759,13 @@ export function DownloadsPage() {
     state.tab === "issues"
       ? filteredIssues.length === 0 && (filtersActive || removedGroups.length === 0)
       : state.tab === "external"
-        ? true
+        ? filteredExternal.length === 0
         : downloadsEmpty;
   const selectable =
     state.tab === "downloads"
       ? filteredRows.map((row) => row.id)
       : state.tab === "issues"
-        ? filteredIssues.map((issue) => issue.id)
+        ? filteredIssues.filter((issue) => issue.kind !== "needs_matching").map((issue) => issue.id)
         : [];
 
   const toggleSelectAll = () => {
@@ -703,10 +833,11 @@ export function DownloadsPage() {
     }
   };
 
-  const openRematch = (download: DownloadView) => {
+  const openRematch = (download: DownloadView, mode: MatchMode) => {
     setDetailId(null);
-    setRematchTarget(download);
+    setRematchTarget({ download, mode });
   };
+  const toggleSearch = (id: string) => setSearchOpenFor((open) => (open === id ? null : id));
 
   const actionsFor = (download: DownloadView, context: "row" | "drawer") => {
     if (isRemoving(download)) {
@@ -796,13 +927,23 @@ export function DownloadsPage() {
             )}
           </>
         )}
+        {queue && canEdit && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            id={`${context}-change-match-${download.id}`}
+            onClick={() => openRematch(download, "inflight")}
+          >
+            {t("Change match")}
+          </button>
+        )}
         {!queue && canEdit && rematchEligible(download) && (
           <button
             type="button"
             className="btn btn-ghost btn-xs"
             id={`${context}-rematch-${download.id}`}
             title={t("Re-match to the correct title")}
-            onClick={() => openRematch(download)}
+            onClick={() => openRematch(download, "postimport")}
           >
             {t("Change match")}
           </button>
@@ -886,9 +1027,12 @@ export function DownloadsPage() {
       count: issues.length,
       tone: "error" as const,
     },
-    // SIMPLIFIED(downloads): the External tab lists unmanaged client torrents from the client scan, which is not
-    // ported, so it never has a count or rows.
-    { key: "external" as const, label: t("External"), icon: "inbox-stack", count: 0 },
+    {
+      key: "external" as const,
+      label: t("External"),
+      icon: "inbox-stack",
+      count: external?.length ?? 0,
+    },
   ];
 
   return (
@@ -911,6 +1055,7 @@ export function DownloadsPage() {
             onClick={() => {
               void query.refetch();
               void clients.refetch();
+              void scan.refetch();
             }}
           >
             <HeroIcon name="arrow-path" className="w-4 h-4" />
@@ -1095,6 +1240,7 @@ export function DownloadsPage() {
                 onToggleSelect={() => toggleSelect(download.id)}
                 onOpen={() => setDetailId(download.id)}
                 onRejectStalled={() => setRejectTarget(download)}
+                onKeepWaiting={() => wait.mutate(download.id)}
                 actions={
                   <DownloadActions
                     download={download}
@@ -1106,8 +1252,11 @@ export function DownloadsPage() {
                     }
                     onClear={() => setRemoveConfirm({ download, kind: "clear", deleteFiles: true })}
                     onRematch={
-                      canEdit && rematchEligible(download) ? () => openRematch(download) : undefined
+                      canEdit && rematchEligible(download)
+                        ? () => openRematch(download, "postimport")
+                        : undefined
                     }
+                    onChangeMatch={canEdit ? () => openRematch(download, "inflight") : undefined}
                   />
                 }
               />
@@ -1144,9 +1293,11 @@ export function DownloadsPage() {
                   selected={selectedIds.has(issue.id)}
                   onToggleSelect={() => toggleSelect(issue.id)}
                   onOpen={() => setDetailId(issue.id)}
-                  // SIMPLIFIED(downloads): the manual file-matching dialog is not ported; "Match files…" opens the
-                  // download's details, which list its files and match status.
-                  onMatchFiles={() => setDetailId(issue.id)}
+                  onMatchFiles={() => {
+                    if (issue.kind !== "needs_matching") {
+                      openMatchFiles.mutate(issue.download);
+                    }
+                  }}
                   onRetryImport={() => retry.mutate({ id: issue.id, kind: "import" })}
                   onRetryDownload={() => retry.mutate({ id: issue.id, kind: "regrab" })}
                   onRetryRemoval={() => retryRemove.mutate(issue.id)}
@@ -1157,10 +1308,38 @@ export function DownloadsPage() {
                   }
                   applyingMapping={applyMapping.isPending}
                   onDismiss={() => dismissIssue(issue.id)}
+                  canEdit={canEdit}
+                  searchOpen={searchOpenFor === issue.id}
+                  matching={adopt.isPending}
+                  onToggleSearch={() => toggleSearch(issue.id)}
+                  onMatch={(mediaItemId) => adopt.mutate({ torrentId: issue.id, mediaItemId })}
+                  onRemoveTorrent={() => {
+                    if (issue.kind === "needs_matching") {
+                      setRemoveConfirm({
+                        torrent: issue.torrent,
+                        kind: "clear",
+                        deleteFiles: true,
+                      });
+                    }
+                  }}
                 />
               ))}
             </ul>
           </div>
+        )}
+
+        {!query.isLoading && !query.isError && state.tab === "external" && (
+          <ExternalTab
+            torrents={filteredExternal}
+            failedClients={scan.data?.failed_clients ?? []}
+            canEdit={canEdit}
+            rescanning={rescan.isPending}
+            searchOpenFor={searchOpenFor}
+            matching={adopt.isPending}
+            onRescan={() => rescan.mutate()}
+            onToggleSearch={toggleSearch}
+            onMatch={(torrentId, mediaItemId) => adopt.mutate({ torrentId, mediaItemId })}
+          />
         )}
       </TabBar>
 
@@ -1191,10 +1370,10 @@ export function DownloadsPage() {
           <p className="break-words text-base-content/80">
             {removeConfirm.kind === "cancel"
               ? t("Cancel %{title} and remove it from the download client?", {
-                  title: removeConfirm.download.title,
+                  title: removeTitle ?? "",
                 })
               : t("Remove %{title} from the download client and clear it from Mydia?", {
-                  title: removeConfirm.download.title,
+                  title: removeTitle ?? "",
                 })}
           </p>
           {removalRisk && (
@@ -1240,14 +1419,16 @@ export function DownloadsPage() {
               type="button"
               id="remove-confirm-submit"
               className={`btn ${removeConfirm.deleteFiles ? "btn-error" : "btn-primary"}`}
-              disabled={remove.isPending}
-              onClick={() =>
-                remove.mutate({
-                  id: removeConfirm.download.id,
-                  kind: removeConfirm.kind,
-                  deleteFiles: removeConfirm.deleteFiles,
-                })
-              }
+              disabled={remove.isPending || removeTorrent.isPending}
+              onClick={() => {
+                const { deleteFiles } = removeConfirm;
+                if ("torrent" in removeConfirm) {
+                  removeTorrent.mutate({ id: removeConfirm.torrent.id, deleteFiles });
+                } else {
+                  const { download, kind } = removeConfirm;
+                  remove.mutate({ id: download.id, kind, deleteFiles });
+                }
+              }}
             >
               {removeConfirm.kind === "cancel"
                 ? removeConfirm.deleteFiles
@@ -1371,9 +1552,37 @@ export function DownloadsPage() {
         </Modal>
       )}
 
+      {matchFiles && (
+        <MatchFilesModal
+          download={matchFiles.download}
+          listing={matchFiles.listing}
+          onClose={() => setMatchFiles(null)}
+          onQueued={(count) => {
+            setMatchFiles(null);
+            dirtyFlash(
+              "info",
+              t.nt("Import queued for %{count} file", "Import queued for %{count} files", count, {
+                count,
+              }),
+            );
+            void refresh();
+          }}
+          onGone={() => {
+            setMatchFiles(null);
+            dirtyFlash("error", t("That download no longer exists."));
+            void refresh();
+          }}
+          onReject={() => {
+            setMatchFiles(null);
+            setRejectTarget(matchFiles.download);
+          }}
+        />
+      )}
+
       {rematchTarget && (
         <RematchDialog
-          download={rematchTarget}
+          download={rematchTarget.download}
+          mode={rematchTarget.mode}
           onClose={() => setRematchTarget(null)}
           onFlash={(kind, text) => dirtyFlash(kind, text)}
           onRefresh={() => {
@@ -1442,7 +1651,11 @@ function DownloadDetail({
 
       {softStalled(download) && (
         <div role="alert" className="alert alert-warning alert-soft text-sm">
-          <span>{t("Download stalled")}</span>
+          <span>
+            {t("No progress for %{duration}.", {
+              duration: formatDuration(t, stallElapsedSeconds(download)),
+            })}
+          </span>
         </div>
       )}
 

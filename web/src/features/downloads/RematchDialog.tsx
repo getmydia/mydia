@@ -6,12 +6,23 @@ import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { episodeCode } from "../library/dateNames";
 import { useDebouncedValue } from "../library/useDebouncedValue";
-import { type DownloadView, rematchDownload, StatusFailure } from "./api";
+import { refOf, titleOf } from "../metadata/DiscoverParts";
+import { addMedia } from "../metadata/libraryApi";
+import {
+  type DownloadView,
+  type LibraryMatch,
+  matchDownload,
+  rematchDownload,
+  StatusFailure,
+  searchLibraryQuery,
+} from "./api";
 import type { Translate } from "./format";
 
-type Row = components["schemas"]["LibraryRow"];
+type Provider = components["schemas"]["DiscoverItem"];
 type Episode = components["schemas"]["LibraryEpisode"];
 type MediaType = "movie" | "tv_show";
+/** `inflight` corrects a download before its import, `postimport` moves the one file it imported. */
+export type MatchMode = "inflight" | "postimport";
 
 const RESULT_LIMIT = 10;
 
@@ -80,17 +91,19 @@ function sortEpisodes(episodes: Episode[]): Episode[] {
 }
 
 /**
- * The post-import re-match dialog (`DownloadsLive.MatchDialog` +
- * `Components.match_modal/1` in `:postimport` mode): pick a movie, or a show
- * and then the single episode its one imported file maps to.
+ * The match dialog (`DownloadsLive.MatchDialog` + `Components.match_modal/1`): pick a title from the
+ * library or add a new one. Before the import a show is enough, because the import finds each file's
+ * episode by its name; after it the download is one file, so a show asks for its episode.
  */
 export function RematchDialog({
   download,
+  mode,
   onClose,
   onFlash,
   onRefresh,
 }: {
   download: DownloadView;
+  mode: MatchMode;
   onClose: () => void;
   onFlash: (kind: "info" | "error", text: string) => void;
   onRefresh: () => void;
@@ -114,18 +127,19 @@ export function RematchDialog({
     setError(null);
   }, [trimmed, type]);
 
-  const search = useQuery({
-    queryKey: ["downloads", "rematch-search", type, trimmed],
+  const search = useQuery(searchLibraryQuery(trimmed));
+  const provider = useQuery({
+    queryKey: ["downloads", "match-provider-search", type, trimmed],
     enabled: trimmed.length >= 2,
     retry: false,
-    queryFn: async (): Promise<Row[]> => {
-      const { data, error, response } = await api.GET("/api/v1/library/items", {
-        params: { query: { type, q: trimmed, limit: RESULT_LIMIT } },
+    queryFn: async (): Promise<Provider[]> => {
+      const { data, error, response } = await api.GET("/api/v1/metadata/discover", {
+        params: { query: { type, q: trimmed, page: "1" } },
       });
-      if (error || !response.ok || !data) {
-        throw new Error("could not search the library", { cause: error });
+      if (!response.ok || !data) {
+        throw new Error("could not search the metadata service", { cause: error });
       }
-      return data.rows;
+      return data.results.filter((item) => !item.library_item_id).slice(0, RESULT_LIMIT);
     },
   });
 
@@ -136,6 +150,13 @@ export function RematchDialog({
     setBusy(true);
     setError(null);
     try {
+      if (mode === "inflight") {
+        await matchDownload(download.id, mediaItemId, episodeId);
+        onClose();
+        onFlash("info", t("Match updated — the import will use the corrected match."));
+        onRefresh();
+        return;
+      }
       const response = await rematchDownload(download.id, {
         media_item_id: mediaItemId,
         episode_id: episodeId,
@@ -152,6 +173,8 @@ export function RematchDialog({
       onClose();
       if (e instanceof StatusFailure && e.status === 404) {
         onFlash("info", t("That download no longer exists."));
+      } else if (mode === "inflight") {
+        onFlash("error", t("Failed to update the match."));
       } else {
         onFlash("error", friendlyRematchError(t, e instanceof StatusFailure ? e.message : null));
       }
@@ -161,15 +184,41 @@ export function RematchDialog({
     }
   }
 
-  async function pick(item: Row) {
+  async function pick(item: Pick<LibraryMatch, "id" | "title" | "type">) {
+    if (item.type === "movie" || mode === "inflight") {
+      await submit(item.id, null);
+    } else {
+      await showEpisodes(item);
+    }
+  }
+
+  async function add(item: Provider) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const result = await addMedia(item, { monitored: true, seasonMonitoring: "all" });
+    setBusy(false);
+    if (result.kind === "error") {
+      setError(
+        result.code === "metadata"
+          ? t("Couldn't fetch metadata for that title.")
+          : t("Couldn't add that title to your library."),
+      );
+    } else if (result.media) {
+      await pick({ id: result.media.id, title: result.media.title, type });
+    } else {
+      // The title is there but its row did not come back: search again to pick it from the library.
+      await search.refetch();
+    }
+  }
+
+  async function showEpisodes(item: Pick<LibraryMatch, "id" | "title">) {
     if (busy) {
       return;
     }
     setError(null);
-    if (type === "movie") {
-      await submit(item.id, null);
-      return;
-    }
     setBusy(true);
     try {
       const { data, error, response } = await api.GET("/api/v1/library/items/{id}", {
@@ -181,24 +230,31 @@ export function RematchDialog({
       const episodes = sortEpisodes(data.seasons.flatMap((season) => season.episodes));
       setSelected({ id: item.id, title: item.title, episodes });
     } catch {
-      setError(t("Re-match failed."));
+      setError(mode === "inflight" ? t("Failed to update the match.") : t("Re-match failed."));
     } finally {
       setBusy(false);
     }
   }
 
   const rows = trimmed.length >= 2 ? (search.data ?? []) : [];
+  const external = trimmed.length >= 2 ? (provider.data ?? []) : [];
 
   return (
-    <Modal id="match-modal" title={t("Re-match download")} onClose={onClose}>
+    <Modal
+      id="match-modal"
+      title={mode === "inflight" ? t("Change match") : t("Re-match download")}
+      onClose={onClose}
+    >
       {selected ? (
         <>
           <p className="text-sm text-base-content/80">
             {t("Choose the episode for %{title}:", { title: selected.title })}
           </p>
-          <p className="mt-1 text-xs text-base-content/50">
-            {t("This download imported one file, so it maps to a single episode.")}
-          </p>
+          {mode === "postimport" && (
+            <p className="mt-1 text-xs text-base-content/50">
+              {t("This download imported one file, so it maps to a single episode.")}
+            </p>
+          )}
           {selected.episodes.length === 0 && (
             <div className="mt-2 text-sm text-base-content/50">
               {t("No episodes found for this show.")}
@@ -264,6 +320,12 @@ export function RematchDialog({
             />
           </form>
 
+          {provider.isError && trimmed.length >= 2 && (
+            <p id="match-dialog-warning" className="mt-2 text-xs text-warning">
+              {t("Couldn't reach the metadata service. Showing library results only.")}
+            </p>
+          )}
+
           {error && (
             <p id="match-dialog-error" role="alert" className="alert alert-error mt-3 text-sm">
               {error}
@@ -287,12 +349,46 @@ export function RematchDialog({
                   <span className="font-medium">{item.title}</span>
                   {item.year && <span className="text-base-content/60">({item.year})</span>}
                   <span className="badge badge-outline badge-xs">
-                    {type === "tv_show" ? t("TV") : t("Movie")}
+                    {item.type === "tv_show" ? t("TV") : t("Movie")}
                   </span>
                 </button>
+                {item.type === "tv_show" && mode === "inflight" && (
+                  <button
+                    id={`match-dialog-pick-episode-${item.id}`}
+                    type="button"
+                    className="btn btn-xs btn-ghost"
+                    title={t("Match a single episode instead of the whole show")}
+                    disabled={busy}
+                    onClick={() => void showEpisodes(item)}
+                  >
+                    {t("Pick episode")}
+                  </button>
+                )}
               </div>
             ))}
           </div>
+
+          {external.length > 0 && (
+            <>
+              <div className="divider my-1 text-xs">{t("Not in your library")}</div>
+              <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+                {external.map((item) => (
+                  <button
+                    key={refOf(item)}
+                    id={`match-dialog-add-${item.provider_id}`}
+                    type="button"
+                    className="btn btn-sm btn-ghost justify-start"
+                    disabled={busy}
+                    onClick={() => void add(item)}
+                  >
+                    <span className="font-medium">{titleOf(item)}</span>
+                    {item.year && <span className="text-base-content/60">({item.year})</span>}
+                    <span className="badge badge-xs badge-outline">{t("Add to library")}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
 

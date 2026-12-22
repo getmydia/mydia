@@ -286,6 +286,51 @@ export function statusLabel(t: Translate, status: string): string {
   }
 }
 
+const TORRENT_STATUSES = [
+  "downloading",
+  "seeding",
+  "paused",
+  "queued",
+  "stalled",
+  "completed",
+  "checking",
+];
+
+/** `ListView.torrent_status_label/1`: a state Mydia has no word for is shown as the client reports it. */
+export function torrentStatusLabel(t: Translate, status: string): string {
+  return TORRENT_STATUSES.includes(status) ? statusLabel(t, status) : status;
+}
+
+/** `ListView.stall_elapsed_seconds/1`: how long the download has not moved a byte. */
+export function stallElapsedSeconds(download: DownloadView): number {
+  const since = download.last_progress_at ?? download.stalled_since;
+  return since ? (Date.now() - new Date(since).getTime()) / 1000 : 0;
+}
+
+/** What happens to a stalled download, and when (`index.html.heex`'s soft-stall row). */
+export function stallNotice(t: Translate, download: DownloadView): string {
+  const duration = formatDuration(t, stallElapsedSeconds(download));
+  if (download.auto_reject_capped) {
+    return t(
+      "No progress for %{duration}. Mydia has stopped replacing stalled releases for this title. Cancelling will block this release.",
+      { duration },
+    );
+  }
+  if (!download.stall_deadline_at) {
+    return t("No progress for %{duration}.", { duration });
+  }
+  return t(
+    "No progress for %{duration}. If nothing changes in the next %{remaining}, Mydia will remove it and search for a different release.",
+    {
+      duration,
+      remaining: formatDuration(
+        t,
+        (new Date(download.stall_deadline_at).getTime() - Date.now()) / 1000,
+      ),
+    },
+  );
+}
+
 export function statusBadgeClass(status: string): string {
   switch (status) {
     case "completed":

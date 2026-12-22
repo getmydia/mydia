@@ -626,8 +626,8 @@ impl DownloadMonitor {
                 .download_client
                 .as_deref()
                 .and_then(|name| grace_map.get(name).copied())
-                .unwrap_or(60);
-            let escalation = grace * 3;
+                .unwrap_or(crate::stalls::DEFAULT_GRACE_MINUTES);
+            let escalation = crate::stalls::escalation_minutes(grace);
             let observed = downloaded.max(0);
             let last_progress_at = row.last_progress_at.as_ref().map(|v| v.get());
             let last_observed_at = row.last_observed_at.as_ref().map(|v| v.get());

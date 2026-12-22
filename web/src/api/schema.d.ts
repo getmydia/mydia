@@ -1363,6 +1363,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the torrents in the download clients that Mydia does not manage, as
+         *     of the last scan.
+         */
+        get: operations["downloads_list_external"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/external/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads every torrent client again. */
+        post: operations["downloads_rescan_external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/external/{id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Matches an unmanaged torrent to a library title and queues its import. */
+        post: operations["downloads_adopt_external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/external/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes an unmanaged torrent from its client. */
+        post: operations["downloads_remove_external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/history": {
         parameters: {
             query?: never;
@@ -1590,6 +1661,61 @@ export interface paths {
         /** Chooses which files of a download's torrent are downloaded. */
         put: operations["downloads_save_files"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/keep-waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts a stalled download's waiting time over. */
+        post: operations["downloads_keep_waiting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changes the title a download is matched to before it is imported, and
+         *     queues its import.
+         */
+        post: operations["downloads_match_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/match-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists what a download contains and what its files can be matched to. */
+        get: operations["downloads_list_match_files"];
+        put?: never;
+        /** Imports the chosen files as the chosen episodes, or as the movie. */
+        post: operations["downloads_import_match_files"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8241,6 +8367,11 @@ export interface components {
         /** @description A tracked download enriched with live client status (`Structs.EnrichedDownload`). */
         DownloadView: {
             adoptable_client?: string | null;
+            /**
+             * @description The title used up its automatic rejections, so the monitor leaves the
+             *     stalled download alone (`DownloadsLive.Rows.annotate_auto_reject_cap/1`).
+             */
+            auto_reject_capped: boolean;
             /** Format: date-time */
             client_completed_at?: string | null;
             client_config_state?: string | null;
@@ -8344,6 +8475,12 @@ export interface components {
             seeding_time?: number | null;
             /** Format: int64 */
             size: number;
+            /**
+             * Format: date-time
+             * @description When the download monitor gives up on a stalled download, removes it
+             *     and searches again. Set by the API layer on stalled rows only.
+             */
+            stall_deadline_at?: string | null;
             /** Format: date-time */
             stalled_since?: string | null;
             status: string;
@@ -8552,6 +8689,53 @@ export interface components {
             tmdb?: number | null;
             /** Format: int64 */
             tvdb?: number | null;
+        };
+        /** @description A library title a torrent may belong to. */
+        ExternalSuggestion: {
+            /**
+             * Format: double
+             * @description From 0 to 1.
+             */
+            confidence: number;
+            /** Format: uuid */
+            media_item_id: string;
+            title: string;
+        };
+        /** @description A torrent in a download client that Mydia does not manage. */
+        ExternalTorrentView: {
+            client: string;
+            /** Format: int64 */
+            download_speed: number;
+            /** Format: int64 */
+            eta?: number | null;
+            /** @description The client's "External torrents" setting keeps Mydia from adopting it. */
+            excluded_by_policy: boolean;
+            /** @description Stable across scans. */
+            id: string;
+            /** @description The title read from the release name. */
+            parsed_title?: string | null;
+            /** Format: double */
+            progress: number;
+            /** Format: double */
+            ratio: number;
+            /** Format: int64 */
+            size: number;
+            status: string;
+            suggestions: components["schemas"]["ExternalSuggestion"][];
+            title: string;
+        };
+        ExternalTorrentsResponse: {
+            /** @description Everything else. */
+            external: components["schemas"]["ExternalTorrentView"][];
+            /** @description Clients that could not be read, so the lists may be incomplete. */
+            failed_clients: string[];
+            /** @description Movie and TV releases Mydia could not match to a library title. */
+            needs_matching: components["schemas"]["ExternalTorrentView"][];
+            /**
+             * Format: date-time
+             * @description Absent until the first scan.
+             */
+            scanned_at?: string | null;
         };
         FeedStatus: {
             enabled: boolean;
@@ -8963,6 +9147,13 @@ export interface components {
             type: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ImportMatchFilesRequest: {
+            files: components["schemas"]["MatchFileChoice"][];
+        };
+        ImportMatchFilesResponse: {
+            /** @description Files the import was queued for. */
+            queued: number;
         };
         /** @description Request body for `POST /profiles/import`. */
         ImportProfileRequest: {
@@ -11034,6 +11225,66 @@ export interface components {
             /** @description Zero-based position in the ranked list (`prepare_for_stream/1`). */
             stream_position: number;
         };
+        MatchFile: {
+            /** @description The file is no longer on disk. */
+            missing: boolean;
+            name: string;
+            /** Format: int64 */
+            parsed_episode?: number | null;
+            /** Format: int64 */
+            parsed_season?: number | null;
+            path: string;
+            probe?: null | components["schemas"]["MatchFileProbe"];
+            /** Format: int64 */
+            size?: number | null;
+            skip_reason?: string | null;
+        };
+        /**
+         * @description One file and what to import it as: an episode of the download's show, or
+         *     no episode for the download's movie.
+         */
+        MatchFileChoice: {
+            /** Format: uuid */
+            episode_id?: string | null;
+            path: string;
+        };
+        MatchFileEpisode: {
+            /** Format: int32 */
+            episode_number: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            season_number: number;
+            title?: string | null;
+        };
+        /** @description `ffprobe`'s verdict on a file rejected for its extension. */
+        MatchFileProbe: {
+            detail: string;
+            /** @description `media`, `not_media` or `unknown`. */
+            status: string;
+        };
+        MatchFiles: {
+            episodes: components["schemas"]["MatchFileEpisode"][];
+            files: components["schemas"]["MatchFile"][];
+            source: components["schemas"]["MatchFilesSource"];
+            target: components["schemas"]["MatchFilesTarget"];
+        };
+        /**
+         * @description Where a listing comes from.
+         * @enum {string}
+         */
+        MatchFilesSource: "live" | "snapshot";
+        /**
+         * @description What the files of a download can be matched to.
+         * @enum {string}
+         */
+        MatchFilesTarget: "movie" | "tv_show" | "tv_show_no_episodes" | "unmatched";
+        MatchRequest: {
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            media_item_id: string;
+        };
         /** @description One matched custom format in [`CustomFormatScoreResult`]. */
         MatchedFormatDetail: {
             name: string;
@@ -12177,6 +12428,9 @@ export interface components {
             delete_files?: boolean | null;
             /** @description `cancel`, `clear` or `reject`; defaults to `cancel`. */
             kind?: string | null;
+        };
+        RemoveExternalRequest: {
+            delete_files?: boolean;
         };
         RenamePasskeyRequest: {
             name: string;
@@ -16845,6 +17099,147 @@ export interface operations {
             };
         };
     };
+    downloads_list_external: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmanaged torrents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalTorrentsResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_rescan_external: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmanaged torrents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalTorrentsResponse"];
+                };
+            };
+            /** @description Guest or readonly user */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_adopt_external: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Torrent id from the scan */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Tracked, import queued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description The torrent is no longer in the client, or no such title */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already tracked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The episode belongs to another show */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_remove_external: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Torrent id from the scan */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveExternalRequest"];
+            };
+        };
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The torrent is no longer in the client */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client could not remove it */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloads_list_history: {
         parameters: {
             query?: {
@@ -17453,6 +17848,162 @@ export interface operations {
                 content?: never;
             };
             /** @description No video file is selected */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_keep_waiting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Waiting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_match_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Matched, import queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description No such download or title */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The episode belongs to another show */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_match_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Files and episodes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchFiles"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The folder cannot be read and no listing was recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_import_match_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportMatchFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description Import queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportMatchFilesResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The folder cannot be read and no listing was recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_files`, or `invalid_target` for a target this download does not have */
             422: {
                 headers: {
                     [name: string]: unknown;

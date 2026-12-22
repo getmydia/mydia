@@ -136,6 +136,19 @@ impl Event for DownloadGrabDuplicate {
     }
 }
 
+/// The cached scan of torrents Mydia does not manage changed
+/// (`ExternalTorrents`' `:external_torrents_updated` broadcast).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ExternalScanUpdated {}
+
+impl Event for ExternalScanUpdated {
+    const TOPIC: &'static str = "download.external_updated";
+
+    fn audience(&self) -> Audience {
+        Audience::Everyone
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "tests may unwrap")]

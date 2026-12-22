@@ -36,6 +36,8 @@ pub mod history;
 pub mod importer;
 pub mod jobs;
 pub mod manual_search;
+pub mod match_files;
+mod matching_api;
 mod metadata_key;
 pub mod model;
 mod observed_seed_time;
@@ -52,6 +54,7 @@ mod seeding_goal;
 pub mod seeding_limits;
 mod service;
 pub mod settings;
+mod stalls;
 mod titles;
 mod torrent_fetch;
 pub mod torrent_files;
@@ -66,7 +69,7 @@ pub use client_configs::RUNTIME_CLIENT_PREFIX;
 pub use error::DownloadsError;
 pub use events::{
     DownloadCompleted, DownloadFailed, DownloadGrabCompleted, DownloadGrabDuplicate,
-    DownloadGrabFailed, DownloadImported, DownloadStarted, DownloadUpdated,
+    DownloadGrabFailed, DownloadImported, DownloadStarted, DownloadUpdated, ExternalScanUpdated,
 };
 pub use grab::{DownloadsGrab, InitiateDownloadOptions, SeasonPack};
 pub use grab_counts::DownloadsTrackerGrabCounts;
@@ -100,7 +103,7 @@ impl Feature for DownloadsFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        api::routes()
+        api::routes().merge(matching_api::routes())
     }
 
     /// Phoenix ignores a trailing slash and the generated SPA client asks for
@@ -111,7 +114,7 @@ impl Feature for DownloadsFeature {
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi()
+        api::Doc::openapi().merge_from(matching_api::Doc::openapi())
     }
 
     fn settings(&self) -> Vec<SettingDef> {

@@ -199,6 +199,8 @@ fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
         last_known_bytes: download.last_known_bytes,
         last_observed_at: download.last_observed_at.as_ref().map(|v| v.get()),
         stalled_since: download.stalled_since.as_ref().map(|v| v.get()),
+        stall_deadline_at: None,
+        auto_reject_capped: false,
         in_client: None,
         client_config_state: None,
         adoptable_client: None,
@@ -457,7 +459,17 @@ impl Downloads {
             path_mapping_local_prefix: Set(None),
             path_mapping_searched_at: Set(None),
         };
-        let inserted = active.insert(self.db.conn()).await?;
+        let inserted = active.insert(self.db.conn()).await.map_err(|error| {
+            // The unique `(download_client, download_client_id)` pair.
+            if matches!(
+                error.sql_err(),
+                Some(sea_orm::SqlErr::UniqueConstraintViolation(_))
+            ) {
+                DownloadsError::conflict("already_tracked")
+            } else {
+                error.into()
+            }
+        })?;
         self.events
             .publish(crate::events::DownloadStarted::from_row(
                 &inserted, "started",

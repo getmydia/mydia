@@ -20,8 +20,31 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user("admin") },
     "GET /api/v1/library/counts": { body: { movies: 0, tv_shows: 0 } },
+    "GET /api/v1/downloads/external": { body: externalScan() },
     ...extra,
   } as Parameters<typeof stubApi>[0];
+}
+
+function externalScan(over: Record<string, unknown> = {}) {
+  return { needs_matching: [], external: [], failed_clients: [], scanned_at: null, ...over };
+}
+
+function torrent(over: Record<string, unknown> = {}) {
+  return {
+    id: "torrent-1",
+    client: "qbit",
+    title: "Lantern.Harbor.2019.1080p.WEB",
+    parsed_title: "Lantern Harbor",
+    status: "seeding",
+    progress: 100,
+    size: 1024,
+    download_speed: 0,
+    eta: null,
+    ratio: 1,
+    excluded_by_policy: false,
+    suggestions: [],
+    ...over,
+  };
 }
 
 function download(over: Record<string, unknown> = {}) {
@@ -76,6 +99,8 @@ function download(over: Record<string, unknown> = {}) {
     last_known_bytes: null,
     last_observed_at: null,
     stalled_since: null,
+    stall_deadline_at: null,
+    auto_reject_capped: false,
     in_client: true,
     client_config_state: null,
     adoptable_client: null,
@@ -391,6 +416,279 @@ test("downloads_page_rejects_a_stalled_release", async () => {
     await screen.findByText("Release blacklisted. Mydia is removing it and will search again."),
   ).toBeInTheDocument();
   expect(calls.find((c) => c.path === `/api/v1/downloads/${D1}/reject`)?.body).toEqual({});
+});
+
+test("downloads_stall_row_counts_down_and_can_wait_longer", async () => {
+  const minute = 60_000;
+  const ago = (minutes: number) => new Date(Date.now() - minutes * minute).toISOString();
+  const stalled = download({
+    stalled_since: ago(30),
+    last_progress_at: ago(120.2),
+    stall_deadline_at: new Date(Date.now() + 45.2 * minute).toISOString(),
+  });
+  const capped = download({
+    id: D2,
+    stalled_since: ago(60.2),
+    auto_reject_capped: true,
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [stalled, capped] } },
+      [`POST /api/v1/downloads/${D1}/keep-waiting`]: { body: { data: stalled } },
+    }),
+  );
+  renderApp("/downloads");
+  expect(
+    await screen.findByText(
+      "No progress for 2h. If nothing changes in the next 45m, Mydia will remove it and search for a different release.",
+    ),
+  ).toBeInTheDocument();
+  expect(document.getElementById(`stall-capped-${D2}`)).toHaveTextContent(
+    "No progress for 1h. Mydia has stopped replacing stalled releases for this title. Cancelling will block this release.",
+  );
+  fireEvent.click(document.getElementById(`stall-keep-waiting-${D1}`)!);
+  expect(
+    await screen.findByText("Stall timer reset. Mydia will keep waiting on this download."),
+  ).toBeInTheDocument();
+  expect(calls.some((c) => c.path === `/api/v1/downloads/${D1}/keep-waiting`)).toBe(true);
+});
+
+test("downloads_external_tab_lists_rescans_and_matches_client_torrents", async () => {
+  const scan = externalScan({
+    external: [
+      torrent({ status: "downloading", progress: 42 }),
+      torrent({ id: "torrent-2", client: "other", title: "field-notes.iso", status: "moving" }),
+      torrent({ id: "torrent-3", title: "archive.iso", excluded_by_policy: true }),
+    ],
+    failed_clients: ["seedbox"],
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [] } },
+      "GET /api/v1/downloads/external": { body: scan },
+      "POST /api/v1/downloads/external/rescan": {
+        body: { ...scan, external: scan.external.slice(0, 1), failed_clients: [] },
+      },
+      "GET /api/v1/library/items": (call: Call) =>
+        libraryOf(call, "movie", libraryRow({ title: "Lantern Harbor", year: 2019 })),
+      "POST /api/v1/downloads/external/torrent-1/adopt": {
+        status: 201,
+        body: { data: download() },
+      },
+    }),
+  );
+  renderApp("/downloads?tab=external");
+  const row = await waitFor(() => {
+    const el = document.getElementById("external-torrent-1");
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  });
+  expect(row).toHaveTextContent("Downloading");
+  expect(row).toHaveTextContent("42.0%");
+  expect(document.getElementById("external-torrent-2")).toHaveTextContent("moving");
+  expect(document.getElementById("external-torrent-3")).toHaveTextContent(
+    "Not adopted by client setting",
+  );
+  expect(
+    screen.getByText("Could not read seedbox. This list may be incomplete."),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("main")).getByRole("link", { name: /^External\s*3$/ }),
+  ).toBeInTheDocument();
+
+  fireEvent.click(document.getElementById("external-rescan")!);
+  expect(await screen.findByText("Rescanned download clients")).toBeInTheDocument();
+  await waitFor(() => expect(document.getElementById("external-torrent-2")).toBeNull());
+
+  fireEvent.click(within(row).getByRole("button", { name: "Search library to match" }));
+  fireEvent.change(within(row).getByLabelText("Search library..."), {
+    target: { value: "Lantern" },
+  });
+  fireEvent.click(await within(row).findByRole("button", { name: /Lantern Harbor/ }));
+  expect(await screen.findByText("Download matched and import queued")).toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/api/v1/downloads/external/torrent-1/adopt")?.body).toEqual({
+    media_item_id: REMATCH_MOVIE,
+  });
+});
+
+test("downloads_issues_offer_suggestions_and_removal_for_torrents_without_a_match", async () => {
+  const waiting = torrent({
+    suggestions: [{ media_item_id: REMATCH_MOVIE, title: "Lantern Harbour", confidence: 0.82 }],
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [] } },
+      "GET /api/v1/downloads/external": { body: externalScan({ needs_matching: [waiting] }) },
+      "POST /api/v1/downloads/external/torrent-1/adopt": {
+        status: 409,
+        body: { error: { code: "conflict", message: "already_tracked" } },
+      },
+      "POST /api/v1/downloads/external/torrent-1/remove": { status: 204 },
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  expect(await screen.findByText("Parsed: Lantern Harbor")).toBeInTheDocument();
+  const list = document.getElementById("issues-list")!;
+  expect(within(list).getByText("No library match")).toBeInTheDocument();
+  expect(within(list).queryByRole("checkbox")).toBeNull();
+  // A torrent has no download to retry or dismiss, so it cannot be selected.
+  expect(document.getElementById("downloads-select")).toBeNull();
+
+  fireEvent.click(document.getElementById("issue-match-torrent-1")!);
+  const suggestion = document.getElementById(`adopt-torrent-1-${REMATCH_MOVIE}`)!;
+  expect(suggestion).toHaveTextContent("Lantern Harbour82%");
+  fireEvent.click(suggestion);
+  expect(await screen.findByText("That torrent is already tracked")).toBeInTheDocument();
+
+  fireEvent.click(document.getElementById("issue-remove-torrent-torrent-1")!);
+  const dialog = await screen.findByRole("dialog", { name: "Remove from client" });
+  expect(document.getElementById("remove-confirm-delete-files")).toBeChecked();
+  fireEvent.click(document.getElementById("remove-confirm-delete-files")!);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  expect(await screen.findByText("Removed from the download client")).toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/api/v1/downloads/external/torrent-1/remove")?.body).toEqual(
+    { delete_files: false },
+  );
+});
+
+test("downloads_issue_matches_files_by_hand", async () => {
+  const unresolved = download({
+    title: "Quiet.Orbit.S01.1080p",
+    status: "completed",
+    import_failed_at: "2026-12-16T09:00:00Z",
+    match_status: "unresolved_files",
+    import_last_error: "2 files could not be matched",
+  });
+  const listing = {
+    source: "snapshot",
+    target: "tv_show",
+    files: [
+      {
+        path: "/dl/quiet/one.mkv",
+        name: "one.mkv",
+        size: 2048,
+        skip_reason: null,
+        probe: { status: "media", detail: "h264" },
+        parsed_season: 1,
+        parsed_episode: 1,
+        missing: false,
+      },
+      {
+        path: "/dl/quiet/extra.mkv",
+        name: "extra.mkv",
+        size: 1024,
+        skip_reason: null,
+        probe: null,
+        parsed_season: null,
+        parsed_episode: null,
+        missing: false,
+      },
+    ],
+    episodes: [
+      { id: "e1", season_number: 1, episode_number: 1, title: "Launch" },
+      { id: "e2", season_number: 1, episode_number: 2, title: null },
+    ],
+  };
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [unresolved] } },
+      [`GET /api/v1/downloads/${D1}/match-files`]: [
+        { status: 409, body: { error: { code: "conflict", message: "no_listing" } } },
+        { body: listing },
+      ],
+      [`POST /api/v1/downloads/${D1}/match-files`]: { status: 202, body: { queued: 1 } },
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  const open = await waitFor(() => {
+    const el = document.getElementById(`match-files-${D1}`);
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  });
+  fireEvent.click(open);
+  expect(
+    await screen.findByText(
+      "Mydia could not read this download's folder and has no recorded listing for it.",
+    ),
+  ).toBeInTheDocument();
+
+  fireEvent.click(open);
+  const dialog = await screen.findByRole("dialog", { name: "Match files" });
+  expect(within(dialog).getByText(/recorded when the import failed/)).toBeInTheDocument();
+  // The episode the file name spells out is chosen already; the other file is left out.
+  expect(within(dialog).getByLabelText("one.mkv")).toHaveValue("e1");
+  expect(within(dialog).getByLabelText("extra.mkv")).toHaveValue("");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Import selected" }));
+  expect(await screen.findByText("Import queued for 1 file")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/match-files"))?.body).toEqual({
+    files: [{ path: "/dl/quiet/one.mkv", episode_id: "e1" }],
+  });
+});
+
+test("downloads_change_match_before_the_import_takes_a_show_or_a_new_title", async () => {
+  const running = download({ title: "Quiet.Orbit.S01.1080p" });
+  const show = { id: REMATCH_SHOW, title: "Quiet Orbit", year: 2021, category: "tv_show" };
+  const found = {
+    provider: "tvdb",
+    provider_id: "77",
+    media_type: "tv_show",
+    title: "Quiet Orbit Returns",
+    year: 2023,
+    ignored: false,
+    library_item_id: null,
+  };
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [running] } },
+      "GET /api/v1/library/items": (call: Call) => libraryOf(call, "tv_show", libraryRow(show)),
+      "GET /api/v1/metadata/discover": {
+        body: {
+          results: [found, { ...found, provider_id: "78", library_item_id: REMATCH_SHOW }],
+        },
+      },
+      "POST /api/v1/library/add/tv-show": {
+        status: 201,
+        body: {
+          created: true,
+          media_item: { id: REMATCH_MOVIE, title: found.title, type: "tv_show" },
+          user_errors: [],
+        },
+      },
+      [`POST /api/v1/downloads/${D1}/match`]: { body: { data: running } },
+    }),
+  );
+  renderApp("/downloads");
+  const openDialog = async () => {
+    fireEvent.click(
+      await waitFor(() => {
+        const el = document.getElementById(`row-change-match-${D1}`);
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+      }),
+    );
+    return await screen.findByRole("dialog", { name: "Change match" });
+  };
+
+  let dialog = await openDialog();
+  const pick = await within(dialog).findByRole("button", { name: "Pick episode" });
+  expect(pick).toHaveAttribute("title", "Match a single episode instead of the whole show");
+  fireEvent.click(document.getElementById(`match-dialog-result-${REMATCH_SHOW}`)!);
+  expect(
+    await screen.findByText("Match updated — the import will use the corrected match."),
+  ).toBeInTheDocument();
+
+  dialog = await openDialog();
+  expect(await within(dialog).findByText("Not in your library")).toBeInTheDocument();
+  expect(document.getElementById("match-dialog-add-78")).toBeNull();
+  fireEvent.click(document.getElementById("match-dialog-add-77")!);
+  await waitFor(() =>
+    expect(
+      calls.filter((c) => c.path === `/api/v1/downloads/${D1}/match`).map((c) => c.body),
+    ).toEqual([
+      { media_item_id: REMATCH_SHOW, episode_id: null },
+      { media_item_id: REMATCH_MOVIE, episode_id: null },
+    ]),
+  );
 });
 
 const D4 = "00000000-0000-4000-8000-0000000000d4";
@@ -1239,6 +1537,12 @@ function libraryPage(rows: unknown[]) {
   };
 }
 
+/** One title in the library, answered only for its own type. */
+function libraryOf(call: Call, type: string, row: unknown) {
+  const asked = new URLSearchParams(call.path.split("?")[1] ?? "").get("type");
+  return { body: libraryPage(asked === type ? [row] : []) };
+}
+
 test("downloads_change_match_from_detail_enqueues_a_movie_rematch", async () => {
   const imported = download({
     id: D3,
@@ -1251,7 +1555,7 @@ test("downloads_change_match_from_detail_enqueues_a_movie_rematch", async () => 
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/downloads/": { body: { data: [imported] } },
-      "GET /api/v1/library/items": { body: libraryPage([libraryRow()]) },
+      "GET /api/v1/library/items": (call: Call) => libraryOf(call, "movie", libraryRow()),
       [`POST /api/v1/downloads/${D3}/rematch`]: {
         body: { data: { download_id: D3, status: "enqueued" } },
       },
@@ -1277,10 +1581,11 @@ test("downloads_change_match_from_detail_enqueues_a_movie_rematch", async () => 
   await waitFor(() =>
     expect(calls.some((c) => c.path.startsWith("/api/v1/library/items?"))).toBe(true),
   );
-  const listCall = calls.find((c) => c.path.startsWith("/api/v1/library/items?"))!;
-  const params = new URLSearchParams(listCall.path.split("?")[1] ?? "");
-  expect(params.get("type")).toBe("movie");
-  expect(params.get("q")).toBe("Arrival");
+  const searches = calls
+    .filter((c) => c.path.startsWith("/api/v1/library/items?"))
+    .map((c) => new URLSearchParams(c.path.split("?")[1] ?? ""));
+  expect(searches.map((params) => params.get("type")).sort()).toEqual(["movie", "tv_show"]);
+  expect(searches.map((params) => params.get("q"))).toEqual(["Arrival", "Arrival"]);
 
   fireEvent.click(await within(dialog).findByRole("button", { name: /Arrival/ }));
   await waitFor(() =>
@@ -1311,11 +1616,12 @@ test("downloads_change_match_from_row_picks_a_show_episode_and_reports_unchanged
   const calls = stubApi(
     baseRoutes({
       "GET /api/v1/downloads/": { body: { data: [imported] } },
-      "GET /api/v1/library/items": {
-        body: libraryPage([
+      "GET /api/v1/library/items": (call: Call) =>
+        libraryOf(
+          call,
+          "tv_show",
           libraryRow({ id: REMATCH_SHOW, title: "Severance", year: 2022, category: "tv_show" }),
-        ]),
-      },
+        ),
       [`GET /api/v1/library/items/${REMATCH_SHOW}`]: {
         body: {
           id: REMATCH_SHOW,
@@ -1364,10 +1670,11 @@ test("downloads_change_match_from_row_picks_a_show_episode_and_reports_unchanged
   await waitFor(() =>
     expect(calls.some((c) => c.path.startsWith("/api/v1/library/items?"))).toBe(true),
   );
-  const listCall = calls.find((c) => c.path.startsWith("/api/v1/library/items?"))!;
-  const params = new URLSearchParams(listCall.path.split("?")[1] ?? "");
-  expect(params.get("type")).toBe("tv_show");
-  expect(params.get("q")).toBe("Severance");
+  const searches = calls
+    .filter((c) => c.path.startsWith("/api/v1/library/items?"))
+    .map((c) => new URLSearchParams(c.path.split("?")[1] ?? ""));
+  expect(searches.map((params) => params.get("type")).sort()).toEqual(["movie", "tv_show"]);
+  expect(searches.map((params) => params.get("q"))).toEqual(["Severance", "Severance"]);
 
   fireEvent.click(await within(dialog).findByRole("button", { name: /Severance/ }));
   await waitFor(() =>
@@ -1404,7 +1711,7 @@ test("downloads_change_match_reports_refusals_with_elixir_messages", async () =>
   stubApi(
     baseRoutes({
       "GET /api/v1/downloads/": { body: { data: [imported] } },
-      "GET /api/v1/library/items": { body: libraryPage([libraryRow()]) },
+      "GET /api/v1/library/items": (call: Call) => libraryOf(call, "movie", libraryRow()),
       [`POST /api/v1/downloads/${D3}/rematch`]: {
         status: 422,
         body: { error: { code: "invalid", message: "multiple_files" } },

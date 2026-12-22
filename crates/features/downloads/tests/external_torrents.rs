@@ -23,9 +23,10 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use common::{ctx, make_job, spawn_router};
+use common::{ctx, job_rows, make_job, spawn_router};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::{backends, execute_all};
+use mydia_downloads::DownloadsError;
 use mydia_downloads::external_torrents::{ExternalScan, ExternalTorrentKind, stable_id};
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::jobs::DownloadMonitor;
@@ -57,6 +58,12 @@ async fn mock_rpc(
     let method = body["method"].as_str().unwrap_or("");
     if method == "torrent-get" && state.fail_torrent_get {
         return (StatusCode::INTERNAL_SERVER_ERROR, "boom").into_response();
+    }
+    if method == "torrent-remove" {
+        let removed = body["arguments"]["ids"][0].clone();
+        if let Value::Array(torrents) = &mut *state.torrents.lock().unwrap() {
+            torrents.retain(|torrent| torrent["hashString"] != removed);
+        }
     }
     let response = match method {
         "session-get" => json!({
@@ -356,5 +363,99 @@ async fn external_scan_records_failed_clients() {
         assert!(scan.external.is_empty());
         assert!(scan.scanned_at.is_some());
         assert_eq!(ctx.service.external_scan(), scan);
+    }
+}
+
+#[tokio::test]
+async fn an_adopted_torrent_is_tracked_and_queued_for_import() {
+    for backend in backends() {
+        let url = spawn_mock(
+            json!([torrent(
+                "h-1",
+                "Quiet.Harbor.2024.1080p.WEB-DL.x264-GROUP",
+                &[]
+            )]),
+            false,
+        )
+        .await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, "mock-transmission", &url, None, None).await;
+        let movie = Uuid::new_v4();
+        insert_media_item(ctx.db.db(), movie, "movie", "Lighthouse Road", 2024).await;
+        let scan = ctx.service.refresh_external_torrents(None).await;
+        let found = scan.needs_matching[0].clone();
+
+        let row = ctx
+            .service
+            .adopt_external_torrent(&found, movie, None)
+            .await
+            .unwrap();
+        assert_eq!(row.indexer.as_deref(), Some("manual"));
+        assert_eq!(row.download_client.as_deref(), Some("mock-transmission"));
+        assert_eq!(row.download_client_id.as_deref(), Some("h-1"));
+        assert_eq!(row.media_item_id.as_ref().map(|id| id.0), Some(movie));
+        assert_eq!(row.match_status, None);
+        let metadata: Value = serde_json::from_str(row.metadata.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            metadata,
+            json!({"size": 200, "save_path": found.save_path, "matched_from_client": true})
+        );
+        let jobs = job_rows(&ctx.db).await;
+        assert_eq!(jobs.len(), 1, "{backend:?} {jobs:?}");
+        assert_eq!(jobs[0].0, "Mydia.Jobs.MediaImport");
+        assert_eq!(
+            jobs[0].3,
+            json!({
+                "download_id": row.id.0,
+                "save_path": found.save_path,
+                "cleanup_client": true,
+                "use_hardlinks": true,
+            })
+        );
+        assert!(ctx.service.find_external_torrent(&found.id).is_none());
+
+        // A second tab that still shows the torrent.
+        let again = ctx
+            .service
+            .adopt_external_torrent(&found, movie, None)
+            .await;
+        assert!(
+            matches!(&again, Err(DownloadsError::Conflict(code)) if code == "already_tracked"),
+            "{backend:?} {again:?}"
+        );
+        assert_eq!(job_rows(&ctx.db).await.len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_removed_external_torrent_leaves_the_client_and_the_scan() {
+    for backend in backends() {
+        let url = spawn_mock(
+            json!([
+                torrent("iso-1", "some-distribution-24.04-amd64.iso", &[]),
+                torrent("iso-2", "other-distribution-12-amd64.iso", &[]),
+            ]),
+            false,
+        )
+        .await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, "mock-transmission", &url, None, None).await;
+        let scan = ctx.service.refresh_external_torrents(None).await;
+        let mut events = ctx.events.subscribe_all();
+
+        ctx.service
+            .remove_external_torrent(&scan.external[0], false)
+            .await
+            .unwrap();
+        assert_eq!(
+            events.recv().await.unwrap().topic,
+            "download.external_updated"
+        );
+        let left = |scan: ExternalScan| -> Vec<String> {
+            scan.external.into_iter().map(|t| t.client_id).collect()
+        };
+        assert_eq!(left(ctx.service.external_scan()), ["iso-2"]);
+        let rescanned = ctx.service.refresh_external_torrents(None).await;
+        assert_eq!(left(rescanned), ["iso-2"], "{backend:?}");
     }
 }

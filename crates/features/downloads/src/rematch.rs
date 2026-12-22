@@ -1,16 +1,19 @@
-//! `Mydia.Downloads.Queue.Rematch.rematch_imported_download/3`: validates a
-//! re-match of an already-imported download to a corrected movie or episode
-//! and enqueues `Mydia.Jobs.MediaRematch` to move and relink its file.
+//! `Mydia.Downloads.Queue.Rematch`: corrects the title a download is matched
+//! to. Before the import that only repoints the row and queues the import.
+//! `rematch_imported_download/3` validates a re-match of an already-imported
+//! download to a corrected movie or episode and enqueues
+//! `Mydia.Jobs.MediaRematch` to move and relink its file.
 
 use mydia_db::types::DbUuid;
-use mydia_library::imports::MEDIA_REMATCH;
+use mydia_library::imports::{MEDIA_IMPORT, MEDIA_REMATCH};
 use mydia_library::{Library, RematchDestination};
 use sea_orm::Set;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::service::Downloads;
 
@@ -53,6 +56,44 @@ impl Downloads {
             Some(paths) => library.with_library_paths(paths.clone()),
             None => library,
         }
+    }
+
+    /// `Queue.Rematch.manually_match_download/3`: points a download that has
+    /// not been imported at another title and queues its import.
+    /// `match_status` stays until that import succeeds and clears it.
+    pub async fn match_download(
+        &self,
+        row: downloads::Model,
+        media_item_id: Uuid,
+        episode_id: Option<Uuid>,
+    ) -> Result<downloads::Model, DownloadsError> {
+        let updated = self
+            .update_download(row, |active| {
+                active.media_item_id = Set(Some(DbUuid(media_item_id)));
+                active.episode_id = Set(episode_id.map(DbUuid));
+            })
+            .await?;
+        let metadata = crate::blacklist::download_metadata(&updated);
+        let save_path = metadata.get("save_path").and_then(Value::as_str);
+        self.enqueue_matched_import(&updated, save_path).await?;
+        Ok(updated)
+    }
+
+    /// The import of a download whose title the operator chose.
+    pub(crate) async fn enqueue_matched_import(
+        &self,
+        download: &downloads::Model,
+        save_path: Option<&str>,
+    ) -> Result<(), DownloadsError> {
+        self.jobs
+            .insert(MEDIA_IMPORT.new_job(json!({
+                "download_id": download.id.0,
+                "save_path": save_path,
+                "cleanup_client": true,
+                "use_hardlinks": true,
+            })))
+            .await?;
+        Ok(())
     }
 
     /// `Queue.Rematch.rematch_imported_download/3`.
