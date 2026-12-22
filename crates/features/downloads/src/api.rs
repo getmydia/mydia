@@ -8,12 +8,14 @@
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse as _, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mydia_core::auth::Principal;
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
@@ -394,6 +396,18 @@ pub(crate) struct ClearCompletedParams {
     pub delete_files: Option<bool>,
 }
 
+/// Elixir's 404 body for an unknown download client on its own routes.
+fn client_not_found(error: DownloadsError) -> Response {
+    match error {
+        DownloadsError::NotFound(_) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "Download client not found"})),
+        )
+            .into_response(),
+        other => ApiError::from(other).into_response(),
+    }
+}
+
 fn service(state: &AppState) -> Downloads {
     Downloads::from_state(state)
 }
@@ -665,10 +679,16 @@ pub(crate) async fn show_client(
     State(state): State<AppState>,
     CurrentUser(_): CurrentUser,
     Path(id): Path<String>,
-) -> Result<Json<ClientResponse>, ApiError> {
+) -> Result<Json<ClientResponse>, Response> {
     let downloads = service(&state);
-    let config = downloads.get_client_config(&id).await?;
-    let health = downloads.check_client_health(&config.id, false).await?;
+    let config = downloads
+        .get_client_config(&id)
+        .await
+        .map_err(client_not_found)?;
+    let health = downloads
+        .check_client_health(&config.id, false)
+        .await
+        .map_err(client_not_found)?;
     Ok(Json(ClientResponse {
         data: ClientView::new(&config, health),
     }))
@@ -741,8 +761,11 @@ pub(crate) async fn test_client(
     State(state): State<AppState>,
     CurrentUser(_): CurrentUser,
     Path(id): Path<String>,
-) -> Result<Json<HealthResponse>, ApiError> {
-    let health = service(&state).check_client_health(&id, true).await?;
+) -> Result<Json<HealthResponse>, Response> {
+    let health = service(&state)
+        .check_client_health(&id, true)
+        .await
+        .map_err(client_not_found)?;
     Ok(Json(HealthResponse { data: health }))
 }
 

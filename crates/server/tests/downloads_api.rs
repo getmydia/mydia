@@ -239,7 +239,7 @@ async fn client_routes_legacy_shape_and_gating() {
             )
             .await;
         assert_eq!(missing.status, StatusCode::NOT_FOUND);
-        assert_eq!(missing.body["error"]["code"], "not_found");
+        assert_eq!(missing.body, json!({"error": "Download client not found"}));
         let missing_test = app
             .call(
                 "POST",
@@ -249,6 +249,7 @@ async fn client_routes_legacy_shape_and_gating() {
             )
             .await;
         assert_eq!(missing_test.status, StatusCode::NOT_FOUND);
+        assert_eq!(missing_test.body, missing.body);
 
         // Mutations are admin-only.
         for (method, path, body) in [
