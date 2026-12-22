@@ -189,9 +189,9 @@ client, watch sync, jobs/cron, routes and `/admin/media-servers`), `downloads`
 (client adapters, queue lifecycle, monitoring/blacklist/removal jobs, path
 mappings, routes and `/downloads`, `/admin/clients`, `/admin/path-mappings`,
 `/admin/release-blacklist` pages) and `indexers` (config/tracker rules,
-Newznab/Jackett/Prowlarr/built-in Cardigann adapters, search, jobs/cron, routes
-and `/admin/indexers`, `/search` pages). Next: Cardigann WASM/login/sessions,
-and the remaining ledger approximations (`library_api` add/remove/search/download
+Newznab/Jackett/Prowlarr adapters, both Cardigann engines with logins and
+sessions, search, jobs/cron, routes and `/admin/indexers`, `/search` pages).
+Next: the remaining ledger approximations (`library_api` add/remove/search/download
 control are implemented but stay `ported` pending evidence). The `plugins`,
 `accounts` OIDC/TOTP/passkeys, `media_servers`, `quality`, `vpn` and `requests`
 slices have also landed (see their ledgers). Simplified ports

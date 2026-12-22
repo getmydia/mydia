@@ -91,16 +91,16 @@ sets `MYDIA_REQUIRE_CARDIGANN=1`, which makes them fail instead.
 ## Host-side behaviour that is not Prowlarr's
 
 The guest behaves as Prowlarr does; what Mydia adds is in
-`Mydia.Indexers.Cardigann.Wasm.Adapter`:
+`crates/features/indexers/src/cardigann/prowlarr/adapter.rs`:
 
 - **Mirror failover.** Prowlarr has none. A search that comes back empty with the
   guest's `request-failed` flag is repeated against the next entry of `links:`
   (the stored `active_link` first, three at most), and a mirror that answers after
-  another failed is stored as `active_link`, as the Elixir engine does. Login,
+  another failed is stored as `active_link`, as with the built-in engine. Login,
   download and the connection test go to `active_link` too. The attempts share the
   search deadline, and no mirror is started with under two seconds left.
 - **Failed searches are errors.** Where every mirror ended empty with the flag, the
-  adapter returns the error shape the Elixir engine returns for HTTP failures
+  adapter returns the error the built-in engine returns for HTTP failures
   (`search_failed`, "Server error: HTTP 503" or "HTTP 403", with
   `details.tracker_status`; `connection_failed` when no response came back), so the
   UI and health tracking treat both engines alike. The guest itself returns the

@@ -1,7 +1,5 @@
-//! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`).
-//!
-//! SIMPLIFIED(integration:indexer:cardigann): the Prowlarr wasm engine is not
-//! implemented.
+//! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`). Prowlarr's
+//! engine has its own, `cardigann::prowlarr`.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};

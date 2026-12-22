@@ -2,8 +2,9 @@
 //! (`Mydia.Indexers.CardigannParser`, `Cardigann.SearchPaths`,
 //! `Cardigann.TemplateContext`).
 //!
-//! SIMPLIFIED(cardigann): the wasm guest engine is not ported. See
-//! `PARITY.toml`.
+//! Two engines run definitions: Mydia's own, made of the modules here and
+//! `adapters::cardigann`, and Prowlarr's, in [`prowlarr`]. [`engine`] decides
+//! which one a search, a health check or a grab goes to.
 
 pub mod charset;
 pub mod engine;

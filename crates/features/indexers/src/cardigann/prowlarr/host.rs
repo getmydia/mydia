@@ -2,13 +2,17 @@
 //! (`Mydia.Indexers.Cardigann.Wasm.HostHttp`).
 //!
 //! Definitions fetched from the internet choose the URLs, so every request the
-//! host itself makes passes `mydia_net::gate`. FlareSolverr's Chrome makes
-//! requests of its own, which do not: it gets a URL that passed, and its page
-//! is dropped unless the URL it ended on passes too. Two things get past that.
-//! A tracker can redirect Chrome to the operator's network, and Chrome sends
-//! that request even though the guest never sees the answer. And a tracker
-//! whose name resolves to one address for the check and another for Chrome
-//! (DNS rebinding) can have a page from that network returned.
+//! host itself makes passes `mydia_net::gate`. Behind an HTTP proxy the proxy
+//! looks the name up again itself, so the check for private addresses covers
+//! direct connections only.
+//!
+//! FlareSolverr's Chrome makes requests of its own, which do not pass the gate:
+//! it gets a URL that passed, and its page is dropped unless the URL it ended on
+//! passes too. Two things get past that. A tracker can redirect Chrome to the
+//! operator's network, and Chrome sends that request even though the guest never
+//! sees the answer. And a tracker whose name resolves to one address for the
+//! check and another for Chrome (DNS rebinding) can have a page from that
+//! network returned.
 //!
 //! Each request is a single exchange: the guest follows redirects itself. It
 //! sends the same headers and body again wherever a redirect or a link on a
