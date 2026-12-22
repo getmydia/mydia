@@ -10,7 +10,7 @@
 
 mod config;
 
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
@@ -96,7 +96,7 @@ pub enum LoadError {
     Incompatible(String),
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(thiserror::Error)]
 pub enum CallError {
     #[error("the engine did not start: {0}")]
     Instantiate(String),
@@ -110,6 +110,19 @@ pub enum CallError {
     /// URL and so must not reach the logs by accident.
     #[error("the engine reported an error")]
     Guest(EngineError),
+}
+
+/// Written by hand to leave out the guest's text, as the message above does.
+impl fmt::Debug for CallError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Instantiate(reason) => f.debug_tuple("Instantiate").field(reason).finish(),
+            Self::Trap(reason) => f.debug_tuple("Trap").field(reason).finish(),
+            Self::MemoryLimit => f.write_str("MemoryLimit"),
+            Self::Deadline => f.write_str("Deadline"),
+            Self::Guest(_) => f.write_str("Guest(..)"),
+        }
+    }
 }
 
 /// The loaded guest. Clones share the compiled code.
@@ -182,7 +195,14 @@ impl Guest {
             ),
         )
         .await;
-        finish(result, &store)
+        let out = finish(result, &store)?;
+        // The guest catches .NET's out-of-memory exception while it parses and
+        // answers with an empty page. With releases, the garbage collector
+        // made room after the refusal and the answer is good.
+        if out.releases.is_empty() && store.data().memory.refused {
+            return Err(CallError::MemoryLimit);
+        }
+        Ok(out)
     }
 
     pub async fn download(&self, call: Call<'_>, link: &str) -> Result<DownloadOut, CallError> {
@@ -249,7 +269,8 @@ fn finish<T>(
 ) -> Result<T, CallError> {
     match result {
         Err(_) => Err(CallError::Deadline),
-        Ok(Err(_)) if store.data().memory.refused => Err(CallError::MemoryLimit),
+        // A trap, or the guest's own report of the exception it caught.
+        Ok(Err(_) | Ok(Err(_))) if store.data().memory.refused => Err(CallError::MemoryLimit),
         Ok(Err(error)) => Err(CallError::Trap(error.root_cause().to_string())),
         Ok(Ok(result)) => result.map_err(CallError::Guest),
     }
@@ -327,8 +348,8 @@ impl bindings::mydia::cardigann::host::Host for State {
 /// `StoreLimits` would allow each of them the whole limit.
 struct MemoryBudget {
     left: usize,
-    /// The guest only sees a failed allocation and then traps with a generic
-    /// message, so this remembers why.
+    /// The guest only sees a failed allocation and then traps, reports an
+    /// error or returns nothing, so this remembers why.
     refused: bool,
 }
 

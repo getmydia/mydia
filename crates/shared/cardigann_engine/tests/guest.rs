@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use mydia_cardigann_engine::{
-    Call, CallError, DownloadPayload, Guest, Host, HttpError, HttpReq, HttpResp, LoadError,
-    LogLevel, Query, QueryKind, Session, Setting,
+    Call, CallError, DownloadPayload, EngineError, Guest, Host, HttpError, HttpReq, HttpResp,
+    LoadError, LogLevel, Query, QueryKind, Session, Setting,
 };
 use tokio::time::{Instant, MissedTickBehavior};
 
@@ -230,6 +230,49 @@ async fn memory_limit_is_reported() {
     assert_searches(&guest).await;
 }
 
+/// The guest catches .NET's out-of-memory exception while it parses, and would
+/// report a search that found nothing.
+#[tokio::test]
+async fn running_out_of_memory_while_parsing_is_not_an_empty_result() {
+    let Some(guest) = support::guest() else {
+        return;
+    };
+    let small = guest.with_memory_limit(112 * 1024 * 1024);
+    let result = small
+        .search(call(large_page_host(8), LANTERN), query("harbor"))
+        .await;
+
+    assert!(matches!(result, Err(CallError::MemoryLimit)), "{result:?}");
+}
+
+/// Here the guest reports the exception as an internal error of its own.
+#[tokio::test]
+async fn running_out_of_memory_in_a_download_is_reported() {
+    let Some(guest) = support::guest() else {
+        return;
+    };
+    let url = "https://lantern.invalid/dl/101.torrent";
+    let host = CannedHost::new([(url, 200, vec![b'A'; 32 * 1024 * 1024])]);
+    let result = guest
+        .with_memory_limit(112 * 1024 * 1024)
+        .download(call(host, LANTERN), url)
+        .await;
+
+    assert!(matches!(result, Err(CallError::MemoryLimit)), "{result:?}");
+}
+
+#[test]
+fn debug_output_hides_what_the_guest_said() {
+    let error = CallError::Guest(EngineError::Http(
+        "https://lantern.invalid/private?key=hidden".to_owned(),
+    ));
+    assert_eq!(format!("{error:?}"), "Guest(..)");
+    assert_eq!(
+        format!("{:?}", CallError::Trap("unreachable".to_owned())),
+        "Trap(\"unreachable\")"
+    );
+}
+
 #[tokio::test]
 async fn concurrent_calls_do_not_share_state() {
     let Some(guest) = support::guest() else {
@@ -286,7 +329,7 @@ async fn a_long_parse_yields() {
     // checked many times before timers and sockets are.
     let search = tokio::spawn(async move {
         let out = guest
-            .search(call(large_page_host(), LANTERN), query("harbor"))
+            .search(call(large_page_host(1), LANTERN), query("harbor"))
             .await;
         (out, Instant::now())
     });
@@ -310,13 +353,13 @@ async fn a_long_parse_yields() {
     );
 }
 
-/// The search page with 1 MB of rows, each a release of its own.
-fn large_page_host() -> Arc<CannedHost> {
+/// The search page with this many megabytes of rows, each a release of its own.
+fn large_page_host(megabytes: usize) -> Arc<CannedHost> {
     let (head, rest) = LANTERN_PAGE.split_once("<tr>").unwrap();
     let (rows, tail) = rest.split_once("</tbody>").unwrap();
     let mut page = head.to_owned();
     for id in 0.. {
-        if page.len() > 1024 * 1024 {
+        if page.len() > megabytes * 1024 * 1024 {
             break;
         }
         page.push_str("<tr>");
