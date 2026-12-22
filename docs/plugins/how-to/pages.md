@@ -4,7 +4,7 @@ A plugin can serve its own page inside Mydia and make changes for the signed-in
 user, with the user's approval. This guide builds a small "Shelf notes" page:
 it lists the user's collections, adds a title to one, and handles the approval
 step. The real, larger example is the assistant plugin in
-`plugins-extra/assistant_openai`.
+`plugins-extra/assistant`.
 
 For the concepts (grants, ceilings, the journal), see
 [Pages and writes on a user's behalf](../explanation/plugin-model.md#pages-and-writes-on-a-users-behalf).

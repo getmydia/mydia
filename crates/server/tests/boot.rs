@@ -119,11 +119,23 @@ async fn status_of(addr: SocketAddr, path: &str) -> u16 {
     status(&fetch(addr, path).await)
 }
 
+/// The baseline and every feature migration, in the order they apply.
+fn every_migration() -> Vec<String> {
+    let mut names: Vec<String> = mydia_server::features()
+        .iter()
+        .flat_map(|feature| feature.migrations())
+        .map(|migration| migration.name)
+        .collect();
+    names.push(BASELINE_MIGRATION_NAME.to_owned());
+    names.sort();
+    names
+}
+
 async fn ledger(db: &TestDb) -> Vec<String> {
     let conn = db.db().conn();
     conn.query_all_raw(Statement::from_string(
         conn.get_database_backend(),
-        "SELECT name FROM mydia_migrations",
+        "SELECT name FROM mydia_migrations ORDER BY name",
     ))
     .await
     .unwrap()
@@ -200,7 +212,7 @@ async fn boots_on_empty_database_and_installs_baseline() {
         let db = TestDb::empty(backend).await;
         let (server, stop) = start(&db).await;
         assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
-        assert_eq!(ledger(&db).await, [BASELINE_MIGRATION_NAME], "{backend:?}");
+        assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
         let _ = stop.send(());
         server.handle.await.unwrap().unwrap();
     }
@@ -361,7 +373,7 @@ async fn boots_on_elixir_database_and_adopts_it() {
             .unwrap();
         let (server, stop) = start(&db).await;
         assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
-        assert_eq!(ledger(&db).await, [BASELINE_MIGRATION_NAME], "{backend:?}");
+        assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
         let _ = stop.send(());
         server.handle.await.unwrap().unwrap();
     }
