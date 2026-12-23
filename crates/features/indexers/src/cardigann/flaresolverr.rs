@@ -164,6 +164,19 @@ pub async fn solve(
     request: SolveRequest<'_>,
     cookies: Option<&[String]>,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
+    solve_noting_dispatch(net, settings, request, cookies, || ()).await
+}
+
+/// [`solve`], calling `dispatched` when the wait for a free slot is over and
+/// the request goes out. A caller that is cancelled after that still had a page
+/// fetched.
+pub(crate) async fn solve_noting_dispatch(
+    net: &Client,
+    settings: &FlareSolverrSettings,
+    request: SolveRequest<'_>,
+    cookies: Option<&[String]>,
+    dispatched: impl FnOnce() + Send,
+) -> Result<SolvedResponse, FlareSolverrFailure> {
     if !settings.configured() {
         return Err(FlareSolverrFailure::NotConfigured);
     }
@@ -196,6 +209,7 @@ pub async fn solve(
         .await
         .map_err(|_| FlareSolverrFailure::Busy)?
         .map_err(|_| FlareSolverrFailure::Busy)?;
+    dispatched();
     let result = request_with_retry(net, &endpoint, &body, receive_timeout).await;
     drop(permit);
     result

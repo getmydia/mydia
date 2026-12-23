@@ -394,17 +394,15 @@ impl GuestHost {
 
     async fn solve(&self, request: SolveRequest<'_>) -> Result<SolvedResponse, HttpError> {
         let settings = &self.options.flaresolverr.settings;
-        // FlareSolverr gets the bare request, never cookies.
-        let result = flaresolverr::solve(&self.options.net, settings, request, None).await;
-        // It fetches the page from the tracker itself, unless it never got the
-        // request.
-        if !matches!(
-            result,
-            Err(FlareSolverrFailure::NotConfigured
-                | FlareSolverrFailure::Busy
-                | FlareSolverrFailure::Connection(_))
-        ) {
+        // FlareSolverr gets the bare request, never cookies. It fetches the
+        // page from the tracker itself, also when nobody waits for it any more.
+        let net = &self.options.net;
+        let result = flaresolverr::solve_noting_dispatch(net, settings, request, None, || {
             self.update(|report| report.requests += 1);
+        })
+        .await;
+        if matches!(result, Err(FlareSolverrFailure::Connection(_))) {
+            self.update(|report| report.requests -= 1);
         }
         result.map_err(|failure| {
             // Chrome's errors can quote the URL it was opening.

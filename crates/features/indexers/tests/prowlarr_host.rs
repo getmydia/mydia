@@ -939,6 +939,68 @@ async fn a_challenge_that_cannot_be_solved_is_reported() {
     assert!(host.report().challenged);
 }
 
+/// FlareSolverr fetches the page all the same when the search runs out of time
+/// first. One that is still busy with others, or not there, fetches nothing.
+#[tokio::test]
+async fn a_solve_cut_off_is_counted_once_flaresolverr_has_it() {
+    let tracker = guarded_tracker().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (accepted, mut solves) = tokio::sync::watch::channel(0);
+    tokio::spawn(async move {
+        let mut open = Vec::new();
+        loop {
+            let (connection, _) = listener.accept().await.unwrap();
+            connection.readable().await.unwrap();
+            open.push(connection);
+            accepted.send_modify(|count| *count += 1);
+        }
+    });
+    let host = |id: &str, url: &str| {
+        let settings = FlareSolverrSettings {
+            enabled: true,
+            url: Some(url.to_owned()),
+            // The limit is process-wide, and no other test uses this one.
+            max_concurrent: 2,
+            ..FlareSolverrSettings::default()
+        };
+        GuestHost::new(HostOptions {
+            flaresolverr: FlareSolverrOptions {
+                definition_enabled: true,
+                settings,
+            },
+            ..options(id)
+        })
+    };
+    let hosts = ["a", "b", "c"].map(|id| host(&format!("lantern-cut-off-{id}"), &base));
+    let url = tracker.url("/search");
+    let searches = hosts.each_ref().map(|host| {
+        let (host, req) = (Arc::clone(host), get(&url));
+        tokio::spawn(async move { host.http_request(req).await })
+    });
+    solves.wait_for(|count| *count == 2).await.unwrap();
+    let challenged = || hosts.iter().filter(|host| host.report().challenged).count();
+    while challenged() < 3 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    for search in &searches {
+        search.abort();
+    }
+    for search in searches {
+        assert!(search.await.unwrap_err().is_cancelled());
+    }
+    let mut counts = hosts.map(|host| host.report().requests);
+    counts.sort_unstable();
+    assert_eq!(counts, [1, 2, 2]);
+
+    let gone = host(
+        "lantern-no-solver",
+        &format!("http://{}", closed_port().await),
+    );
+    gone.http_request(get(&url)).await.unwrap_err();
+    assert_eq!(gone.report().requests, 1);
+}
+
 #[tokio::test]
 async fn nothing_secret_is_logged() {
     let tracker = Server::start(|_| respond(200, &[("set-cookie", "s=fresh-cookie")], "ok")).await;
