@@ -836,6 +836,15 @@ export function ProfilePage() {
               {t("Manage Devices")}
             </AppLink>
           </Card>
+
+          <Card title={t("Tour")} icon="sparkles">
+            <p className="text-base-content/70 mb-4">
+              {t("Go through theme, Home and player setup again.")}
+            </p>
+            <AppLink to="/welcome" id="tour-link" className="btn btn-outline">
+              <HeroIcon name="play-circle" className="w-4 h-4" /> {t("Take the tour")}
+            </AppLink>
+          </Card>
         </div>
       </div>
 

@@ -726,6 +726,10 @@ msgstr ""
 msgid "%{device} will be removed. You'll need to pair it again to reconnect."
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "%{done} of %{total} done"
+msgstr ""
+
 #: web/src/features/library/PosterCard.tsx
 msgid "%{downloaded}/%{total} episodes"
 msgstr ""
@@ -1730,6 +1734,10 @@ msgstr ""
 msgid "Add URL"
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Add a library"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePasskeys.tsx
 msgid "Add a passkey"
 msgstr ""
@@ -1749,6 +1757,10 @@ msgstr ""
 #: web/src/app/title.ts
 #: web/src/features/collections/NewSectionPage.tsx
 msgid "Add a section"
+msgstr ""
+
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Add an indexer"
 msgstr ""
 
 #: web/src/features/requests/AdminRequestsPage.tsx
@@ -1794,6 +1806,10 @@ msgstr ""
 
 #: web/src/features/library/ListingPage.tsx
 msgid "Add some media to get started"
+msgstr ""
+
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Add someone"
 msgstr ""
 
 #: web/src/features/plugins/SourcesCard.tsx
@@ -3564,6 +3580,10 @@ msgstr ""
 msgid "Choose a provider to see its sign-in fields."
 msgstr ""
 
+#: web/src/features/onboarding/InviteCard.tsx
+msgid "Choose a theme, make Home yours and connect a player. It takes a minute."
+msgstr ""
+
 #: web/src/features/indexers/ReleaseDownload.tsx
 msgid "Choose a type to continue."
 msgstr ""
@@ -4242,6 +4262,10 @@ msgstr ""
 msgid "Connect a Jellyfin server"
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Connect a download client"
+msgstr ""
+
 #: web/src/features/onboarding/PlayerStep.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Connect a player"
@@ -4437,6 +4461,10 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Could not change the match: %{reason}"
+msgstr ""
+
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Could not check"
 msgstr ""
 
 #: web/src/features/remote_access/PairingPanel.tsx
@@ -5498,6 +5526,8 @@ msgstr ""
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/library/ImportPage.tsx
 #: web/src/features/library/detail/DownloadBanner.tsx
+#: web/src/features/onboarding/InviteCard.tsx
+#: web/src/features/onboarding/SetupChecklist.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Dismiss"
 msgstr ""
@@ -5570,6 +5600,7 @@ msgstr ""
 #: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/library/ListingPage.tsx
+#: web/src/features/onboarding/SetupChecklist.tsx
 msgid "Done"
 msgstr ""
 
@@ -7149,6 +7180,10 @@ msgstr ""
 msgid "Finish"
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Finish setting up"
+msgstr ""
+
 #: web/src/features/plugins/PluginSetupModal.tsx
 msgid "Finish signing in in the window that opened."
 msgstr ""
@@ -7406,6 +7441,10 @@ msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Getting Started"
+msgstr ""
+
+#: web/src/features/accounts/ProfilePage.tsx
+msgid "Go through theme, Home and player setup again."
 msgstr ""
 
 #: web/src/features/metadata/DiscoverParts.tsx
@@ -15449,6 +15488,15 @@ msgctxt "changed field"
 msgid "Tagline"
 msgstr ""
 
+#: web/src/features/onboarding/InviteCard.tsx
+msgid "Take a quick tour"
+msgstr ""
+
+#: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/InviteCard.tsx
+msgid "Take the tour"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly."
 msgstr ""
@@ -16465,6 +16513,10 @@ msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Total storage used"
+msgstr ""
+
+#: web/src/features/accounts/ProfilePage.tsx
+msgid "Tour"
 msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx

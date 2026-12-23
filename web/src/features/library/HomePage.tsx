@@ -7,6 +7,8 @@ import { posterUrl } from "../../app/media";
 import { useShellFlags } from "../../app/navData";
 import { useT } from "../../i18n";
 import { type Titles, useTitles } from "../metadata/titles";
+import { InviteCard, showsInvite } from "../onboarding/InviteCard";
+import { SetupChecklist } from "../onboarding/SetupChecklist";
 import { FatalAlertsCard, useHealthAlerts } from "../system/healthAlerts";
 import { episodeCode, shortDate } from "./dateNames";
 import { HeroIcon } from "./HeroIcon";
@@ -23,18 +25,12 @@ import {
   toggle,
   type WidgetKey,
 } from "./homeLayout";
+import { clientsQuery, HEALTH_REFRESH_MS, indexersQuery, trackersQuery } from "./homeQueries";
 import { Icon } from "./icons";
 import { DetailLink } from "./PosterCard";
 import { PosterCardBody, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
 import { usePageTitle } from "./usePageTitle";
 import { widgetText } from "./widgetText";
-
-/**
- * The server answers the nested list routes (`/downloads`, `/indexers`) without their trailing
- * slash, which is how the OpenAPI document spells them, so the request drops it.
- */
-const withoutTrailingSlash = (request: Request) =>
-  globalThis.fetch(new Request(request.url.replace(/\/$/, ""), request));
 
 type Home = components["schemas"]["LibraryHome"];
 type Added = components["schemas"]["LibraryRecentlyAdded"];
@@ -399,47 +395,11 @@ function flaresolverrLabel(t: T, status: string | undefined): string {
   }
 }
 
-/** `SystemHealth`'s timer. */
-const HEALTH_REFRESH_MS = 60_000;
-
 function SystemHealth({ compact }: { compact: boolean }) {
   const t = useT();
-  const clients = useQuery({
-    queryKey: ["library", "home", "clients"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/downloads/clients");
-      if (error || !data) {
-        throw new Error("could not load clients", { cause: error });
-      }
-      return data.data;
-    },
-    refetchInterval: HEALTH_REFRESH_MS,
-    retry: false,
-  });
-  const indexers = useQuery({
-    queryKey: ["library", "home", "indexers"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/indexers/", { fetch: withoutTrailingSlash });
-      if (error || !data) {
-        throw new Error("could not load indexers", { cause: error });
-      }
-      return data.data;
-    },
-    refetchInterval: HEALTH_REFRESH_MS,
-    retry: false,
-  });
-  const trackers = useQuery({
-    queryKey: ["library", "home", "cardigann"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/indexers/cardigann/health");
-      if (error) {
-        throw new Error("could not load the library trackers", { cause: error });
-      }
-      return data ?? null;
-    },
-    refetchInterval: HEALTH_REFRESH_MS,
-    retry: false,
-  });
+  const clients = useQuery(clientsQuery);
+  const indexers = useQuery(indexersQuery);
+  const trackers = useQuery(trackersQuery);
   const flaresolverr = useQuery({
     queryKey: ["library", "home", "flaresolverr"],
     queryFn: async () => {
@@ -1138,6 +1098,14 @@ export function HomePage() {
   const onTaken = useShelfFeedback();
   const titles = useTitles({ onTaken, recommend: false });
 
+  // The invite takes its place, so an account from before onboarding sees one card at a time.
+  const playerBanner =
+    flags.player_enabled &&
+    !prefs.hide_player &&
+    !prefs.player_banner_dismissed &&
+    me.data &&
+    !showsInvite(me.data);
+
   const save = useMutation({
     mutationFn: async (keys: WidgetKey[]) => {
       const { data: merged, error } = await api.PATCH("/api/v1/accounts/me/preferences", {
@@ -1187,7 +1155,10 @@ export function HomePage() {
 
       <FatalAlertsCard alerts={health.alerts} now={health.now} />
 
-      {flags.player_enabled && !prefs.hide_player && !prefs.player_banner_dismissed && me.data && (
+      {me.data && <InviteCard user={me.data} />}
+      {me.data && <SetupChecklist user={me.data} />}
+
+      {playerBanner && (
         <div id="player-cta-banner" className="card mb-6 bg-base-100 shadow-sm md:mb-8">
           <div className="card-body flex-col gap-4 sm:flex-row sm:items-center">
             <a
