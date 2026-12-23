@@ -320,6 +320,59 @@ async fn client_routes_legacy_shape_and_gating() {
 }
 
 #[tokio::test]
+async fn grab_status_is_read_from_the_row() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("bob", Role::User).await;
+        let service = app.downloads();
+        let row = service
+            .create_download(NewDownload {
+                title: "Harbor Lights".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let path = format!("/api/v1/downloads/{}/grab", row.id.0);
+
+        let anonymous = app.call("GET", &path, None, "").await;
+        assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+        let pending = app.call("GET", &path, None, &user).await;
+        assert_eq!(pending.body, json!({"status": "pending", "reason": null}));
+
+        let row = service
+            .update_download(row, |active| {
+                active.error_message = Set(Some("Client is offline".to_owned()));
+            })
+            .await
+            .unwrap();
+        let failed = app.call("GET", &path, None, &user).await;
+        assert_eq!(
+            failed.body,
+            json!({"status": "failed", "reason": "Client is offline"})
+        );
+
+        // The client need not exist, let alone answer.
+        service
+            .update_download(row, |active| {
+                active.error_message = Set(None);
+                active.download_client = Set(Some("Gone".to_owned()));
+                active.download_client_id = Set(Some("1".to_owned()));
+            })
+            .await
+            .unwrap();
+        let completed = app.call("GET", &path, None, &user).await;
+        assert_eq!(
+            completed.body,
+            json!({"status": "completed", "reason": null})
+        );
+
+        let unknown = format!("/api/v1/downloads/{}/grab", Uuid::nil());
+        let gone = app.call("GET", &unknown, None, &user).await;
+        assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test]
 async fn download_queue_routes_lifecycle() {
     for backend in backends() {
         let app = App::new(backend).await;

@@ -38,6 +38,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/clear-completed", post(clear_completed))
         .route("/removed-clients/clear", post(clear_removed_client))
         .route("/{id}", get(show_download).delete(dismiss_download))
+        .route("/{id}/grab", get(show_grab))
         .route("/{id}/pause", post(pause_download))
         .route("/{id}/resume", post(resume_download))
         .route("/{id}/cancel", post(cancel_download))
@@ -115,6 +116,7 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         activity_summary,
         list_history,
         show_download,
+        show_grab,
         pause_download,
         resume_download,
         cancel_download,
@@ -162,6 +164,8 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         DownloadListResponse,
         ActivitySummary,
         DownloadResponse,
+        GrabStatus,
+        GrabStatusResponse,
         DownloadView,
         RemoveDownloadRequest,
         RetryDownloadRequest,
@@ -992,6 +996,53 @@ pub(crate) async fn show_download(
     service(&state).annotate_stalls(&mut data).await?;
     let [data] = data;
     Ok(Json(DownloadResponse { data }))
+}
+
+/// Where a manual grab stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum GrabStatus {
+    /// No download client has taken it yet.
+    Pending,
+    /// A download client has it.
+    Completed,
+    Failed,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct GrabStatusResponse {
+    status: GrabStatus,
+    /// Why it failed.
+    reason: Option<String>,
+}
+
+/// Shows where a manual grab stands, from its row alone: no client is asked.
+/// For a page that may have missed the grab's `download.grab_*` event.
+#[utoipa::path(
+    get,
+    path = "/{id}/grab",
+    operation_id = "downloads_get_grab",
+    tag = "downloads",
+    params(("id" = Uuid, Path, description = "Download id")),
+    responses(
+        (status = 200, description = "Grab status", body = GrabStatusResponse),
+        (status = 404, description = "Download not found: a duplicate, or removed")
+    )
+)]
+pub(crate) async fn show_grab(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<GrabStatusResponse>, ApiError> {
+    let row = load_row(&state, id).await?;
+    let (status, reason) = if row.download_client.is_some() {
+        (GrabStatus::Completed, None)
+    } else if row.error_message.is_some() {
+        (GrabStatus::Failed, row.error_message)
+    } else {
+        (GrabStatus::Pending, None)
+    };
+    Ok(Json(GrabStatusResponse { status, reason }))
 }
 
 pub(crate) async fn load_row(

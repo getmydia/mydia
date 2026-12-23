@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useT } from "../i18n";
 import { HeroIcon } from "./HeroIcon";
 
@@ -29,14 +29,33 @@ export function flash(kind: FlashKind, message: string, title?: string) {
 /** What a page or a mutation reports once it is done. */
 export type Flash = { kind: FlashKind; text: string };
 
-/** `flash` for a message built elsewhere; null takes the toasts down. */
-export function showFlash(message: Flash | null) {
-  if (message) {
-    flash(message.kind, message.text);
-  } else {
-    entries = [];
-    emit();
-  }
+/**
+ * Shows `message` as the only toast: the outcome of a retry replaces what the
+ * attempt before it said, whatever their kinds.
+ */
+export function showFlash(message: Flash) {
+  entries = [];
+  flash(message.kind, message.text);
+}
+
+/** `showFlash` for a component that also takes its message back: null removes its own toast, never another's. */
+export function useFlash(): (message: Flash | null) => void {
+  const own = useRef(0);
+  return useCallback((message) => {
+    if (message) {
+      showFlash(message);
+      own.current = seq;
+    } else {
+      entries = entries.filter((e) => e.seq !== own.current);
+      emit();
+    }
+  }, []);
+}
+
+/** Takes every toast down. */
+export function clearFlashes() {
+  entries = [];
+  emit();
 }
 
 export function clearFlash(kind: FlashKind) {

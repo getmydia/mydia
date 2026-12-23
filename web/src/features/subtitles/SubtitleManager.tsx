@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
-import { type Flash, showFlash } from "../../components/Flash";
+import { type Flash, useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { errorText } from "../accounts/adminUi";
 import { HeroIcon } from "../library/HeroIcon";
@@ -231,6 +231,7 @@ function SubtitleManager({
   onClose: () => void;
 }) {
   const t = useT();
+  const showFlash = useFlash();
   const queryClient = useQueryClient();
   const tracksQuery = useQuery(subtitleTracksQuery(file.id));
   const tracks = tracksQuery.data ?? [];

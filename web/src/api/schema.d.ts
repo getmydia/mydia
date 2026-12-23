@@ -1761,6 +1761,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/{id}/grab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shows where a manual grab stands, from its row alone: no client is asked.
+         *     For a page that may have missed the grab's `download.grab_*` event.
+         */
+        get: operations["downloads_get_grab"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{id}/keep-waiting": {
         parameters: {
             query?: never;
@@ -9632,6 +9652,16 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /**
+         * @description Where a manual grab stands.
+         * @enum {string}
+         */
+        GrabStatus: "pending" | "completed" | "failed";
+        GrabStatusResponse: {
+            /** @description Why it failed. */
+            reason?: string | null;
+            status: components["schemas"]["GrabStatus"];
         };
         /**
          * @description What the host's hardware can transcode (`Streaming.HardwareAccel.capabilities/0`),
@@ -19432,6 +19462,36 @@ export interface operations {
             };
             /** @description No video file is selected */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_get_grab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grab status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrabStatusResponse"];
+                };
+            };
+            /** @description Download not found: a duplicate, or removed */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -482,7 +482,7 @@ test("seeder_counts_are_cut_off_never_rounded_up", () => {
 });
 
 const DOWNLOAD = "00000000-0000-4000-8000-0000000000d1";
-const SHOW_DOWNLOAD = `GET /api/v1/downloads/${DOWNLOAD}`;
+const GRAB_STATUS = `GET /api/v1/downloads/${DOWNLOAD}/grab`;
 const grabbedDownload = { download: { id: DOWNLOAD, title: "Harbor.Lights.2031" } };
 
 /** Grabs the only release of the dialog, without closing it. */
@@ -503,7 +503,7 @@ async function grabRelease(extra: Parameters<typeof stubApi>[0]) {
 }
 
 test("a_finished_grab_marks_its_row_and_names_the_download_in_the_dialog", async () => {
-  await grabRelease({ [SHOW_DOWNLOAD]: { body: { data: { id: DOWNLOAD } } } });
+  await grabRelease({ [GRAB_STATUS]: { body: { status: "pending", reason: null } } });
   act(() => FakeEventSource.last!.emit("download.grab_completed", { download_id: DOWNLOAD }));
   expect(await screen.findByTitle("Grabbed")).toBeInTheDocument();
   expect(element("manual-search-blocking")).toHaveTextContent(
@@ -513,9 +513,9 @@ test("a_finished_grab_marks_its_row_and_names_the_download_in_the_dialog", async
 
 test("a_grab_whose_event_is_lost_is_settled_from_its_download", async () => {
   await grabRelease({
-    [SHOW_DOWNLOAD]: [
-      { body: { data: { id: DOWNLOAD, download_client: null } } },
-      { body: { data: { id: DOWNLOAD, download_client: "qBittorrent" } } },
+    [GRAB_STATUS]: [
+      { body: { status: "pending", reason: null } },
+      { body: { status: "completed", reason: null } },
     ],
   });
   expect(await screen.findByTitle("Grabbed", {}, { timeout: 9000 })).toBeInTheDocument();
@@ -523,7 +523,15 @@ test("a_grab_whose_event_is_lost_is_settled_from_its_download", async () => {
 
 test("a_failed_grab_whose_event_is_lost_shows_why", async () => {
   await grabRelease({
-    [SHOW_DOWNLOAD]: { body: { data: { id: DOWNLOAD, error_message: "Client is offline" } } },
+    [GRAB_STATUS]: { body: { status: "failed", reason: "Client is offline" } },
   });
   expect(await screen.findByText("Client is offline", {}, { timeout: 6000 })).toBeInTheDocument();
+}, 15_000);
+
+test("a_grab_whose_row_is_gone_is_not_called_a_duplicate", async () => {
+  await grabRelease({ [GRAB_STATUS]: { status: 404, body: {} } });
+  expect(
+    await screen.findByText("It was removed or is already downloading", {}, { timeout: 6000 }),
+  ).toBeInTheDocument();
+  expect(screen.queryByTitle("Already downloading")).not.toBeInTheDocument();
 }, 15_000);

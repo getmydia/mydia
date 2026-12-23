@@ -107,7 +107,13 @@ export function useIndexerSearch() {
         status: "done",
         query: response.query,
         existingFiles: response.existing_files ?? null,
-        blockingDownloads: response.blocking_downloads,
+        // The server listed these before it searched; a grab may have completed since.
+        blockingDownloads: [
+          ...response.blocking_downloads,
+          ...previous.blockingDownloads.filter(
+            (own) => !response.blocking_downloads.some((other) => other.id === own.id),
+          ),
+        ],
       }));
     } catch (error) {
       if (!signal.aborted) {

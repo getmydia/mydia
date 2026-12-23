@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useTimeDisplay } from "../../app/timeDisplay";
-import { showFlash } from "../../components/Flash";
+import { useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { check, formatDate } from "./adminUi";
 import {
@@ -36,6 +36,7 @@ const keysQuery = {
 
 export function AdminApiKeysPage() {
   const t = useT();
+  const showFlash = useFlash();
   const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const keys = useQuery(keysQuery);

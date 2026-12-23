@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { type Flash, showFlash } from "../../components/Flash";
+import { type Flash, useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import {
@@ -127,6 +127,7 @@ function problemsFlash(t: T, outcome: { failed: unknown[]; aborted: unknown[] })
 
 export function AdminDuplicatesPage() {
   const t = useT();
+  const showFlash = useFlash();
   const queryClient = useQueryClient();
   const [keepers, setKeepers] = useState<Keepers>({});
   // Losers set to Keep; everything else a plan proposes is marked for trash.

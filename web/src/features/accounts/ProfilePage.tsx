@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { meQuery, type User, useBootstrap, useMe } from "../../app/auth";
 import { useShellFlags } from "../../app/navData";
@@ -444,11 +444,14 @@ export function ProfilePage() {
   // `?error=<code>` is the OIDC link/unlink routes' flash.
   const { error: errorParam } = useSearch({ strict: false }) as { error?: string };
   const redirectError = authErrorMessage(t, errorParam, "profile");
+  // Once per code: another language gives the same error a new text.
+  const shownError = useRef<string>(undefined);
   useEffect(() => {
-    if (redirectError) {
+    if (redirectError && shownError.current !== errorParam) {
+      shownError.current = errorParam;
       showFlash({ kind: "error", text: redirectError });
     }
-  }, [redirectError]);
+  }, [redirectError, errorParam]);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const savePrefs = useMutation({

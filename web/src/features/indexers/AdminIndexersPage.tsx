@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { showFlash } from "../../components/Flash";
+import { useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { errorText } from "../accounts/adminUi";
@@ -78,6 +78,7 @@ function isRuntimeIndexer(id: string) {
 
 export function AdminIndexersPage() {
   const t = useT();
+  const showFlash = useFlash();
   const queryClient = useQueryClient();
   const [indexerModal, setIndexerModal] = useState<{ id: string | null } | null>(null);
   const [deletingIndexer, setDeletingIndexer] = useState<IndexerListItem | null>(null);

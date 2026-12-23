@@ -6,7 +6,7 @@ import type { components } from "../../api/schema";
 import { type Role, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useTimeDisplay } from "../../app/timeDisplay";
-import { type Flash, showFlash } from "../../components/Flash";
+import { type Flash, useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { check, errorText, failureText, formatDate, Modal } from "./adminUi";
 import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
@@ -64,6 +64,7 @@ type Dialog =
 
 export function AdminUsersPage() {
   const t = useT();
+  const showFlash = useFlash();
   const display = useTimeDisplay();
   const me = useMe();
   const queryClient = useQueryClient();

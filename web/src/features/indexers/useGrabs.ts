@@ -1,8 +1,10 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
-import { type GrabEventTopic, grabEventPayload } from "../downloads/api";
+import { useT } from "../../i18n";
+import { downloadsKeys, type GrabEventTopic, grabEventPayload } from "../downloads/api";
 import { type ManualGrabRequest, manualGrab } from "./api";
 
 export type GrabDownload = components["schemas"]["GrabDownload"];
@@ -12,18 +14,27 @@ export type GrabOutcome = { topic: GrabEventTopic; reason?: string };
 
 const CHECK_EVERY_MS = 3000;
 
-/** What a grab's row says of it, or null while it is still on its way to the client. */
-async function outcomeOf(id: string): Promise<GrabOutcome | null> {
-  const { data, response } = await api.GET("/api/v1/downloads/{id}", { params: { path: { id } } });
-  if (response.status === 404) {
-    // A grab refused as a duplicate deletes its row.
-    return { topic: "download.grab_duplicate" };
+/** Where a grab stands; null when its row is gone. */
+const grabQuery = (id: string) => ({
+  queryKey: [...downloadsKeys.all, "grab", id],
+  queryFn: async () => {
+    const { data, response } = await api.GET("/api/v1/downloads/{id}/grab", {
+      params: { path: { id } },
+    });
+    if (!data && response.status !== 404) {
+      throw new Error(`grab status: ${response.status}`);
+    }
+    return data ?? null;
+  },
+  staleTime: 0,
+  gcTime: 0,
+});
+
+/** What a `download.grab_*` event would have refreshed, had it arrived. */
+function refreshDownloads(queryClient: QueryClient) {
+  for (const queryKey of [downloadsKeys.lists(), ["nav", "downloads-active"], ["library"]]) {
+    void queryClient.invalidateQueries({ queryKey });
   }
-  const row = data?.data;
-  if (row?.download_client) {
-    return { topic: "download.grab_completed" };
-  }
-  return row?.error_message ? { topic: "download.grab_failed", reason: row.error_message } : null;
 }
 
 /**
@@ -51,9 +62,29 @@ export function useGrabs<T>(
       early.current.set(id, outcome);
     }
   };
-  const latest = useRef(settle);
+  const t = useT();
+  const queryClient = useQueryClient();
+  /** What a grab's row says of it, or null while it is still on its way to the client. */
+  const read = async (id: string): Promise<GrabOutcome | null> => {
+    const grab = await queryClient.fetchQuery(grabQuery(id));
+    switch (grab?.status) {
+      case "pending":
+        return null;
+      case "completed":
+        return { topic: "download.grab_completed" };
+      case "failed":
+        return { topic: "download.grab_failed", reason: grab.reason ?? undefined };
+      default:
+        // The row is gone: refused as a duplicate, or removed by someone. It does not say which.
+        return {
+          topic: "download.grab_failed",
+          reason: t("It was removed or is already downloading"),
+        };
+    }
+  };
+  const latest = useRef({ settle, read });
   useEffect(() => {
-    latest.current = settle;
+    latest.current = { settle, read };
   });
 
   const onEvent = (topic: GrabEventTopic) => (payload: unknown) => {
@@ -75,9 +106,10 @@ export function useGrabs<T>(
       checking = true;
       for (const id of [...waiting.current.keys()]) {
         // A failed read says nothing of the grab; the next one asks again.
-        const outcome = await outcomeOf(id).catch(() => null);
+        const outcome = await latest.current.read(id).catch(() => null);
         if (outcome && waiting.current.has(id)) {
-          latest.current(id, outcome);
+          latest.current.settle(id, outcome);
+          refreshDownloads(queryClient);
         }
       }
       checking = false;
@@ -87,7 +119,7 @@ export function useGrabs<T>(
       clearInterval(timer);
       waiting.current.clear();
     };
-  }, []);
+  }, [queryClient]);
 
   /** Starts a grab; rejects when the server refuses it. */
   return async (request: ManualGrabRequest, of: T): Promise<GrabDownload> => {
@@ -97,7 +129,7 @@ export function useGrabs<T>(
       waiting.current.set(download.id, { of, download });
       const outcome = early.current.get(download.id);
       if (outcome) {
-        latest.current(download.id, outcome);
+        latest.current.settle(download.id, outcome);
       }
       return download;
     } finally {

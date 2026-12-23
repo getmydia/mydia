@@ -521,7 +521,7 @@ export function libraryTestFlash(
     return {
       kind: "error" as const,
       text: t("%{message} (%{ms}ms)", {
-        message: result.message,
+        message: serverText(result.message),
         ms: result.response_time_ms ?? 0,
       }),
     };
@@ -530,7 +530,7 @@ export function libraryTestFlash(
     return {
       kind: "info" as const,
       text: t("%{message} (%{ms}ms)", {
-        message: result.message,
+        message: serverText(result.message),
         ms: result.response_time_ms ?? 0,
       }),
     };
@@ -538,7 +538,7 @@ export function libraryTestFlash(
   return {
     kind: "error" as const,
     text: t("%{message}: %{error}", {
-      message: result.message,
+      message: serverText(result.message),
       error: result.error ? serverText(result.error) : t("Unknown error"),
     }),
   };

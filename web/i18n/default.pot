@@ -8120,6 +8120,10 @@ msgstr ""
 msgid "It can't run until you approve. Approval is all-or-nothing."
 msgstr ""
 
+#: web/src/features/indexers/useGrabs.ts
+msgid "It was removed or is already downloading"
+msgstr ""
+
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Item added to collection"
 msgstr ""

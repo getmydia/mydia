@@ -3,7 +3,7 @@ import { useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { registerEventInvalidations, useEventPayload } from "../../app/events";
-import { type Flash, showFlash } from "../../components/Flash";
+import { type Flash, useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { Modal } from "../accounts/adminUi";
@@ -132,6 +132,7 @@ function cloneSelection(selection: Selection): Selection {
 /** `/import`: start/watch/stop an import run, then review grouped candidates (`ImportMediaLive.Index`). */
 export function ImportPage() {
   const t = useT();
+  const showFlash = useFlash();
   const queryClient = useQueryClient();
   const searchParams = useSearch({ strict: false }) as Record<string, unknown>;
 
