@@ -1,4 +1,56 @@
-# Cardigann wasm engine: gating benchmark
+# Cardigann engines against Prowlarr: benchmark
+
+## 2026-12-23: both engines of the Rust server
+
+Measured with [`bench/cardigann`](../../../bench/cardigann/README.md) at Mydia
+`709190450`, Prowlarr 2.6.5.5623 and Prowlarr/Indexers
+`de8b7fe0c354a3eb04ad8b8c9f553c01c4224178`: 78 public definitions, two queries
+each, from one home connection without FlareSolverr. 507 definitions were left
+out because they need credentials, and one because it is not readable as YAML.
+The "Verified" badges (`engine_support.json`) come from this run.
+
+| | Prowlarr | Built-in | Prowlarr-based |
+|---|---|---|---|
+| Definitions with results | 38 of 78 | 42 of 78 | 49 of 78 |
+| Agrees with Prowlarr on every query it found something for | | 19 of 38 (50.0%) | 35 of 38 (92.1%) |
+| Added latency, p50 | | 17.7 ms | 87.8 ms |
+| Added latency, p95 | | 278.4 ms | 420.0 ms |
+| Grabs that led to Prowlarr's torrent | | 24 of 26 | 26 of 26 |
+
+Added latency covers the 42 searches on which all three found something. Web
+tests ran on the same machine during the first minutes, so read it as an upper
+bound. Prowlarr found nothing on 40 definitions, most of them because
+Cloudflare refused it; nothing is known about the engines there.
+
+### Where the Prowlarr-based engine does not agree
+
+- **catorrent, nyaasi**: a defect of ours. `mydia_net::gate::Target::request`
+  adds a `Host` header, and over HTTP/2 the request then carries it next to
+  `:authority`. nyaa.si answers 400 to that and 200 to the same request without
+  it; catorrent.net answers the engine with the same 400 and a plain client with
+  200. catorrent has no other link, so it is the one regression against the
+  built-in engine. nyaasi fails over to a mirror that lags behind the site.
+- **animetosho-xyz**: Cloudflare refused both engines (403), not Prowlarr.
+
+### Where the built-in engine does not agree
+
+- **The category (8 definitions)**: anibt, kickasstorrents-ws, limetorrents,
+  plugintorrent, torrentkitty, vstorrent, vsttorrents, zamundalife. It works out
+  no category for most or all of their releases, and a search that is not
+  interactive drops those (`no_category`), so automatic searches miss them.
+- **Titles or sizes read differently**: bigfangroup and noname-club (season
+  notation), nekobt (keeps a tag suffix), torrent9 (French size units, so 6.5 GB
+  becomes 6 bytes).
+- **Other releases listed**: mixtapetorrent, pornotorrent, shanaproject.
+- **No answer**: animetosho-xyz (Cloudflare), pandacd (HTTP 400),
+  magnetdownload (a timeout), nyaasi (an empty answer that did not repeat).
+
+# History: the engine in the Elixir server
+
+Everything below was measured with the Elixir server and its own benchmark, in
+October 2026. "Elixir" is its built-in engine and "wasm" the Prowlarr-based one.
+
+## Cardigann wasm engine: gating benchmark
 
 Prowlarr's Cardigann engine compiled to wasm (the "wasm" engine) against Mydia's
 Elixir engine, judged against a real Prowlarr v2.6.5.5623 in Docker, over every

@@ -21,6 +21,8 @@ crates/
                sync, the V3 release-name parser), the Cardigann .NET guest and the wasmtime crate that runs it
   server/      the binary: registers features, embeds the SPA, CLI
   relay/       mydia-relay, the metadata relay (its own binary and image; see crates/relay/AGENTS.md)
+bench/cardigann/  developer tool: compares both library indexer engines with a real Prowlarr and writes the data of
+               the "Verified" badges (never run by CI, not in the image)
 web/           TypeScript SPA (src/features/<feature> mirrors crates/features)
 player/        the Flutter player (player/CLAUDE.md)
 plugins/       WebAssembly plugin guests bundled in the server; plugins-extra/ are published separately
