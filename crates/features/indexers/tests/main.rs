@@ -11,6 +11,11 @@
 // Helpers shared by the test files, compiled once.
 mod common;
 
+/// Finds the compiled Cardigann engine, as its own crate's tests do.
+#[expect(dead_code, reason = "its pin helpers are for the engine crate's tests")]
+#[path = "../../../shared/cardigann_engine/tests/support/mod.rs"]
+mod cardigann_guest;
+
 #[path = "adapters.rs"]
 mod adapters;
 
@@ -19,6 +24,12 @@ mod cardigann_auth;
 
 #[path = "cardigann_definitions.rs"]
 mod cardigann_definitions;
+
+#[path = "cardigann_engine.rs"]
+mod cardigann_engine;
+
+#[path = "cardigann_engine_api.rs"]
+mod cardigann_engine_api;
 
 #[path = "configs.rs"]
 mod configs;
@@ -43,6 +54,18 @@ mod jobs;
 
 #[path = "manual.rs"]
 mod manual;
+
+#[path = "prowlarr_adapter.rs"]
+mod prowlarr_adapter;
+
+#[path = "prowlarr_delivery.rs"]
+mod prowlarr_delivery;
+
+#[path = "prowlarr_host.rs"]
+mod prowlarr_host;
+
+#[path = "prowlarr_journeys.rs"]
+mod prowlarr_journeys;
 
 #[path = "result.rs"]
 mod result;

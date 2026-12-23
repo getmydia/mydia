@@ -46,6 +46,7 @@ rustix = { version = "1", features = ["process"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 [lints]
 workspace = true

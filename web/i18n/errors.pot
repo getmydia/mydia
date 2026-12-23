@@ -17,6 +17,10 @@ msgid "A request for this media is already pending"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "A secure connection to the server that has the Prowlarr-based engine could not be made. Check this server's clock, and any proxy that inspects traffic."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "A show's file belongs to one of its episodes"
 msgstr ""
 
@@ -65,6 +69,10 @@ msgid "Cloudflare protection detected. Configure FlareSolverr to access this ind
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Could not look up the name %{name}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "Could not resolve metadata for this title: %{reason}"
 msgstr ""
 
@@ -97,6 +105,10 @@ msgid "Download not found"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Downloading the Prowlarr-based engine took too long or stalled."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "Each %{server} account can be linked to only one Mydia user."
 msgstr ""
 
@@ -118,6 +130,10 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "FlareSolverr required but not configured"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Getting the Prowlarr-based engine ready failed unexpectedly."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -209,7 +225,15 @@ msgid "Mydia already has a subtitle with identical content for this file"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Mydia was busy with other searches and did not ask the tracker. Try again."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "No URL configured"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "No answer from the tracker"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -234,6 +258,10 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Not found: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Not tested"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -275,6 +303,14 @@ msgid "Query must be a non-empty string"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Refused to send a form to %{site}, which is not one of this indexer's hosts"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Refused to send a login or form to %{site}, which is not reached over https"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "Request failed: %{reason}"
 msgstr ""
 
@@ -307,6 +343,10 @@ msgid "Subtitle track not found"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Switch to the built-in engine before removing the cached one"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "Sync run not found"
 msgstr ""
 
@@ -323,7 +363,43 @@ msgid "That is not a valid language code"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr engine failed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr engine may not connect to this address"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine could not be downloaded, because the proxy or VPN is not available or refused the connection."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine could not be started. The system does not let its file run from Mydia's data directory, and loading it into memory did not work either."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine could not be started. The system does not let the file set in CARDIGANN_ENGINE_PATH run where it is, and loading it into memory did not work either."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine does not match this version of Mydia or this server's processor."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine was loaded, but it did not start."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "The calendar feed already has a link"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The connection was lost while downloading the Prowlarr-based engine."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The downloaded file of the Prowlarr-based engine is damaged or incomplete."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -331,7 +407,43 @@ msgid "The file has no library path"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "The file of the Prowlarr-based engine could not be read: %{reason}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file of the Prowlarr-based engine could not be written: %{reason}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file of the Prowlarr-based engine is damaged, or is not the one this version of Mydia needs."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file set in CARDIGANN_ENGINE_PATH could not be read: %{reason}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The file set in CARDIGANN_ENGINE_PATH is damaged, or is not the Prowlarr-based engine this version of Mydia needs."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "The player is off"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The request to the tracker failed"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The server that has the Prowlarr-based engine answered with HTTP error %{status}."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The server that has the Prowlarr-based engine could not be reached."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The server that has the Prowlarr-based engine redirected the download too often, or to an address that cannot be used."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -343,11 +455,39 @@ msgid "The theme needs a `name`."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "The tracker did not answer with a torrent"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker is behind a Cloudflare challenge"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker refused the login"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "The tracker rejected the login (HTTP 401)"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "The tracker's answer could not be read"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The tracker's login needs a person"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "There is already a subtitle for that language. Delete it first."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "There is no Prowlarr-based engine for this platform (%{platform})."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "This build of Mydia has no Prowlarr-based engine."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -356,6 +496,10 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "This media item is already in the library"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Timed out"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -486,6 +630,10 @@ msgstr[1] ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "it no longer exists"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "it stopped unexpectedly"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts

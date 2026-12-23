@@ -28,18 +28,17 @@ import '../../../test_utils/mock_auth_storage.dart';
 import '../../../test_utils/no_downloads.dart';
 
 void main() {
-  group('folder_tile_hidden_on_mobile_and_web', () {
-    Future<void> pumpAdd(WidgetTester tester, {bool isWeb = false}) =>
-        tester.pumpWidget(
-          ProviderScope(
-            overrides: [hasMydiaProvider.overrideWithValue(false)],
-            child: MaterialApp(
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: AddSourceScreen(isWeb: isWeb),
-            ),
-          ),
-        );
+  group('folder_tile_hidden_on_mobile', () {
+    Future<void> pumpAdd(WidgetTester tester) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [hasMydiaProvider.overrideWithValue(false)],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AddSourceScreen(),
+        ),
+      ),
+    );
 
     for (final platform in [
       TargetPlatform.linux,
@@ -64,12 +63,6 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       });
     }
-
-    testWidgets('neither on web', (tester) async {
-      await pumpAdd(tester, isWeb: true);
-      expect(find.byKey(const Key('add-source-folder')), findsNothing);
-      expect(find.byKey(const Key('add-source-webdav')), findsNothing);
-    });
   });
 
   test('signing a files account in again picks the right form', () {

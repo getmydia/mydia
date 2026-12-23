@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mydia.CardigannGuest.Tests
 {
-    // The same fixtures drive test/mydia/indexers/cardigann/wasm/engine_test.exs
-    // under Wasmex. The assertions here are the oracle for that file: upstream's
-    // engine on plain .NET and the wasm build must agree.
+    // crates/shared/cardigann_engine/tests/guest.rs runs copies of some of these
+    // fixtures against the compiled guest. The assertions here are its oracle:
+    // upstream's engine on plain .NET and the wasm build must agree.
     public class FixtureTests
     {
         private static string Fixture(string name) => File.ReadAllText(Path.Combine("fixtures", name));

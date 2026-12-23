@@ -27,7 +27,9 @@
 # - with gluetun running on bogus credentials, so the tunnel never comes up,
 #   its root HTTP proxy is reachable through pasta with the generated
 #   credentials, refuses a request without them (proxy-auth-required) and
-#   reaches nothing outside (forward-proxy, proxy-no-leak), and both
+#   reaches nothing outside (forward-proxy, proxy-no-leak), it tunnels to
+#   gluetun's resolver on the namespace's loopback, where Mydia looks names
+#   up without leaking them (dns-proxy), and both
 #   firewalls hold together (forward-gluetun, tunneled-v4-blocked-gluetun).
 #   A gluetun that never listens fails these checks: they are the only proof
 #   that its firewall keeps its own traffic in;
@@ -195,6 +197,32 @@ check_dns() {
     fi
 }
 
+# As check_dns, but from outside the namespace: a CONNECT through gluetun's
+# proxy to 127.0.0.1:53, the path Mydia's own lookups take
+# (crates/kernel/net/src/tunnel_dns.rs).
+check_dns_proxy() {
+    out=$run/dns.out
+    rm -f "$out"
+    # nc's stdin stays open: at its end nc would half-close the connection,
+    # and the proxy then drops both directions before the line arrives.
+    sleep 15 | in_netns nc -l -s 127.0.0.1 -p 53 > "$out" 2>/dev/null &
+    nc_pid=$!
+    attempt=0
+    while [ "$attempt" -lt 10 ]; do
+        curl -s -o /dev/null --max-time 1 --proxytunnel -x "http://127.0.0.1:$proxy_port" \
+            -U "$proxy_creds" http://127.0.0.1:53/mydia-dns-e2e 2>/dev/null
+        grep -q mydia-dns-e2e "$out" 2>/dev/null && break
+        attempt=$((attempt + 1))
+    done
+    kill "$nc_pid" 2>/dev/null
+    wait "$nc_pid" 2>/dev/null
+    if grep -q mydia-dns-e2e "$out" 2>/dev/null; then
+        pass dns-proxy
+    else
+        fail dns-proxy "a tunnel through the proxy never reached 127.0.0.1:53"
+    fi
+}
+
 check_dns_all() {
     # 127.0.0.53 stands for a loopback resolver (systemd-resolved, Docker's
     # 127.0.0.11), 192.0.2.53 (TEST-NET-1) for one off the loopback.
@@ -318,6 +346,8 @@ if [ -n "$listening" ]; then
         407 | 000 | '') pass proxy-auth-required "HTTP ${noauth_code:-none} without credentials" ;;
         *) fail proxy-auth-required "the proxy answered HTTP $noauth_code without credentials" ;;
     esac
+
+    check_dns_proxy
 
     leak_st=0
     body=$(curl -sS --max-time 10 -x "http://127.0.0.1:$proxy_port" -U "$proxy_creds" \

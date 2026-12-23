@@ -96,6 +96,8 @@ jobs:
       # The relay's Redis tests start their own redis-server; without one on
       # PATH they fail.
       MYDIA_REQUIRE_REDIS: "1"
+      # Without the engine fetched below, its tests fail instead of skipping.
+      MYDIA_REQUIRE_CARDIGANN: "1"
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v7
@@ -114,6 +116,8 @@ jobs:
           echo "Postgres did not start on port $MYDIA_PG_PORT" >&2
           devenv processes logs postgres || true
           exit 1
+      - name: Fetch the Cardigann engine
+        run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
       # The archive records the checkout's path, which is the same in every job.
       - name: Test
         run: |

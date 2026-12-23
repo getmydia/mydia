@@ -39,13 +39,19 @@ pub struct CardigannDownloadConfig {
 pub enum ResolvedDownload {
     Magnet(String),
     Link(String),
+    /// The `.torrent` itself.
+    Torrent(Vec<u8>),
 }
 
-/// Outcome of consulting a definition's `download:` block.
+/// What the Cardigann engine made of a release's link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CardigannDownloadResolution {
+    /// The link is the download.
     NotApplicable,
     Resolved(ResolvedDownload),
+    /// The tracker was asked and refused or did not answer. Report this, and
+    /// send it nothing more.
+    Failed(IndexerError),
 }
 
 /// `CardigannDownload` sends its requests through the search engine's
@@ -104,6 +110,20 @@ async fn definition_by_name(
         .one(db.conn())
         .await?;
     Ok(row.map(DefinitionRow::from_model))
+}
+
+/// The enabled definition with the name a release gives as its indexer.
+/// Prowlarr and Jackett name the tracker there too, so the name alone does not
+/// make it this definition's release.
+pub(crate) async fn enabled_definition(
+    db: &mydia_db::Db,
+    name: &str,
+) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
+    Ok(cardigann_definitions::Entity::find()
+        .filter(cardigann_definitions::Column::Name.eq(name))
+        .filter(cardigann_definitions::Column::Enabled.eq(true))
+        .one(db.conn())
+        .await?)
 }
 
 fn parse_cookies(raw: &str) -> Vec<String> {
@@ -334,29 +354,30 @@ async fn fetch_download_response(
     loop {
         if remaining == 0 {
             return Err(IndexerError::search_failed(format!(
-                "Too many redirects resolving download URL {current}"
+                "Too many redirects resolving a download from {}",
+                site_of(&current)
             )));
         }
         let request = raw_request(net, parsed, config, cookies, &current, method, inputs).await?;
         if (300..400).contains(&request.status) {
             let Some(location) = request.header("location").map(str::to_owned) else {
                 return Err(IndexerError::search_failed(format!(
-                    "Redirect with no Location header for {current}"
+                    "Redirect with no Location header from {}",
+                    site_of(&current)
                 )));
             };
             if location.starts_with("magnet:") {
                 return Ok(FetchResult::Magnet(location));
             }
+            let next = scope::resolve_page(&current, &location);
             if !parsed.follow_redirect {
                 return Err(IndexerError::search_failed(format!(
-                    "Redirected (HTTP {}) to {location} and the redirect was not followed",
-                    request.status
+                    "Redirected (HTTP {}) to {} and the redirect was not followed",
+                    request.status,
+                    site_of(&next)
                 )));
             }
-            current = url::Url::parse(&current)
-                .and_then(|base| base.join(&location))
-                .map(|next| next.to_string())
-                .unwrap_or(location);
+            current = next;
             remaining -= 1;
             continue;
         }
@@ -365,6 +386,11 @@ async fn fetch_download_response(
             &parsed.encoding,
         )));
     }
+}
+
+/// Links carry passkeys, and errors are logged.
+fn site_of(url: &str) -> String {
+    scope::origin_of(url).unwrap_or_else(|| "an unknown address".to_owned())
 }
 
 fn map_net_error(error: mydia_net::NetError) -> IndexerError {

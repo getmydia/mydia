@@ -14,31 +14,26 @@ import '../settings/widgets/settings_row.dart';
 import '../settings/widgets/settings_section.dart';
 import 'add_folder_screen.dart' show localFoldersSupported;
 
+/// Not reachable on web, where `appRedirect` opens the Mydia sign-in instead.
 class AddSourceScreen extends ConsumerWidget {
   const AddSourceScreen({
     super.key,
-    this.isWeb = kIsWeb,
     this.foldersSupported,
     this.directionalPrimary,
   });
-
-  /// Third-party sources do not exist on web, so a second Mydia added there
-  /// would vanish. Overridable for tests.
-  final bool isWeb;
 
   /// Whether Folder is offered; [localFoldersSupported] when null.
   /// Overridable for tests.
   final bool? foldersSupported;
 
   /// Overrides [InputCapabilities.directionalPrimary], which tests cannot set.
-  /// On a television the first enabled row takes focus; elsewhere none does.
+  /// On a television the first row takes focus; elsewhere none does.
   final bool? directionalPrimary;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final hasMydia = ref.watch(hasMydiaProvider);
-    final guestsUnavailable = hasMydia && isWeb;
     final remote = directionalPrimary ?? InputCapabilities.directionalPrimary;
     void open(String location) => context.push(location);
 
@@ -59,17 +54,11 @@ class AddSourceScreen extends ConsumerWidget {
                       SettingsRow.navigation(
                         key: const Key('add-source-mydia'),
                         title: 'Mydia', // l10n-ignore: product name
-                        subtitle: switch ((hasMydia, guestsUnavailable)) {
-                          (true, true) => l10n.sourcesAddMydiaOnlyInApps,
-                          (true, false) => l10n.sourcesAddMydiaShared,
-                          _ => l10n.sourcesAddMydiaSignIn,
-                        },
-                        // A null callback dims the row and drops it from
-                        // the focus order.
-                        onTap: guestsUnavailable
-                            ? null
-                            : () => open('/sources/add/mydia'),
-                        autofocus: remote && !guestsUnavailable,
+                        subtitle: hasMydia
+                            ? l10n.sourcesAddMydiaShared
+                            : l10n.sourcesAddMydiaSignIn,
+                        onTap: () => open('/sources/add/mydia'),
+                        autofocus: remote,
                       ),
                     ],
                   ),
@@ -82,7 +71,6 @@ class AddSourceScreen extends ConsumerWidget {
                         title: 'Plex', // l10n-ignore: product name
                         subtitle: l10n.sourcesAddPlexSubtitle,
                         onTap: () => open('/sources/add/plex'),
-                        autofocus: remote && guestsUnavailable,
                       ),
                       SettingsRow.navigation(
                         key: const Key('add-source-jellyfin'),
@@ -98,51 +86,49 @@ class AddSourceScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  if (!isWeb) ...[
-                    _gap,
-                    SettingsSection(
-                      label: l10n.sourcesAddSectionFiles,
-                      children: [
-                        if (foldersSupported ?? localFoldersSupported)
-                          SettingsRow.navigation(
-                            key: const Key('add-source-folder'),
-                            title: l10n.sourcesAddFolderTitle,
-                            subtitle: l10n.sourcesAddFolderSubtitle,
-                            onTap: () => open('/sources/add/folder'),
-                          ),
+                  _gap,
+                  SettingsSection(
+                    label: l10n.sourcesAddSectionFiles,
+                    children: [
+                      if (foldersSupported ?? localFoldersSupported)
                         SettingsRow.navigation(
-                          key: const Key('add-source-webdav'),
-                          title: 'WebDAV', // l10n-ignore: protocol name
-                          subtitle: l10n.sourcesAddWebDavSubtitle,
-                          onTap: () => open('/sources/add/webdav'),
+                          key: const Key('add-source-folder'),
+                          title: l10n.sourcesAddFolderTitle,
+                          subtitle: l10n.sourcesAddFolderSubtitle,
+                          onTap: () => open('/sources/add/folder'),
                         ),
-                        SettingsRow.navigation(
-                          key: const Key('add-source-smb'),
-                          title: 'SMB', // l10n-ignore: protocol name
-                          subtitle: l10n.sourcesAddSmbSubtitle,
-                          onTap: () => open('/sources/add/smb'),
-                        ),
-                        SettingsRow.navigation(
-                          key: const Key('add-source-s3'),
-                          title: 'S3', // l10n-ignore: protocol name
-                          subtitle: l10n.sourcesAddS3Subtitle,
-                          onTap: () => open('/sources/add/s3'),
-                        ),
-                      ],
-                    ),
-                    _gap,
-                    SettingsSection(
-                      label: l10n.sourcesAddSectionBackup,
-                      children: [
-                        SettingsRow.navigation(
-                          key: const Key('add-source-restore'),
-                          title: l10n.backupRestoreTitle,
-                          subtitle: l10n.backupRestoreSubtitle,
-                          onTap: () => open(restoreBackupLocation),
-                        ),
-                      ],
-                    ),
-                  ],
+                      SettingsRow.navigation(
+                        key: const Key('add-source-webdav'),
+                        title: 'WebDAV', // l10n-ignore: protocol name
+                        subtitle: l10n.sourcesAddWebDavSubtitle,
+                        onTap: () => open('/sources/add/webdav'),
+                      ),
+                      SettingsRow.navigation(
+                        key: const Key('add-source-smb'),
+                        title: 'SMB', // l10n-ignore: protocol name
+                        subtitle: l10n.sourcesAddSmbSubtitle,
+                        onTap: () => open('/sources/add/smb'),
+                      ),
+                      SettingsRow.navigation(
+                        key: const Key('add-source-s3'),
+                        title: 'S3', // l10n-ignore: protocol name
+                        subtitle: l10n.sourcesAddS3Subtitle,
+                        onTap: () => open('/sources/add/s3'),
+                      ),
+                    ],
+                  ),
+                  _gap,
+                  SettingsSection(
+                    label: l10n.sourcesAddSectionBackup,
+                    children: [
+                      SettingsRow.navigation(
+                        key: const Key('add-source-restore'),
+                        title: l10n.backupRestoreTitle,
+                        subtitle: l10n.backupRestoreSubtitle,
+                        onTap: () => open(restoreBackupLocation),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),

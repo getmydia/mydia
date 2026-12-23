@@ -31,8 +31,8 @@ case "${1:-}" in
     run "dotnet build CardigannGuest.csproj -c Release -p:WasmBuild=true \
          && mkdir -p out && cp bin/Release/net10.0/wasi-wasm/native/CardigannGuest.wasm out/cardigann-raw.wasm"
     # The raw component imports wasi:http and wasi:sockets (the .NET runtime
-    # links them, the engine never calls them). Wasmex only links wasi:http with
-    # allow_http: true, which also grants ambient network and DNS. Compose in
+    # links them, the engine never calls them). The host must not offer either:
+    # every request has to go through its own http-request import. Compose in
     # trapping stand-ins so the final component imports neither. See SPIKE.md,
     # "Sandbox lock".
     "$here/scripts/rust-tools.sh" '
@@ -47,8 +47,8 @@ case "${1:-}" in
         exit 1
       fi
       # The build leaves about 35 MB of DWARF in the component (about half of its
-      # size) and users download the file. `strip` drops it and keeps the name
-      # section, so a trap still carries function names.
+      # size), which would only slow down precompiling it. `strip` drops it and
+      # keeps the name section, so a trap still carries function names.
       wasm-tools strip out/cardigann.wasm -o out/cardigann.stripped.wasm
       wasm-tools validate out/cardigann.stripped.wasm
       mv out/cardigann.stripped.wasm out/cardigann.wasm'

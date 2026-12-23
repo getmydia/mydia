@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { AppLink, cx, navActive } from "../components/AppLink";
 import { FlashGroup } from "../components/Flash";
@@ -144,6 +144,7 @@ export function Shell() {
   const counts = useNavCounts(me.data?.role);
   const pluginPages = useSidebarPluginPages();
   const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const href = useRouterState({ select: (s) => s.location.href });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -161,6 +162,20 @@ export function Shell() {
     }
     void queryClient.invalidateQueries({ queryKey: ["nav"] });
   }, [pathname, queryClient]);
+
+  // The shell outlives page changes, so an open drawer would stay over the page
+  // the user just chose. Listening to the router rather than to `pathname` also
+  // closes it for a link to the current page.
+  const drawer = useRef<HTMLInputElement>(null);
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", () => {
+        if (drawer.current) {
+          drawer.current.checked = false;
+        }
+      }),
+    [router],
+  );
 
   // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
   // once, with the page the user was on (the location changes while the
@@ -185,7 +200,7 @@ export function Shell() {
   return (
     <>
       <div className="drawer lg:drawer-open">
-        <input id="main-drawer" type="checkbox" className="drawer-toggle" />
+        <input id="main-drawer" ref={drawer} type="checkbox" className="drawer-toggle" />
 
         <div className="drawer-content flex flex-col">
           <header

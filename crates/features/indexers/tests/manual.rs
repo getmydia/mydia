@@ -54,7 +54,7 @@ use tokio_stream::StreamExt as _;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
-struct StubAuth;
+pub(crate) struct StubAuth;
 
 #[async_trait]
 impl Authenticator for StubAuth {

@@ -1,7 +1,5 @@
-//! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`).
-//!
-//! SIMPLIFIED(integration:indexer:cardigann): the Prowlarr wasm engine is not
-//! implemented.
+//! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`). Prowlarr's
+//! engine has its own, `cardigann::prowlarr`.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -268,7 +266,10 @@ fn candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<S
     out
 }
 
-fn search_candidates(definition: &ParsedDefinition, active_link: Option<&str>) -> Vec<String> {
+pub(crate) fn search_candidates(
+    definition: &ParsedDefinition,
+    active_link: Option<&str>,
+) -> Vec<String> {
     let mut out = candidates(definition, active_link);
     out.truncate(MAX_SEARCH_CANDIDATES);
     out
@@ -345,7 +346,7 @@ pub(crate) async fn throttle_definition(definition_id: &str, delay_ms: Option<u6
     }
 }
 
-fn now_seconds() -> i64 {
+pub(crate) fn now_seconds() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
@@ -606,7 +607,7 @@ async fn earn_clearance(
 
 /// `FlareSolverrFlow.rendered_response/1`: the page FlareSolverr's Chrome
 /// rendered, shaped like a direct response.
-fn rendered_response(solved: &SolvedResponse) -> RawReply {
+pub(crate) fn rendered_response(solved: &SolvedResponse) -> RawReply {
     RawReply {
         status: solved.http_status.unwrap_or(200),
         headers: solved
@@ -891,7 +892,7 @@ const CHALLENGE_TITLES: [&str; 4] = [
 /// `CardigannSearchEngine.cloudflare_challenge?/1`: generic indicators only
 /// count for 403/503; a 200 page is a challenge only with an interstitial
 /// `<title>`.
-fn cloudflare_challenge(status: u16, body: &str) -> bool {
+pub(crate) fn cloudflare_challenge(status: u16, body: &str) -> bool {
     match status {
         403 => {
             let indicators = [
@@ -1046,7 +1047,7 @@ fn apply_search_filters(results: Vec<SearchResult>, opts: &SearchOptions) -> Vec
     }
 }
 
-fn filter_results(
+pub(crate) fn filter_results(
     results: Vec<SearchResult>,
     opts: &SearchOptions,
     indexer_name: &str,

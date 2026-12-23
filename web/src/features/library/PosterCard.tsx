@@ -4,6 +4,7 @@ import type { components } from "../../api/schema";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { Icon, type IconName } from "./icons";
+import { PosterCardBody, PosterFigure } from "./Rails";
 
 export type Row = components["schemas"]["LibraryRow"];
 type Availability = components["schemas"]["LibraryAvailability"];
@@ -441,21 +442,22 @@ export function PosterCard({
             label={row.title}
             onActivate={selecting ? onToggleSelect : undefined}
           >
-            <figure className="relative aspect-[2/3] overflow-hidden rounded-t-box bg-base-300">
-              <img
-                src={posterUrl(row.poster_path)}
-                alt=""
-                loading="lazy"
-                className="h-full w-full object-cover"
-              />
-              <ProgressBar progress={row.progress} />
-              {(playback || quality) && (
-                <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
-                  {playback && <PlaybackBadge progress={row.progress} />}
-                  {quality && <span className="badge badge-primary badge-sm">{quality}</span>}
-                </div>
-              )}
-            </figure>
+            <PosterFigure
+              src={posterUrl(row.poster_path)}
+              alt=""
+              className="rounded-t-box"
+              overlay={
+                <>
+                  <ProgressBar progress={row.progress} />
+                  {(playback || quality) && (
+                    <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
+                      {playback && <PlaybackBadge progress={row.progress} />}
+                      {quality && <span className="badge badge-primary badge-sm">{quality}</span>}
+                    </div>
+                  )}
+                </>
+              }
+            />
           </DetailLink>
           {selecting && (
             <label className="absolute bottom-2 left-2 z-20">
@@ -469,41 +471,41 @@ export function PosterCard({
             </label>
           )}
         </div>
-        <div className="card-body gap-1 p-2 md:p-3">
-          <h3 className="line-clamp-2 text-sm font-semibold" title={row.title}>
-            {row.title}
-          </h3>
-          {meta && (
-            <div className="flex min-w-0 flex-col gap-1 overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-1">
-                  {show("status") && <StatusBadge status={row.status} />}
-                  {show("category") && row.category && (
-                    <CategoryBadge category={row.category} override={row.category_override} />
-                  )}
+        <PosterCardBody
+          title={row.title}
+          meta={
+            meta && (
+              <div className="flex min-w-0 flex-col gap-1 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    {show("status") && <StatusBadge status={row.status} />}
+                    {show("category") && row.category && (
+                      <CategoryBadge category={row.category} override={row.category_override} />
+                    )}
+                  </div>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    {show("content_rating") && row.content_rating && (
+                      <span className="badge badge-outline badge-xs font-mono">
+                        {row.content_rating}
+                      </span>
+                    )}
+                    {show("year") && (
+                      <span className="shrink-0 text-xs whitespace-nowrap text-base-content/70">
+                        {formatYear(t, row.year)}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="flex min-w-0 flex-wrap items-center gap-1">
-                  {show("content_rating") && row.content_rating && (
-                    <span className="badge badge-outline badge-xs font-mono">
-                      {row.content_rating}
-                    </span>
-                  )}
-                  {show("year") && (
-                    <span className="shrink-0 text-xs whitespace-nowrap text-base-content/70">
-                      {formatYear(t, row.year)}
-                    </span>
-                  )}
-                </div>
+                {(episodes || showStatus) && (
+                  <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-base-content/70">
+                    {episodes && <span className="whitespace-nowrap">{episodes}</span>}
+                    {showStatus && <ShowStatusBadge status={showStatus} />}
+                  </div>
+                )}
               </div>
-              {(episodes || showStatus) && (
-                <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-base-content/70">
-                  {episodes && <span className="whitespace-nowrap">{episodes}</span>}
-                  {showStatus && <ShowStatusBadge status={showStatus} />}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+            )
+          }
+        />
       </div>
     </li>
   );

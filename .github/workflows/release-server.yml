@@ -138,6 +138,7 @@ jobs:
     needs: meta
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
+      MYDIA_REQUIRE_CARDIGANN: "1"
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
@@ -150,6 +151,8 @@ jobs:
       - run: brew install ffmpeg
       - name: Clippy
         run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
+      - name: Fetch the Cardigann engine
+        run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
       - name: Test
         run: cargo nextest run --workspace --exclude mydia-relay --profile ci
 

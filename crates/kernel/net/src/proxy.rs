@@ -238,6 +238,11 @@ impl ProxyRule {
         }
     }
 
+    /// The built-in VPN's proxy, when it is what carries a request for `url`.
+    pub(crate) fn vpn_proxy_for(&self, category: Egress, url: &Url) -> Option<&Url> {
+        self.proxy_for(category, url).filter(|_| self.is_vpn())
+    }
+
     /// Whether a request for `url` in `category` must be refused because the
     /// proxy it needs cannot carry it (`Mydia.Net.Proxy.VpnUnavailableError`).
     ///
@@ -374,7 +379,7 @@ fn validate_url(_config: &Config, _key: &str, raw: &str) -> Result<(), String> {
 const MASK: &str = "****";
 
 /// `host:port`, naming the proxy in messages.
-fn endpoint(url: &Url) -> String {
+pub(crate) fn endpoint(url: &Url) -> String {
     format!(
         "{}:{}",
         url.host_str().unwrap_or_default(),

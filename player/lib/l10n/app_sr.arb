@@ -2833,10 +2833,6 @@
     "@sourcesAddStashSubtitle": {
         "description": "Subtitle under Stash in the list of server kinds to add. Stash is a product name."
     },
-    "sourcesAddMydiaOnlyInApps": "Додајте још Mydia сервера из апликације за рачунар или телефон",
-    "@sourcesAddMydiaOnlyInApps": {
-        "description": "Subtitle under Mydia, shown on the web player where a second Mydia server cannot be added."
-    },
     "sourcesAddMydiaShared": "Додајте сервер пријатеља или члана породице",
     "@sourcesAddMydiaShared": {
         "description": "Subtitle under Mydia when the viewer already has a Mydia server and can add somebody else's."

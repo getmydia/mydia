@@ -1261,3 +1261,44 @@ async fn shipped_definitions_download_blocks_resolve() {
         }
     }
 }
+
+/// These errors are logged, and links carry passkeys. The HTTP client
+/// follows every other redirect status itself.
+#[tokio::test]
+async fn redirect_errors_name_the_site_and_not_the_link() {
+    let block = "download:\n  selectors:\n    - selector: a.dl\n      attribute: href\n";
+    let stay = format!("followredirect: false\n{block}");
+    let env = common::test_env(mydia_db::Backend::Sqlite, &[], "").await;
+    for (name, location, download, expected) in [
+        (
+            "Endless",
+            Some("/dl/2?passkey=hush"),
+            block,
+            "Too many redirects",
+        ),
+        ("Lost", None, block, "Redirect with no Location header"),
+        (
+            "Unfollowed",
+            Some("/dl/2?passkey=hush"),
+            stay.as_str(),
+            "the redirect was not followed",
+        ),
+    ] {
+        let tracker = FakeServer::start(std::sync::Arc::new(move |_| {
+            let location = location.map(|to| ("location".to_owned(), to.to_owned()));
+            (300, location.into_iter().collect(), Vec::new())
+        }))
+        .await;
+        let id = name.to_lowercase();
+        let yaml = definition_yaml(&id, name, &tracker.base, "", download);
+        store_definition(&env.db, name, &yaml, json!({}), None).await;
+        let link = format!("{}/dl/1?passkey=hush", tracker.base);
+        let error = resolve(&env.db, name, &link).await.unwrap_err().to_string();
+        let site = tracker.base.trim_start_matches("http://");
+        assert!(error.contains(expected) && error.contains(site), "{error}");
+        assert!(
+            !error.contains("hush") && !error.contains("/dl/"),
+            "{error}"
+        );
+    }
+}

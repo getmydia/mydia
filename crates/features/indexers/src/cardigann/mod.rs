@@ -2,14 +2,17 @@
 //! (`Mydia.Indexers.CardigannParser`, `Cardigann.SearchPaths`,
 //! `Cardigann.TemplateContext`).
 //!
-//! SIMPLIFIED(cardigann): the wasm guest engine is not ported. See
-//! `PARITY.toml`.
+//! Two engines run definitions: Mydia's own, made of the modules here and
+//! `adapters::cardigann`, and Prowlarr's, in [`prowlarr`]. [`engine`] decides
+//! which one a search, a health check or a grab goes to.
 
 pub mod charset;
+pub mod engine;
 pub mod filters;
 pub mod flaresolverr;
 pub mod login;
 pub mod overrides;
+pub mod prowlarr;
 pub mod result;
 pub mod scope;
 pub mod selector;
@@ -164,6 +167,15 @@ impl ParsedDefinition {
             .map(|l| l.trim().trim_end_matches('/').to_owned())
             .filter(|l| !l.is_empty())
             .collect()
+    }
+
+    /// Whether the tracker is private, when its type says.
+    pub fn private(&self) -> Option<bool> {
+        match self.kind.as_str() {
+            "private" | "semi-private" => Some(true),
+            "public" => Some(false),
+            _ => None,
+        }
     }
 
     /// Default settings values (`settings[].default`).

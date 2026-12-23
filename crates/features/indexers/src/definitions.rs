@@ -22,6 +22,8 @@ use uuid::Uuid;
 
 use crate::admin::{CardigannHealth, tracker_rollup};
 use crate::cardigann;
+use crate::cardigann::engine::{BuiltinEngine, CALL_TIMEOUT, CardigannEngines};
+use crate::cardigann::prowlarr::EngineRequest;
 use crate::entities::{cardigann_definitions, cardigann_search_sessions};
 use crate::error::IndexerError;
 use crate::health::RuntimeState;
@@ -177,14 +179,31 @@ pub fn cardigann_enabled(config: &ConfigHandle) -> bool {
         .is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"))
 }
 
+pub fn configured_cardigann_engine(config: &ConfigHandle) -> String {
+    config
+        .current()
+        .typed(&crate::settings::CARDIGANN_ENGINE)
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "builtin".to_owned())
+}
+
 #[derive(Clone)]
 pub struct Definitions {
     db: Db,
+    engines: Option<CardigannEngines>,
 }
 
 impl Definitions {
     pub fn new(db: Db) -> Self {
-        Self { db }
+        Self { db, engines: None }
+    }
+
+    /// Health checks probe with the active one of `engines`, and without them
+    /// with the built-in engine.
+    #[must_use]
+    pub fn with_engines(mut self, engines: CardigannEngines) -> Self {
+        self.engines = Some(engines);
+        self
     }
 
     pub async fn list(
@@ -448,6 +467,7 @@ impl Definitions {
     }
 
     /// Run a health check and persist its result (`execute_health_check/2`).
+    /// One that never got to ask the tracker leaves the health as it is.
     pub async fn check_definition(
         &self,
         net: &Client,
@@ -457,6 +477,21 @@ impl Definitions {
         now: DateTime<Utc>,
     ) -> Result<CardigannTestResult, IndexerError> {
         let model = self.get_model(id).await?;
+        let checked = self.probe_definition(net, config, runtime, &model, now);
+        Ok(checked.await?.unwrap_or_else(|| not_tested_result(&model)))
+    }
+
+    /// [`Self::check_definition`], or `None` when other calls held the engine
+    /// for too long to ask the tracker.
+    async fn probe_definition(
+        &self,
+        net: &Client,
+        config: &ConfigHandle,
+        runtime: &RuntimeState,
+        model: &cardigann_definitions::Model,
+        now: DateTime<Utc>,
+    ) -> Result<Option<CardigannTestResult>, IndexerError> {
+        let id = &*model.id.0.to_string();
         let start = Instant::now();
         let failures = model.consecutive_failures.unwrap_or(0);
         let parsed = match cardigann::parse_definition(&model.definition) {
@@ -471,37 +506,10 @@ impl Definitions {
                     network_ms: None,
                     rate_limited: None,
                 };
-                self.record_health(&model, &result, now).await?;
-                return Ok(result);
+                self.record_health(model, &result, now).await?;
+                return Ok(Some(result));
             }
         };
-        // The probe builds the same authenticated session a real search gets
-        // (`SessionManager.user_config/2`). A definition waiting on a person is
-        // already parked as needs_login, so the check reports it without
-        // probing the tracker.
-        let session = cardigann::session::SessionManager::new(&self.db, net, now);
-        let cookies = match session.user_config(&parsed, &model).await {
-            Ok(cookies) => cookies,
-            Err(IndexerError::LoginRequired(_)) => {
-                return Ok(needs_login_result());
-            }
-            Err(error) => {
-                let result = CardigannTestResult {
-                    success: false,
-                    status: determine_health_status(false, 0, failures).to_owned(),
-                    message: "Login failed".to_owned(),
-                    response_time_ms: None,
-                    error: Some(error.to_string()),
-                    network_ms: Some(start.elapsed().as_millis() as u64),
-                    rate_limited: None,
-                };
-                self.record_health(&model, &result, now).await?;
-                return Ok(result);
-            }
-        };
-        let cardigann_config = crate::adapters::cardigann::CardigannConfig::for_stored_definition(
-            &model, config, cookies,
-        );
         let probe_query = if cardigann::has_mode(&parsed, &["movie-search", "moviesearch"]) {
             "The Matrix"
         } else if cardigann::has_mode(&parsed, &["tv-search", "tvsearch"]) {
@@ -509,32 +517,38 @@ impl Definitions {
         } else {
             "ubuntu"
         };
-        // The health probe counts parsed rows before adapter validity filtering,
-        // as Elixir's CardigannHealthCheck does (a stale category mapping keeps
-        // the indexer healthy while automatic searches come back empty).
-        let probe_opts = crate::adapters::SearchOptions {
-            interactive: true,
-            ..crate::adapters::SearchOptions::default()
+        let request = EngineRequest {
+            model,
+            parsed: &parsed,
+            deadline: tokio::time::Instant::now() + CALL_TIMEOUT,
         };
-        let result = match crate::adapters::cardigann::search_defined(
-            net,
-            &parsed,
-            &cardigann_config,
-            probe_query,
-            &probe_opts,
-        )
-        .await
-        {
-            Ok(outcome) => {
+        let run = match &self.engines {
+            Some(engines) => engines.probe(request, probe_query).await,
+            None => {
+                BuiltinEngine::new(self.db.clone(), config.clone())
+                    .probe(net, &request, probe_query, now)
+                    .await
+            }
+        };
+        if run.never_started {
+            return Ok(None);
+        }
+        let elapsed = start.elapsed().as_millis() as u64;
+        // The built-in engine does not measure it apart.
+        let network_ms = Some(run.network_ms.map_or(elapsed, |ms| ms.max(0) as u64));
+        if let Some(wait) = run.retry_after_ms {
+            runtime.note_retry_after(id, wait);
+        }
+        if run.flaresolverr_required {
+            let _ = self.mark_flaresolverr_required(model, now).await;
+        }
+        if let Some(promoted) = run.promoted_link {
+            let _ = self.update_active_link(model.id, Some(promoted), now).await;
+        }
+        let result = match run.result {
+            Ok(results) => {
                 runtime.record_success(id);
-                let elapsed = start.elapsed().as_millis() as u64;
-                let count = outcome.results.len();
-                if outcome.flaresolverr_required {
-                    let _ = self.mark_flaresolverr_required(&model, now).await;
-                }
-                if let Some(promoted) = outcome.promoted_link {
-                    let _ = self.update_active_link(model.id, Some(promoted), now).await;
-                }
+                let count = results.len();
                 if count == 0 {
                     CardigannTestResult {
                         success: true,
@@ -542,7 +556,7 @@ impl Definitions {
                         message: "Search parsed no rows".to_owned(),
                         response_time_ms: Some(elapsed),
                         error: None,
-                        network_ms: Some(elapsed),
+                        network_ms,
                         rate_limited: None,
                     }
                 } else {
@@ -552,7 +566,7 @@ impl Definitions {
                         message: format!("Search returned {count} result(s)"),
                         response_time_ms: Some(elapsed),
                         error: None,
-                        network_ms: Some(elapsed),
+                        network_ms,
                         rate_limited: None,
                     }
                 }
@@ -562,7 +576,6 @@ impl Definitions {
                 retry_after,
                 ..
             }) => {
-                let elapsed = start.elapsed().as_millis() as u64;
                 let until = runtime.record_rate_limited(id, retry_after);
                 CardigannTestResult {
                     success: false,
@@ -573,12 +586,22 @@ impl Definitions {
                     ),
                     response_time_ms: Some(elapsed),
                     error: Some(message),
-                    network_ms: Some(elapsed),
+                    network_ms,
                     rate_limited: Some(true),
                 }
             }
+            // Already parked, so there is nothing to record.
+            Err(IndexerError::LoginRequired(_)) => return Ok(Some(needs_login_result())),
+            Err(error @ IndexerError::AuthenticationFailed(_)) => CardigannTestResult {
+                success: false,
+                status: determine_health_status(false, 0, failures).to_owned(),
+                message: "Login failed".to_owned(),
+                response_time_ms: None,
+                error: Some(error.to_string()),
+                network_ms,
+                rate_limited: None,
+            },
             Err(error) => {
-                let elapsed = start.elapsed().as_millis() as u64;
                 let message = error.to_string();
                 let is_cloudflare = message.to_ascii_lowercase().contains("cloudflare")
                     || message.starts_with("FlareSolverr:");
@@ -597,13 +620,13 @@ impl Definitions {
                     },
                     response_time_ms: Some(elapsed),
                     error: Some(message),
-                    network_ms: Some(elapsed),
+                    network_ms,
                     rate_limited: None,
                 }
             }
         };
-        self.record_health(&model, &result, now).await?;
-        Ok(result)
+        self.record_health(model, &result, now).await?;
+        Ok(Some(result))
     }
 
     async fn record_health(
@@ -731,10 +754,15 @@ impl Definitions {
                 );
                 continue;
             }
-            match self.check_definition(net, config, runtime, &id, now).await {
-                Ok(result) => {
+            let checked = self.probe_definition(net, config, runtime, &definition, now);
+            match checked.await {
+                Ok(Some(result)) => {
                     out.insert(id, result);
                 }
+                Ok(None) => tracing::info!(
+                    "[CardigannHealthCheck] {} skipped: the engine was busy with other searches",
+                    definition.name
+                ),
                 Err(error) => {
                     out.insert(
                         id,
@@ -807,6 +835,22 @@ fn needs_login_result() -> CardigannTestResult {
         message: "Needs login".to_owned(),
         response_time_ms: None,
         error: None,
+        network_ms: None,
+        rate_limited: None,
+    }
+}
+
+/// For a tracker that was not asked, so nothing is recorded either.
+fn not_tested_result(model: &cardigann_definitions::Model) -> CardigannTestResult {
+    let status = model.health_status.as_deref().unwrap_or("unknown");
+    CardigannTestResult {
+        success: false,
+        status: status.to_owned(),
+        message: "Not tested".to_owned(),
+        response_time_ms: None,
+        error: Some(
+            "Mydia was busy with other searches and did not ask the tracker. Try again.".to_owned(),
+        ),
         network_ms: None,
         rate_limited: None,
     }
