@@ -85,6 +85,21 @@ test("renders_cards_header_and_sidebar_counts", async () => {
   expect(within(sidebar).getByRole("link", { name: /TV Shows/ })).toHaveTextContent("5");
 });
 
+test("grid_cards_tilt_on_hover_and_reserve_two_title_lines", async () => {
+  stubApi(base());
+  renderApp("/movies");
+  for (const card of await findCards()) {
+    // daisyUI's `hover-3d` reads the pointer from exactly eight zones after the figure.
+    const tilt = card.querySelector("a .hover-3d");
+    expect(tilt?.firstElementChild?.tagName).toBe("FIGURE");
+    expect(tilt?.children).toHaveLength(9);
+    // A one-line title takes the room of two, so the badges line up across a row.
+    const title = within(card).getByRole("heading");
+    expect(title).toHaveClass("line-clamp-2", "min-h-[2lh]");
+    expect(title.nextElementSibling).toHaveClass("mt-auto");
+  }
+});
+
 test("restores_saved_filters_when_url_empty", async () => {
   const calls = stubApi(
     base({ library_listing: { movies: { sort: "year_desc", quality: "1080p" } } }),
