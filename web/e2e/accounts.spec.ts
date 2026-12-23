@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { skipWelcome } from "./welcome";
 
 test("profile_updates_display_name_and_theme", async ({ page }) => {
   await page.goto("/");
@@ -31,14 +32,13 @@ test("admin_creates_user_and_user_can_log_in", async ({ page, browser, baseURL }
   await page.goto("/admin/users");
   await page.getByRole("button", { name: "Create Local User" }).click();
   await page.getByLabel("Username").fill("alice");
-  await page.getByLabel("Email").fill("alice@example.com");
   await page.getByRole("dialog").locator("select").selectOption("user");
   await page.getByRole("radio", { name: "Set Manually" }).click();
   await page.getByLabel("Password", { exact: true }).fill("alice-password-1");
   await page.getByLabel("Confirm Password").fill("alice-password-1");
   await page.getByRole("button", { name: "Create User" }).click();
   await expect(page.getByText("User created successfully.")).toBeVisible();
-  await expect(page.getByRole("cell", { name: /alice@example\.com/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "alice", exact: false }).first()).toBeVisible();
 
   // A new context has no session: alice signs in through the SPA's own form.
   const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
@@ -48,7 +48,7 @@ test("admin_creates_user_and_user_can_log_in", async ({ page, browser, baseURL }
     await alice.getByLabel("Username").fill("alice");
     await alice.getByLabel("Password").fill("alice-password-1");
     await alice.getByRole("button", { name: "Log In" }).click();
-    await expect(alice).toHaveURL(/\/$/);
+    await skipWelcome(alice);
     const sidebar = alice.getByRole("navigation", { name: "Sidebar" });
     await expect(sidebar.getByRole("link", { name: "Home" })).toBeVisible();
     await expect(sidebar.getByText("Admin", { exact: true })).toHaveCount(0);

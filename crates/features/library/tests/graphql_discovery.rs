@@ -1,7 +1,7 @@
 //! The player GraphQL `search`, `recentlyAdded`, `trendingInLibrary` and
 //! `calendar` fields: sections, ranks and clamps, the rail against the home
 //! widget, Elixir's error text, the calendar's shape and order, and
-//! restricted users.
+//! restricted users. Also `similar` on movies and shows.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -30,7 +30,9 @@ use mydia_http::AppState;
 use mydia_http::services::ServicesBuilder;
 use mydia_library::Library;
 use mydia_library::graphql::LibraryQuery;
-use mydia_library::hooks::{CuratedListKind, CuratedLists, CuratedPage, SearchExtras};
+use mydia_library::hooks::{
+    CuratedListKind, CuratedLists, CuratedPage, Recommendations, SearchExtras,
+};
 use mydia_library::search::{Normalized, SearchKind, SearchResult, SearchSection};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -782,4 +784,138 @@ async fn trending_fails_when_the_first_page_fails() {
         body["errors"][0]["message"], "Trending is unavailable right now",
         "{body}"
     );
+}
+
+/// A recommendations hook: fixed ids, a failure, or no answer at all.
+enum Recommends {
+    Ids(Vec<i64>),
+    Fails,
+    Hangs,
+}
+
+#[async_trait]
+impl Recommendations for Recommends {
+    async fn tmdb_ids(&self, tmdb_id: i64, _kind: &str) -> Result<Vec<i64>, String> {
+        assert_eq!(tmdb_id, 900, "asked for the opened title");
+        match self {
+            Recommends::Ids(ids) => Ok(ids.clone()),
+            Recommends::Fails => Err("relay down".into()),
+            Recommends::Hangs => std::future::pending().await,
+        }
+    }
+}
+
+async fn recommending(db: &TestDb, hook: Recommends) -> AppState {
+    let mut services = ServicesBuilder::default();
+    services
+        .insert::<dyn Recommendations>(Arc::new(hook))
+        .unwrap();
+    state(db, services).await
+}
+
+async fn show_with_file(fx: &Fixture<'_>, item: Item) -> Uuid {
+    let show = fx.insert_show(item).await;
+    let ep = fx.insert_episode(show, 1, None, true).await;
+    fx.insert_episode_file(&[ep], File::new()).await;
+    show
+}
+
+async fn similar_titles(state: &AppState, who: &Principal, field: &str, id: Uuid) -> Vec<String> {
+    let query = format!("{{ {field}(id: \"{id}\") {{ similar {{ title }} }} }}");
+    let body = run(state, Some(who), &query).await;
+    ok(&body)[field]["similar"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn similar_is_the_live_recommendations_the_library_can_play() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(db.db());
+        // No stored recommendations, as for a show fetched from TVDB.
+        let show = show_with_file(&fx, Item::new("Lantern Street")).await;
+        set_tmdb(&db, show, 900).await;
+        let first = show_with_file(&fx, Item::new("Harbor Lights")).await;
+        set_tmdb(&db, first, 30).await;
+        let second = show_with_file(&fx, Item::new("Tin Meadow")).await;
+        set_tmdb(&db, second, 20).await;
+        let wanted = fx.insert_show(Item::new("No Files Yet")).await;
+        set_tmdb(&db, wanted, 40).await;
+        let movie = movie_with_file(&fx, Item::new("Quiet Orbit"), &recent(1)).await;
+        set_tmdb(&db, movie, 50).await;
+
+        let trashed = fx.insert_show(Item::new("In The Trash")).await;
+        set_tmdb(&db, trashed, 60).await;
+        let ep = fx.insert_episode(trashed, 1, None, true).await;
+        fx.insert_episode_file(&[ep], File::new().trashed()).await;
+
+        // 99 is not in the library, 900 is the show itself, 30 repeats.
+        let ids = vec![99, 30, 900, 40, 50, 60, 20, 30];
+        let state = recommending(&db, Recommends::Ids(ids)).await;
+        assert_eq!(
+            similar_titles(&state, &user(), "tvShow", show).await,
+            ["Harbor Lights", "Tin Meadow"]
+        );
+    }
+}
+
+#[tokio::test]
+async fn similar_hides_what_the_viewer_may_not_see() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(db.db());
+        let opened =
+            movie_with_file(&fx, Item::new("Paper Kites").category("movie"), &recent(1)).await;
+        set_tmdb(&db, opened, 900).await;
+        let allowed =
+            movie_with_file(&fx, Item::new("Tin Meadow").category("movie"), &recent(1)).await;
+        set_tmdb(&db, allowed, 20).await;
+        let refused = movie_with_file(
+            &fx,
+            Item::new("Quiet Orbit").category("anime_movie"),
+            &recent(1),
+        )
+        .await;
+        set_tmdb(&db, refused, 30).await;
+        let state = recommending(&db, Recommends::Ids(vec![30, 20])).await;
+        assert_eq!(
+            similar_titles(&state, &user(), "movie", opened).await,
+            ["Quiet Orbit", "Tin Meadow"]
+        );
+        let kid = principal(Restrictions {
+            allowed_categories: Some(vec!["movie".to_owned()]),
+            ..Restrictions::default()
+        });
+        assert_eq!(
+            similar_titles(&state, &kid, "movie", opened).await,
+            ["Tin Meadow"]
+        );
+    }
+}
+
+#[tokio::test]
+async fn similar_falls_back_to_the_stored_recommendations() {
+    let db = TestDb::migrated(backends()[0]).await;
+    let fx = Fixture::new(db.db());
+    let opened = movie_with_file(
+        &fx,
+        Item::new("Paper Kites").metadata(json!({"recommended_tmdb_ids": [20]})),
+        &recent(1),
+    )
+    .await;
+    set_tmdb(&db, opened, 900).await;
+    let stored = movie_with_file(&fx, Item::new("Tin Meadow"), &recent(1)).await;
+    set_tmdb(&db, stored, 20).await;
+
+    for hook in [Recommends::Fails, Recommends::Hangs] {
+        let state = recommending(&db, hook).await;
+        assert_eq!(
+            similar_titles(&state, &user(), "movie", opened).await,
+            ["Tin Meadow"]
+        );
+    }
 }

@@ -11,8 +11,8 @@
 # .fvmrc. Installing also skips the Android SDK and JDK that image bundles and
 # this web build never touches.
 #
-# Do not reintroduce a version number in this comment. ci-nix.yml's "Check /
-# Flutter Pin" job scans every build and CI file for a Flutter version literal
+# Do not reintroduce a version number in this comment. The `Repo
+# checks` job of ci.yml scans every build and CI file for a Flutter version literal
 # and fails on any hit, so the version is always read from .fvmrc at build time.
 FROM debian:bookworm-slim AS flutter-builder
 

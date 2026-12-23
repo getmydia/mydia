@@ -11,7 +11,8 @@
 # about once per run length, and at most two runs compete for runners.
 #
 # A run can still publish when `Publish :master` has not finished and none of the
-# checks it waits for has failed.
+# checks it waits for has failed, nor `Changes`, without which `Server` is skipped.
+# `Publish :master` does not wait for the `Nix / Input` and `Nix / Pins` jobs.
 set -euo pipefail
 
 this="${1:?usage: $0 <run id>}"
@@ -19,8 +20,7 @@ repo="${GITHUB_REPOSITORY:?}"
 
 can_publish() {
   gh api --paginate "repos/$repo/actions/runs/$1/jobs?per_page=100" --jq '.jobs[]' | jq -es '
-    def gates: test("^(Guards$|Nix / |Rust / SMB|Docker / |Server / )")
-      and (test("^Server / ((test|clippy)-(macos|windows)|release-build)") | not);
+    def gates: test("^(Changes$|Nix / |Rust / SMB|Docker / |Server / )") and (test("^Nix / (Input|Pins)") | not);
     all(.name != "Publish :master" or .status != "completed")
     and all((.name | gates | not) or (.conclusion // "success" | IN("success", "skipped")))
   ' > /dev/null

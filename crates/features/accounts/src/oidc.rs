@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use crate::crypto::jwt::Claims as TokenClaims;
 use crate::entities::users;
+use crate::prefs::insert_pending;
 use crate::settings;
 use crate::users::{to_user, valid_email};
 use crate::{Accounts, AccountsError, User};
@@ -1425,10 +1426,20 @@ impl Accounts {
             totp_enabled_at: Set(None),
             totp_last_used_at: Set(None),
         };
-        match model.insert(self.db.conn()).await {
-            Ok(model) => Ok(model),
-            Err(err) if is_unique_on(&err, "email") => Err(OidcError::EmailTaken),
-            Err(err) => Err(OidcError::from(err)),
+        let inserted = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let user = model.insert(txn).await?;
+                    insert_pending(txn, user.id.0, now).await?;
+                    Ok(user)
+                })
+            })
+            .await;
+        match inserted {
+            Ok(user) => Ok(user),
+            Err(err) if is_unique_error(&err, "email") => Err(OidcError::EmailTaken),
+            Err(err) => Err(OidcError::Db(err)),
         }
     }
 

@@ -46,7 +46,7 @@ with the nixpkgs the flake pins.
 Create the first user after the switch:
 
 ```bash
-sudo mydia-cli user add you@example.com you --role=admin
+sudo mydia-cli user add you --role=admin
 ```
 
 `mydia-cli` is on every user's path and needs root. It uses the service's

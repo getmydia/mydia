@@ -13,7 +13,7 @@ import 'package:player/core/relay/relay_api_client.dart';
 /// and sealing are covered by Rust tests in `mydia_p2p_core` and
 /// `mydia_player_p2p`, which is where that code lives.
 ///
-/// Faking it is not merely convenient. CI's `Test / Player` job runs
+/// Faking it is not merely convenient. CI's player test job runs
 /// `flutter test` with no cargo build, so a test that reaches `RustLib.init`
 /// passes locally and fails in CI.
 class _FakePairingKeys implements PairingKeyHandle {

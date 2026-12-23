@@ -1,0 +1,35 @@
+# The "More like this" rows. Apart from the detail queries because the server may
+# look the titles up at TMDB, and the page must not wait for that.
+query SimilarMovies($id: ID!) {
+  movie(id: $id) {
+    id
+    similar {
+      id
+      type
+      title
+      year
+      artwork {
+        posterUrl
+        backdropUrl
+        thumbnailUrl
+      }
+    }
+  }
+}
+
+query SimilarShows($id: ID!) {
+  tvShow(id: $id) {
+    id
+    similar {
+      id
+      type
+      title
+      year
+      artwork {
+        posterUrl
+        backdropUrl
+        thumbnailUrl
+      }
+    }
+  }
+}

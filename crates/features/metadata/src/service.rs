@@ -10,6 +10,7 @@ use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_http::AppState;
 use mydia_net::{Client, Egress};
+use tokio::sync::Semaphore;
 
 use crate::cache::{Cache, IdRegistry};
 use crate::error::MetadataError;
@@ -67,8 +68,22 @@ pub struct Metadata {
     config: ConfigHandle,
     net: Client,
     pub(crate) cache: Cache,
+    /// Permits for the player's uncached recommendation lookups.
+    pub(crate) recommendation_lookups: Arc<Semaphore>,
     registry: IdRegistry,
     retry_backoff_scale: f64,
+}
+
+/// How many uncached recommendation lookups the player may have running. A
+/// lookup outlives the request that started it, for minutes when the relay
+/// does not answer.
+const RECOMMENDATION_LOOKUPS: usize = 4;
+
+fn recommendations_key(tmdb_id: i64, kind: MediaKind, language: &str) -> String {
+    format!(
+        "recommendations:v2:metadata_relay:{tmdb_id}:{}:{language}",
+        kind.as_str()
+    )
 }
 
 impl std::fmt::Debug for Metadata {
@@ -85,6 +100,7 @@ impl Metadata {
         Self {
             db,
             cache: Cache::new(clock.clone()),
+            recommendation_lookups: Arc::new(Semaphore::new(RECOMMENDATION_LOOKUPS)),
             clock,
             config,
             net,
@@ -296,6 +312,13 @@ impl Metadata {
             .await
     }
 
+    /// Whether [`Metadata::fetch_recommendations`] in the configured
+    /// language would answer from the cache.
+    pub(crate) fn has_recommendations(&self, tmdb_id: i64, kind: MediaKind) -> bool {
+        let key = recommendations_key(tmdb_id, kind, &self.relay().language);
+        self.cache.get::<RecommendationPools>(&key).is_some()
+    }
+
     /// `fetch_recommendations_by_ref_cached/3` (24 hours): TMDB only.
     pub async fn fetch_recommendations(
         &self,
@@ -304,14 +327,9 @@ impl Metadata {
         language: Option<&str>,
     ) -> Result<RecommendationPools, MetadataError> {
         let relay = self.relay();
-        let key = format!(
-            "recommendations:v2:metadata_relay:{tmdb_id}:{}:{}",
-            kind.as_str(),
-            language.unwrap_or(&relay.language)
-        );
         self.cache
             .fetch(
-                key,
+                recommendations_key(tmdb_id, kind, language.unwrap_or(&relay.language)),
                 TimeDelta::hours(24),
                 relay.recommendations(tmdb_id, kind, language),
             )

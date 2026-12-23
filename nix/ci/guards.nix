@@ -3,9 +3,9 @@
 #   guards          the file-only steps of ci.yml's old `Guards` job: the Rust
 #                   toolchain pin, the Rust lint tables, the Docker
 #                   build-identity placement and the rule that no Elixir
-#                   code comes back outside parity/. The step that runs yq over the
-#                   workflows (the required-check aggregators) stays in the
-#                   `Guards` job: a check over .github/workflows would rerun
+#                   code comes back outside parity/. The step that runs yq over
+#                   ci.yml (the required check) stays in its
+#                   `Changes` job: a check over .github/workflows would rerun
 #                   on every workflow edit for no gain.
 #   ci-crate-list   scripts/check-rust.sh's manifest glob and the crate list
 #                   in nix/ci/rust.nix name the same crates.

@@ -17,7 +17,7 @@ environment:
   # Pub enforces only the lower bound (flutter/flutter#95472), so the upper
   # bound constrains Dependabot alone. The floor is the minor's .0, not the
   # .fvmrc patch, because patches of one minor pin the same packages.
-  # ci-nix.yml's "Check / Flutter Pin" job requires exactly
+  # ci.yml's `Repo checks` job requires exactly
   # `>=MAJOR.MINOR.0 <MAJOR.NEXT_MINOR.0` for the .fvmrc minor: bump it
   # with .fvmrc.
   flutter: '>=3.50.0 <3.51.0'

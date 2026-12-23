@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
 import { meQuery, requireAuth } from "../../app/auth";
+import { needsWelcome } from "../onboarding/session";
 import { AdminDuplicatesPage } from "./AdminDuplicatesPage";
 import { AdminStorageBackendsPage } from "./AdminStorageBackendsPage";
 import { AdminTrashPage } from "./AdminTrashPage";
@@ -44,7 +45,18 @@ function listingRoute(parent: AnyRoute, kind: ListingKind, path: "/movies" | "/t
 
 /** Library pages; registered under the authenticated shell. */
 export const libraryRoutes = (parent: AnyRoute) => [
-  createRoute({ getParentRoute: () => parent, path: "/", component: HomePage }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/",
+    // Only Home starts onboarding: a link to any other page opens that page.
+    beforeLoad: async ({ context: { queryClient } }: Ctx) => {
+      const me = await queryClient.fetchQuery(meQuery);
+      if (me && needsWelcome(queryClient, me)) {
+        throw redirect({ to: "/welcome" });
+      }
+    },
+    component: HomePage,
+  }),
   createRoute({
     getParentRoute: () => parent,
     path: "/import",

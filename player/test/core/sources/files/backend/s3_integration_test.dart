@@ -11,7 +11,7 @@ import 'package:player/core/sources/files/backend/s3_errors.dart';
 import 'package:player/core/sources/files/backend/s3_signer.dart';
 
 // Runs S3Backend against a real S3 server: RustFS, started locally by
-// devenv's `mydia-s3` and in CI as a service container on `Test / Player`.
+// devenv's `mydia-s3` and in CI as a service container in the `player-test` check.
 // Skipped when MYDIA_TEST_S3_ENDPOINT is unset, and locally when nothing
 // listens there (devenv always sets it, `mydia-s3` may not be running). In CI
 // an unreachable server fails instead, so a broken service container cannot

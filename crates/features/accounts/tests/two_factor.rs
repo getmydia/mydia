@@ -431,7 +431,7 @@ async fn passwordless_sso_accounts_follow_elixir_rules() {
         let user = accounts
             .create_user(NewUser {
                 username: "sso".to_owned(),
-                email: "sso@example.com".to_owned(),
+                email: Some("sso@example.com".to_owned()),
                 display_name: None,
                 role: Role::User,
                 password: None,

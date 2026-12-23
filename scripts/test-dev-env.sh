@@ -36,8 +36,9 @@ assert_contains() { # haystack needle msg
 make_repo() { # dir [playwright-version]
   git init -q -b main "$1"
   cp "$REPO"/{devenv.nix,devenv.yaml,devenv.lock,rust-toolchain.toml,.gitignore} "$1/"
-  mkdir -p "$1/web" "$1/scripts" "$1/player"
+  mkdir -p "$1/web" "$1/scripts" "$1/player" "$1/nix/packages"
   cp "$REPO"/player/{flutter-version.nix,nativeapi-pkg-config.nix,.fvmrc} "$1/player/"
+  cp "$REPO"/nix/packages/rqbit.nix "$1/nix/packages/"
   cp "$SCRIPTS/devenv-exports" "$SCRIPTS/agent-env" "$SCRIPTS/seed-target" "$SCRIPTS/test-postgres-url" "$1/scripts/"
   printf "  '@playwright/test@%s':\n" "${2:-$MYDIA_NIX_PLAYWRIGHT_VERSION}" >"$1/web/pnpm-lock.yaml"
   git -C "$1" add -A
@@ -281,6 +282,21 @@ test_kache_setup() {
     [ -x "$first/rustdoc" ] || fail "no rustdoc shim in $first"
     [ -x "$first/cc" ] || fail "no cc shim in $first"
   fi
+}
+
+# Dart's build hooks (nativeapi's, in every player test and build) take the
+# first `clang` on PATH, resolve its symlinks and run the result, so it has to
+# be a compiler of the shell's own and not a link to kache.
+test_clang_for_dart_build_hooks() {
+  [ -z "${CI-}" ] || return 0 # the player is not in CI's shell
+  make_repo "$T/main"
+  local clang
+  clang="$(cd "$T/main" && devenv shell -- bash -c 'echo "clang=$(readlink -f "$(command -v clang)")"' 2>>"$T/devenv.log" | var clang)"
+  assert_contains "$clang" "/nix/store/" "clang comes from the shell"
+  assert_contains "${clang##*/}" "clang" "clang resolves to a clang"
+  printf '#include <string>\nint main() { return std::string("a").size() - 1; }\n' >"$T/hook.cc"
+  "$clang" -fPIC -std=c++17 -x c++ "$T/hook.cc" -l stdc++ -o "$T/hook" || fail "$clang does not compile C++"
+  "$T/hook" || fail "the compiled program fails"
 }
 
 # ── scripts/agent-env ─────────────────────────────────────────────────────────

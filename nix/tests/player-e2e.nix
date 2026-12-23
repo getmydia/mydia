@@ -1,4 +1,4 @@
-# Test / Player E2E: the Flutter player's integration tests against a real
+# The Flutter player's integration tests against a real
 # server, metadata-relay and Jellyfin, as four VMs on the test VLAN (no
 # internet).
 #

@@ -34,6 +34,7 @@ const ROUTE_TITLES: Record<string, () => string> = {
   "/integrations": () => t("Integrations"),
   "/devices": () => t("Devices"),
   "/setup": () => t("Welcome to Mydia"),
+  "/welcome": () => t("Welcome to Mydia"),
   "/admin/dashboard": () => t("Dashboard"),
   "/admin/status": () => t("Configuration - Status"),
   "/admin/settings": () => t("Configuration - Settings"),

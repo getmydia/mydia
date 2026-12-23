@@ -137,7 +137,8 @@ pub(crate) enum PasswordMode {
 #[derive(Deserialize, ToSchema)]
 pub(crate) struct SetupRequest {
     username: String,
-    email: String,
+    #[serde(default)]
+    email: Option<String>,
     display_name: Option<String>,
     password_mode: PasswordMode,
     /// Required in `custom` mode; ignored in `random` mode.

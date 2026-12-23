@@ -49,17 +49,23 @@ runs 9:in_progress
 check "nothing older" ""
 
 runs 9:in_progress 7:in_progress 6:queued 5:in_progress 4:completed
-jobs 5 "Guards=success" "Server / lint="
+jobs 5 "Changes=success" "Server / lint="
 jobs 6; jobs 7
 check "the oldest is kept, the ones between are not" "6 7"
 
 jobs 5 "Server / test (1)=failure"
 check "a run whose checks failed cannot publish" "5 7"
 
-jobs 5 "Publish :master=success" "Server / test-windows-latest="
+jobs 5 "Changes=failure" "Server / lint=skipped" "Docker / VPN netns e2e="
+check "nor one whose Changes job failed, which skips the server jobs" "5 7"
+
+jobs 5 "Nix / Input (player-codegen)=failure" "Nix / player="
+check "a failed input does not hold the image back, so its run is kept" "6 7"
+
+jobs 5 "Publish :master=success" "Server / lint="
 check "nor can one that already did" "5 7"
 
-jobs 5 "Server / test-macos-latest=failure" "Server / test-windows-latest=failure" "Server / clippy-windows-latest=failure" "Server / release-build=failure" "Nix / Pins=skipped"
+jobs 5 "Repo checks=failure" "CI=failure" "Server / lint=success" "Nix / Pins=skipped"
 check "jobs outside the gate do not count" "6 7"
 
 [ "$fail" -eq 0 ] && echo "ci-supersede-test.sh: ok"

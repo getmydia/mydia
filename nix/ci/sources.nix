@@ -107,7 +107,7 @@ let
 
   # The Flutter player's platform directories, which the Linux and web
   # checks never read. Android has its own set (its build is a separate
-  # check); the rest are built outside Nix (ci-player.yml's Windows
+  # check); the rest are built outside Nix (ci-platforms.yml's Windows
   # build, the packaging workflows) and are listed only so coverage
   # holds.
   playerAndroid = at "player/android";

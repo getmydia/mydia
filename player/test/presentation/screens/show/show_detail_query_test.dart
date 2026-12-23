@@ -19,5 +19,13 @@ void main() {
       expect(nextUpBlock, contains('progress'));
       expect(nextUpBlock, contains('positionSeconds'));
     });
+
+    test('leaves similar titles to their own query', () {
+      // The server may look them up at TMDB, which must not hold the page.
+      expect(
+        printNode(documentNodeQueryTvShowDetail),
+        isNot(contains('similar')),
+      );
+    });
   });
 }

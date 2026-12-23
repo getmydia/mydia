@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { skipWelcome } from "./welcome";
 
 // The Matrix, from e2e/fixtures/library.sql (loaded by the `seed` project).
 const MATRIX = "00000000-0000-4000-8000-00000000e101";
@@ -138,7 +139,7 @@ test("non_admin_redirected_from_admin_pages", async ({ page, browser, baseURL })
     await viewer.getByLabel("Username").fill(username);
     await viewer.getByLabel("Password").fill(password);
     await viewer.getByRole("button", { name: "Log In" }).click();
-    await expect(viewer).toHaveURL(/\/$/);
+    await skipWelcome(viewer);
 
     for (const path of ["/admin/status", "/admin/users", "/admin/settings"]) {
       await viewer.goto(path);

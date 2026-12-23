@@ -1,7 +1,6 @@
 name: CI / Player AppImage
 
-# The AppImage dry run, split out of ci-player.yml when its `changes` job gave
-# way to a workflow-level path filter: this build is 25+ minutes of mpv
+# The AppImage dry run, in a workflow of its own: this build is 25+ minutes of mpv
 # compile on a cold cache, so it runs only when the packaging itself changes,
 # which needs paths of its own. Release builds always run it (release.yml).
 # Not a required context, so a run the filter skips blocks nothing.
