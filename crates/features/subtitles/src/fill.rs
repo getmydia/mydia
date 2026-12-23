@@ -62,7 +62,7 @@ static FILLS: LazyLock<Fills> = LazyLock::new(Fills::default);
 static CHUNKS_EXTRACTED: Mutex<Vec<(Uuid, u32)>> = Mutex::new(Vec::new());
 
 /// The chunks of `file_id` this process ran ffmpeg for, in order, a retry
-/// included.
+/// included. Recorded in debug builds only.
 #[doc(hidden)]
 pub fn chunks_extracted(file_id: Uuid) -> Vec<u32> {
     lock(&CHUNKS_EXTRACTED)
@@ -441,7 +441,10 @@ impl Source {
         if (mtime, size) != (self.key.mtime, self.key.size) {
             return Err("the media file was replaced".to_owned());
         }
-        lock(&CHUNKS_EXTRACTED).push((self.key.file_id, chunk));
+        // Only tests read it, and it is never emptied.
+        if cfg!(debug_assertions) {
+            lock(&CHUNKS_EXTRACTED).push((self.key.file_id, chunk));
+        }
         let (from_s, to_s) = plan.range(chunk);
         let mut cues = extract_range(&input, self.key.index, from_s, to_s, EXTRACT_TIMEOUT)
             .await
