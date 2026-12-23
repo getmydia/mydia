@@ -688,10 +688,10 @@ mod overlay_tests {
         }
         // The first call logged and marked the section; no later call logs.
         assert!(!config.first_warning(ServerConfig::KEY));
-        assert!(config.clone().warned.lock().unwrap().contains("server"));
+        assert!(config.warned.lock().unwrap().contains("server"));
         // A reload builds a new config, which logs again.
         let reloaded = Config {
-            layers: config.layers.clone(),
+            layers: config.layers,
             warned: Arc::default(),
         };
         assert!(reloaded.first_warning(ServerConfig::KEY));

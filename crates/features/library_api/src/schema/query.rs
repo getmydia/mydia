@@ -41,8 +41,7 @@ pub struct Query;
 
 // Root query fields. (A doc comment would become a description, which
 // Absinthe's root types do not have.)
-#[allow(
-    clippy::unused_async,
+#[expect(
     clippy::similar_names,
     reason = "async-graphql resolvers are async; tmdbId and tvdbId are the schema's names"
 )]
@@ -248,7 +247,7 @@ impl Query {
     }
 
     /// The download queue and history. Contacts every configured client.
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "Download byte sizes are GraphQL Floats over Elixir's integer columns"
     )]
@@ -441,7 +440,7 @@ async fn items_without_markers(
         .collect())
 }
 
-#[allow(clippy::similar_names, reason = "tmdb and tvdb are distinct providers")]
+#[expect(clippy::similar_names, reason = "tmdb and tvdb are distinct providers")]
 async fn build_lookup_results(
     lib: &LibCtx,
     results: Vec<SearchResult>,

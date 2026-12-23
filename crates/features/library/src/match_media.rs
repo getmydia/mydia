@@ -146,7 +146,7 @@ fn parse_provider_id(value: &Value) -> Option<i64> {
 impl Library {
     /// `POST /api/v1/media/:id/match` at the service layer. The returned
     /// `Value` is `MediaController.serialize_media_item/1`'s object.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         clippy::similar_names,
         reason = "one controller action port; TMDB and TVDB ids are distinct"

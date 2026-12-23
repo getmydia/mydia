@@ -79,14 +79,6 @@ impl Cache {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(key);
     }
-
-    /// `Cache.clear/0`.
-    pub fn clear(&self) {
-        self.entries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
-    }
 }
 
 /// `Mydia.Metadata.ProviderIDRegistry`: the media type each provider id was

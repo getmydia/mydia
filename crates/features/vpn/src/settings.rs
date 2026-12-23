@@ -314,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "test: single table checking all 14 vpn.* settings"
     )]

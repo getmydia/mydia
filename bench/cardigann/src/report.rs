@@ -284,7 +284,7 @@ fn percent(part: usize, whole: usize) -> String {
     if whole == 0 {
         return "n/a".to_owned();
     }
-    #[allow(clippy::cast_precision_loss, reason = "counts of definitions")]
+    #[expect(clippy::cast_precision_loss, reason = "counts of definitions")]
     let percent = part as f64 * 100.0 / whole as f64;
     format!("{percent:.1}%")
 }

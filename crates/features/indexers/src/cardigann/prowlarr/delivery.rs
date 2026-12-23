@@ -682,7 +682,7 @@ fn older_than(metadata: &Metadata, age: Duration) -> bool {
         .is_ok_and(|modified| modified.elapsed().is_ok_and(|elapsed| elapsed > age))
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "the signature `map_err` calls"
 )]
@@ -690,7 +690,7 @@ fn damaged(error: io::Error) -> DeliveryError {
     DeliveryError::Damaged(error.to_string())
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "the signature `map_err` calls"
 )]
@@ -712,7 +712,6 @@ fn too_large(limit: u64) -> DeliveryError {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
 mod tests {
     use std::sync::Arc;
 
@@ -795,7 +794,7 @@ mod tests {
     async fn untrusted_site() -> u16 {
         let certified = rcgen::generate_simple_self_signed(["localhost".to_owned()]).unwrap();
         let key = PrivateKeyDer::try_from(certified.signing_key.serialize_der()).unwrap();
-        #[allow(deprecated, reason = "the ring provider the rest of the binary uses")]
+        #[expect(deprecated, reason = "the ring provider the rest of the binary uses")]
         let provider = Arc::new(ring::default_provider());
         let config = ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()

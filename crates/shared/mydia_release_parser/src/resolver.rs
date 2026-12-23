@@ -729,11 +729,10 @@ fn collect_quality_tokens(
             continue;
         }
         if MULTI_QUALITY_LABELS.contains(&label) {
-            let filtered: Vec<&(Token, Candidate)> = entries
+            let kept = entries
                 .into_iter()
-                .filter(|(token, _)| !title_zone::title_word_tag(token, assignments, boundary))
-                .collect();
-            result.extend(filtered.into_iter().map(to_quality_entry));
+                .filter(|(token, _)| !title_zone::title_word_tag(token, assignments, boundary));
+            result.extend(kept.map(to_quality_entry));
         } else {
             let best =
                 entries
@@ -783,7 +782,7 @@ fn pick_language(assignments: &[(Token, Candidate)]) -> Option<String> {
 }
 
 fn title_boundary_for(tokens: &[Token]) -> Option<usize> {
-    let anchors: Vec<usize> = tokens
+    tokens
         .iter()
         .flat_map(|token| {
             token
@@ -797,8 +796,7 @@ fn title_boundary_for(tokens: &[Token]) -> Option<usize> {
                 })
                 .map(move |_| token.byte_offset)
         })
-        .collect();
-    anchors.into_iter().min()
+        .min()
 }
 
 fn apply_target_binding(result: &mut ResolverResult, target: Option<&TargetContext>) {

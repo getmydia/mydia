@@ -54,7 +54,6 @@ fn log_lines_are_cleaned_on_their_way_out() {
 }
 
 #[test]
-#[allow(clippy::panic, reason = "test: the panic is what is under test")]
 fn a_panic_is_told_without_its_secret() {
     let note = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let seen = std::sync::Arc::clone(&note);

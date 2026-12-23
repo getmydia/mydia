@@ -22,7 +22,7 @@ impl Library {
     /// The items of `kind` (`movie` or `tv_show`) visible to `p` with one of
     /// `tmdb_ids` or one of `tvdb_ids`. A row of the other type sharing an
     /// id is not a match.
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     pub async fn library_status(
         &self,
         p: &Principal,

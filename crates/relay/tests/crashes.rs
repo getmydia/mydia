@@ -1065,8 +1065,8 @@ async fn ingest_rejection_test__a_caller_chosen_header_cannot_break_the_line_or_
         .unwrap()
         .replace_all(&log, "\"\"");
     assert!(!unquoted.contains("store_failed"), "{log}");
-    let ingest: Vec<&str> = log.lines().filter(|l| l.contains("[Ingest]")).collect();
-    assert_eq!(ingest.len(), 1, "{log}");
+    let ingest = log.lines().filter(|l| l.contains("[Ingest]")).count();
+    assert_eq!(ingest, 1, "{log}");
 }
 
 #[tokio::test]

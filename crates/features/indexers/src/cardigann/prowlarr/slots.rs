@@ -23,7 +23,7 @@ impl Slots {
     /// Slots shared with nothing else, for tests: the process-wide ones would
     /// make tests of the same process wait for each other.
     #[must_use]
-    #[allow(
+    #[expect(
         clippy::new_without_default,
         reason = "a default would hide that these are not the process-wide slots"
     )]

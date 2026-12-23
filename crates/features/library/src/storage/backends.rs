@@ -373,12 +373,12 @@ fn unique_violation(e: sea_orm::DbErr, fields: &Fields) -> BackendError {
 }
 
 static NAME: LazyLock<Regex> = LazyLock::new(|| {
-    #[allow(clippy::unwrap_used, reason = "constant pattern")]
+    #[expect(clippy::unwrap_used, reason = "constant pattern")]
     Regex::new(r"\A[A-Za-z0-9][A-Za-z0-9._-]*\z").unwrap()
 });
 
 static ENDPOINT: LazyLock<Regex> = LazyLock::new(|| {
-    #[allow(clippy::unwrap_used, reason = "constant pattern")]
+    #[expect(clippy::unwrap_used, reason = "constant pattern")]
     Regex::new(r"\Ahttps?://[^/\s@]+/?\z").unwrap()
 });
 

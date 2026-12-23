@@ -108,11 +108,6 @@ impl Library {
     /// `Media.Add.from_attrs/4` + `Media.create_media_item/3`: validates,
     /// detects an existing item by provider id, inserts the item and any
     /// supplied episodes, and reports the existing item when present.
-    #[allow(
-        clippy::too_many_lines,
-        clippy::similar_names,
-        reason = "the add path mirrors Elixir's validation, existing-item backfill and insert steps; TMDB and TVDB provider ids are distinct"
-    )]
     pub async fn add_media(&self, input: AddMediaInput) -> Result<AddMediaOutcome, AddMediaError> {
         self.add_media_with(input, false).await
     }
@@ -136,11 +131,6 @@ impl Library {
         self.add_media_with_in(txn, input, false).await
     }
 
-    #[allow(
-        clippy::similar_names,
-        clippy::too_many_lines,
-        reason = "TMDB and TVDB ids are distinct; one add flow port of Add.from_attrs/4"
-    )]
     async fn add_media_with(
         &self,
         input: AddMediaInput,
@@ -158,7 +148,7 @@ impl Library {
             .await
     }
 
-    #[allow(
+    #[expect(
         clippy::similar_names,
         clippy::too_many_lines,
         reason = "TMDB and TVDB ids are distinct; one add flow port of Add.from_attrs/4"
@@ -403,7 +393,7 @@ impl Library {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::similar_names,
         reason = "TMDB and TVDB provider ids are distinct"
     )]
@@ -463,7 +453,7 @@ impl Library {
     /// `Add.backfill_ids/3`: fill the existing row's absent provider id when
     /// the cross-reference is free, and report it. A row that gains an id is
     /// updated with the "Cross-referenced provider id" reason.
-    #[allow(
+    #[expect(
         clippy::similar_names,
         reason = "TMDB and TVDB provider ids are distinct"
     )]
@@ -931,9 +921,8 @@ pub(crate) struct IdentityWriteOutcome {
 
 /// The database half of an identity write, over `txn` so a caller can fold
 /// it into its own transaction (the provider switch).
-#[allow(
+#[expect(
     clippy::similar_names,
-    clippy::too_many_lines,
     reason = "one transaction port of write_metadata and reclassify_after_refresh; TMDB, TVDB and IMDB ids"
 )]
 pub(crate) async fn write_identity_txn(
@@ -1148,7 +1137,7 @@ impl Library {
     /// "tvdb"` so later refreshes resolve the switched provider, and the
     /// update records Elixir's `media_item.updated` audit entry with the
     /// given reason (normally "Provider ID recovered").
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     pub async fn apply_recovered_provider_id(
         &self,
         item_id: Uuid,

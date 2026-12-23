@@ -901,7 +901,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
 
     use std::collections::HashMap;
     use std::thread;

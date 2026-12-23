@@ -1,7 +1,6 @@
 //! The tests of the benchmark, on invented releases and local servers.
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::panic,
     clippy::float_cmp,
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]

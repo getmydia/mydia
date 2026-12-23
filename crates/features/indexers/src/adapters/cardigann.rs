@@ -10,8 +10,8 @@ use mydia_net::{Client, Method, RawReply, RawRequest};
 use serde_json::Value;
 
 use super::{
-    AdapterConfig, Capabilities, CapabilitiesCategory, ConnectionInfo, DEFAULT_SEARCH_TIMEOUT_MS,
-    SearchCapabilities, SearchMode, SearchOptions,
+    Capabilities, CapabilitiesCategory, DEFAULT_SEARCH_TIMEOUT_MS, SearchCapabilities, SearchMode,
+    SearchOptions,
 };
 use crate::cardigann::charset;
 use crate::cardigann::flaresolverr::{self, FlareSolverrSettings, SolveRequest, SolvedResponse};
@@ -481,7 +481,7 @@ fn map_net_error(error: mydia_net::NetError) -> IndexerError {
 /// Sends one search request with the definition's headers, session cookies and
 /// clearance, after the definition's `requestDelay`. Returns whether session
 /// cookies went out.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "a search request carries the definition, its config, the rendered inputs and the path flags"
 )]
@@ -622,7 +622,7 @@ pub(crate) fn rendered_response(solved: &SolvedResponse) -> RawReply {
 /// `FlareSolverrFlow.solve_and_repeat/5`: solves the challenge, then repeats
 /// the request directly with the earned clearance and parses that response.
 /// Chrome's rendered page is the fallback when the repeat is still challenged.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the repeat carries the definition, its config, the request inputs and the path flags"
 )]
@@ -669,7 +669,7 @@ async fn solve_and_repeat(
 }
 
 /// `CardigannSearchEngine.handle_cloudflare_challenge/6`.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the challenge handler owns the same request inputs as the direct attempt"
 )]
@@ -1286,7 +1286,7 @@ async fn session_attempt(
 /// (`SessionManager.with_session/3`): logs in when there is no session, and
 /// when the tracker answers as a logged-out visitor, drops that session, logs
 /// in once and retries once.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "a session search carries the database, the definition row and the search options"
 )]
@@ -1342,101 +1342,4 @@ pub async fn search_defined_with_session(
 
 fn decode_body(reply: &RawReply, encoding: &str) -> String {
     charset::decode(&reply.body, encoding)
-}
-
-/// Probe a Cardigann definition's connection (`CardigannHealthCheck`).
-pub async fn test_defined(
-    net: &Client,
-    definition: &ParsedDefinition,
-    config: &CardigannConfig,
-) -> Result<ConnectionInfo, IndexerError> {
-    let base_candidates = candidates(definition, config.active_link.as_deref());
-    if base_candidates.is_empty() {
-        return Err(IndexerError::InvalidConfig(
-            "No base URL configured in definition".to_owned(),
-        ));
-    }
-    // `CardigannHealthCheck.homepage_request_opts/1` probes the homepage with
-    // a fixed 30 s receive timeout.
-    let timeout = Duration::from_millis(RECEIVE_TIMEOUT_CAP_MS);
-    let mut reachable = None;
-    for candidate in &base_candidates {
-        let mut req = RawRequest::get(candidate.clone(), timeout);
-        let mut cookies = Vec::new();
-        if let Some(cookie) = config.config.get("cookie").and_then(Value::as_str)
-            && !cookie.is_empty()
-        {
-            cookies.push(cookie.to_owned());
-        }
-        let (session, _) = session_pairs(definition, config, candidate);
-        cookies.extend(session);
-        if !cookies.is_empty() {
-            req = req.header("Cookie", cookies.join("; "));
-        }
-        match net.raw(req).await {
-            Ok(reply) if (200..400).contains(&reply.status) => {
-                reachable = Some(candidate.clone());
-                break;
-            }
-            Ok(reply) if reply.status == 429 => {
-                return Err(IndexerError::rate_limited(
-                    "Homepage answered HTTP 429",
-                    retry_after(reply.header("retry-after")),
-                    None,
-                    None,
-                ));
-            }
-            _ => continue,
-        }
-    }
-    let Some(base) = reachable else {
-        return Err(IndexerError::ConnectionFailed(
-            "No reachable base URL".to_owned(),
-        ));
-    };
-    let probe_query = if has_mode(definition, &["movie-search", "moviesearch"]) {
-        "The Matrix"
-    } else if has_mode(definition, &["tv-search", "tvsearch"]) {
-        "Breaking Bad"
-    } else {
-        "ubuntu"
-    };
-    let opts = SearchOptions {
-        interactive: true,
-        ..SearchOptions::default()
-    };
-    let mut probe_config = config.clone();
-    probe_config.active_link = Some(base);
-    search_defined(net, definition, &probe_config, probe_query, &opts).await?;
-    Ok(ConnectionInfo {
-        name: definition.name.clone(),
-        version: String::new(),
-        app_name: None,
-        r#type: Some(definition.kind.clone()),
-        language: Some(definition.language.clone()),
-        indexer_id: Some(definition.id.clone()),
-    })
-}
-
-/// Adapter-compatible search entry point for a stored definition.
-pub async fn search_with_adapter_config(
-    net: &Client,
-    config: &AdapterConfig,
-    definition: &ParsedDefinition,
-    query: &str,
-    opts: &SearchOptions,
-) -> Result<Vec<SearchResult>, IndexerError> {
-    let cardigann_config = CardigannConfig {
-        name: config.name.clone(),
-        config: Value::Null,
-        active_link: None,
-        timeout_ms: config.timeout_ms,
-        cookies: Vec::new(),
-        flaresolverr: None,
-    };
-    Ok(
-        search_defined(net, definition, &cardigann_config, query, opts)
-            .await?
-            .results,
-    )
 }

@@ -192,7 +192,7 @@ async fn run_copy(source: &str, index: u32, copy: &Path) -> Result<(), String> {
     result
 }
 
-#[allow(
+#[expect(
     clippy::case_sensitive_file_extension_comparisons,
     reason = "names are the ones this module writes"
 )]

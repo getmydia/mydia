@@ -66,7 +66,7 @@ impl<T> Each<T> {
     }
 
     /// Calls `make` for one engine after another, in `order`.
-    #[allow(clippy::expect_used, reason = "a rotation has every engine")]
+    #[expect(clippy::expect_used, reason = "a rotation has every engine")]
     async fn in_order<F: Future<Output = T>>(
         order: [Engine; 3],
         mut make: impl FnMut(Engine) -> F,

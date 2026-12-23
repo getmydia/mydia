@@ -716,7 +716,6 @@ fn hook_default_problems(sources: &[SourceText], allow: &Allowances) -> Result<V
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "a failed scan must fail the test")]
 mod tests {
     use super::*;
 

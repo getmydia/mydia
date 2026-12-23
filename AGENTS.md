@@ -113,7 +113,11 @@ cargo nextest run --workspace                      # all tests
 cargo nextest run -p mydia-core                    # one crate
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
+cargo shear                                        # unused dependencies
+scripts/check_rust_dead_pub.py                     # pub items nothing names
 ```
+
+Lint exceptions are `#[expect(<lint>, reason = "...")]`, never `#[allow]` (`clippy::allow_attributes`), so a stale one fails; a lint that fires in one configuration only is written `#[cfg_attr(not(test), expect(...))]`. rustc does not report unused `pub` items, so `check_rust_dead_pub.py` fails on one in the server's crates that no Rust code names: delete it, or keep it with `// unused-pub: <reason>` above it. A dependency listed only to turn on a feature goes in that crate's `[package.metadata.cargo-shear] ignored`.
 
 Each crate builds its integration tests as one binary, `integration`: `Cargo.toml` sets `autotests = false` and a `[[test]]` with `path = "tests/main.rs"`, and `tests/main.rs` lists every `tests/*.rs` as `#[path = "<file>.rs"] mod <file>;` (so `include_str!` paths stay relative to `tests/`) and declares the shared helpers (`mod common;`, `mod support;`) once, which the files reach as `use crate::common;`. One binary per file linked a full copy of the dependencies per file, hundreds of GB of `target/` over time. A new test file must be added to `tests/main.rs`; `integration_tests_are_one_binary` (mydia-server) fails otherwise. Run one file's tests with `cargo nextest run -p <crate> --test integration <file>::`.
 

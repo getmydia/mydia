@@ -484,11 +484,3 @@ pub fn normalize_endpoint_input(
         ))),
     }
 }
-
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "matches the Elixir helper shape"
-)]
-pub fn endpoint_label(endpoint: &Endpoint) -> String {
-    endpoint.label()
-}

@@ -30,7 +30,7 @@ impl GqlDateTime {
 }
 
 // The doc comment is the scalar's description, Absinthe's text verbatim.
-#[allow(clippy::doc_markdown, reason = "Absinthe's description text")]
+#[expect(clippy::doc_markdown, reason = "Absinthe's description text")]
 /// The `DateTime` scalar type represents a date and time in the UTC
 /// timezone. The DateTime appears in a JSON response as an ISO8601
 /// formatted string, including UTC timezone ("Z"). The parsed date and time

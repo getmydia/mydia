@@ -20,7 +20,6 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use chrono::Utc;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_events::EventBus;
@@ -82,11 +81,6 @@ impl ContractVersion {
     /// `check-health`).
     pub fn typed_exports(self) -> bool {
         self >= Self::V15
-    }
-
-    /// True when the guest exports the 1.4 `page.on-http`.
-    pub fn page_exports(self) -> bool {
-        self >= Self::V14
     }
 
     /// True when the guest exports the 1.6 `fill-shelf`.
@@ -486,7 +480,6 @@ impl PluginRuntime {
     }
 
     /// Writes a host-sourced log line (marker or quota notice).
-    #[allow(clippy::too_many_arguments, reason = "mirrors the log row columns")]
     pub async fn write_host_log(
         &self,
         slug: &str,
@@ -616,14 +609,4 @@ pub fn sanitize_log_message(message: &str) -> String {
         end -= 1;
     }
     format!("{} … [truncated]", &clean[..end])
-}
-
-/// Re-export for tests.
-pub fn now_seconds(clock: &Arc<dyn Clock>) -> chrono::DateTime<Utc> {
-    clock.now()
-}
-
-/// A helper to keep `Utc` import used in all configurations.
-pub fn utc_now() -> chrono::DateTime<Utc> {
-    Utc::now()
 }

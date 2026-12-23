@@ -117,7 +117,7 @@ fn parse_array(raw: Option<&str>) -> Vec<Value> {
 }
 
 /// A present JSON field, `null` included.
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "a PATCH body tells an absent field from a null one"
 )]
@@ -180,10 +180,6 @@ impl From<ServerConfig> for MediaServerConfigView {
 
 /// A create or PATCH body for a media server config. Absent fields stay.
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
-#[allow(
-    clippy::option_option,
-    reason = "a PATCH body tells an absent field from a null one"
-)]
 pub struct MediaServerConfigInput {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<String>, nullable)]

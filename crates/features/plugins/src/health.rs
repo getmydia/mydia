@@ -246,19 +246,6 @@ impl PluginsService {
         }
     }
 
-    /// Like [`Self::refresh_all_instance_health`] but checking sequentially and
-    /// returning each result (tests).
-    pub async fn refresh_all_instance_health_now(
-        &self,
-    ) -> Vec<(Uuid, Result<InstanceHealthResult, PluginError>)> {
-        let mut out = Vec::new();
-        for (_slug, id) in self.health_instances_to_check().await {
-            let result = self.check_instance_health(id, true).await;
-            out.push((id, result));
-        }
-        out
-    }
-
     /// Starts the immediate check and the 5-minute loop
     /// (`InstanceHealth.init/1` and the boot `:perform_checks` message).
     pub fn spawn_instance_health_scheduler(self: &std::sync::Arc<Self>) {

@@ -64,7 +64,7 @@ pub fn jaccard(left: &[Release], right: &[Release]) -> f64 {
     if all == 0 {
         return 1.0;
     }
-    #[allow(clippy::cast_precision_loss, reason = "counts of search results")]
+    #[expect(clippy::cast_precision_loss, reason = "counts of search results")]
     let score = matched as f64 / all as f64;
     score
 }

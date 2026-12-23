@@ -1,5 +1,5 @@
 //! See `README.md`.
-#![allow(
+#![expect(
     clippy::print_stdout,
     clippy::print_stderr,
     reason = "a command says what it does"

@@ -621,7 +621,7 @@ mod tests {
         let mut different = on.clone();
         different.provider = Some("pia".to_owned());
         assert_ne!(on.restart_key(), different.restart_key());
-        let mut untunneled = on.clone();
+        let mut untunneled = on;
         untunneled.tunnel_torrents = false;
         untunneled.port = 1;
         let mut untunneled2 = untunneled.clone();

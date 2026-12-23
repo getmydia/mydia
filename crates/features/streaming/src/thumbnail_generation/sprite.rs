@@ -69,9 +69,9 @@ pub fn timestamps(duration: f64, frame_count: usize) -> Result<(Vec<f64>, f64), 
     if effective <= 0.0 {
         return Err(GenError::VideoTooShort);
     }
-    #[allow(clippy::cast_precision_loss, reason = "a small frame count")]
+    #[expect(clippy::cast_precision_loss, reason = "a small frame count")]
     let interval = effective / frame_count as f64;
-    #[allow(clippy::cast_precision_loss, reason = "a small frame index")]
+    #[expect(clippy::cast_precision_loss, reason = "a small frame index")]
     let stamps: Vec<f64> = (0..frame_count)
         .map(|i| start + i as f64 * interval)
         .filter(|t| *t < end)

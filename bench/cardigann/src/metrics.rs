@@ -63,7 +63,7 @@ pub struct Outcome {
     pub network: Option<Duration>,
 }
 
-#[allow(clippy::ref_option, reason = "what serde passes")]
+#[expect(clippy::ref_option, reason = "what serde passes")]
 fn as_ms<S: Serializer>(time: &Option<Duration>, to: S) -> Result<S::Ok, S::Error> {
     time.map(|time| time.as_secs_f64() * 1000.0).serialize(to)
 }

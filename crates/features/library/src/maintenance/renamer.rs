@@ -22,10 +22,10 @@ use crate::files::versions;
 use crate::hooks::LibraryPathData;
 use crate::storage::{self, is_s3_path};
 
-#[allow(clippy::expect_used, reason = "static regex patterns")]
+#[expect(clippy::expect_used, reason = "static regex patterns")]
 static S_E_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[Ss](\d+)[Ee](\d+)").expect("se regex"));
-#[allow(clippy::expect_used, reason = "static regex patterns")]
+#[expect(clippy::expect_used, reason = "static regex patterns")]
 static EP_TITLE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)[Ee]\d+[.\s]+([^.\d]+?)(?:\d{3,4}p|\.mkv|\.mp4)").expect("ep title regex")
 });

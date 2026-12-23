@@ -210,7 +210,7 @@ impl std::fmt::Display for PromotionError {
     }
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "structured error conversion at a transaction boundary"
 )]
@@ -221,7 +221,7 @@ pub(super) fn promo_db(e: PromotionError) -> DbError {
     )))
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "structured error conversion at a transaction boundary"
 )]
@@ -235,7 +235,7 @@ pub(super) fn db_promo(e: DbError) -> PromotionError {
     PromotionError::Db(text)
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "structured error conversion at a transaction boundary"
 )]
@@ -820,7 +820,7 @@ impl Library {
     }
 
     /// `CandidatePromotion.promote_group/3`: promotes one anchor group.
-    #[allow(clippy::too_many_lines, reason = "one ownership transaction port")]
+    #[expect(clippy::too_many_lines, reason = "one ownership transaction port")]
     pub async fn promote_group(
         &self,
         candidates: &[import_candidates::Model],
@@ -1014,7 +1014,7 @@ impl Library {
         Ok(result)
     }
 
-    #[allow(clippy::too_many_lines, reason = "one metadata preparation port")]
+    #[expect(clippy::too_many_lines, reason = "one metadata preparation port")]
     async fn prepare_promotion(
         &self,
         candidates: &[import_candidates::Model],
@@ -1267,7 +1267,7 @@ impl Library {
             && lp.tv_metadata_source.as_deref() != Some(provider)
     }
 
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     async fn build_media_item_attrs(
         &self,
         meta: &ProviderMetadata,
@@ -1447,7 +1447,7 @@ fn attrs_from_reused_item(item: &media_items::Model) -> MediaItemAttrs {
     }
 }
 
-#[allow(clippy::too_many_lines, reason = "one metadata persistence match")]
+#[expect(clippy::too_many_lines, reason = "one metadata persistence match")]
 async fn persist_media_item(
     txn: &DatabaseTransaction,
     prepared: &Prepared,

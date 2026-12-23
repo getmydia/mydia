@@ -83,10 +83,6 @@ impl Library {
     /// movie files carry `media_item_id`, episode files carry `episode_id`
     /// (`Mydia.Library.MediaFile`'s one-parent rule), while `NfoWriter`'s TV
     /// branch walks one preloaded `media_files` list.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one NfoWriter input query and filter port"
-    )]
     pub async fn nfo_target(
         &self,
         media_item_id: Uuid,

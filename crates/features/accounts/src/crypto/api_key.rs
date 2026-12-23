@@ -48,7 +48,7 @@ pub fn is_well_formed(key: &str) -> bool {
 
 fn hasher() -> Argon2<'static> {
     let (m, t, p) = PARAMS;
-    #[allow(
+    #[expect(
         clippy::expect_used,
         reason = "constant parameters, checked by the round-trip test"
     )]
@@ -58,7 +58,7 @@ fn hasher() -> Argon2<'static> {
 
 /// Hashes `key` as an `$argon2id$v=19$...` PHC string with a random 16-byte salt.
 pub fn hash(key: &str) -> String {
-    #[allow(
+    #[expect(
         clippy::expect_used,
         reason = "fails only if the OS RNG fails, which is unrecoverable"
     )]

@@ -259,7 +259,7 @@ pub(crate) fn parse_float_prefix(text: &str) -> Option<f64> {
 /// seconds part is not zero-padded, as in Elixir).
 pub(crate) fn format_time(seconds: f64) -> String {
     let (hours, minutes) = hours_minutes(seconds);
-    #[allow(clippy::cast_precision_loss, reason = "hours and minutes are small")]
+    #[expect(clippy::cast_precision_loss, reason = "hours and minutes are small")]
     let secs = seconds - (hours * 3600 + minutes * 60) as f64;
     format!("{hours:02}:{minutes:02}:{secs:.2}")
 }
@@ -267,13 +267,13 @@ pub(crate) fn format_time(seconds: f64) -> String {
 /// `HH:MM:SS.mmm` for `WebVTT` cues (`SpriteGenerator.format_vtt_time/1`).
 pub(crate) fn format_vtt_time(seconds: f64) -> String {
     let (hours, minutes) = hours_minutes(seconds);
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "Elixir's trunc/1 of a media timestamp"
     )]
     let whole = seconds.trunc() as i64;
     let secs = whole - hours * 3600 - minutes * 60;
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "Elixir's trunc/1 of a fraction times 1000"
     )]
@@ -281,7 +281,7 @@ pub(crate) fn format_vtt_time(seconds: f64) -> String {
     format!("{hours:02}:{minutes:02}:{secs:02}.{millis:03}")
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "Elixir's trunc/1 of a media timestamp"
 )]

@@ -18,7 +18,7 @@ const SEASON_TTL: Duration = hours(24 * 14);
 const WATCH_PROVIDERS_TTL: Duration = hours(24);
 const PERSON_TTL: Duration = hours(24 * 3);
 
-#[allow(
+#[expect(
     clippy::unwrap_used,
     reason = "literal patterns, checked by the tests that exercise every rule"
 )]

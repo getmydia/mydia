@@ -251,7 +251,7 @@ impl Property {
 
     /// The stream value, from the per-stream metadata (never the flat
     /// `FileMetadata` codec-detail fields, which are never written).
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "Elixir compares every number as a float too"
     )]
@@ -343,7 +343,7 @@ impl ProfileCondition {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::float_cmp,
         reason = "Elixir compares the parsed floats with == and !="
     )]

@@ -453,7 +453,6 @@ impl Library {
     }
 
     /// [`Library::episode_entries`] in stored order.
-    #[allow(clippy::too_many_lines, reason = "one query per column group")]
     async fn stored_episode_entries(
         &self,
         p: &Principal,

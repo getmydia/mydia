@@ -380,7 +380,7 @@ impl System {
     }
 
     /// Every crontab entry with its latest run and stats.
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
         reason = "job counts and durations are far below f64's 2^52 and i64's range"

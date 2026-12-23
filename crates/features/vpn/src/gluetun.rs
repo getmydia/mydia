@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use mydia_net::{Client, Method, NetError, RawRequest};
+use mydia_net::{Client, NetError, RawRequest};
 use serde_json::Value;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -84,12 +84,4 @@ impl GluetunClient {
         let object = body.as_object().ok_or(GluetunError::InvalidJson)?;
         Ok(object.get(key).cloned())
     }
-}
-
-/// A PUT request to change the control server's VPN status. Kept separate so
-/// tests can assert the method gluetun expects.
-pub fn status_write_request(url: &str, api_key: &str, target: &str) -> RawRequest {
-    RawRequest::method(Method::Put, url, TIMEOUT)
-        .json(serde_json::json!({ "status": target }))
-        .header("x-api-key", api_key)
 }

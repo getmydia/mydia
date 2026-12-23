@@ -16,7 +16,7 @@ use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_net::gate::{self, AddressPolicy, GateError, Target, public_ip};
 use mydia_net::{Client, Egress, Method as NetMethod, NetError};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::error::{PluginError, PluginErrorType};
 
@@ -354,23 +354,6 @@ fn audit(
             "outcome": outcome_label,
         }),
     });
-}
-
-/// Keep the `Value` import used for tests/future audit metadata.
-pub fn metadata_value(
-    slug: &str,
-    url: &str,
-    method: &str,
-    status: Option<u16>,
-    bytes: usize,
-) -> Value {
-    json!({
-        "slug": slug,
-        "method": method.to_ascii_uppercase(),
-        "url": url,
-        "status": status,
-        "bytes": bytes,
-    })
 }
 
 #[cfg(test)]

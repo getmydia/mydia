@@ -48,10 +48,6 @@ impl EngineSupport {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    reason = "test: an unreadable file must fail the test"
-)]
 mod tests {
     use super::*;
 

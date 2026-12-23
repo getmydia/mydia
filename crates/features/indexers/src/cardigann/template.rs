@@ -1610,7 +1610,7 @@ fn value_eq(left: &TplValue, right: &TplValue) -> bool {
     }
 }
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "template comparison converts an integer to f64"
 )]
@@ -1683,10 +1683,6 @@ fn arithmetic_result(value: f64, ints_only: bool) -> TplValue {
     }
 }
 
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "template arithmetic works in f64 and keeps integers when all operands are"
-)]
 fn arithmetic(name: &str, args: &[TplValue]) -> TplValue {
     let numbers: Vec<Num> = args.iter().filter_map(to_number).collect();
     let ints_only = numbers.iter().all(|number| matches!(number, Num::Int(_)));
@@ -2030,31 +2026,4 @@ fn percent_encode_bytes(bytes: &[u8]) -> String {
         }
     }
     out
-}
-
-/// Apply a keyword filter chain to the query (`keywordsfilters`).
-pub fn apply_keywords_filters(
-    query: &str,
-    filters: &[crate::cardigann::FilterSpec],
-    ctx: &TemplateContext,
-) -> String {
-    let mut value = query.to_owned();
-    for filter in filters {
-        let args: Vec<String> = filter
-            .args
-            .iter()
-            .map(|arg| render(&crate::cardigann::value_to_string(arg), ctx))
-            .collect();
-        value = crate::cardigann::filters::apply(&filter.name, &args, &value);
-    }
-    value
-}
-
-/// Render a template that only contributes if it contains `{{`.
-pub fn render_optional(value: &str, ctx: &TemplateContext) -> String {
-    if value.contains("{{") {
-        render(value, ctx)
-    } else {
-        value.to_owned()
-    }
 }

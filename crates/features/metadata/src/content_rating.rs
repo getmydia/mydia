@@ -3,16 +3,6 @@
 //! Ratings arrive as free text from whichever region the metadata provider reported.
 //! Unrecognized strings return `None` (treated as unrated, failing closed under age limits).
 
-/// Threshold ladder offered to admins in ascending age order (`ContentRating.thresholds/0`).
-pub const THRESHOLDS: [(&str, i32); 6] = [
-    ("All ages", 0),
-    ("7+", 7),
-    ("12+", 12),
-    ("14+", 14),
-    ("16+", 16),
-    ("18+", 18),
-];
-
 /// Returns the minimum viewer age for a rating string, or `None` if unrecognized
 /// (`ContentRating.min_age/1`).
 pub fn min_age(rating: Option<&str>) -> Option<i32> {

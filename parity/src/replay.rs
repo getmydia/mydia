@@ -46,7 +46,7 @@ pub struct RequestFile {
 }
 
 /// One `[[request]]`.
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "each flag is an independent TOML switch of the request file"
 )]
@@ -523,7 +523,7 @@ fn is_var_name(name: &str) -> bool {
 /// Replay speaks plain HTTP only, but in a workspace build reqwest has rustls
 /// without a provider and will not build a client until one is installed.
 /// An already installed provider is fine.
-#[allow(
+#[expect(
     deprecated,
     reason = "ring's provider lacks post-quantum key exchange; no TLS is ever negotiated here"
 )]

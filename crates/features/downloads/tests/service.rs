@@ -1245,11 +1245,11 @@ async fn path_mapping_apply_retries_affected_downloads_and_stamps_affected_count
         let untouched = service.get_download(rows[2].id.0).await.unwrap().unwrap();
         assert!(untouched.import_failed_at.is_some(), "{backend:?}");
         let jobs = job_rows(&ctx.db).await;
-        let imports: Vec<_> = jobs
+        let imports = jobs
             .iter()
             .filter(|(worker, _, _, _)| worker == "Mydia.Jobs.MediaImport")
-            .collect();
-        assert_eq!(imports.len(), 2, "{backend:?}");
+            .count();
+        assert_eq!(imports, 2, "{backend:?}");
 
         // A mapping whose local side is `/` rewrites through the service too.
         service

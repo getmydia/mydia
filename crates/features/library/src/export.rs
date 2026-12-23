@@ -286,7 +286,7 @@ fn group_export_files(
     (files_by_owner, totals_by_owner)
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "internal row assembly from pre-fetched lookup maps"
 )]

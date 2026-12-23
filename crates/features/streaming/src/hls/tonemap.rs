@@ -109,7 +109,7 @@ const HDR10_X265: &str = "log-level=error:colorprim=bt2020:transfer=smpte2084:co
 /// Which of the filters of interest `ffmpeg -filters` lists
 /// (`Tonemap.Filters`). A listing is not proof a filter works.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "one flag per listed filter, as Elixir's struct"
 )]

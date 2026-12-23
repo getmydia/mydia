@@ -109,15 +109,6 @@ impl HtmlDocument {
         Ok(out)
     }
 
-    /// The first element matching `selector`, as [`find`](Self::find) orders it.
-    pub fn find_first<'a>(
-        &'a self,
-        scope: Option<ElementRef<'a>>,
-        selector: &str,
-    ) -> Result<Option<ElementRef<'a>>, String> {
-        Ok(self.find(scope, selector)?.into_iter().next())
-    }
-
     /// [`find`](Self::find) after removing the descendants matching `remove`
     /// selectors (the scope itself is never removed).
     pub fn find_with_remove<'a>(
@@ -261,6 +252,10 @@ fn annotate_contains(tree: &mut ego_tree::Tree<Node>, markers: &HashMap<String, 
     if markers.is_empty() {
         return;
     }
+    #[expect(
+        clippy::needless_collect,
+        reason = "the loop changes the tree the ids are read from"
+    )]
     let ids: Vec<NodeId> = tree.nodes().map(|node| node.id()).collect();
     let mut texts: HashMap<NodeId, String> = HashMap::new();
     for id in ids.into_iter().rev() {
