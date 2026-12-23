@@ -84,5 +84,11 @@ label="rename out of crates/"
 got="$(cd "$tmp/repo" && areas "$("$root/scripts/ci-changes.sh" diff master feature)")"
 [ "$got" = "docs server" ] || note_failure "$label: got '$got', wanted 'docs server'"
 
+# GitHub starts ci-platforms.yml from its own `paths`; one this script knows and
+# the workflow does not would never run.
+paths="$(sed -n '/^    paths:$/,/^  [a-z]/p' .github/workflows/ci-platforms.yml | sed -n "s/^      - '\(.*\)'$/\1/p" | sort)"
+[ "$paths" = "$(scripts/ci-changes.sh platform-globs | sort)" ] ||
+  note_failure "the paths of ci-platforms.yml differ from 'ci-changes.sh platform-globs'"
+
 [ "$fail" -eq 0 ] && echo "ci-changes-test.sh: ok"
 exit "$fail"

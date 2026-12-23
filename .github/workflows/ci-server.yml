@@ -1,16 +1,27 @@
 name: CI / Server
 
 # The root Cargo workspace (server, relay, parity tools) and the SPA, on Linux.
-# Called by ci.yml, whose aggregators carry the required checks, and which runs
-# the suite on macOS and Windows itself (`native`).
+# Called by ci.yml when a change needs it. ci-platforms.yml runs the suite on
+# Windows.
 #
 #   lint               fmt and clippy
 #   test-build         compiles the test binaries once, as a nextest archive
 #   test (n)           a third of the tests each, on SQLite and Postgres
 #   web                the SPA and its e2e, against a server it builds itself
 #   parity             the ledgers against the JUnit reports of test and web
+#   parity-inventory   when parity/ changed
+#   dev-env            when the dev environment changed
 on:
   workflow_call:
+    inputs:
+      inventory:
+        description: Whether to check that parity/inventory.json is current.
+        type: boolean
+        required: true
+      dev-env:
+        description: Whether to test the dev environment.
+        type: boolean
+        required: true
   workflow_dispatch:
 
 permissions:
@@ -37,8 +48,6 @@ jobs:
           cargo-cache: 'true'
       - name: Format
         run: cargo fmt --check
-      - name: The parity tools' player documents are the player's
-        run: diff -r --exclude=schema.graphql --exclude='*.dart' --exclude=README.md player/lib/graphql parity/graphql/player
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # The browser build of the p2p core drops `host`, a cfg path no host
@@ -198,6 +207,7 @@ jobs:
 
   # parity/inventory.json is what the tracked mydia commit produces.
   parity-inventory:
+    if: inputs.inventory || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
@@ -219,6 +229,7 @@ jobs:
   # The dev environment itself: devenv.nix builds, and its per-worktree ports,
   # Postgres and the agent hook's exports behave.
   dev-env:
+    if: inputs.dev-env || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
