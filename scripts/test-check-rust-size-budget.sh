@@ -60,6 +60,25 @@ case_ inner_allow_is_refused fail "crates/a/src/lib.rs:2: " <<E2
 $LONG
 #![allow(clippy::too_many_lines, reason = "all of them")]
 E2
+case_ module_exception_is_refused fail "crates/a/src/lib.rs:1: " <<'E2'
+#[expect(clippy::too_many_lines, reason = "both")]
+mod m {
+    pub fn a() {}
+    pub fn b() {}
+}
+E2
+case_ impl_exception_is_refused fail "crates/a/src/lib.rs:2: " <<'E2'
+struct S;
+#[expect(clippy::too_many_lines, reason = "both")]
+#[rustfmt::skip]
+impl S { fn a() {} fn b() {} }
+E2
+case_ function_forms_count pass "" <<'E2'
+#[expect(clippy::too_many_lines, reason = "[one] flow")]
+#[doc = "]"]
+/// Docs.
+pub(in crate::x) async unsafe extern "C" fn a() {}
+E2
 case_ test_items_do_not_count pass "" <<E2
 #[cfg(test)]
 use x::y;

@@ -13,8 +13,9 @@ many of each a crate has, and the counts only go down:
 - fewer: run with --update, which lowers numbers and never raises one.
 
 Only production code counts: not tests/, benches/ and examples/, nor items under
-`#[cfg(test)]`. An inner `#![allow(...)]` of either lint there is refused,
-because it hides how many functions it covers.
+`#[cfg(test)]`. An exception there that is not on a function of its own (an inner
+`#![allow(...)]`, or an attribute on a module or an impl) is refused, because it
+hides how many functions it covers.
 """
 import collections
 import pathlib
@@ -39,6 +40,10 @@ CFG_TEST = re.compile(r"#\[cfg\(test\)\]")
 BRACKET = re.compile(r"[\[\]]")
 BRACE = re.compile(r"[{}]")
 ATTRIBUTE = re.compile(r"#(!?)\[")
+NEXT_ATTRIBUTE = re.compile(r"\s*#(?=\[)")
+FUNCTION = re.compile(
+    r"\s*(?:pub\b\s*(?:\([^)]*\)\s*)?)?(?:(?:default|const|async|unsafe|extern)\s+)*fn\b"
+)
 LINT = re.compile(rf"\bclippy::({'|'.join(LINTS)})\b")
 
 
@@ -52,14 +57,19 @@ def closing(pattern, text, start):
     return len(text)
 
 
+def after_attributes(code, pos):
+    """The offset of the item whose attributes continue at `pos`."""
+    while m := NEXT_ATTRIBUTE.match(code, pos):
+        pos = closing(BRACKET, code, m.end())
+    return pos
+
+
 def production(text):
     """`text` with comments, literals and `#[cfg(test)]` items blanked."""
     code = TOKEN.sub(lambda m: blank(m[0]), strip_comments(text))
     pos = 0
     while m := CFG_TEST.search(code, pos):
-        pos = m.end()
-        while attribute := re.compile(r"\s*#(?=\[)").match(code, pos):
-            pos = closing(BRACKET, code, attribute.end())
+        pos = after_attributes(code, m.end())
         body = re.compile(r"[{;]").search(code, pos)
         if body is None:
             break
@@ -92,13 +102,14 @@ def count(root):
         code = production(text)
         crate = crate_of(root, path)
         for m in ATTRIBUTE.finditer(code):
-            for lint in LINT.findall(code[m.start() : closing(BRACKET, code, m.end() - 1)]):
-                if m[1]:
-                    line = code.count("\n", 0, m.start()) + 1
-                    errors.append(f"{path}:{line}: `#![...]` of {lint} covers any number of "
-                                  "functions; put an #[expect] on each instead")
-                else:
+            end = closing(BRACKET, code, m.end() - 1)
+            for lint in LINT.findall(code[m.start() : end]):
+                if not m[1] and FUNCTION.match(code, after_attributes(code, end)):
                     counts[lint][crate] += 1
+                else:
+                    line = code.count("\n", 0, m.start()) + 1
+                    errors.append(f"{path}:{line}: this exception from {lint} covers any number "
+                                  "of functions; put an #[expect] on each instead")
     return counts, errors
 
 
