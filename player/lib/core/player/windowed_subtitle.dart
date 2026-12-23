@@ -58,6 +58,12 @@ typedef SubtitleGet = Future<({int status, String body})> Function(
   Map<String, String> headers,
 );
 
+/// A body the server sent, and the offset stored for the track when it was
+/// asked for, in milliseconds. The server shifts a body by that offset, so it
+/// stays true of this body when the stored one changes. Null when the stored
+/// offsets were not known.
+typedef SubtitleBody = ({String text, int? offsetMs});
+
 /// What the first window came to.
 sealed class WindowResult {
   const WindowResult();
@@ -68,7 +74,7 @@ sealed class WindowResult {
 final class WindowReady extends WindowResult {
   const WindowReady(this.body);
 
-  final String body;
+  final SubtitleBody body;
 }
 
 /// The server has no window for this track: it predates them, or the track or
@@ -90,6 +96,7 @@ class WindowedSubtitleLoader {
     required this.sessionFile,
     required this.position,
     required this.cancelled,
+    this.storedOffset,
     SubtitleGet? get,
     Future<void> Function(Duration)? wait,
   }) : _injectedGet = get,
@@ -101,6 +108,9 @@ class WindowedSubtitleLoader {
   final ResolvedSource? Function(String name) sessionFile;
   final Duration Function() position;
   final bool Function() cancelled;
+
+  /// The track's stored offset, read right before each request.
+  final int? Function()? storedOffset;
   final SubtitleGet? _injectedGet;
   final Future<void> Function(Duration) _wait;
 
@@ -117,13 +127,14 @@ class WindowedSubtitleLoader {
     final source = sessionFile(subtitleWindowName(trackId, second));
     if (source == null) return const WindowUnavailable();
 
+    final offsetMs = storedOffset?.call();
     final answer = await _fetch(source);
     if (cancelled()) return const WindowCancelled();
     if (answer == null || answer.status != 200) {
       return const WindowUnavailable();
     }
     _covered = second;
-    return WindowReady(answer.body);
+    return WindowReady((text: answer.body, offsetMs: offsetMs));
   }
 
   /// Runs until the full body arrives, or null when cancelled.
@@ -131,15 +142,15 @@ class WindowedSubtitleLoader {
   /// Meanwhile hands [onWindow] a new window whenever the position nears the
   /// end of the last one or leaves it. No window is fetched while an
   /// [onWindow] is running, and the full body is returned only after it.
-  Future<String?> follow({
-    required Future<void> Function(String body) onWindow,
+  Future<SubtitleBody?> follow({
+    required Future<void> Function(SubtitleBody body) onWindow,
   }) async {
     // Counted in ticks, so a suspended app does not wake up with every
     // deadline passed.
     var elapsed = Duration.zero;
     var ended = false;
 
-    String? full;
+    SubtitleBody? full;
     var fullBusy = false;
     Duration? fullDue = Duration.zero;
 
@@ -149,11 +160,12 @@ class WindowedSubtitleLoader {
 
     Future<void> pollFull(ResolvedSource source) async {
       fullBusy = true;
+      final offsetMs = storedOffset?.call();
       final answer = await _fetch(source);
       fullBusy = false;
       switch (answer?.status) {
         case 200:
-          full = answer!.body;
+          full = (text: answer!.body, offsetMs: offsetMs);
         case 404:
           fullDue = null;
         case 415:
@@ -165,6 +177,7 @@ class WindowedSubtitleLoader {
 
     Future<void> refreshWindow(ResolvedSource source, int second) async {
       windowBusy = true;
+      final offsetMs = storedOffset?.call();
       final answer = await _fetch(source);
       if (ended || cancelled() || full != null) return;
       if (answer == null || answer.status != 200) {
@@ -172,7 +185,7 @@ class WindowedSubtitleLoader {
       } else {
         applying = true;
         try {
-          await onWindow(answer.body);
+          await onWindow((text: answer.body, offsetMs: offsetMs));
           _covered = second;
         } catch (e) {
           debugPrint('Subtitle window not applied: ${e.runtimeType}');

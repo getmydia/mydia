@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -217,12 +218,26 @@ class _Rig {
   }
 
   Future<SubtitleTrackSelectorSheet> openSheet() async {
+    // The controls hide themselves while the test waits.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(200, 200));
+    await mouse.moveTo(const Offset(240, 240));
+    await tester.pump(const Duration(milliseconds: 500));
+    await mouse.removePointer();
     await tester.tap(find.byKey(SecondaryCluster.subtitlesKey));
     await pumpUntil(
       tester,
       () => find.byType(SubtitleTrackSelectorSheet).evaluate().isNotEmpty,
     );
     return tester.widget(find.byType(SubtitleTrackSelectorSheet));
+  }
+
+  /// Nudges the delay by [deltaMs] and saves it, on the sheet.
+  Future<void> saveDelay(int deltaMs) async {
+    final sheet = await openSheet();
+    await sheet.onNudgeSubtitleDelay(deltaMs);
+    await sheet.onSaveSubtitleDelay();
+    await closeSheet();
   }
 
   Future<void> closeSheet() async {
@@ -338,8 +353,131 @@ void main() {
 
     expect(rig.shown, [_window, _full]);
     expect(sheet.subtitleDelayMs.value, 250);
+    expect(rig.player.subtitleDelays.last, 250);
     expect(rig.preferenceWrites, 1);
     await rig.closeSheet();
+  });
+
+  // The server shifts every body it sends by the offset stored at that time,
+  // so what mpv still has to add depends on when the body was asked for.
+  group('a delay saved', () {
+    _test('while the full body waits for a cue to end stays', (rig) async {
+      await rig.mount();
+      await rig.pickAndShowWindow();
+      rig.player.showCue('Mind the kettle.');
+      rig.files.onFull = (_) => (status: 200, body: _full);
+      await rig.settle();
+
+      await rig.saveDelay(250);
+      expect(rig.player.subtitleDelays.last, 250);
+      rig.player.showCue('');
+      await rig.settle();
+
+      expect(rig.shown, [_window, _full]);
+      expect(rig.player.subtitleDelays.last, 250);
+    });
+
+    _test('while the full body waits behind a window stays', (rig) async {
+      const next = 'WEBVTT\n\n00:01:31.000 --> 00:01:32.000\nnext\n';
+      await rig.mount();
+      await rig.pickAndShowWindow();
+      rig.player.showCue('Mind the kettle.');
+      rig.files.onWindow = (_) => (status: 200, body: next);
+      await rig.player.seek(const Duration(seconds: 91));
+      await rig.settle();
+      rig.files.onFull = (_) => (status: 200, body: _full);
+      await rig.settle();
+
+      await rig.saveDelay(250);
+      rig.player.showCue('');
+      await rig.settle();
+
+      expect(rig.shown, [_window, next, _full]);
+      expect(rig.player.subtitleDelays.last, 250);
+    });
+
+    _test('while the full body is on its way stays', (rig) async {
+      await rig.mount();
+      await rig.pickAndShowWindow();
+      final held = Completer<_Answer>();
+      rig.files.onFull = (_) => held.future;
+      await rig.settle();
+
+      await rig.saveDelay(250);
+      held.complete((status: 200, body: _full));
+      await rig.settle();
+
+      expect(rig.shown, [_window, _full]);
+      expect(rig.player.subtitleDelays.last, 250);
+    });
+
+    _test('before the full body is asked for is in that body', (rig) async {
+      await rig.mount();
+      await rig.pickAndShowWindow();
+      await rig.saveDelay(250);
+      expect(rig.player.subtitleDelays.last, 250);
+
+      rig.files.onFull = (_) => (status: 200, body: _full);
+      await rig.settle();
+
+      expect(rig.shown, [_window, _full]);
+      expect(rig.player.subtitleDelays.last, 0);
+    });
+
+    _test('stays when a cached full body is picked again', (rig) async {
+      rig.files.onFull = (_) => (status: 200, body: _full);
+      await rig.mount();
+      await rig.pickAndShowWindow();
+      await rig.settle();
+      await rig.saveDelay(250);
+
+      await rig.pick(null);
+      await rig.pick('3');
+      await rig.settle();
+
+      expect(rig.shown, [_window, _full, 'no', _full]);
+      expect(rig.player.subtitleDelays.last, 250);
+    });
+
+    _test('stays when a cached SubtitleContent body is picked again', (
+      rig,
+    ) async {
+      rig.files.onWindow = (_) => _missing;
+      await rig.mount();
+      await rig.pick('3');
+      await rig.settle();
+      await rig.saveDelay(250);
+
+      await rig.pick(null);
+      await rig.pick('3');
+      await rig.settle();
+
+      expect(rig.shown, [_graphql, 'no', _graphql]);
+      expect(rig.contentRequests, 1);
+      expect(rig.player.subtitleDelays.last, 250);
+    });
+  });
+
+  _test('a full body that did not take can be picked again', (rig) async {
+    await rig.mount();
+    await rig.pickAndShowWindow();
+    rig.files.onFull = (_) => (status: 200, body: _full);
+    rig.player.failSubtitleTracks = 1;
+    await rig.settle();
+    expect(rig.shown, [_window, _full]);
+
+    final sheet = await rig.openSheet();
+    expect(sheet.currentTrack?.id, '3');
+    await rig.tester.pump(const Duration(milliseconds: 400));
+    await rig.tester.tap(
+      find.descendant(
+        of: find.byType(SubtitleTrackSelectorSheet),
+        matching: find.text('English').first,
+      ),
+    );
+    await rig.settle();
+
+    expect(rig.shown, [_window, _full, _full]);
   });
 
   _test('Off during the poll applies nothing more', (rig) async {

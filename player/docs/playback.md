@@ -570,7 +570,10 @@ of the file. A preference applied at the start takes the same path as a pick.
   The first window never waits, and in the browser no swap does.
 - **Time.** A window's cues are in the file's own time with the stored offset
   applied, like the `subtitleContent` body, and go to the player unchanged.
-  The position asked for is the real one (`_timeline.toReal`).
+  The position asked for is the real one (`_timeline.toReal`). That offset is
+  read just before each request and kept with the body
+  (`_bakedSubtitleOffsets`), so a delay saved while a body is on its way or
+  waits for a cue to end is still added by mpv.
 - **What ends it.** Another pick, "Off", a source switch, another file or
   leaving the player. After a source switch the restored choice starts again
   against the new session, unless the whole track was already cached.

@@ -26,6 +26,7 @@ class _Rig {
           : null,
       position: () => position,
       cancelled: () => cancelled,
+      storedOffset: () => offset,
       get: (url, headers) async {
         final name = url.pathSegments.last;
         requests.add((name: name, at: clock));
@@ -47,6 +48,9 @@ class _Rig {
   bool cancelled = false;
   bool hasSession = true;
 
+  /// The offset stored for the track.
+  int? offset;
+
   /// Ends a `follow` that would otherwise run forever.
   Duration limit = const Duration(seconds: 10);
 
@@ -62,8 +66,11 @@ class _Rig {
   void at(int milliseconds, void Function() action) =>
       script[Duration(milliseconds: milliseconds)] = action;
 
-  Future<String?> follow({Future<void> Function(String body)? onWindow}) =>
-      loader.follow(onWindow: onWindow ?? (body) async => applied.add(body));
+  Future<SubtitleBody?> follow({
+    Future<void> Function(SubtitleBody body)? onWindow,
+  }) => loader.follow(
+    onWindow: onWindow ?? (body) async => applied.add(body.text),
+  );
 
   List<String> get windows => [
     for (final r in requests)
@@ -126,7 +133,11 @@ void main() {
       expect(rig.requests.map((r) => r.name), ['subs_7.at_764.vtt']);
       expect(
         result,
-        isA<WindowReady>().having((r) => r.body, 'body', 'subs_7.at_764.vtt'),
+        isA<WindowReady>().having(
+          (r) => r.body.text,
+          'body',
+          'subs_7.at_764.vtt',
+        ),
       );
     });
 
@@ -160,7 +171,7 @@ void main() {
         ..onWindowRequest = (_) => (status: 200, body: 'WEBVTT\n');
       expect(
         await rig.loader.first(),
-        isA<WindowReady>().having((r) => r.body, 'body', 'WEBVTT\n'),
+        isA<WindowReady>().having((r) => r.body.text, 'body', 'WEBVTT\n'),
       );
     });
 
@@ -194,7 +205,7 @@ void main() {
       rig.onFull = () => answers.removeAt(0);
       await rig.loader.first();
 
-      expect(await rig.follow(), 'whole');
+      expect((await rig.follow())?.text, 'whole');
       expect(rig.fullTimes, [0, 2000, 4000]);
       // Seen at the first tick after the answer.
       expect(rig.clock, const Duration(milliseconds: 4500));
@@ -209,7 +220,7 @@ void main() {
         2 => (status: 502, body: ''),
         _ => (status: 200, body: 'whole'),
       };
-      expect(await rig.follow(), 'whole');
+      expect((await rig.follow())?.text, 'whole');
       expect(rig.fullTimes, [0, 2000, 4000]);
     });
 
@@ -243,7 +254,7 @@ void main() {
       final slow = Completer<_Answer>();
       rig.onFull = () => slow.future;
       rig.at(7000, () => slow.complete((status: 200, body: 'whole')));
-      expect(await rig.follow(), 'whole');
+      expect((await rig.follow())?.text, 'whole');
       expect(rig.fullTimes, [0]);
     });
   });
@@ -320,7 +331,7 @@ void main() {
       final bodies = <String>[];
       final result = await rig.follow(
         onWindow: (body) async {
-          bodies.add(body);
+          bodies.add(body.text);
           if (bodies.length == 1) throw StateError('player gone');
         },
       );
@@ -348,7 +359,7 @@ void main() {
       final swap = Completer<void>();
       final done = rig.follow(
         onWindow: (body) {
-          rig.applied.add(body);
+          rig.applied.add(body.text);
           return rig.applied.length == 1 ? swap.future : Future.value();
         },
       );
@@ -369,7 +380,8 @@ void main() {
         ..onFull = (() => whole.future)
         ..at(1000, () => whole.complete((status: 200, body: 'whole')))
         ..at(3000, swap.complete);
-      expect(await rig.follow(onWindow: (_) => swap.future), 'whole');
+      final full = await rig.follow(onWindow: (_) => swap.future);
+      expect(full?.text, 'whole');
       expect(rig.clock, const Duration(milliseconds: 3500));
       expect(rig.fullTimes, [0]);
       expect(rig.windowTimes, [0]);
@@ -379,10 +391,65 @@ void main() {
       final rig = _Rig()..onFull = () => (status: 200, body: 'whole');
       final slow = Completer<_Answer>();
       rig.onWindowRequest = (_) => slow.future;
-      expect(await rig.follow(), 'whole');
+      expect((await rig.follow())?.text, 'whole');
       slow.complete((status: 200, body: 'late'));
       await pumpEventQueue();
       expect(rig.applied, isEmpty);
+    });
+
+    test('a window answered between the full body and the next tick is '
+        'dropped', () async {
+      final rig = _Rig();
+      final whole = Completer<_Answer>();
+      final slow = Completer<_Answer>();
+      rig
+        ..onFull = (() => whole.future)
+        ..onWindowRequest = ((_) => slow.future)
+        ..at(1000, () {
+          whole.complete((status: 200, body: 'whole'));
+          slow.complete((status: 200, body: 'late'));
+        });
+      expect((await rig.follow())?.text, 'whole');
+      expect(rig.applied, isEmpty);
+    });
+  });
+
+  group('the stored offset', () {
+    test(
+      'comes with each body as it was when the body was asked for',
+      () async {
+        final rig = _Rig()..offset = 100;
+        final window = Completer<_Answer>();
+        final whole = Completer<_Answer>();
+        final bodies = <SubtitleBody?>[];
+
+        final first = await rig.loader.first();
+        bodies.add((first as WindowReady).body);
+        rig
+          ..offset = 200
+          ..position = const Duration(seconds: 2000)
+          ..onWindowRequest = ((_) => window.future)
+          ..onFull = (() => whole.future)
+          ..at(1000, () {
+            rig.offset = 300;
+            window.complete((status: 200, body: 'next'));
+          })
+          ..at(2000, () => whole.complete((status: 200, body: 'whole')));
+        bodies.add(
+          await rig.follow(onWindow: (body) async => bodies.add(body)),
+        );
+
+        expect(bodies, [
+          (text: 'subs_7.at_0.vtt', offsetMs: 100),
+          (text: 'next', offsetMs: 200),
+          (text: 'whole', offsetMs: 200),
+        ]);
+      },
+    );
+
+    test('is null while it is not known', () async {
+      final result = await _Rig().loader.first();
+      expect((result as WindowReady).body.offsetMs, isNull);
     });
   });
 
@@ -504,7 +571,11 @@ void main() {
           ]) {
             expect(
               await loader(probeHeaders: probe).first(),
-              isA<WindowReady>().having((r) => r.body, 'body', 'Olá, você'),
+              isA<WindowReady>().having(
+                (r) => r.body.text,
+                'body',
+                'Olá, você',
+              ),
             );
           }
         },

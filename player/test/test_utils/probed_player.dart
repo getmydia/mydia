@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:media_kit/media_kit.dart';
+import 'package:player/core/player/subtitle_delay.dart';
 
 import 'probed_tracks.dart';
 
@@ -10,7 +11,7 @@ import 'probed_tracks.dart';
 /// Modelled on `player_screen_source_switch_test.dart`'s `_Decoder`, which
 /// replaces only what a widget test cannot provide: mpv/FFI, and the native
 /// video output. Everything else is media_kit's real `Player`.
-class ProbedPlayer extends PlatformPlayer {
+class ProbedPlayer extends PlatformPlayer implements SubtitleDelaySink {
   ProbedPlayer() : super(configuration: const PlayerConfiguration());
 
   /// The one subtitle track [open] reports the container to hold.
@@ -30,6 +31,13 @@ class ProbedPlayer extends PlatformPlayer {
   /// the second fetch is a cache hit rather than a request. This is what a
   /// test that needs to see whether the preference applied again has to read.
   final selectedSubtitleTracks = <SubtitleTrack>[];
+
+  /// Every `sub-delay` the screen sent, in milliseconds and in order.
+  final subtitleDelays = <int>[];
+
+  @override
+  Future<void> setSubtitleDelay(int delayMs) async =>
+      subtitleDelays.add(delayMs);
 
   /// Every media the screen opened on this player, in order.
   final openedMedia = <Media>[];

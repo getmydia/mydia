@@ -78,6 +78,26 @@ void main() {
     expect(h.toasts, hasLength(1));
   });
 
+  test('a body asked for before a save keeps the saved delay live', () async {
+    final h = _Harness();
+    expect(h.controller.storedOffset('track-1'), isNull);
+    h.controller.setOffsets({'track-1': 300});
+    expect(h.controller.storedOffset('track-1'), 300);
+    expect(h.controller.storedOffset('track-2'), 0);
+    await h.controller.onTrackChanged();
+    await h.controller.nudge(250);
+    await h.controller.save();
+
+    await h.controller.onTrackChanged(keepNudge: true, bakedMs: 300);
+    expect(h.applied.last, 250);
+    expect(h.controller.display.value, 550);
+
+    // Off: a body no longer showing carries nothing.
+    h.selected = null;
+    await h.controller.onTrackChanged(bakedMs: 300);
+    expect(h.applied.last, 0);
+  });
+
   test('save keeps the effective delay constant', () async {
     final h = _Harness();
     h.controller.setOffsets({'track-1': 300});

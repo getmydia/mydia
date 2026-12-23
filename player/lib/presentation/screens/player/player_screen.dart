@@ -1101,6 +1101,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// this is how [_syncSelectedSubtitleTrack] still recognises it.
   final Map<SubtitleTrack, String> _windowSubtitleTracks = {};
 
+  /// The offset the server had shifted each fetched text body by, windows
+  /// included, or null where it was not known. A body keeps its own when the
+  /// viewer saves another delay, so [_subtitleDelay] is told it whenever the
+  /// player gets the body.
+  final Map<SubtitleTrack, int?> _bakedSubtitleOffsets = {};
+
+  /// The selection whose whole track the player refused in place of its
+  /// window. What shows now is unknown, so [_showSubtitleSelector] lets the
+  /// same track be picked again.
+  int? _failedSwapGeneration;
+
   /// The subtitle files `sub-add`ed to the file now loaded, oldest first, so
   /// mpv's entries for them are listed as the server tracks they copy; see
   /// [presentSubAddedAsServerTracks]. Emptied on every open, since mpv drops them when
@@ -1914,6 +1925,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       (id, _) => !isMpvNativeSubtitleTrackId(id),
     );
     _windowSubtitleTracks.clear();
+    _bakedSubtitleOffsets.clear();
     _serverAudioStreams = null;
     _pendingInitialAudio = null;
     _webStartSettled = false;
@@ -4460,7 +4472,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // a no-op too -- it must be, or a benign track-list revision mid-stream
     // would silently wipe out a nudge the viewer already made.
     if (_selectedSubtitleTrack?.id != previousSubtitleId) {
-      unawaited(_subtitleDelay.onTrackChanged());
+      unawaited(
+        _subtitleDelay.onTrackChanged(
+          bakedMs: _bakedSubtitleOffsets[_player?.state.track.subtitle],
+        ),
+      );
     }
 
     debugPrint(
@@ -5271,7 +5287,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     if (!shouldStartSubtitleSelection(
       requested: requested,
-      pending: _pendingSubtitleSelection,
+      pending: _failedSwapGeneration == _subtitleSelectionGeneration
+          ? null
+          : _pendingSubtitleSelection,
       mounted: mounted,
     )) {
       return;
@@ -5542,7 +5560,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       setState(() => _selectedSubtitleTrack = selected);
       _showSubtitleCues(enabled: true);
-      await _subtitleDelay.onTrackChanged(keepNudge: keepNudge);
+      await _subtitleDelay.onTrackChanged(
+        keepNudge: keepNudge,
+        bakedMs: _bakedSubtitleOffsets[mkTrack],
+      );
       debugPrint(
         '[PlayerScreen] Set subtitle track: ${selected.title ?? selected.language}',
       );
@@ -5734,6 +5755,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       cancelled: () =>
           !_canApplySubtitleSelection(generation) ||
           !identical(_player, player),
+      storedOffset: () => _subtitleDelay.storedOffset(track.id),
       get: PlayerScreen.debugSubtitleGet,
     );
     switch (await loader.first()) {
@@ -5755,7 +5777,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// revision landing meanwhile knows it.
   SubtitleTrack _windowSubtitleTrack(
     app_models.SubtitleTrack track,
-    String body,
+    SubtitleBody body,
   ) {
     final mkTrack = _subtitleDataTrack(track, body);
     _windowSubtitleTracks[mkTrack] = track.id;
@@ -5787,8 +5809,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (full == null || loader.cancelled()) return;
       final track = _subtitleDataTrack(selected, full);
       _mediaKitSubtitleTrackMap[selected.id] = track;
-      if (await swap(track)) {
-        debugPrint('[PlayerScreen] Whole subtitle track shown: ${selected.id}');
+      try {
+        if (await swap(track)) {
+          debugPrint(
+            '[PlayerScreen] Whole subtitle track shown: ${selected.id}',
+          );
+        }
+      } catch (_) {
+        if (!loader.cancelled()) _failedSwapGeneration = generation;
+        rethrow;
       }
     } catch (e) {
       // media_kit throws when the player is disposed during a call.
@@ -5830,7 +5859,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return false;
     }
     _showSubtitleCues(enabled: true);
-    await _subtitleDelay.onTrackChanged(keepNudge: true);
+    await _subtitleDelay.onTrackChanged(
+      keepNudge: true,
+      bakedMs: _bakedSubtitleOffsets[track],
+    );
     return true;
   }
 
@@ -5908,18 +5940,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     app_models.SubtitleTrack track,
   ) async {
     final session = _session;
+    final offsetMs = _subtitleDelay.storedOffset(track.id);
     final content = await session.subtitleContent(track.id);
     if (content == null || !identical(session, _session)) return null;
-    final mkTrack = _subtitleDataTrack(track, content);
+    final mkTrack = _subtitleDataTrack(track, (
+      text: content,
+      offsetMs: offsetMs,
+    ));
     _mediaKitSubtitleTrackMap[track.id] = mkTrack;
     return mkTrack;
   }
 
-  /// [body], text of [track], as media_kit takes it.
+  /// [body], text of [track], as media_kit takes it, with its offset recorded
+  /// in [_bakedSubtitleOffsets].
   SubtitleTrack _subtitleDataTrack(
     app_models.SubtitleTrack track,
-    String body,
-  ) => SubtitleTrack.data(body, title: track.title, language: track.language);
+    SubtitleBody body,
+  ) {
+    final mkTrack = SubtitleTrack.data(
+      body.text,
+      title: track.title,
+      language: track.language,
+    );
+    _bakedSubtitleOffsets[mkTrack] = body.offsetMs;
+    return mkTrack;
+  }
 
   /// Show audio track selector and apply selection via media_kit
   Future<void> _showAudioSelector() async {

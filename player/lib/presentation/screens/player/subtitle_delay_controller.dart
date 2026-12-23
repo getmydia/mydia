@@ -112,6 +112,11 @@ class SubtitleDelayController {
     }
   }
 
+  /// The offset the server has stored for [trackId] as far as this player
+  /// knows, or null while the offsets are not loaded.
+  int? storedOffset(String trackId) =>
+      _offsetsLoaded ? _offsets[trackId] ?? 0 : null;
+
   /// Resets the live nudge and recomputes the baked offset for whichever
   /// track is now selected, then applies the result to mpv and the sheet's
   /// delay display.
@@ -126,10 +131,16 @@ class SubtitleDelayController {
   /// not change tracks, so a delay they nudged survives, while the baked
   /// offset is still recomputed for whichever track id the restore landed
   /// on (the server's copy of a stream and mpv's own differ there).
-  Future<void> onTrackChanged({bool keepNudge = false}) async {
+  ///
+  /// [bakedMs] is the offset known to be in the body now showing: the one
+  /// stored when that body was asked for, which a save since then does not
+  /// change. Without it the body is taken to carry the offset stored now.
+  Future<void> onTrackChanged({bool keepNudge = false, int? bakedMs}) async {
     final track = selectedTrack();
     if (!keepNudge) _nudgeMs = 0;
-    _bakedMs = bakedSubtitleOffsetMs(track: track, offsets: _offsets);
+    _bakedMs = track != null && bakedMs != null
+        ? bakedMs
+        : bakedSubtitleOffsetMs(track: track, offsets: _offsets);
     await sync();
   }
 
