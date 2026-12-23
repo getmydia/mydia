@@ -127,7 +127,7 @@ fn parse_id(id: &str) -> Result<Uuid, CollectionsError> {
 
 /// A collection as the pages show it.
 #[derive(Debug, Clone, Serialize, ToSchema)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent flags of a JSON body"
 )]

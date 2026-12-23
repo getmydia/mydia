@@ -6,11 +6,10 @@
 //! ([`crate::seeding_goal`]).
 
 use chrono::{DateTime, Utc};
-use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_db::types::UtcSeconds;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 
 use crate::built_in::config::SeedingTarget;
-use crate::clients::helpers;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::model::{ClientConfig, DownloadState, DownloadStatus};
@@ -268,22 +267,6 @@ impl Downloads {
             Err(error) => Err(error.into()),
         }
     }
-
-    /// Whether the client's type never seeds (used by import cleanup).
-    pub async fn client_non_seeding(
-        &self,
-        download: &downloads::Model,
-    ) -> Result<bool, DownloadsError> {
-        let Some(name) = download.download_client.as_deref() else {
-            return Ok(false);
-        };
-        Ok(self
-            .list_client_configs()
-            .await?
-            .into_iter()
-            .find(|config| config.name == name)
-            .is_some_and(|config| config.client_type.non_seeding()))
-    }
 }
 
 #[derive(Debug)]
@@ -304,11 +287,3 @@ impl std::fmt::Display for RemoveTorrentError {
 }
 
 impl std::error::Error for RemoveTorrentError {}
-
-// Keep the shared helpers import used for future volume-factor display.
-const _: fn(&str) -> String = helpers::redact_url;
-const _: fn(&downloads::Model) -> bool = |_| true;
-#[allow(dead_code, reason = "used by tests for direct row setup")]
-fn _db_uuid(value: uuid::Uuid) -> DbUuid {
-    DbUuid(value)
-}

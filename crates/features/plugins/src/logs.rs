@@ -99,10 +99,6 @@ pub fn clean_message(message: &str) -> String {
     format!("{} … [truncated]", &repaired[..end])
 }
 
-pub fn sanitize_bytes(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
 pub async fn create(
     db: &Db,
     clock: &dyn mydia_core::clock::Clock,

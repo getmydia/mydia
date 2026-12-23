@@ -293,7 +293,7 @@ pub(crate) async fn playable(row: media_files::Model, root: Option<String>) -> P
 }
 
 /// Hosted poster names (`PosterStore`'s `@filename_regex`).
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static pattern, exercised by the unit tests"
 )]

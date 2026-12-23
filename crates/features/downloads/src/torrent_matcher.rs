@@ -126,17 +126,6 @@ impl CandidatePool {
     }
 }
 
-/// `TorrentMatcher.find_match/2` against the database: finds the best library
-/// item for a parsed release.
-pub async fn find_match(
-    library: &Library,
-    info: &ParsedFileInfo,
-    opts: &MatchOptions,
-) -> Result<TorrentMatch, MatchError> {
-    let pool = CandidatePool::load(library, opts.monitored_only).await?;
-    find_match_in(&pool, info, opts)
-}
-
 /// `TorrentMatcher.find_match/2` against a pre-loaded candidate pool.
 pub fn find_match_in(
     pool: &CandidatePool,
@@ -1243,7 +1232,7 @@ mod tests {
         let tv = show(show_id, "The Lowland Watch", episodes);
         let pool = CandidatePool {
             movies: Vec::new(),
-            tv_shows: vec![tv.clone()],
+            tv_shows: vec![tv],
         };
         let single = parse_release("The.Lowland.Watch.S01E01.1080p.WEB-DL").unwrap();
         let found = find_match_in(&pool, &single, &opts()).unwrap();

@@ -72,7 +72,7 @@ impl Downloads {
 
 /// Each client's own percentage weighted by size. Transmission's byte counter
 /// keeps counting data fetched twice, so bytes over size can pass 100%.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "a torrent size is far below f64's 2^53"
 )]

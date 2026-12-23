@@ -507,7 +507,7 @@ impl WatchSyncEngine {
 
     // ── Reconciliation ─────────────────────────────────────────────────
 
-    #[allow(clippy::too_many_arguments, reason = "mirrors Engine.reconcile_one/8")]
+    #[expect(clippy::too_many_arguments, reason = "mirrors Engine.reconcile_one/8")]
     async fn reconcile_one(
         &self,
         provider: &dyn Provider,

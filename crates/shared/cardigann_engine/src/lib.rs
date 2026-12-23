@@ -173,7 +173,7 @@ impl Guest {
     /// own and root can. Elsewhere the caller has to see to that.
     pub fn load(path: &Path, sha256: &str) -> Result<Self, LoadError> {
         let engine = Engine::new(&config(None)?).map_err(incompatible)?;
-        #[allow(
+        #[expect(
             unsafe_code,
             reason = "wasmtime has no safe way to load precompiled code"
         )]
@@ -534,7 +534,6 @@ impl ResourceLimiter for MemoryBudget {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
 mod tests {
     use super::*;
 

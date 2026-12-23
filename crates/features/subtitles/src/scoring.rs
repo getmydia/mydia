@@ -132,14 +132,14 @@ pub fn score(
         points: if hash { 100 } else { 0 },
         max: 100,
     });
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "bounded by the provider scales"
     )]
     let rating = result
         .rating
         .map_or(0, |r| (r * 20.0 / 10.0).round() as i64);
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_precision_loss,
         reason = "log10 of a count is small"

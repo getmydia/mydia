@@ -9,8 +9,8 @@ pub mod watched_sync;
 use std::sync::Arc;
 
 use mydia_http::AppState;
-use mydia_jobs::{CronEntry, Inserted, JobsError, Worker};
-use serde_json::{Value, json};
+use mydia_jobs::{CronEntry, Inserted, Worker};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::error::MediaServersError;
@@ -19,9 +19,6 @@ use crate::service::MediaServers;
 pub use link_seed::{MEDIA_SERVER_LINK_SEED, MediaServerLinkSeed, seeded_before};
 pub use sync_run_cleanup::{DEFAULT_RETENTION_DAYS, SYNC_RUN_CLEANUP, SyncRunCleanup};
 pub use watched_sync::{MEDIA_SERVER_WATCHED_SYNC, MediaServerWatchedSync};
-
-/// `use Oban.Worker, queue: :integrations, max_attempts: 3, unique: [period: 120, keys: [:config_id]]`.
-pub const LINK_SEED_DEF: &str = "Mydia.Jobs.MediaServerLinkSeed";
 
 impl MediaServers {
     /// Enqueues account seeding for one config.
@@ -62,23 +59,6 @@ impl MediaServers {
                 "link_id": link_id.to_string(),
             })))
             .await?)
-    }
-
-    /// Enqueues the all-enabled scheduler pass.
-    pub async fn enqueue_watched_sync_all(&self) -> Result<Inserted, MediaServersError> {
-        Ok(self
-            .jobs
-            .insert(MEDIA_SERVER_WATCHED_SYNC.new_job(json!({ "mode": "all_enabled" })))
-            .await?)
-    }
-
-    /// Inserts an arbitrary job, used by tests of worker error paths.
-    pub async fn enqueue_raw(
-        &self,
-        worker: &mydia_jobs::WorkerDef,
-        args: Value,
-    ) -> Result<Inserted, JobsError> {
-        self.jobs.insert(worker.new_job(args)).await
     }
 }
 

@@ -75,7 +75,7 @@ pub struct LinkInput {
     pub enabled: Option<bool>,
 }
 
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "a PATCH body tells an absent field from a null one"
 )]
@@ -89,10 +89,6 @@ where
 
 /// A PATCH body for a user link: absent fields stay, `null` clears.
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
-#[allow(
-    clippy::option_option,
-    reason = "a PATCH body tells an absent field from a null one"
-)]
 pub struct LinkUpdateInput {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<String>, nullable)]

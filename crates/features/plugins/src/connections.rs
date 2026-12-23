@@ -3,7 +3,7 @@
 
 use mydia_core::clock::Clock;
 use mydia_db::Db;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use uuid::Uuid;
 
 use crate::account_links::{self, LinkRecord, UserLinkAttrs};
@@ -58,16 +58,6 @@ pub async fn get_by_id(db: &Db, slug: &str, id: Uuid) -> Result<Option<LinkRecor
             .await?
             .map(LinkRecord::from_model),
     )
-}
-
-pub async fn list_for_plugin(db: &Db, slug: &str) -> Result<Vec<LinkRecord>, PluginError> {
-    let rows = plugin_account_links::Entity::find()
-        .filter(plugin_account_links::Column::PluginSlug.eq(slug))
-        .filter(plugin_account_links::Column::Role.eq("user"))
-        .order_by_asc(plugin_account_links::Column::InsertedAt)
-        .all(db.conn())
-        .await?;
-    Ok(rows.into_iter().map(LinkRecord::from_model).collect())
 }
 
 pub async fn list_for_user(db: &Db, user_id: Uuid) -> Result<Vec<LinkRecord>, PluginError> {
@@ -130,15 +120,6 @@ pub async fn mark_errored(db: &Db, slug: &str, user_ids: &[Uuid]) -> Result<u64,
         total += account_links::mark_errored(db, instance.id, user_ids).await?;
     }
     Ok(total)
-}
-
-pub async fn count_for_plugin(db: &Db, slug: &str) -> Result<u64, PluginError> {
-    let rows = plugin_account_links::Entity::find()
-        .filter(plugin_account_links::Column::PluginSlug.eq(slug))
-        .filter(plugin_account_links::Column::Role.eq("user"))
-        .all(db.conn())
-        .await?;
-    Ok(rows.len() as u64)
 }
 
 /// Connectable plugins for the Integrations page.

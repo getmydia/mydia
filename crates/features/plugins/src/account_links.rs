@@ -491,9 +491,3 @@ pub async fn delete(db: &Db, link: &LinkRecord) -> Result<(), PluginError> {
     let _ = crate::kv::delete_link_prefix(db, link.instance_id, link.id).await;
     Ok(())
 }
-
-/// Sweeps the link's reserved store prefixes.
-pub async fn sweep_store(db: &Db, link: &LinkRecord) -> Result<(), PluginError> {
-    let _ = crate::kv::delete_link_prefix(db, link.instance_id, link.id).await;
-    Ok(())
-}

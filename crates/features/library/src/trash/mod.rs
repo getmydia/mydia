@@ -27,7 +27,7 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::entities::{episodes, media_file_episodes, media_files, media_items};
+use crate::entities::{episodes, media_files, media_items};
 use crate::settings::TRASH_RETENTION_DAYS;
 use crate::storage::{Storage, StorageErrorKind, is_s3_path};
 use crate::{Library, LibraryError};
@@ -988,62 +988,5 @@ impl Library {
             }
         }
         Ok(store::sweep(&entries, self.clock.now()).await)
-    }
-
-    /// The live files on `episode_ids`, each once (`episode_files_for_removal/1`):
-    /// `removable` cover only episodes in the set, `blocked` also cover one
-    /// outside it. Exposed for the episode delete flows.
-    pub async fn episode_files_for_removal(
-        &self,
-        episode_ids: &[Uuid],
-    ) -> Result<(Vec<Uuid>, Vec<Uuid>), LibraryError> {
-        if episode_ids.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
-        }
-        let wanted: HashSet<Uuid> = episode_ids.iter().copied().collect();
-        let ids: Vec<DbUuid> = episode_ids.iter().copied().map(DbUuid).collect();
-        let linked: Vec<DbUuid> = media_file_episodes::Entity::find()
-            .select_only()
-            .column(media_file_episodes::Column::MediaFileId)
-            .filter(media_file_episodes::Column::EpisodeId.is_in(ids.clone()))
-            .into_tuple()
-            .all(self.db.conn())
-            .await?;
-        let files = media_files::Entity::find()
-            .filter(
-                Condition::any()
-                    .add(media_files::Column::EpisodeId.is_in(ids))
-                    .add(media_files::Column::Id.is_in(linked)),
-            )
-            .filter(media_files::Column::TrashedAt.is_null())
-            .order_by_asc(media_files::Column::InsertedAt)
-            .order_by_asc(media_files::Column::Id)
-            .all(self.db.conn())
-            .await?;
-        let file_ids: Vec<DbUuid> = files.iter().map(|f| f.id).collect();
-        let links: Vec<(DbUuid, DbUuid)> = media_file_episodes::Entity::find()
-            .select_only()
-            .column(media_file_episodes::Column::MediaFileId)
-            .column(media_file_episodes::Column::EpisodeId)
-            .filter(media_file_episodes::Column::MediaFileId.is_in(file_ids))
-            .into_tuple()
-            .all(self.db.conn())
-            .await?;
-        let mut covered: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
-        for f in &files {
-            let set = covered.entry(f.id.0).or_default();
-            if let Some(e) = f.episode_id {
-                set.insert(e.0);
-            }
-        }
-        for (f, e) in links {
-            covered.entry(f.0).or_default().insert(e.0);
-        }
-        let (removable, blocked): (Vec<_>, Vec<_>) = files.iter().map(|f| f.id.0).partition(|id| {
-            covered
-                .get(id)
-                .is_none_or(|c| c.iter().all(|e| wanted.contains(e)))
-        });
-        Ok((removable, blocked))
     }
 }

@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use chrono::{DateTime, Utc};
 
-use crate::config::{VpnConfig, VpnWarning};
+use crate::config::VpnWarning;
 use mydia_events::EventBus;
 use mydia_events::vpn::VpnStatusChanged;
 use mydia_net::vpn;
@@ -374,15 +374,6 @@ pub fn describe_warning(warning: &VpnWarning) -> String {
     }
 }
 
-/// Puts the gate's chosen tunnel state and leak check on the status and
-/// publishes readiness and the refusal message to `mydia-net`.
-pub fn publish_tunnel(vpn: VpnState, leak: LeakStatus) {
-    let mut status = current();
-    status.vpn = vpn;
-    status.leak = leak;
-    publish(&status);
-}
-
 /// Publishes a complete snapshot to the status store and `mydia-net`.
 pub fn publish(status: &StatusSnapshot) {
     let changed = replace_status(status.clone());
@@ -396,11 +387,6 @@ pub fn publish(status: &StatusSnapshot) {
     if changed {
         notify_status_changed();
     }
-}
-
-/// The config warnings are shown on the admin panel even while the VPN is off.
-pub fn publish_config(config: &VpnConfig) {
-    set_warnings(config.warnings.clone());
 }
 
 #[cfg(test)]
@@ -444,7 +430,7 @@ mod tests {
             torrent: LeakResult::Ok,
             proxy: LeakResult::Ok,
         };
-        assert!(up_status(ok.clone()).proxy_ready());
+        assert!(up_status(ok).proxy_ready());
         let direct = LeakStatus {
             torrent: LeakResult::Pending,
             proxy: LeakResult::DirectUnreachable,

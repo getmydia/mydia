@@ -32,7 +32,7 @@ fn install_b() -> String {
     "b".repeat(64)
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "reads as a call with a json! literal"
 )]

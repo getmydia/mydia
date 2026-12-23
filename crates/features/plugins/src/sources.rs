@@ -68,15 +68,6 @@ pub async fn list_sources(db: &Db) -> Result<Vec<SourceRecord>, PluginError> {
     Ok(rows.into_iter().map(SourceRecord::from_model).collect())
 }
 
-pub async fn enabled_sources(db: &Db) -> Result<Vec<SourceRecord>, PluginError> {
-    let rows = plugin_sources::Entity::find()
-        .filter(plugin_sources::Column::Enabled.eq(true))
-        .order_by_asc(plugin_sources::Column::InsertedAt)
-        .all(db.conn())
-        .await?;
-    Ok(rows.into_iter().map(SourceRecord::from_model).collect())
-}
-
 pub async fn get_source(db: &Db, id: Uuid) -> Result<Option<SourceRecord>, PluginError> {
     Ok(plugin_sources::Entity::find_by_id(DbUuid(id))
         .one(db.conn())

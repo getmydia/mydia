@@ -2,8 +2,6 @@
 //! (`Mydia.Plugins.Index`, `Entry`, `BrowseResult`, `CatalogItem`,
 //! `Source`, `SourcePreview`).
 
-use std::time::Duration;
-
 use mydia_config::Config;
 use mydia_events::EventBus;
 use serde_json::Value;
@@ -20,7 +18,6 @@ use crate::signature::{self, PublicKey};
 /// Package response cap (`@package_max_bytes`, 32 MiB).
 const PACKAGE_MAX_BYTES: usize = 33_554_432;
 const CATALOG_TIMEOUT_MS: u64 = 5_000;
-const PACKAGE_TIMEOUT_MS: u64 = 30_000;
 
 /// A catalog to fetch and the key it must be signed with. `id` is the
 /// `plugin_sources` row id, or `None` for the official index.
@@ -536,11 +533,6 @@ async fn gate_get(
             format!("source returned HTTP {}", response.status),
         ))
     }
-}
-
-/// Keep `Duration` import for future timeout tuning.
-pub fn package_timeout() -> Duration {
-    Duration::from_millis(PACKAGE_TIMEOUT_MS)
 }
 
 /// Applies network defaults to fetch options (re-exported for tests).

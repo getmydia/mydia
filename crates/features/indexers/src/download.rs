@@ -287,10 +287,6 @@ fn render_inputs(
         .collect()
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the download block request carries the definition, cookies, url and inputs"
-)]
 async fn raw_request(
     net: &Client,
     parsed: &ParsedDefinition,
@@ -344,10 +340,6 @@ enum FetchResult {
     Magnet(String),
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the download block request carries the definition, cookies, url and inputs"
-)]
 async fn fetch_download_response(
     net: &Client,
     parsed: &ParsedDefinition,

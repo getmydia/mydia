@@ -112,17 +112,13 @@ async fn empty_file_gets_baseline() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("new.db");
     let db = open(&config(&path)).await.unwrap();
-    let versions: Vec<i64> = strings(&db, "SELECT CAST(version AS TEXT) FROM schema_migrations")
-        .await
-        .iter()
-        .map(|v| v.parse().unwrap())
-        .collect();
-    assert_eq!(
-        versions
-            .into_iter()
-            .collect::<std::collections::BTreeSet<_>>(),
-        baseline_versions()
-    );
+    let versions: std::collections::BTreeSet<i64> =
+        strings(&db, "SELECT CAST(version AS TEXT) FROM schema_migrations")
+            .await
+            .iter()
+            .map(|v| v.parse().unwrap())
+            .collect();
+    assert_eq!(versions, baseline_versions());
     assert_eq!(baseline_versions().len(), 10);
     let meta = error_tracker_meta::Entity::find_by_id("migration_version")
         .one(db.conn())

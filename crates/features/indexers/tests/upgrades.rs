@@ -37,9 +37,7 @@ use mydia_indexers::jobs::{
 use mydia_indexers::model::{ManualFilePreview, ManualGrabInput, ManualGrabOutcome, SearchResult};
 use mydia_jobs::{Job, JobState, Jobs, WorkerDef};
 use mydia_library::hooks::{EpisodeSeasonKey, UpgradeDownloadInfo, UpgradeDownloads};
-use mydia_quality::{
-    QualityDirectory, QualityProfileInput, QualityService, QualityStandards, UpgradeReason,
-};
+use mydia_quality::{QualityDirectory, QualityProfileInput, QualityService, QualityStandards};
 use sea_orm::{ConnectionTrait as _, EntityTrait as _};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -298,7 +296,7 @@ async fn insert_episode(
     .await;
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "mirrors the Elixir fixture attributes"
 )]
@@ -1526,7 +1524,7 @@ async fn upgrade_sweep_reregisters_backoffs_and_job_factory_hooks() {
         db: env.db.clone(),
         events: env.events.clone(),
         config: env.config.clone(),
-        clock: env.clock.clone(),
+        clock: env.clock,
         services: services.build(),
         settings: Arc::new(SettingsRegistry::default()),
     };
@@ -1560,5 +1558,4 @@ async fn upgrade_sweep_enqueues_finalize_through_job_factory() {
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0].0, "Mydia.Jobs.UpgradeFinalize");
     assert_eq!(jobs[0].1["media_file_id"], file_id.to_string());
-    let _ = UpgradeReason::Quality;
 }

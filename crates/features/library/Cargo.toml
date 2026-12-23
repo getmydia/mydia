@@ -63,6 +63,10 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 tower.workspace = true
 
+# Listed for its `rustls-no-provider` feature, which `object_store` builds on.
+[package.metadata.cargo-shear]
+ignored = ["reqwest"]
+
 [lints]
 workspace = true
 

@@ -479,7 +479,7 @@ fn pending_or_rediscovered(
     let Some(info) = store::get_json::<ServerInfo>(host, store::SERVER_INFO)? else {
         return Ok(None);
     };
-    let Some(machine) = info.machine_identifier.clone() else {
+    let Some(machine) = info.machine_identifier else {
         return Ok(None);
     };
     let owner = endpoint::owner_link(host)?;

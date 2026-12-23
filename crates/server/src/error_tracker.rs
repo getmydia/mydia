@@ -142,7 +142,7 @@ fn context(
 
 /// The response `CatchPanicLayer` returns for a panicking handler: a 500 in
 /// the API error shape, carrying the panic message for the error tracker.
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "CatchPanicLayer::custom requires this handler signature"
 )]

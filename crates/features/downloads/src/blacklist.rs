@@ -186,10 +186,6 @@ impl Downloads {
     }
 
     /// `Blacklists.add/5`: insert or upsert on `(indexer, guid)`.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "mirrors Elixir Blacklists.add/5 options"
-    )]
     pub async fn add_blacklist(
         &self,
         indexer: &str,
@@ -287,12 +283,9 @@ impl Downloads {
             .filter(release_blacklist::Column::InfoHash.eq(&normalized))
             .all(self.db.conn())
             .await?;
-        let active: Vec<_> = rows
+        let best = rows
             .into_iter()
             .filter(|row| row.expires_at.as_ref().is_none_or(|at| at.get() > now))
-            .collect();
-        let best = active
-            .into_iter()
             .max_by(|a, b| match (&a.expires_at, &b.expires_at) {
                 (None, None) => std::cmp::Ordering::Equal,
                 (None, Some(_)) => std::cmp::Ordering::Greater,
@@ -459,10 +452,5 @@ impl Downloads {
                 "Rejecting release but the blacklist write failed"
             );
         }
-    }
-
-    /// Redacted guid for logs.
-    pub fn redact_guid(guid: &str) -> String {
-        helpers::redact_url(guid)
     }
 }

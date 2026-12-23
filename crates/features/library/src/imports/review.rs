@@ -182,7 +182,7 @@ pub struct ImportCandidateView {
     pub updated_at: DateTime<Utc>,
 }
 
-#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+#[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
 impl From<import_candidates::Model> for ImportCandidateView {
     fn from(m: import_candidates::Model) -> Self {
         let parsed_info: Value = m
@@ -405,7 +405,7 @@ fn display_title(anchor_key: &str, suggested_title: Option<&str>) -> String {
     humanize_anchor(anchor_key)
 }
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "mirrors Elixir's candidate grouping in one fold"
 )]
@@ -730,7 +730,7 @@ impl Library {
 
     /// Updates a candidate's assignment (`tmdb_id`, `tvdb_id`, `season_number`,
     /// `episode_number`, `episodes`, `title`, `media_type`, `year`, `dismissed`).
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one transactional port of the candidate change"
     )]
@@ -1124,7 +1124,7 @@ impl Library {
 
     /// Queues eligible candidates in `sel` for promotion (`queued_op = "accept"`)
     /// and enqueues `Mydia.Jobs.ApplyImportCandidates` per library path.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one transactional port of the accept queue"
     )]
@@ -1502,7 +1502,7 @@ impl Library {
 
     /// `LocalShows.create_local_show/2`: creates a synthetic local TV show from an
     /// anchor folder's pending candidates without an external metadata provider.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one transactional port of `LocalShows.create_local_show/2`"
     )]
@@ -2104,7 +2104,7 @@ impl Library {
     }
 
     /// `ImportCandidates.AcceptQueue.drain_accepted/2`.
-    #[allow(clippy::too_many_lines, reason = "one drain loop port")]
+    #[expect(clippy::too_many_lines, reason = "one drain loop port")]
     pub async fn drain_accepted_candidates(
         &self,
         library_path_id: Uuid,
@@ -2344,7 +2344,7 @@ impl Library {
             .await
     }
 
-    #[allow(clippy::too_many_lines, reason = "one drain loop port")]
+    #[expect(clippy::too_many_lines, reason = "one drain loop port")]
     async fn drain_delete_candidates_inner(
         &self,
         library_path_id: Uuid,

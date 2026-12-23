@@ -73,7 +73,6 @@ getrandom = "0.4"
 # Logging - using tracing to capture iroh's internal logs
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-anyhow = "1.0"
 futures = "0.3"
 uuid = { version = "1.20", features = ["v4"] }
 
@@ -107,9 +106,6 @@ uuid = { version = "1.20", features = ["js"] }
 # Ed25519 key generation is this crate's own requirement, so it names its own
 # randomness backend rather than inheriting iroh's transitive choice.
 getrandom = { version = "0.4", features = ["wasm_js"] }
-
-[target.'cfg(target_os = "android")'.dependencies]
-android_logger = "0.15"
 
 # The `two_node_control` integration test drives `Host` from `#[tokio::test]`
 # and its own `tokio::spawn`. The native target dependency above already
@@ -155,6 +151,11 @@ print_stdout = "warn"
 print_stderr = "warn"
 undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
+# An #[expect] fails once it is stale; an #[allow] stays forever.
+allow_attributes = "warn"
+# Needless work, from the nursery group.
+needless_collect = "warn"
+redundant_clone = "warn"
 
 [[test]]
 name = "integration"

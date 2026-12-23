@@ -17,9 +17,6 @@ use chrono::{DateTime, NaiveDate, Utc};
 
 use super::seconds_until_midnight;
 
-/// The default budget (`@default_budget_bytes`).
-pub const DEFAULT_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
-
 /// The reservation would pass the budget; retry after `retry_after` seconds
 /// (the next UTC midnight).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

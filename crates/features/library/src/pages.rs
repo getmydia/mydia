@@ -104,7 +104,7 @@ impl Library {
                     year: item.year,
                     tmdb_id: item.tmdb_id,
                     tvdb_id: item.tvdb_id,
-                    imdb_id: item.imdb_id.clone().or_else(|| meta.present("imdb_id")),
+                    imdb_id: item.imdb_id.or_else(|| meta.present("imdb_id")),
                     overview: meta.str("overview"),
                     tagline: meta.present("tagline"),
                     runtime: meta.0.get("runtime").and_then(Value::as_i64),

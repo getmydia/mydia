@@ -60,27 +60,27 @@ pub fn segment_starts(duration: f64, count: usize, length: f64) -> Result<Vec<f6
     let start = duration * SKIP_START_PERCENT;
     let end = duration - duration * SKIP_END_PERCENT;
     let effective = end - start;
-    #[allow(clippy::cast_precision_loss, reason = "a small segment count")]
+    #[expect(clippy::cast_precision_loss, reason = "a small segment count")]
     let total = count as f64 * length;
     if effective < total {
         if effective < length {
             return Err(GenError::VideoTooShort);
         }
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "Elixir's trunc/1 of a positive ratio"
         )]
         let adjusted = ((effective / length).trunc() as usize).max(1);
-        #[allow(clippy::cast_precision_loss, reason = "a small segment count")]
+        #[expect(clippy::cast_precision_loss, reason = "a small segment count")]
         let step = effective / adjusted as f64;
-        #[allow(clippy::cast_precision_loss, reason = "a small segment index")]
+        #[expect(clippy::cast_precision_loss, reason = "a small segment index")]
         let starts = (0..adjusted).map(|i| start + i as f64 * step).collect();
         return Ok(starts);
     }
-    #[allow(clippy::cast_precision_loss, reason = "a small segment count")]
+    #[expect(clippy::cast_precision_loss, reason = "a small segment count")]
     let step = (effective - length) / count.saturating_sub(1).max(1) as f64;
-    #[allow(clippy::cast_precision_loss, reason = "a small segment index")]
+    #[expect(clippy::cast_precision_loss, reason = "a small segment index")]
     let starts: Vec<f64> = (0..count)
         .map(|i| start + i as f64 * step)
         .filter(|s| s + length <= end + 0.1)

@@ -6,7 +6,7 @@ use std::time::Duration;
 use mydia_net::{Client, RawRequest};
 use sha1::{Digest, Sha1};
 
-use crate::clients::{ClientError, http};
+use crate::clients::ClientError;
 use crate::model::TorrentInput;
 
 /// Extract the v1 info hash from a torrent input (hex uppercase by default,
@@ -347,7 +347,6 @@ async fn fetch_torrent(url: &str, net: &Client) -> Result<Vec<u8>, ClientError> 
             reply.status
         )));
     }
-    let _ = http::TIMEOUT;
     Ok(reply.body)
 }
 

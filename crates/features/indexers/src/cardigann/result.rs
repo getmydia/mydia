@@ -36,7 +36,6 @@ enum Format {
 }
 
 /// Parse a search response body into normalized results.
-#[allow(clippy::too_many_arguments, reason = "mirrors Elixir's parse context")]
 pub fn parse_results(
     definition: &ParsedDefinition,
     body: &str,

@@ -168,7 +168,6 @@ async fn fetch_metadata(
 
 // `Media.Add.resolve_attrs/4` through the metadata slice's shared add
 // resolution.
-#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
 async fn resolve_metadata(
     metadata: &dyn MetadataLookup,
     library: &Library,

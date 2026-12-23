@@ -54,7 +54,7 @@
       # package's ref changes its hash: build once and copy the `got:` hash
       # from the mismatch.
       gitHashes = {
-        media_kit_video = "sha256-+kqWr1r20Uqxo2T5vWWJedgJ/LO621IgSxywgxH16Mg=";
+        media_kit_video = "sha256-5DA+hJec9cxSnGeBa/I1svm48Nhqz8oLCuPSotCIqS4=";
       };
 
       git = lib.filterAttrs (_: details: details.source == "git") pubspecLock.packages;
@@ -63,7 +63,7 @@
       # entry's source to drop nulls, so the path, sdk and git entries need a
       # src, builders and hashes to evaluate; their derivations are never
       # built here (path deps resolve inside the project tree, sdk deps from
-      # Flutter, git deps from gitSources below, which keep .git).
+      # Flutter, git deps from gitSources below, which keep their commit).
       lockData = pkgs.pub2nix.readPubspecLock {
         src = ci.sources.toSource ci.sources.playerApp;
         inherit pubspecLock;
@@ -77,13 +77,20 @@
 
       hosted = lib.filterAttrs (_: details: details.source == "hosted") pubspecLock.packages;
 
-      # Each git package at its locked commit, with its .git: offline pub
-      # runs git against both the bare mirror and the checkout built from it.
+      # Each git package at its locked commit: its files, and the commit object
+      # as text in .git-commit. Not its .git, whose pack GitHub writes and may
+      # write differently tomorrow, so the hash of a fetch that keeps it does
+      # not last. gitCacheScript makes the repository again from these two.
       gitSources = lib.mapAttrs
         (name: details: pkgs.fetchgit {
           url = details.description.url;
           rev = details.description.resolved-ref;
           leaveDotGit = true;
+          postFetch = ''
+            git -C $out cat-file commit HEAD > commit
+            rm -rf $out/.git
+            mv commit $out/.git-commit
+          '';
           hash = gitHashes.${name} or (throw
             "${name} is a git package in player/pubspec.lock; add its hash to gitHashes in nix/ci/player.nix");
         })
@@ -111,12 +118,29 @@
           in
           ''
             mkdir -p $out/git/cache
-            cp -r ${gitSources.${name}}/.git $out/git/${mirror}
-            chmod -R u+w $out/git/${mirror}
-            git --git-dir=$out/git/${mirror} config core.bare true
             cp -r ${gitSources.${name}} $out/git/${checkout}
             chmod -R u+w $out/git/${checkout}
-            git -C $out/git/${checkout} remote remove origin 2>/dev/null || true
+            # A git object is named after its content, so the same files and the
+            # same commit text give the locked commit, or this fails. The commit
+            # has parents that are not here, which .git/shallow tells git.
+            (
+              cd $out/git/${checkout}
+              mv .git-commit $TMPDIR/git-commit
+              git init -q --template= -b fetched
+              git add -A -f
+              commit=$(git hash-object -t commit -w $TMPDIR/git-commit)
+              tree=$(sed -n '1s/^tree //p' $TMPDIR/git-commit)
+              if [ "$commit" != ${details.description.resolved-ref} ] || [ "$(git write-tree)" != "$tree" ]; then
+                echo "${name}: the fetched files are not commit ${details.description.resolved-ref}" >&2
+                exit 1
+              fi
+              echo "$commit" > .git/shallow
+              git update-ref refs/heads/fetched "$commit"
+              # Both record the time of this build.
+              rm -rf .git/index .git/logs
+            )
+            cp -r $out/git/${checkout}/.git $out/git/${mirror}
+            git --git-dir=$out/git/${mirror} config core.bare true
             git -C $out/git/${checkout} remote add origin /build/pub-cache/git/${mirror}
             # The package paths pub has used from this checkout. Pub writes
             # this file when it is missing, which a store path refuses.

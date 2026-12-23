@@ -237,7 +237,7 @@ async fn service_fixture(backend: mydia_db::Backend) -> SvcFixture {
         events.clone(),
         config.clone(),
     ));
-    let backend: Arc<dyn GuestRuntime> = runtime.clone();
+    let backend: Arc<dyn GuestRuntime> = runtime;
     let service = Arc::new(PluginsService::new(
         test_db.db().clone(),
         config.clone(),

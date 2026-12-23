@@ -26,7 +26,7 @@ use utoipa::ToSchema;
 
 use crate::model::{SearchResult, SearchResultSource};
 use crate::profile_limits;
-use crate::release_identity::{IdentityVerdict, ReleaseIdentityTarget, check, parse_release_name};
+use crate::release_identity::{ReleaseIdentityTarget, parse_release_name};
 use crate::release_validator::validate_release;
 
 /// One ranked result (`Structs.RankedResult`).
@@ -350,14 +350,6 @@ pub fn rank_and_dedupe(
     ranked.into_iter().map(|r| r.result).collect()
 }
 
-/// `ReleaseRanker.select_best_result/2`.
-pub fn select_best_result(
-    results: Vec<SearchResult>,
-    opts: &RankingOptions,
-) -> Option<RankedResult> {
-    rank_all(results, opts).into_iter().next()
-}
-
 /// `ReleaseRanker.rank_all/2`.
 pub fn rank_all(results: Vec<SearchResult>, opts: &RankingOptions) -> Vec<RankedResult> {
     let results = reject_invalid_releases(results);
@@ -476,16 +468,6 @@ pub fn calculate_score_breakdown(result: &SearchResult, opts: &RankingOptions) -
     score_result_with_options(result, opts).breakdown
 }
 
-/// `SearchScorer.score_result_with_breakdown/2` without a profile (the
-/// search-all path's public helper).
-pub fn score_result(result: &SearchResult, search_query: Option<&str>) -> ScoreBreakdown {
-    let opts = RankingOptions {
-        search_query: search_query.map(str::to_owned),
-        ..RankingOptions::default()
-    };
-    calculate_score_breakdown(result, &opts)
-}
-
 /// `SearchScorer.score_quality/3` with a profile: the release's quality score
 /// on the file scale (used by grab delay's upgrade cutoff check too).
 pub fn score_quality(
@@ -512,7 +494,7 @@ fn score_quality_result(
     media_type: MediaType,
 ) -> mydia_quality::standards::QualityScoreResult {
     let parsed = result.quality.clone().unwrap_or_default();
-    #[allow(
+    #[expect(
         clippy::cast_sign_loss,
         reason = "SearchResult.size is a non-negative byte count"
     )]
@@ -1104,14 +1086,4 @@ fn is_quality_or_episode_word(word: &str) -> bool {
         return true;
     }
     false
-}
-
-/// `ReleaseRanker.reject_identity_mismatches` exposed for the shared selection
-/// path's tests (identical to the private stage).
-#[allow(
-    dead_code,
-    reason = "kept for tests and callers ranking identity directly"
-)]
-pub fn identity_matches(result: &SearchResult, target: &ReleaseIdentityTarget) -> bool {
-    matches!(check(&result.title, target), IdentityVerdict::Match)
 }

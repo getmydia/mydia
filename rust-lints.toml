@@ -9,8 +9,10 @@
 # CI and pre-commit while a local `cargo test` still builds mid-refactor.
 # Test code is relaxed by clippy.toml at the repo root.
 #
-# Exceptions are local, always with `reason = "..."`. Prefer #[expect], which
-# fails once the lint stops firing; #[allow] only where expect cannot work.
+# Exceptions are local, always with `reason = "..."`, and use #[expect], which
+# fails once the lint stops firing. When it fires in one configuration only, say
+# which: #[cfg_attr(not(test), expect(dead_code, reason = "..."))]. A file's
+# inner #![allow(...)] is not checked.
 
 [lints.rust]
 unsafe_code = "deny"
@@ -34,3 +36,8 @@ print_stdout = "warn"
 print_stderr = "warn"
 undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
+# An #[expect] fails once it is stale; an #[allow] stays forever.
+allow_attributes = "warn"
+# Needless work, from the nursery group.
+needless_collect = "warn"
+redundant_clone = "warn"

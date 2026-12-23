@@ -11,7 +11,7 @@ use serde_json::Value;
 const SETTLING_TTL: Duration = Duration::from_hours(6);
 const LOOKBACK_DAYS: u64 = 14;
 
-#[allow(
+#[expect(
     clippy::unwrap_used,
     reason = "literal patterns, checked by the tests that exercise every rule"
 )]
