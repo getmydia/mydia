@@ -93,33 +93,6 @@ impl Store {
         }
     }
 
-    /// Writes a stream chunk at a fresh [`Store::stream_path`]: its relative
-    /// path and compressed size.
-    pub fn write_stream(
-        &self,
-        device_id: &str,
-        date: NaiveDate,
-        first_t: i64,
-        lines: &[u8],
-    ) -> io::Result<(String, u64)> {
-        let path = Store::stream_path(device_id, date, first_t);
-        let bytes = self.write(&path, lines)?;
-        Ok((path, bytes))
-    }
-
-    /// Writes a report chunk at a fresh [`Store::report_path`]: its relative
-    /// path and compressed size.
-    pub fn write_report(
-        &self,
-        code: &str,
-        first_t: i64,
-        lines: &[u8],
-    ) -> io::Result<(String, u64)> {
-        let path = Store::report_path(code, first_t);
-        let bytes = self.write(&path, lines)?;
-        Ok((path, bytes))
-    }
-
     /// `Store.stream_lines/1`: the file's lines, lazily, each ending in a
     /// newline (the last one only if the file does). Reading blocks: call it
     /// from a blocking task.

@@ -227,6 +227,7 @@ impl GuestRuntime for WasmtimeRuntime {
         let _ = self.service.set(service);
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn call(&self, call: GuestCall) -> Result<GuestCallResult, PluginError> {
         self.ensure_ticker();
         let Some((component, contract)) = self.running_plugin(&call.slug) else {
@@ -430,24 +431,7 @@ fn build_param_json(handler: Handler, call: &GuestCall) -> Value {
     };
     match handler {
         Handler::OnEvent => {
-            let metadata = match payload {
-                Value::Object(map) => {
-                    let mut dropped = map.clone();
-                    for key in [
-                        "event",
-                        "category",
-                        "severity",
-                        "actor_type",
-                        "actor_id",
-                        "resource_type",
-                        "resource_id",
-                    ] {
-                        dropped.remove(key);
-                    }
-                    Value::Object(dropped)
-                }
-                other => other.clone(),
-            };
+            let metadata = event_metadata(payload);
             json!({
                 "event": get_str("event").unwrap_or_default(),
                 "category": opt_str("category"),
@@ -472,22 +456,7 @@ fn build_param_json(handler: Handler, call: &GuestCall) -> Value {
         }),
         Handler::CheckHealth => json!({}),
         Handler::OnHttp => {
-            let headers = payload
-                .get("headers")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| {
-                            let pair = item.as_array()?;
-                            if pair.len() != 2 {
-                                return None;
-                            }
-                            Some(json!([pair[0].as_str()?, pair[1].as_str()?]))
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
+            let headers = http_header_pairs(payload);
             json!({
                 "method": get_str("method").unwrap_or("GET"),
                 "path": get_str("path").unwrap_or("/"),
@@ -528,6 +497,47 @@ fn build_param_json(handler: Handler, call: &GuestCall) -> Value {
             })
         }
     }
+}
+
+/// The event payload without the fields the guest gets as their own parameters.
+fn event_metadata(payload: &Value) -> Value {
+    match payload {
+        Value::Object(map) => {
+            let mut dropped = map.clone();
+            for key in [
+                "event",
+                "category",
+                "severity",
+                "actor_type",
+                "actor_id",
+                "resource_type",
+                "resource_id",
+            ] {
+                dropped.remove(key);
+            }
+            Value::Object(dropped)
+        }
+        other => other.clone(),
+    }
+}
+
+fn http_header_pairs(payload: &Value) -> Vec<Value> {
+    payload
+        .get("headers")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let pair = item.as_array()?;
+                    if pair.len() != 2 {
+                        return None;
+                    }
+                    Some(json!([pair[0].as_str()?, pair[1].as_str()?]))
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
 }
 
 fn media_ref_json(value: &Value) -> Value {
@@ -765,6 +775,7 @@ fn val_to_json_snake(value: &Val) -> Value {
 }
 
 /// Converts JSON into a WIT `Val` of the expected type.
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 fn json_to_val(ty: &Type, value: &Value) -> Result<Val, String> {
     Ok(match ty {
         Type::Bool => Val::Bool(
@@ -998,6 +1009,7 @@ fn define_host_imports(
     Ok(())
 }
 
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 async fn dispatch_host(
     function: &str,
     service: Arc<PluginsService>,

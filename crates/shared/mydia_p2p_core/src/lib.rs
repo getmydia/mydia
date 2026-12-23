@@ -2673,6 +2673,79 @@ fn stream_write_error(context: &str, e: iroh::endpoint::WriteError) -> String {
 #[cfg(feature = "host")]
 const HLS_READER_FAILED: u32 = 1;
 
+/// Blocking reader of `stream_file_to_quic`: sends the file range to
+/// `chunk_tx` in 1 MB chunks. Returns the milliseconds spent reading, the
+/// milliseconds spent waiting on a full channel, and the chunk count.
+#[cfg(feature = "host")]
+fn read_file_chunks(
+    file_path: &str,
+    offset: u64,
+    length: u64,
+    chunk_tx: &mpsc::Sender<Vec<u8>>,
+) -> Result<(u64, u64, u32), String> {
+    use std::io::{Read, Seek, SeekFrom};
+    use std::time::Instant;
+
+    const CHUNK_SIZE: usize = 1024 * 1024; // 1 MB
+
+    let mut file = match std::fs::File::open(file_path) {
+        Ok(f) => f,
+        Err(e) => {
+            tracing::error!("File open error: {}", e);
+            return Err(format!("Failed to open {file_path}: {e}"));
+        }
+    };
+    if let Err(e) = file.seek(SeekFrom::Start(offset)) {
+        tracing::error!("Seek error: {}", e);
+        return Err(format!("Failed to seek {file_path}: {e}"));
+    }
+
+    // Kept in u64: on a 32-bit target a range over 4 GiB would truncate
+    // if narrowed to usize up front.
+    let mut remaining = length;
+    let mut io_nanos: u64 = 0;
+    let mut backpressure_nanos: u64 = 0;
+    let mut chunk_count: u32 = 0;
+
+    while remaining > 0 {
+        let to_read = usize::try_from(remaining).map_or(CHUNK_SIZE, |r| r.min(CHUNK_SIZE));
+        let mut buf = vec![0u8; to_read];
+
+        let io_start = Instant::now();
+        match file.read_exact(&mut buf) {
+            Ok(()) => {}
+            Err(e) => {
+                tracing::error!("Read error: {}", e);
+                return Err(format!(
+                    "Failed to read {file_path} after {chunk_count} chunks: {e}"
+                ));
+            }
+        }
+        io_nanos += duration_nanos(io_start.elapsed());
+
+        remaining -= to_read as u64;
+        chunk_count += 1;
+
+        // Blocking send — back-pressures when channel is full
+        let bp_start = Instant::now();
+        if chunk_tx.blocking_send(buf).is_err() {
+            // Receiver dropped (QUIC write failed or stream cancelled)
+            tracing::debug!("stream_file_to_quic: receiver dropped, stopping read");
+            return Ok((
+                io_nanos / 1_000_000,
+                backpressure_nanos / 1_000_000,
+                chunk_count,
+            ));
+        }
+        backpressure_nanos += duration_nanos(bp_start.elapsed());
+    }
+    Ok((
+        io_nanos / 1_000_000,
+        backpressure_nanos / 1_000_000,
+        chunk_count,
+    ))
+}
+
 /// Stream a file range to a QUIC `SendStream` with length-prefixed chunks.
 /// Uses a bounded channel pipeline: blocking reader → async QUIC writer.
 /// Memory usage is bounded at ~4MB regardless of file size.
@@ -2680,10 +2753,6 @@ const HLS_READER_FAILED: u32 = 1;
 /// Host role only: the blocking reader needs `spawn_blocking` and `std::fs`,
 /// neither of which a browser has.
 #[cfg(feature = "host")]
-#[expect(
-    clippy::too_many_lines,
-    reason = "reader task, writer loop and metrics share state; splitting it is a refactor, not a lint fix"
-)]
 async fn stream_file_to_quic(
     mut send: SendStream,
     file_path: &str,
@@ -2692,73 +2761,15 @@ async fn stream_file_to_quic(
 ) -> Result<(), String> {
     use std::time::Instant;
 
-    const CHUNK_SIZE: usize = 1024 * 1024; // 1 MB
     const CHANNEL_CAPACITY: usize = 4; // Bound memory at ~4MB
 
     let t0 = Instant::now();
     let (chunk_tx, mut chunk_rx) = mpsc::channel::<Vec<u8>>(CHANNEL_CAPACITY);
 
-    // Blocking reader task: reads file in 1MB chunks and sends via bounded channel
+    // The closure owns `chunk_tx`, so its return drops it and signals end of data.
     let file_path_owned = file_path.to_string();
     let reader_handle = tokio::task::spawn_blocking(move || {
-        use std::io::{Read, Seek, SeekFrom};
-        let mut file = match std::fs::File::open(&file_path_owned) {
-            Ok(f) => f,
-            Err(e) => {
-                tracing::error!("File open error: {}", e);
-                return Err(format!("Failed to open {file_path_owned}: {e}"));
-            }
-        };
-        if let Err(e) = file.seek(SeekFrom::Start(offset)) {
-            tracing::error!("Seek error: {}", e);
-            return Err(format!("Failed to seek {file_path_owned}: {e}"));
-        }
-
-        // Kept in u64: on a 32-bit target a range over 4 GiB would truncate
-        // if narrowed to usize up front.
-        let mut remaining = length;
-        let mut io_nanos: u64 = 0;
-        let mut backpressure_nanos: u64 = 0;
-        let mut chunk_count: u32 = 0;
-
-        while remaining > 0 {
-            let to_read = usize::try_from(remaining).map_or(CHUNK_SIZE, |r| r.min(CHUNK_SIZE));
-            let mut buf = vec![0u8; to_read];
-
-            let io_start = Instant::now();
-            match file.read_exact(&mut buf) {
-                Ok(()) => {}
-                Err(e) => {
-                    tracing::error!("Read error: {}", e);
-                    return Err(format!(
-                        "Failed to read {file_path_owned} after {chunk_count} chunks: {e}"
-                    ));
-                }
-            }
-            io_nanos += duration_nanos(io_start.elapsed());
-
-            remaining -= to_read as u64;
-            chunk_count += 1;
-
-            // Blocking send — back-pressures when channel is full
-            let bp_start = Instant::now();
-            if chunk_tx.blocking_send(buf).is_err() {
-                // Receiver dropped (QUIC write failed or stream cancelled)
-                tracing::debug!("stream_file_to_quic: receiver dropped, stopping read");
-                return Ok((
-                    io_nanos / 1_000_000,
-                    backpressure_nanos / 1_000_000,
-                    chunk_count,
-                ));
-            }
-            backpressure_nanos += duration_nanos(bp_start.elapsed());
-        }
-        // chunk_tx is dropped here, signalling end of data
-        Ok((
-            io_nanos / 1_000_000,
-            backpressure_nanos / 1_000_000,
-            chunk_count,
-        ))
+        read_file_chunks(&file_path_owned, offset, length, &chunk_tx)
     });
 
     // Async QUIC writer: receives chunks and writes length-prefixed data
@@ -3408,12 +3419,35 @@ async fn do_send_request(conn: Connection, request: MydiaRequest) -> Result<Mydi
     Ok(response)
 }
 
+/// Reads the length-prefixed header that opens an HLS response.
+async fn read_hls_header(recv: &mut RecvStream) -> Result<HlsResponseHeader, String> {
+    let mut len_buf = [0u8; 4];
+    recv.read_exact(&mut len_buf)
+        .await
+        .map_err(|e| format!("Failed to read header length: {e}"))?;
+    let header_len = u32::from_be_bytes(len_buf) as usize;
+
+    if header_len == 0 {
+        return Err("Empty header received".to_string());
+    }
+
+    let mut header_data = vec![0u8; header_len];
+    recv.read_exact(&mut header_data)
+        .await
+        .map_err(|e| format!("Failed to read header: {e}"))?;
+
+    let header_response: MydiaResponse = serde_cbor::from_slice(&header_data)
+        .map_err(|e| format!("Failed to decode header: {e}"))?;
+
+    match header_response {
+        MydiaResponse::HlsHeader(h) => Ok(h),
+        MydiaResponse::Error(e) => Err(format!("Server error: {e}")),
+        _ => Err("Unexpected response type".to_string()),
+    }
+}
+
 /// Send an HLS streaming request to a connected peer (client-side).
 /// Returns a streaming response with header and channel for chunks.
-#[expect(
-    clippy::too_many_lines,
-    reason = "request, header decode and the spawned reader share timing state; splitting it is a refactor, not part of this fix"
-)]
 async fn do_send_hls_request(
     conn: Connection,
     request: HlsRequest,
@@ -3446,30 +3480,7 @@ async fn do_send_hls_request(
         .map_err(|e| format!("Failed to finish send: {e}"))?;
     let request_sent_ms = duration_ms(t0.elapsed());
 
-    // Read the header (length-prefixed)
-    let mut len_buf = [0u8; 4];
-    recv.read_exact(&mut len_buf)
-        .await
-        .map_err(|e| format!("Failed to read header length: {e}"))?;
-    let header_len = u32::from_be_bytes(len_buf) as usize;
-
-    if header_len == 0 {
-        return Err("Empty header received".to_string());
-    }
-
-    let mut header_data = vec![0u8; header_len];
-    recv.read_exact(&mut header_data)
-        .await
-        .map_err(|e| format!("Failed to read header: {e}"))?;
-
-    let header_response: MydiaResponse = serde_cbor::from_slice(&header_data)
-        .map_err(|e| format!("Failed to decode header: {e}"))?;
-
-    let header = match header_response {
-        MydiaResponse::HlsHeader(h) => h,
-        MydiaResponse::Error(e) => return Err(format!("Server error: {e}")),
-        _ => return Err("Unexpected response type".to_string()),
-    };
+    let header = read_hls_header(&mut recv).await?;
     let header_received_ms = duration_ms(t0.elapsed());
 
     tracing::info!(

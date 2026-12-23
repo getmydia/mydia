@@ -495,6 +495,7 @@ impl PluginsService {
         Ok(())
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn setup_prepare(
         &self,
         session: &mut SetupSession,

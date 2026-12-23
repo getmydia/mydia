@@ -919,7 +919,6 @@ impl Library {
         Ok(inserted)
     }
 
-    #[expect(clippy::too_many_lines, reason = "one match phase port")]
     async fn write_run_match_phase(
         &self,
         run_id: Uuid,
@@ -1013,7 +1012,16 @@ impl Library {
             .await
             .map_err(ImportPhaseError::from_library)?;
         }
+        self.finish_match_phase(run_id, lp_id).await
+    }
 
+    /// Completes the match phase, or fails it when a candidate is still
+    /// outstanding after every page was matched.
+    async fn finish_match_phase(
+        &self,
+        run_id: Uuid,
+        lp_id: Uuid,
+    ) -> Result<ImportPhaseOutcome, ImportPhaseError> {
         let outstanding = self
             .count_outstanding_candidates(lp_id, UtcSeconds::new(self.clock.now()))
             .await

@@ -406,13 +406,15 @@ fn full_playlist_uniform_4s_with_endlist() {
     for case in FIXTURE["playlists"].as_array().unwrap() {
         let duration = case["duration"].as_f64().unwrap();
         assert_eq!(
-            segments::full_playlist(duration).as_deref(),
+            SegmentPlan::build(duration)
+                .map(|plan| plan.playlist())
+                .as_deref(),
             case["playlist"].as_str(),
             "{duration}"
         );
     }
-    assert_eq!(segments::full_playlist(0.0), None);
-    assert_eq!(segments::full_playlist(f64::NAN), None);
+    assert_eq!(SegmentPlan::build(0.0).map(|plan| plan.count), None);
+    assert_eq!(SegmentPlan::build(f64::NAN).map(|plan| plan.count), None);
 
     let plan = SegmentPlan::build(10.0).unwrap();
     assert_eq!(plan.count, 3);

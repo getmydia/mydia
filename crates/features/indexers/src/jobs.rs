@@ -669,6 +669,7 @@ fn state_events(state: &AppState) -> &EventBus {
 }
 
 /// Search one target and apply blacklist, ranking, grab delay and backoff.
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 async fn search_and_grab(
     state: &AppState,
     service: &IndexersService,
@@ -1120,11 +1121,16 @@ impl MovieSearchWorker {
         search_and_grab(&self.state, service, &ctx).await
     }
 
-    async fn run_upgrade(&self, movie_id: Uuid, media_file_id: Uuid, args: &SearchArgs) -> Outcome {
-        let (service, library) = service_and_library(&self.state);
+    /// The movie and the file to upgrade, or the outcome that ends the job when
+    /// either is gone.
+    async fn load_upgrade_target(
+        library: &Library,
+        movie_id: Uuid,
+        media_file_id: Uuid,
+    ) -> Result<(ApiItem, MediaFileInput), Outcome> {
         let items = match library.api_items(&[movie_id]).await {
             Ok(items) => items,
-            Err(error) => return Outcome::Error(error.to_string()),
+            Err(error) => return Err(Outcome::Error(error.to_string())),
         };
         let Some(movie) = items.into_iter().next() else {
             tracing::info!(
@@ -1132,19 +1138,28 @@ impl MovieSearchWorker {
                 media_file_id = %media_file_id,
                 "Skipping upgrade search - media item or file no longer exists"
             );
-            return Outcome::Ok;
+            return Err(Outcome::Ok);
         };
-        let file = match library.upgrade_media_file(media_file_id).await {
-            Ok(Some(file)) if !file.trashed => file,
+        match library.upgrade_media_file(media_file_id).await {
+            Ok(Some(file)) if !file.trashed => Ok((movie, file.input)),
             Ok(_) => {
                 tracing::info!(
                     media_item_id = %movie_id,
                     media_file_id = %media_file_id,
                     "Skipping upgrade search - media item or file no longer exists"
                 );
-                return Outcome::Ok;
+                Err(Outcome::Ok)
             }
-            Err(error) => return Outcome::Error(error.to_string()),
+            Err(error) => Err(Outcome::Error(error.to_string())),
+        }
+    }
+
+    async fn run_upgrade(&self, movie_id: Uuid, media_file_id: Uuid, args: &SearchArgs) -> Outcome {
+        let (service, library) = service_and_library(&self.state);
+        let (movie, file) = match Self::load_upgrade_target(&library, movie_id, media_file_id).await
+        {
+            Ok(target) => target,
+            Err(outcome) => return outcome,
         };
         if args.recheck && !movie.monitored {
             tracing::info!(
@@ -1188,7 +1203,7 @@ impl MovieSearchWorker {
             "recheck": true,
         });
         let filter = UpgradeFilter {
-            file: file.input,
+            file,
             profile: profile.as_comparator(),
             media_type: MediaType::Movie,
             audio_policy: policy,
@@ -1257,6 +1272,7 @@ impl Worker for MovieSearchWorker {
 }
 
 impl MovieSearchWorker {
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn run(&self, job: &Job, args: &SearchArgs) -> Outcome {
         let (service, library) = service_and_library(&self.state);
         match args.mode.as_str() {
@@ -1636,6 +1652,7 @@ impl TVShowSearchWorker {
             .collect()
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn search_show(
         &self,
         show: &ApiItem,
@@ -1786,6 +1803,7 @@ impl TVShowSearchWorker {
         Ok(outcome)
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn run_upgrade_episode(
         &self,
         episode_id: Uuid,
@@ -1920,6 +1938,7 @@ impl TVShowSearchWorker {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn run_upgrade_season(
         &self,
         media_item_id: Uuid,
@@ -2174,6 +2193,7 @@ impl Worker for TVShowSearchWorker {
 }
 
 impl TVShowSearchWorker {
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn run(&self, job: &Job, args: &SearchArgs) -> Outcome {
         let (service, library) = service_and_library(&self.state);
         match args.mode.as_str() {

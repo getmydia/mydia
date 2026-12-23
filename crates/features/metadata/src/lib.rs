@@ -46,8 +46,8 @@ pub use api::{DiscoverCategory, DiscoverItem, DiscoverPage, IgnoredTitle};
 pub use error::MetadataError;
 pub use ignores::IgnoreKey;
 pub use matcher::{
-    AUTO_ACCEPT_THRESHOLD, BatchMatcher, IngestDecision, MatchError, MatchResult, MatchType,
-    MetadataCandidateMatcher, MetadataMatcher, ParsedPathInfo, decide_ingest, parse_candidate_path,
+    AUTO_ACCEPT_THRESHOLD, BatchMatcher, MatchError, MatchResult, MatchType,
+    MetadataCandidateMatcher, MetadataMatcher, ParsedPathInfo, parse_candidate_path,
 };
 pub use options::{
     DiscoverOptions, FetchOptions, ImageOptions, SearchOptions, SeasonOptions, SeasonOrder,

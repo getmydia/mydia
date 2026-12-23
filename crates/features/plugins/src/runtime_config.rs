@@ -173,6 +173,7 @@ fn string_map(value: &Value) -> Option<Map<String, Value>> {
 
 /// Reads every plugin declaration from `config` (YAML then env, env appending
 /// after YAML, as `Loader.load/1`).
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
     let mut out = PluginsRuntime::default();
     let env = config.env_with_prefix("PLUGIN_");

@@ -22,11 +22,14 @@ static LIMITER: LazyLock<Mutex<Limiter>> = LazyLock::new(|| {
 /// Takes a slot for `(provider, api_key)` against `budget`, or `false` when
 /// the window is full.
 pub(super) fn acquire(provider: Provider, api_key: &str, budget: (usize, Duration)) -> bool {
+    acquire_at(Instant::now(), provider, api_key, budget)
+}
+
+fn acquire_at(now: Instant, provider: Provider, api_key: &str, budget: (usize, Duration)) -> bool {
     let (requests, window) = budget;
     if requests == 0 || window.is_zero() {
         return true;
     }
-    let now = Instant::now();
     let mut limiter = LIMITER.lock().unwrap_or_else(PoisonError::into_inner);
     let slots = limiter
         .slots
@@ -64,11 +67,13 @@ mod tests {
     #[test]
     fn frees_slots_after_the_window_passes() {
         let key = unique_key("window");
-        let budget = (1, Duration::from_millis(20));
-        assert!(acquire(Provider::TorBox, &key, budget));
-        assert!(!acquire(Provider::TorBox, &key, budget));
-        std::thread::sleep(Duration::from_millis(30));
-        assert!(acquire(Provider::TorBox, &key, budget));
+        let window = Duration::from_mins(1);
+        let budget = (1, window);
+        let start = Instant::now();
+        assert!(acquire_at(start, Provider::TorBox, &key, budget));
+        assert!(!acquire_at(start + window, Provider::TorBox, &key, budget));
+        let after = start + window + Duration::from_millis(1);
+        assert!(acquire_at(after, Provider::TorBox, &key, budget));
     }
 
     #[test]

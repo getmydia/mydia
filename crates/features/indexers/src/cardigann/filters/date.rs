@@ -797,7 +797,6 @@ fn strftime_directive(c: &mut Cursor<'_>) -> Option<Vec<Directive>> {
         let d = rest.chars().next()?;
         (&rest[..d.len_utf8()], d.len_utf8())
     };
-    let any = Width::Any;
     let list = match directive {
         "Y" | "G" => vec![forced(Field::Year4, 4, padding)],
         "y" | "g" => vec![forced(Field::Year2, 2, padding)],
@@ -829,6 +828,17 @@ fn strftime_directive(c: &mut Cursor<'_>) -> Option<Vec<Directive>> {
         "z" => vec![Directive::ZOffs],
         ":z" => vec![Directive::ZOffsColon],
         "::z" => vec![Directive::ZOffsSec],
+        "n" | "t" => vec![Directive::Broken],
+        _ => composite_directive(directive, flag)?,
+    };
+    c.advance(len);
+    Some(list)
+}
+
+/// A directive that stands for a whole date or time, such as `%F` or `%T`.
+fn composite_directive(directive: &str, flag: Option<Padding>) -> Option<Vec<Directive>> {
+    let any = Width::Any;
+    let list = match directive {
         "D" => vec![
             int(Field::Month, fixed(2)),
             int(Field::Day, fixed(2)),
@@ -884,10 +894,8 @@ fn strftime_directive(c: &mut Cursor<'_>) -> Option<Vec<Directive>> {
             Directive::Literal('-'),
             int(Field::Year4, Width::Fixed { max: 4, min: 1 }),
         ],
-        "n" | "t" => vec![Directive::Broken],
         _ => return None,
     };
-    c.advance(len);
     Some(list)
 }
 
@@ -934,6 +942,7 @@ fn run(directives: &[Directive], input: &str, now: DateTime<Utc>) -> Parse {
     apply_tokens(tokens, now)
 }
 
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 fn parse_directive(directive: &Directive, c: &mut Cursor<'_>) -> Result<Option<Token>, Parse> {
     let fail = Err(Parse::Fail);
     let token = match directive {

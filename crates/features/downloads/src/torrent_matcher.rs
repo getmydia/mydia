@@ -8,7 +8,6 @@
 )]
 #![allow(
     clippy::similar_names,
-    clippy::too_many_lines,
     reason = "faithful port of TorrentMatcher's scoring and reason builders"
 )]
 

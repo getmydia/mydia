@@ -431,23 +431,8 @@ struct RawIndexer {
 /// One schema field and the changeset message it failed with.
 type IndexerFieldError = (&'static str, String);
 
-/// Casts and validates one indexer entry like
-/// `Mydia.Config.Schema.indexer_changeset/2`. Collects every field error.
-fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, Vec<IndexerFieldError>> {
-    let mut errors: Vec<IndexerFieldError> = Vec::new();
-
-    let name = if let Some(name) = raw
-        .name
-        .map(|n| n.trim().to_owned())
-        .filter(|n| !n.is_empty())
-    {
-        name
-    } else {
-        errors.push(("name", "can't be blank".to_owned()));
-        String::new()
-    };
-    let kind = if let Some(raw_kind) = raw
-        .kind
+fn cast_indexer_type(raw_kind: Option<String>, errors: &mut Vec<IndexerFieldError>) -> String {
+    if let Some(raw_kind) = raw_kind
         .map(|k| k.trim().to_ascii_lowercase())
         .filter(|k| !k.is_empty())
     {
@@ -468,7 +453,50 @@ fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, Vec<Inde
     } else {
         errors.push(("type", "can't be blank".to_owned()));
         String::new()
+    }
+}
+
+fn cast_connection_settings(
+    settings: Value,
+    kind: &str,
+    errors: &mut Vec<IndexerFieldError>,
+) -> Option<Value> {
+    if !settings.is_object() {
+        errors.push(("connection_settings", "must be a map".to_owned()));
+        return None;
+    }
+    if kind != "newznab" {
+        return Some(settings);
+    }
+    let mut map = as_object(&settings);
+    match normalize_newznab_api_path(map.get("api_path").cloned()) {
+        Ok(api_path) => {
+            map.insert("api_path".to_owned(), Value::String(api_path));
+            Some(Value::Object(map))
+        }
+        Err(message) => {
+            errors.push(("connection_settings", message));
+            None
+        }
+    }
+}
+
+/// Casts and validates one indexer entry like
+/// `Mydia.Config.Schema.indexer_changeset/2`. Collects every field error.
+fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, Vec<IndexerFieldError>> {
+    let mut errors: Vec<IndexerFieldError> = Vec::new();
+
+    let name = if let Some(name) = raw
+        .name
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+    {
+        name
+    } else {
+        errors.push(("name", "can't be blank".to_owned()));
+        String::new()
     };
+    let kind = cast_indexer_type(raw.kind, &mut errors);
     // Kept as declared, as Elixir lists it; the adapters normalize it.
     let base_url = if let Some(url) = raw.base_url.filter(|b| !b.trim().is_empty()) {
         match validate_base_url(&normalize_url(&url)) {
@@ -504,29 +532,7 @@ fn cast_runtime_indexer(raw: RawIndexer) -> Result<IndexerConfigRecord, Vec<Inde
     if timeout <= 0 {
         errors.push(("timeout", "must be greater than 0".to_owned()));
     }
-    let settings = if raw.connection_settings.is_object() {
-        Some(raw.connection_settings)
-    } else {
-        errors.push(("connection_settings", "must be a map".to_owned()));
-        None
-    };
-    let settings = match (settings, kind.as_str()) {
-        (Some(settings), "newznab") => {
-            let mut map = as_object(&settings);
-            match normalize_newznab_api_path(map.get("api_path").cloned()) {
-                Ok(api_path) => {
-                    map.insert("api_path".to_owned(), Value::String(api_path));
-                    Some(Value::Object(map))
-                }
-                Err(message) => {
-                    errors.push(("connection_settings", message));
-                    None
-                }
-            }
-        }
-        (Some(settings), _) => Some(settings),
-        (None, _) => None,
-    };
+    let settings = cast_connection_settings(raw.connection_settings, &kind, &mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }

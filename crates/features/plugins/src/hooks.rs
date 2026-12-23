@@ -1303,6 +1303,49 @@ impl DefaultHooks {
         mydia_jobs::Jobs::new(self.db.clone(), self.clock.clone())
     }
 
+    /// Queues a new show's `EpisodeFetch`, or fetches the episodes and queues
+    /// the search here when it cannot be queued.
+    async fn fetch_added_show_episodes(&self, media_item_id: Uuid, defaults: &AddDefaults) {
+        let jobs = self.jobs();
+        if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
+            &jobs,
+            media_item_id,
+            Some(defaults.season_monitoring.as_str()),
+            defaults.search_on_add,
+        )
+        .await
+        {
+            tracing::warn!(
+                media_item_id = %media_item_id,
+                %error,
+                "media-add failed to enqueue EpisodeFetch; fetching episodes inline"
+            );
+            if let Err(fetch_error) = mydia_metadata::jobs::fetch_episodes_inline(
+                &self.metadata(),
+                &self.library(),
+                media_item_id,
+                defaults.season_monitoring.as_str(),
+            )
+            .await
+            {
+                tracing::warn!(
+                    media_item_id = %media_item_id,
+                    error = %fetch_error,
+                    "media-add inline episode fetch failed"
+                );
+            }
+            if defaults.search_on_add
+                && let Err(error) = self.queue_movie_or_show_search(media_item_id, true).await
+            {
+                tracing::warn!(
+                    media_item_id = %media_item_id,
+                    %error,
+                    "media-add failed to queue the search on add"
+                );
+            }
+        }
+    }
+
     /// `Mydia.Search.maybe_queue_search/2` for one new item: `MovieSearch` in
     /// `specific` mode or `TVShowSearch` in `show` mode, both with
     /// `bypass_delay`, as `Search.auto_search_job/2` builds them.
@@ -2252,45 +2295,8 @@ impl PlatformHooks for DefaultHooks {
                 // `search_on_add` and queues the show search once episodes
                 // exist.
                 if is_show {
-                    let jobs = self.jobs();
-                    if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
-                        &jobs,
-                        media_item_id,
-                        Some(defaults.season_monitoring.as_str()),
-                        defaults.search_on_add,
-                    )
-                    .await
-                    {
-                        tracing::warn!(
-                            media_item_id = %media_item_id,
-                            %error,
-                            "media-add failed to enqueue EpisodeFetch; fetching episodes inline"
-                        );
-                        if let Err(fetch_error) = mydia_metadata::jobs::fetch_episodes_inline(
-                            &self.metadata(),
-                            &self.library(),
-                            media_item_id,
-                            defaults.season_monitoring.as_str(),
-                        )
-                        .await
-                        {
-                            tracing::warn!(
-                                media_item_id = %media_item_id,
-                                error = %fetch_error,
-                                "media-add inline episode fetch failed"
-                            );
-                        }
-                        if defaults.search_on_add
-                            && let Err(error) =
-                                self.queue_movie_or_show_search(media_item_id, true).await
-                        {
-                            tracing::warn!(
-                                media_item_id = %media_item_id,
-                                %error,
-                                "media-add failed to queue the search on add"
-                            );
-                        }
-                    }
+                    self.fetch_added_show_episodes(media_item_id, defaults)
+                        .await;
                 } else if defaults.search_on_add
                     && let Err(error) = self.queue_movie_or_show_search(media_item_id, false).await
                 {
@@ -2798,6 +2804,7 @@ impl PlatformHooks for DefaultHooks {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn execute_media_add_in(
         &self,
         txn: &DatabaseTransaction,

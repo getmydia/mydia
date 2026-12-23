@@ -97,13 +97,6 @@ pub enum MatchError {
     Library(String),
 }
 
-/// Ingest decision (`Mydia.Library.FileIngest.decide/4`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IngestDecision {
-    Promote,
-    Candidate,
-}
-
 fn system_admin() -> Principal {
     Principal::new(
         Uuid::nil(),
@@ -164,30 +157,6 @@ pub fn parse_candidate_path(
         is_extra: parsed.is_extra,
         external_id,
         external_provider,
-    }
-}
-
-/// `Mydia.Library.FileIngest.decide/4` under `:unattended` policy.
-pub fn decide_ingest(
-    parsed: &ParsedPathInfo,
-    match_result: &MatchResult,
-    library_tv_provider: Option<Provider>,
-    threshold: f64,
-) -> IngestDecision {
-    if parsed.is_sample || parsed.is_trailer || parsed.is_extra {
-        return IngestDecision::Candidate;
-    }
-    if !match_result.from_local_db
-        && parsed.media_type == Some(MediaKind::TvShow)
-        && let Some(lib_provider) = library_tv_provider
-        && lib_provider != match_result.provider_type
-    {
-        return IngestDecision::Candidate;
-    }
-    if match_result.match_confidence >= threshold {
-        IngestDecision::Promote
-    } else {
-        IngestDecision::Candidate
     }
 }
 

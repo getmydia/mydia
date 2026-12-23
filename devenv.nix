@@ -292,6 +292,13 @@ in
       files = "\\.rs$|^scripts/check_rust_dead_pub\\.py$";
       pass_filenames = false;
     };
+    rust-size-budget = {
+      enable = true;
+      name = "no new oversized functions (rust-size-budget.toml)";
+      entry = "scripts/check_rust_size_budget.py";
+      files = "\\.rs$|^rust-size-budget\\.toml$|^scripts/check_rust_(size_budget|dead_pub)\\.py$";
+      pass_filenames = false;
+    };
     dart-format = {
       enable = true;
       name = "dart format";

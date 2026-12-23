@@ -518,12 +518,9 @@ fn slugify(label: &str) -> String {
     slug.trim_matches('-').to_owned()
 }
 
-/// `Import.parse/1`: parses a daisyUI theme block into validated variables.
-#[expect(
-    clippy::too_many_lines,
-    reason = "mirrors the sequential import parser's error collection"
-)]
-pub fn parse_theme(css: &str) -> Result<ParsedTheme, Vec<String>> {
+/// The theme name in the block's selector, if any, and the declarations
+/// between its braces.
+fn split_theme_block(css: &str) -> Result<(Option<String>, String), Vec<String>> {
     if css.len() > MAX_BYTES {
         return Err(vec![format!(
             "The theme is larger than {} KB.",
@@ -534,8 +531,8 @@ pub fn parse_theme(css: &str) -> Result<ParsedTheme, Vec<String>> {
         return Err(vec!["internal".to_owned()]);
     };
     let stripped = comment.replace_all(css, "");
-    let (selector, body) = match stripped.find('{') {
-        None => (None, stripped.to_string()),
+    match stripped.find('{') {
+        None => Ok((None, stripped.to_string())),
         Some(open) => {
             let selector_part = &stripped[..open];
             let rest = &stripped[open + 1..];
@@ -544,10 +541,20 @@ pub fn parse_theme(css: &str) -> Result<ParsedTheme, Vec<String>> {
                     "The theme block has an opening brace but no closing brace.".to_owned(),
                 ]);
             };
-            (selector_name(selector_part), rest[..close].to_owned())
+            Ok((selector_name(selector_part), rest[..close].to_owned()))
         }
-    };
+    }
+}
 
+struct Declarations {
+    name: Option<String>,
+    scheme: String,
+    variables: Map<String, Value>,
+    ignored: Vec<String>,
+    errors: Vec<String>,
+}
+
+fn parse_declarations(body: &str) -> Declarations {
     let key_re = regex(r"^[a-z0-9-]+$");
     let mut name: Option<String> = None;
     let mut scheme = String::from("light");
@@ -598,6 +605,25 @@ pub fn parse_theme(css: &str) -> Result<ParsedTheme, Vec<String>> {
             _ => ignored.push(key),
         }
     }
+    Declarations {
+        name,
+        scheme,
+        variables,
+        ignored,
+        errors,
+    }
+}
+
+/// `Import.parse/1`: parses a daisyUI theme block into validated variables.
+pub fn parse_theme(css: &str) -> Result<ParsedTheme, Vec<String>> {
+    let (selector, body) = split_theme_block(css)?;
+    let Declarations {
+        name,
+        scheme,
+        variables,
+        ignored,
+        mut errors,
+    } = parse_declarations(&body);
 
     let label = selector.or_else(|| name.clone());
     let slug = label.as_deref().map(slugify).unwrap_or_default();

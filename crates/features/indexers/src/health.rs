@@ -551,12 +551,6 @@ pub fn health_details(
     details
 }
 
-/// `IndexerController` error for cooling health: formatted helper used by
-/// display. Kept here so tests can assert the exact wording.
-pub fn format_clock(at: DateTime<Utc>) -> String {
-    at.format("%H:%M").to_string()
-}
-
 #[async_trait::async_trait]
 impl mydia_system::hooks::IndexerHealthSource for IndexersService {
     async fn statuses(&self) -> Result<Vec<String>, String> {
