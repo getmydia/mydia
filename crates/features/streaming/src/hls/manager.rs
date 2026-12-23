@@ -24,7 +24,7 @@ use mydia_library::storage::redact_text;
 use mydia_library::{Library, PlayableFile};
 use mydia_media::Tools;
 use mydia_subtitles::image_track::image_dir;
-use mydia_subtitles::{ImageTrackState, Subtitles, SubtitlesError};
+use mydia_subtitles::{FillState, ImageTrackState, Subtitles, SubtitlesError};
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
 };
@@ -558,8 +558,8 @@ impl HlsManager {
     /// (`SessionFiles.resolve/3`), heartbeating it. `index.m3u8` is the
     /// FULL playlist, or ffmpeg's once it exists (waiting up to `wait`);
     /// a FULL segment waits up to `wait` for the encoder or moves it;
-    /// `subs_*` files are materialized; anything else is a file in the
-    /// session directory.
+    /// `subs_*` files are materialized (a window anew each time); anything
+    /// else is a file in the session directory.
     pub async fn resolve(
         &self,
         p: &Principal,
@@ -620,36 +620,8 @@ impl HlsManager {
         session: &HlsSession,
         name: &str,
     ) -> Result<SessionFile, StreamingError> {
-        let subtitles = Subtitles::new(self.db.clone()).with_clock(self.clock.clone());
-        if let Some(index) = files::image_subtitle_index(name) {
-            return match subtitles
-                .image_track(&session.file, index, &image_dir(&session.file))
-                .await
-            {
-                ImageTrackState::Ready(path) => Ok(SessionFile::new(path, name)),
-                ImageTrackState::Pending => Err(StreamingError::SubtitlePending),
-                ImageTrackState::Failed => Err(StreamingError::SubtitleFailed),
-            };
-        }
-        if let Some(track) = files::text_subtitle_track(name) {
-            let result = subtitles
-                .session_vtt(&session.file, track, &session.dir)
-                .await;
-            if session.closed() {
-                // The extraction may have recreated the directory of a
-                // session that ended meanwhile.
-                session.remove_dir().await;
-                return Err(StreamingError::SessionNotFound);
-            }
-            return match result {
-                Ok(path) => Ok(SessionFile::new(path, name)),
-                Err(SubtitlesError::ImageSubtitle) => Err(StreamingError::ImageSubtitle),
-                Err(SubtitlesError::Extraction(_)) => Err(StreamingError::SubtitleFailed),
-                Err(error) => {
-                    tracing::warn!(%error, "session subtitle unavailable");
-                    Err(StreamingError::NotFound)
-                }
-            };
+        if let Some(file) = self.subtitle_file(session, name).await? {
+            return Ok(file);
         }
         let path = files::safe_path(&session.dir, name).ok_or(StreamingError::PathTraversal)?;
         if is_file(&path).await {
@@ -657,6 +629,48 @@ impl HlsManager {
         } else {
             Err(StreamingError::NotFound)
         }
+    }
+
+    /// The subtitle file `name` stands for, `None` when it is no subtitle
+    /// name.
+    async fn subtitle_file(
+        &self,
+        session: &HlsSession,
+        name: &str,
+    ) -> Result<Option<SessionFile>, StreamingError> {
+        let subtitles = Subtitles::new(self.db.clone())
+            .with_clock(self.clock.clone())
+            .with_library(session.library.clone());
+        if let Some(index) = files::image_subtitle_index(name) {
+            return match subtitles
+                .image_track(&session.file, index, &image_dir(&session.file))
+                .await
+            {
+                ImageTrackState::Ready(path) => Ok(Some(SessionFile::new(path, name))),
+                ImageTrackState::Pending => Err(StreamingError::SubtitlePending),
+                ImageTrackState::Failed => Err(StreamingError::SubtitleFailed),
+            };
+        }
+        let result = if let Some((index, at_s)) = files::window_subtitle(name) {
+            session.set_subtitle_at(index, at_s);
+            window_file(&subtitles, session, index, at_s).await
+        } else if let Some(index) = files::full_subtitle(name) {
+            full_file(&subtitles, session, index).await
+        } else if let Some(track) = files::text_subtitle_track(name) {
+            subtitles
+                .session_vtt(&session.file, track, &session.dir)
+                .await
+                .map_err(subtitle_error)
+        } else {
+            return Ok(None);
+        };
+        if session.closed() {
+            // The extraction may have recreated the directory of a session
+            // that ended meanwhile.
+            session.remove_dir().await;
+            return Err(StreamingError::SessionNotFound);
+        }
+        result.map(|path| Some(SessionFile::new(path, name)))
     }
 
     /// Ends every session idle for the idle timeout or longer. Returns how
@@ -870,6 +884,63 @@ fn info(session: &HlsSession, started: bool) -> SessionInfo {
         start_position: session.opts.start_position,
         effective_start_position: session.effective_start,
         started,
+    }
+}
+
+/// Writes the cues around `at_s` to the session directory. Extracted again for
+/// every request: the track's offset may have changed since the last one.
+async fn window_file(
+    subtitles: &Subtitles,
+    session: &HlsSession,
+    index: u32,
+    at_s: u64,
+) -> Result<PathBuf, StreamingError> {
+    let body = subtitles
+        .window_vtt(&session.file, index, at_s)
+        .await
+        .map_err(subtitle_error)?;
+    let path = session.dir.join(format!("subs_{index}.at_{at_s}.vtt"));
+    let tmp = path.with_extension(format!("tmp-{}", Uuid::new_v4()));
+    let written = async {
+        tokio::fs::write(&tmp, body).await?;
+        tokio::fs::rename(&tmp, &path).await
+    }
+    .await;
+    if let Err(error) = written {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        tracing::warn!(session_id = %session.id, %error, "could not write a subtitle window");
+        return Err(StreamingError::SubtitleFailed);
+    }
+    Ok(path)
+}
+
+/// The whole track in the subtitle cache, never copied to the session: its
+/// path changes with the track's offset.
+async fn full_file(
+    subtitles: &Subtitles,
+    session: &HlsSession,
+    index: u32,
+) -> Result<PathBuf, StreamingError> {
+    match subtitles
+        .full_vtt(&session.file, index, session.subtitle_at(index))
+        .await
+        .map_err(subtitle_error)?
+    {
+        FillState::Ready(path) => Ok(path),
+        FillState::Pending => Err(StreamingError::SubtitlePending),
+        FillState::Failed => Err(StreamingError::SubtitleFailed),
+    }
+}
+
+fn subtitle_error(error: SubtitlesError) -> StreamingError {
+    match error {
+        SubtitlesError::ImageSubtitle => StreamingError::ImageSubtitle,
+        SubtitlesError::Extraction(_) => StreamingError::SubtitleFailed,
+        error => {
+            let error = redact_text(&error.to_string());
+            tracing::warn!(%error, "session subtitle unavailable");
+            StreamingError::NotFound
+        }
     }
 }
 

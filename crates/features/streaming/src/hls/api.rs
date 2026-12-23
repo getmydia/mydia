@@ -264,7 +264,7 @@ pub(crate) async fn master_playlist(
     tag = "hls",
     params(
         ("session_id" = String, Path, description = "Session id"),
-        ("segment" = String, Path, description = "`segment_NNNNN.ts`, `subs_<track>.vtt` or `subs_<index>.mks`")
+        ("segment" = String, Path, description = "`segment_NNNNN.ts`, `subs_<track>.vtt`, `subs_<index>.mks`, `subs_<index>.at_<seconds>.vtt` (an embedded text track's cues from 10 s before that position to 120 s after it) or `subs_<index>.full.vtt` (the whole embedded text track, 503 while it is extracted in the background: ask again every few seconds)")
     ),
     responses(
         (status = 200, description = "The file"),

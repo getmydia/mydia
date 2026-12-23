@@ -40,12 +40,17 @@ use mydia_streaming::hls::manager::{
     HlsManager, HlsMode, SEGMENT_WAIT, SessionEnded, SessionOpts, Timeouts,
 };
 use mydia_streaming::{StreamingError, StreamingFeature};
+use mydia_subtitles::fill::chunks_extracted;
 use sea_orm::EntityTrait as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
 const TS: &str = "2026-08-18T21:01:36Z";
+/// The one line of every subtitle track here.
+const CUE: &str = "Paper lanterns at noon";
+/// How long the background fill of a 12 s file may take.
+const FILL_WAIT: Duration = Duration::from_secs(10);
 
 /// Signs users in by cookie `mydia_session=<user id>`.
 #[derive(Default)]
@@ -360,6 +365,67 @@ impl Env {
         ])
         .await;
         file
+    }
+
+    /// A movie of `seconds` whose stream 2 is an SRT track with [`CUE`] from
+    /// 1 s to 3 s, and whose stored streams also name a bitmap track 3. On
+    /// the S3 library when there is one.
+    async fn subtitled_movie_file(&self, seconds: u32) -> Uuid {
+        let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
+        let srt = format!("1\n00:00:01,000 --> 00:00:03,000\n{CUE}\n");
+        let synth = Synth {
+            seconds,
+            width: 160,
+            height: 90,
+            subtitle_srt: Some(&srt),
+            ..Synth::default()
+        };
+        let folder = self.dir.path().join(file.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = video(&folder, "film", &synth);
+        if let Some(bucket) = &self.bucket {
+            bucket.put(
+                &format!("media/{file}/film.mkv"),
+                std::fs::read(path).unwrap(),
+            );
+        }
+        let metadata = json!({
+            "container": "mkv", "duration": f64::from(seconds), "width": 160, "height": 90,
+            "streams": [
+                {"index": 0, "type": "video", "codec": "h264"},
+                {"index": 1, "type": "audio", "codec": "aac"},
+                {"index": 2, "type": "subtitle", "codec": "subrip", "language": "eng"},
+                {"index": 3, "type": "subtitle", "codec": "hdmv_pgs_subtitle", "language": "eng"},
+            ],
+        });
+        let library = self.s3.unwrap_or(self.library);
+        self.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Film', 'movie', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 codec, audio_codec, metadata, analyzed_at, inserted_at, updated_at) VALUES \
+                 ('{file}', '{movie}', '{library}', '{file}/film.mkv', 'H.264 (High)', 'AAC', \
+                 '{metadata}', '{TS}', '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+        file
+    }
+
+    /// Asks for `uri` every 100 ms while it is a 503, as a player polls.
+    async fn poll(&self, uri: &str, who: &Principal, within: Duration) -> Reply {
+        let deadline = tokio::time::Instant::now() + within;
+        loop {
+            let res = self.get(uri, who).await;
+            if res.status != StatusCode::SERVICE_UNAVAILABLE {
+                return res;
+            }
+            assert!(tokio::time::Instant::now() < deadline, "{uri} never came");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 
     async fn playable(&self, p: &Principal, file: Uuid) -> PlayableFile {
@@ -1129,6 +1195,171 @@ async fn s3_hls_encoder_failure_logs_redact_presigned_urls() {
         assert!(!logs.contains("X-Amz-Signature"), "{logs}");
         assert!(!logs.contains("X-Amz-Credential"), "{logs}");
         assert!(!logs.contains("?X-Amz"), "{logs}");
+        env.hls.stop_all().await;
+    }
+}
+
+/// A 200 `WebVTT` reply showing [`CUE`] from `start` (`MM:SS.mmm`).
+fn assert_cue(res: &Reply, start: &str) {
+    let body = String::from_utf8_lossy(&res.body);
+    assert_eq!(res.status, StatusCode::OK, "{body}");
+    assert_eq!(res.header("content-type"), Some("text/vtt; charset=utf-8"));
+    assert_eq!(res.header("cache-control"), Some("no-cache"));
+    assert!(body.starts_with("WEBVTT"), "{body}");
+    assert!(body.contains(CUE), "{body}");
+    assert!(body.contains(&format!("{start} --> ")), "{body}");
+}
+
+#[tokio::test]
+async fn subtitle_window_then_full() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend, Timeouts::default()).await;
+        let (p, other) = (env.user().await, env.user().await);
+        let file_id = env.subtitled_movie_file(12).await;
+        let file = env.playable(&p, file_id).await;
+        let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
+        let base = format!("/api/v1/hls/{sid}");
+        let (window, whole) = (
+            format!("{base}/subs_2.at_0.vtt"),
+            format!("{base}/subs_2.full.vtt"),
+        );
+
+        assert_cue(&env.get(&window, &p).await, "00:01.000");
+        let res = env.get(&whole, &p).await;
+        assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(res.json(), json!({"error": "Subtitle not ready"}));
+        assert_eq!(res.header("retry-after"), Some("2"));
+        assert_cue(&env.poll(&whole, &p, FILL_WAIT).await, "00:01.000");
+
+        // An offset saved during playback shows in the next answers.
+        env.sql(&[format!(
+            "INSERT INTO subtitle_track_settings (id, media_file_id, track_ref, offset_ms, \
+             inserted_at, updated_at) VALUES ('{}', '{file_id}', '2', 5000, '{TS}', '{TS}')",
+            Uuid::new_v4()
+        )])
+        .await;
+        assert_cue(&env.get(&window, &p).await, "00:06.000");
+        assert_cue(&env.poll(&whole, &p, FILL_WAIT).await, "00:06.000");
+
+        for (name, status, error) in [
+            ("subs_99.at_0.vtt", 404, "Segment not found"),
+            ("subs_99.full.vtt", 404, "Segment not found"),
+            ("subs_2.at_-1.vtt", 404, "Segment not found"),
+            (
+                "subs_3.at_0.vtt",
+                415,
+                "Image-based subtitles cannot be converted to text",
+            ),
+            (
+                "subs_3.full.vtt",
+                415,
+                "Image-based subtitles cannot be converted to text",
+            ),
+        ] {
+            let res = env.get(&format!("{base}/{name}"), &p).await;
+            assert_eq!(res.status.as_u16(), status, "{name}");
+            assert_eq!(res.json(), json!({"error": error}), "{name}");
+        }
+        for uri in [&window, &whole] {
+            let res = env.get(uri, &other).await;
+            assert_eq!(res.status, StatusCode::NOT_FOUND, "{uri}");
+            assert_eq!(
+                res.json(),
+                json!({"error": "HLS session not found"}),
+                "{uri}"
+            );
+        }
+        env.hls.stop_all().await;
+        assert!(!env.base.path().join(sid.to_string()).exists());
+    }
+}
+
+#[tokio::test]
+async fn subtitle_full_starts_at_the_last_window() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend, Timeouts::default()).await;
+        let p = env.user().await;
+        // Three chunks of two minutes.
+        let file_id = env.subtitled_movie_file(300).await;
+        let file = env.playable(&p, file_id).await;
+        let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
+        let before = chunks_extracted().len();
+        for position in [130, 250] {
+            let uri = format!("/api/v1/hls/{sid}/subs_2.at_{position}.vtt");
+            let res = env.get(&uri, &p).await;
+            assert_eq!(res.status, StatusCode::OK, "{uri}");
+        }
+        assert_eq!(chunks_extracted().len(), before);
+        let whole = format!("/api/v1/hls/{sid}/subs_2.full.vtt");
+        assert_cue(
+            &env.poll(&whole, &p, Duration::from_mins(1)).await,
+            "00:01.000",
+        );
+        assert_eq!(chunks_extracted()[before..], [2, 0, 1]);
+        env.hls.stop_all().await;
+    }
+}
+
+#[tokio::test]
+async fn subtitle_files_of_an_s3_movie_are_served() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new_s3(backend, Timeouts::default()).await;
+        let p = env.user().await;
+        let file_id = env.subtitled_movie_file(12).await;
+        let file = env.playable(&p, file_id).await;
+        assert!(file.local_path.is_none(), "S3 file has no local path");
+        let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
+        for name in ["subs_2.at_0.vtt", "subs_2.full.vtt", "subs_2.vtt"] {
+            let uri = format!("/api/v1/hls/{sid}/{name}");
+            assert_cue(&env.poll(&uri, &p, FILL_WAIT).await, "00:01.000");
+        }
+        env.hls.stop_all().await;
+    }
+}
+
+/// A track whose extraction fails is a 415 with a fixed text, never a 404 or
+/// ffmpeg's own words.
+#[tokio::test]
+async fn subtitle_extraction_failures_are_415() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend, Timeouts::default()).await;
+        let p = env.user().await;
+        let file_id = env.subtitled_movie_file(12).await;
+        let file = env.playable(&p, file_id).await;
+        let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
+        // Once it has a segment the encoder keeps the file it opened.
+        env.segment(&p, sid, 0).await;
+        let path = file.local_path.as_ref().unwrap();
+        std::fs::remove_file(path).unwrap();
+        std::fs::write(path, b"not a video").unwrap();
+        for name in ["subs_2.at_0.vtt", "subs_2.full.vtt"] {
+            let res = env
+                .poll(&format!("/api/v1/hls/{sid}/{name}"), &p, FILL_WAIT)
+                .await;
+            assert_eq!(
+                res.status,
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "{name}: {}",
+                String::from_utf8_lossy(&res.body)
+            );
+            assert_eq!(
+                res.json(),
+                json!({"error": "Subtitle track could not be extracted"}),
+                "{name}"
+            );
+        }
         env.hls.stop_all().await;
     }
 }
