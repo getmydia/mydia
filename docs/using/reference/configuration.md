@@ -107,7 +107,7 @@ With the VPN as target, a request routed to it is never sent directly. While the
 
 Mydia's own requests to FlareSolverr follow the rules above. A Docker service name such as `flaresolverr` or a private address connects directly, but a name with a dot, such as `flaresolverr.lan`, goes through the proxy. Add that host to `bypass`.
 
-Behind an HTTP proxy, the Prowlarr-based Cardigann engine and plugins still need DNS to work inside the Mydia container. Mydia looks up each site itself first and refuses private addresses. It then gives the proxy the site's name, which the proxy looks up again, so what the proxy may reach is up to the proxy's own rules. A plugin endpoint you approved that resolves to a private or loopback address, such as a media server on your LAN, connects directly.
+Plugins always need DNS to work inside the Mydia container, and so does the Prowlarr-based Cardigann engine behind an HTTP proxy of your own. With the built-in VPN, that engine's names are looked up through the tunnel instead. Mydia looks up each site itself first and refuses private addresses. It then gives your proxy the site's name, which the proxy looks up again, so what the proxy may reach is up to the proxy's own rules. A plugin endpoint you approved that resolves to a private or loopback address, such as a media server on your LAN, connects directly.
 
 ## Plugin instances
 

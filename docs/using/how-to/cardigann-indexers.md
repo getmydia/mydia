@@ -117,10 +117,13 @@ The variable wins over the page and locks the choice there. Use `builtin` or
 
 - **Your credentials stay on the tracker's own sites.** The engine sends your
   session, keys and login forms only to the addresses that the tracker's
-  definition names, whatever a page links or redirects to. The built-in engine
-  does not log in anywhere else either, so for a tracker that needs its login on
-  another domain, use a Prowlarr or Jackett server. When a release's download
-  link leads to another site, the built-in code fetches it, without your session.
+  definition names, whatever a page links or redirects to. The one exception is
+  a form that meets a Cloudflare challenge: your own FlareSolverr gets it, see
+  [What FlareSolverr gets to see](#what-flaresolverr-gets-to-see). The built-in
+  engine does not log in anywhere else either, so for a tracker that needs its
+  login on another domain, use a Prowlarr or Jackett server. When a release's
+  download link leads to another site, the built-in code fetches it, without your
+  session.
 - **It cannot reach trackers on your local network.** The engine refuses private
   addresses. Use the built-in engine for those trackers.
 - **No logins over plain `http://`.** Anyone on the way could read them, so the
@@ -149,7 +152,8 @@ The variable wins over the page and locks the choice there. Use `builtin` or
 - **Dead links.** When a tracker's address is down or blocked, a search moves on
   to the next one its definition lists, three at most, and remembers the one
   that worked.
-- **FlareSolverr** works as with the built-in engine.
+- **FlareSolverr** works as with the built-in engine, except that it can also
+  get a login form. See [What FlareSolverr gets to see](#what-flaresolverr-gets-to-see).
 - **It is experimental.** Its logins are tested against simulated trackers only,
   see [Private trackers](#private-trackers). Please report what does not work.
 
@@ -372,6 +376,21 @@ FLARESOLVERR_URL=http://flaresolverr:8191
 ```
 
 See [Environment Variables](../reference/environment-variables.md#flaresolverr) for the full reference.
+
+### What FlareSolverr gets to see
+
+When a site answers with a challenge and FlareSolverr is on for that indexer,
+Mydia passes the request on to the FlareSolverr you configured. That is the
+address, which can contain a key, and the fields of a form. With the
+Prowlarr-based engine it can be the login form with your username and password,
+but never your session cookies. The built-in engine sends logins to the tracker
+only. So use a FlareSolverr that you run yourself.
+
+FlareSolverr opens the page in a browser of its own, which follows redirects
+without asking Mydia. The Prowlarr-based engine drops a page that ended on a
+private address, but by then the browser has already asked for it. If that
+matters to you, run FlareSolverr on a network that does not reach your other
+services.
 
 ## Limitations
 

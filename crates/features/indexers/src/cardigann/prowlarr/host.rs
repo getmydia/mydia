@@ -20,6 +20,9 @@
 //! the same, but there a person picked the tracker, while a feed can name any
 //! link here. So a request to a site that is not the definition's own keeps
 //! only the headers in [`PLAIN_HEADERS`], and one with a body is refused.
+//! `FlareSolverr` is the exception: it belongs to the operator, and a challenged
+//! request to the definition's own sites goes to it with its body, a login
+//! form included, but without cookies.
 //!
 //! The same goes for the definition's own sites over plain http, where anyone
 //! on the way can read along. The page itself is still asked for, because many
