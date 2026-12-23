@@ -109,7 +109,7 @@ impl From<Tally> for SidecarTally {
 }
 
 /// `Sidecars.reconcile_all/1` over the files the library chose sidecars for.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one reconcile/tally pass mirroring Sidecars.reconcile_dir/5"
 )]

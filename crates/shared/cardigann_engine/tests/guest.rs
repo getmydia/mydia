@@ -372,7 +372,7 @@ async fn a_long_parse_yields() {
 struct PanickingHost;
 
 #[async_trait]
-#[allow(clippy::panic, reason = "the panic is what it is for")]
+#[expect(clippy::panic, reason = "the panic is what it is for")]
 impl Host for PanickingHost {
     async fn http_request(&self, _req: HttpReq) -> Result<HttpResp, HttpError> {
         panic!("on purpose")

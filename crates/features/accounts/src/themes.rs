@@ -305,7 +305,7 @@ fn convert_function(fun: &str, syntax: Syntax, parts: &[String]) -> Option<Strin
     }
 }
 
-#[allow(
+#[expect(
     clippy::many_single_char_names,
     reason = "the OKLab transform formulas use the standard l,a,b names"
 )]
@@ -334,7 +334,7 @@ fn clamp01(x: f64) -> f64 {
     x.clamp(0.0, 1.0)
 }
 
-#[allow(
+#[expect(
     clippy::many_single_char_names,
     reason = "the HSL conversion uses the standard h,s,l and r,g,b names"
 )]
@@ -364,7 +364,7 @@ fn to_hex_string(channels: &[f64; 3]) -> String {
     use std::fmt::Write as _;
     let mut out = String::from("#");
     for c in channels {
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "clamp01 keeps the value in 0..=1, so the rounded value fits 0..=255"
@@ -519,7 +519,7 @@ fn slugify(label: &str) -> String {
 }
 
 /// `Import.parse/1`: parses a daisyUI theme block into validated variables.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "mirrors the sequential import parser's error collection"
 )]
@@ -599,7 +599,7 @@ pub fn parse_theme(css: &str) -> Result<ParsedTheme, Vec<String>> {
         }
     }
 
-    let label = selector.clone().or_else(|| name.clone());
+    let label = selector.or_else(|| name.clone());
     let slug = label.as_deref().map(slugify).unwrap_or_default();
     if label.is_none() {
         errors.push("The theme needs a `name`.".to_owned());

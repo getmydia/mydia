@@ -12,7 +12,7 @@ use sea_orm::{ConnectionTrait as _, DatabaseTransaction, Statement};
 use serde_json::Value;
 use uuid::Uuid;
 
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "test fake: independent flags for driving each importer hook branch"
 )]

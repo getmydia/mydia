@@ -33,11 +33,6 @@ pub const VALID_PROFILE_SOURCES: &[&str] = &[
     "BluRay", "REMUX", "WEB-DL", "WEBRip", "HDTV", "SDTV", "DVD", "DVDRip",
 ];
 
-/// Returns the cam-tier source labels.
-pub const fn cam_tier() -> &'static [&'static str] {
-    CAM_TIER
-}
-
 /// Returns `true` when `source` is one of the cam-tier labels.
 pub fn is_cam_tier(source: Option<&str>) -> bool {
     source.is_some_and(|s| CAM_TIER.contains(&s))

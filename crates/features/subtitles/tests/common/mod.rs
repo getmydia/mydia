@@ -83,7 +83,7 @@ impl Authenticator for Fake {
             (MEDIA_TOKEN, MediaPermission::Stream, Some(p)) => Ok(Principal::new(
                 p.user_id,
                 p.role,
-                p.restrictions.clone(),
+                p.restrictions,
                 None,
                 AuthMethod::MediaToken,
             )),

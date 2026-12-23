@@ -429,10 +429,6 @@ impl TestApp {
         Self::build(backend, None, entries, false, None, searches, paths).await
     }
 
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "test builder: hook, metadata, search, job and path variants"
-    )]
     async fn build(
         backend: mydia_db::Backend,
         hook: Option<Arc<dyn RequestFulfillmentHook>>,

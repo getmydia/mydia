@@ -82,7 +82,7 @@ fn every_request_variant_name_is_frozen() {
 #[test]
 fn an_old_peer_fails_cleanly_on_an_unknown_variant() {
     #[derive(Debug, serde::Deserialize)]
-    #[allow(dead_code, reason = "variants exist only to be decoded against")]
+    #[expect(dead_code, reason = "variants exist only to be decoded against")]
     enum OldRequest {
         Ping,
         Custom(Vec<u8>),

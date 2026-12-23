@@ -274,7 +274,7 @@ impl Downloads {
 #[derive(Clone)]
 struct FetchState {
     download_id: Uuid,
-    #[allow(dead_code, reason = "kept with the Elixir fetcher state shape")]
+    #[expect(dead_code, reason = "kept with the Elixir fetcher state shape")]
     client_name: String,
     remote_fetch: Value,
     remote_path: String,

@@ -9,14 +9,10 @@
 //! (mydia-server) fails otherwise.
 
 // Helpers shared by the test files, compiled once.
-#[allow(
-    clippy::expect_used,
-    reason = "test helpers: a setup failure must fail the test"
-)]
 mod common;
 
 /// Finds the compiled Cardigann engine, as its own crate's tests do.
-#[allow(dead_code, reason = "its pin helpers are for the engine crate's tests")]
+#[expect(dead_code, reason = "its pin helpers are for the engine crate's tests")]
 #[path = "../../../shared/cardigann_engine/tests/support/mod.rs"]
 mod cardigann_guest;
 

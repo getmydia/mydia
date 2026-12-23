@@ -30,7 +30,7 @@ pub enum SettingKind {
 /// Describes one setting for the admin UI. Build with [`SettingDef::new`]
 /// and the chained setters, usually in a `const`.
 #[derive(Debug, Clone)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent per-key properties, each set by its own const builder"
 )]

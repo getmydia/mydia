@@ -26,7 +26,7 @@ Feature slice `plugins` (package `mydia-plugins`), mounted at `/api/v1/plugins` 
 ## Feature wiring
 
 - `PluginsFeature` implements `mydia_http::Feature`: settings defs, `/api/v1/plugins` routes, OpenAPI, browser routes, `provide` (inserts `Arc<PluginsService>` and `dyn PluginUserData`), `start`/`stop` dispatcher and instance-health scheduler, `after_start` boot sync/activation, workers and cron.
-- `ConfiguredPluginsFeature::new(runtime)` (optionally `.with_hooks`) lets tests/future engine wiring inject a `GuestRuntime`/`PlatformHooks` while keeping the same routes and wiring.
+- `ConfiguredPluginsFeature::new(runtime)` lets tests inject a `GuestRuntime` while keeping the same routes and wiring.
 - Other slices must use `PluginsService`/public helpers or provided hooks, never this slice's entities (spec §3.2 rule 2).
 
 ## SPA (`web/src/features/plugins`)

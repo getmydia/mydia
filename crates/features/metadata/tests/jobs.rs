@@ -11,7 +11,7 @@ use crate::common;
 
 use std::sync::Arc;
 
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{Duration, NaiveDate};
 use common::{FakeRelay, config, now};
 use mydia_config::SettingsRegistry;
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
@@ -1587,9 +1587,4 @@ async fn fetch_episodes_inline_skips_a_show_inside_its_season_refresh_threshold(
             }
         }
     }
-}
-
-#[allow(dead_code, reason = "ensures Clock import stays live")]
-fn _check_clock(c: &dyn Clock) -> chrono::DateTime<Utc> {
-    c.now()
 }

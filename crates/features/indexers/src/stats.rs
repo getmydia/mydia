@@ -143,10 +143,9 @@ fn build_summary(
     rows: &[indexer_search_events::Model],
     kind: &str,
 ) -> SearchStatsSummary {
-    let kind_rows: Vec<&indexer_search_events::Model> =
-        rows.iter().filter(|row| row.kind == kind).collect();
-    let (skipped, sent): (Vec<_>, Vec<_>) = kind_rows
-        .into_iter()
+    let (skipped, sent): (Vec<_>, Vec<_>) = rows
+        .iter()
+        .filter(|row| row.kind == kind)
         .partition(|row| row.outcome.starts_with("skipped_"));
     let mut durations: Vec<i64> = sent.iter().map(|row| i64::from(row.duration_ms)).collect();
     durations.sort_unstable();

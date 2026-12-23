@@ -630,14 +630,6 @@ fn apply_mapping(path: &str, remote: &str, local: &str) -> String {
     }
 }
 
-/// `PathMapping.mount_mismatch?/1`: the immediate parent is not visible.
-#[must_use]
-pub fn mount_mismatch(path: &str) -> bool {
-    Path::new(path)
-        .parent()
-        .is_some_and(|parent| !parent.exists())
-}
-
 /// Default suggestion roots: data-like mounts from `/proc/mounts` whose
 /// top-level directory matches a configured library path's top-level
 /// directory (`Mydia.Library.MountRoots.detect/0`). An explicit
@@ -863,10 +855,6 @@ fn walk_match(
     }
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "recursive walk state is passed explicitly"
-)]
 fn find_dirs_named(
     dir: &Path,
     name: &str,

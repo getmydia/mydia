@@ -246,9 +246,8 @@ impl Downloads {
             .await
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
-        clippy::needless_pass_by_value,
         reason = "activity fields mirror Mydia.Events.create_event/1's keyword arguments"
     )]
     pub(crate) fn emit_activity(
@@ -273,10 +272,6 @@ impl Downloads {
         });
     }
 
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "callers build the extra metadata JSON value per event"
-    )]
     pub(crate) async fn emit_download_event(
         &self,
         kind: &str,

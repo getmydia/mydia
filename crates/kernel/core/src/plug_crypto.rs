@@ -75,7 +75,7 @@ impl Etf {
         reader.0.is_empty().then_some(term)
     }
 
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "each length is checked against its field's range first"
     )]

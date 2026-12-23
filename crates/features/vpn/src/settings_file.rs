@@ -365,7 +365,7 @@ mod tests {
         pf.section.port_forwarding = false;
         assert!(!render(&pf, &env).unwrap().contains("VPN_PORT_FORWARDING"));
 
-        let mut notunnel = cfg.clone();
+        let mut notunnel = cfg;
         notunnel.tunnel_torrents = false;
         assert!(
             render(&notunnel, &env)
@@ -449,7 +449,7 @@ mod tests {
         // An identical second write leaves the file untouched.
         std::fs::write(&target, &content).unwrap();
         assert_eq!(write(&cfg, &HashMap::new()).unwrap(), written);
-        let mut other = cfg.clone();
+        let mut other = cfg;
         other.section.server_cities = Some("Oslo".to_owned());
         assert_ne!(write(&other, &HashMap::new()).unwrap(), written);
 

@@ -66,7 +66,7 @@ pub fn is_image_format(format: &str) -> bool {
     IMAGE_FORMATS.contains(&format)
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static patterns, exercised by the tests"
 )]
@@ -204,7 +204,7 @@ pub fn detect(content: &[u8]) -> Result<&'static str, DetectError> {
 
     use regex::bytes::Regex as BytesRegex;
 
-    #[allow(
+    #[expect(
         clippy::expect_used,
         reason = "static patterns, exercised by the tests"
     )]

@@ -12,7 +12,6 @@ proc-macro = true
 [dependencies]
 syn = { version = "2", features = ["full"] }
 quote = "1"
-proc-macro2 = "1"
 
 # Copied from rust-lints.toml; scripts/check-rust-lints.sh keeps it in sync.
 [lints.rust]
@@ -37,3 +36,8 @@ print_stdout = "warn"
 print_stderr = "warn"
 undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
+# An #[expect] fails once it is stale; an #[allow] stays forever.
+allow_attributes = "warn"
+# Needless work, from the nursery group.
+needless_collect = "warn"
+redundant_clone = "warn"

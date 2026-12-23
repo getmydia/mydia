@@ -244,7 +244,7 @@ fn even_floor(value: i64) -> i64 {
 }
 
 /// `2 * round(w * h / from_h / 2)`, rounding half away from zero.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     reason = "pixel dimensions are far below 2^52"

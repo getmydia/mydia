@@ -379,7 +379,7 @@ impl Library {
         p: &Principal,
         id: Uuid,
     ) -> Result<ImportRunView, LibraryError> {
-        #[allow(
+        #[expect(
             clippy::large_enum_variant,
             reason = "returned once out of the transaction"
         )]
@@ -428,7 +428,6 @@ impl Library {
     /// coordinator job is still queued, or is executing on another node, are
     /// left alone; releases cancel their job rows so the boot stale-job reset
     /// cannot re-run them.
-    #[allow(clippy::too_many_lines, reason = "one boot reconciliation port")]
     pub async fn reconcile_interrupted_runs(&self) -> Result<usize, LibraryError> {
         let jobs = Jobs::new(self.db.clone(), self.clock.clone());
         let unfinished_states = [
@@ -509,7 +508,6 @@ impl Library {
     /// `ImportCandidates.Requeue.requeue_stranded/0`: cancels drain jobs left
     /// executing by this dead node and enqueues one fresh drain per
     /// `(library path, queued_op)` with queued candidates and no pending job.
-    #[allow(clippy::too_many_lines, reason = "one boot requeue port")]
     pub async fn requeue_stranded_drains(&self) -> Result<RequeueStats, LibraryError> {
         let jobs = Jobs::new(self.db.clone(), self.clock.clone());
         let workers = [
@@ -715,7 +713,6 @@ impl Library {
         Ok(view)
     }
 
-    #[allow(clippy::too_many_lines, reason = "one scan phase port")]
     async fn write_run_scan_phase(
         &self,
         run_id: Uuid,
@@ -816,10 +813,6 @@ impl Library {
         Ok(ImportPhaseOutcome::Completed)
     }
 
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one batch insert matching insert_scan_candidate_batch/3"
-    )]
     async fn insert_scan_candidate_batch(
         &self,
         lp: &LibraryPathData,
@@ -926,7 +919,7 @@ impl Library {
         Ok(inserted)
     }
 
-    #[allow(clippy::too_many_lines, reason = "one match phase port")]
+    #[expect(clippy::too_many_lines, reason = "one match phase port")]
     async fn write_run_match_phase(
         &self,
         run_id: Uuid,
@@ -1073,23 +1066,6 @@ impl Library {
         self.write_run_match_phase(run_id).await
     }
 
-    /// Sets a run's phase and publishes the progress event.
-    pub async fn set_import_run_phase(
-        &self,
-        run_id: Uuid,
-        phase: ImportPhase,
-    ) -> Result<ImportRunView, ImportPhaseError> {
-        self.apply_run_mutation(
-            run_id,
-            RunMutation {
-                phase: Some(phase.as_str()),
-                ..RunMutation::default()
-            },
-        )
-        .await
-        .map_err(ImportPhaseError::from_library)
-    }
-
     /// Finishes a run (done/stopped/failed), clearing `current_file`.
     pub async fn finish_import_run(
         &self,
@@ -1178,7 +1154,7 @@ pub enum ImportPhaseError {
 }
 
 impl ImportPhaseError {
-    #[allow(
+    #[expect(
         clippy::needless_pass_by_value,
         reason = "the error is consumed into a message"
     )]

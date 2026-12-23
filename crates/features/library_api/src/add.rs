@@ -308,7 +308,7 @@ pub async fn add_movie(
 
 /// `Media.Add.from_provider/5` for a TV show (TVDB wins over TMDB) through
 /// `add_media`, with the Library GraphQL / Discover add defaults applied.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one Media.Add.from_provider port with EpisodeFetch and inline-search fallbacks"
 )]

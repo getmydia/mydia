@@ -236,7 +236,7 @@ async fn two_listeners() -> (TcpListener, TcpListener) {
     )
 }
 
-#[allow(
+#[expect(
     deprecated,
     reason = "ring's provider lacks post-quantum key exchange; no TLS is ever negotiated here"
 )]

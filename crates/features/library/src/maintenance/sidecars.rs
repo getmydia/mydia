@@ -34,7 +34,7 @@ const DENY_PREFIXES: &[&str] = &[
     "landscape.",
 ];
 
-#[allow(clippy::expect_used, reason = "static regex pattern")]
+#[expect(clippy::expect_used, reason = "static regex pattern")]
 static SEASON_ART: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^season\d+-").expect("season art regex"));
 

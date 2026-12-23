@@ -405,7 +405,7 @@ pub const SCHEMA_VERSION: u32 = 3;
 impl MediaMetadata {
     /// `MediaMetadata.from_api_response/3` on a TMDB details response (or a
     /// TVDB one already transformed into TMDB's shape).
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one field per line, as Elixir's struct"
     )]

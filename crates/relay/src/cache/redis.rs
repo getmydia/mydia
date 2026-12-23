@@ -45,7 +45,7 @@ pub struct RedisOpts {
 /// `redis://` or `rediss://`, host defaulting to `localhost`, port to 6379,
 /// and the password from the userinfo (`:pw@` or `user:pw@`; a lone `pw@` is
 /// the password too).
-#[allow(
+#[expect(
     clippy::result_unit_err,
     reason = "Elixir's only error is :invalid_redis_url"
 )]
@@ -130,7 +130,7 @@ impl RedisHandle {
         })
     }
 
-    #[allow(
+    #[expect(
         clippy::result_unit_err,
         reason = "mirrors parse_url: an unparsable REDIS_URL means no Redis"
     )]
@@ -346,7 +346,7 @@ impl RedisCache {
                 && let Some(bytes) = parse_used_memory(&info)
             {
                 stats["memory_bytes"] = json!(bytes);
-                #[allow(clippy::cast_precision_loss, reason = "memory sizes below 2^52")]
+                #[expect(clippy::cast_precision_loss, reason = "memory sizes below 2^52")]
                 let mb = (bytes as f64 / 1_024_000.0 * 100.0).round() / 100.0;
                 stats["memory_mb"] = json!(mb);
             }

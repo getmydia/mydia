@@ -4,7 +4,7 @@
 //! `Mydia.Config.Schema.PluginInstanceDecl` / `PluginSettingsDecl` /
 //! `PluginSourceDecl`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mydia_config::Config;
@@ -553,27 +553,6 @@ pub fn absolute_http_url(value: &str) -> bool {
         }
         Err(_) => false,
     }
-}
-
-/// Keep only declarations not duplicated by URL (first wins).
-pub fn dedupe_sources(decls: &[PluginSourceDecl]) -> (Vec<PluginSourceDecl>, Vec<String>) {
-    let mut seen = BTreeSet::new();
-    let mut kept = Vec::new();
-    let mut warnings = Vec::new();
-    for decl in decls {
-        if seen.insert(decl.url.clone()) {
-            kept.push(decl.clone());
-        } else if let Some(first) = decls
-            .iter()
-            .find(|d| d.url == decl.url && d.public_key != decl.public_key)
-        {
-            warnings.push(format!(
-                "plugin source {} is declared twice with different keys; keeping the first",
-                first.url
-            ));
-        }
-    }
-    (kept, warnings)
 }
 
 #[cfg(test)]

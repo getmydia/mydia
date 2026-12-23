@@ -108,14 +108,14 @@ fn no_upcoming_airing() -> NaiveDate {
 }
 
 // `\p{Mn}`: nonspacing marks, what NFD splits accents into.
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static pattern, exercised by the unit tests"
 )]
 static MARKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Mn}").expect("static pattern"));
 // Elixir's `~r/\A(?:the|a|an)\s+/` has no `u` flag, so `\s` is PCRE's ASCII
 // whitespace set.
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static pattern, exercised by the unit tests"
 )]

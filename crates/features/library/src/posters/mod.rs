@@ -31,7 +31,7 @@ use crate::{Library, LibraryError};
 pub(crate) const MAX_POSTER_BYTES: u64 = 10_000_000;
 const PREFERRED_NAMES: [&str; 3] = ["poster", "folder", "cover"];
 
-#[allow(clippy::expect_used, reason = "static pattern, exercised by tests")]
+#[expect(clippy::expect_used, reason = "static pattern, exercised by tests")]
 static SEASON_DIR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:(?:season|series|staffel|saison)[\s._-]*\d+|specials|s\d+)$")
         .expect("static pattern")

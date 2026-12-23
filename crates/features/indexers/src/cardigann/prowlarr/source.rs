@@ -166,11 +166,6 @@ impl EngineSource for ProwlarrSource {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "test: a setup failure must fail it, and one panic is what it tests"
-)]
 mod tests {
     use std::collections::HashMap;
 

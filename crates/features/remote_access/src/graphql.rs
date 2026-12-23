@@ -100,7 +100,7 @@ pub struct RemoteAccessQuery;
 impl RemoteAccessQuery {
     /// Get remote access / P2P connection status
     #[graphql(name = "remoteAccessStatus", guard = "RequireAuth")]
-    #[allow(clippy::unused_async, reason = "async-graphql resolvers must be async")]
+    #[expect(clippy::unused_async, reason = "async-graphql resolvers must be async")]
     async fn remote_access_status(
         &self,
         ctx: &Context<'_>,

@@ -30,9 +30,6 @@ pub const VALID_SYNC_INTERVALS: &[i32] = &[60, 360, 720, 1440];
 /// Default sync interval in minutes (6 hours).
 pub const DEFAULT_SYNC_INTERVAL: i32 = 360;
 
-/// Valid `import_list_items.status` values (`ImportListItem.valid_statuses/0`).
-pub const VALID_ITEM_STATUSES: &[&str] = &["pending", "added", "failed"];
-
 const MOVIE_ONLY_TYPES: &[&str] = &["tmdb_upcoming", "tmdb_now_playing"];
 const TV_ONLY_TYPES: &[&str] = &["tmdb_on_the_air", "tmdb_airing_today"];
 

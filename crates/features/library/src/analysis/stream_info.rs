@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use super::hdr::{leading_int, to_int};
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static pattern, exercised by the unit tests"
 )]
@@ -155,7 +155,7 @@ fn parse_rational(value: Option<&Value>) -> Option<f64> {
     if den == 0 {
         return None;
     }
-    #[allow(clippy::cast_precision_loss, reason = "frame rate rationals are small")]
+    #[expect(clippy::cast_precision_loss, reason = "frame rate rationals are small")]
     let rate = num as f64 / den as f64;
     Some((rate * 1000.0).round() / 1000.0)
 }

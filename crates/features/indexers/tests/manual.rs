@@ -131,9 +131,9 @@ impl TestApp {
         );
         let ctx = ProvideCtx {
             db: test_db.db().clone(),
-            events: events.clone(),
-            clock: clock.clone(),
-            config: config.clone(),
+            events,
+            clock,
+            config,
         };
         let mut services = ServicesBuilder::default();
         services

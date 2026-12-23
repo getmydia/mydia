@@ -84,7 +84,7 @@ pub fn parse_chapters(json: &str, runtime_ms: i64) -> Result<Segments, SegError>
     let Some(chapters) = parsed.get("chapters").and_then(Value::as_array) else {
         return Ok(found);
     };
-    #[allow(clippy::cast_precision_loss, reason = "runtimes in ms fit f64 exactly")]
+    #[expect(clippy::cast_precision_loss, reason = "runtimes in ms fit f64 exactly")]
     let max_intro = if runtime_ms > 0 {
         MAX_INTRO_MS.min(round(runtime_ms as f64 * MAX_INTRO_FRACTION))
     } else {
@@ -133,13 +133,13 @@ pub fn classify(title: Option<&str>) -> Kind {
     }
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static patterns, covered by the unit tests"
 )]
 static LETTER_DIGIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(\p{L})(\p{N})").expect("static pattern"));
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static patterns, covered by the unit tests"
 )]
@@ -171,7 +171,7 @@ fn to_ms(value: Option<&Value>) -> Option<i64> {
     seconds.is_finite().then(|| round(seconds * 1000.0))
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "millisecond values of real media fit in i64"
 )]

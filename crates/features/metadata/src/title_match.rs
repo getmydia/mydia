@@ -52,7 +52,7 @@ fn exact_title_match(result_title: Option<&str>, search_title: &str) -> bool {
 }
 
 /// `TitleMatch.title_derivative_penalty/2`.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "title character counts fit in f64 without precision loss"
 )]

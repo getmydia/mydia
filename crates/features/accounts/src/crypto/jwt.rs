@@ -83,7 +83,7 @@ impl Issuer {
     ///
     /// If `secret` is empty. The boot sequence refuses a `guardian_secret_key`
     /// shorter than 32 characters, so this is a programming error.
-    #[allow(
+    #[expect(
         clippy::expect_used,
         reason = "an empty secret is a programming error; boot rejects short keys"
     )]
@@ -129,7 +129,7 @@ impl Issuer {
         ] {
             claims.insert(key.to_owned(), value);
         }
-        #[allow(
+        #[expect(
             clippy::expect_used,
             reason = "HMAC signing of a JSON object has no failure path"
         )]

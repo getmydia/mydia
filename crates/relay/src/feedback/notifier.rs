@@ -141,11 +141,11 @@ fn subject_preview(message: &str) -> String {
 }
 
 /// PCRE's `\s` without the `u` flag: ASCII whitespace only.
-#[allow(clippy::expect_used, reason = "a constant pattern")]
+#[expect(clippy::expect_used, reason = "a constant pattern")]
 static WHITESPACE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t\n\x0B\x0C\r]+").expect("valid regex"));
 
-#[allow(clippy::expect_used, reason = "a constant pattern")]
+#[expect(clippy::expect_used, reason = "a constant pattern")]
 static CONTACT_ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"^[^ \t\n\x0B\x0C\r@,;:<>"]+@[^ \t\n\x0B\x0C\r@,;:<>"]+\.[^ \t\n\x0B\x0C\r@,;:<>"]+$"#,

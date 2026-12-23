@@ -305,7 +305,7 @@ fn split_audio(value: Option<&str>) -> (Option<String>, Option<String>) {
         _ => None,
     });
 
-    let codecs: Vec<&'static str> = tokens
+    let codec = tokens
         .iter()
         .filter_map(|tok| match tok.as_str() {
             "aac" => Some("aac"),
@@ -321,10 +321,6 @@ fn split_audio(value: Option<&str>) -> (Option<String>, Option<String>) {
             "vorbis" => Some("vorbis"),
             _ => None,
         })
-        .collect();
-
-    let codec = codecs
-        .into_iter()
         .min_by_key(|c| {
             AUDIO_CODEC_PRIORITY
                 .iter()

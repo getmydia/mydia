@@ -61,7 +61,7 @@ pub struct PresetProfile {
     pub quality_standards: QualityStandards,
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "the file is compiled in and a test imports every preset"
 )]

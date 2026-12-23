@@ -121,10 +121,7 @@ impl Accounts {
             return Ok(HashMap::new());
         }
         let rows = user_access_restrictions::Entity::find()
-            .filter(
-                user_access_restrictions::Column::UserId
-                    .is_in(ids.iter().copied().map(DbUuid).collect::<Vec<_>>()),
-            )
+            .filter(user_access_restrictions::Column::UserId.is_in(ids.iter().copied().map(DbUuid)))
             .all(self.db.conn())
             .await?;
         Ok(rows

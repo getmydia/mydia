@@ -9,10 +9,8 @@
 //! (mydia-server) fails otherwise.
 
 // Helpers shared by the test files, compiled once.
-#[allow(
+#[expect(
     clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
     reason = "test helpers: a setup failure must fail the test"
 )]
 mod support;

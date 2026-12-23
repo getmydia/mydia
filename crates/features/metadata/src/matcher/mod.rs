@@ -839,12 +839,6 @@ impl BatchMatcher {
         }
     }
 
-    #[must_use]
-    pub fn with_max_concurrency(mut self, max_concurrency: usize) -> Self {
-        self.max_concurrency = max_concurrency.max(1);
-        self
-    }
-
     fn group_key(path: &str, library_root: &str) -> String {
         let anchor = anchor_for(path, library_root);
         if anchor.anchor_path.is_empty() || anchor.cluster_key == "__root__" {
@@ -942,10 +936,6 @@ impl MetadataCandidateMatcher {
         let batch = BatchMatcher::new(MetadataMatcher::new(metadata, library.clone()));
         Self { batch, library }
     }
-
-    pub fn batch_matcher(&self) -> &BatchMatcher {
-        &self.batch
-    }
 }
 
 /// A `LibraryPathDirectory` view of the one library path a scan is matching,
@@ -1016,7 +1006,6 @@ impl CandidateMatcher for MetadataCandidateMatcher {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "tests")]
 mod tests {
     use serde_json::json;
 

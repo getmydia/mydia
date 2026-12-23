@@ -542,7 +542,7 @@ fn recovery_code_verifies_against_elixir_hash() {
 #[test]
 fn limiter_release_takes_back_one_reservation() {
     let clock = Arc::new(FixedClock::new(at(1_700_000_000)));
-    let l = RateLimiter::new(clock.clone());
+    let l = RateLimiter::new(clock);
     let window = Duration::from_mins(15);
     for _ in 0..10 {
         assert!(l.reserve("u", 10, window));

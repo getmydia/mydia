@@ -37,7 +37,7 @@ pub trait CacheAdapter: Send + Sync {
 }
 
 /// `Float.round(hits / total * 100, 1)`, or `0.0` with no requests.
-#[allow(clippy::cast_precision_loss, reason = "counters far below 2^52")]
+#[expect(clippy::cast_precision_loss, reason = "counters far below 2^52")]
 pub(crate) fn hit_rate_pct(hits: u64, misses: u64) -> f64 {
     let total = hits + misses;
     if total == 0 {

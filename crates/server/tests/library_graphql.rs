@@ -73,7 +73,7 @@ impl App {
         let ctx = ProvideCtx {
             db: test_db.db().clone(),
             events: EventBus::new(16),
-            clock: clock.clone(),
+            clock,
             config,
         };
         let mut services = ServicesBuilder::default();
@@ -242,7 +242,7 @@ fn metadata_env(relay: &str) -> HashMap<String, String> {
     HashMap::from([("METADATA_RELAY_URL".to_owned(), relay.to_owned())])
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "test helper building one download row from its fields"
 )]

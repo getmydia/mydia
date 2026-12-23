@@ -118,15 +118,6 @@ pub fn audio_policy(
     )
 }
 
-/// `AudioLanguagePolicy.effective/1`'s server fallback with a known original
-/// language.
-pub fn server_audio_policy(
-    state: &AppState,
-    original_language: Option<&str>,
-) -> AudioLanguagePolicy {
-    audio_policy(state, None, original_language)
-}
-
 fn system_admin() -> Principal {
     Principal::new(
         uuid::Uuid::nil(),

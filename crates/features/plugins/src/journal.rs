@@ -116,7 +116,7 @@ pub async fn record(
 }
 
 /// [`record`] inside the caller's transaction.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the journal entry fields and a transaction handle"
 )]

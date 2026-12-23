@@ -34,7 +34,7 @@ pub enum ImportError {
     NoImportableFiles,
     PartialImport,
     PartialImportReason(Box<ImportError>),
-    #[allow(dead_code, reason = "kept for an unexpected-exception import failure")]
+    #[expect(dead_code, reason = "kept for an unexpected-exception import failure")]
     ImportException(String),
     DownloadNotCompleted,
     LibraryTypeMismatch,

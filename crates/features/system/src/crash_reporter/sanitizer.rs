@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use super::CrashReport;
 
-#[allow(clippy::expect_used, reason = "static regex literals cannot fail")]
+#[expect(clippy::expect_used, reason = "static regex literals cannot fail")]
 fn compile(pattern: &'static str) -> Regex {
     Regex::new(pattern).expect("static crash sanitizer pattern")
 }

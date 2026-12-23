@@ -208,27 +208,6 @@ impl SearchResult {
             self.sources.clone()
         }
     }
-
-    pub fn health_score(&self) -> f64 {
-        let Some(seeders) = self.seeders else {
-            return 0.0;
-        };
-        let leechers = self.leechers.unwrap_or(0);
-        let total = seeders + leechers;
-        if total <= 0 {
-            0.0
-        } else if seeders == 0 {
-            0.1
-        } else {
-            (seeders as f64 / total as f64 + seeders as f64 / 100.0).min(1.0)
-        }
-    }
-
-    /// `SearchResult.info_page_url/1`: only absolute http(s) URLs without
-    /// credentials or credential-bearing path segments are renderable.
-    pub fn info_page_url(&self) -> Option<String> {
-        usable_info_url(self.info_url.as_deref())
-    }
 }
 
 /// `SearchResult.usable_info_url/1`.

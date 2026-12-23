@@ -293,14 +293,6 @@ impl Manifest {
             == Some("oauth_device")
     }
 
-    /// The declared schedule interval in minutes, if any.
-    pub fn schedule_interval_minutes(&self) -> Option<i64> {
-        self.schedule
-            .as_ref()
-            .and_then(|s| s.get("interval_minutes"))
-            .and_then(Value::as_i64)
-    }
-
     /// Host-granting field keys (`url` fields with `grants_host: true`).
     pub fn host_granting_keys(&self) -> Vec<String> {
         host_granting_keys(&self.settings_schema)
@@ -1290,7 +1282,7 @@ mod tests {
         );
         assert_eq!(normalized["method"], json!("GET"));
 
-        let mut bad = map.clone();
+        let mut bad = map;
         bad.get_mut("connection").unwrap()["code_url"] = json!("https://evil.test/pin");
         assert!(Manifest::parse(&bad).is_err());
     }

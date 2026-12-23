@@ -1472,11 +1472,6 @@ fn reject_too_fresh_nzbs(
         .collect()
 }
 
-/// Helper returning a cloneable service for workers/tests.
-pub fn service_from_state(state: &AppState) -> IndexersService {
-    IndexersService::from_state(state)
-}
-
 /// Re-export the config input types for API use.
 pub use crate::configs::{
     IndexerConfigInput, IndexerConfigView, TrackerRuleInput, TrackerRuleView,
