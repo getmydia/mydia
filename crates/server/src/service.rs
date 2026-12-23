@@ -618,11 +618,6 @@ mod platform {
         dispatcher::start(handler)
     }
 
-    #[expect(
-        unsafe_code,
-        reason = "windows-service's define_windows_service! macro expands to an unsafe block \
-                  that parses the arguments the Service Control Manager passes"
-    )]
     mod dispatcher {
         use std::ffi::OsString;
         use std::sync::OnceLock;
