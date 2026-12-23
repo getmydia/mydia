@@ -158,6 +158,10 @@ echo "==> Building Flutter web bundle"
 # each other's registration on every load and playback cycle. This is the
 # build that runs the p2p proxy, so it is the one that must not do that.
 # Flutter's own build output already calls its service worker deprecated.
+#
+# Flutter writes over the last bundle without clearing it, which would leave
+# the previous build's versioned directories next to the new ones.
+rm -rf build/web
 flutter build web --release --base-href / \
   --no-web-resources-cdn \
   --pwa-strategy=none \
