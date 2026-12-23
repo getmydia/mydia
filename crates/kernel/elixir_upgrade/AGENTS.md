@@ -17,15 +17,17 @@ There is one step per baseline version, listed in `steps/sqlite.sql` and `steps/
 
 Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it.
 
+A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its id: this is the one deviation allowed.
+
 Each step runs in one `Db::write_txn_with` transaction that takes `mydia_db::migrate::lock`, skips the step when another instance has recorded it, and commits with its `schema_migrations` row (`inserted_at` is a `naive_datetime`: `NaiveSeconds`). A failure keeps the earlier steps and the next start resumes. On SQLite a second instance waits for a running step at most the 30 s busy timeout, then stops with "database is locked"; restarting it recovers.
 
 ## Tests
 
-Database tests run on both backends. `Upgrade::unchecked` and `run_before(version)` (hidden from the docs, for tests) give the schema a step finds, also while later steps have no implementation.
+Each step has tests for its branches in `tests/steps_*.rs`: `Before::step(version, release, backend)` (`tests/support/step.rs`) is that release's database just before the step, and `run` runs only the step. Database tests run on both backends. `Upgrade::unchecked` and `run_before(version)` (hidden from the docs, for tests) give the schema a step finds, also while later steps have no implementation.
 
 `tests/releases.rs` upgrades the database each old Elixir release leaves behind and compares the whole result, schema and rows, with what Elixir 0.21 made of the same database. A release that needs an unimplemented step must be refused instead; its test turns into the comparison once the step is registered. `UNWRITTEN` there lists the unimplemented steps exactly: remove a version when its step lands.
 
-- **Fixtures** (`tests/fixtures/<release>-<backend>.{start.sql,expected.json}.gz`) are built by `scripts/elixir-upgrade/fixtures.py`, which needs Docker: a release's first boot plus the rows of `scripts/elixir-upgrade/seed.json`, then the upgrade by 0.21. To cover a case, add its rows to `seed.json` and rebuild. Add a new release to the `releases!` list too. `--check` upgrades the committed starts again and compares.
+- **Fixtures** (`tests/fixtures/<release>-<backend>.{start.sql,expected.json}.gz`) are built by `scripts/elixir-upgrade/fixtures.py`, which needs Docker: a release's first boot plus the rows of `scripts/elixir-upgrade/seed.json`, then the upgrade by 0.21. To cover a case, add its rows to `seed.json` and rebuild; a step replaced by one that does nothing must fail a release's test, unless no release leaves such a database behind. Add a new release to the `releases!` list too. `--check` upgrades the committed starts again and compares.
 - **`dump`** (`tests/support/dump.rs`) renders a database for the comparison. The `dump` example writes `expected` with the same code. Its doc says what it hides: new ids, new times and JSON key order. After changing it, run `fixtures.py --expected`, which leaves the starts alone.
 - **`tests/exceptions.toml`** lists the differences that are meant to be there, each with the accepted value and a reason. One that matches nothing, or another value, fails.
 - Seed ids start with `5eed`, seed dates are before 2026, and titles are invented. The script blanks what a boot generates in columns named like secrets.

@@ -14,9 +14,14 @@ mod rebuild;
 #[path = "releases.rs"]
 mod releases;
 
+#[path = "steps_2026_10.rs"]
+mod steps_2026_10;
+
 // Not in `support`, which the `dump` example shares and must use whole.
 #[path = "support/compare.rs"]
 mod compare;
 #[path = "support/fixtures.rs"]
 mod fixtures;
+#[path = "support/step.rs"]
+mod step;
 mod support;

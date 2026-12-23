@@ -10,16 +10,17 @@ chrono.workspace = true
 futures-core.workspace = true
 mydia-core = { path = "../core" }
 mydia-db = { path = "../db" }
+regex.workspace = true
 sea-orm.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
 mydia-db = { path = "../db", features = ["harness"] }
-regex.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 toml.workspace = true

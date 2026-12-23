@@ -72,18 +72,7 @@ const UNWRITTEN: &[i64] = &[
     20_260_922_084_004, // add_info_hash_to_release_blacklist
     20_260_929_141_207, // plugin_contract_1_5
     20_260_929_141_855, // migrate_plex_to_plugin
-    20_261_012_195_307, // refresh_watch_sync_mapping_inserted_at
-    20_261_013_015_421, // drop_legacy_config_settings_category_check
-    20_261_017_144_407, // backfill_eac3_audio_codec
-    20_261_024_164_324, // reset_default_interface_language
-    20_261_025_170_251, // fold_bdrip_into_bluray_in_quality_profiles
-    20_261_028_014_807, // unhide_missing_rows_with_trashed_bytes
-    20_261_123_155_008, // add_minimum_availability
-    20_261_210_172_735, // add_hero_to_saved_home_layouts
 ];
-
-/// The only one of them that 0.20.0 lacks.
-const BLOCKS_THE_NEWEST: i64 = 20_261_210_172_735;
 
 /// Files written by a step go to the folder, removed with it.
 fn dirs() -> (TempDir, Dirs) {
@@ -151,33 +140,19 @@ async fn supported(backend: Backend) -> BTreeSet<&'static str> {
         .map(|(release, _)| *release)
         .collect();
     let newest = *releases.last().unwrap();
-    let db = Fixture::read(newest, backend).load().await;
-    if let Err(err) = check(db.db()).await {
-        // Holds only until that step is written, and then this finds the
-        // newest release supported.
-        assert!(
-            matches!(&err, UpgradeError::Unsupported { versions } if versions == &[BLOCKS_THE_NEWEST]),
-            "{newest} on {backend:?}: {err}"
-        );
-        return BTreeSet::new();
-    }
     for release in releases {
         let db = Fixture::read(release, backend).load().await;
         if check(db.db()).await.is_ok() {
             return BTreeSet::from([release, newest]);
         }
     }
-    unreachable!("{newest} is supported");
+    panic!("{backend:?}: no release can be upgraded");
 }
 
 #[tokio::test]
 async fn resumes_after_an_interruption() {
     for backend in backends() {
-        let releases = supported(backend).await;
-        if releases.is_empty() {
-            eprintln!("{backend:?}: nothing to interrupt before step {BLOCKS_THE_NEWEST} exists");
-        }
-        for release in releases {
+        for release in supported(backend).await {
             let fixture = Fixture::read(release, backend);
             let db = fixture.load().await;
             let db = db.db();

@@ -1,0 +1,247 @@
+//! Columns that hold a JSON object, as text or as `jsonb`: read in pages, and
+//! changed row by row.
+
+use std::collections::BTreeMap;
+
+use mydia_db::{Backend, DbError};
+use sea_orm::{ConnectionTrait, DbErr, QueryResult, Statement};
+use serde_json::value::RawValue;
+use serde_json::{Map, Value};
+
+use super::StepCtx;
+use crate::StepError;
+
+const PAGE: usize = 500;
+
+/// Applies `change` to the object in `column` of every row of `table`, and
+/// writes back those for which it returns true. The other rows are not
+/// written at all.
+///
+/// Rows are read as [`Documents`] does. Every value `change` leaves alone
+/// keeps its text, so numbers no Rust type holds survive. The exception is an
+/// array: one that changed is written anew, whole.
+pub(super) async fn rewrite(
+    ctx: &StepCtx<'_>,
+    table: &str,
+    column: &str,
+    mut change: impl FnMut(&mut Map<String, Value>) -> bool + Send,
+) -> Result<(), StepError> {
+    let value = match ctx.backend {
+        Backend::Sqlite => "$2".to_owned(),
+        Backend::Postgres => format!("CAST($2 AS {})", column_type(ctx, table, column).await?),
+    };
+    let set = format!("{column} = {value}");
+    let mut documents = Documents::new(ctx, table, column, "TRUE");
+    while let Some(page) = documents.next_page().await? {
+        for mut document in page {
+            if change(&mut document.fields) {
+                let text = render(&document.fields, &document.text);
+                documents.update(&document, &set, Some(text)).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn column_type(ctx: &StepCtx<'_>, table: &str, column: &str) -> Result<String, StepError> {
+    let sql = "SELECT format_type(atttypid, NULL) FROM pg_attribute \
+               WHERE attrelid = CAST($1 AS regclass) AND attname = $2";
+    let row = ctx
+        .txn
+        .query_one_raw(ctx.statement(sql, [table.into(), column.into()]))
+        .await?
+        .ok_or_else(|| DbErr::RecordNotFound(format!("column {table}.{column}")))?;
+    Ok(row.try_get_by_index(0).map_err(DbError::Query)?)
+}
+
+/// A row whose column holds a JSON object.
+pub(super) struct Document {
+    pub fields: Map<String, Value>,
+    text: String,
+    key: String,
+}
+
+/// The rows of a table whose column holds a JSON object, a page at a time.
+///
+/// As in Elixir, a `jsonb` string holding the text of an object counts as that
+/// object, and a row with anything else is passed over. One that is not JSON
+/// at all is also logged, with its id.
+///
+/// The table needs an `id`, a `uuid` on PostgreSQL.
+pub(super) struct Documents<'a> {
+    ctx: &'a StepCtx<'a>,
+    table: &'a str,
+    column: &'a str,
+    filter: &'a str,
+    /// The key of the last row read.
+    after: Option<String>,
+}
+
+impl<'a> Documents<'a> {
+    /// Of the rows that match `filter`, an SQL condition.
+    pub fn new(ctx: &'a StepCtx<'a>, table: &'a str, column: &'a str, filter: &'a str) -> Self {
+        Self {
+            ctx,
+            table,
+            column,
+            filter,
+            after: None,
+        }
+    }
+
+    /// `None` after the last page. A page can be empty before that.
+    pub async fn next_page(&mut self) -> Result<Option<Vec<Document>>, StepError> {
+        let rows = self.ctx.txn.query_all_raw(self.page_query()).await?;
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        let mut page = Vec::with_capacity(rows.len());
+        for row in rows {
+            let (key, document) = self.read(&row).map_err(DbError::Query)?;
+            page.extend(document);
+            self.after = Some(key);
+        }
+        Ok(Some(page))
+    }
+
+    fn page_query(&self) -> Statement {
+        let (table, column, filter) = (self.table, self.column, self.filter);
+        let (key, key_type) = self.key();
+        // As bytes, because SQLite does not promise that text is UTF-8.
+        // `#>> '{}'` is the content of a JSON string and the text of the rest.
+        let (name, bytes) = match self.ctx.backend {
+            Backend::Sqlite => ("quote(id)", format!("CAST({column} AS BLOB)")),
+            Backend::Postgres => (
+                "CAST(id AS TEXT)",
+                format!("convert_to(to_jsonb({column}) #>> '{{}}', 'UTF8')"),
+            ),
+        };
+        let (start, values) = match &self.after {
+            None => (String::new(), vec![]),
+            Some(after) => (
+                format!("AND {key} > CAST($1 AS {key_type})"),
+                vec![after.into()],
+            ),
+        };
+        let sql = format!(
+            "SELECT CAST({key} AS TEXT), {name}, {bytes} FROM {table} \
+             WHERE ({filter}) {start} ORDER BY {key} LIMIT {PAGE}"
+        );
+        self.ctx.statement(&sql, values)
+    }
+
+    /// The row's key, and its document if it has one.
+    fn read(&self, row: &QueryResult) -> Result<(String, Option<Document>), DbErr> {
+        let key: String = row.try_get_by_index(0)?;
+        let bytes: Option<Vec<u8>> = row.try_get_by_index(2)?;
+        let Some(bytes) = bytes else {
+            return Ok((key, None));
+        };
+        let parsed = String::from_utf8(bytes)
+            .map_err(|err| err.to_string())
+            .and_then(|text| {
+                let value = serde_json::from_str(&text).map_err(|err| err.to_string())?;
+                Ok((text, value))
+            });
+        let document = match parsed {
+            Ok((text, Value::Object(fields))) => Some(Document {
+                fields,
+                text,
+                key: key.clone(),
+            }),
+            Ok(_) => None,
+            Err(error) => {
+                let id: String = row.try_get_by_index(1)?;
+                let (table, column) = (self.table, self.column);
+                tracing::warn!(
+                    table,
+                    column,
+                    id,
+                    error,
+                    "Left a row with unreadable JSON as it is"
+                );
+                None
+            }
+        };
+        Ok((key, document))
+    }
+
+    /// Runs `set`, the assignments of an `UPDATE`, on the document's row.
+    /// `value` is its `$2`.
+    pub async fn update(
+        &self,
+        document: &Document,
+        set: &str,
+        value: Option<String>,
+    ) -> Result<(), StepError> {
+        let (key, key_type) = self.key();
+        let sql = format!(
+            "UPDATE {} SET {set} WHERE {key} = CAST($1 AS {key_type})",
+            self.table
+        );
+        let values = [document.key.as_str().into()]
+            .into_iter()
+            .chain(value.map(Into::into));
+        self.ctx
+            .txn
+            .execute_raw(self.ctx.statement(&sql, values))
+            .await?;
+        Ok(())
+    }
+
+    /// What identifies and orders the rows, and its type. SQLite accepts a
+    /// null or blob `id`, so not that.
+    fn key(&self) -> (&'static str, &'static str) {
+        match self.ctx.backend {
+            Backend::Sqlite => ("rowid", "INTEGER"),
+            Backend::Postgres => ("id", "uuid"),
+        }
+    }
+}
+
+/// `fields` as JSON, with the text from `original` for each value that is
+/// still the same: a [`Value`] rounds integers beyond 64 bits.
+fn render(fields: &Map<String, Value>, original: &str) -> String {
+    let originals: BTreeMap<String, &RawValue> = serde_json::from_str(original).unwrap_or_default();
+    let members: Vec<String> = fields
+        .iter()
+        .map(|(key, value)| {
+            let text = match (originals.get(key), value) {
+                (Some(raw), _) if is_text_of(raw, value) => raw.get().to_owned(),
+                (Some(raw), Value::Object(fields)) => render(fields, raw.get()),
+                _ => value.to_string(),
+            };
+            format!("{}:{text}", Value::from(key.as_str()))
+        })
+        .collect();
+    format!("{{{}}}", members.join(","))
+}
+
+fn is_text_of(raw: &RawValue, value: &Value) -> bool {
+    serde_json::from_str::<Value>(raw.get()).is_ok_and(|original| original == *value)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn values_left_alone_keep_their_text() {
+        let original = r#"{"big": 123456789012345678901234567890, "long": 0.12345678901234567890,
+            "nested": {"big": 98765432109876543210987, "old": 1}, "gone": 1, "list": [1],
+            "caf\u00e9": "\u00fcber \ud83c\udfac", "twice": 1, "twice": 2}"#;
+        let mut fields: Map<String, Value> = serde_json::from_str(original).unwrap();
+        fields.remove("gone");
+        fields["list"] = json!(["a\"b", 1.0]);
+        fields["nested"]["old"] = json!({"new": null});
+
+        assert_eq!(
+            render(&fields, original),
+            r#"{"big":123456789012345678901234567890,"café":"\u00fcber \ud83c\udfac","#.to_owned()
+                + r#""list":["a\"b",1.0],"long":0.12345678901234567890,"#
+                + r#""nested":{"big":98765432109876543210987,"old":{"new":null}},"twice":2}"#
+        );
+    }
+}
