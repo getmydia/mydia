@@ -755,3 +755,18 @@ async fn a_definition_carries_the_engines_it_was_verified_on() {
         assert_eq!(view.verified_engines, support.verified_engines(id), "{id}");
     }
 }
+
+#[tokio::test]
+async fn a_stored_definition_is_created_and_then_updated() {
+    let env = common::test_env(Backend::Sqlite, &[], "").await;
+    let now = env.clock.now();
+    let definitions = Definitions::new(env.db.db().clone());
+    let yaml = definition_yaml("http://tracker.example");
+    assert!(definitions.store(&yaml, "file.yml", now).await.unwrap());
+    let renamed = yaml.replace("name: FakeHealth", "name: Renamed");
+    assert!(!definitions.store(&renamed, "file.yml", now).await.unwrap());
+    let model = definitions.get_by_indexer_id("fakehealth").await.unwrap();
+    let model = model.unwrap();
+    assert_eq!(model.name, "Renamed");
+    assert_eq!(model.definition, renamed);
+}

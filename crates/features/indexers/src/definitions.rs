@@ -314,6 +314,68 @@ impl Definitions {
             .await?)
     }
 
+    /// Stores one definition: `true` when there was none with its id. Whether
+    /// it is enabled and how it is configured stay as they are.
+    pub async fn store(
+        &self,
+        yaml: &str,
+        filename: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, IndexerError> {
+        let attrs = parse_metadata(yaml, filename)?;
+        let indexer_id = attrs.indexer_id.clone();
+        let existing = self.get_by_indexer_id(&indexer_id).await?;
+        match existing {
+            None => {
+                let active = cardigann_definitions::ActiveModel {
+                    id: Set(DbUuid(Uuid::new_v4())),
+                    indexer_id: Set(attrs.indexer_id),
+                    name: Set(attrs.name),
+                    description: Set(attrs.description),
+                    language: Set(attrs.language),
+                    r#type: Set(attrs.kind),
+                    encoding: Set(attrs.encoding),
+                    links: Set(attrs.links.to_string()),
+                    capabilities: Set(attrs.capabilities.to_string()),
+                    definition: Set(yaml.to_owned()),
+                    schema_version: Set(attrs.schema_version),
+                    enabled: Set(false),
+                    config: Set(None),
+                    last_synced_at: Set(Some(UtcSeconds::new(now))),
+                    inserted_at: Set(UtcSeconds::new(now)),
+                    updated_at: Set(UtcSeconds::new(now)),
+                    health_status: Set(Some("unknown".to_owned())),
+                    last_health_check_at: Set(None),
+                    last_successful_query_at: Set(None),
+                    consecutive_failures: Set(Some(0)),
+                    flaresolverr_required: Set(Some(false)),
+                    flaresolverr_enabled: Set(Some(false)),
+                    active_link: Set(None),
+                    link_status: Set(None),
+                    in_library: Set(false),
+                };
+                active.insert(self.db.conn()).await?;
+                Ok(true)
+            }
+            Some(existing) => {
+                let mut active: cardigann_definitions::ActiveModel = existing.into();
+                active.name = Set(attrs.name);
+                active.description = Set(attrs.description);
+                active.language = Set(attrs.language);
+                active.r#type = Set(attrs.kind);
+                active.encoding = Set(attrs.encoding);
+                active.links = Set(attrs.links.to_string());
+                active.capabilities = Set(attrs.capabilities.to_string());
+                active.definition = Set(yaml.to_owned());
+                active.schema_version = Set(attrs.schema_version);
+                active.last_synced_at = Set(Some(UtcSeconds::new(now)));
+                active.updated_at = Set(UtcSeconds::new(now));
+                active.update(self.db.conn()).await?;
+                Ok(false)
+            }
+        }
+    }
+
     pub async fn enabled_definitions(
         &self,
     ) -> Result<Vec<cardigann_definitions::Model>, IndexerError> {
@@ -957,7 +1019,7 @@ pub async fn sync_from(
     let mut stats = SyncStats::default();
     let definitions = Definitions::new(db.clone());
     for (filename, download_url) in yaml_files {
-        let result = sync_one(net, db, &definitions, &filename, &download_url, now).await;
+        let result = sync_one(net, &definitions, &filename, &download_url, now).await;
         match result {
             Ok(true) => {
                 stats.fetched += 1;
@@ -978,7 +1040,6 @@ pub async fn sync_from(
 
 async fn sync_one(
     net: &Client,
-    db: &Db,
     definitions: &Definitions,
     filename: &str,
     download_url: &str,
@@ -994,58 +1055,7 @@ async fn sync_one(
         )));
     }
     let content = String::from_utf8_lossy(&reply.body).into_owned();
-    let attrs = parse_metadata(&content, filename)?;
-    let indexer_id = attrs.indexer_id.clone();
-    let existing = definitions.get_by_indexer_id(&indexer_id).await?;
-    match existing {
-        None => {
-            let active = cardigann_definitions::ActiveModel {
-                id: Set(DbUuid(Uuid::new_v4())),
-                indexer_id: Set(attrs.indexer_id),
-                name: Set(attrs.name),
-                description: Set(attrs.description),
-                language: Set(attrs.language),
-                r#type: Set(attrs.kind),
-                encoding: Set(attrs.encoding),
-                links: Set(attrs.links.to_string()),
-                capabilities: Set(attrs.capabilities.to_string()),
-                definition: Set(content),
-                schema_version: Set(attrs.schema_version),
-                enabled: Set(false),
-                config: Set(None),
-                last_synced_at: Set(Some(UtcSeconds::new(now))),
-                inserted_at: Set(UtcSeconds::new(now)),
-                updated_at: Set(UtcSeconds::new(now)),
-                health_status: Set(Some("unknown".to_owned())),
-                last_health_check_at: Set(None),
-                last_successful_query_at: Set(None),
-                consecutive_failures: Set(Some(0)),
-                flaresolverr_required: Set(Some(false)),
-                flaresolverr_enabled: Set(Some(false)),
-                active_link: Set(None),
-                link_status: Set(None),
-                in_library: Set(false),
-            };
-            active.insert(db.conn()).await?;
-            Ok(true)
-        }
-        Some(existing) => {
-            let mut active: cardigann_definitions::ActiveModel = existing.into();
-            active.name = Set(attrs.name);
-            active.description = Set(attrs.description);
-            active.language = Set(attrs.language);
-            active.r#type = Set(attrs.kind);
-            active.encoding = Set(attrs.encoding);
-            active.links = Set(attrs.links.to_string());
-            active.capabilities = Set(attrs.capabilities.to_string());
-            active.definition = Set(content);
-            active.schema_version = Set(attrs.schema_version);
-            active.last_synced_at = Set(Some(UtcSeconds::new(now)));
-            active.updated_at = Set(UtcSeconds::new(now));
-            active.update(db.conn()).await?;
-            Ok(false)
-        }
-    }
+    definitions.store(&content, filename, now).await
 }
 
 struct DefinitionAttrs {
