@@ -749,6 +749,15 @@ The `src/lib.rs` test itself timed out on its first dial once (2026-09-13); it
 now also waits for the first client before starting the second under the same
 key.
 
+## Server tests on Windows (`Server / test-windows-latest`)
+
+**`hls_session::stream_route_hls_strategy_redirects_to_playlist`** fails with
+`assertion failed: !env.base.path().join(sid).exists()`. The test stops every
+session and expects the session's folder to be gone at once. Windows cannot remove
+a folder while a file in it is open, which is the likely cause (not confirmed).
+Seen 2026-12-23 on PR #1713, which changed no Rust code, while the four previous
+finished runs on master passed. Re-run the job.
+
 ## E2E
 
 **`MydiaWeb.Features.AuthTest`** raising `(RuntimeError) invalid session id` from
