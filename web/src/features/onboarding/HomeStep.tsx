@@ -54,8 +54,8 @@ export function HomeStep({ nav, user }: StepProps) {
       onContinue={save}
     >
       {user.role === "guest" && (
-        <div className="alert alert-info alert-soft">
-          <HeroIcon name="inbox-stack" className="size-5" />
+        <div className="flex items-start gap-3 rounded-box bg-base-200 p-4 text-sm">
+          <HeroIcon name="inbox-stack" className="size-5 shrink-0 text-primary" />
           <span>
             {t(
               "Find something in Discover and request it. An admin approves it, and it appears in your library when it is ready.",

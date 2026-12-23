@@ -178,7 +178,7 @@ export function SetupPage() {
             <label id="password-mode-label" className="label cursor-pointer">
               <span className="label-text">{t("Choose how to set your password")}</span>
             </label>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
               {(
                 [
                   ["custom", t("Set my own password")],

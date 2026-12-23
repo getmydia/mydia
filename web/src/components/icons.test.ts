@@ -33,6 +33,8 @@ const glyphs = (set: string) =>
 const USES = [
   /<HeroIcon\b[^>]*?\bname="(?:hero-)?([a-z0-9-]+)"/g,
   /\bicon(?:=|: )"hero-([a-z0-9-]+)"/g,
+  // Either side of a choice: `name={done ? "hero-a" : "hero-b"}`.
+  /[?:] "hero-([a-z0-9-]+)"/g,
 ];
 
 test("every_hero_icon_used_has_its_glyph", () => {
