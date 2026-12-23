@@ -3882,7 +3882,7 @@ msgstr ""
 msgid "Cloudflare bypass proxy"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Code copied to clipboard"
 msgstr ""
 
@@ -4379,7 +4379,7 @@ msgstr ""
 msgid "Copy a link to paste into VLC, mpv or Infuse. Anyone with it can stream this file."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Copy code"
 msgstr ""
 
@@ -4423,7 +4423,7 @@ msgstr ""
 msgid "Could not change the match: %{reason}"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Could not connect to the relay service. Check your connection and try again."
 msgstr ""
 
@@ -5330,7 +5330,7 @@ msgstr ""
 msgid "Detection unavailable: chromaprint not installed"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Device connected."
 msgstr ""
 
@@ -5576,15 +5576,15 @@ msgctxt "transcode type"
 msgid "Download"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download .dmg"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download .tar.gz"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download APK"
 msgstr ""
 
@@ -5656,7 +5656,7 @@ msgstr ""
 msgid "Download failed: %{error}"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download installer"
 msgstr ""
 
@@ -6002,9 +6002,7 @@ msgid_plural "Editing %{count} items. Only fields you change will be updated."
 msgstr[0] ""
 msgstr[1] ""
 
-#: web/src/features/accounts/AdminUsersPage.tsx
 #: web/src/features/accounts/ProfilePage.tsx
-#: web/src/features/accounts/SetupPage.tsx
 msgid "Email"
 msgstr ""
 
@@ -6423,7 +6421,7 @@ msgid "Experimental:"
 msgstr ""
 
 #: web/src/features/accounts/AdminApiKeysPage.tsx
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Expired"
 msgstr ""
 
@@ -6432,7 +6430,7 @@ msgstr ""
 msgid "Expires"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Expires in"
 msgstr ""
 
@@ -7341,7 +7339,7 @@ msgstr ""
 msgid "Generated Password"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Generating pairing code..."
 msgstr ""
 
@@ -7362,7 +7360,7 @@ msgstr ""
 msgid "Get subtitles for this season"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Get the Flatpak repo"
 msgstr ""
 
@@ -7860,7 +7858,7 @@ msgstr ""
 msgid "In progress"
 msgstr ""
 
-#: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/accounts/ThemeGallery.tsx
 msgid "In use"
 msgstr ""
 
@@ -8137,7 +8135,7 @@ msgstr ""
 msgid "Job: %{name}"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Join the TestFlight beta"
 msgstr ""
 
@@ -8545,7 +8543,7 @@ msgstr ""
 msgid "Links"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Linux tarball"
 msgstr ""
 
@@ -9634,7 +9632,7 @@ msgstr ""
 msgid "New API key"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "New Code"
 msgstr ""
 
@@ -11009,7 +11007,7 @@ msgstr ""
 msgid "P2P powered by iroh"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "P2P service is still starting up. Please try again in a moment."
 msgstr ""
 
@@ -11026,11 +11024,11 @@ msgstr ""
 msgid "Pair a new device"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Pairing QR code"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Pairing code expired"
 msgstr ""
 
@@ -11312,7 +11310,7 @@ msgstr ""
 msgid "Play Now"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Play in this browser"
 msgstr ""
 
@@ -12099,7 +12097,7 @@ msgctxt "import band"
 msgid "Ready"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Ready for pairing"
 msgstr ""
 
@@ -12401,7 +12399,7 @@ msgstr ""
 msgid "Remote access is turned off on this server."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Remote access is turned off on this server. Ask an administrator to turn it on."
 msgstr ""
 
@@ -15769,7 +15767,7 @@ msgstr ""
 msgid "The preview could not be generated."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "The relay could not be reached, so entering a code by hand will not work. Scan the QR code above instead, or try again in a moment."
 msgstr ""
 
@@ -16315,7 +16313,7 @@ msgstr ""
 msgid "Too many login attempts. Please try again later."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Too many requests. Please wait a minute and try again."
 msgstr ""
 
@@ -16736,11 +16734,11 @@ msgstr ""
 msgid "Type could not be detected"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Typed code unavailable"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Typing the code needs a recent player. On an older one, scan the QR instead."
 msgstr ""
 
@@ -17499,7 +17497,7 @@ msgstr ""
 msgid "We found multiple metadata matches. Please select the correct one:"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Web"
 msgstr ""
 
@@ -18533,7 +18531,7 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "or enter code"
 msgstr ""
 
