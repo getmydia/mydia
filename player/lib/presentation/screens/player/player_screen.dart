@@ -1907,6 +1907,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _osdDetail = null;
     _totalDuration = null;
     _serverSubtitleTracks = [];
+    // Keyed by the server's stream index, which the next file uses for a
+    // track of its own. mpv's half stays: [_applySubtitleTracks] refills it
+    // only when the list it derives changes.
+    _mediaKitSubtitleTrackMap.removeWhere(
+      (id, _) => !isMpvNativeSubtitleTrackId(id),
+    );
     _windowSubtitleTracks.clear();
     _serverAudioStreams = null;
     _pendingInitialAudio = null;
@@ -5696,8 +5702,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (window != null) return window;
     }
 
+    final session = _session;
     final fetched = await _fetchTextSubtitleTrack(track);
-    return (track: fetched, failure: SubtitleNotice.loadFailed, loader: null);
+    return (
+      track: fetched,
+      // Nothing to report about a file the viewer has left.
+      failure: identical(session, _session) ? SubtitleNotice.loadFailed : null,
+      loader: null,
+    );
   }
 
   /// Fetches the cues of [track] around the position from the HLS session,
@@ -5842,10 +5854,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       );
     }
 
+    final session = _session;
     final fetch = await fetchImageSidecar(
       url: Uri.parse(source.url),
       headers: source.probeHeaders ?? source.headers,
-      cancelled: () => !_canApplySubtitleSelection(generation),
+      cancelled: () =>
+          !_canApplySubtitleSelection(generation) ||
+          !identical(session, _session),
     );
 
     switch (fetch) {
@@ -5886,13 +5901,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   /// Fetches [track]'s body over GraphQL and caches it in
-  /// [_mediaKitSubtitleTrackMap]. Null on any failure, never throws. Called
+  /// [_mediaKitSubtitleTrackMap]. Null on any failure, and when the screen has
+  /// moved to another file meanwhile. Never throws. Called
   /// only from [_resolveMediaKitSubtitleTrack].
   Future<SubtitleTrack?> _fetchSubtitleBody(
     app_models.SubtitleTrack track,
   ) async {
-    final content = await _session.subtitleContent(track.id);
-    if (content == null) return null;
+    final session = _session;
+    final content = await session.subtitleContent(track.id);
+    if (content == null || !identical(session, _session)) return null;
     final mkTrack = _subtitleDataTrack(track, content);
     _mediaKitSubtitleTrackMap[track.id] = mkTrack;
     return mkTrack;

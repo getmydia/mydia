@@ -78,15 +78,21 @@ Map<String, dynamic> _file(String fileId, {String trackId = '3'}) {
 ScriptedMydiaTransport _link({
   int startPosition = 0,
   bool withPreference = false,
+  String secondFileTrackId = '7',
+  Completer<void>? holdContent,
 }) => ScriptedMydiaTransport((request, index) {
   switch (request.operation) {
     case 'SubtitleContent':
-      return {'__typename': 'RootQueryType', 'subtitleContent': _graphql};
+      const content = {
+        '__typename': 'RootQueryType',
+        'subtitleContent': _graphql,
+      };
+      return holdContent?.future.then((_) => content) ?? content;
     case 'MovieDetail':
       return movieDetailResponse(
         files: [
           _file('file-1'),
-          _file('file-2', trackId: '7'),
+          _file('file-2', trackId: secondFileTrackId),
         ],
       );
     case 'MovieSubtitlePreference':
@@ -176,14 +182,14 @@ class _Rig {
         return Player(platformPlayer: player);
       },
     );
-    // Ending the session of a file before this one completes outside the
-    // test's clock.
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await pumpUntil(
-      tester,
-      () => players.length > opens && player.state.playing,
-      maxTries: 500,
-    );
+    bool playing() => players.length > opens && player.state.playing;
+    // Leaving a file before this one completes partly outside the test's
+    // clock.
+    for (var i = 0; i < 100 && !playing(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(playing(), isTrue);
     await tester.pump(const Duration(seconds: 1));
   }
 
@@ -433,6 +439,46 @@ void main() {
     expect(rig.shown, isEmpty);
     expect(rig.files.requests, hasLength(asked));
   });
+
+  _test('a track of another file is not shown the body of the one with its '
+      'number', (rig) async {
+    rig.files.onFull = (_) => (status: 200, body: _full);
+    await rig.mount();
+    await rig.pickAndShowWindow();
+    await rig.settle();
+    expect(rig.shown, [_window, _full]);
+
+    const other = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nother file\n';
+    rig.files.onFull = (_) => (status: 200, body: other);
+    await rig.mount(fileId: 'file-2');
+    await rig.pick('3');
+    await rig.settle();
+
+    expect(rig.shown, [_window, other]);
+  }, link: () => _link(secondFileTrackId: '3'));
+
+  // Made inside the test, whose clock its listeners then run on.
+  late Completer<void> content;
+  _test(
+    'a body that arrives after its file was left is not used',
+    (rig) async {
+      rig.files.onWindow = (_) => _missing;
+      await rig.mount();
+      await rig.pick('3');
+      await pumpUntil(rig.tester, () => rig.contentRequests == 1);
+
+      await rig.mount(fileId: 'file-2');
+      content.complete();
+      await rig.settle();
+      expect(rig.shown, isEmpty);
+      expect(find.textContaining('Could not load'), findsNothing);
+
+      rig.files.onWindow = (_) => (status: 200, body: _window);
+      await rig.pickAndShowWindow();
+    },
+    link: () =>
+        _link(secondFileTrackId: '3', holdContent: content = Completer()),
+  );
 
   _test('a track-list revision keeps the pick selected while a window shows', (
     rig,
