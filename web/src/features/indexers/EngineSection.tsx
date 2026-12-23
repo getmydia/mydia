@@ -39,7 +39,7 @@ function engineChoices(t: Translate): Engine[] {
       key: "builtin",
       badge: null,
       subline: t("Mydia's own Cardigann engine."),
-      pros: [t("Nothing to download"), t("No extra memory"), t("Fastest searches")],
+      pros: [t("Nothing to download"), t("No extra memory")],
       cons: [t("Results can differ from Prowlarr's on some trackers")],
     },
     {
@@ -55,7 +55,7 @@ function engineChoices(t: Translate): Engine[] {
         // Every platform's published file is within these sizes, in the 1,048,576-byte
         // megabytes the progress and the cached size are shown in.
         t("One-time download of about 26 MB, 107 to 126 MB on disk"),
-        t("Uses more memory and is slightly slower per search"),
+        t("Uses more memory, mostly while it searches"),
         t("Experimental"),
       ],
     },

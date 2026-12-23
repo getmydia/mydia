@@ -124,7 +124,14 @@ The variable wins over the page and locks the choice there. Use `builtin` or
 - **It cannot reach trackers on your local network.** The engine refuses private
   addresses. Use the built-in engine for those trackers. It logs in only over
   `https://`.
-- **Memory.** MEMORY-TBD
+- **Memory.** Expect Mydia to use about 20 to 55 MB more while the engine is
+  idle, about 115 MB more during a search and about 180 MB more while two run at
+  once. Mydia itself took about 130 to 160 MB. These figures are the server's
+  resident memory, measured with the Docker image on Linux x86_64. Other
+  platforms can differ.
+- **Speed.** One search takes about as long as with the built-in engine. The
+  engine adds less than 0.1 seconds on a usual results page, and most of the time
+  goes to waiting for the tracker.
 - **Two at a time.** Two searches or grabs run at a time and the others wait
   their turn, so a search over many indexers takes longer to finish.
 - **Dead links.** When a tracker's address is down or blocked, a search moves on
@@ -143,13 +150,19 @@ your Mydia version needs, for the platform your server runs on.
    `Cardigann engine: downloading` in Mydia's log names the file it needs:
    `cardigann-<build>-<platform>.cwasm`. The line is written at the `info` level,
    so it is missing while `LOG_LEVEL` is `warning` or `error`.
-2. On a computer with internet access, open Mydia's
-   [releases on GitHub](https://github.com/getmydia/mydia/releases) and find the
-   one tagged `cardigann-cwasm-<build>`. Download the file with that name and
-   `.gz` at the end.
+   `<platform>` is the end of the name, such as `linux-x86_64`, and `<build>` is
+   everything between it and `cardigann-`.
+2. On a computer with internet access, open
+   `https://github.com/getmydia/mydia/releases/tag/cardigann-cwasm-<build>`, with
+   the build from the log line. Under **Assets**, download the file with the name
+   from the log and `.gz` at the end.
 3. Unpack it, for example with `gunzip`, and copy the `.cwasm` file to your
-   server, where Mydia can read it.
-4. Set its path and restart Mydia:
+   server, where Mydia can read it. With Docker, put it on the volume mounted at
+   `/config`.
+4. Set its path, as Mydia sees it, and restart Mydia. With Docker, that is a path
+   such as `/config/cardigann-<build>-<platform>.cwasm`. Add the variable to the
+   container's settings and create the container again, for example with
+   `docker compose up -d`: `docker restart` does not pick up a new variable.
 
 ```bash
 CARDIGANN_ENGINE_PATH=/path/to/cardigann-<build>-<platform>.cwasm

@@ -6917,10 +6917,6 @@ msgstr ""
 msgid "Fallback"
 msgstr ""
 
-#: web/src/features/indexers/EngineSection.tsx
-msgid "Fastest searches"
-msgstr ""
-
 #: web/src/features/streaming/PlayPage.tsx
 msgid "Fatal error playing video"
 msgstr ""
@@ -17248,7 +17244,7 @@ msgid "Users authenticating via OIDC will be automatically registered on first l
 msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
-msgid "Uses more memory and is slightly slower per search"
+msgid "Uses more memory, mostly while it searches"
 msgstr ""
 
 #: web/src/features/indexers/SearchPage.tsx
