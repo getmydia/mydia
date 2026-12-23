@@ -948,7 +948,7 @@ async fn callback_links_by_verified_email_only() {
     let local = accounts
         .create_user(NewUser {
             username: "rowan".to_owned(),
-            email: "Rowan@example.test".to_owned(),
+            email: Some("Rowan@example.test".to_owned()),
             display_name: None,
             role: Role::Readonly,
             password: Some("password1".to_owned()),
@@ -1006,7 +1006,7 @@ async fn callback_email_collision_and_failures_redirect() {
     let pat = accounts
         .create_user(NewUser {
             username: "pat".to_owned(),
-            email: "pat@example.test".to_owned(),
+            email: Some("pat@example.test".to_owned()),
             display_name: None,
             role: Role::User,
             password: Some("password1".to_owned()),
@@ -1514,7 +1514,7 @@ async fn unlink_refused_while_local_auth_disabled() {
     let user = accounts
         .create_user(NewUser {
             username: "alice".to_owned(),
-            email: "alice@example.test".to_owned(),
+            email: Some("alice@example.test".to_owned()),
             display_name: None,
             role: Role::User,
             password: Some("password1".to_owned()),
@@ -1590,7 +1590,7 @@ async fn upsert_link_and_unlink_service_rules_on_every_backend() {
         let local = accounts
             .create_user(NewUser {
                 username: "Tonix".to_owned(),
-                email: "local@example.test".to_owned(),
+                email: Some("local@example.test".to_owned()),
                 display_name: None,
                 role: Role::User,
                 password: Some("password1".to_owned()),
@@ -1634,7 +1634,7 @@ async fn upsert_link_and_unlink_service_rules_on_every_backend() {
         let target = accounts
             .create_user(NewUser {
                 username: "pat".to_owned(),
-                email: "Pat@example.test".to_owned(),
+                email: Some("Pat@example.test".to_owned()),
                 display_name: None,
                 role: Role::Readonly,
                 password: Some("password1".to_owned()),

@@ -38,10 +38,12 @@ pub enum UserCommand {
         #[arg(long)]
         role: Option<String>,
     },
-    /// Add a local user.
+    /// Add a local user: `add <USERNAME>` or `add <EMAIL> <USERNAME>`.
     Add {
-        email: String,
-        username: String,
+        /// The email when a username follows it, otherwise the username.
+        #[arg(value_name = "EMAIL_OR_USERNAME")]
+        first: String,
+        username: Option<String>,
         /// Password (prompts when omitted).
         #[arg(long)]
         password: Option<String>,
@@ -291,12 +293,24 @@ pub async fn run_user_command(opts: LoadOptions, command: UserCommand) -> Result
     match command {
         UserCommand::List { role } => list_users(&accounts, role).await,
         UserCommand::Add {
-            email,
+            first,
             username,
             password,
             role,
             display_name,
-        } => add_user(&accounts, email, username, password, role, display_name).await,
+        } => {
+            let (email, username) = match username {
+                Some(username) => (Some(first), username),
+                None if first.contains('@') => {
+                    err(format_args!(
+                        "✗ Username is missing. Use: mydia user add [EMAIL] <USERNAME>"
+                    ));
+                    return Err(CliFailure::Reported);
+                }
+                None => (None, first),
+            };
+            add_user(&accounts, email, username, password, role, display_name).await
+        }
         UserCommand::Delete { identifier } => delete_user(&accounts, &identifier).await,
         UserCommand::ResetPassword {
             identifier,
@@ -347,7 +361,7 @@ async fn list_users(accounts: &Accounts, role: Option<String>) -> Result<(), Cli
 
 async fn add_user(
     accounts: &Accounts,
-    email: String,
+    email: Option<String>,
     username: String,
     password: Option<String>,
     role: Option<String>,

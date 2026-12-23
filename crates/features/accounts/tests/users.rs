@@ -65,7 +65,7 @@ fn service(db: &Db) -> (Accounts, Arc<FixedClock>, EventBus) {
 fn new_user(username: &str, role: Role, password: Option<&str>) -> NewUser {
     NewUser {
         username: username.to_owned(),
-        email: format!("{username}@example.com"),
+        email: Some(format!("{username}@example.com")),
         display_name: None,
         role,
         password: password.map(str::to_owned),
@@ -124,7 +124,7 @@ async fn create_user_validates_like_elixir() {
             "has already been taken",
         );
         let mut same_email = new_user("alice2", Role::User, None);
-        same_email.email = "alice@example.com".to_owned();
+        same_email.email = Some("alice@example.com".to_owned());
         assert_invalid(
             accounts.create_user(same_email).await,
             "email",
@@ -137,7 +137,7 @@ async fn create_user_validates_like_elixir() {
             .unwrap();
 
         let mut bad_email = new_user("bob", Role::User, None);
-        bad_email.email = "not an email".to_owned();
+        bad_email.email = Some("not an email".to_owned());
         assert_invalid(
             accounts.create_user(bad_email).await,
             "email",
@@ -167,6 +167,34 @@ async fn create_user_validates_like_elixir() {
             .await
             .unwrap();
         assert_eq!(accounts.user_count().await.unwrap(), 3);
+    }
+}
+
+#[tokio::test]
+async fn accounts_without_an_email_coexist() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let with_email = |username: &str, email: Option<&str>| NewUser {
+            email: email.map(str::to_owned),
+            ..new_user(username, Role::User, None)
+        };
+
+        let ada = accounts.create_user(with_email("ada", None)).await.unwrap();
+        assert_eq!(ada.email, None);
+        // Emails are unique, so a blank one must not be stored as text.
+        for (username, blank) in [("bob", ""), ("cleo", "  ")] {
+            let user = accounts
+                .create_user(with_email(username, Some(blank)))
+                .await
+                .unwrap();
+            assert_eq!(user.email, None);
+        }
+        assert_invalid(
+            accounts.create_user(with_email("dora", Some("nope"))).await,
+            "email",
+            "must be a valid email",
+        );
     }
 }
 

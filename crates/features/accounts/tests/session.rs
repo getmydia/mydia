@@ -169,7 +169,7 @@ impl App {
         self.accounts()
             .create_user(NewUser {
                 username: username.to_owned(),
-                email: format!("{username}@example.com"),
+                email: Some(format!("{username}@example.com")),
                 display_name: None,
                 role,
                 password: Some(password.to_owned()),
@@ -310,6 +310,27 @@ async fn bootstrap_reports_needs_setup_until_first_user() {
         let app = App::with_env(backend, &[("TZ", "Europe/Rome")]).await;
         let res = app.get("/api/v1/accounts/bootstrap", None).await;
         assert_eq!(res.body["instance_time_zone"], "Europe/Rome");
+    }
+}
+
+#[tokio::test]
+async fn setup_without_an_email() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let res = app
+            .json(
+                "POST",
+                "/api/v1/accounts/setup",
+                json!({
+                    "username": "admin",
+                    "password_mode": "custom",
+                    "password": "password123",
+                }),
+                None,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+        assert!(res.body["user"]["email"].is_null(), "{}", res.body);
     }
 }
 
