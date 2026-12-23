@@ -37,7 +37,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_jobs::{CronEntry, Worker};
 use mydia_library::Library;
-use mydia_library::hooks::{CuratedLists, MediaNfoWriter, MetadataLookup};
+use mydia_library::hooks::{CuratedLists, MediaNfoWriter, MetadataLookup, Recommendations};
 use mydia_library::scan::CandidateMatcher;
 use utoipa::OpenApi as _;
 
@@ -103,10 +103,12 @@ impl Feature for MetadataFeature {
         ));
         let library = library.with_metadata_lookup(lookup.clone());
         let lists: Arc<dyn CuratedLists> = Arc::new(metadata.clone());
+        let recommendations: Arc<dyn Recommendations> = Arc::new(metadata.clone());
         let nfo_writer: Arc<dyn MediaNfoWriter> = Arc::new(metadata.clone());
         let matcher: Arc<dyn CandidateMatcher> =
             Arc::new(MetadataCandidateMatcher::new(metadata.clone(), library));
         services.insert(lists)?;
+        services.insert(recommendations)?;
         services.insert(lookup)?;
         services.insert(nfo_writer)?;
         services.insert(matcher)?;

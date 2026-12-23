@@ -742,6 +742,56 @@ async fn curated_hook_reads_trending_pages() {
 }
 
 #[tokio::test]
+async fn recommendations_hook_lists_recommended_then_similar_ids() {
+    use mydia_library::hooks::Recommendations as _;
+
+    let (_db, relay, metadata) = setup(&[]).await;
+    let pools = metadata
+        .fetch_recommendations(603, MediaKind::Movie, None)
+        .await
+        .unwrap();
+    let expected: Vec<i64> = pools
+        .recommendations
+        .iter()
+        .chain(&pools.similar)
+        .map(|r| r.provider_id.parse().unwrap())
+        .collect();
+    let ids = metadata.tmdb_ids(603, "movie").await.unwrap();
+    assert_eq!(ids, expected);
+    assert_eq!(ids.last(), Some(&1858));
+    assert!(metadata.tmdb_ids(603, "episode").await.is_err());
+
+    relay.fail("/tmdb/movies/604", 503);
+    assert!(metadata.tmdb_ids(604, "movie").await.is_err());
+}
+
+#[tokio::test]
+async fn recommendations_hook_stops_asking_a_relay_that_does_not_answer() {
+    use mydia_library::hooks::Recommendations as _;
+
+    let (_db, relay, metadata) = setup(&[]).await;
+    metadata.tmdb_ids(603, "movie").await.unwrap();
+    for id in 701..=705 {
+        relay.hang(&format!("/tmdb/movies/{id}"));
+    }
+    for id in 701..=704 {
+        let metadata = metadata.clone();
+        tokio::spawn(async move { metadata.tmdb_ids(id, "movie").await });
+        while relay.hits(&format!("/tmdb/movies/{id}")).is_empty() {
+            tokio::task::yield_now().await;
+        }
+    }
+    let extra = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        metadata.tmdb_ids(705, "movie"),
+    );
+    assert!(extra.await.expect("refused at once").is_err());
+    assert!(relay.hits("/tmdb/movies/705").is_empty());
+    // A cached answer needs no lookup.
+    assert!(metadata.tmdb_ids(603, "movie").await.is_ok());
+}
+
+#[tokio::test]
 async fn people_search_popular_and_person_credits_parse_and_cache() {
     let (_db, relay, metadata) = setup(&[]).await;
 

@@ -150,20 +150,19 @@ Map<String, dynamic> show(
     },
   ],
   'trailerUrl': 'https://video.example/trailer',
-  'similar': [
-    {
-      'id': 's-9',
-      'type': 'TV_SHOW',
-      'title': 'Harbour Lights',
-      'year': 2018,
-      'artwork': art('s-9'),
-    },
-  ],
   'watchStatus': {
     'watched': false,
     'percentage': 0.5,
     'unwatchedEpisodeCount': 2,
   },
+};
+
+Map<String, dynamic> _similar(String id, String type, String title) => {
+  'id': id,
+  'type': type,
+  'title': title,
+  'year': 2018,
+  'artwork': art(id),
 };
 
 Map<String, dynamic> episode(String id, {int season = 2, int number = 1}) => {
@@ -296,6 +295,18 @@ const guest = Source(
   };
   t.handlers['MovieDetail'] = (v) => {'movie': movie(v['id'] as String)};
   t.handlers['TvShowDetail'] = (v) => {'tvShow': show(v['id'] as String)};
+  t.handlers['SimilarMovies'] = (v) => {
+    'movie': {
+      'id': v['id'],
+      'similar': [_similar('m-9', 'MOVIE', 'Paper Kites')],
+    },
+  };
+  t.handlers['SimilarShows'] = (v) => {
+    'tvShow': {
+      'id': v['id'],
+      'similar': [_similar('s-9', 'TV_SHOW', 'Harbour Lights')],
+    },
+  };
   t.handlers['EpisodeDetail'] = (v) => {'episode': episode(v['id'] as String)};
   t.handlers['SeasonEpisodes'] = (v) => {
     'seasonEpisodes': [episode('e-21', number: 1), episode('e-22', number: 2)],

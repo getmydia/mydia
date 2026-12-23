@@ -5,12 +5,13 @@
 //! and subtitles are in [`super::files`].
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_graphql::{Context, Enum, ID, Interface, Object, Result, SimpleObject};
 use mydia_core::auth::Principal;
 use mydia_graphql::cursor;
 use mydia_graphql::node_id::{self, NodeRef};
-use mydia_graphql::{GqlDate, GqlDateTime};
+use mydia_graphql::{CtxExt as _, GqlDate, GqlDateTime};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -20,12 +21,16 @@ use crate::LibraryError;
 use crate::browse::SeasonData;
 use crate::detail::{Meta, effective_poster};
 use crate::entities::{episodes, media_items};
-use crate::hooks::{ItemKey, LibraryPathData, ProgressData};
+use crate::hooks::{ItemKey, LibraryPathData, ProgressData, Recommendations};
 use crate::legacy::image_url_opt;
 use crate::watch::{self, EpisodeRef, MIN_POSITION_SECONDS, NextUpState, WatchStatusData};
 
 /// The `first` of a `children` connection when the client sends none.
 const CHILDREN_FIRST: i32 = 20;
+
+/// How long `similar` waits for live recommendations. Players that ask for it
+/// with the show's detail wait for this too.
+const RECOMMENDATIONS_WAIT: Duration = Duration::from_secs(2);
 
 /// A media item row with its parsed metadata.
 pub(crate) struct ItemRow {
@@ -106,17 +111,23 @@ impl ItemRow {
         GqlDateTime::secs(self.model.inserted_at.get())
     }
 
-    /// `resolve_similar/3`.
+    /// `resolve_similar/3`, from TMDB's live recommendations rather than the
+    /// ones stored with the item, which stand in when those cannot be had.
     async fn similar(&self, ctx: &Context<'_>) -> Result<Vec<RecentlyAddedItem>> {
         let Some(p) = viewer(ctx) else {
             return Ok(Vec::new());
         };
-        let ids: Vec<i64> = self
-            .meta
-            .list("recommended_tmdb_ids")
-            .iter()
-            .filter_map(Value::as_i64)
-            .collect();
+        let own = self.model.tmdb_id.map(i64::from);
+        let mut ids = match self.live_recommendations(ctx).await {
+            Some(ids) => ids,
+            None => self
+                .meta
+                .list("recommended_tmdb_ids")
+                .iter()
+                .filter_map(Value::as_i64)
+                .collect(),
+        };
+        ids.retain(|id| Some(*id) != own);
         let items = library(ctx)
             .similar(p, &self.model.r#type, &ids)
             .await
@@ -125,6 +136,32 @@ impl ItemRow {
             .into_iter()
             .map(|m| RecentlyAddedItem::new(ItemRow::new(m)))
             .collect())
+    }
+
+    /// The [`Recommendations`] hook's answer, or `None` without a hook or a
+    /// TMDB id, on a failure, and after [`RECOMMENDATIONS_WAIT`]. The lookup
+    /// runs in its own task, so a slow answer still reaches the metadata
+    /// cache for the next visit.
+    async fn live_recommendations(&self, ctx: &Context<'_>) -> Option<Vec<i64>> {
+        let hook = ctx.gql().state.services.get::<dyn Recommendations>()?;
+        let tmdb_id = i64::from(self.model.tmdb_id?);
+        let kind = self.model.r#type.clone();
+        let lookup = tokio::spawn(async move { hook.tmdb_ids(tmdb_id, &kind).await });
+        match tokio::time::timeout(RECOMMENDATIONS_WAIT, lookup).await {
+            Ok(Ok(Ok(ids))) => Some(ids),
+            Ok(Ok(Err(reason))) => {
+                tracing::debug!(tmdb_id, reason, "live recommendations failed");
+                None
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(tmdb_id, %error, "live recommendations task failed");
+                None
+            }
+            Err(_) => {
+                tracing::debug!(tmdb_id, "live recommendations are slow");
+                None
+            }
+        }
     }
 }
 

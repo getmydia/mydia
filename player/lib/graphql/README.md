@@ -34,7 +34,10 @@ generated document nodes `MydiaSource` sends.
    ./dev flutter pub run build_runner build --delete-conflicting-outputs
    ```
 
-3. Send it through the instance's client and parse the result:
+3. Copy the changed `.graphql` files to the same paths under
+   `parity/graphql/player/`, which the server's contract tests run. CI's
+   `Server / lint` fails when the two differ.
+4. Send it through the instance's client and parse the result:
 
    ```dart
    final data = await client.request(documentNodeQueryMovieDetail, {'id': id});

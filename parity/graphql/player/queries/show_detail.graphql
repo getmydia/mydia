@@ -75,17 +75,6 @@ query TvShowDetail($id: ID!) {
       profileUrl
     }
     trailerUrl
-    similar {
-      id
-      type
-      title
-      year
-      artwork {
-        posterUrl
-        backdropUrl
-        thumbnailUrl
-      }
-    }
     watchStatus {
       ...WatchStatusFragment
     }
