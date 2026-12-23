@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use chrono::NaiveDate;
 use mydia_config::{Config, Source};
 use mydia_net::Client;
 use serde::Serialize;
@@ -123,6 +124,9 @@ pub struct CardigannEngineStatus {
     /// Set until the chosen engine is active. `null` while Cardigann indexers
     /// are switched off: the choice is kept for when they are on.
     pub transition: Option<Transition>,
+    /// The day the engines were compared with Prowlarr, which is what
+    /// `verified_engines` of a definition rests on.
+    pub verified_on: Option<NaiveDate>,
 }
 
 /// `CardigannSummary`: the engine serving searches, the library trackers and

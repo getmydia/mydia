@@ -11,7 +11,7 @@ is a separate indexer manager Mydia connects to.
 |---|---|---|---|
 | **Extra services** | None | None, runs inside Mydia | One more container to run |
 | **Setup** | On by default | One switch under **Configuration > Indexers**, then a download of about 26 MB on first use | Run the server, then [add a connection](connect-indexer.md) |
-| **Matches Prowlarr's results** | Can differ on some trackers | Runs Prowlarr's own code | It is Prowlarr |
+| **Matches Prowlarr's results** | On 19 of 38 public trackers ([checked on 2026-12-23](#verified-trackers)) | On 35 of the same 38; runs Prowlarr's own code | It is Prowlarr |
 | **Private trackers** | API key, cookie and form logins, including captcha and 2FA ([details](#private-trackers)); tested against simulated trackers | Prowlarr's own login code; captcha and 2FA as on the built-in engine; tested against simulated trackers | Supported |
 | **Trackers on your local network** | Yes | No | Yes |
 | **Extra memory** | None | Some, more while searching ([details](#what-to-expect)) | A separate process |
@@ -209,10 +209,36 @@ file. Mydia ignores it and logs a warning.
 Mydia syncs the full upstream definition catalogue. Coverage is strongest for
 public trackers.
 
-**Covered by regression tests:**
+### Verified trackers
+
+On the Indexers page, **Verified** means that searches on that tracker gave the
+same results as a real Prowlarr with the engine you use. **Verified on
+Prowlarr-based** or **Verified on Built-in** means that only the other engine
+did, and the engine cards under **Change** name the trackers that only they are
+verified on. Point at the badge to see when it was checked.
+
+The badges come from a comparison we run now and then, and each Mydia version
+carries the results of the latest one. On 2026-12-23 it covered 78 public
+trackers, with two searches on each. Prowlarr found something on 38 of them:
+
+| | Same results as Prowlarr |
+|---|---|
+| Prowlarr-based engine | 35 of 38 |
+| Built-in engine | 19 of 38 |
+
+"The same" allows for 5% of the releases to differ, since a tracker's list can
+change between two searches. On eight of its other 19 trackers, the built-in engine
+does not recognise the category of most releases. Automatic searches skip those
+releases.
+
+No badge does not mean that a tracker is broken. It was not compared (private
+trackers need an account), Prowlarr could not reach it either, or the results
+were not the same.
+
+### Regression tests
 
 These indexers have captured responses in the test suite, so their parsing is
-verified on every build.
+checked on every build.
 
 - 1337x
 - blueroms

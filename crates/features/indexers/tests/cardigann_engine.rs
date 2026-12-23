@@ -37,6 +37,7 @@ use mydia_indexers::cardigann::prowlarr::{
     Artifact, DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
     ProwlarrSource,
 };
+use mydia_indexers::cardigann::support::EngineSupport;
 use mydia_indexers::configs::TrackerRuleInput;
 use mydia_indexers::download::{CardigannDownloadResolution, ResolvedDownload};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
@@ -44,6 +45,7 @@ use mydia_indexers::error::IndexerError;
 use mydia_indexers::model::SearchResult;
 use mydia_indexers::service::{IndexersService, SearchAllOptions, SearchAllResult};
 use mydia_indexers::settings::CARDIGANN_ENGINE;
+use mydia_net::NetworkMeter;
 use mydia_net::gate::AddressPolicy;
 use mydia_settings::Settings;
 use sea_orm::{
@@ -484,6 +486,7 @@ fn idle(desired: EngineKind, active: EngineKind) -> CardigannEngineStatus {
         active,
         cache_bytes: None,
         transition: None,
+        verified_on: EngineSupport::bundled().verified_on,
     }
 }
 
@@ -1757,4 +1760,31 @@ async fn a_grab_ends_after_two_minutes() {
         grab.await.unwrap().unwrap(),
         CardigannDownloadResolution::Failed(IndexerError::Timeout("Timed out".to_owned()))
     );
+}
+
+#[tokio::test]
+async fn the_builtin_engine_reports_network_time_only_to_a_meter() {
+    let bench = Bench::new(Backend::Sqlite, &[]).await;
+    let server = tracker(200).await;
+    let model = bench.insert(&server.base).await;
+    let parsed = parse_definition(&model.definition).unwrap();
+    let request = EngineRequest {
+        model: &model,
+        parsed: &parsed,
+        deadline: Instant::now() + Duration::from_secs(5),
+    };
+    let meter = NetworkMeter::default();
+    let plain = BuiltinEngine::new(bench.env.db.db().clone(), bench.env.config.clone());
+    let opts = SearchOptions::default();
+    let now = bench.env.clock.now();
+    let run = plain.search(&request, "harbor", &opts, now).await;
+    assert!(!run.result.unwrap().is_empty());
+    assert_eq!(meter.elapsed(), Duration::ZERO);
+    let run = plain
+        .metered(meter.clone())
+        .search(&request, "harbor", &opts, now)
+        .await;
+    assert!(!run.result.unwrap().is_empty());
+    assert_eq!(run.network_ms, None);
+    assert!(meter.elapsed() > Duration::ZERO);
 }

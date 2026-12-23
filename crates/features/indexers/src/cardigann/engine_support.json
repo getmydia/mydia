@@ -1,0 +1,133 @@
+{
+  "verified_on": "2026-12-23",
+  "prowlarr_version": "2.6.5.5623",
+  "definitions_commit": "de8b7fe0c354a3eb04ad8b8c9f553c01c4224178",
+  "verified": {
+    "97d": [
+      "builtin",
+      "prowlarr"
+    ],
+    "anibt": [
+      "prowlarr"
+    ],
+    "bangumi-moe": [
+      "builtin",
+      "prowlarr"
+    ],
+    "bigfangroup": [
+      "prowlarr"
+    ],
+    "byrutor": [
+      "builtin",
+      "prowlarr"
+    ],
+    "catorrent": [
+      "builtin"
+    ],
+    "dmhy": [
+      "builtin",
+      "prowlarr"
+    ],
+    "ehentai": [
+      "builtin",
+      "prowlarr"
+    ],
+    "kickasstorrents-ws": [
+      "prowlarr"
+    ],
+    "limetorrents": [
+      "prowlarr"
+    ],
+    "linuxtracker": [
+      "builtin",
+      "prowlarr"
+    ],
+    "magnetdownload": [
+      "prowlarr"
+    ],
+    "mikan": [
+      "builtin",
+      "prowlarr"
+    ],
+    "mixtapetorrent": [
+      "prowlarr"
+    ],
+    "mypornclub": [
+      "builtin",
+      "prowlarr"
+    ],
+    "nekobt": [
+      "prowlarr"
+    ],
+    "nipponsei": [
+      "builtin",
+      "prowlarr"
+    ],
+    "noname-club": [
+      "prowlarr"
+    ],
+    "opensharing": [
+      "builtin",
+      "prowlarr"
+    ],
+    "pandacd": [
+      "prowlarr"
+    ],
+    "pctorrent": [
+      "builtin",
+      "prowlarr"
+    ],
+    "plugintorrent": [
+      "prowlarr"
+    ],
+    "pornotorrent": [
+      "prowlarr"
+    ],
+    "rintornet": [
+      "builtin",
+      "prowlarr"
+    ],
+    "shanaproject": [
+      "prowlarr"
+    ],
+    "sosulki": [
+      "builtin",
+      "prowlarr"
+    ],
+    "sukebeinyaasi": [
+      "builtin",
+      "prowlarr"
+    ],
+    "thepiratebay": [
+      "builtin",
+      "prowlarr"
+    ],
+    "torrent9": [
+      "prowlarr"
+    ],
+    "torrentkitty": [
+      "prowlarr"
+    ],
+    "u3c3": [
+      "builtin",
+      "prowlarr"
+    ],
+    "vstorrent": [
+      "prowlarr"
+    ],
+    "vsttorrents": [
+      "prowlarr"
+    ],
+    "world-torrent": [
+      "builtin",
+      "prowlarr"
+    ],
+    "yts": [
+      "builtin",
+      "prowlarr"
+    ],
+    "zamundalife": [
+      "prowlarr"
+    ]
+  }
+}

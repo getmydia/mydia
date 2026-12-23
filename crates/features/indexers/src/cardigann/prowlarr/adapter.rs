@@ -13,7 +13,7 @@ use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_net::gate::AddressPolicy;
 use mydia_net::{Client, Egress};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use url::Url;
 use utoipa::ToSchema;
@@ -37,7 +37,9 @@ use crate::model::SearchResult;
 const MIN_ATTEMPT: Duration = Duration::from_secs(2);
 
 /// Which Cardigann engine did something.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, ToSchema)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize, ToSchema,
+)]
 #[serde(rename_all = "lowercase")]
 #[schema(as = CardigannEngineKind)]
 pub enum EngineKind {

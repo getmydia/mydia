@@ -1,0 +1,14 @@
+# The Prowlarr that `cardigann-bench` compares with. The Prowlarr-based engine
+# is built from the same version (crates/shared/cardigann_guest/PROWLARR_REF),
+# so a new tag needs a new digest here, and PINNED_VERSION in src/oracle.rs.
+#
+# PROWLARR_PORT picks another port when something else has 9696.
+name: mydia-cardigann-bench
+services:
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:2.6.5.5623-ls163@sha256:f9151e5bc1025c6d0a630d503210cdcb6bb55a7cc098562609d96a408d838902
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+    ports: ["127.0.0.1:${PROWLARR_PORT:-9696}:9696"]
+    volumes: ["./data:/config"]

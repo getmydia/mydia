@@ -11,12 +11,13 @@ import {
   type CardigannTransition,
   changeCardigannEngine,
   chooseCardigannEngine,
+  type IndexerCardigannDefinition,
   indexersKeys,
   removeCardigannEngineCache,
   retryCardigannEngine,
 } from "./api";
 import { HeroIcon } from "./heroicon";
-import { formatSize, type Translate } from "./presentation";
+import { engineName, formatSize, shownEngine, type Translate } from "./presentation";
 
 const DOCS_URL =
   "https://docs.mydia.dev/latest/using/how-to/cardigann-indexers/#using-the-prowlarr-based-engine-experimental";
@@ -28,10 +29,6 @@ type Engine = {
   pros: string[];
   cons: string[];
 };
-
-function engineName(t: Translate, engine: CardigannEngineKind): string {
-  return engine === "builtin" ? t("Built-in") : t("Prowlarr-based");
-}
 
 function engineChoices(t: Translate): Engine[] {
   return [
@@ -105,9 +102,12 @@ function refusal(t: Translate, error: unknown): string | null {
  */
 export function EngineSection({
   status,
+  definitions,
   onFlash,
 }: {
   status: CardigannEngineStatus;
+  /** The trackers in the library. */
+  definitions: IndexerCardigannDefinition[];
   onFlash: (flash: Flash | null) => void;
 }) {
   const t = useT();
@@ -206,8 +206,7 @@ export function EngineSection({
     choose.mutate(engine, { onSettled: () => setPicked(null) });
   };
   const selected = picked ?? status.desired;
-  // While library indexers are disabled no engine runs, and the choice waits.
-  const shown = status.enabled ? status.active : status.desired;
+  const shown = shownEngine(status);
   const switching = transition !== null && transition.state !== "failed";
   const open = expanded || transition !== null;
   const cacheBytes = status.active === "builtin" && !transition ? status.cache_bytes : null;
@@ -295,6 +294,12 @@ export function EngineSection({
               active={status.enabled && engine.key === status.active}
               switching={switching && engine.key === "prowlarr"}
               locked={status.locked}
+              onlyHere={definitions
+                .filter(
+                  ({ enabled, verified_engines: [first, second] }) =>
+                    enabled && first === engine.key && !second,
+                )
+                .map(({ name }) => name)}
               onChoose={() => pick(engine.key)}
             />
           ))}
@@ -345,6 +350,7 @@ function EngineCard({
   active,
   switching,
   locked,
+  onlyHere,
   onChoose,
 }: {
   engine: Engine;
@@ -352,6 +358,8 @@ function EngineCard({
   active: boolean;
   switching: boolean;
   locked: boolean;
+  /** The enabled trackers that were verified on this engine and not on the other. */
+  onlyHere: string[];
   onChoose: () => void;
 }) {
   const t = useT();
@@ -417,6 +425,14 @@ function EngineCard({
               </span>
             </li>
           ))}
+          {onlyHere.length > 0 && (
+            <li className="flex gap-2">
+              <HeroIcon name="hero-check" className="w-4 h-4 text-success shrink-0" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {t("Only verified on this engine: %{names}.", { names: onlyHere.join(", ") })}
+              </span>
+            </li>
+          )}
         </ul>
       </div>
     </label>

@@ -16,7 +16,8 @@ use mydia_config::{Config, LoadOptions, SettingKind, load};
 use mydia_db::Backend;
 use mydia_db::harness::TestDb;
 use mydia_net::{
-    Client, Egress, NetError, ProxyRule, proxy_overview, test_proxy, unmask_proxy_url, user_agent,
+    Client, Egress, NetError, NetworkMeter, ProxyRule, RawRequest, proxy_overview, test_proxy,
+    unmask_proxy_url, user_agent,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -509,4 +510,38 @@ async fn a_failure_of_the_proxy_names_it() {
     }
     let error = NetError::Request("client error (Connect): refused".to_owned());
     assert_eq!(Client::direct().describe_proxy_error(&site, &error), None);
+}
+
+#[tokio::test]
+async fn a_metered_client_adds_up_its_raw_requests() {
+    let wait = Duration::from_millis(50);
+    let port = serve(Router::new().fallback(any(move || async move {
+        tokio::time::sleep(wait).await;
+        "late"
+    })))
+    .await;
+    let url = format!("http://127.0.0.1:{port}/");
+    let meter = NetworkMeter::default();
+    let plain = Client::direct();
+    let metered = plain.clone().metered(meter.clone());
+    plain.raw(RawRequest::get(&url, TIMEOUT)).await.unwrap();
+    assert_eq!(meter.elapsed(), Duration::ZERO);
+    for _ in 0..2 {
+        metered.raw(RawRequest::get(&url, TIMEOUT)).await.unwrap();
+    }
+    assert!(meter.elapsed() >= wait * 2, "{:?}", meter.elapsed());
+}
+
+#[tokio::test]
+async fn a_metered_client_counts_a_request_that_fails() {
+    let port = serve(Router::new().fallback(any(|| async {
+        tokio::time::sleep(TIMEOUT).await;
+    })))
+    .await;
+    let meter = NetworkMeter::default();
+    let client = Client::direct().metered(meter.clone());
+    let limit = Duration::from_millis(50);
+    let request = RawRequest::get(format!("http://127.0.0.1:{port}/"), limit);
+    assert!(client.raw(request).await.is_err());
+    assert!(meter.elapsed() >= limit, "{:?}", meter.elapsed());
 }

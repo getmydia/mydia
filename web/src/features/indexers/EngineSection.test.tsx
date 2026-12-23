@@ -108,6 +108,7 @@ const LANTERN = {
   last_successful_query_at: null,
   consecutive_failures: 0,
   flaresolverr_required: false,
+  verified_engines: [],
   flaresolverr_enabled: false,
   last_synced_at: null,
   inserted_at: "2027-01-01T00:00:00Z",
@@ -636,4 +637,122 @@ test("a_load_from_before_the_error_does_not_clear_it", async () => {
   await held.answer(switching({ state: "loading" }));
   expect(section.getByText(UNREACHABLE)).toBeInTheDocument();
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+});
+
+const VERIFIED_ON = "2027-02-03";
+const BOTH = {
+  ...LANTERN,
+  id: "both",
+  name: "Both Ways",
+  verified_engines: ["builtin", "prowlarr"],
+};
+const BUILTIN_ONLY = { ...LANTERN, id: "one", name: "Home Grown", verified_engines: ["builtin"] };
+const PROWLARR_ONLY = { ...LANTERN, id: "two", name: "Far Shore", verified_engines: ["prowlarr"] };
+const NEITHER = { ...LANTERN, id: "three", name: "Fog Bank", verified_engines: [] };
+const TRACKERS: Routes = {
+  "GET /api/v1/indexers/cardigann/definitions": {
+    body: [BOTH, BUILTIN_ONLY, PROWLARR_ONLY, NEITHER],
+  },
+};
+const row = (definition: { id: string }) =>
+  within(document.getElementById(`library-indexer-${definition.id}`)!);
+/** What a tracker's badge says and explains, or `null` without one. */
+function badge(definition: { id: string }) {
+  const found = row(definition).queryByRole("button", { name: /^Verified/ });
+  return (
+    found && [
+      found.textContent,
+      document.getElementById(found.getAttribute("aria-describedby")!)!.textContent,
+    ]
+  );
+}
+
+test("a_tracker_verified_on_the_active_engine_says_so", async () => {
+  await openPage(status({ verified_on: VERIFIED_ON }), TRACKERS);
+  const matched = "Search results matched Prowlarr's on the Built-in engine (checked Feb 3, 2027).";
+  expect(badge(BOTH)).toEqual(["Verified", matched]);
+  expect(badge(BUILTIN_ONLY)).toEqual(["Verified", matched]);
+  expect(row(BOTH).getByRole("button", { name: "Verified" })).toHaveAccessibleDescription(matched);
+});
+
+test("a_tracker_verified_only_on_the_other_engine_names_it", async () => {
+  await openPage(status({ verified_on: VERIFIED_ON }), TRACKERS);
+  expect(badge(PROWLARR_ONLY)).toEqual([
+    "Verified on Prowlarr-based",
+    "Search results matched Prowlarr's only on the Prowlarr-based engine (checked Feb 3, 2027). Change it under How library indexers run.",
+  ]);
+});
+
+test("a_tracker_that_was_not_verified_says_nothing", async () => {
+  await openPage(status({ verified_on: VERIFIED_ON }), TRACKERS);
+  expect(badge(NEITHER)).toBeNull();
+});
+
+test("the_day_of_the_check_does_not_move_with_the_time_zone", async () => {
+  await openPage(status({ verified_on: VERIFIED_ON }), {
+    ...TRACKERS,
+    "GET /api/v1/accounts/me": {
+      body: { ...user("admin"), preferences: { time_zone: "Pacific/Pago_Pago" } },
+    },
+  });
+  await waitFor(() => expect(badge(BOTH)![1]).toContain("checked Feb 3, 2027"));
+});
+
+test("badges_follow_the_engine_that_serves_searches", async () => {
+  await openPage(status({ verified_on: VERIFIED_ON }), TRACKERS);
+  await emit({ ...switching({ state: "downloading" }), verified_on: VERIFIED_ON });
+  expect(badge(BUILTIN_ONLY)![0]).toBe("Verified");
+  expect(badge(PROWLARR_ONLY)![0]).toBe("Verified on Prowlarr-based");
+
+  await emit(status({ desired: "prowlarr", active: "prowlarr", verified_on: VERIFIED_ON }));
+  expect(badge(BUILTIN_ONLY)![0]).toBe("Verified on Built-in");
+  expect(badge(PROWLARR_ONLY)![0]).toBe("Verified");
+  expect(badge(BOTH)![0]).toBe("Verified");
+});
+
+test("badges_follow_the_chosen_engine_while_library_indexers_are_disabled", async () => {
+  await openPage(
+    status({ enabled: false, desired: "prowlarr", verified_on: VERIFIED_ON }),
+    TRACKERS,
+  );
+  expect(badge(PROWLARR_ONLY)![0]).toBe("Verified");
+  expect(badge(BUILTIN_ONLY)![0]).toBe("Verified on Built-in");
+});
+
+test("each_engine_names_the_enabled_trackers_verified_on_it_alone", async () => {
+  const more = { ...PROWLARR_ONLY, id: "four", name: "Tide Pool" };
+  const off = { ...PROWLARR_ONLY, id: "five", name: "Switched Off", enabled: false };
+  const elsewhere = { ...PROWLARR_ONLY, id: "six", name: "Not Added", in_library: false };
+  await openPage(status({ verified_on: VERIFIED_ON }), {
+    "GET /api/v1/indexers/cardigann/definitions": {
+      body: [BOTH, BUILTIN_ONLY, PROWLARR_ONLY, more, off, elsewhere, NEITHER],
+    },
+  });
+  change();
+  expect(card("Built-in")).toHaveAccessibleDescription(
+    /Only verified on this engine: Home Grown\.$/,
+  );
+  expect(card(PROWLARR_NAME)).toHaveAccessibleDescription(
+    /Only verified on this engine: Far Shore, Tide Pool\.$/,
+  );
+});
+
+test("engines_without_trackers_of_their_own_do_not_mention_any", async () => {
+  await openPage(status({ verified_on: VERIFIED_ON }), {
+    "GET /api/v1/indexers/cardigann/definitions": { body: [BOTH, NEITHER] },
+  });
+  change();
+  expect(screen.queryByText(/Only verified on this engine/)).not.toBeInTheDocument();
+});
+
+test("the_library_browser_shows_the_same_badges", async () => {
+  await openPage(status({ verified_on: VERIFIED_ON }), TRACKERS);
+  fireEvent.click(screen.getByRole("button", { name: "Add More" }));
+  const listed = (definition: { id: string }) =>
+    within(document.getElementById(`library-definition-${definition.id}`)!);
+  expect(listed(BOTH).getByRole("button", { name: "Verified" })).toBeInTheDocument();
+  expect(
+    listed(PROWLARR_ONLY).getByRole("button", { name: "Verified on Prowlarr-based" }),
+  ).toBeInTheDocument();
+  expect(listed(NEITHER).queryByRole("button", { name: /^Verified/ })).not.toBeInTheDocument();
 });
