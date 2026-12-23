@@ -256,6 +256,14 @@ where
     (status, future.await)
 }
 
+/// Held by every test that uses what the whole process shares, the VPN's state
+/// or the engine slots of the server: `cargo test` runs the tests of a binary
+/// side by side.
+pub async fn alone() -> tokio::sync::MutexGuard<'static, ()> {
+    static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    ALONE.lock().await
+}
+
 /// Everything logged while `f` runs, on this thread.
 pub async fn capture_logs<F: Future>(f: F) -> (F::Output, String) {
     #[derive(Clone, Default)]

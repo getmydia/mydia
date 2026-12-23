@@ -8,6 +8,28 @@
 //! test file must be added below: `integration_tests_are_one_binary`
 //! (mydia-server) fails otherwise.
 
+/// Held by every test that sets the VPN's state, which the whole process
+/// shares: `cargo test` runs the tests of a binary side by side.
+pub struct VpnState {
+    _alone: tokio::sync::MutexGuard<'static, ()>,
+}
+
+impl VpnState {
+    /// The VPN as it is before it starts.
+    pub async fn down() -> Self {
+        static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let alone = ALONE.lock().await;
+        mydia_net::vpn::reset();
+        Self { _alone: alone }
+    }
+}
+
+impl Drop for VpnState {
+    fn drop(&mut self) {
+        mydia_net::vpn::reset();
+    }
+}
+
 #[path = "client.rs"]
 mod client;
 

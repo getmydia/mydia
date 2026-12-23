@@ -22,6 +22,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use url::Url;
 
+use crate::VpnState;
+
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Serves `router` on a free localhost port; returns the port.
@@ -269,7 +271,7 @@ async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
         ],
     )
     .await;
-    vpn::reset();
+    let _vpn = VpnState::down().await;
 
     // Configured VPN but the gate has not marked it ready: refused.
     let client = Client::new(&cfg);
@@ -315,7 +317,6 @@ async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
         matches!(refused, Err(NetError::ProxyUnavailable)),
         "{refused:?}"
     );
-    vpn::reset();
 }
 
 #[tokio::test]

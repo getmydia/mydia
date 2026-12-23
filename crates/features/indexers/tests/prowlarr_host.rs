@@ -689,6 +689,7 @@ async fn a_clearance_is_neither_used_nor_kept_over_plain_http() {
 
 #[tokio::test]
 async fn a_request_the_vpn_cannot_carry_is_refused_before_dns() {
+    let _alone = common::alone().await;
     vpn::reset();
     let host = GuestHost::new(HostOptions {
         net: proxied_client(&[
@@ -711,6 +712,7 @@ async fn a_request_the_vpn_cannot_carry_is_refused_before_dns() {
 
 #[tokio::test]
 async fn a_request_the_vpn_carries_has_its_name_looked_up_there() {
+    let _alone = common::alone().await;
     // gluetun's proxy with its resolver down, which must not send the lookup
     // to the system resolver.
     let proxy = Server::start(|_| respond(503, &[], "")).await;
@@ -1094,7 +1096,7 @@ async fn a_challenge_that_cannot_be_solved_is_reported() {
     assert!(host.report().challenged);
 }
 
-/// FlareSolverr fetches the page all the same when the search runs out of time
+/// `FlareSolverr` fetches the page all the same when the search runs out of time
 /// first. One that is still busy with others, or not there, fetches nothing.
 #[tokio::test]
 async fn a_solve_cut_off_is_counted_once_flaresolverr_has_it() {

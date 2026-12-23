@@ -1246,9 +1246,11 @@ async fn a_grab_does_not_wait_behind_searches() {
     }
 }
 
-/// The only test that takes the server's own slots.
+/// The tests that load the real engine through the server's own source take
+/// these slots too.
 #[tokio::test]
 async fn the_servers_slots_are_shared_by_the_whole_process() {
+    let _alone = crate::common::alone().await;
     let soon = Instant::now() + Duration::from_millis(50);
     let _first = Slots::process_wide().search(soon).await.unwrap();
     let _second = Slots::process_wide().search(soon).await.unwrap();

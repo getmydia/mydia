@@ -54,7 +54,7 @@ use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 use crate::cardigann_guest::{guest_file, sha256_of};
-use crate::common::{Env, FakeServer, capture_logs, insert_definition, test_env};
+use crate::common::{Env, FakeServer, alone, capture_logs, insert_definition, test_env};
 
 const LANTERN: &str = include_str!("fixtures/cardigann_wasm/lantern-public.yml");
 const LANTERN_ROWS: &str = include_str!("fixtures/cardigann_wasm/lantern-search.html");
@@ -1216,6 +1216,7 @@ async fn an_upgrade_offline_keeps_the_old_file() {
 /// The real engine, from the operator's file to a search.
 #[tokio::test]
 async fn an_offline_file_is_loaded_and_searches() {
+    let _alone = alone().await;
     let Some(file) = guest_file() else { return };
     let root = tempfile::tempdir().unwrap();
     let vars = [

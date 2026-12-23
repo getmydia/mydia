@@ -22,6 +22,8 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 
+use crate::VpnState;
+
 const AUTH: &str = "Basic bGFudGVybjpodXNo";
 
 /// What the resolver behind the fake proxy does with a query.
@@ -144,9 +146,11 @@ async fn vpn_client(port: u16, env: &[(&str, &str)]) -> Client {
     Client::for_category(Egress::Indexers, &load(&opts, db.db()).await.unwrap())
 }
 
-fn vpn_up() {
+async fn vpn_up() -> VpnState {
+    let state = VpnState::down().await;
     let headers = vec![("proxy-authorization".to_owned(), AUTH.to_owned())];
     vpn::put_state(true, headers, None);
+    state
 }
 
 async fn resolve(client: &Client, url: &str) -> Result<Target, GateError> {
@@ -175,7 +179,7 @@ fn assert_tunnel_failed(result: &Result<Target, GateError>) {
 
 #[tokio::test]
 async fn a_name_that_goes_through_the_vpn_is_looked_up_there() {
-    vpn_up();
+    let _vpn = vpn_up().await;
     let (port, seen) = gluetun(Dns::Answers(ips(&["2606:4700::1", "8.8.8.8"]))).await;
     let client = vpn_client(port, &[]).await;
     let target = resolve(&client, "https://lantern.invalid/a?b=1")
@@ -203,7 +207,7 @@ async fn a_name_that_goes_through_the_vpn_is_looked_up_there() {
 
 #[tokio::test]
 async fn a_private_answer_from_the_vpn_is_blocked() {
-    vpn_up();
+    let _vpn = vpn_up().await;
     for answers in [&["10.0.0.5"][..], &["8.8.8.8", "fd00::5"]] {
         let (port, seen) = gluetun(Dns::Answers(ips(answers))).await;
         let client = vpn_client(port, &[]).await;
@@ -215,7 +219,7 @@ async fn a_private_answer_from_the_vpn_is_blocked() {
 
 #[tokio::test]
 async fn a_dead_vpn_resolver_fails_without_a_system_lookup() {
-    vpn_up();
+    let _vpn = vpn_up().await;
     for dns in [Dns::Absent, Dns::Closes] {
         let (port, seen) = gluetun(dns).await;
         let client = vpn_client(port, &[]).await;
@@ -241,7 +245,7 @@ async fn a_dead_vpn_resolver_fails_without_a_system_lookup() {
 
 #[tokio::test]
 async fn a_name_the_vpn_resolver_does_not_know_is_unresolvable() {
-    vpn_up();
+    let _vpn = vpn_up().await;
     for rcode in [RCODE::NoError, RCODE::NameError, RCODE::ServerFailure] {
         let (port, seen) = gluetun(Dns::Fails(rcode)).await;
         let client = vpn_client(port, &[]).await;
@@ -254,7 +258,7 @@ async fn a_name_the_vpn_resolver_does_not_know_is_unresolvable() {
 
 #[tokio::test]
 async fn nothing_is_looked_up_while_the_vpn_is_down() {
-    vpn::reset();
+    let _vpn = VpnState::down().await;
     let (port, seen) = gluetun(Dns::Answers(ips(&["8.8.8.8"]))).await;
     let client = vpn_client(port, &[]).await;
     let result = resolve(&client, "http://lantern.invalid/").await;
@@ -267,7 +271,7 @@ async fn nothing_is_looked_up_while_the_vpn_is_down() {
 
 #[tokio::test]
 async fn a_request_that_skips_the_vpn_keeps_the_system_resolver() {
-    vpn_up();
+    let _vpn = vpn_up().await;
     let (port, seen) = gluetun(Dns::Answers(ips(&["8.8.8.8"]))).await;
     let url = format!("http://127.0.0.1:{port}");
     for client in [

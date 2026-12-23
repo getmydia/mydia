@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 
 use crate::cardigann_engine::{Bench, artifact};
 use crate::cardigann_guest::{guest_file, sha256_of};
-use crate::common::{FakeServer, RequestRecord, capture_logs, insert_definition};
+use crate::common::{FakeServer, RequestRecord, alone, capture_logs, insert_definition};
 
 type Answer = (u16, Vec<(String, String)>, Vec<u8>);
 
@@ -455,6 +455,7 @@ fn account(password: &str) -> Value {
 
 #[tokio::test]
 async fn an_api_key_searches_and_grabs() {
+    let _alone = alone().await;
     let Some(file) = guest_file() else { return };
     let yaml = include_str!("fixtures/private_trackers/emberline-api.yml");
     for backend in backends() {
@@ -495,6 +496,7 @@ async fn an_api_key_searches_and_grabs() {
 
 #[tokio::test]
 async fn a_form_login_is_reused_until_it_expires() {
+    let _alone = alone().await;
     let Some(file) = guest_file() else { return };
     let yaml = include_str!("fixtures/private_trackers/vellum.yml");
     for backend in backends() {
@@ -544,6 +546,7 @@ async fn a_form_login_is_reused_until_it_expires() {
 
 #[tokio::test]
 async fn a_captcha_and_a_code_wait_for_a_person() {
+    let _alone = alone().await;
     let Some(file) = guest_file() else { return };
     let yaml = include_str!("fixtures/private_trackers/harrowgate.yml");
     for backend in backends() {
@@ -617,6 +620,7 @@ async fn a_captcha_and_a_code_wait_for_a_person() {
 /// Both engines read and write the one stored session.
 #[tokio::test]
 async fn switching_engines_keeps_the_login() {
+    let _alone = alone().await;
     let Some(file) = guest_file() else { return };
     let yaml = include_str!("fixtures/private_trackers/vellum.yml");
     for backend in backends() {
