@@ -69,6 +69,10 @@ msgid "Cloudflare protection detected. Configure FlareSolverr to access this ind
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Could not look up the name %{name}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "Could not resolve metadata for this title: %{reason}"
 msgstr ""
 

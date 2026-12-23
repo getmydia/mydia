@@ -82,6 +82,7 @@ export const ERROR_MESSAGES: readonly string[] = [
   "Cannot edit runtime-configured media server.",
   "Cannot write to %{path}. That library path is read-only.",
   "Cloudflare protection detected. Configure FlareSolverr to access this indexer.",
+  "Could not look up the name %{name}",
   "Could not resolve metadata for this title: %{reason}",
   "Could not resolve where that media file lives on disk",
   "Could not save that subtitle. Check the server logs for details.",

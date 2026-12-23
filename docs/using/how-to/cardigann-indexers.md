@@ -379,7 +379,7 @@ See [Environment Variables](../reference/environment-variables.md#flaresolverr) 
 
 ### Connection Failed Behind a Proxy
 
-If your container reaches the internet only through an HTTP proxy, set `MYDIA_PROXY_URL` (or `HTTPS_PROXY`) and Mydia sends both Cardigann engines through it. Without it, searches fail with connection errors. See [Outbound proxy](../reference/configuration.md#outbound-proxy).
+If your container reaches the internet only through an HTTP proxy, set `MYDIA_PROXY_URL` (or `HTTPS_PROXY`) and Mydia sends both Cardigann engines through it. Without it, searches fail with connection errors. With a proxy other than the built-in VPN, the Prowlarr-based engine still looks up tracker names on this server before it uses the proxy, so the server needs a DNS that knows them. See [Outbound proxy](../reference/configuration.md#outbound-proxy).
 
 ### Authentication Errors
 

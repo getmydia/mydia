@@ -220,12 +220,16 @@ pub(super) fn tracker_failure(status: Option<u16>, report: &HostReport) -> Index
         (None, Some(status)) => {
             IndexerError::search_failed_status(format!("HTTP {status}"), status)
         }
-        (None, None) => no_answer(),
+        (None, None) => no_answer(report),
     }
 }
 
-fn no_answer() -> IndexerError {
-    IndexerError::ConnectionFailed("No answer from the tracker".to_owned())
+fn no_answer(report: &HostReport) -> IndexerError {
+    IndexerError::ConnectionFailed(match &report.unresolved_host {
+        // Nobody was asked, so nobody failed to answer.
+        Some(host) => format!("Could not look up the name {host}"),
+        None => "No answer from the tracker".to_owned(),
+    })
 }
 
 /// Like the built-in login's text for a redirect to another host.
@@ -278,7 +282,7 @@ fn http_failure(text: &str, report: &HostReport) -> IndexerError {
         return timed_out();
     }
     if text.starts_with("connect: ") {
-        return no_answer();
+        return no_answer(report);
     }
     if text.starts_with("blocked: ") {
         return match &report.refused_site {
@@ -299,7 +303,9 @@ fn http_failure(text: &str, report: &HostReport) -> IndexerError {
 fn failed_request(report: &HostReport) -> Option<IndexerError> {
     let failed = match report.last_status {
         Some(status) => status >= 400,
-        None => report.requests > 0 || report.proxy_error.is_some(),
+        None => {
+            report.requests > 0 || report.proxy_error.is_some() || report.unresolved_host.is_some()
+        }
     };
     (failed || report.refused_site.is_some()).then(|| tracker_failure(report.last_status, report))
 }

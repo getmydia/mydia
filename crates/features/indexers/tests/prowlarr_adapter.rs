@@ -633,6 +633,75 @@ async fn failures_name_the_cause() {
     assert!(!message.contains("hush"), "{message}");
 }
 
+/// Behind an HTTP proxy too: Mydia checks where a name leads before it hands
+/// the request to the proxy, which may know names this server does not.
+#[tokio::test]
+async fn a_name_that_cannot_be_looked_up_is_named() {
+    let Some(guest) = guest() else { return };
+    let expected = || {
+        let text = "Could not look up the name tracker.invalid".to_owned();
+        IndexerError::ConnectionFailed(text)
+    };
+    let proxy = always(200, LANTERN_ROWS).await;
+    let url = proxy.base.as_str();
+    let block = "download:\n  selectors:\n    - selector: a.torrent\n      attribute: href\n";
+    for vars in [&[][..], &[("MYDIA_PROXY_URL", url)]] {
+        let bench = Bench::new(&guest, Backend::Sqlite, vars).await;
+        // It wants a login that needs a person, and is not at that point.
+        for (id, yaml, config) in [
+            ("open", LANTERN.to_owned(), json!({})),
+            ("person", QUILL_CAPTCHA.to_owned(), credentials()),
+            ("block", format!("{LANTERN}\n{block}"), json!({})),
+        ] {
+            let own = parse_definition(&yaml).unwrap().id;
+            let yaml = linked(&yaml, &["http://tracker.invalid"])
+                .replace(&format!("id: {own}"), &format!("id: {id}"));
+            let model = bench.insert(&yaml, config).await;
+            let run = bench.search(&model).await;
+            assert_eq!(run.result, Err(expected()), "{id} {vars:?}");
+            assert_eq!(run.http_requests, Some(0));
+            assert!(!run.never_started);
+            let after = bench.reload(&model).await;
+            assert_eq!(after.health_status, model.health_status);
+            let grab = bench.download(&model, "http://tracker.invalid/t/1").await;
+            let Err(GrabFailure::Tracker(error)) = grab else {
+                panic!("{id} {vars:?}: {grab:?}");
+            };
+            assert_eq!(error, expected(), "{id} {vars:?}");
+        }
+        assert!(bench.sessions().await.is_empty());
+    }
+    assert_eq!(count(&proxy), 0);
+
+    let gone = format!("http://{}", closed_port().await);
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &["http://tracker.invalid", &gone]);
+    let model = bench.insert(&yaml, json!({})).await;
+    // The first link's failure is the one that counts.
+    assert_eq!(bench.search(&model).await.result, Err(expected()));
+}
+
+/// The tracker shows its login page, whose form goes to a name nobody knows.
+#[tokio::test]
+async fn an_unknown_name_during_a_login_does_not_blame_the_login() {
+    let Some(guest) = guest() else { return };
+    let tracker = serve(|seen| match seen.method.as_str() {
+        "POST" => redirect("http://login.invalid/done"),
+        _ => quill(seen),
+    })
+    .await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(QUILL, &[&tracker.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    let text = "Could not look up the name login.invalid".to_owned();
+    assert_eq!(
+        bench.search(&model).await.result,
+        Err(IndexerError::ConnectionFailed(text))
+    );
+    assert_eq!(bench.reload(&model).await, model);
+    assert!(bench.sessions().await.is_empty());
+}
+
 /// Otherwise the next search would ask the tracker that just refused.
 #[tokio::test]
 async fn a_rate_limit_on_any_link_is_reported() {

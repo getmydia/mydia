@@ -190,6 +190,8 @@ pub struct HostReport {
     pub challenged: bool,
     /// How the proxy failed, from the last exchange only.
     pub proxy_error: Option<String>,
+    /// The host name of the last exchange, when it could not be looked up.
+    pub unresolved_host: Option<String>,
     /// The `host` or `host:port` that was not sent a body, which may only go to
     /// the definition's own sites. A later answer does not undo it, but an
     /// address refused later does: the last refusal is the one to report.
@@ -281,7 +283,7 @@ impl GuestHost {
         let target = timeout_at(deadline, gateway.resolve(&request.url, self.options.policy))
             .await
             .map_err(|_| timed_out())?
-            .map_err(|error| self.gate_failure(error))?;
+            .map_err(|error| self.gate_failure(&request.url, error))?;
         let direct;
         let net = if public_ip(target.addr.ip()) {
             gateway
@@ -416,24 +418,33 @@ impl GuestHost {
     /// Refuses a solve that ended on a page the guest could not have asked for:
     /// Chrome follows the tracker's redirects unchecked.
     async fn check_final_url(&self, solved: &SolvedResponse) -> Result<(), HttpError> {
-        let check = async {
-            let url = gate::parse_url(solved.url.as_deref().unwrap_or_default())?;
-            let policy = self.options.policy;
-            self.options.net.resolve(&url, policy).await.map(drop)
+        let dropped = |error: &GateError| {
+            tracing::warn!(
+                definition = %self.options.definition_id,
+                "Dropped the page FlareSolverr ended on: {error}"
+            );
         };
+        let url = gate::parse_url(solved.url.as_deref().unwrap_or_default())
+            .inspect_err(dropped)
+            .map_err(|error| self.url_failure(error))?;
+        let check = self.options.net.resolve(&url, self.options.policy);
         timeout(REQUEST_TIMEOUT, check)
             .await
             .map_err(|_| timed_out())?
-            .map_err(|error| {
-                tracing::warn!(
-                    definition = %self.options.definition_id,
-                    "Dropped the page FlareSolverr ended on: {error}"
-                );
-                self.gate_failure(error)
-            })
+            .inspect_err(dropped)
+            .map_err(|error| self.gate_failure(&url, error))?;
+        Ok(())
     }
 
-    fn gate_failure(&self, error: GateError) -> HttpError {
+    fn gate_failure(&self, url: &Url, error: GateError) -> HttpError {
+        if matches!(error, GateError::Unresolvable(_)) {
+            let host = url.host_str().map(str::to_owned);
+            self.update(|report| report.unresolved_host = host);
+        }
+        self.url_failure(error)
+    }
+
+    fn url_failure(&self, error: GateError) -> HttpError {
         match error {
             GateError::InvalidUrl(message) | GateError::Blocked(message) => {
                 self.update(|report| report.refused_site = None);
@@ -470,6 +481,7 @@ impl Host for GuestHost {
     async fn http_request(&self, req: HttpReq) -> Result<HttpResp, HttpError> {
         let before = self.update(|report| {
             report.proxy_error = None;
+            report.unresolved_host = None;
             report.last_status.take()
         });
         let definition = &self.options.definition_id;
@@ -576,7 +588,7 @@ impl Request {
             "OPTIONS" => (Method::Options, "OPTIONS"),
             _ => return Err(HttpError::Other("unsupported HTTP method".to_owned())),
         };
-        let url = gate::parse_url(&req.url).map_err(|error| host.gate_failure(error))?;
+        let url = gate::parse_url(&req.url).map_err(|error| host.url_failure(error))?;
         let mut headers = Vec::new();
         for Header { name, value } in &req.headers {
             // The gate sets Host from the URL it checked, and the HTTP client
