@@ -545,12 +545,25 @@ impl CardigannEngines {
                 state.measuring = Some(state.measurements).filter(|last| *last > number);
                 state.measuring
             };
-            self.0.measured.send_replace(number);
+            self.measured_up_to(number);
             let Some(next) = next else {
                 return;
             };
             number = next;
         }
+    }
+
+    /// Never goes back: the state is free by now, so a later measurement may have
+    /// been here first.
+    fn measured_up_to(&self, number: u64) {
+        let forward = |done: &mut u64| {
+            let later = number > *done;
+            if later {
+                *done = number;
+            }
+            later
+        };
+        self.0.measured.send_if_modified(forward);
     }
 
     /// The state with the size of the cached engine as it is now, or as last
@@ -911,6 +924,37 @@ mod tests {
         }
     }
 
+    /// The next measurement can start as soon as one has let go of the state, and
+    /// be the first to say that it is done. Whoever waits for it must not wait
+    /// for yet another one.
+    #[tokio::test]
+    async fn a_measurement_that_reports_late_takes_nothing_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let test_db = TestDb::migrated(Backend::Sqlite).await;
+        let engines = engines(&dir.path().join("config.yml"), &test_db).await;
+        engines.measured_up_to(2);
+        engines.measured_up_to(1);
+        let waiting = engines.measurement(2);
+        timeout(Duration::from_secs(5), waiting).await.unwrap();
+    }
+
+    async fn engines(config_file: &Path, test_db: &TestDb) -> CardigannEngines {
+        let opts = LoadOptions {
+            config_file: config_file.to_owned(),
+            env: HashMap::new(),
+        };
+        let db = test_db.db();
+        let config = load(&opts, db).await.unwrap();
+        let config = ConfigHandle::new(config, opts);
+        CardigannEngines::new(
+            Arc::new(NoSource),
+            BuiltinEngine::new(db.clone(), config.clone()),
+            config,
+            EventBus::new(16),
+            Arc::new(SystemClock),
+        )
+    }
+
     /// A caller that had to wait for another one must not bring back the
     /// setting from before that one.
     #[test]
@@ -922,21 +966,8 @@ mod tests {
             std::fs::write(&file, format!("cardigann:\n  engine: {engine}\n")).unwrap();
         };
         write("prowlarr");
-        let opts = LoadOptions {
-            config_file: file.clone(),
-            env: HashMap::new(),
-        };
         let test_db = runtime.block_on(TestDb::migrated(Backend::Sqlite));
-        let db = test_db.db();
-        let config = runtime.block_on(load(&opts, db)).unwrap();
-        let config = ConfigHandle::new(config, opts);
-        let engines = CardigannEngines::new(
-            Arc::new(NoSource),
-            BuiltinEngine::new(db.clone(), config.clone()),
-            config.clone(),
-            EventBus::new(16),
-            Arc::new(SystemClock),
-        );
+        let engines = runtime.block_on(engines(&file, &test_db));
         assert_eq!(engines.snapshot().desired, EngineKind::Prowlarr);
 
         thread::scope(|scope| {
@@ -949,7 +980,9 @@ mod tests {
             // fail the test, only make it prove less.
             thread::sleep(Duration::from_millis(200));
             write("builtin");
-            runtime.block_on(config.reload(db)).unwrap();
+            runtime
+                .block_on(engines.0.config.reload(test_db.db()))
+                .unwrap();
             drop(state);
             late.join().unwrap();
         });
