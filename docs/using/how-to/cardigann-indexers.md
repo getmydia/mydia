@@ -127,8 +127,10 @@ The variable wins over the page and locks the choice there. Use `builtin` or
 - **It cannot reach trackers on your local network.** The engine refuses private
   addresses. Use the built-in engine for those trackers.
 - **No logins over plain `http://`.** Anyone on the way could read them, so the
-  engine sends no session, keys or forms to an `http://` address. The built-in
-  engine refuses these logins too. A tracker that redirects to `https://` works.
+  engine sends no session, login or form to an `http://` address, and no key in
+  a header. A key that is part of a search or download address is still sent.
+  The built-in engine refuses these logins too. A tracker that redirects to
+  `https://` works.
   For one that does not, a search ends with "Refused to send a login or form to
   ..., which is not reached over https". Trackers that need neither a login nor
   a form are searched over `http://` as usual.
