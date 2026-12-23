@@ -67,6 +67,7 @@ function definition(over: Record<string, unknown> = {}) {
     last_successful_query_at: null,
     consecutive_failures: 0,
     flaresolverr_required: false,
+    verified_engines: [],
     flaresolverr_enabled: false,
     last_synced_at: null,
     inserted_at: "2027-01-01T00:00:00Z",

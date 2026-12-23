@@ -57,10 +57,12 @@ import {
   pausedIndexers,
   pausedSummary,
   retestFlash,
+  shownEngine,
   type Translate,
 } from "./presentation";
 import { TrackerTermsSection } from "./TrackerTerms";
 import { ConfirmDialog } from "./ui";
+import { VerifiedBadge } from "./VerifiedBadge";
 
 /** `format_indexer_type/1`: product names (prowlarr, jackett) capitalised. */
 function indexerKindLabel(type: string) {
@@ -570,7 +572,13 @@ export function AdminIndexersPage() {
           icon="hero-book-open"
           count={libraryDefinitions.length}
         >
-          {engineStatus && <EngineSection status={engineStatus} onFlash={setFlash} />}
+          {engineStatus && (
+            <EngineSection
+              status={engineStatus}
+              definitions={libraryDefinitions}
+              onFlash={setFlash}
+            />
+          )}
           {libraryVisible && (
             <>
               <div className="flex justify-end">
@@ -603,6 +611,13 @@ export function AdminIndexersPage() {
                         </span>
                         {definition.language && (
                           <span className="badge badge-xs badge-ghost">{definition.language}</span>
+                        )}
+                        {engineStatus && (
+                          <VerifiedBadge
+                            definition={definition}
+                            engine={shownEngine(engineStatus)}
+                            verifiedOn={engineStatus.verified_on ?? null}
+                          />
                         )}
                       </>
                     }
@@ -766,6 +781,7 @@ export function AdminIndexersPage() {
       {browserOpen && (
         <LibraryBrowserModal
           definitions={definitions.data}
+          engine={engineStatus}
           loading={definitions.isPending}
           error={definitions.error}
           syncing={sync.isPending}

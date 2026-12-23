@@ -1,5 +1,6 @@
 import type { components } from "../../api/schema";
 import type { useT } from "../../i18n";
+import type { CardigannEngineKind, CardigannEngineStatus } from "./api";
 
 export type Translate = ReturnType<typeof useT>;
 export type ParsedQuality = components["schemas"]["ParsedQuality"];
@@ -488,4 +489,17 @@ export function limitsSummary(t: Translate, rule: TrackerRule | null | undefined
     parts.push(t("%{count} searches/day", { count: rule.query_limit }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+export function engineName(t: Translate, engine: CardigannEngineKind): string {
+  return engine === "builtin" ? t("Built-in") : t("Prowlarr-based");
+}
+
+/** The engine that serves searches. While library indexers are disabled none runs, and the choice waits. */
+export function shownEngine({
+  enabled,
+  active,
+  desired,
+}: CardigannEngineStatus): CardigannEngineKind {
+  return enabled ? active : desired;
 }
