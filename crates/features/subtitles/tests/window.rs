@@ -45,6 +45,21 @@ fn fixture(dir: &Path) -> std::path::PathBuf {
     video(dir, "film", &synth)
 }
 
+/// A 300 s video with only the cues `cue 1` and `cue 290`.
+fn sparse_fixture(dir: &Path) -> std::path::PathBuf {
+    let srt = "1\n00:00:01,000 --> 00:00:01,900\ncue 1\n\n\
+               2\n00:04:50,000 --> 00:04:50,900\ncue 290\n";
+    let synth = Synth {
+        seconds: 300,
+        width: 160,
+        height: 90,
+        audio: None,
+        subtitle_srt: Some(srt),
+        ..Synth::default()
+    };
+    video(dir, "film", &synth)
+}
+
 /// `source` stored as a movie file, and its subtitle stream's index.
 async fn stored(env: &Env, source: &Path) -> (Uuid, PlayableFile, u32) {
     let ann = env.user(None).await;
@@ -148,39 +163,62 @@ async fn window_matches_full_extraction_when_the_file_starts_late() {
     };
     let scratch = tempfile::tempdir().unwrap();
     let source = fixture(scratch.path());
-    let late = scratch.path().join("late.mkv");
-    let args: Vec<OsString> = vec![
-        "-v".into(),
-        "error".into(),
-        "-y".into(),
-        "-i".into(),
-        source.into(),
-        "-map".into(),
-        "0".into(),
-        "-c".into(),
-        "copy".into(),
-        "-output_ts_offset".into(),
-        "5".into(),
-        late.clone().into(),
-    ];
-    tools
-        .run(Tool::Ffmpeg, &args, Duration::from_mins(1))
-        .await
-        .unwrap();
+    // One start within the read margin of the concat list and one far past it.
+    for start in ["5", "5000"] {
+        let late = scratch.path().join(format!("late-{start}.mkv"));
+        let args: Vec<OsString> = vec![
+            "-v".into(),
+            "error".into(),
+            "-y".into(),
+            "-i".into(),
+            source.clone().into(),
+            "-map".into(),
+            "0".into(),
+            "-c".into(),
+            "copy".into(),
+            "-output_ts_offset".into(),
+            start.into(),
+            late.clone().into(),
+        ];
+        tools
+            .run(Tool::Ffmpeg, &args, Duration::from_mins(1))
+            .await
+            .unwrap();
+        let env = Env::new(backends()[0]).await;
+        let (_, file, index) = stored(&env, &late).await;
+        let service = Subtitles::from_state(&env.state);
+
+        let window = parse(&service.window_vtt(&file, index, 100).await.unwrap());
+        let full = service
+            .deliver(&file, &index.to_string(), Fmt::Vtt)
+            .await
+            .unwrap();
+        let full = parse(&full);
+        assert_eq!(window.len(), 65);
+        for cue in window {
+            assert!(full.contains(&cue), "{cue:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn window_of_a_sparse_track() {
+    let Some(_tools) = require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = sparse_fixture(scratch.path());
     let env = Env::new(backends()[0]).await;
-    let (_, file, index) = stored(&env, &late).await;
+    let (_, file, index) = stored(&env, &source).await;
     let service = Subtitles::from_state(&env.state);
 
-    let window = parse(&service.window_vtt(&file, index, 100).await.unwrap());
-    let full = service
-        .deliver(&file, &index.to_string(), Fmt::Vtt)
-        .await
-        .unwrap();
-    let full = parse(&full);
-    assert_eq!(window.len(), 65);
-    for cue in window {
-        assert!(full.contains(&cue), "{cue:?}");
-    }
+    assert_eq!(
+        service.window_vtt(&file, index, 100).await.unwrap(),
+        "WEBVTT\n"
+    );
+    let late = parse(&service.window_vtt(&file, index, 200).await.unwrap());
+    assert_eq!(late.len(), 1, "{late:?}");
+    assert_eq!(late[0].start_ms, 290_000);
 }
 
 #[tokio::test]

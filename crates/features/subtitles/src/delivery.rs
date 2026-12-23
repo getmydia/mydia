@@ -243,7 +243,29 @@ async fn extract(input: &str, index: u32, format: Fmt) -> Result<String, Subtitl
     run_ffmpeg(input, index, &[], &[], format, EXTRACT_TIMEOUT).await
 }
 
-/// `ffmpeg -v error -y <before> -i IN -map 0:<idx> <after> -f <srt|ass|webvtt> <tmp>`.
+/// `-v error -y <before> -i IN -map 0:<idx> <after> -f <srt|ass|webvtt> <out>`.
+pub(crate) fn ffmpeg_args(
+    input: &str,
+    index: u32,
+    before_input: &[OsString],
+    after_map: &[OsString],
+    format: Fmt,
+    out: &Path,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-y".into()];
+    args.extend_from_slice(before_input);
+    args.extend([
+        "-i".into(),
+        OsString::from(input),
+        "-map".into(),
+        format!("0:{index}").into(),
+    ]);
+    args.extend_from_slice(after_map);
+    args.extend(["-f".into(), format.muxer().into(), out.into()]);
+    args
+}
+
+/// One ffmpeg run of [`ffmpeg_args`] into a temporary file, and its body.
 pub(crate) async fn run_ffmpeg(
     input: &str,
     index: u32,
@@ -259,16 +281,7 @@ pub(crate) async fn run_ffmpeg(
         TEMP_SEQ.fetch_add(1, Ordering::Relaxed),
         format.as_str()
     ));
-    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-y".into()];
-    args.extend_from_slice(before_input);
-    args.extend([
-        "-i".into(),
-        OsString::from(input),
-        "-map".into(),
-        format!("0:{index}").into(),
-    ]);
-    args.extend_from_slice(after_map);
-    args.extend(["-f".into(), format.muxer().into(), out.clone().into()]);
+    let args = ffmpeg_args(input, index, before_input, after_map, format, &out);
     // Removed however this ends, the future being dropped mid-extraction
     // included (ffmpeg is killed with it).
     let _remove = RemoveOnDrop(out.clone());
