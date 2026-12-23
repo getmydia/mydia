@@ -1,0 +1,26 @@
+[package]
+name = "mydia-elixir-upgrade"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+chrono.workspace = true
+futures-core.workspace = true
+mydia-core = { path = "../core" }
+mydia-db = { path = "../db" }
+sea-orm.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+mydia-db = { path = "../db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

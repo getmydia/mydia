@@ -4114,6 +4114,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-elixir-upgrade"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "futures-core",
+ "mydia-core",
+ "mydia-db",
+ "sea-orm",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "mydia-events"
 version = "0.1.0"
 dependencies = [
