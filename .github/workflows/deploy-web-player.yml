@@ -63,11 +63,14 @@ jobs:
           # whichever ref was picked, so this matches the previous behaviour.
           ref: ${{ inputs.ref || github.sha }}
 
-      # Reads cache.mydia.dev and pushes nothing.
-      - name: Setup Nix
-        uses: ./.github/actions/nix-ci
+      # Not the nix-ci action: that one trusts cache.mydia.dev, which pull
+      # request runs can push to, and this job publishes what it builds.
+      # devShells.web needs nothing beyond cache.nixos.org.
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
-          push: 'false'
+          extra_nix_config: |
+            experimental-features = nix-command flakes
 
       # devShells.web (nix/devShells/flake-module.nix) holds only what this
       # build uses, at the versions CI and devenv resolve: Flutter from
