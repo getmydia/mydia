@@ -241,9 +241,11 @@ jobs:
           - arch: amd64
             runner: ubuntu-latest
             platform: linux/amd64
+            cache: buildcache-next
           - arch: arm64
             runner: ubuntu-24.04-arm
             platform: linux/arm64
+            cache: buildcache-next-arm64
 
     permissions:
       contents: read
@@ -295,11 +297,11 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
             org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
-          # The layer cache is a registry tag (buildcache-next) on the public
+          # The layer cache is a registry tag per architecture on the public
           # image package, shared with ci-docker.yml, not the 10 GB Actions
           # cache (see .github/ci.md).
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
-          # Only amd64 writes cache to avoid arm64 overwriting with different layers.
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }}
+          # Only amd64 writes its cache; ci-docker.yml keeps the arm64 one.
           # A rehearsal writes nothing to ghcr, the cache tag included.
           cache-to: ${{ (matrix.arch == 'amd64' && !inputs.dry_run) && format('type=registry,ref={0}/{1}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.REGISTRY, env.IMAGE_NAME) || '' }}
 
@@ -876,8 +878,8 @@ jobs:
     permissions:
       contents: read
     # Builds and deploys the same bundle a manual dispatch would. Reused
-    # rather than restated here: the build is nine steps of nix, devenv,
-    # Cachix and a pinned flutter_rust_bridge install, and a second copy
+    # rather than restated here: the build is several steps of nix and
+    # a pinned flutter_rust_bridge install, and a second copy
     # would drift from the one that gets exercised between releases.
     uses: ./.github/workflows/deploy-web-player.yml
     with:
@@ -890,9 +892,8 @@ jobs:
       branch: master
     # Named one by one instead of `secrets: inherit`, which would pass this
     # workflow every secret the repository holds, signing keys included, to
-    # build a static bundle. These two are what it uses.
+    # build a static bundle. This one is what it uses.
     secrets:
-      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   flatpak-publish:

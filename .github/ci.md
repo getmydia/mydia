@@ -39,8 +39,8 @@ then points `:master` at the digest `Docker` already published.
   as the image is built and smoke-tested, whatever the checks of that commit say
   later. To know whether they passed, look at the commit's `CI` run.
 - **`:master-pg` and `:next` move with it.** `:next` is the same digest. `:master-pg`
-  is that image with `DATABASE_TYPE=postgres` as its default, because the Elixir
-  `-pg` images had the adapter compiled in and needed no variable.
+  is that image, for both architectures, with `DATABASE_TYPE=postgres` as its
+  default, because the Elixir `-pg` images had the adapter compiled in and needed no variable.
 - **Windows and `Server / release-build` do not hold the image back.** They
   turn the run red through `Test`.
 - **No macOS runner starts on a push or a pull request.** GitHub is short on them.
@@ -119,9 +119,15 @@ dependencies.
 
 `ci-docker.yml` builds the `layer-cache` stage first. It holds every layer that
 does not depend on the commit, and its build is what writes the registry cache
-(`buildcache-next`), so a server that does not compile, a failing smoke test or a
-canceled run cannot lose the compiled dependencies. A new stage that takes long
+(`buildcache-next`, and `buildcache-next-arm64` for arm64), so a server that does
+not compile, a failing smoke test or a canceled run cannot lose the compiled dependencies. A new stage that takes long
 belongs in it.
+
+The image is multi-arch. amd64 and arm64 are each built and smoke-tested on a
+native runner, then `Publish :master-<sha>` joins the two digests into one index,
+and that index is what `:master` points at. Either architecture failing holds
+`:master` back for both. Pull requests build amd64 stages only, so a failure
+specific to arm64 shows up in the push to `master`.
 
 ## A caller granting too few permissions kills the whole run
 
