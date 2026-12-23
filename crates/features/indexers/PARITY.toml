@@ -8,7 +8,7 @@ tracked_mydia_commit = "446ce771c"
 id = "config:cardigann.engine"
 status = "ported"
 evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
-notes = "SIMPLIFIED: the Prowlarr wasm guest engine is not built; selecting prowlarr is stored but searches always run the built-in engine. Registered as a select (builtin/prowlarr), CARDIGANN_ENGINE, default builtin."
+notes = "SIMPLIFIED: the Prowlarr wasm guest engine is not built; selecting prowlarr is stored but searches always run the built-in engine; a port must also feed a 429's Retry-After into the tracker cooldown, as cardigann/wasm/host_http.ex does. Registered as a select (builtin/prowlarr), CARDIGANN_ENGINE, default builtin."
 
 [[entry]]
 id = "config:flaresolverr.enabled"

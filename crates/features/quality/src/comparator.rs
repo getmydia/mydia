@@ -54,8 +54,6 @@ impl Default for UpgradeOptions {
     }
 }
 
-impl UpgradeOptions {}
-
 /// Outcome of comparing a candidate release against an on-disk media file
 /// (`Comparator.upgrade?/6`).
 ///

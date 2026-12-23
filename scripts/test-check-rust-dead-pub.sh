@@ -42,6 +42,13 @@ mod m {
 }
 pub use m::Old as New;
 E2
+case_ reexport_next_to_a_renamed_one fail "\`Lonely\`" <<'E2'
+mod m {
+    pub struct Lonely;
+    pub struct Old;
+}
+pub use m::{Lonely, Old as New};
+E2
 # serde and sea-orm name functions and types in attribute strings.
 case_ string_is_a_use pass "" <<'E2'
 pub fn fallback() {}
@@ -63,6 +70,23 @@ case_ pub_crate_is_left_to_rustc pass "" <<<'pub(crate) fn lonely() {}'
 case_ excused pass "" <<'E2'
 // unused-pub: called by generated code
 #[must_use]
+pub fn lonely() {}
+E2
+case_ excused_above_a_wrapped_attribute pass "" <<'E2'
+// unused-pub: called by generated code
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table"
+)]
+pub fn lonely() {}
+E2
+case_ excuse_of_the_item_before fail "\`lonely\`" <<'E2'
+// unused-pub: called by generated code
+pub fn excused() {}
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table"
+)]
 pub fn lonely() {}
 E2
 case_ excuse_needs_a_reason fail "needs a reason" <<'E2'

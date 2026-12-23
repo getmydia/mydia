@@ -695,8 +695,7 @@ impl Host {
 
     fn spawn(config: HostConfig, relays: RelaySetup) -> (Self, String) {
         let secret_key = load_or_generate_keypair(&config);
-        let node_id = secret_key.public().to_string();
-        let node_id_str = node_id;
+        let node_id_str = secret_key.public().to_string();
 
         let (cmd_tx, cmd_rx) = mpsc::channel::<Command>(256);
         let (event_tx, event_rx) = mpsc::channel::<Event>(100);

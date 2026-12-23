@@ -150,8 +150,6 @@ pub struct LeakReport {
     pub proxy: LeakResult,
 }
 
-impl LeakReport {}
-
 fn failure(side: Side, kind: FailureKind) -> LeakResult {
     let prefix = if side == Side::Proxy {
         "proxy_leak"

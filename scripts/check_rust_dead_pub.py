@@ -33,6 +33,7 @@ TOKEN = re.compile(
 BLOCK_EDGE = re.compile(r"/\*|\*/")
 WORD = re.compile(r"\w+")
 REEXPORT = re.compile(r"\bpub use [^;]*;")
+RENAMED = re.compile(r"\w+ as \w+")
 ITEM = re.compile(
     r"^[ \t]*pub (?:(?:async|const|unsafe|extern \"\w+\") )*"
     r"(fn|struct|enum|union|trait|const|static|type) (?:mut )?(\w+)",
@@ -69,7 +70,12 @@ def strip_comments(text):
 def excuse_above(lines, line):
     """The `unused-pub` reason in the comments and attributes above `line`."""
     i = line - 2
-    while i >= 0 and ATTACHED.match(lines[i]):
+    while i >= 0:
+        if lines[i].strip() == ")]":  # a wrapped attribute: go to its first line
+            while i > 0 and not lines[i].lstrip().startswith("#["):
+                i -= 1
+        if not ATTACHED.match(lines[i]):
+            break
         if m := EXCUSE.match(lines[i]):
             return m[1].strip()
         i -= 1
@@ -89,7 +95,7 @@ def main():
             continue  # deleted, not yet staged
         text = (root / path).read_text()
         code = strip_comments(text)
-        uses.update(WORD.findall(REEXPORT.sub(lambda m: m[0] if " as " in m[0] else "", code)))
+        uses.update(WORD.findall(REEXPORT.sub(lambda m: " ".join(RENAMED.findall(m[0])), code)))
         parts = path.split("/")
         if parts[0] != "crates" or parts[1] == "shared" or "src" not in parts:
             continue

@@ -900,10 +900,6 @@ impl Library {
     /// and resetting `season_order`), recreates the episodes with their
     /// previous season monitoring, verifies every expected episode landed,
     /// and stamps `seasons_refreshed_at`.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one port of ProviderSwitch.adopt_provider_switch/5; TMDB and TVDB ids"
-    )]
     async fn adopt_provider_switch(
         &self,
         p: &Principal,
@@ -995,7 +991,6 @@ impl Library {
             .write_txn(move |txn| {
                 let abort = abort_for_txn.clone();
                 let request = request.clone_for_txn();
-                let lib = lib;
                 Box::pin(async move { run_provider_switch_txn(&lib, txn, &request, &abort).await })
             })
             .await;
