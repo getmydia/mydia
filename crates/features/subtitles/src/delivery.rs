@@ -4,13 +4,17 @@
 //! extracted with ffmpeg and cached under the system temp directory, keyed
 //! by file mtime, size and the track's offset (so changing an offset never
 //! serves a stale body).
+//!
+//! An extraction reads the whole media file, so it runs in its own task:
+//! callers of one cache path share it, and it finishes and is cached even when
+//! every caller has hung up.
 
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsString;
 use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use mydia_db::types::DbUuid;
 use mydia_library::files::PlayableFile;
@@ -21,14 +25,24 @@ use uuid::Uuid;
 use crate::Subtitles;
 use crate::entities::{subtitle_track_settings, subtitles};
 use crate::error::SubtitlesError;
+use crate::flight::gate;
 use crate::format::{self, Fmt};
 use crate::offset;
 use crate::tracks::TrackId;
 
 const CACHE_ROOT: &str = "mydia-subtitles";
-const EXTRACT_TIMEOUT: Duration = Duration::from_mins(1);
+const EXTRACT_TIMEOUT: Duration = Duration::from_mins(10);
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+/// Full extractions started in this process (tests count them to check the
+/// single flight).
+static EXTRACTIONS_STARTED: AtomicUsize = AtomicUsize::new(0);
+
+/// The number of full extractions started by this process so far.
+#[doc(hidden)]
+pub fn extractions_started() -> usize {
+    EXTRACTIONS_STARTED.load(Ordering::Relaxed)
+}
 
 /// The root of the extracted-subtitle cache.
 pub fn cache_dir() -> PathBuf {
@@ -121,10 +135,78 @@ impl Subtitles {
         if !track.deliverable {
             return Err(SubtitlesError::ImageSubtitle);
         }
-        let text = extract(&input, index, format).await?;
-        let shifted = offset::shift(&text, format.as_str(), i64::from(offset));
-        write_cache(&cached, &shifted).await;
+        let extraction = FullExtraction {
+            file_id: file.id,
+            index,
+            format,
+            offset_ms: offset,
+            input,
+            source_bytes: size,
+            cached,
+        };
+        // Its own task: dropping this handle leaves the extraction running.
+        tokio::spawn(extraction.run())
+            .await
+            .map_err(|e| SubtitlesError::Extraction(e.to_string()))?
+    }
+}
+
+/// One whole-file extraction of an embedded track into the cache.
+struct FullExtraction {
+    file_id: Uuid,
+    index: u32,
+    format: Fmt,
+    offset_ms: i32,
+    input: String,
+    source_bytes: u64,
+    cached: PathBuf,
+}
+
+impl FullExtraction {
+    async fn run(self) -> Result<String, SubtitlesError> {
+        let gate = gate(&self.cached);
+        let _held = gate.lock().await;
+        // Whoever held the gate may have written it.
+        if let Ok(body) = tokio::fs::read_to_string(&self.cached).await {
+            return Ok(body);
+        }
+        EXTRACTIONS_STARTED.fetch_add(1, Ordering::Relaxed);
+        let started = Instant::now();
+        let extracted = extract(&self.input, self.index, self.format).await;
+        self.log(started.elapsed(), extracted.as_ref().err());
+        let shifted = offset::shift(&extracted?, self.format.as_str(), i64::from(self.offset_ms));
+        write_cache(&self.cached, &shifted).await;
         Ok(shifted)
+    }
+
+    /// Logged here because no caller may be left to hear of it.
+    fn log(&self, elapsed: Duration, failure: Option<&SubtitlesError>) {
+        let elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+        let Some(error) = failure else {
+            tracing::info!(
+                file_id = %self.file_id,
+                track = self.index,
+                kind = "full",
+                elapsed_ms,
+                source_bytes = self.source_bytes,
+                "subtitle extracted"
+            );
+            return;
+        };
+        // `Extraction`'s message hides ffmpeg's own.
+        let reason = match error {
+            SubtitlesError::Extraction(reason) => reason.clone(),
+            other => other.to_string(),
+        };
+        tracing::warn!(
+            file_id = %self.file_id,
+            track = self.index,
+            kind = "full",
+            elapsed_ms,
+            source_bytes = self.source_bytes,
+            %reason,
+            "subtitle extraction failed"
+        );
     }
 }
 
@@ -149,8 +231,8 @@ async fn extract(input: &str, index: u32, format: Fmt) -> Result<String, Subtitl
         format.muxer().into(),
         out.clone().into(),
     ];
-    // Removed however this ends, a caller hanging up mid-extraction
-    // included (ffmpeg is killed with its future).
+    // Removed however this ends, the future being dropped mid-extraction
+    // included (ffmpeg is killed with it).
     let _remove = RemoveOnDrop(out.clone());
     tools.run(Tool::Ffmpeg, &args, EXTRACT_TIMEOUT).await?;
     let bytes = tokio::fs::read(&out).await?;
@@ -166,11 +248,20 @@ impl Drop for RemoveOnDrop {
     }
 }
 
+/// Writes a temporary file and renames it, so no reader sees a partial body.
 async fn write_cache(path: &Path, body: &str) {
     let Some(dir) = path.parent() else { return };
+    let tmp = PathBuf::from(format!(
+        "{}.tmp-{}-{}",
+        path.display(),
+        std::process::id(),
+        TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _remove = RemoveOnDrop(tmp.clone());
     let written = async {
         tokio::fs::create_dir_all(dir).await?;
-        tokio::fs::write(path, body).await
+        tokio::fs::write(&tmp, body).await?;
+        tokio::fs::rename(&tmp, path).await
     }
     .await;
     if let Err(error) = written {

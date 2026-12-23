@@ -6,6 +6,7 @@ pub mod chain;
 pub mod delivery;
 pub mod entities;
 pub mod error;
+mod flight;
 pub mod format;
 pub mod graphql;
 pub mod health;
