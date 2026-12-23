@@ -9,7 +9,7 @@ import { resolveLocale, setLocale, useT } from "../../i18n";
 import { LANGUAGES } from "../../i18n/languages";
 import { serverText } from "../../i18n/serverMessages";
 import { AddDefaultsCard } from "./AddDefaultsCard";
-import { AppLink, Field, HeroIcon, SelectField } from "./kit";
+import { AppLink, Field, HeroIcon, Segmented, SelectField } from "./kit";
 import { authErrorMessage, errorMessage } from "./messages";
 import { OidcSection, PasskeysSection } from "./ProfilePasskeys";
 import { TwoFactorSection } from "./ProfileTwoFactor";
@@ -75,48 +75,6 @@ function Hint({ children }: { children: ReactNode }) {
   return <p className="text-sm text-base-content/60 mb-3">{children}</p>;
 }
 
-/** `MydiaWeb.SegmentedControl`: a join of buttons, one `aria-pressed`. */
-function Segmented({
-  id,
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  options: { value: string; label: string; icon?: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
-    <div
-      id={id}
-      className="join join-vertical w-full sm:join-horizontal sm:w-auto"
-      role="group"
-      aria-label={label}
-    >
-      {options.map((o) => {
-        const selected = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            className={`btn join-item gap-1.5 ${selected ? "btn-primary" : "border-base-content/20 dark:hover:bg-base-300"}`}
-            aria-pressed={selected}
-            onClick={() => onChange(o.value)}
-          >
-            {o.icon && <HeroIcon name={o.icon} className="w-4 h-4" />}
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** `radius_picker/1`: each preset's `--radius-box` drawn as a corner glyph. */
 const RADII = [
   ["theme", null],
   ["sharp", "0.25rem"],

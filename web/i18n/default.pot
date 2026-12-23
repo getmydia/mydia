@@ -1832,6 +1832,10 @@ msgstr ""
 msgid "Add to: %{name}"
 msgstr ""
 
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "Add your library"
+msgstr ""
+
 #: web/src/features/library/CalendarPage.tsx
 msgid "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link."
 msgstr ""
@@ -1840,6 +1844,7 @@ msgstr ""
 #: web/src/features/collections/CollectionsPage.tsx
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
 #: web/src/features/indexers/CardigannLibrary.tsx
+#: web/src/features/onboarding/LibraryStep.tsx
 msgid "Added"
 msgstr ""
 
@@ -2833,6 +2838,7 @@ msgstr ""
 
 #: web/src/features/library/FixMatchModal.tsx
 #: web/src/features/metadata/DiscoverPage.tsx
+#: web/src/features/onboarding/StepFrame.tsx
 #: web/src/features/plugins/PluginActivityPage.tsx
 msgid "Back"
 msgstr ""
@@ -3599,6 +3605,10 @@ msgstr ""
 msgid "Choose the episode for %{title}:"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Choose what you see when you open Mydia."
+msgstr ""
+
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "Choose which Mydia user each Jellyfin account syncs watched status with. Jellyfin issues no per-user tokens, so the server API key reads each account and the mapping is what keeps histories apart."
 msgstr ""
@@ -3609,6 +3619,10 @@ msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Choose which sections appear on your dashboard. Drag the handle to reorder them."
+msgstr ""
+
+#: web/src/features/onboarding/LookStep.tsx
+msgid "Choose your look"
 msgstr ""
 
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
@@ -4228,6 +4242,7 @@ msgstr ""
 msgid "Connect a Jellyfin server"
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Connect a player"
 msgstr ""
@@ -4332,6 +4347,7 @@ msgstr ""
 
 #: web/src/features/accounts/ProfilePasskeys.tsx
 #: web/src/features/library/PosterCard.tsx
+#: web/src/features/onboarding/StepFrame.tsx
 #: web/src/features/plugins/PluginSetupModal.tsx
 msgid "Continue"
 msgstr ""
@@ -4607,6 +4623,10 @@ msgstr ""
 msgid "Could not save your theme"
 msgstr ""
 
+#: web/src/features/onboarding/StepFrame.tsx
+msgid "Could not save. Please try again."
+msgstr ""
+
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "Could not send this file to Review"
 msgstr ""
@@ -4714,6 +4734,7 @@ msgid "Couldn't update the file selection."
 msgstr ""
 
 #: web/src/features/metadata/regional.tsx
+#: web/src/features/onboarding/HomeStep.tsx
 msgid "Country"
 msgstr ""
 
@@ -4914,12 +4935,14 @@ msgid "Daily"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 #: web/src/features/settings/ThemesSection.tsx
 msgid "Dark"
 msgstr ""
 
 #: web/src/app/ThemeToggle.tsx
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 msgid "Dark theme"
 msgstr ""
 
@@ -7114,8 +7137,16 @@ msgstr ""
 msgid "Find people and the titles they appear in"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Find something in Discover and request it. An admin approves it, and it appears in your library when it is ready."
+msgstr ""
+
 #: web/src/features/library/importModel.ts
 msgid "Finding files"
+msgstr ""
+
+#: web/src/features/onboarding/StepFrame.tsx
+msgid "Finish"
 msgstr ""
 
 #: web/src/features/plugins/PluginSetupModal.tsx
@@ -7364,6 +7395,11 @@ msgstr ""
 msgid "Get the Flatpak repo"
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
+msgid "Get the Mydia player for your phone, TV or computer, or watch right here."
+msgstr ""
+
+#: web/src/features/onboarding/PlayerStep.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Get the app"
 msgstr ""
@@ -7493,7 +7529,7 @@ msgstr ""
 msgid "Health"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Health status for clients, indexers, media servers, duplicates, and trash"
 msgstr ""
 
@@ -7862,7 +7898,7 @@ msgstr ""
 msgid "In use"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "In your country"
 msgstr ""
 
@@ -8487,7 +8523,7 @@ msgstr ""
 msgid "Library scan started..."
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Library stats"
 msgstr ""
 
@@ -8500,12 +8536,14 @@ msgid "Library type cannot serve as default for that kind"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 #: web/src/features/settings/ThemesSection.tsx
 msgid "Light"
 msgstr ""
 
 #: web/src/app/ThemeToggle.tsx
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 msgid "Light theme"
 msgstr ""
 
@@ -8720,6 +8758,10 @@ msgstr ""
 msgid "Make a theme in the daisyUI theme generator, then paste its CSS here."
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Make it yours"
+msgstr ""
+
 #: web/src/features/library/detail/Pickers.tsx
 msgid "Manage Collections"
 msgstr ""
@@ -8843,6 +8885,10 @@ msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Match files…"
+msgstr ""
+
+#: web/src/features/onboarding/LookStep.tsx
+msgid "Match my device"
 msgstr ""
 
 #: web/src/features/quality/CustomFormatsPage.tsx
@@ -9401,7 +9447,11 @@ msgstr ""
 msgid "Movies Path"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "Movies folder"
+msgstr ""
+
+#: web/src/features/library/widgetText.ts
 msgid "Movies, TV shows, downloads, and storage counters"
 msgstr ""
 
@@ -9632,6 +9682,7 @@ msgstr ""
 msgid "New API key"
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
 #: web/src/features/remote_access/PairingPanel.tsx
 msgid "New Code"
 msgstr ""
@@ -10455,6 +10506,7 @@ msgstr ""
 
 #: web/src/features/library/DetailPage.tsx
 #: web/src/features/media_servers/LinksModal.tsx
+#: web/src/features/onboarding/HomeStep.tsx
 #: web/src/features/settings/controls.tsx
 msgid "Not set"
 msgstr ""
@@ -10868,6 +10920,10 @@ msgstr ""
 msgid "Open the Mydia app on your device and enter a pairing code."
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
+msgid "Open the Mydia app on your device, then scan this or type the code."
+msgstr ""
+
 #: web/src/features/remote_access/PairingModal.tsx
 msgid "Open the Mydia app to connect"
 msgstr ""
@@ -11265,6 +11321,10 @@ msgstr ""
 msgid "Pick a country"
 msgstr ""
 
+#: web/src/features/onboarding/LookStep.tsx
+msgid "Pick a theme and see it at once. You can change it later in your profile."
+msgstr ""
+
 #: web/src/features/downloads/RematchDialog.tsx
 msgid "Pick episode"
 msgstr ""
@@ -11277,7 +11337,7 @@ msgstr ""
 msgid "Pick your streaming services"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Picked for you"
 msgstr ""
 
@@ -11924,7 +11984,7 @@ msgstr ""
 msgid "Quick Add"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Quick actions"
 msgstr ""
 
@@ -12136,31 +12196,31 @@ msgstr ""
 msgid "Recently Aired"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added TV shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added TV shows only"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added movies"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added movies and TV shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added movies only"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently aired and coming soon episodes"
 msgstr ""
 
@@ -13939,6 +13999,10 @@ msgstr ""
 msgid "Section updated"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Sections on Home"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Security"
 msgstr ""
@@ -14369,7 +14433,7 @@ msgstr ""
 msgid "Sharp"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Shortcuts to add, import, or request media"
 msgstr ""
 
@@ -14589,6 +14653,10 @@ msgstr ""
 msgid "Size:"
 msgstr ""
 
+#: web/src/features/onboarding/StepFrame.tsx
+msgid "Skip"
+msgstr ""
+
 #: web/src/features/streaming/PlayPage.tsx
 msgid "Skip Credits"
 msgstr ""
@@ -14607,6 +14675,10 @@ msgstr ""
 
 #: web/src/features/library/detail/Segments.tsx
 msgid "Skip segments"
+msgstr ""
+
+#: web/src/features/onboarding/WelcomePage.tsx
+msgid "Skip setup"
 msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
@@ -14895,6 +14967,10 @@ msgstr ""
 msgid "Status: %{status}"
 msgstr ""
 
+#: web/src/features/onboarding/WelcomePage.tsx
+msgid "Step %{n} of %{total}"
+msgstr ""
+
 #: web/src/features/library/ImportPage.tsx
 msgid "Stop and keep progress"
 msgstr ""
@@ -15070,7 +15146,7 @@ msgid_plural "Suggestions failing for %{count} people"
 msgstr[0] ""
 msgstr[1] ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Suggestions from your plugins, such as the Assistant"
 msgstr ""
 
@@ -15233,7 +15309,7 @@ msgstr ""
 msgid "System collections cannot be pinned to the sidebar"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "System health"
 msgstr ""
 
@@ -15338,6 +15414,10 @@ msgstr ""
 #: web/src/features/metadata/DiscoverPage.tsx
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "TV Shows"
+msgstr ""
+
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "TV folder"
 msgstr ""
 
 #: web/src/features/accounts/AddDefaultsCard.tsx
@@ -15839,6 +15919,7 @@ msgstr ""
 
 #: web/src/app/Sidebar.tsx
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 msgid "Theme"
 msgstr ""
 
@@ -16527,29 +16608,29 @@ msgstr ""
 msgid "Trending TV Shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
 #: web/src/features/library/home/Hero.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending TV shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending TV shows rail"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending hero"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
 #: web/src/features/library/home/Hero.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending movies"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending movies and TV shows with trailers"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending movies rail"
 msgstr ""
 
@@ -17162,6 +17243,10 @@ msgstr ""
 msgid "Used for: %{categories}"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Used to show what is new in cinemas and to watch where you live."
+msgstr ""
+
 #: web/src/features/settings/LanguageSection.tsx
 msgid "Used when a user picks Automatic and their browser asks for no language Mydia has."
 msgstr ""
@@ -17436,6 +17521,10 @@ msgstr ""
 msgid "Watch Folder"
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
+msgid "Watch anywhere"
+msgstr ""
+
 #: web/src/features/plugins/presentation.ts
 msgid "Watch history"
 msgstr ""
@@ -17557,7 +17646,7 @@ msgstr ""
 msgid "What to do with %{path}"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "What's in cinemas and on your streaming services"
 msgstr ""
 
@@ -17591,8 +17680,20 @@ msgstr ""
 msgid "When several download clients are enabled, grabs go to the one with the lowest number, and the built-in client wins a tie. External clients default to 1, so set this to 1 to make the built-in client the default."
 msgstr ""
 
+#: web/src/features/onboarding/LookStep.tsx
+msgid "When your device is dark"
+msgstr ""
+
+#: web/src/features/onboarding/LookStep.tsx
+msgid "When your device is light"
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Where Mydia writes files pulled from the debrid provider before importing them into your library. Defaults to %{default_dir} when the standard %{data_dir} volume is mounted, otherwise the system temp directory. Override only if you need a specific filesystem (e.g., a faster disk or one with more headroom)."
+msgstr ""
+
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "Where are your movies and TV shows? Enter each folder as the server sees it. One is enough, and you can add more later."
 msgstr ""
 
 #: web/src/app/adminNav.ts
@@ -17788,7 +17889,7 @@ msgstr ""
 msgid "Your account is managed through your SSO provider. Password changes are not available."
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Your activity"
 msgstr ""
 

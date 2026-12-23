@@ -27,6 +27,7 @@ import { Icon } from "./icons";
 import { DetailLink } from "./PosterCard";
 import { PosterCardBody, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
 import { usePageTitle } from "./usePageTitle";
+import { widgetText } from "./widgetText";
 
 /**
  * The server answers the nested list routes (`/downloads`, `/indexers`) without their trailing
@@ -919,24 +920,6 @@ function Episodes({ home }: { home: Home }) {
   );
 }
 
-const WIDGET_TEXT = (t: T): Record<WidgetKey, [string, string]> => ({
-  hero: [t("Trending hero"), t("Trending movies and TV shows with trailers")],
-  library_stats: [t("Library stats"), t("Movies, TV shows, downloads, and storage counters")],
-  system_health: [
-    t("System health"),
-    t("Health status for clients, indexers, media servers, duplicates, and trash"),
-  ],
-  quick_actions: [t("Quick actions"), t("Shortcuts to add, import, or request media")],
-  recently_added: [t("Recently added"), t("Recently added movies and TV shows")],
-  shelves: [t("Picked for you"), t("Suggestions from your plugins, such as the Assistant")],
-  recently_added_movies: [t("Recently added movies"), t("Recently added movies only")],
-  recently_added_tv: [t("Recently added TV shows"), t("Recently added TV shows only")],
-  trending_movies: [t("Trending movies"), t("Trending movies rail")],
-  trending_tv: [t("Trending TV shows"), t("Trending TV shows rail")],
-  regional: [t("In your country"), t("What's in cinemas and on your streaming services")],
-  episodes: [t("Your activity"), t("Recently aired and coming soon episodes")],
-});
-
 /** `EditHomeComponents.edit_home_modal/1`. */
 function EditHomeModal({
   role,
@@ -950,7 +933,7 @@ function EditHomeModal({
   onClose: () => void;
 }) {
   const t = useT();
-  const text = WIDGET_TEXT(t);
+  const text = widgetText(t);
   const hiddenKeys = hiddenWidgets(role, visible);
   const move = (key: WidgetKey, delta: number) => {
     const i = visible.indexOf(key);

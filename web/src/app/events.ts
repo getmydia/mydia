@@ -153,7 +153,7 @@ export function startLiveEvents(queryClient: QueryClient): () => void {
   };
 }
 
-/** One stream per tab: mount once, in the authenticated `Shell`. */
+/** One stream per tab: mounted by the authenticated `Shell`, and by the pages outside it that listen. */
 export function useLiveEvents() {
   const queryClient = useQueryClient();
   useEffect(() => startLiveEvents(queryClient), [queryClient]);

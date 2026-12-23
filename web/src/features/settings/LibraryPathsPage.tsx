@@ -110,7 +110,7 @@ function sentence(t: Translate, message: string): string {
 type Failure = { fields: Partial<Record<Field, string>>; general: string | null };
 
 /** Splits a changeset error (`<field> <message>`) from a whole-sentence one. */
-function classify(t: Translate, e: unknown): Failure {
+export function classifyLibraryError(t: Translate, e: unknown): Failure {
   const message = e instanceof Error ? e.message : "";
   if (!message) {
     return { fields: {}, general: t("An error occurred") };
@@ -156,7 +156,10 @@ export function LibraryPathsPage() {
       void refresh();
     },
     onError: (e) => {
-      setFlash({ kind: "error", text: classify(t, e).general ?? t("An error occurred") });
+      setFlash({
+        kind: "error",
+        text: classifyLibraryError(t, e).general ?? t("An error occurred"),
+      });
       setDeleting(null);
       void refresh();
     },
@@ -459,7 +462,7 @@ function LibraryPathModal({
       check(response.ok, error);
     },
     onSuccess: onSaved,
-    onError: (e) => setFailure(classify(t, e)),
+    onError: (e) => setFailure(classifyLibraryError(t, e)),
   });
 
   const submit = (e: FormEvent) => {
