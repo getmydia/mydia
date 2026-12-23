@@ -478,7 +478,7 @@ test("setup_random_password_shown_once", async () => {
   await screen.findByRole("heading", { name: "Welcome to Mydia!" });
 
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "admin@example.com" } });
+  expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText("Generate random password"));
   expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Create Admin Account" }));
@@ -487,7 +487,6 @@ test("setup_random_password_shown_once", async () => {
   expect(shown).toHaveAttribute("readonly");
   expect(calls.find((c) => c.method === "POST")?.body).toEqual({
     username: "admin",
-    email: "admin@example.com",
     display_name: null,
     password_mode: "random",
   });
@@ -510,7 +509,7 @@ test("setup_custom_password_lands_home", async () => {
   const { router } = renderApp("/setup");
   await screen.findByRole("heading", { name: "Welcome to Mydia!" });
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "admin@example.com" } });
+  expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Display Name (Optional)"), { target: { value: "Ada" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });
   fireEvent.click(screen.getByRole("button", { name: "Create Admin Account" }));
@@ -518,7 +517,6 @@ test("setup_custom_password_lands_home", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   expect(calls.find((c) => c.method === "POST")?.body).toEqual({
     username: "admin",
-    email: "admin@example.com",
     display_name: "Ada",
     password_mode: "custom",
     password: "password123",

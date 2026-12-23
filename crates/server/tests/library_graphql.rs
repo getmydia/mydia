@@ -145,7 +145,7 @@ impl App {
         self.accounts()
             .create_user(NewUser {
                 username: username.to_owned(),
-                email: format!("{username}@example.com"),
+                email: Some(format!("{username}@example.com")),
                 display_name: None,
                 role,
                 password: Some("password1".to_owned()),

@@ -726,6 +726,10 @@ msgstr ""
 msgid "%{device} will be removed. You'll need to pair it again to reconnect."
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "%{done} of %{total} done"
+msgstr ""
+
 #: web/src/features/library/PosterCard.tsx
 msgid "%{downloaded}/%{total} episodes"
 msgstr ""
@@ -1730,6 +1734,10 @@ msgstr ""
 msgid "Add URL"
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Add a library"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePasskeys.tsx
 msgid "Add a passkey"
 msgstr ""
@@ -1749,6 +1757,10 @@ msgstr ""
 #: web/src/app/title.ts
 #: web/src/features/collections/NewSectionPage.tsx
 msgid "Add a section"
+msgstr ""
+
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Add an indexer"
 msgstr ""
 
 #: web/src/features/requests/AdminRequestsPage.tsx
@@ -1796,6 +1808,10 @@ msgstr ""
 msgid "Add some media to get started"
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Add someone"
+msgstr ""
+
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Add source"
 msgstr ""
@@ -1832,6 +1848,10 @@ msgstr ""
 msgid "Add to: %{name}"
 msgstr ""
 
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "Add your library"
+msgstr ""
+
 #: web/src/features/library/CalendarPage.tsx
 msgid "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link."
 msgstr ""
@@ -1840,6 +1860,7 @@ msgstr ""
 #: web/src/features/collections/CollectionsPage.tsx
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
 #: web/src/features/indexers/CardigannLibrary.tsx
+#: web/src/features/onboarding/LibraryStep.tsx
 msgid "Added"
 msgstr ""
 
@@ -2833,6 +2854,7 @@ msgstr ""
 
 #: web/src/features/library/FixMatchModal.tsx
 #: web/src/features/metadata/DiscoverPage.tsx
+#: web/src/features/onboarding/StepFrame.tsx
 #: web/src/features/plugins/PluginActivityPage.tsx
 msgid "Back"
 msgstr ""
@@ -3558,6 +3580,10 @@ msgstr ""
 msgid "Choose a provider to see its sign-in fields."
 msgstr ""
 
+#: web/src/features/onboarding/InviteCard.tsx
+msgid "Choose a theme, make Home yours and connect a player. It takes a minute."
+msgstr ""
+
 #: web/src/features/indexers/ReleaseDownload.tsx
 msgid "Choose a type to continue."
 msgstr ""
@@ -3599,6 +3625,10 @@ msgstr ""
 msgid "Choose the episode for %{title}:"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Choose what you see when you open Mydia."
+msgstr ""
+
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "Choose which Mydia user each Jellyfin account syncs watched status with. Jellyfin issues no per-user tokens, so the server API key reads each account and the mapping is what keeps histories apart."
 msgstr ""
@@ -3609,6 +3639,10 @@ msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Choose which sections appear on your dashboard. Drag the handle to reorder them."
+msgstr ""
+
+#: web/src/features/onboarding/LookStep.tsx
+msgid "Choose your look"
 msgstr ""
 
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
@@ -3882,7 +3916,7 @@ msgstr ""
 msgid "Cloudflare bypass proxy"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Code copied to clipboard"
 msgstr ""
 
@@ -4228,6 +4262,11 @@ msgstr ""
 msgid "Connect a Jellyfin server"
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Connect a download client"
+msgstr ""
+
+#: web/src/features/onboarding/PlayerStep.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Connect a player"
 msgstr ""
@@ -4332,6 +4371,7 @@ msgstr ""
 
 #: web/src/features/accounts/ProfilePasskeys.tsx
 #: web/src/features/library/PosterCard.tsx
+#: web/src/features/onboarding/StepFrame.tsx
 #: web/src/features/plugins/PluginSetupModal.tsx
 msgid "Continue"
 msgstr ""
@@ -4379,7 +4419,7 @@ msgstr ""
 msgid "Copy a link to paste into VLC, mpv or Infuse. Anyone with it can stream this file."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Copy code"
 msgstr ""
 
@@ -4423,11 +4463,15 @@ msgstr ""
 msgid "Could not change the match: %{reason}"
 msgstr ""
 
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Could not check"
+msgstr ""
+
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Could not check whether pairing is available. Try again in a moment."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Could not connect to the relay service. Check your connection and try again."
 msgstr ""
 
@@ -4611,6 +4655,10 @@ msgstr ""
 msgid "Could not save your theme"
 msgstr ""
 
+#: web/src/features/onboarding/StepFrame.tsx
+msgid "Could not save. Please try again."
+msgstr ""
+
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "Could not send this file to Review"
 msgstr ""
@@ -4718,6 +4766,7 @@ msgid "Couldn't update the file selection."
 msgstr ""
 
 #: web/src/features/metadata/regional.tsx
+#: web/src/features/onboarding/HomeStep.tsx
 msgid "Country"
 msgstr ""
 
@@ -4918,12 +4967,14 @@ msgid "Daily"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 #: web/src/features/settings/ThemesSection.tsx
 msgid "Dark"
 msgstr ""
 
 #: web/src/app/ThemeToggle.tsx
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 msgid "Dark theme"
 msgstr ""
 
@@ -5334,7 +5385,7 @@ msgstr ""
 msgid "Detection unavailable: chromaprint not installed"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Device connected."
 msgstr ""
 
@@ -5479,6 +5530,8 @@ msgstr ""
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/library/ImportPage.tsx
 #: web/src/features/library/detail/DownloadBanner.tsx
+#: web/src/features/onboarding/InviteCard.tsx
+#: web/src/features/onboarding/SetupChecklist.tsx
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Dismiss"
 msgstr ""
@@ -5551,6 +5604,7 @@ msgstr ""
 #: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/library/ListingPage.tsx
+#: web/src/features/onboarding/SetupChecklist.tsx
 msgid "Done"
 msgstr ""
 
@@ -5580,15 +5634,15 @@ msgctxt "transcode type"
 msgid "Download"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download .dmg"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download .tar.gz"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download APK"
 msgstr ""
 
@@ -5660,7 +5714,7 @@ msgstr ""
 msgid "Download failed: %{error}"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Download installer"
 msgstr ""
 
@@ -6006,9 +6060,7 @@ msgid_plural "Editing %{count} items. Only fields you change will be updated."
 msgstr[0] ""
 msgstr[1] ""
 
-#: web/src/features/accounts/AdminUsersPage.tsx
 #: web/src/features/accounts/ProfilePage.tsx
-#: web/src/features/accounts/SetupPage.tsx
 msgid "Email"
 msgstr ""
 
@@ -6427,7 +6479,7 @@ msgid "Experimental:"
 msgstr ""
 
 #: web/src/features/accounts/AdminApiKeysPage.tsx
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Expired"
 msgstr ""
 
@@ -6436,7 +6488,7 @@ msgstr ""
 msgid "Expires"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Expires in"
 msgstr ""
 
@@ -7120,8 +7172,20 @@ msgstr ""
 msgid "Find people and the titles they appear in"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Find something in Discover and request it. An admin approves it, and it appears in your library when it is ready."
+msgstr ""
+
 #: web/src/features/library/importModel.ts
 msgid "Finding files"
+msgstr ""
+
+#: web/src/features/onboarding/StepFrame.tsx
+msgid "Finish"
+msgstr ""
+
+#: web/src/features/onboarding/SetupChecklist.tsx
+msgid "Finish setting up"
 msgstr ""
 
 #: web/src/features/plugins/PluginSetupModal.tsx
@@ -7345,7 +7409,7 @@ msgstr ""
 msgid "Generated Password"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Generating pairing code..."
 msgstr ""
 
@@ -7366,16 +7430,25 @@ msgstr ""
 msgid "Get subtitles for this season"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Get the Flatpak repo"
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
+msgid "Get the Mydia player for your phone, TV or computer, or watch right here."
+msgstr ""
+
+#: web/src/features/onboarding/PlayerStep.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 msgid "Get the app"
 msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Getting Started"
+msgstr ""
+
+#: web/src/features/accounts/ProfilePage.tsx
+msgid "Go through theme, Home and player setup again."
 msgstr ""
 
 #: web/src/features/metadata/DiscoverParts.tsx
@@ -7499,7 +7572,7 @@ msgstr ""
 msgid "Health"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Health status for clients, indexers, media servers, duplicates, and trash"
 msgstr ""
 
@@ -7864,11 +7937,11 @@ msgstr ""
 msgid "In progress"
 msgstr ""
 
-#: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/accounts/ThemeGallery.tsx
 msgid "In use"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "In your country"
 msgstr ""
 
@@ -8141,7 +8214,7 @@ msgstr ""
 msgid "Job: %{name}"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Join the TestFlight beta"
 msgstr ""
 
@@ -8493,7 +8566,7 @@ msgstr ""
 msgid "Library scan started..."
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Library stats"
 msgstr ""
 
@@ -8506,12 +8579,14 @@ msgid "Library type cannot serve as default for that kind"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 #: web/src/features/settings/ThemesSection.tsx
 msgid "Light"
 msgstr ""
 
 #: web/src/app/ThemeToggle.tsx
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 msgid "Light theme"
 msgstr ""
 
@@ -8549,7 +8624,7 @@ msgstr ""
 msgid "Links"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Linux tarball"
 msgstr ""
 
@@ -8726,6 +8801,10 @@ msgstr ""
 msgid "Make a theme in the daisyUI theme generator, then paste its CSS here."
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Make it yours"
+msgstr ""
+
 #: web/src/features/library/detail/Pickers.tsx
 msgid "Manage Collections"
 msgstr ""
@@ -8849,6 +8928,10 @@ msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Match files…"
+msgstr ""
+
+#: web/src/features/onboarding/LookStep.tsx
+msgid "Match my device"
 msgstr ""
 
 #: web/src/features/quality/CustomFormatsPage.tsx
@@ -9407,7 +9490,11 @@ msgstr ""
 msgid "Movies Path"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "Movies folder"
+msgstr ""
+
+#: web/src/features/library/widgetText.ts
 msgid "Movies, TV shows, downloads, and storage counters"
 msgstr ""
 
@@ -9638,7 +9725,7 @@ msgstr ""
 msgid "New API key"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "New Code"
 msgstr ""
 
@@ -10461,6 +10548,7 @@ msgstr ""
 
 #: web/src/features/library/DetailPage.tsx
 #: web/src/features/media_servers/LinksModal.tsx
+#: web/src/features/onboarding/HomeStep.tsx
 #: web/src/features/settings/controls.tsx
 msgid "Not set"
 msgstr ""
@@ -10874,6 +10962,10 @@ msgstr ""
 msgid "Open the Mydia app on your device, then scan a QR code or type a short code."
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
+msgid "Open the Mydia app on your device, then scan this or type the code."
+msgstr ""
+
 #: web/src/features/remote_access/PairingModal.tsx
 msgid "Open the Mydia app to connect"
 msgstr ""
@@ -11013,7 +11105,7 @@ msgstr ""
 msgid "P2P powered by iroh"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "P2P service is still starting up. Please try again in a moment."
 msgstr ""
 
@@ -11031,11 +11123,11 @@ msgstr ""
 msgid "Pair a player"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Pairing QR code"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Pairing code expired"
 msgstr ""
 
@@ -11272,6 +11364,10 @@ msgstr ""
 msgid "Pick a country"
 msgstr ""
 
+#: web/src/features/onboarding/LookStep.tsx
+msgid "Pick a theme and see it at once. You can change it later in your profile."
+msgstr ""
+
 #: web/src/features/downloads/RematchDialog.tsx
 msgid "Pick episode"
 msgstr ""
@@ -11284,7 +11380,7 @@ msgstr ""
 msgid "Pick your streaming services"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Picked for you"
 msgstr ""
 
@@ -11317,7 +11413,7 @@ msgstr ""
 msgid "Play Now"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Play in this browser"
 msgstr ""
 
@@ -11931,7 +12027,7 @@ msgstr ""
 msgid "Quick Add"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Quick actions"
 msgstr ""
 
@@ -12104,7 +12200,7 @@ msgctxt "import band"
 msgid "Ready"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Ready for pairing"
 msgstr ""
 
@@ -12143,31 +12239,31 @@ msgstr ""
 msgid "Recently Aired"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added TV shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added TV shows only"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added movies"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added movies and TV shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently added movies only"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Recently aired and coming soon episodes"
 msgstr ""
 
@@ -12406,7 +12502,7 @@ msgstr ""
 msgid "Remote access is turned off on this server."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Remote access is turned off on this server. Ask an administrator to turn it on."
 msgstr ""
 
@@ -13942,6 +14038,10 @@ msgstr ""
 msgid "Section updated"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Sections on Home"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Security"
 msgstr ""
@@ -14372,7 +14472,7 @@ msgstr ""
 msgid "Sharp"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Shortcuts to add, import, or request media"
 msgstr ""
 
@@ -14592,6 +14692,10 @@ msgstr ""
 msgid "Size:"
 msgstr ""
 
+#: web/src/features/onboarding/StepFrame.tsx
+msgid "Skip"
+msgstr ""
+
 #: web/src/features/streaming/PlayPage.tsx
 msgid "Skip Credits"
 msgstr ""
@@ -14610,6 +14714,10 @@ msgstr ""
 
 #: web/src/features/library/detail/Segments.tsx
 msgid "Skip segments"
+msgstr ""
+
+#: web/src/features/onboarding/WelcomePage.tsx
+msgid "Skip setup"
 msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
@@ -14898,6 +15006,10 @@ msgstr ""
 msgid "Status: %{status}"
 msgstr ""
 
+#: web/src/features/onboarding/WelcomePage.tsx
+msgid "Step %{n} of %{total}"
+msgstr ""
+
 #: web/src/features/library/ImportPage.tsx
 msgid "Stop and keep progress"
 msgstr ""
@@ -15073,7 +15185,7 @@ msgid_plural "Suggestions failing for %{count} people"
 msgstr[0] ""
 msgstr[1] ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Suggestions from your plugins, such as the Assistant"
 msgstr ""
 
@@ -15236,7 +15348,7 @@ msgstr ""
 msgid "System collections cannot be pinned to the sidebar"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "System health"
 msgstr ""
 
@@ -15343,6 +15455,10 @@ msgstr ""
 msgid "TV Shows"
 msgstr ""
 
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "TV folder"
+msgstr ""
+
 #: web/src/features/accounts/AddDefaultsCard.tsx
 msgid "TV library"
 msgstr ""
@@ -15370,6 +15486,15 @@ msgstr ""
 #: web/src/features/system/presentation.ts
 msgctxt "changed field"
 msgid "Tagline"
+msgstr ""
+
+#: web/src/features/onboarding/InviteCard.tsx
+msgid "Take a quick tour"
+msgstr ""
+
+#: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/InviteCard.tsx
+msgid "Take the tour"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePage.tsx
@@ -15770,7 +15895,7 @@ msgstr ""
 msgid "The preview could not be generated."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "The relay could not be reached, so entering a code by hand will not work. Scan the QR code above instead, or try again in a moment."
 msgstr ""
 
@@ -15842,6 +15967,7 @@ msgstr ""
 
 #: web/src/app/Sidebar.tsx
 #: web/src/features/accounts/ProfilePage.tsx
+#: web/src/features/onboarding/LookStep.tsx
 msgid "Theme"
 msgstr ""
 
@@ -16316,7 +16442,7 @@ msgstr ""
 msgid "Too many login attempts. Please try again later."
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Too many requests. Please wait a minute and try again."
 msgstr ""
 
@@ -16387,6 +16513,10 @@ msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Total storage used"
+msgstr ""
+
+#: web/src/features/accounts/ProfilePage.tsx
+msgid "Tour"
 msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx
@@ -16530,29 +16660,29 @@ msgstr ""
 msgid "Trending TV Shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
 #: web/src/features/library/home/Hero.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending TV shows"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending TV shows rail"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending hero"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
 #: web/src/features/library/home/Hero.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending movies"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending movies and TV shows with trailers"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Trending movies rail"
 msgstr ""
 
@@ -16737,11 +16867,11 @@ msgstr ""
 msgid "Type could not be detected"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Typed code unavailable"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "Typing the code needs a recent player. On an older one, scan the QR instead."
 msgstr ""
 
@@ -17165,6 +17295,10 @@ msgstr ""
 msgid "Used for: %{categories}"
 msgstr ""
 
+#: web/src/features/onboarding/HomeStep.tsx
+msgid "Used to show what is new in cinemas and to watch where you live."
+msgstr ""
+
 #: web/src/features/settings/LanguageSection.tsx
 msgid "Used when a user picks Automatic and their browser asks for no language Mydia has."
 msgstr ""
@@ -17439,6 +17573,10 @@ msgstr ""
 msgid "Watch Folder"
 msgstr ""
 
+#: web/src/features/onboarding/PlayerStep.tsx
+msgid "Watch anywhere"
+msgstr ""
+
 #: web/src/features/plugins/presentation.ts
 msgid "Watch history"
 msgstr ""
@@ -17500,7 +17638,7 @@ msgstr ""
 msgid "We found multiple metadata matches. Please select the correct one:"
 msgstr ""
 
-#: web/src/features/remote_access/DevicesPage.tsx
+#: web/src/features/remote_access/DownloadTiles.tsx
 msgid "Web"
 msgstr ""
 
@@ -17560,7 +17698,7 @@ msgstr ""
 msgid "What to do with %{path}"
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "What's in cinemas and on your streaming services"
 msgstr ""
 
@@ -17594,8 +17732,20 @@ msgstr ""
 msgid "When several download clients are enabled, grabs go to the one with the lowest number, and the built-in client wins a tie. External clients default to 1, so set this to 1 to make the built-in client the default."
 msgstr ""
 
+#: web/src/features/onboarding/LookStep.tsx
+msgid "When your device is dark"
+msgstr ""
+
+#: web/src/features/onboarding/LookStep.tsx
+msgid "When your device is light"
+msgstr ""
+
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Where Mydia writes files pulled from the debrid provider before importing them into your library. Defaults to %{default_dir} when the standard %{data_dir} volume is mounted, otherwise the system temp directory. Override only if you need a specific filesystem (e.g., a faster disk or one with more headroom)."
+msgstr ""
+
+#: web/src/features/onboarding/LibraryStep.tsx
+msgid "Where are your movies and TV shows? Enter each folder as the server sees it. One is enough, and you can add more later."
 msgstr ""
 
 #: web/src/app/adminNav.ts
@@ -17791,7 +17941,7 @@ msgstr ""
 msgid "Your account is managed through your SSO provider. Password changes are not available."
 msgstr ""
 
-#: web/src/features/library/HomePage.tsx
+#: web/src/features/library/widgetText.ts
 msgid "Your activity"
 msgstr ""
 
@@ -18534,7 +18684,7 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: web/src/features/remote_access/PairingModal.tsx
+#: web/src/features/remote_access/PairingPanel.tsx
 msgid "or enter code"
 msgstr ""
 

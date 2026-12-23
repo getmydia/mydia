@@ -28,6 +28,7 @@ use crate::crypto::jwt::Issuer;
 use crate::crypto::password;
 use crate::entities::{user_passkeys, user_recovery_codes, users};
 use crate::hooks::PluginUserData;
+use crate::prefs::insert_pending;
 
 const SETUP_DONE: &str = "setup already completed";
 /// `AdminUsersLive.role_update_error/1`.
@@ -127,7 +128,8 @@ fn serialize_role<S: serde::Serializer>(role: &Role, s: S) -> Result<S::Ok, S::E
 #[derive(Clone)]
 pub struct NewUser {
     pub username: String,
-    pub email: String,
+    /// Optional; a blank one is stored as none, because emails are unique.
+    pub email: Option<String>,
     pub display_name: Option<String>,
     pub role: Role,
     /// Plain-text password; `None` (or blank) creates an account without one.
@@ -188,15 +190,15 @@ pub(crate) fn validate_password(password: &str) -> Result<(), AccountsError> {
     Ok(())
 }
 
-/// `User.changeset/2` validations, in Elixir's order.
+/// `User.changeset/2` validations, in Elixir's order. Unlike Elixir, an
+/// account needs no email: Mydia never sends any.
 fn validate_new_user(new: &NewUser) -> Result<(), AccountsError> {
     if new.username.trim().is_empty() {
         return Err(AccountsError::invalid("username", BLANK));
     }
-    if new.email.trim().is_empty() {
-        return Err(AccountsError::invalid("email", BLANK));
-    }
-    if !valid_email(&new.email) {
+    if let Some(email) = &new.email
+        && !valid_email(email)
+    {
         return Err(AccountsError::invalid("email", "must be a valid email"));
     }
     let len = new.username.chars().count();
@@ -424,6 +426,7 @@ impl Accounts {
         mut new: NewUser,
         first_admin: bool,
     ) -> Result<User, AccountsError> {
+        new.email = present(new.email);
         new.password = present(new.password);
         new.display_name = present(new.display_name);
         validate_new_user(&new)?;
@@ -435,7 +438,7 @@ impl Accounts {
         let model = users::ActiveModel {
             id: Set(DbUuid(Uuid::new_v4())),
             username: Set(Some(new.username.clone())),
-            email: Set(Some(new.email.clone())),
+            email: Set(new.email.clone()),
             password_hash: Set(password_hash),
             oidc_sub: Set(None),
             oidc_issuer: Set(None),
@@ -450,7 +453,7 @@ impl Accounts {
             totp_enabled_at: Set(None),
             totp_last_used_at: Set(None),
         };
-        let (username, email) = (new.username, new.email);
+        let (username, email) = (Some(new.username), new.email);
         self.txn(move |txn| {
             Box::pin(async move {
                 if first_admin {
@@ -463,6 +466,7 @@ impl Accounts {
                     ("username", users::Column::Username, &username),
                     ("email", users::Column::Email, &email),
                 ] {
+                    let Some(value) = value else { continue };
                     let taken = users::Entity::find()
                         .filter(column.eq(value.as_str()))
                         .count(txn)
@@ -471,7 +475,9 @@ impl Accounts {
                         return Ok(Err(AccountsError::invalid(field, TAKEN)));
                     }
                 }
-                Ok(Ok(to_user(model.insert(txn).await?)))
+                let user = model.insert(txn).await?;
+                insert_pending(txn, user.id.0, now).await?;
+                Ok(Ok(to_user(user)))
             })
         })
         .await

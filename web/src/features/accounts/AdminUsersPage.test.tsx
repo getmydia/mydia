@@ -63,6 +63,15 @@ test("lists_users_with_badges", async () => {
   await waitFor(() => expect(within(row).getByText("3")).toBeInTheDocument());
 });
 
+test("users_without_an_email_have_no_email_line", async () => {
+  stubApi(base({ "GET /api/v1/accounts/users": { body: [ADMIN, { ...BOB, email: null }] } }));
+  renderApp("/admin/users");
+  expect((await screen.findByText("bob")).parentElement?.children).toHaveLength(1);
+  expect(
+    screen.getByText("admin@example.com", { selector: "td *" }).parentElement?.children,
+  ).toHaveLength(2);
+});
+
 test("create_user_shows_generated_password_once", async () => {
   let created = false;
   const calls = stubApi(
@@ -77,7 +86,7 @@ test("create_user_shows_generated_password_once", async () => {
   const { queryClient } = renderApp("/admin/users");
   fireEvent.click(await screen.findByRole("button", { name: "Create Local User" }));
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "bob" } });
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "bob@example.com" } });
+  expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Create User" }));
 
   expect(await screen.findByText("Gen3rated-Pass")).toBeInTheDocument();
@@ -85,12 +94,7 @@ test("create_user_shows_generated_password_once", async () => {
     screen.getByText("Save the password below - it won't be shown again."),
   ).toBeInTheDocument();
   const post = calls.find((c) => c.method === "POST");
-  expect(post?.body).toMatchObject({
-    username: "bob",
-    email: "bob@example.com",
-    role: "guest",
-    password_mode: "auto",
-  });
+  expect(post?.body).toEqual({ username: "bob", role: "guest", password_mode: "auto" });
 
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByText("Gen3rated-Pass")).not.toBeInTheDocument());
@@ -117,7 +121,7 @@ test("create_user_manual_mode_sends_password", async () => {
   renderApp("/admin/users");
   fireEvent.click(await screen.findByRole("button", { name: "Create Local User" }));
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "bob" } });
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "bob@example.com" } });
+  expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "Set Manually" }));
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter22hunter" } });
   fireEvent.change(screen.getByLabelText("Confirm Password"), {

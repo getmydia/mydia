@@ -68,6 +68,10 @@ docker compose up -d
 
 Open your browser and navigate to `http://localhost:4000`.
 
-On first visit, Mydia walks you through creating the initial admin user: set a password of your own, or generate a secure one that's shown once on screen. Submit the form and Mydia creates the account, logs you in automatically, and lands you on the dashboard.
+On first visit, Mydia walks you through creating the initial admin user: set a password of your own, or generate a secure one that's shown once on screen. Submit the form and Mydia creates the account and logs you in.
+
+A short guided setup follows: pick a theme, choose your country and what Home shows, and connect the Mydia player to a phone or TV if you want to. Every step can be skipped, and you can run it again later from your profile. Because the compose file already names your movies and TV folders, it does not ask for them here.
+
+Finish the last step and you land on the dashboard, where **Finish setting up** lists what an admin usually does next: a library, a download client, an indexer, and an account for someone else.
 
 You now have Mydia running with an admin account and two empty libraries. Continue to [Import Your First Movie](first-library-import.md) to bring a file in and watch Mydia match it.
