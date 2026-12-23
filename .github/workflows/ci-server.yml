@@ -31,7 +31,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
         with:
           cargo-cache: 'true'
@@ -51,7 +51,7 @@ jobs:
   test-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
         with:
           cargo-cache: 'true'
@@ -62,13 +62,13 @@ jobs:
             --archive-file "$RUNNER_TEMP/tests/tests.tar.zst"
           cp target/debug/parity "$RUNNER_TEMP/tests/parity"
           ls -lh "$RUNNER_TEMP/tests"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: test-archive
           path: ${{ runner.temp }}/tests/tests.tar.zst
           compression-level: 0
           retention-days: 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: parity-binary
           path: ${{ runner.temp }}/tests/parity
@@ -92,9 +92,9 @@ jobs:
       MYDIA_REQUIRE_REDIS: "1"
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-archive
           path: ${{ runner.temp }}/tests
@@ -116,7 +116,7 @@ jobs:
             --profile ci --partition "slice:$SHARD"
       - name: Upload JUnit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-${{ matrix.shard }}
           path: target/nextest/ci/junit.xml
@@ -133,14 +133,14 @@ jobs:
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
         with:
           cargo-cache: 'true'
       - name: pnpm store path
         id: pnpm
         run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
@@ -163,7 +163,7 @@ jobs:
       - run: pnpm -C web e2e
       - name: Upload e2e JUnit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-junit
           path: web/test-results/junit.xml
@@ -175,13 +175,13 @@ jobs:
     needs: [test-build, test, web]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: "*junit*"
           path: ${{ runner.temp }}/junit
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: parity-binary
           path: ${{ runner.temp }}
@@ -202,7 +202,7 @@ jobs:
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
       - name: Check out mydia at tracked_mydia_commit
         run: |
@@ -223,6 +223,6 @@ jobs:
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
       - run: scripts/test-dev-env.sh
