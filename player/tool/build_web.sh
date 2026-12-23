@@ -80,12 +80,16 @@ RUST_CHANNEL="$(sed -n 's/^channel = "\(.*\)"$/\1/p' ../rust-toolchain.toml)"
 # a shared-memory module but does not export it, and wasm-bindgen's threading
 # pass fails with "failed to find `__wasm_init_tls`" when it cannot see it.
 #
+# --export=__heap_base is needed by the same pass, which puts each thread's id
+# there and fails with "failed to find `__heap_base`" otherwise.
+#
 # The consequence is that the page must be cross-origin isolated, since a
 # shared memory is a SharedArrayBuffer. See web/_headers.
 WASM_RUSTFLAGS="-C target-feature=+atomics,+bulk-memory,+mutable-globals"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--shared-memory"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--import-memory"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--max-memory=1073741824"
+WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__heap_base"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__wasm_init_tls"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__tls_base"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__tls_size"

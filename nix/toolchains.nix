@@ -18,4 +18,11 @@ in
     extensions = [ "clippy" "rustfmt" ];
     targets = [ "wasm32-wasip2" "wasm32-unknown-unknown" ];
   };
+
+  # The web player's toolchain (devShells.web): the same pinned version, with
+  # rust-src because flutter_rust_bridge's build-web passes `-Z build-std`.
+  rustToolchainWeb = rustPkgs.rust-bin.stable.${rustChannel}.minimal.override {
+    extensions = [ "rust-src" ];
+    targets = [ "wasm32-unknown-unknown" ];
+  };
 }
