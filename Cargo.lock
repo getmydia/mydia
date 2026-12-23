@@ -3971,6 +3971,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-cardigann-bench"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "chrono",
+ "clap",
+ "mydia-config",
+ "mydia-core",
+ "mydia-db",
+ "mydia-downloads",
+ "mydia-indexers",
+ "mydia-net",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "tokio",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "mydia-cardigann-engine"
 version = "0.1.0"
 dependencies = [

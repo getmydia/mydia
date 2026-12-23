@@ -114,6 +114,7 @@ RUN cargo install cargo-chef --version "${CARGO_CHEF_VERSION}" --locked
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY parity ./parity
+COPY bench/cardigann ./bench/cardigann
 # Not `--bin mydia`: that prunes the recipe's Cargo.lock, and `cook --locked`
 # then refuses it.
 RUN cargo chef prepare --recipe-path /recipe.json
@@ -134,6 +135,7 @@ FROM server-deps AS server
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY parity ./parity
+COPY bench/cardigann ./bench/cardigann
 COPY --from=web /src/web/dist ./web/dist
 
 # Build identity, read at compile time (crates/kernel/http/src/router.rs).
