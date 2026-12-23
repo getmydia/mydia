@@ -396,7 +396,9 @@ void main() {
       expect(rig.player.subtitleDelays.last, 250);
     });
 
-    _test('while the full body is on its way stays', (rig) async {
+    // That body may carry either offset, so it is asked for again.
+    _test('while the full body is on its way is in the next one', (rig) async {
+      const shifted = 'WEBVTT\n\n00:00:01.250 --> 00:00:02.250\nshifted\n';
       await rig.mount();
       await rig.pickAndShowWindow();
       final held = Completer<_Answer>();
@@ -404,11 +406,13 @@ void main() {
       await rig.settle();
 
       await rig.saveDelay(250);
+      expect(rig.player.subtitleDelays.last, 250);
+      rig.files.onFull = (_) => (status: 200, body: shifted);
       held.complete((status: 200, body: _full));
       await rig.settle();
 
-      expect(rig.shown, [_window, _full]);
-      expect(rig.player.subtitleDelays.last, 250);
+      expect(rig.shown, [_window, shifted]);
+      expect(rig.player.subtitleDelays.last, 0);
     });
 
     _test('before the full body is asked for is in that body', (rig) async {
