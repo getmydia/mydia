@@ -6,6 +6,7 @@ import 'package:player/domain/models/download.dart';
 import 'package:player/domain/models/download_request.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/domain/sources/library.dart';
+import 'package:player/domain/sources/source_error.dart';
 
 import '../../presentation/screens/sources/fake_capable_source.dart';
 import '../../presentation/screens/sources/fake_media_source.dart';
@@ -61,6 +62,15 @@ class _SeasonedSource extends FakeCapableSource {
       _ => const Page(items: []),
     };
   }
+}
+
+/// Like [_SeasonedSource], but listing the show `s0` fails.
+class _UnlistableShowSource extends _SeasonedSource {
+  @override
+  Future<Page<ItemSummary>> children(ItemRef parent, {Cursor? cursor}) async =>
+      parent.externalId == 's0'
+      ? throw const SourceException.unsupported()
+      : super.children(parent, cursor: cursor);
 }
 
 /// A service that reports [downloaded] as on the device, starts everything
@@ -126,6 +136,35 @@ void main() {
       ]);
       expect(ref?.kind, ItemKind.episode);
       expect(ref?.externalId, 'e11');
+    });
+
+    test('passes over a movie with no file', () async {
+      final source = _FilelessSource();
+      final later = await collectionDownloadProbe(source, [
+        fakeMovie(2),
+        fakeMovie(3),
+      ]);
+      expect(later, fakeMovie(3).ref);
+      final episode = await collectionDownloadProbe(source, [
+        fakeMovie(2),
+        show,
+      ]);
+      expect(episode?.externalId, 'e11');
+    });
+
+    test('passes over an item the source fails to answer for', () async {
+      final ref = await collectionDownloadProbe(_UnlistableShowSource(), [
+        empty,
+        show,
+      ]);
+      expect(ref?.externalId, 'e11');
+    });
+
+    test('fails when an item failed and no other has a file', () async {
+      await expectLater(
+        collectionDownloadProbe(_UnlistableShowSource(), [empty]),
+        throwsA(isA<SourceException>()),
+      );
     });
 
     test('is null when no show has an episode with a file', () async {
