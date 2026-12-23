@@ -1,0 +1,27 @@
+# Functions over clippy's size limits (100 lines, 7 arguments), per crate, tests
+# excluded. The numbers only go down: scripts/check_rust_size_budget.py fails on
+# a crate with more, and on one with fewer until `--update` lowers its number.
+
+[too_many_lines]
+"crates/features/accounts" = 2
+"crates/features/collections" = 1
+"crates/features/downloads" = 4
+"crates/features/import_lists" = 2
+"crates/features/indexers" = 14
+"crates/features/library" = 10
+"crates/features/metadata" = 2
+"crates/features/plugins" = 10
+"crates/features/quality" = 1
+"crates/server" = 1
+"crates/shared/mydia_p2p_core" = 3
+"plugins/plex" = 1
+
+[too_many_arguments]
+"crates/features/downloads" = 1
+"crates/features/indexers" = 5
+"crates/features/library" = 3
+"crates/features/media_servers" = 1
+"crates/features/plugins" = 9
+"crates/features/requests" = 2
+"crates/features/streaming" = 5
+"crates/relay" = 1
