@@ -49,7 +49,7 @@ abstract final class HomeHeroBackdropTokens {
   /// How far the stacked layout's text reaches up into the artwork's fade.
   /// No scrim sits there, so this has to stay where the mask has already
   /// taken most of the art away.
-  static const double narrowTextOverlap = 32;
+  static const double narrowTextOverlap = 28;
 
   /// The alpha mask: (stops, alphas) for a top-to-bottom gradient.
   static (List<double>, List<double>) get maskCurve {

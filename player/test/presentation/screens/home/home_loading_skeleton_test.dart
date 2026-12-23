@@ -102,11 +102,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byKey(HomeLoadingSkeleton.heroPosterKey), findsNothing);
-      // The artwork is 280 tall (70% of the width); the text reaches 32 up
+      // The artwork is 280 tall (70% of the width); the text reaches 28 up
       // into it.
       expect(
         tester.getRect(find.byKey(HomeLoadingSkeleton.heroArtKey)),
-        const Rect.fromLTRB(0, 0, 400, 348),
+        const Rect.fromLTRB(0, 0, 400, 352),
       );
     });
 

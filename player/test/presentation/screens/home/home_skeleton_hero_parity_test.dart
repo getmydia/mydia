@@ -1,9 +1,12 @@
 // The skeleton hero exists so nothing moves when the real hero replaces it, so
 // its height has to match the loaded hero's in both layouts.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/core/sources/media_source.dart' show ArtworkRequest;
 import 'package:player/core/sources/sources_providers.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/l10n/gen/app_localizations.dart';
@@ -51,7 +54,10 @@ void main() {
           overrides: [
             mediaSourceProvider(fakeSourceId)
                 .overrideWithValue(FakeMediaSource()),
-            sourceArtworkProvider.overrideWith((ref, key) async => null),
+            // Still resolving: the hero keeps the artwork's room.
+            sourceArtworkProvider.overrideWith(
+              (ref, key) => Completer<ArtworkRequest?>().future,
+            ),
           ],
           child: const MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,

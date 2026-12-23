@@ -13,6 +13,7 @@ import 'package:player/core/layout/breakpoints.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/screens/sources/source_home_hero.dart';
 import 'package:player/presentation/screens/sources/source_home_hero_backdrop.dart';
+import 'package:player/presentation/widgets/ambient_backdrop.dart';
 
 import '../../../test_utils/osd_contrast.dart';
 
@@ -147,10 +148,14 @@ void main() {
     final f = (t - stops[below - 1]) / (stops[below] - stops[below - 1]);
     final alpha = alphas[below - 1] + (alphas[below] - alphas[below - 1]) * f;
     final palette = Palettes.projectionBooth;
-    final bg = compositeOver(
-      _white.withValues(alpha: alpha),
-      palette.background,
+    // Beneath the hero the shell paints the same artwork, blurred, under its
+    // scrim, which is weakest at `baseDim`.
+    final ambient = compositeOver(
+      AmbientBackdropScrim.baseColor(palette)
+          .withValues(alpha: AmbientBackdropScrim.baseDim),
+      _white,
     );
+    final bg = compositeOver(_white.withValues(alpha: alpha), ambient);
 
     expect(
       contrastRatio(palette.textPrimary, bg),

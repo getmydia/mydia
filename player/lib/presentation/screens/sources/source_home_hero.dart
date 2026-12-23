@@ -74,17 +74,16 @@ class SourceHomeHero extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
     final art = item.backdrop ?? item.poster;
-    final request = art == null
-        ? null
-        : ref
-              .watch(
-                sourceArtworkProvider((
-                  sourceId: sourceId,
-                  art: art,
-                  width: SourceBackdrop.artworkWidth,
-                )),
-              )
-              .value;
+    final resolved = art == null
+        ? const AsyncData<ArtworkRequest?>(null)
+        : ref.watch(
+            sourceArtworkProvider((
+              sourceId: sourceId,
+              art: art,
+              width: SourceBackdrop.artworkWidth,
+            )),
+          );
+    final request = resolved.value;
     // The shell's ambient backdrop and tint follow the hero's artwork,
     // credentials included.
     publishBackdropSource(
@@ -179,9 +178,11 @@ class SourceHomeHero extends ConsumerWidget {
             Padding(
               padding: EdgeInsets.fromLTRB(
                 padding,
-                // Keyed on the item, not the resolved request, so the text
-                // does not move when the artwork arrives.
-                art == null ? 24 : narrowTextTop(context),
+                // Room is kept while the artwork resolves, so the text does
+                // not move when it arrives, and given up once there is none.
+                request == null && !resolved.isLoading
+                    ? 24
+                    : narrowTextTop(context),
                 padding,
                 32,
               ),

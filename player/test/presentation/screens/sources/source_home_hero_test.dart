@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/core/sources/media_source.dart' show ArtworkRequest;
 import 'package:player/core/sources/sources_providers.dart';
 import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/palette.dart';
@@ -12,6 +15,7 @@ import 'package:player/presentation/widgets/ambient_backdrop_provider.dart';
 import 'package:player/presentation/widgets/artwork_image.dart';
 import 'package:player/l10n/gen/app_localizations.dart';
 import 'package:player/presentation/widgets/shell_rail_inset.dart';
+import 'package:player/presentation/widgets/source_artwork.dart';
 
 import 'fake_media_source.dart';
 
@@ -498,6 +502,45 @@ void main() {
 
       expect(find.byKey(backdropKey), findsNothing);
       expect(tester.getTopLeft(find.text('Night Ferry')).dy, 24);
+    });
+
+    testWidgets('narrow: no gap once the source answers with no artwork', (
+      tester,
+    ) async {
+      final answer = Completer<ArtworkRequest?>();
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mediaSourceProvider(fakeSourceId)
+                .overrideWithValue(FakeMediaSource()),
+            sourceArtworkProvider.overrideWith((ref, key) => answer.future),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SourceHomeHero(sourceId: fakeSourceId, item: _movie()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final chip = find.byType(GlassBadge).first;
+      expect(
+        tester.getTopLeft(chip).dy,
+        280 - HomeHeroBackdropTokens.narrowTextOverlap,
+        reason: 'room is kept while the artwork resolves',
+      );
+
+      answer.complete(null);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.getTopLeft(chip).dy, 24);
     });
 
     testWidgets('a phone on its side gets shorter artwork', (tester) async {
