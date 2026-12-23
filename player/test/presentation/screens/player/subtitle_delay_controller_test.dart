@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/domain/models/subtitle_track.dart' as app_models;
 import 'package:player/presentation/screens/player/session/playback_session_types.dart';
@@ -82,6 +84,30 @@ void main() {
       expect(h.revisionsDuringSave, [null]);
       expect(h.controller.offsetRevision, isNot(anyOf(isNull, before)));
     }
+  });
+
+  test('the offset revision stays unknown until every save is done', () async {
+    final answers = [Completer<WriteOutcome>(), Completer<WriteOutcome>()];
+    var calls = 0;
+    final controller = SubtitleDelayController(
+      selectedTrack: () => _server,
+      applyDelay: (_) async {},
+      saveOffset: ({required trackRef, required offsetMs}) =>
+          answers[calls++].future,
+      canPersist: () => true,
+      toast: (message, {kind = ToastKind.info}) {},
+      mounted: () => true,
+      onChanged: () {},
+    )..setOffsets({});
+
+    final first = controller.save();
+    final second = controller.save();
+    answers[0].complete(WriteOutcome.done);
+    await first;
+    expect(controller.offsetRevision, isNull);
+    answers[1].complete(WriteOutcome.done);
+    await second;
+    expect(controller.offsetRevision, 2);
   });
 
   test('nudge applies immediately and shows the total', () async {

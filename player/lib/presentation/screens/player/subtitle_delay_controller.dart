@@ -117,14 +117,14 @@ class SubtitleDelayController {
   int? storedOffset(String trackId) =>
       _offsetsLoaded ? _offsets[trackId] ?? 0 : null;
 
-  bool _saving = false;
+  int _savesUnderWay = 0;
   int _saves = 0;
 
-  /// Changes with every save, and is null while one is under way: until its
+  /// Changes with every save, and is null while any is under way: until its
   /// answer arrives the server may already shift bodies by the new offset. A
   /// body is known to carry [storedOffset] when this was the same number
   /// before and after its request.
-  int? get offsetRevision => _saving ? null : _saves;
+  int? get offsetRevision => _savesUnderWay > 0 ? null : _saves;
 
   /// Resets the live nudge and recomputes the baked offset for whichever
   /// track is now selected, then applies the result to mpv and the sheet's
@@ -250,11 +250,11 @@ class SubtitleDelayController {
     final total = (_offsets[track.id] ?? 0) + _nudgeMs;
 
     final WriteOutcome outcome;
-    _saving = true;
+    _savesUnderWay++;
     try {
       outcome = await saveOffset(trackRef: track.id, offsetMs: total);
     } finally {
-      _saving = false;
+      _savesUnderWay--;
       _saves++;
     }
     switch (outcome) {
