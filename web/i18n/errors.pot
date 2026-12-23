@@ -363,7 +363,19 @@ msgid "The Prowlarr-based engine could not be downloaded, because the proxy or V
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine could not be started. The system does not let its file run from Mydia's data directory, and loading it into memory did not work either."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine could not be started. The system does not let the file set in CARDIGANN_ENGINE_PATH run where it is, and loading it into memory did not work either."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "The Prowlarr-based engine does not match this version of Mydia or this server's processor."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "The Prowlarr-based engine was loaded, but it did not start."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts

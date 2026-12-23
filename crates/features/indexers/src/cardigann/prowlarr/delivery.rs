@@ -85,6 +85,21 @@ pub enum DeliveryError {
         "The Prowlarr-based engine does not match this version of Mydia or this server's processor."
     )]
     Incompatible(String),
+    #[error("The Prowlarr-based engine was loaded, but it did not start.")]
+    NotStarting(String),
+    /// Carries what the system said.
+    #[error(
+        "The Prowlarr-based engine could not be started. The system does not let its file run \
+         from Mydia's data directory, and loading it into memory did not work either."
+    )]
+    NotAllowed(String),
+    /// Like [`Self::NotAllowed`], for the file the operator put in place.
+    #[error(
+        "The Prowlarr-based engine could not be started. The system does not let the file set in \
+         {} run where it is, and loading it into memory did not work either.",
+        ENGINE_PATH_VAR
+    )]
+    OwnFileNotAllowed(String),
     #[error("The server that has the Prowlarr-based engine could not be reached.")]
     Unreachable(String),
     #[error("The server that has the Prowlarr-based engine answered with HTTP error {0}.")]
@@ -128,7 +143,11 @@ impl DeliveryError {
             | Self::ChecksumMismatch(_)
             | Self::OwnFileMismatch(_)
             | Self::Incompatible(_) => true,
-            Self::Unreachable(_)
+            // Running out of memory can end here too.
+            Self::NotStarting(_)
+            | Self::NotAllowed(_)
+            | Self::OwnFileNotAllowed(_)
+            | Self::Unreachable(_)
             | Self::Status(_)
             | Self::Proxy(_)
             | Self::Insecure(_)
@@ -149,6 +168,9 @@ impl DeliveryError {
             Self::ChecksumMismatch(cause)
             | Self::OwnFileMismatch(cause)
             | Self::Incompatible(cause)
+            | Self::NotStarting(cause)
+            | Self::NotAllowed(cause)
+            | Self::OwnFileNotAllowed(cause)
             | Self::Unreachable(cause)
             | Self::Proxy(cause)
             | Self::Insecure(cause)
@@ -291,6 +313,14 @@ impl Delivery {
             DeliveryError::OwnFileUnreadable(reason)
         } else {
             DeliveryError::Read(reason)
+        }
+    }
+
+    pub(super) fn not_allowed(&self, reason: String) -> DeliveryError {
+        if self.offline.is_some() {
+            DeliveryError::OwnFileNotAllowed(reason)
+        } else {
+            DeliveryError::NotAllowed(reason)
         }
     }
 
@@ -632,7 +662,7 @@ impl Unpacked {
     }
 }
 
-fn hex(digest: &[u8]) -> String {
+pub(super) fn hex(digest: &[u8]) -> String {
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest {
         let _ = write!(hex, "{byte:02x}");

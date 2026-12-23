@@ -45,6 +45,19 @@ pub use bindings::mydia::cardigann::types::{
 
 const MEMORY_LIMIT: usize = 512 * 1024 * 1024;
 
+/// The least the guest takes for a definition.
+const CHECK_DEFINITION: &str = "
+id: check
+name: Check
+language: en-US
+type: public
+encoding: UTF-8
+links: [https://check.invalid/]
+caps: {modes: {search: [q]}}
+settings: []
+search: {paths: [{path: search}], rows: {selector: tr}, fields: {title: {selector: td}}}
+";
+
 /// What the guest can reach.
 #[async_trait]
 pub trait Host: Send + Sync + 'static {
@@ -92,6 +105,9 @@ pub enum LoadError {
     ChecksumMismatch,
     #[error("the compiled engine does not run on this server: {0}")]
     Incompatible(String),
+    /// Neither as a mapped file nor from memory.
+    #[error("the system does not let the compiled engine run: {0}")]
+    NotAllowed(String),
 }
 
 #[derive(thiserror::Error)]
@@ -130,28 +146,39 @@ pub struct Guest {
     /// Advances the engine's epoch. Dropping the last clone ends its thread.
     ticker: Arc<Ticker>,
     memory_limit: usize,
+    in_memory: bool,
 }
 
 impl Guest {
     /// Hashes the file, then deserializes it. Blocking.
     ///
     /// The file stays mapped while the guest lives: replace it by renaming
-    /// another over it, never by writing into it.
+    /// another over it, never by writing into it. Where the system does not let
+    /// a mapped file run, as in a directory mounted `noexec`, the guest is
+    /// loaded into memory instead ([`Self::in_memory`]).
+    ///
+    /// The checksum says what the file held when it was read, and the mapping
+    /// shows what it holds after that. So only the server's own account may be
+    /// able to write to the file's directory: whoever else can has their code
+    /// run with the server's rights.
     pub fn load(path: &Path, sha256: &str) -> Result<Self, LoadError> {
-        if !sha256_hex(path)?.eq_ignore_ascii_case(sha256) {
-            return Err(LoadError::ChecksumMismatch);
-        }
         let engine = Engine::new(&config(None)?).map_err(incompatible)?;
         #[allow(
             unsafe_code,
             reason = "wasmtime has no safe way to load precompiled code"
         )]
-        // SAFETY: deserializing trusts the file to be unmodified wasmtime
-        // output. The caller's checksum pins it to a file `precompile` wrote,
-        // and wasmtime itself rejects one made by another version or for
-        // another configuration or CPU.
-        let component = unsafe { Component::deserialize_file(&engine, path) };
-        let component = component.map_err(incompatible)?;
+        let (component, in_memory) = load_verified(
+            path,
+            sha256,
+            // SAFETY: deserializing trusts what it is given to be unmodified
+            // wasmtime output. The caller's checksum, checked just before,
+            // pins it to a file `precompile` wrote, and wasmtime itself rejects
+            // one made by another version or for another configuration or CPU.
+            |path| unsafe { Component::deserialize_file(&engine, path) },
+            // SAFETY: the same, for bytes whose checksum was checked where they
+            // are now.
+            |bytes| unsafe { Component::deserialize(&engine, bytes) },
+        )?;
 
         let mut linker = Linker::<State>::new(&engine);
         wasmtime_wasi::p2::add_to_linker_async(&mut linker).map_err(incompatible)?;
@@ -169,7 +196,15 @@ impl Guest {
             pre: Arc::new(pre),
             ticker: Arc::new(ticker),
             memory_limit: MEMORY_LIMIT,
+            in_memory,
         })
+    }
+
+    /// Whether the compiled code takes up memory of its own, because the system
+    /// did not let the mapped file run.
+    #[must_use]
+    pub fn in_memory(&self) -> bool {
+        self.in_memory
     }
 
     /// Lowers the memory each call may use, to test what happens past it.
@@ -178,6 +213,21 @@ impl Guest {
     pub fn with_memory_limit(mut self, bytes: usize) -> Self {
         self.memory_limit = bytes;
         self
+    }
+
+    /// Whether the guest starts and answers at all, with the smallest call there
+    /// is. It asks the host for nothing.
+    pub async fn check(&self, deadline: Instant) -> Result<(), CallError> {
+        let mut store = self.store(Arc::new(NoHost));
+        let guest = self.instantiate(&mut store, deadline).await?;
+        let result = timeout_at(
+            deadline,
+            guest
+                .mydia_cardigann_engine()
+                .call_capabilities(&mut store, CHECK_DEFINITION),
+        )
+        .await;
+        finish(result, &store).map(drop)
     }
 
     pub async fn search(&self, call: Call<'_>, query: Query) -> Result<SearchOut, CallError> {
@@ -281,8 +331,51 @@ fn incompatible(error: impl Into<wasmtime::Error>) -> LoadError {
     LoadError::Incompatible(error.into().root_cause().to_string())
 }
 
-fn sha256_hex(path: &Path) -> io::Result<String> {
-    let mut file = File::open(path)?;
+/// Checks the file and maps it. When the system does not let a mapped file run,
+/// reads it into memory and loads those bytes, once they have the checksum too.
+/// Returns whether it came to that.
+fn load_verified<T>(
+    path: &Path,
+    sha256: &str,
+    map: impl FnOnce(&Path) -> wasmtime::Result<T>,
+    copy: impl FnOnce(&[u8]) -> wasmtime::Result<T>,
+) -> Result<(T, bool), LoadError> {
+    let verify = |found: &str| {
+        let matches = found.eq_ignore_ascii_case(sha256);
+        matches.then_some(()).ok_or(LoadError::ChecksumMismatch)
+    };
+    verify(&sha256_hex(File::open(path)?)?)?;
+    let denied = match map(path) {
+        Ok(loaded) => return Ok((loaded, false)),
+        Err(error) if permission_denied(&error) => error.root_cause().to_string(),
+        Err(error) => return Err(incompatible(error)),
+    };
+    let bytes = std::fs::read(path)?;
+    // The file may have changed since.
+    verify(&sha256_hex(bytes.as_slice())?)?;
+    match copy(&bytes) {
+        Ok(loaded) => Ok((loaded, true)),
+        Err(error) => Err(LoadError::NotAllowed(format!(
+            "{denied}, and from memory: {}",
+            error.root_cause()
+        ))),
+    }
+}
+
+/// Goes by the text: the error type is that of whichever version of a system
+/// library wasmtime uses, and all of them print the error as std does.
+fn permission_denied(error: &wasmtime::Error) -> bool {
+    error.chain().any(|cause| {
+        let text = cause.to_string();
+        let code = text.rsplit_once("(os error ").map(|(_, code)| code);
+        code.and_then(|code| code.strip_suffix(')')?.parse().ok())
+            .is_some_and(|code| {
+                io::Error::from_raw_os_error(code).kind() == io::ErrorKind::PermissionDenied
+            })
+    })
+}
+
+fn sha256_hex(mut file: impl Read) -> io::Result<String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 64 * 1024];
     loop {
@@ -297,6 +390,17 @@ fn sha256_hex(path: &Path) -> io::Result<String> {
         let _ = write!(hex, "{byte:02x}");
     }
     Ok(hex)
+}
+
+struct NoHost;
+
+#[async_trait]
+impl Host for NoHost {
+    async fn http_request(&self, _req: HttpReq) -> Result<HttpResp, HttpError> {
+        Err(HttpError::Blocked("there is no network here".to_owned()))
+    }
+
+    fn log(&self, _level: LogLevel, _message: &str) {}
 }
 
 /// What one call's store holds.
@@ -369,5 +473,110 @@ impl ResourceLimiter for MemoryBudget {
     ) -> wasmtime::Result<bool> {
         let elements = desired.saturating_sub(current);
         Ok(self.grant(elements.saturating_mul(size_of::<usize>())))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    const DENIED: [i32; 2] = [1, 13];
+    #[cfg(windows)]
+    const DENIED: [i32; 1] = [5];
+
+    fn system_error(code: i32) -> wasmtime::Error {
+        let error = wasmtime::Error::from(io::Error::from_raw_os_error(code));
+        error.context("unable to make memory executable")
+    }
+
+    /// A file and its checksum.
+    fn engine_file() -> (tempfile::TempDir, std::path::PathBuf, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("guest.cwasm");
+        std::fs::write(&path, b"compiled").unwrap();
+        let sha256 = sha256_hex(b"compiled".as_slice()).unwrap();
+        (dir, path, sha256)
+    }
+
+    #[test]
+    fn a_file_that_may_be_mapped_is_not_copied() {
+        let (_dir, path, sha256) = engine_file();
+        let loaded = load_verified(&path, &sha256, |_| Ok("mapped"), |_| Ok("copied"));
+        assert_eq!(loaded.unwrap(), ("mapped", false));
+    }
+
+    #[test]
+    fn a_file_that_may_not_run_is_loaded_from_memory() {
+        for code in DENIED {
+            let (_dir, path, sha256) = engine_file();
+            let denied = |_: &Path| Err(system_error(code));
+            let loaded = load_verified(&path, &sha256, denied, |bytes| Ok(bytes.to_vec()));
+            assert_eq!(loaded.unwrap(), (b"compiled".to_vec(), true));
+        }
+    }
+
+    /// Between the check of the file and the read for memory.
+    #[test]
+    fn bytes_that_changed_meanwhile_are_not_loaded() {
+        let (_dir, path, sha256) = engine_file();
+        let swapped = |path: &Path| {
+            std::fs::write(path, b"somebody else's").unwrap();
+            Err(system_error(DENIED[0]))
+        };
+        let loaded: Result<((), bool), _> =
+            load_verified(&path, &sha256, swapped, |_| unreachable!("not verified"));
+        assert!(
+            matches!(loaded, Err(LoadError::ChecksumMismatch)),
+            "{loaded:?}"
+        );
+    }
+
+    /// Nor is a file that was never the right one, by either way.
+    #[test]
+    fn a_wrong_file_is_never_loaded() {
+        let (_dir, path, _) = engine_file();
+        let loaded: Result<((), bool), _> = load_verified(
+            &path,
+            &"0".repeat(64),
+            |_| unreachable!("not verified"),
+            |_| unreachable!("not verified"),
+        );
+        assert!(
+            matches!(loaded, Err(LoadError::ChecksumMismatch)),
+            "{loaded:?}"
+        );
+    }
+
+    #[test]
+    fn a_system_that_forbids_both_is_not_an_incompatible_engine() {
+        let (dir, path, sha256) = engine_file();
+        let denied = || Err::<(), _>(system_error(DENIED[0]));
+        let loaded = load_verified(&path, &sha256, |_| denied(), |_| denied());
+        let Err(LoadError::NotAllowed(reason)) = loaded else {
+            unreachable!("{loaded:?}");
+        };
+        assert!(reason.contains("and from memory: "), "{reason}");
+        assert!(!reason.contains(&*dir.path().to_string_lossy()), "{reason}");
+    }
+
+    /// Another version, configuration or CPU fails from memory just the same.
+    #[test]
+    fn an_incompatible_engine_is_not_tried_from_memory() {
+        let (_dir, path, sha256) = engine_file();
+        let others = [
+            wasmtime::Error::msg("compiled with an incompatible version"),
+            // No such file, or the system cannot find the file.
+            system_error(2),
+        ];
+        for error in others {
+            let loaded: Result<((), bool), _> =
+                load_verified(&path, &sha256, |_| Err(error), |_| unreachable!("no use"));
+            assert!(
+                matches!(loaded, Err(LoadError::Incompatible(_))),
+                "{loaded:?}"
+            );
+        }
     }
 }

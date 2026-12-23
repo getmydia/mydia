@@ -143,6 +143,21 @@ async fn search_returns_releases() {
 }
 
 #[tokio::test]
+async fn a_check_tells_whether_the_guest_starts() {
+    let Some(guest) = support::guest() else {
+        return;
+    };
+    let deadline = || Instant::now() + Duration::from_mins(1);
+    guest.check(deadline()).await.unwrap();
+
+    let starved = guest.clone().with_memory_limit(1024 * 1024);
+    let result = starved.check(deadline()).await;
+    assert!(matches!(result, Err(CallError::MemoryLimit)), "{result:?}");
+    let result = guest.check(Instant::now()).await;
+    assert!(matches!(result, Err(CallError::Deadline)), "{result:?}");
+}
+
+#[tokio::test]
 async fn download_returns_torrent_bytes() {
     let Some(guest) = support::guest() else {
         return;
