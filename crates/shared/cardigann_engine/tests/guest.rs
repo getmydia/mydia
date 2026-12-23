@@ -353,6 +353,58 @@ async fn a_long_parse_yields() {
     );
 }
 
+/// Panics on its first request.
+struct PanickingHost;
+
+#[async_trait]
+#[allow(clippy::panic, reason = "the panic is what it is for")]
+impl Host for PanickingHost {
+    async fn http_request(&self, _req: HttpReq) -> Result<HttpResp, HttpError> {
+        panic!("on purpose")
+    }
+
+    fn log(&self, _level: LogLevel, _message: &str) {}
+}
+
+/// Nothing but the epoch interrupts a guest that parses, and the only thread of
+/// this runtime cannot look at the deadline before that. The clock sleeps
+/// between calls, so it has to be back whatever the call before came to.
+#[tokio::test(flavor = "current_thread")]
+async fn a_busy_guest_stops_at_its_deadline_whatever_came_before() {
+    let Some(guest) = support::guest() else {
+        return;
+    };
+    let host = large_page_host(8);
+    let assert_stops = async |after: &str| {
+        // Long enough for the clock to fall asleep.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let started = Instant::now();
+        let mut busy = call(host.clone(), LANTERN);
+        busy.deadline = started + Duration::from_millis(700);
+        let result = guest.search(busy, query("harbor")).await;
+        let took = started.elapsed();
+        assert!(
+            matches!(result, Err(CallError::Deadline)),
+            "after {after}: {result:?}"
+        );
+        assert!(took < Duration::from_secs(3), "after {after}: {took:?}");
+    };
+    assert_stops("loading").await;
+
+    let cancelled = guest.search(call(Arc::new(SilentHost), LANTERN), query("harbor"));
+    let cancelled = tokio::time::timeout(Duration::from_millis(300), cancelled);
+    assert!(cancelled.await.is_err());
+    assert_stops("a cancelled call").await;
+
+    let panicking = guest.clone();
+    let died = tokio::spawn(async move {
+        let call = call(Arc::new(PanickingHost), LANTERN);
+        panicking.search(call, query("harbor")).await.is_ok()
+    });
+    assert!(died.await.unwrap_err().is_panic());
+    assert_stops("a panic").await;
+}
+
 /// The search page with this many megabytes of rows, each a release of its own.
 fn large_page_host(megabytes: usize) -> Arc<CannedHost> {
     let (head, rest) = LANTERN_PAGE.split_once("<tr>").unwrap();

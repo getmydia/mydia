@@ -9,13 +9,13 @@
 //! instance, so nothing carries over between trackers or users.
 
 mod config;
+mod ticker;
 
 use std::fmt::{self, Write as _};
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
@@ -25,6 +25,7 @@ use wasmtime::{Engine, ResourceLimiter, Store, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 pub use config::{CONFIG_VERSION, config};
+use ticker::{Ticker, Ticking};
 
 mod bindings {
     #![allow(clippy::pedantic, unused_qualifications, reason = "generated code")]
@@ -41,9 +42,6 @@ pub use bindings::mydia::cardigann::types::{
     DownloadOut, DownloadPayload, EngineError, Header, HttpError, HttpReq, HttpResp, Query,
     QueryKind, Release, SearchOut, Session, Setting,
 };
-
-/// How often running guests get a chance to yield to the async runtime.
-const EPOCH_TICK: Duration = Duration::from_millis(10);
 
 const MEMORY_LIMIT: usize = 512 * 1024 * 1024;
 
@@ -128,9 +126,9 @@ impl fmt::Debug for CallError {
 /// The loaded guest. Clones share the compiled code.
 #[derive(Clone)]
 pub struct Guest {
-    /// Holds the only lasting references to its engine: dropping the last
-    /// clone ends the ticker thread.
     pre: Arc<bindings::CardigannPre<State>>,
+    /// Advances the engine's epoch. Dropping the last clone ends its thread.
+    ticker: Arc<Ticker>,
     memory_limit: usize,
 }
 
@@ -166,9 +164,10 @@ impl Guest {
             .and_then(bindings::CardigannPre::new)
             .map_err(incompatible)?;
 
-        start_ticker(&engine)?;
+        let ticker = Ticker::start(move || engine.increment_epoch())?;
         Ok(Self {
             pre: Arc::new(pre),
+            ticker: Arc::new(ticker),
             memory_limit: MEMORY_LIMIT,
         })
     }
@@ -233,6 +232,7 @@ impl Guest {
                     left: self.memory_limit,
                     refused: false,
                 },
+                _ticking: self.ticker.call(),
             },
         );
         store.limiter(|state| &mut state.memory);
@@ -276,23 +276,6 @@ fn finish<T>(
     }
 }
 
-/// Advances the engine's epoch until the engine is gone. A thread rather than
-/// a task, because a guest that keeps every runtime worker busy is exactly
-/// what it has to interrupt.
-fn start_ticker(engine: &Engine) -> io::Result<()> {
-    let engine = engine.weak();
-    std::thread::Builder::new()
-        .name("cardigann-epoch".to_owned())
-        .spawn(move || {
-            while let Some(engine) = engine.upgrade() {
-                engine.increment_epoch();
-                drop(engine);
-                std::thread::sleep(EPOCH_TICK);
-            }
-        })?;
-    Ok(())
-}
-
 /// Only the cause: what wasmtime wraps it in names the file's full path.
 fn incompatible(error: impl Into<wasmtime::Error>) -> LoadError {
     LoadError::Incompatible(error.into().root_cause().to_string())
@@ -322,6 +305,9 @@ struct State {
     wasi: WasiCtx,
     table: ResourceTable,
     memory: MemoryBudget,
+    /// Here because no guest code can run without a store, and nothing is left
+    /// of the call once its store is dropped.
+    _ticking: Ticking,
 }
 
 impl WasiView for State {
