@@ -52,12 +52,15 @@ only in the release and in `player-ondemand.yml`.
   by nixpkgs' `pub2nix`, fixed-output on the lock's sha256.
 - **Git packages.** A `git:` dependency or override (today only
   `media_kit_video`, from getmydia/media_kit_hdr) is fetched at the lock's
-  `resolved-ref` with its `.git`, fixed-output on its entry in `gitHashes`
-  in `nix/ci/player.nix`. Changing the ref changes the hash: build once and
+  `resolved-ref`, fixed-output on its entry in `gitHashes` in
+  `nix/ci/player.nix`. The hash covers the files and the commit object, not
+  `.git`: GitHub packs the same commit differently over time, and a hash of
+  that stops matching. Changing the ref changes the hash: build once and
   copy the `got:` hash from the mismatch. A git package with no entry fails
   evaluation and says so. The cache lays each one out as pub does offline:
   a bare mirror under `git/cache/` and a checkout under `git/`, both named
-  after the repository, plus the checkout's `.git/pub-packages`, which pub
+  after the repository, with a `.git` made from the two and checked against
+  the locked commit, plus the checkout's `.git/pub-packages`, which pub
   would otherwise try to write into the store.
 - **Patched sources.** `pub2nix` applies nixpkgs' own package-source
   builders, the ones `buildFlutterApplication` uses, so a few plugins come
