@@ -32,8 +32,6 @@
     clippy::single_match,
     clippy::single_match_else,
     clippy::struct_excessive_bools,
-    clippy::too_many_arguments,
-    clippy::too_many_lines,
     clippy::type_complexity,
     clippy::uninlined_format_args,
     clippy::unused_async,

@@ -41,13 +41,6 @@ pub fn list_overrides() -> &'static [(&'static str, Override)] {
     OVERRIDES
 }
 
-/// Whether an override is registered for `indexer_id`
-/// (`CardigannOverrides.has_override?/1`).
-#[must_use]
-pub fn has_override(indexer_id: &str) -> bool {
-    get_override(indexer_id).is_some()
-}
-
 /// The override registered for `indexer_id`
 /// (`CardigannOverrides.get_override/1`).
 #[must_use]

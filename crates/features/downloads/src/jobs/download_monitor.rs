@@ -607,6 +607,7 @@ impl DownloadMonitor {
         let _ = self.downloads.update_download(fresh, apply).await;
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn check_progress(
         &self,
         active: Vec<(Uuid, i64)>,
@@ -878,6 +879,7 @@ impl Worker for DownloadMonitor {
         &DOWNLOAD_MONITOR
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn perform(&self, job: &Job) -> Outcome {
         let now = resolve_now(job, self.downloads.now());
         let views = match self

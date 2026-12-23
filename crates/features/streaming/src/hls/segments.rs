@@ -76,13 +76,6 @@ impl SegmentPlan {
     }
 }
 
-/// The synthetic FULL playlist of a `duration`-second file: uniform 4 s
-/// segments, the last one short, `#EXT-X-ENDLIST`. `None` when the
-/// duration is unknown or not positive.
-pub fn full_playlist(duration: f64) -> Option<String> {
-    SegmentPlan::build(duration).map(|plan| plan.playlist())
-}
-
 /// `segment_00042.ts`: five digits, so ffmpeg's `segment_%05d.ts` writes it.
 pub fn segment_name(index: u32) -> String {
     format!("segment_{index:05}.ts")

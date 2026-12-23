@@ -6,7 +6,6 @@
     clippy::cast_sign_loss,
     clippy::match_same_arms,
     clippy::struct_excessive_bools,
-    clippy::too_many_lines,
     reason = "protocol payloads carry wire floats/ints bounded to media sizes and progress               percentages; explicit state maps and Elixir DTO/validation shapes are clearer               listed in full"
 )]
 

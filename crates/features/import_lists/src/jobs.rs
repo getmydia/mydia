@@ -80,11 +80,6 @@ pub async fn enqueue_auto_add(
     jobs.insert(job).await
 }
 
-/// `ImportListScheduler.enqueue/0`: inserts a scheduler run now.
-pub async fn enqueue_scheduler(jobs: &Jobs) -> Result<Inserted, JobsError> {
-    jobs.insert(IMPORT_LIST_SCHEDULER.new_job(json!({}))).await
-}
-
 /// The app's [`Jobs`] handle, or one over the app database and clock when a
 /// test harness did not register the server's handle.
 pub(crate) fn jobs_for_state(state: &AppState) -> Arc<Jobs> {

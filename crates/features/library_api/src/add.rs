@@ -308,10 +308,6 @@ pub async fn add_movie(
 
 /// `Media.Add.from_provider/5` for a TV show (TVDB wins over TMDB) through
 /// `add_media`, with the Library GraphQL / Discover add defaults applied.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one Media.Add.from_provider port with EpisodeFetch and inline-search fallbacks"
-)]
 pub async fn add_tv_show(
     state: &AppState,
     principal: &Principal,
@@ -396,30 +392,37 @@ pub async fn add_tv_show(
                 }
                 return Ok(AddOutcome::Created(id));
             }
-            let jobs = jobs(state);
-            if let Err(error) = mydia_metadata::jobs::enqueue_episode_fetch(
-                &jobs,
-                id,
-                Some(season_mode.as_str()),
-                search_now,
-            )
-            .await
-            {
-                tracing::warn!(
-                    media_item_id = %id,
-                    %error,
-                    "addTvShow failed to enqueue EpisodeFetch; fetching episodes inline"
-                );
-                fetch_episodes(state, &library, id, &season_mode).await;
-                if search_now {
-                    queue_search_on_add(state, id).await;
-                }
-            }
+            queue_episode_fetch(state, &library, id, &season_mode, search_now).await;
             Ok(AddOutcome::Created(id))
         }
         Ok(AddMediaOutcome::AlreadyInLibrary(id)) => Ok(AddOutcome::AlreadyInLibrary(id)),
         Err(AddMediaError::Validation(errors)) => Ok(AddOutcome::Failed(add_field_errors(errors))),
         Err(AddMediaError::Library(error)) => Err(error),
+    }
+}
+
+/// Queues a new show's episode fetch, or fetches the episodes inline when the
+/// job cannot be queued.
+async fn queue_episode_fetch(
+    state: &AppState,
+    library: &Library,
+    id: Uuid,
+    season_mode: &str,
+    search_now: bool,
+) {
+    let jobs = jobs(state);
+    if let Err(error) =
+        mydia_metadata::jobs::enqueue_episode_fetch(&jobs, id, Some(season_mode), search_now).await
+    {
+        tracing::warn!(
+            media_item_id = %id,
+            %error,
+            "addTvShow failed to enqueue EpisodeFetch; fetching episodes inline"
+        );
+        fetch_episodes(state, library, id, season_mode).await;
+        if search_now {
+            queue_search_on_add(state, id).await;
+        }
     }
 }
 

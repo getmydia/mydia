@@ -795,26 +795,7 @@ fn validate_settings_schema(schema: Option<&Value>) -> Result<Vec<Value>, Plugin
             }
         }
         if let Some(visible) = map.get("visible_when").filter(|v| !v.is_null()) {
-            let Some(obj) = visible.as_object().filter(|m| !m.is_empty()) else {
-                return Err(PluginError::invalid_manifest(format!(
-                    "visible_when on {key} must be an object mapping a setting key to a string or list of strings"
-                )));
-            };
-            for (k, v) in obj {
-                let ok = k.as_str().len() > 0
-                    && match v {
-                        Value::String(_) => true,
-                        Value::Array(items) => {
-                            !items.is_empty() && items.iter().all(Value::is_string)
-                        }
-                        _ => false,
-                    };
-                if !ok {
-                    return Err(PluginError::invalid_manifest(format!(
-                        "visible_when on {key} must be an object mapping a setting key to a string or list of strings"
-                    )));
-                }
-            }
+            validate_visible_when(key, visible)?;
         }
         if let Some(hint) = map.get("hint").filter(|v| !v.is_null()) {
             if !hint.as_str().is_some_and(|s| !s.trim().is_empty()) {
@@ -841,8 +822,38 @@ fn validate_settings_schema(schema: Option<&Value>) -> Result<Vec<Value>, Plugin
             ));
         }
     }
-    // visible_when references must name a sibling field.
-    for field in &list {
+    validate_visible_when_references(&list, &keys)?;
+    Ok(list)
+}
+
+fn validate_visible_when(key: &str, visible: &Value) -> Result<(), PluginError> {
+    let Some(obj) = visible.as_object().filter(|m| !m.is_empty()) else {
+        return Err(PluginError::invalid_manifest(format!(
+            "visible_when on {key} must be an object mapping a setting key to a string or list of strings"
+        )));
+    };
+    for (k, v) in obj {
+        let ok = k.as_str().len() > 0
+            && match v {
+                Value::String(_) => true,
+                Value::Array(items) => !items.is_empty() && items.iter().all(Value::is_string),
+                _ => false,
+            };
+        if !ok {
+            return Err(PluginError::invalid_manifest(format!(
+                "visible_when on {key} must be an object mapping a setting key to a string or list of strings"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// `visible_when` references must name a sibling field.
+fn validate_visible_when_references(
+    fields: &[Value],
+    keys: &std::collections::HashSet<String>,
+) -> Result<(), PluginError> {
+    for field in fields {
         if let Some(obj) = field.get("visible_when").and_then(Value::as_object) {
             for k in obj.keys() {
                 if !keys.contains(k) {
@@ -853,7 +864,7 @@ fn validate_settings_schema(schema: Option<&Value>) -> Result<Vec<Value>, Plugin
             }
         }
     }
-    Ok(list)
+    Ok(())
 }
 
 fn validate_event_field(
@@ -942,49 +953,7 @@ fn validate_connection(
         validate_connection_url(map, "poll_url", &hosts, true)?;
         validate_connection_url(map, "verification_url", &hosts, false)?;
     }
-    let auth_header = match map.get("auth_header") {
-        None => DEFAULT_AUTH_HEADER.to_owned(),
-        Some(Value::String(text)) => {
-            let valid = text.split_once(':').is_some_and(|(name, value)| {
-                let name = name.trim();
-                let value = value.trim();
-                !name.is_empty()
-                    && name.bytes().all(|b| {
-                        b.is_ascii_alphanumeric()
-                            || matches!(
-                                b,
-                                b'!' | b'#'
-                                    | b'$'
-                                    | b'%'
-                                    | b'&'
-                                    | b'\''
-                                    | b'*'
-                                    | b'+'
-                                    | b'-'
-                                    | b'.'
-                                    | b'^'
-                                    | b'_'
-                                    | b'`'
-                                    | b'|'
-                                    | b'~'
-                            )
-                    })
-                    && value.contains("{token}")
-            });
-            if !valid {
-                return Err(PluginError::invalid_manifest(format!(
-                    "connection.auth_header must look like \"Header-Name: ... {{token}} ...\", got: {text:?}"
-                )));
-            }
-            let (name, value) = text.split_once(':').unwrap_or_default();
-            format!("{}: {}", name.trim(), value.trim())
-        }
-        Some(other) => {
-            return Err(PluginError::invalid_manifest(format!(
-                "connection.auth_header must be a string, got: {other}"
-            )));
-        }
-    };
+    let auth_header = connection_auth_header(map.get("auth_header"))?;
     let method = match map.get("method") {
         None => "GET",
         Some(Value::String(s)) if CONNECTION_METHODS.contains(&s.as_str()) => s.as_str(),
@@ -1039,6 +1008,50 @@ fn validate_connection(
     out.insert("method".into(), Value::String(method.to_owned()));
     out.insert("headers".into(), Value::Object(headers));
     Ok(Some(Value::Object(out)))
+}
+
+fn connection_auth_header(auth_header: Option<&Value>) -> Result<String, PluginError> {
+    match auth_header {
+        None => Ok(DEFAULT_AUTH_HEADER.to_owned()),
+        Some(Value::String(text)) => {
+            let valid = text.split_once(':').is_some_and(|(name, value)| {
+                let name = name.trim();
+                let value = value.trim();
+                !name.is_empty()
+                    && name.bytes().all(|b| {
+                        b.is_ascii_alphanumeric()
+                            || matches!(
+                                b,
+                                b'!' | b'#'
+                                    | b'$'
+                                    | b'%'
+                                    | b'&'
+                                    | b'\''
+                                    | b'*'
+                                    | b'+'
+                                    | b'-'
+                                    | b'.'
+                                    | b'^'
+                                    | b'_'
+                                    | b'`'
+                                    | b'|'
+                                    | b'~'
+                            )
+                    })
+                    && value.contains("{token}")
+            });
+            if !valid {
+                return Err(PluginError::invalid_manifest(format!(
+                    "connection.auth_header must look like \"Header-Name: ... {{token}} ...\", got: {text:?}"
+                )));
+            }
+            let (name, value) = text.split_once(':').unwrap_or_default();
+            Ok(format!("{}: {}", name.trim(), value.trim()))
+        }
+        Some(other) => Err(PluginError::invalid_manifest(format!(
+            "connection.auth_header must be a string, got: {other}"
+        ))),
+    }
 }
 
 fn validate_connection_url(

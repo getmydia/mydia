@@ -852,16 +852,19 @@ async fn people_search_popular_and_person_credits_parse_and_cache() {
 async fn regional_sources_build_discover_queries_and_merge_services() {
     use chrono::NaiveDate;
     use mydia_metadata::regional_sources::{
-        RegionalService, RegionalSource, available_services, fetch, fetch_mixed,
+        RegionalSource, available_services, fetch, fetch_mixed,
     };
 
     let (_db, relay, metadata) = setup(&[]).await;
     let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
-    let services = [RegionalService {
-        id: 8,
-        name: "Netflix".to_owned(),
-    }];
-    let sources = RegionalSource::sources_for(Some("CA"), &services, MediaKind::Movie);
+    let sources = [
+        RegionalSource::InCinemas,
+        RegionalSource::ComingSoon,
+        RegionalSource::Service {
+            id: 8,
+            name: "Netflix".to_owned(),
+        },
+    ];
     let params: Vec<String> = sources.iter().map(RegionalSource::to_param).collect();
     assert_eq!(params, vec!["in_cinemas", "coming_soon", "service-8"]);
     assert_eq!(sources[0].label(), "In cinemas".to_owned());
@@ -871,13 +874,6 @@ async fn regional_sources_build_discover_queries_and_merge_services() {
     let found = RegionalSource::find(&sources, "service-8").unwrap();
     assert_eq!(found.to_param(), "service-8");
     assert!(RegionalSource::find(&sources, "service-999").is_none());
-
-    let tv = RegionalSource::sources_for(Some("CA"), &services, MediaKind::TvShow);
-    assert_eq!(
-        tv.iter().map(RegionalSource::to_param).collect::<Vec<_>>(),
-        vec!["service-8"]
-    );
-    assert!(RegionalSource::sources_for(None, &services, MediaKind::Movie).is_empty());
 
     let cinema = sources[0].opts(MediaKind::Movie, "CA", today);
     assert_eq!(cinema.region.as_deref(), Some("CA"));

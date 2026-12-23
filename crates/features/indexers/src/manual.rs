@@ -324,6 +324,19 @@ fn season_pack_episode_count(
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
+fn item_default_query(detail: &MediaDetail, season_number: Option<i32>) -> String {
+    match detail.kind {
+        MediaKind::Movie => match detail.year {
+            Some(year) => format!("{} {year}", detail.title),
+            None => detail.title.clone(),
+        },
+        MediaKind::TvShow => match season_number {
+            Some(season) => format!("{} S{season:02}", detail.title),
+            None => detail.title.clone(),
+        },
+    }
+}
+
 async fn resolve_search_context(
     state: &AppState,
     principal: &Principal,
@@ -407,16 +420,7 @@ async fn resolve_search_context(
             context.expected_season = Some(season);
             context.episode_count = Some(season_pack_episode_count(&detail, season_number, today));
         }
-        let default_query = match detail.kind {
-            MediaKind::Movie => match detail.year {
-                Some(year) => format!("{} {year}", detail.title),
-                None => detail.title.clone(),
-            },
-            MediaKind::TvShow => match request.season_number {
-                Some(season) => format!("{} S{season:02}", detail.title),
-                None => detail.title.clone(),
-            },
-        };
+        let default_query = item_default_query(&detail, request.season_number);
         let api_item = library
             .api_items(&[media_item_id])
             .await
@@ -792,6 +796,7 @@ pub async fn manual_search_stream(
 }
 
 impl ManualSearchStream {
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn run(self) {
         let Self {
             state,

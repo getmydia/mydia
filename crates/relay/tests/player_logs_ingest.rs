@@ -1299,7 +1299,8 @@ fn store_write_goes_through_tmp_and_rename() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
     let date = NaiveDate::from_ymd_opt(2026, 9, 22).unwrap();
-    let (path, bytes) = store.write_stream(DEVICE_ID, date, 42, b"a\nb\n").unwrap();
+    let path = Store::stream_path(DEVICE_ID, date, 42);
+    let bytes = store.write(&path, b"a\nb\n").unwrap();
     assert!(path.starts_with(&format!("stream/{DEVICE_ID}/2026-09-22/42-")));
     assert_eq!(
         std::fs::metadata(store.absolute(&path)).unwrap().len(),
@@ -1311,7 +1312,8 @@ fn store_write_goes_through_tmp_and_rename() {
         .map(Result::unwrap)
         .collect();
     assert_eq!(lines, [b"a\n".to_vec(), b"b\n".to_vec()]);
-    let (report, _) = store.write_report("LOG-7K2QX9", 7, b"x").unwrap();
+    let report = Store::report_path("LOG-7K2QX9", 7);
+    store.write(&report, b"x").unwrap();
     assert!(report.starts_with("reports/LOG-7K2QX9/7-"));
     // Only the two files, no .tmp left over; files_older_than sees both.
     let future = Utc::now().timestamp() + 60;
@@ -1326,7 +1328,8 @@ fn store_write_goes_through_tmp_and_rename() {
     assert!(!store.absolute(&path).exists());
     // A file that cannot be written leaves no .tmp behind.
     std::fs::write(dir.path().join("reports").join("LOG-AAAAAA"), "x").unwrap();
-    assert!(store.write_report("LOG-AAAAAA", 1, b"x").is_err());
+    let unwritable = Store::report_path("LOG-AAAAAA", 1);
+    assert!(store.write(&unwritable, b"x").is_err());
 }
 
 #[test]

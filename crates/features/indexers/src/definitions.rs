@@ -483,6 +483,7 @@ impl Definitions {
 
     /// [`Self::check_definition`], or `None` when other calls held the engine
     /// for too long to ask the tracker.
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn probe_definition(
         &self,
         net: &Client,

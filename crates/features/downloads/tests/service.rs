@@ -24,8 +24,11 @@ use mydia_db::harness::{TestDb, backends};
 use mydia_db::types::UtcSeconds;
 use mydia_downloads::blacklist::BanOptions;
 use mydia_downloads::model::{ClientConfigInput, ClientType, PathMappingInput, RemovalKind};
+use mydia_downloads::search_hooks::DownloadsReleaseBlacklist;
 use mydia_downloads::{DownloadsError, DownloadsFeature, blacklist as bl, jobs, path_mapping};
 use mydia_http::Feature as _;
+use mydia_indexers::hooks::ReleaseBlacklist as _;
+use mydia_indexers::model::SearchResult;
 use mydia_jobs::Worker as _;
 use sea_orm::Set;
 use serde_json::json;
@@ -890,7 +893,13 @@ async fn release_blacklist_crud_cleanup_and_lookup() {
         let service = &ctx.service;
 
         let row = service
-            .add_blacklist_default("Prowlarr", "guid-1", "Release 1", "no_peers")
+            .add_blacklist(
+                "Prowlarr",
+                "guid-1",
+                "Release 1",
+                "no_peers",
+                &BanOptions::default(),
+            )
             .await
             .unwrap();
         assert_eq!(row.indexer, "prowlarr");
@@ -968,20 +977,13 @@ async fn release_blacklist_crud_cleanup_and_lookup() {
             vec!["missing_files".to_owned(), "stalled".to_owned()]
         );
         assert_eq!(service.cleanup_expired_blacklist().await.unwrap(), 1);
-        assert!(service.get_blacklist(other.id).await.is_err());
+        assert!(matches!(
+            service.remove_blacklist(other.id).await,
+            Err(DownloadsError::NotFound(_))
+        ));
 
         let forever = service.block_blacklist_forever(row.id).await.unwrap();
         assert_eq!(forever.expires_at, None);
-
-        // reject_blacklisted matches primary and fallback keys.
-        let results = vec![
-            json!({"indexer": "prowlarr", "guid": "guid-1", "title": "x"}),
-            json!({"indexer": "prowlarr", "guid": "sha256:legacy", "title": "y"}),
-            json!({"indexer": "prowlarr", "guid": "clean", "title": "z"}),
-        ];
-        let kept = service.reject_blacklisted(results).await.unwrap();
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0]["guid"], "clean");
 
         service.remove_blacklist(row.id).await.unwrap();
         assert!(matches!(
@@ -992,11 +994,50 @@ async fn release_blacklist_crud_cleanup_and_lookup() {
         // Pure helpers.
         let fallback = bl::fallback_guid(Some("idx"), Some("Title"), Some(10));
         assert!(fallback.starts_with("sha256:"));
-        assert_eq!(
-            bl::release_guid(&json!({"indexer": "idx", "title": "Title", "size": 10})),
-            fallback
-        );
         assert_eq!(path_mapping::normalize_prefix("/a/b/"), "/a/b");
+    }
+}
+
+#[tokio::test]
+async fn search_hook_rejects_releases_banned_by_guid_fallback_or_hash() {
+    const HASH: &str = "abcdef0123456789abcdef0123456789abcdef01";
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let hook = DownloadsReleaseBlacklist::new(ctx.service.clone());
+        for (guid, info_hash) in [
+            ("guid-1".to_owned(), None),
+            (
+                bl::fallback_guid(Some("Prowlarr"), Some("Legacy"), Some(10)),
+                None,
+            ),
+            ("elsewhere".to_owned(), Some(HASH.to_owned())),
+        ] {
+            let opts = BanOptions {
+                info_hash,
+                ..BanOptions::default()
+            };
+            ctx.service
+                .add_blacklist("Prowlarr", &guid, "Banned", "stalled", &opts)
+                .await
+                .unwrap();
+        }
+        let release = |title: &str, url: &str, guid: &str| {
+            let mut result = SearchResult::new(title, 10, None, None, url, "Prowlarr");
+            result.guid = Some(guid.to_owned());
+            result
+        };
+        let magnet = format!("magnet:?xt=urn:btih:{HASH}");
+        let kept = hook
+            .reject(vec![
+                release("By guid", "https://lantern.invalid/1", "guid-1"),
+                release("Legacy", "https://lantern.invalid/2", "guid-2"),
+                release("By hash", &magnet, "guid-3"),
+                release("Clean", "https://lantern.invalid/4", "guid-4"),
+            ])
+            .await
+            .unwrap();
+        let titles: Vec<&str> = kept.iter().map(|result| result.title.as_str()).collect();
+        assert_eq!(titles, ["Clean"], "{backend:?}");
     }
 }
 
@@ -1019,7 +1060,7 @@ async fn blacklist_cleanup_job_deletes_only_expired_rows() {
             .await
             .unwrap();
         service
-            .add_blacklist_default("idx", "active", "Active", "stalled")
+            .add_blacklist("idx", "active", "Active", "stalled", &BanOptions::default())
             .await
             .unwrap();
         let worker = jobs::BlacklistCleanup::new(service.clone());
@@ -1119,8 +1160,13 @@ async fn removal_request_and_clear_all_completed() {
             })
             .await
             .unwrap();
-        assert_eq!(service.count_completed().await.unwrap(), 1);
-        assert_eq!(service.request_clear_all_completed(false).await.unwrap(), 1);
+        assert_eq!(
+            service
+                .clear_all_completed(false, "user", "1")
+                .await
+                .unwrap(),
+            1
+        );
     }
 }
 

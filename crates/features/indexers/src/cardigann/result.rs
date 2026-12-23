@@ -1338,14 +1338,9 @@ fn xml_css_attrs_to_steps(selector: &str) -> String {
 
 // ---- Transform ----
 
-fn transform_row(
-    mut row: BTreeMap<String, String>,
-    definition: &ParsedDefinition,
-    indexer_name: &str,
-    base_url: &str,
-) -> Option<SearchResult> {
-    // Compound fields (`Cardigann.Result.Fields`), for rows built without the
-    // plan (defensive: extraction already folds them).
+/// Compound fields (`Cardigann.Result.Fields`), for rows built without the
+/// plan (defensive: extraction already folds them).
+fn fold_compound_fields(row: &mut BTreeMap<String, String>) {
     if !row.get("title").is_some_and(|t| !t.is_empty()) {
         let default = row.get("title_default").cloned().filter(|v| !v.is_empty());
         let optional = row.get("title_optional").cloned().filter(|v| !v.is_empty());
@@ -1376,6 +1371,15 @@ fn transform_row(
             }
         }
     }
+}
+
+fn transform_row(
+    mut row: BTreeMap<String, String>,
+    definition: &ParsedDefinition,
+    indexer_name: &str,
+    base_url: &str,
+) -> Option<SearchResult> {
+    fold_compound_fields(&mut row);
 
     let title = row.get("title").cloned().filter(|v| !v.is_empty())?;
     let raw_size = row.get("size").cloned().unwrap_or_else(|| "0".to_owned());

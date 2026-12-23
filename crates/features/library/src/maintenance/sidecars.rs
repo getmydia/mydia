@@ -397,22 +397,6 @@ pub async fn cleanup_orphans(
     })
 }
 
-/// Checks if a single path is an orphaned sidecar (`SidecarCleanup.orphan?/2`).
-pub async fn is_orphan(lib: &Library, path: &str, lp: &LibraryPathData) -> bool {
-    if lp.path.is_empty() || is_s3_path(&lp.path) {
-        return false;
-    }
-    let root = dirs::normalize(&lp.path);
-    let trash = dirs::normalize(&trash_root_for(lib, lp));
-    let norm = dirs::normalize(path);
-    let dir = Path::new(&norm)
-        .parent()
-        .map_or_else(String::new, |d| d.to_string_lossy().into_owned());
-    dir_orphans(lib, &dir, std::slice::from_ref(&norm), &root, &trash)
-        .await
-        .contains(&norm)
-}
-
 async fn walk_dirs(root: &str, trash: &str) -> Vec<(String, Vec<String>)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_owned()];

@@ -1058,7 +1058,15 @@ impl PluginsService {
                 }
             }
         }
-        // Release undeclared runtime instances as disabled UI-managed rows.
+        self.release_undeclared_instances(&keep_keys).await
+    }
+
+    /// Releases undeclared runtime instances as disabled UI-managed rows.
+    /// `keep_keys` holds the declared (plugin, name) pairs.
+    async fn release_undeclared_instances(
+        &self,
+        keep_keys: &HashSet<(String, String)>,
+    ) -> Result<(), PluginError> {
         for decl in self.declared().plugin_instances {
             let _ = decl;
         }
@@ -1448,6 +1456,10 @@ impl PluginsService {
         .await
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a separate input of the call"
+    )]
     pub async fn invoke_fill_shelf(
         &self,
         slug: &str,

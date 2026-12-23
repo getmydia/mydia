@@ -63,10 +63,6 @@ impl Library {
     /// TMDB ids of the collection's parts and `collection_name` is its name.
     /// Every failure here is swallowed into `None` by the caller, since an
     /// add must never fail because of this lookup.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "sibling queries, pointer backfill and majority vote port of FranchiseLibrary"
-    )]
     pub async fn franchise_library(
         &self,
         tmdb_id: i32,
@@ -130,34 +126,7 @@ impl Library {
                 continue;
             }
 
-            let files = media_files::Entity::find()
-                .filter(media_files::Column::MediaItemId.eq(sibling.id))
-                .filter(media_files::Column::TrashedAt.is_null())
-                .filter(media_files::Column::LibraryPathId.is_not_null())
-                .all(self.db.conn())
-                .await?;
-            let mut groups: HashMap<Uuid, (usize, DateTime<Utc>)> = HashMap::new();
-            for file in files {
-                let Some(lp) = file.library_path_id.map(|v| v.0) else {
-                    continue;
-                };
-                let inserted: DateTime<Utc> = file.inserted_at.get();
-                let entry = groups.entry(lp).or_insert((0, inserted));
-                entry.0 += 1;
-                if inserted > entry.1 {
-                    entry.1 = inserted;
-                }
-            }
-            let candidate = groups
-                .into_iter()
-                .max_by(|(id_a, (count_a, time_a)), (id_b, (count_b, time_b))| {
-                    count_a
-                        .cmp(count_b)
-                        .then(time_a.cmp(time_b))
-                        .then(id_b.cmp(id_a))
-                })
-                .map(|(id, _)| id);
-            if let Some(lp) = candidate
+            if let Some(lp) = self.library_of_files(sibling).await?
                 && let Some(path) = paths.iter().find(|p| p.id == lp.to_string())
                 && allowed.contains(&path.r#type.as_str())
                 && path.monitored
@@ -165,24 +134,59 @@ impl Library {
                 *votes.entry(lp).or_default() += 1;
             }
         }
+        Ok(majority_library(votes))
+    }
 
-        let mut best: Option<(Uuid, usize)> = None;
-        let mut tied = false;
-        for (id, count) in votes {
-            match best {
-                None => best = Some((id, count)),
-                Some((_, top)) if count > top => {
-                    best = Some((id, count));
-                    tied = false;
-                }
-                Some((_, top)) if count == top => tied = true,
-                Some(_) => {}
+    /// The library holding most of a movie's files; the most recent file
+    /// breaks a tie.
+    async fn library_of_files(
+        &self,
+        item: &media_items::Model,
+    ) -> Result<Option<Uuid>, LibraryError> {
+        let files = media_files::Entity::find()
+            .filter(media_files::Column::MediaItemId.eq(item.id))
+            .filter(media_files::Column::TrashedAt.is_null())
+            .filter(media_files::Column::LibraryPathId.is_not_null())
+            .all(self.db.conn())
+            .await?;
+        let mut groups: HashMap<Uuid, (usize, DateTime<Utc>)> = HashMap::new();
+        for file in files {
+            let Some(lp) = file.library_path_id.map(|v| v.0) else {
+                continue;
+            };
+            let inserted: DateTime<Utc> = file.inserted_at.get();
+            let entry = groups.entry(lp).or_insert((0, inserted));
+            entry.0 += 1;
+            if inserted > entry.1 {
+                entry.1 = inserted;
             }
         }
-        if tied {
-            Ok(None)
-        } else {
-            Ok(best.map(|(id, _)| id))
+        Ok(groups
+            .into_iter()
+            .max_by(|(id_a, (count_a, time_a)), (id_b, (count_b, time_b))| {
+                count_a
+                    .cmp(count_b)
+                    .then(time_a.cmp(time_b))
+                    .then(id_b.cmp(id_a))
+            })
+            .map(|(id, _)| id))
+    }
+}
+
+/// The library with the most votes, or `None` on a tie.
+fn majority_library(votes: HashMap<Uuid, usize>) -> Option<Uuid> {
+    let mut best: Option<(Uuid, usize)> = None;
+    let mut tied = false;
+    for (id, count) in votes {
+        match best {
+            None => best = Some((id, count)),
+            Some((_, top)) if count > top => {
+                best = Some((id, count));
+                tied = false;
+            }
+            Some((_, top)) if count == top => tied = true,
+            Some(_) => {}
         }
     }
+    if tied { None } else { best.map(|(id, _)| id) }
 }

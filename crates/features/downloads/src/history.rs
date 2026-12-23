@@ -95,6 +95,48 @@ enum PollOutcome {
     Unreachable,
 }
 
+/// Lists one client's downloads, giving up after `limit` when there is one.
+async fn poll_client(
+    client_type: ClientType,
+    adapter_config: &crate::clients::AdapterConfig,
+    tracked_ids: Vec<String>,
+    limit: Option<Duration>,
+) -> PollOutcome {
+    if client_type == ClientType::Debrid {
+        let call = crate::clients::debrid::list_provider_jobs(adapter_config, &tracked_ids);
+        return if let Some(wait) = limit {
+            match tokio::time::timeout(wait, call).await {
+                Ok(Ok(jobs)) => PollOutcome::Debrid(jobs),
+                Ok(Err(error)) => PollOutcome::Error(error),
+                Err(_elapsed) => PollOutcome::TimedOut,
+            }
+        } else {
+            match call.await {
+                Ok(jobs) => PollOutcome::Debrid(jobs),
+                Err(error) => PollOutcome::Error(error),
+            }
+        };
+    }
+    let adapter = adapter_for(client_type);
+    let options = ListOptions {
+        tracked_ids,
+        ..ListOptions::default()
+    };
+    let call = adapter.list_torrents(adapter_config, &options);
+    if let Some(wait) = limit {
+        match tokio::time::timeout(wait, call).await {
+            Ok(Ok(statuses)) => PollOutcome::Reachable(index_statuses(statuses)),
+            Ok(Err(error)) => PollOutcome::Error(error),
+            Err(_elapsed) => PollOutcome::TimedOut,
+        }
+    } else {
+        match call.await {
+            Ok(statuses) => PollOutcome::Reachable(index_statuses(statuses)),
+            Err(error) => PollOutcome::Error(error),
+        }
+    }
+}
+
 fn parse_metadata(raw: Option<&str>) -> Value {
     raw.and_then(|text| serde_json::from_str::<Value>(text).ok())
         .unwrap_or_else(|| Value::Object(serde_json::Map::default()))
@@ -633,16 +675,6 @@ impl Downloads {
             .collect())
     }
 
-    /// `History.count_completed/0`.
-    pub async fn count_completed(&self) -> Result<u64, DownloadsError> {
-        let rows = downloads::Entity::find()
-            .filter(downloads::Column::ImportedAt.is_not_null())
-            .filter(downloads::Column::RemovalRequestedAt.is_null())
-            .all(self.db.conn())
-            .await?;
-        Ok(rows.len() as u64)
-    }
-
     /// `History.count_downloads_for_client/1`.
     pub async fn count_downloads_for_client(
         &self,
@@ -710,47 +742,13 @@ impl Downloads {
                 .collect();
             let client_type = config.client_type;
             let adapter_config = config.adapter_config();
-            let wait = self.status_wait;
+            let limit = bounded.then_some(self.status_wait);
             let permits = Arc::clone(&permits);
             tasks.spawn(async move {
                 let Ok(_permit) = permits.acquire_owned().await else {
                     return (name, PollOutcome::Unreachable);
                 };
-                if client_type == ClientType::Debrid {
-                    let call =
-                        crate::clients::debrid::list_provider_jobs(&adapter_config, &tracked_ids);
-                    let outcome = if bounded {
-                        match tokio::time::timeout(wait, call).await {
-                            Ok(Ok(jobs)) => PollOutcome::Debrid(jobs),
-                            Ok(Err(error)) => PollOutcome::Error(error),
-                            Err(_elapsed) => PollOutcome::TimedOut,
-                        }
-                    } else {
-                        match call.await {
-                            Ok(jobs) => PollOutcome::Debrid(jobs),
-                            Err(error) => PollOutcome::Error(error),
-                        }
-                    };
-                    return (name, outcome);
-                }
-                let adapter = adapter_for(client_type);
-                let options = ListOptions {
-                    tracked_ids,
-                    ..ListOptions::default()
-                };
-                let call = adapter.list_torrents(&adapter_config, &options);
-                let outcome = if bounded {
-                    match tokio::time::timeout(wait, call).await {
-                        Ok(Ok(statuses)) => PollOutcome::Reachable(index_statuses(statuses)),
-                        Ok(Err(error)) => PollOutcome::Error(error),
-                        Err(_elapsed) => PollOutcome::TimedOut,
-                    }
-                } else {
-                    match call.await {
-                        Ok(statuses) => PollOutcome::Reachable(index_statuses(statuses)),
-                        Err(error) => PollOutcome::Error(error),
-                    }
-                };
+                let outcome = poll_client(client_type, &adapter_config, tracked_ids, limit).await;
                 (name, outcome)
             });
         }
@@ -953,6 +951,7 @@ impl Downloads {
     }
 
     /// `History.list_downloads_with_status/1`.
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     pub async fn list_downloads_with_status(
         &self,
         options: &ListDownloads,

@@ -1122,7 +1122,7 @@ async fn scan_and_maintenance_routes_enqueue_jobs_with_admin_auth() {
 }
 
 /// `SidecarCleanup` is local-only in Elixir: an `s3://` library is refused
-/// (`{:error, :s3_unsupported}`) and none of its paths is an orphan.
+/// (`{:error, :s3_unsupported}`).
 #[tokio::test]
 async fn sidecar_cleanup_refuses_an_s3_library() {
     for backend in backends() {
@@ -1141,6 +1141,5 @@ async fn sidecar_cleanup_refuses_an_s3_library() {
             sidecars::cleanup_orphans(&lib, &lp, &[], Utc::now()).await,
             Err(sidecars::SidecarError::S3Unsupported)
         ));
-        assert!(!sidecars::is_orphan(&lib, "s3://wasabi/media/A/stale.en.srt", &lp).await);
     }
 }
