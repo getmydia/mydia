@@ -414,6 +414,7 @@ Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920
 
 - `page:/plugins/:slug` and `page:/plugins/:slug/activity` (`plugins.page`, `plugins.activity`): excluded in the catalog because the plugin guest frame requires an enabled wasm fixture not yet shared by both runtimes. Documented in `web/visual/screens/plugins.mjs`.
 - Elixir's third-party ErrorTracker pages at `/admin/errors[/:id/:occurrence_id]`: not Mydia-authored layout; the SPA's own `/admin/errors` page is not a parity target.
+- "Pair a player" (every page): the sidebar has a pinned primary button that opens the pairing dialog from any page, the Devices card uses a solid button instead of Elixir's pale row, and the header's "Player" button is softened so the two do not compete. Deliberate: Elixir hides pairing two levels deep under the account menu.
 - Flutter `/player` app: separate existing app, intentionally not part of this SPA parity harness.
 - Playback video decoder surface is masked (`streaming.play`); the surrounding player chrome is compared.
 - Empty-state seed (`empty`) and the full theme/radius matrix screens are catalogued in the plan but not yet expanded in this run; only `full` and `fresh` seeds were captured here.

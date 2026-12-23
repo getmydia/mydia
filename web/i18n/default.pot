@@ -4423,6 +4423,10 @@ msgstr ""
 msgid "Could not change the match: %{reason}"
 msgstr ""
 
+#: web/src/features/remote_access/DevicesPage.tsx
+msgid "Could not check whether pairing is available. Try again in a moment."
+msgstr ""
+
 #: web/src/features/remote_access/PairingModal.tsx
 msgid "Could not connect to the relay service. Check your connection and try again."
 msgstr ""
@@ -10867,7 +10871,7 @@ msgid "Open the Mydia Player"
 msgstr ""
 
 #: web/src/features/remote_access/DevicesPage.tsx
-msgid "Open the Mydia app on your device and enter a pairing code."
+msgid "Open the Mydia app on your device, then scan a QR code or type a short code."
 msgstr ""
 
 #: web/src/features/remote_access/PairingModal.tsx
@@ -11021,9 +11025,10 @@ msgstr ""
 msgid "Page not found"
 msgstr ""
 
+#: web/src/app/Sidebar.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 #: web/src/features/remote_access/PairingModal.tsx
-msgid "Pair a new device"
+msgid "Pair a player"
 msgstr ""
 
 #: web/src/features/remote_access/PairingModal.tsx
@@ -13449,10 +13454,6 @@ msgstr ""
 #: web/src/features/media_servers/LinksModal.tsx
 #: web/src/features/settings/VpnSection.tsx
 msgid "Saving..."
-msgstr ""
-
-#: web/src/features/remote_access/DevicesPage.tsx
-msgid "Scan a QR code or type a short code"
 msgstr ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
