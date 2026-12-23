@@ -165,6 +165,21 @@ impl Target {
 }
 
 /// One search target's settled outcome in the fan-out.
+/// How long a Cardigann search waits for the database once the engine is done.
+/// The search has a turn that others wait for until then.
+const BOOKKEEPING_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Waits for a write of what a search learned, but not longer than `until`. What
+/// the tracker answered is worth more, so a write that takes longer is dropped.
+async fn write_by<T>(until: tokio::time::Instant, indexer: &str, write: impl Future<Output = T>) {
+    if tokio::time::timeout_at(until, write).await.is_err() {
+        tracing::warn!(
+            indexer,
+            "The database did not take what a Cardigann search learned in time"
+        );
+    }
+}
+
 /// How long a settled Prowlarr search waits for the list of paused indexers.
 const PAUSED_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -982,8 +997,9 @@ impl IndexersService {
         let (name, results, error) = match settled {
             Ok(settled) => settled,
             Err(engine) => {
-                self.record_timeout_event(target, engine, start.elapsed())
-                    .await;
+                let event = self.record_timeout_event(target, engine, start.elapsed());
+                let until = tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT;
+                write_by(until, &name, event).await;
                 return TargetOutcome {
                     name,
                     indexer_id,
@@ -1177,8 +1193,11 @@ impl IndexersService {
         let parsed = match crate::cardigann::parse_definition(&definition.definition) {
             Ok(parsed) => parsed,
             Err(error) => {
-                self.record_cardigann_event(definition, effort, Err(&error), 0, start.elapsed())
-                    .await;
+                let elapsed = start.elapsed();
+                let event =
+                    self.record_cardigann_event(definition, effort, Err(&error), 0, elapsed);
+                let until = tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT;
+                write_by(until, &name, event).await;
                 return Ok((name, Vec::new(), Some(error)));
             }
         };
@@ -1189,6 +1208,7 @@ impl IndexersService {
             ..SearchOptions::default()
         };
         let rate_limit = Some(crate::definitions::DEFAULT_CARDIGANN_RATE_LIMIT);
+        let mut until = None;
         let result = match self.runtime.gate(&id, &name, rate_limit) {
             Ok(()) => {
                 let result = match self.guard_tracker_query(&name, rules) {
@@ -1204,6 +1224,8 @@ impl IndexersService {
                         {
                             return Err(run.engine);
                         }
+                        let until =
+                            *until.insert(tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT);
                         effort = Effort {
                             engine: run.engine,
                             http_requests: run
@@ -1215,16 +1237,16 @@ impl IndexersService {
                             self.runtime.note_retry_after(&id, wait);
                         }
                         if let Some(link) = run.promoted_link {
-                            let _ = self
-                                .definitions()
-                                .set_active_link(definition.id, Some(link), self.now())
-                                .await;
+                            let definitions = self.definitions();
+                            let write =
+                                definitions.set_active_link(definition.id, Some(link), self.now());
+                            write_by(until, &name, write).await;
                         }
                         if run.flaresolverr_required {
-                            let _ = self
-                                .definitions()
-                                .mark_flaresolverr_required(definition, self.now())
-                                .await;
+                            let definitions = self.definitions();
+                            let write =
+                                definitions.mark_flaresolverr_required(definition, self.now());
+                            write_by(until, &name, write).await;
                         }
                         run.result
                     }
@@ -1234,14 +1256,16 @@ impl IndexersService {
             }
             Err(error) => Err(error),
         };
-        self.record_cardigann_event(
+        let event = self.record_cardigann_event(
             definition,
             effort,
             result.as_ref().map(|_| ()),
             result.as_ref().map_or(0, Vec::len),
             start.elapsed(),
-        )
-        .await;
+        );
+        // One limit for all of them, not one each.
+        let until = until.unwrap_or_else(|| tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT);
+        write_by(until, &name, event).await;
         Ok(match result {
             Ok(results) => (name, results, None),
             Err(error) => (name, Vec::new(), Some(error)),

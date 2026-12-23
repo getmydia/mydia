@@ -46,7 +46,9 @@ use mydia_indexers::service::{IndexersService, SearchAllOptions, SearchAllResult
 use mydia_indexers::settings::CARDIGANN_ENGINE;
 use mydia_net::gate::AddressPolicy;
 use mydia_settings::Settings;
-use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
+use sea_orm::{
+    ActiveModelTrait as _, ConnectionTrait as _, EntityTrait as _, Set, TransactionTrait as _,
+};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
@@ -1492,6 +1494,73 @@ async fn a_deadline_is_recorded_for_the_engine_that_ran() {
         assert_eq!(events[0].outcome, "deadline");
         assert_eq!(events[0].engine.as_deref(), Some(kind));
         assert_eq!(events[0].http_requests, None);
+    }
+}
+
+/// The next indexer's search waits for this one to end, so a database that
+/// takes no writes must not hold it, nor cost what the tracker answered.
+#[tokio::test]
+async fn a_stuck_database_does_not_hold_up_a_search() {
+    for backend in backends() {
+        for (timed_out, expected) in [(false, "HTTP 404"), (true, "Timed out")] {
+            let gate = Arc::new(Notify::new());
+            let mut engine = FakeEngine::new(|| EngineRun {
+                promoted_link: Some("https://second.invalid/".to_owned()),
+                flaresolverr_required: true,
+                ..run(Err(IndexerError::search_failed_status("HTTP 404", 404)))
+            });
+            engine.gate = Some(gate.clone());
+            let seen = engine.seen.clone();
+            let bench = Bench::active(backend, engine).await;
+            bench.insert("https://first.invalid").await;
+            let service = bench.service();
+            let limit = Duration::from_millis(1500);
+            let opts = SearchAllOptions {
+                deadline_ms: 1500,
+                ..SearchAllOptions::default()
+            };
+            let writes = async {
+                while seen.lock().unwrap().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                let conn = bench.env.db.db().conn();
+                let stuck = conn.begin().await.unwrap();
+                let lock = match backend {
+                    Backend::Sqlite => "UPDATE cardigann_definitions SET name = name",
+                    Backend::Postgres => {
+                        "LOCK TABLE cardigann_definitions, indexer_search_events IN SHARE MODE"
+                    }
+                };
+                stuck.execute_unprepared(lock).await.unwrap();
+                if timed_out {
+                    tokio::time::sleep(limit).await;
+                } else {
+                    gate.notify_one();
+                }
+                // Until it is at the writes, whose wait then passes.
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                tokio::time::pause();
+                tokio::time::advance(Duration::from_secs(11)).await;
+                tokio::time::resume();
+                // The search has to end before this does.
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                stuck.rollback().await.unwrap();
+            };
+            let (found, log) = capture_logs(async {
+                tokio::select! {
+                    biased;
+                    found = service.search_all("harbor", &opts) => found.unwrap(),
+                    () = writes => panic!("{backend:?}: the search waited for the database"),
+                }
+            })
+            .await;
+            assert_eq!(found.indexer_errors.len(), 1);
+            assert_eq!(found.indexer_errors[0].error, expected);
+            let kind = &found.indexer_errors[0].error_type;
+            assert_eq!(kind == "deadline", timed_out, "{kind}");
+            assert!(log.contains("WARN"), "{log}");
+            assert!(log.contains("The database did not take"), "{log}");
+        }
     }
 }
 
