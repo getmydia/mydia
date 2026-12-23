@@ -158,3 +158,16 @@
    applySelection in theme.mjs. Guarded by
    test/mydia_web/components/dark_variant_test.exs. */
 @custom-variant dark (&:where([data-color-scheme="dark"], [data-color-scheme="dark"] *));
+
+/* The mobile dock is `fixed` at z-50, above the drawer sidebar (z-40), so it
+   would cover the sidebar's account menu and last links. While the drawer or a
+   modal is open, fade the dock out and take it out of the hit test, the tab
+   order and the accessibility tree. Not `display: none`: MobileDock measures
+   the active link to place #dock-indicator, and a display:none rect is all
+   zeros. Unlayered, so it outranks the dock's own utilities. */
+body:has(.modal[open], .modal.modal-open) #mobile-dock,
+#main-drawer:checked ~ .drawer-content #mobile-dock {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
