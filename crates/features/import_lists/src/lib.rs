@@ -21,7 +21,7 @@ pub use error::ImportListsError;
 pub use hook::TmdbImportListAddHook;
 pub use jobs::{
     AutoAddJobOptions, IMPORT_LIST_AUTO_ADD, IMPORT_LIST_SCHEDULER, IMPORT_LIST_SYNC,
-    SyncJobOptions, enqueue_auto_add, enqueue_scheduler, enqueue_sync,
+    SyncJobOptions, enqueue_auto_add, enqueue_sync,
 };
 pub use service::{
     AddPendingStats, CreateFromPresetInput, CreateImportListInput, ImportListAddContext,

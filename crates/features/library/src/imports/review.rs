@@ -405,25 +405,23 @@ fn display_title(anchor_key: &str, suggested_title: Option<&str>) -> String {
     humanize_anchor(anchor_key)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "mirrors Elixir's candidate grouping in one fold"
-)]
+/// The candidates of one library that share an anchor.
+struct GroupRows<'a> {
+    library_path_id: Uuid,
+    anchor_key: String,
+    rows: Vec<&'a import_candidates::Model>,
+}
+
 pub(crate) fn build_groups(
     rows: &[import_candidates::Model],
     status: CandidateStatus,
 ) -> Vec<ImportCandidateGroupView> {
-    struct Acc<'a> {
-        library_path_id: Uuid,
-        anchor_key: String,
-        rows: Vec<&'a import_candidates::Model>,
-    }
-    let mut by_key: BTreeMap<(Uuid, String), Acc<'_>> = BTreeMap::new();
+    let mut by_key: BTreeMap<(Uuid, String), GroupRows<'_>> = BTreeMap::new();
     for r in rows {
         let key = (r.library_path_id.0, r.anchor_key.clone());
         by_key
             .entry(key)
-            .or_insert_with(|| Acc {
+            .or_insert_with(|| GroupRows {
                 library_path_id: r.library_path_id.0,
                 anchor_key: r.anchor_key.clone(),
                 rows: Vec::new(),
@@ -434,91 +432,7 @@ pub(crate) fn build_groups(
 
     let mut groups: Vec<ImportCandidateGroupView> = by_key
         .into_values()
-        .map(|acc| {
-            let mut providers: HashSet<&str> = HashSet::new();
-            let mut errors: HashSet<&str> = HashSet::new();
-            let mut min_conf: Option<f64> = None;
-            let mut max_pid: Option<&str> = None;
-            let mut max_ptype: Option<&str> = None;
-            let mut max_title: Option<&str> = None;
-            let mut max_year: Option<i32> = None;
-            let mut max_media_type: Option<&str> = None;
-            let mut max_qerr: Option<&str> = None;
-            let mut error_count = 0u64;
-            let mut returned_count = 0u64;
-
-            for r in &acc.rows {
-                if let Some(pid) = r.provider_id.as_deref() {
-                    providers.insert(pid);
-                    if max_pid.is_none_or(|cur| pid > cur) {
-                        max_pid = Some(pid);
-                    }
-                }
-                if let Some(pt) = r.provider_type.as_deref()
-                    && max_ptype.is_none_or(|cur| pt > cur)
-                {
-                    max_ptype = Some(pt);
-                }
-                if let Some(t) = r.title.as_deref()
-                    && max_title.is_none_or(|cur| t > cur)
-                {
-                    max_title = Some(t);
-                }
-                if let Some(y) = r.year
-                    && max_year.is_none_or(|cur| y > cur)
-                {
-                    max_year = Some(y);
-                }
-                if let Some(mt) = r.media_type.as_deref()
-                    && max_media_type.is_none_or(|cur| mt > cur)
-                {
-                    max_media_type = Some(mt);
-                }
-                if let Some(c) = r.confidence.map(|c| c.0) {
-                    min_conf = Some(min_conf.map_or(c, |cur| cur.min(c)));
-                }
-                if let Some(qe) = r.queue_error.as_deref() {
-                    error_count += 1;
-                    errors.insert(qe);
-                    if max_qerr.is_none_or(|cur| qe > cur) {
-                        max_qerr = Some(qe);
-                    }
-                }
-                if r.returned_at.is_some() {
-                    returned_count += 1;
-                }
-            }
-
-            let provider_count = u64::try_from(providers.len()).unwrap_or(u64::MAX);
-            let min_confidence = if provider_count > 1 { None } else { min_conf };
-            let band = group_band(
-                max_pid,
-                max_ptype,
-                provider_count,
-                min_confidence,
-                returned_count,
-            );
-            ImportCandidateGroupView {
-                display_title: display_title(&acc.anchor_key, max_title),
-                anchor_key: acc.anchor_key,
-                library_path_id: acc.library_path_id,
-                file_count: u64::try_from(acc.rows.len()).unwrap_or(u64::MAX),
-                provider_type: max_ptype.map(str::to_owned),
-                provider_id: max_pid.map(str::to_owned),
-                suggested_title: max_title.map(str::to_owned),
-                suggested_year: max_year,
-                media_type: max_media_type.map(str::to_owned),
-                min_confidence,
-                provider_count,
-                band,
-                dismissed: status == CandidateStatus::Ignored,
-                queued: status == CandidateStatus::Queued,
-                queue_error: max_qerr.map(str::to_owned),
-                error_count,
-                distinct_error_count: u64::try_from(errors.len()).unwrap_or(u64::MAX),
-                returned_count,
-            }
-        })
+        .map(|group| group_view(group, status))
         .collect();
 
     groups.sort_by(|a, b| {
@@ -528,6 +442,92 @@ pub(crate) fn build_groups(
             .then_with(|| a.library_path_id.cmp(&b.library_path_id))
     });
     groups
+}
+
+fn group_view(group: GroupRows<'_>, status: CandidateStatus) -> ImportCandidateGroupView {
+    let mut providers: HashSet<&str> = HashSet::new();
+    let mut errors: HashSet<&str> = HashSet::new();
+    let mut min_conf: Option<f64> = None;
+    let mut max_pid: Option<&str> = None;
+    let mut max_ptype: Option<&str> = None;
+    let mut max_title: Option<&str> = None;
+    let mut max_year: Option<i32> = None;
+    let mut max_media_type: Option<&str> = None;
+    let mut max_qerr: Option<&str> = None;
+    let mut error_count = 0u64;
+    let mut returned_count = 0u64;
+
+    for r in &group.rows {
+        if let Some(pid) = r.provider_id.as_deref() {
+            providers.insert(pid);
+            if max_pid.is_none_or(|cur| pid > cur) {
+                max_pid = Some(pid);
+            }
+        }
+        if let Some(pt) = r.provider_type.as_deref()
+            && max_ptype.is_none_or(|cur| pt > cur)
+        {
+            max_ptype = Some(pt);
+        }
+        if let Some(t) = r.title.as_deref()
+            && max_title.is_none_or(|cur| t > cur)
+        {
+            max_title = Some(t);
+        }
+        if let Some(y) = r.year
+            && max_year.is_none_or(|cur| y > cur)
+        {
+            max_year = Some(y);
+        }
+        if let Some(mt) = r.media_type.as_deref()
+            && max_media_type.is_none_or(|cur| mt > cur)
+        {
+            max_media_type = Some(mt);
+        }
+        if let Some(c) = r.confidence.map(|c| c.0) {
+            min_conf = Some(min_conf.map_or(c, |cur| cur.min(c)));
+        }
+        if let Some(qe) = r.queue_error.as_deref() {
+            error_count += 1;
+            errors.insert(qe);
+            if max_qerr.is_none_or(|cur| qe > cur) {
+                max_qerr = Some(qe);
+            }
+        }
+        if r.returned_at.is_some() {
+            returned_count += 1;
+        }
+    }
+
+    let provider_count = u64::try_from(providers.len()).unwrap_or(u64::MAX);
+    let min_confidence = if provider_count > 1 { None } else { min_conf };
+    let band = group_band(
+        max_pid,
+        max_ptype,
+        provider_count,
+        min_confidence,
+        returned_count,
+    );
+    ImportCandidateGroupView {
+        display_title: display_title(&group.anchor_key, max_title),
+        anchor_key: group.anchor_key,
+        library_path_id: group.library_path_id,
+        file_count: u64::try_from(group.rows.len()).unwrap_or(u64::MAX),
+        provider_type: max_ptype.map(str::to_owned),
+        provider_id: max_pid.map(str::to_owned),
+        suggested_title: max_title.map(str::to_owned),
+        suggested_year: max_year,
+        media_type: max_media_type.map(str::to_owned),
+        min_confidence,
+        provider_count,
+        band,
+        dismissed: status == CandidateStatus::Ignored,
+        queued: status == CandidateStatus::Queued,
+        queue_error: max_qerr.map(str::to_owned),
+        error_count,
+        distinct_error_count: u64::try_from(errors.len()).unwrap_or(u64::MAX),
+        returned_count,
+    }
 }
 
 fn filter_status_cond(status: CandidateStatus) -> Condition {
@@ -1124,10 +1124,6 @@ impl Library {
 
     /// Queues eligible candidates in `sel` for promotion (`queued_op = "accept"`)
     /// and enqueues `Mydia.Jobs.ApplyImportCandidates` per library path.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one transactional port of the accept queue"
-    )]
     pub async fn queue_apply_candidates(
         &self,
         p: &Principal,
@@ -1180,50 +1176,8 @@ impl Library {
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let now = UtcSeconds::new(self.clock.now());
-        let jobs_cloned = jobs.cloned();
-        let lps_for_txn = lps.clone();
-
         let marked = self
-            .db
-            .write_txn(move |txn| {
-                Box::pin(async move {
-                    let mut updated = 0u64;
-                    for chunk in eligible_ids.chunks(ID_CHUNK) {
-                        updated += import_candidates::Entity::update_many()
-                            .col_expr(import_candidates::Column::QueuedOp, Expr::value("accept"))
-                            .col_expr(import_candidates::Column::QueuedAt, Expr::value(now))
-                            .col_expr(
-                                import_candidates::Column::QueueError,
-                                Expr::value(Option::<String>::None),
-                            )
-                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
-                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
-                            .filter(import_candidates::Column::DismissedAt.is_null())
-                            .filter(import_candidates::Column::QueuedOp.is_null())
-                            .exec(txn)
-                            .await?
-                            .rows_affected;
-                    }
-                    if updated > 0
-                        && let Some(jobs) = &jobs_cloned
-                    {
-                        for lp in lps_for_txn {
-                            jobs.insert_in(
-                                txn,
-                                APPLY_IMPORT_CANDIDATES
-                                    .new_job(json!({ "library_path_id": lp.to_string() })),
-                            )
-                            .await
-                            .map_err(|e| match e {
-                                JobsError::Db(db) => db,
-                                other => DbError::Query(sea_orm::DbErr::Custom(other.to_string())),
-                            })?;
-                        }
-                    }
-                    Ok(updated)
-                })
-            })
+            .mark_accepted(eligible_ids, lps.clone(), jobs.cloned())
             .await?;
 
         if marked > 0 {
@@ -1242,6 +1196,57 @@ impl Library {
                 skipped: total_groups,
             })
         }
+    }
+
+    /// Marks the still-pending candidates among `ids` as accepted and, when
+    /// any was, enqueues one apply job per library in the same transaction.
+    async fn mark_accepted(
+        &self,
+        ids: Vec<DbUuid>,
+        lps: Vec<Uuid>,
+        jobs: Option<Jobs>,
+    ) -> Result<u64, DbError> {
+        let now = UtcSeconds::new(self.clock.now());
+        self.db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut updated = 0u64;
+                    for chunk in ids.chunks(ID_CHUNK) {
+                        updated += import_candidates::Entity::update_many()
+                            .col_expr(import_candidates::Column::QueuedOp, Expr::value("accept"))
+                            .col_expr(import_candidates::Column::QueuedAt, Expr::value(now))
+                            .col_expr(
+                                import_candidates::Column::QueueError,
+                                Expr::value(Option::<String>::None),
+                            )
+                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
+                            .filter(import_candidates::Column::DismissedAt.is_null())
+                            .filter(import_candidates::Column::QueuedOp.is_null())
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    if updated > 0
+                        && let Some(jobs) = &jobs
+                    {
+                        for lp in lps {
+                            jobs.insert_in(
+                                txn,
+                                APPLY_IMPORT_CANDIDATES
+                                    .new_job(json!({ "library_path_id": lp.to_string() })),
+                            )
+                            .await
+                            .map_err(|e| match e {
+                                JobsError::Db(db) => db,
+                                other => DbError::Query(sea_orm::DbErr::Custom(other.to_string())),
+                            })?;
+                        }
+                    }
+                    Ok(updated)
+                })
+            })
+            .await
     }
 
     /// Cancels `queued_op = "accept"` back to pending review (`AcceptQueue.cancel_accept/1`).
@@ -2344,7 +2349,47 @@ impl Library {
             .await
     }
 
-    #[expect(clippy::too_many_lines, reason = "one drain loop port")]
+    /// Claims the row and checks whether another library owns the path, both
+    /// inside the same transaction (`claim_for_delete/2`): a promotion that
+    /// gets there first leaves either no queued row or a `media_files` row the
+    /// check sees. False when the file must not be deleted.
+    async fn claim_for_delete(
+        &self,
+        candidate: &import_candidates::Model,
+        path: String,
+        roots: Vec<(Uuid, String)>,
+        pre_claim: Option<PreClaimHook>,
+    ) -> Result<bool, DbError> {
+        let lp = candidate.library_path_id;
+        let id = candidate.id;
+        self.db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    if txn.get_database_backend() == sea_orm::DbBackend::Postgres {
+                        txn.execute_unprepared(&format!(
+                            "SELECT id FROM library_paths WHERE id = '{}' FOR UPDATE",
+                            lp.0
+                        ))
+                        .await?;
+                    }
+                    let deleted = import_candidates::Entity::delete_many()
+                        .filter(import_candidates::Column::Id.eq(id))
+                        .filter(import_candidates::Column::QueuedOp.eq("delete"))
+                        .exec(txn)
+                        .await?
+                        .rows_affected;
+                    if deleted == 0 {
+                        return Ok(false);
+                    }
+                    if let Some(hook) = &pre_claim {
+                        hook(txn).await?;
+                    }
+                    Ok(!Self::library_owns_path_on(txn, &path, &roots).await?)
+                })
+            })
+            .await
+    }
+
     async fn drain_delete_candidates_inner(
         &self,
         library_path_id: Uuid,
@@ -2392,53 +2437,12 @@ impl Library {
                 } else {
                     normalize_fs_path(&walk::absolute(&root, &candidate.relative_path))
                 };
-                // Claim the row and check whether another library owns the
-                // path, both inside the same transaction (`claim_for_delete/2`):
-                // a promotion that gets there first leaves either no queued row
-                // or a media_files row the check below sees.
-                let lp = candidate.library_path_id;
-                let id = candidate.id;
-                let path_for_txn = path.clone();
-                let roots_for_txn = roots.clone();
-                let hook_for_txn = pre_claim.clone();
-                let claimed = self
-                    .db
-                    .write_txn(move |txn| {
-                        Box::pin(async move {
-                            if txn.get_database_backend() == sea_orm::DbBackend::Postgres {
-                                txn.execute_unprepared(&format!(
-                                    "SELECT id FROM library_paths WHERE id = '{}' FOR UPDATE",
-                                    lp.0
-                                ))
-                                .await?;
-                            }
-                            let deleted = import_candidates::Entity::delete_many()
-                                .filter(import_candidates::Column::Id.eq(id))
-                                .filter(import_candidates::Column::QueuedOp.eq("delete"))
-                                .exec(txn)
-                                .await?
-                                .rows_affected;
-                            if deleted == 0 {
-                                return Ok::<u8, DbError>(0);
-                            }
-                            if let Some(hook) = &hook_for_txn {
-                                hook(txn).await?;
-                            }
-                            if Self::library_owns_path_on(txn, &path_for_txn, &roots_for_txn)
-                                .await?
-                            {
-                                return Ok(1);
-                            }
-                            Ok(2)
-                        })
-                    })
-                    .await?;
-                match claimed {
-                    0 | 1 => {
-                        stats.skipped += 1;
-                        continue;
-                    }
-                    _ => {}
+                if !self
+                    .claim_for_delete(&candidate, path.clone(), roots.clone(), pre_claim.clone())
+                    .await?
+                {
+                    stats.skipped += 1;
+                    continue;
                 }
                 let failure = if is_s3 {
                     match self.storage().source(&root, &candidate.relative_path).await {

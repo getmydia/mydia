@@ -43,29 +43,6 @@ pub enum RegionalSource {
 }
 
 impl RegionalSource {
-    /// Sources for a Discover row list, in display order.
-    pub fn sources_for(
-        country: Option<&str>,
-        services: &[RegionalService],
-        media_type: MediaKind,
-    ) -> Vec<Self> {
-        if country.is_none() {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        if media_type == MediaKind::Movie {
-            out.push(Self::InCinemas);
-            out.push(Self::ComingSoon);
-        }
-        for service in services {
-            out.push(Self::Service {
-                id: service.id,
-                name: service.name.clone(),
-            });
-        }
-        out
-    }
-
     /// Whether a source only exists for movies.
     pub fn movies_only(&self) -> bool {
         matches!(self, Self::InCinemas | Self::ComingSoon)

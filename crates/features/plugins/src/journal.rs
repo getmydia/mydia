@@ -62,6 +62,10 @@ pub enum Inverse {
     Map(Value),
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a separate input of the call"
+)]
 pub async fn record(
     db: &Db,
     clock: &dyn mydia_core::clock::Clock,

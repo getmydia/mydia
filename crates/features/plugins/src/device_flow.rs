@@ -111,6 +111,10 @@ pub async fn request_code(
 }
 
 /// Polls the descriptor's `poll_url` once.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a separate input of the call"
+)]
 pub async fn poll(
     descriptor: &Value,
     codes: &Codes,
@@ -198,6 +202,10 @@ pub struct DeviceFlowOptions {
     pub max_bytes: Option<usize>,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a separate input of the call"
+)]
 async fn send_request(
     descriptor: &Value,
     method: &str,

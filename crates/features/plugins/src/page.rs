@@ -703,6 +703,7 @@ impl PluginsService {
             .map(Some)
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn execute_op(
         &self,
         txn: &DatabaseTransaction,
@@ -1089,6 +1090,10 @@ impl PluginsService {
             .await
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a separate input of the call"
+    )]
     async fn park_pending(
         &self,
         plugin: &Plugin,
@@ -1459,6 +1464,7 @@ impl PluginsService {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn undo_op(
         &self,
         op: &str,

@@ -128,15 +128,6 @@ pub fn categories_for_type(library_type: &str) -> Vec<i32> {
     }
 }
 
-/// `CategoryMapping.parent_category/1`.
-pub fn parent_category(library_type: &str) -> Option<i32> {
-    match library_type {
-        "movies" => Some(MOVIES),
-        "series" => Some(TV),
-        _ => None,
-    }
-}
-
 /// `CategoryMapping.category_name/1`.
 pub fn category_name(id: i32) -> String {
     let name = match id {
@@ -196,11 +187,6 @@ pub fn category_name(id: i32) -> String {
         }
     };
     name.to_owned()
-}
-
-/// `CategoryMapping.category_matches_type?/2`.
-pub fn category_matches_type(category_id: i32, library_type: &str) -> bool {
-    categories_for_type(library_type).contains(&category_id)
 }
 
 /// `CategoryMapping.type_for_category/1`.

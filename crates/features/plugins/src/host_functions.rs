@@ -242,6 +242,10 @@ impl PluginsService {
 
     // ── http-request / link-request ───────────────────────────────────────
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a separate input of the call"
+    )]
     async fn http_gate(
         &self,
         plugin: &Plugin,
@@ -461,6 +465,7 @@ impl PluginsService {
         Ok(media_item_json(&item))
     }
 
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     pub async fn host_data_list(
         &self,
         ctx: &HostContext,

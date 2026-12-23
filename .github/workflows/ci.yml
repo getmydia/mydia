@@ -220,6 +220,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./scripts/tests/ci-android-stamp-test.sh
 
+      # Here and not in the server's lint job, which a change to player/ skips:
+      # the budget covers the player's and the plugins' crates too.
+      - name: No new oversized Rust functions
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/test-check-rust-size-budget.sh
+          ./scripts/check_rust_size_budget.py
+
       - name: The parity tools' player documents are the player's
         if: ${{ !cancelled() }}
         run: diff -r --exclude=schema.graphql --exclude='*.dart' --exclude=README.md player/lib/graphql parity/graphql/player

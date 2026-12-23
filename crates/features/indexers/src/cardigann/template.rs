@@ -539,6 +539,7 @@ fn is_function(word: &str) -> bool {
     )
 }
 
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 fn tokenize_expr(input: &str) -> Result<Vec<Tok>, ParseError> {
     let chars: Vec<char> = input.chars().collect();
     let mut tokens = Vec::new();
@@ -1022,6 +1023,33 @@ enum Node {
     },
 }
 
+/// The index after the `}}` that closes a comment whose text starts at `start`.
+fn comment_end(chars: &[char], start: usize) -> Result<usize, ParseError> {
+    let mut m = start;
+    let mut closed = false;
+    while m + 1 < chars.len() {
+        if chars[m] == '*' && chars[m + 1] == '/' {
+            m += 2;
+            closed = true;
+            break;
+        }
+        m += 1;
+    }
+    if !closed {
+        return Err(ParseError);
+    }
+    while m < chars.len() && chars[m].is_whitespace() {
+        m += 1;
+    }
+    if chars.get(m) == Some(&'-') {
+        m += 1;
+    }
+    if chars.get(m) == Some(&'}') && chars.get(m + 1) == Some(&'}') {
+        return Ok(m + 2);
+    }
+    Err(ParseError)
+}
+
 fn lex_template(template: &str) -> Result<Vec<Piece>, ParseError> {
     let chars: Vec<char> = template.chars().collect();
     let mut pieces = Vec::new();
@@ -1042,31 +1070,9 @@ fn lex_template(template: &str) -> Result<Vec<Piece>, ParseError> {
                 k += 1;
             }
             if chars.get(k) == Some(&'/') && chars.get(k + 1) == Some(&'*') {
-                let mut m = k + 2;
-                let mut closed = false;
-                while m + 1 < chars.len() {
-                    if chars[m] == '*' && chars[m + 1] == '/' {
-                        m += 2;
-                        closed = true;
-                        break;
-                    }
-                    m += 1;
-                }
-                if !closed {
-                    return Err(ParseError);
-                }
-                while m < chars.len() && chars[m].is_whitespace() {
-                    m += 1;
-                }
-                if chars.get(m) == Some(&'-') {
-                    m += 1;
-                }
-                if chars.get(m) == Some(&'}') && chars.get(m + 1) == Some(&'}') {
-                    i = m + 2;
-                    text_start = i;
-                    continue;
-                }
-                return Err(ParseError);
+                i = comment_end(&chars, k + 2)?;
+                text_start = i;
+                continue;
             }
             let mut quote: Option<char> = None;
             let mut escaped = false;
@@ -1138,6 +1144,7 @@ fn parse_template(template: &str) -> Result<Vec<Node>, ParseError> {
     Ok(nodes)
 }
 
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 fn parse_block(
     pieces: &[Piece],
     pos: &mut usize,
@@ -1366,6 +1373,7 @@ fn push_trimmed(out: &mut String, text: &str, trim: bool) {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 fn render_nodes(
     nodes: &[Node],
     env: &mut Env<'_>,

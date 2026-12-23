@@ -377,6 +377,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     fn check_with_a_parsed_title_matches_elixir_cases() {
         // Port of test/mydia/indexers/release_identity_test.exs.
         assert_eq!(
@@ -577,6 +578,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     fn check_matches_elixir_identity_corpus() {
         struct Row {
             note: &'static str,

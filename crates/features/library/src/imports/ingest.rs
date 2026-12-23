@@ -1447,7 +1447,23 @@ fn attrs_from_reused_item(item: &media_items::Model) -> MediaItemAttrs {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "one metadata persistence match")]
+async fn existing_media_item(
+    txn: &DatabaseTransaction,
+    prepared: &Prepared,
+) -> Result<media_items::Model, DbError> {
+    let Some(id) = prepared.media_item_id else {
+        return Err(promo_db(PromotionError::WriteFailed(
+            "media item missing".into(),
+        )));
+    };
+    let Some(item) = media_items::Entity::find_by_id(id).one(txn).await? else {
+        return Err(promo_db(PromotionError::WriteFailed(format!(
+            "media item {id:?} is missing"
+        ))));
+    };
+    Ok(item)
+}
+
 async fn persist_media_item(
     txn: &DatabaseTransaction,
     prepared: &Prepared,
@@ -1495,16 +1511,7 @@ async fn persist_media_item(
             Ok((saved, true, None))
         }
         PrepareOperation::Update => {
-            let Some(id) = prepared.media_item_id else {
-                return Err(promo_db(PromotionError::WriteFailed(
-                    "media item missing".into(),
-                )));
-            };
-            let Some(item) = media_items::Entity::find_by_id(id).one(txn).await? else {
-                return Err(promo_db(PromotionError::WriteFailed(format!(
-                    "media item {id:?} is missing"
-                ))));
-            };
+            let item = existing_media_item(txn, prepared).await?;
             let attrs = &prepared.attrs;
             let old = item.clone();
             let mut am = item.into_active_model();
@@ -1534,16 +1541,7 @@ async fn persist_media_item(
             Ok((saved, true, enriched))
         }
         PrepareOperation::StampSource => {
-            let Some(id) = prepared.media_item_id else {
-                return Err(promo_db(PromotionError::WriteFailed(
-                    "media item missing".into(),
-                )));
-            };
-            let Some(item) = media_items::Entity::find_by_id(id).one(txn).await? else {
-                return Err(promo_db(PromotionError::WriteFailed(format!(
-                    "media item {id:?} is missing"
-                ))));
-            };
+            let item = existing_media_item(txn, prepared).await?;
             let mut am = item.into_active_model();
             am.metadata_source = Set(prepared.attrs.metadata_source.clone());
             am.updated_at = Set(*now);
@@ -1551,16 +1549,7 @@ async fn persist_media_item(
             Ok((saved, true, None))
         }
         PrepareOperation::Reuse => {
-            let Some(id) = prepared.media_item_id else {
-                return Err(promo_db(PromotionError::WriteFailed(
-                    "media item missing".into(),
-                )));
-            };
-            let Some(item) = media_items::Entity::find_by_id(id).one(txn).await? else {
-                return Err(promo_db(PromotionError::WriteFailed(format!(
-                    "media item {id:?} is missing"
-                ))));
-            };
+            let item = existing_media_item(txn, prepared).await?;
             Ok((item, false, None))
         }
     }

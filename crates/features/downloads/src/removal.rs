@@ -4,8 +4,8 @@
 use mydia_db::Backend;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set,
-    SqliteTransactionMode, TransactionOptions, TransactionTrait as _,
+    ActiveModelTrait as _, EntityTrait as _, Set, SqliteTransactionMode, TransactionOptions,
+    TransactionTrait as _,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -91,29 +91,6 @@ impl Downloads {
                 Err(error)
             }
         }
-    }
-
-    /// `Removal.request_clear_all_completed/1`.
-    pub async fn request_clear_all_completed(
-        &self,
-        delete_files: bool,
-    ) -> Result<u64, DownloadsError> {
-        let rows = downloads::Entity::find()
-            .filter(downloads::Column::ImportedAt.is_not_null())
-            .filter(downloads::Column::RemovalRequestedAt.is_null())
-            .all(self.db.conn())
-            .await?;
-        let mut count = 0u64;
-        for row in rows {
-            if matches!(
-                self.request_removal(row.id.0, RemovalKind::Clear, delete_files)
-                    .await,
-                Ok(RemovalOutcome::Requested(_))
-            ) {
-                count += 1;
-            }
-        }
-        Ok(count)
     }
 
     /// `Removal.retry` for a row whose removal gave up: re-request its stored

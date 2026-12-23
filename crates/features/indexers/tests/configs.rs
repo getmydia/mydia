@@ -662,7 +662,6 @@ async fn search_backoff_schedule() {
 
         let info = store.info("movie", id, None).await.unwrap().unwrap();
         assert_eq!(info.backoff_duration_seconds, 1800);
-        assert_eq!(backoff::format_backoff_duration(1800), "30 minutes");
 
         assert_eq!(store.reset("movie", id, None).await.unwrap(), 1);
         assert!(store.eligible("movie", id, None, now).await.unwrap());

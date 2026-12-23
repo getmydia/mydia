@@ -19,7 +19,7 @@ pub mod selector;
 pub mod session;
 pub mod template;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 use serde_yaml::Value as Yaml;
@@ -827,37 +827,6 @@ pub fn parse_definition(yaml_text: &str) -> Result<ParsedDefinition, IndexerErro
         follow_redirect,
         replaces: parse_replaces(map_get(map, "replaces")),
     })
-}
-
-/// Load a set of definitions as a definitions bundle is loaded: each
-/// definition is parsed with its `CardigannOverrides` patch, and a definition
-/// whose `id` another loaded definition's `replaces` names is superseded and
-/// dropped. `replaces` entries match definition ids verbatim (ids are exact
-/// strings, as Elixir keys definitions and their overrides by them), the
-/// superseding definition need not come first, and a chain (A replaces B, B
-/// replaces C) leaves only A. A definition naming its own id supersedes
-/// nothing.
-pub fn load_definitions<I, S>(yamls: I) -> Result<Vec<ParsedDefinition>, IndexerError>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<str>,
-{
-    let parsed = yamls
-        .into_iter()
-        .map(|yaml| parse_definition(yaml.as_ref()))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut superseded: BTreeSet<String> = BTreeSet::new();
-    for definition in &parsed {
-        for replaced in &definition.replaces {
-            if *replaced != definition.id {
-                superseded.insert(replaced.clone());
-            }
-        }
-    }
-    Ok(parsed
-        .into_iter()
-        .filter(|definition| !superseded.contains(&definition.id))
-        .collect())
 }
 
 /// Build the template context (`TemplateContext.build/2`).

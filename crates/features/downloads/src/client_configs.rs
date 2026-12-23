@@ -2,7 +2,7 @@
 //! (`Mydia.Settings.ServiceConfigs` download clients +
 //! `Mydia.Config.Loader.DownloadClientEnv`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use mydia_config::ConfigValidator;
@@ -524,6 +524,7 @@ fn ensure_client_error(errors: &mut Vec<ClientFieldError>, field: &'static str, 
 /// Casts and validates one declared download client like
 /// `Mydia.Config.Schema.DownloadClientChangeset.changeset/2`. Collects every
 /// field error.
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 fn cast_declared_client(
     raw: RawClient,
     errors: &mut Vec<ClientFieldError>,
@@ -795,6 +796,95 @@ fn env_client_key(index: &str, field: &str) -> String {
     format!("DOWNLOAD_CLIENT_{index}_{suffix}")
 }
 
+/// The raw fields of `DOWNLOAD_CLIENT_<index>_*`, or `None` when none is set.
+fn env_raw_client(env: &BTreeMap<String, String>, index: &str) -> Option<RawClient> {
+    let field = |suffix: &str| {
+        env.get(&format!("DOWNLOAD_CLIENT_{index}_{suffix}"))
+            .filter(|value| !value.is_empty())
+            .cloned()
+    };
+    let name = field("NAME");
+    let kind = field("TYPE");
+    let enabled = field("ENABLED").and_then(|value| match value.as_str() {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
+    });
+    let priority = field("PRIORITY").and_then(|value| value.parse::<i32>().ok());
+    let host = field("HOST");
+    let port = field("PORT").and_then(|value| value.parse::<i32>().ok());
+    let use_ssl = field("USE_SSL").and_then(|value| match value.as_str() {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
+    });
+    let url_base = field("URL_BASE");
+    let web_ui_url = field("WEB_UI_URL").and_then(|url| {
+        if valid_web_ui_url(&url) {
+            Some(url)
+        } else {
+            tracing::warn!(
+                "Ignoring DOWNLOAD_CLIENT_{index}_WEB_UI_URL {url:?}: expected an http:// or https:// address"
+            );
+            None
+        }
+    });
+    let username = field("USERNAME");
+    let password = field("PASSWORD");
+    let api_key = field("API_KEY");
+    let category = field("CATEGORY");
+    let download_directory = field("DOWNLOAD_DIRECTORY");
+    let external_torrents = field("EXTERNAL_TORRENTS").map(|raw| raw.trim().to_ascii_lowercase());
+    let mut connection_settings = Map::new();
+    for (env_key, setting_key) in [
+        ("PROVIDER", "provider"),
+        ("WATCH_FOLDER", "watch_folder"),
+        ("COMPLETED_FOLDER", "completed_folder"),
+    ] {
+        if let Some(value) = field(env_key) {
+            connection_settings.insert(setting_key.to_owned(), Value::String(value));
+        }
+    }
+    let has_settings = !connection_settings.is_empty();
+    let provided = name.is_some()
+        || kind.is_some()
+        || enabled.is_some()
+        || priority.is_some()
+        || host.is_some()
+        || port.is_some()
+        || use_ssl.is_some()
+        || url_base.is_some()
+        || web_ui_url.is_some()
+        || username.is_some()
+        || password.is_some()
+        || api_key.is_some()
+        || category.is_some()
+        || download_directory.is_some()
+        || external_torrents.is_some()
+        || has_settings;
+    if !provided {
+        return None;
+    }
+    Some(RawClient {
+        name,
+        kind,
+        enabled,
+        priority,
+        host,
+        port,
+        use_ssl,
+        url_base,
+        web_ui_url,
+        username,
+        password,
+        api_key,
+        category,
+        download_directory,
+        connection_settings: Value::Object(connection_settings),
+        external_torrents,
+    })
+}
+
 /// `DOWNLOAD_CLIENT_<N>_*` declarations, run through the same schema cast.
 fn env_clients(config: &mydia_config::Config, errors: &mut Vec<String>) -> Vec<ClientConfig> {
     let env = config.env_with_prefix("DOWNLOAD_CLIENT_");
@@ -810,93 +900,10 @@ fn env_clients(config: &mydia_config::Config, errors: &mut Vec<String>) -> Vec<C
     let source = "the environment";
     let mut clients = Vec::new();
     for index in indices {
-        let field = |suffix: &str| {
-            env.get(&format!("DOWNLOAD_CLIENT_{index}_{suffix}"))
-                .filter(|value| !value.is_empty())
-                .cloned()
-        };
-        let name = field("NAME");
-        let kind = field("TYPE");
-        let enabled = field("ENABLED").and_then(|value| match value.as_str() {
-            "true" | "1" => Some(true),
-            "false" | "0" => Some(false),
-            _ => None,
-        });
-        let priority = field("PRIORITY").and_then(|value| value.parse::<i32>().ok());
-        let host = field("HOST");
-        let port = field("PORT").and_then(|value| value.parse::<i32>().ok());
-        let use_ssl = field("USE_SSL").and_then(|value| match value.as_str() {
-            "true" | "1" => Some(true),
-            "false" | "0" => Some(false),
-            _ => None,
-        });
-        let url_base = field("URL_BASE");
-        let web_ui_url = field("WEB_UI_URL").and_then(|url| {
-            if valid_web_ui_url(&url) {
-                Some(url)
-            } else {
-                tracing::warn!(
-                    "Ignoring DOWNLOAD_CLIENT_{index}_WEB_UI_URL {url:?}: expected an http:// or https:// address"
-                );
-                None
-            }
-        });
-        let username = field("USERNAME");
-        let password = field("PASSWORD");
-        let api_key = field("API_KEY");
-        let category = field("CATEGORY");
-        let download_directory = field("DOWNLOAD_DIRECTORY");
-        let external_torrents =
-            field("EXTERNAL_TORRENTS").map(|raw| raw.trim().to_ascii_lowercase());
-        let mut connection_settings = Map::new();
-        for (env_key, setting_key) in [
-            ("PROVIDER", "provider"),
-            ("WATCH_FOLDER", "watch_folder"),
-            ("COMPLETED_FOLDER", "completed_folder"),
-        ] {
-            if let Some(value) = field(env_key) {
-                connection_settings.insert(setting_key.to_owned(), Value::String(value));
-            }
-        }
-        let has_settings = !connection_settings.is_empty();
-        let provided = name.is_some()
-            || kind.is_some()
-            || enabled.is_some()
-            || priority.is_some()
-            || host.is_some()
-            || port.is_some()
-            || use_ssl.is_some()
-            || url_base.is_some()
-            || web_ui_url.is_some()
-            || username.is_some()
-            || password.is_some()
-            || api_key.is_some()
-            || category.is_some()
-            || download_directory.is_some()
-            || external_torrents.is_some()
-            || has_settings;
-        if !provided {
+        let Some(raw) = env_raw_client(&env, &index) else {
             continue;
-        }
-        let mut field_errors: Vec<ClientFieldError> = Vec::new();
-        let raw = RawClient {
-            name,
-            kind,
-            enabled,
-            priority,
-            host,
-            port,
-            use_ssl,
-            url_base,
-            web_ui_url,
-            username,
-            password,
-            api_key,
-            category,
-            download_directory,
-            connection_settings: Value::Object(connection_settings),
-            external_torrents,
         };
+        let mut field_errors: Vec<ClientFieldError> = Vec::new();
         match cast_declared_client(raw, &mut field_errors) {
             Some(client) if field_errors.is_empty() => clients.push(client),
             _ => {

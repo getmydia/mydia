@@ -535,11 +535,6 @@ pub mod placeholder {
             Some(raw) => raw.trim().is_empty(),
         }
     }
-
-    /// True when replacing `old` with `new` yields a real, distinct title.
-    pub fn is_title_change(old: Option<&str>, new: Option<&str>) -> bool {
-        !is_title(new) && old.map_or("", str::trim) != new.map_or("", str::trim)
-    }
 }
 
 /// Scope of [`AiringEpisodeRefreshWorker`].
@@ -1480,6 +1475,44 @@ impl ContentRatingFetchWorker {
     pub fn new(metadata: Metadata, library: Library) -> Self {
         Self { metadata, library }
     }
+
+    /// The items still without a content rating, in id order.
+    async fn unrated_items(&self) -> Result<Vec<media_items::Model>, Outcome> {
+        let pred = ItemPredicate::In(
+            ItemField::Type,
+            vec![
+                FilterValue::Text("movie".to_owned()),
+                FilterValue::Text("tv_show".to_owned()),
+            ],
+        );
+        let ids = match self
+            .library
+            .filter_item_ids(None, &ItemQuery::new(pred))
+            .await
+        {
+            Ok(ids) => ids,
+            Err(e) => return Err(Outcome::Error(e.to_string())),
+        };
+        let mut items = if ids.is_empty() {
+            Vec::new()
+        } else {
+            match self.library.visible_items(&system_admin(), &ids).await {
+                Ok(items) => items,
+                Err(e) => return Err(Outcome::Error(e.to_string())),
+            }
+        };
+        items.sort_by_key(|m| m.id.0);
+
+        Ok(items
+            .into_iter()
+            .filter(|m| {
+                m.content_rating_age.is_none()
+                    && m.tmdb_id.is_some()
+                    && m.metadata.is_some()
+                    && !has_stored_rating(m.metadata.as_deref())
+            })
+            .collect())
+    }
 }
 
 #[mydia_jobs::async_trait]
@@ -1492,10 +1525,6 @@ impl Worker for ContentRatingFetchWorker {
         300 * u64::try_from(job.attempt.max(1)).unwrap_or(1)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one batch pass port of ContentRatingFetch.walk/3"
-    )]
     async fn perform(&self, job: &Job) -> Outcome {
         let delay_ms = job
             .args
@@ -1510,40 +1539,10 @@ impl Worker for ContentRatingFetchWorker {
             .filter(|n| *n > 0)
             .unwrap_or(CONTENT_RATING_DEFAULT_BATCH);
 
-        let pred = ItemPredicate::In(
-            ItemField::Type,
-            vec![
-                FilterValue::Text("movie".to_owned()),
-                FilterValue::Text("tv_show".to_owned()),
-            ],
-        );
-        let ids = match self
-            .library
-            .filter_item_ids(None, &ItemQuery::new(pred))
-            .await
-        {
-            Ok(ids) => ids,
-            Err(e) => return Outcome::Error(e.to_string()),
+        let pending = match self.unrated_items().await {
+            Ok(items) => items,
+            Err(outcome) => return outcome,
         };
-        let mut items = if ids.is_empty() {
-            Vec::new()
-        } else {
-            match self.library.visible_items(&system_admin(), &ids).await {
-                Ok(items) => items,
-                Err(e) => return Outcome::Error(e.to_string()),
-            }
-        };
-        items.sort_by_key(|m| m.id.0);
-
-        let pending: Vec<media_items::Model> = items
-            .into_iter()
-            .filter(|m| {
-                m.content_rating_age.is_none()
-                    && m.tmdb_id.is_some()
-                    && m.metadata.is_some()
-                    && !has_stored_rating(m.metadata.as_deref())
-            })
-            .collect();
 
         let mut filled = 0usize;
         let mut errors = 0usize;
@@ -1833,10 +1832,6 @@ impl Worker for EpisodeFetchWorker {
         &EPISODE_FETCH
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one fetch, persist, monitoring, search and event port of EpisodeFetch.perform/1"
-    )]
     async fn perform(&self, job: &Job) -> Outcome {
         let Some(raw_id) = job.args.get("media_item_id").and_then(Value::as_str) else {
             return Outcome::Discard("not_found".to_owned());
@@ -1929,24 +1924,7 @@ impl Worker for EpisodeFetchWorker {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         if search_on_add && let Some(jobs) = &self.jobs {
-            let search = NewJob::new(
-                "Mydia.Jobs.TVShowSearch",
-                json!({
-                    "mode": "show",
-                    "media_item_id": item.id.0.to_string(),
-                    "bypass_delay": true,
-                }),
-            )
-            .queue("search")
-            .max_attempts(3)
-            .unique(Unique::new().period(60).fields(&[UniqueField::Args]));
-            if let Err(error) = jobs.insert(search).await {
-                tracing::warn!(
-                    media_item_id = %item.id.0,
-                    %error,
-                    "EpisodeFetch failed to queue the show search"
-                );
-            }
+            queue_show_search(jobs, item.id.0).await;
         }
 
         self.events.publish(ActivityRecord {
@@ -1964,6 +1942,27 @@ impl Worker for EpisodeFetchWorker {
         });
 
         Outcome::Ok
+    }
+}
+
+async fn queue_show_search(jobs: &Jobs, media_item_id: Uuid) {
+    let search = NewJob::new(
+        "Mydia.Jobs.TVShowSearch",
+        json!({
+            "mode": "show",
+            "media_item_id": media_item_id.to_string(),
+            "bypass_delay": true,
+        }),
+    )
+    .queue("search")
+    .max_attempts(3)
+    .unique(Unique::new().period(60).fields(&[UniqueField::Args]));
+    if let Err(error) = jobs.insert(search).await {
+        tracing::warn!(
+            media_item_id = %media_item_id,
+            %error,
+            "EpisodeFetch failed to queue the show search"
+        );
     }
 }
 

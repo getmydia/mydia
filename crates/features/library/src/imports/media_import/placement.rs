@@ -479,19 +479,14 @@ async fn ensure_episode_link(
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one Records.create_media_file_record port"
-)]
-async fn create_media_file_record(
-    lib: &Library,
+/// The media item or episode an imported file belongs to, as
+/// `(media_item_id, episode_id)`, refused when the library's type does not
+/// hold that kind of media.
+fn file_owner(
     ctx: &super::ImportContext,
-    path: &str,
-    size: i64,
     episode: Option<&episodes::Model>,
-    library_path: &crate::hooks::LibraryPathData,
-) -> Result<media_files::Model, ImportError> {
-    let library_type = library_path.r#type.as_str();
+    library_type: &str,
+) -> Result<(Option<Uuid>, Option<Uuid>), ImportError> {
     let episode_id: Option<Uuid> = episode.map(|e| e.id.0).or_else(|| {
         if episode.is_none() {
             ctx.download.episode_id
@@ -513,6 +508,18 @@ async fn create_media_file_record(
             return Err(ImportError::LibraryTypeMismatch);
         }
     }
+    Ok((media_item_id, episode_id))
+}
+
+async fn create_media_file_record(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    path: &str,
+    size: i64,
+    episode: Option<&episodes::Model>,
+    library_path: &crate::hooks::LibraryPathData,
+) -> Result<media_files::Model, ImportError> {
+    let (media_item_id, episode_id) = file_owner(ctx, episode, &library_path.r#type)?;
     if size <= 0 {
         return Err(ImportError::DatabaseError);
     }
