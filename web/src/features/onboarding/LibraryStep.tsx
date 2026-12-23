@@ -107,7 +107,7 @@ export function LibraryStep({ nav }: StepProps) {
                 )}
               </div>
               {row.error && (
-                <p id={`welcome-${type}-error`} className="mt-1 text-sm text-error">
+                <p id={`welcome-${type}-error`} role="alert" className="mt-1 text-sm text-error">
                   {row.error}
                 </p>
               )}

@@ -52,7 +52,7 @@ test("one_saved_one_refused", async () => {
   type("Movies folder", "/media/movies");
   type("TV folder", "/media/tv");
   click("Continue");
-  expect(await screen.findByText("directory does not exist")).toBeInTheDocument();
+  expect(await screen.findByRole("alert")).toHaveTextContent("directory does not exist");
   expect(screen.getByLabelText("TV folder")).toHaveAccessibleDescription(
     /directory does not exist/,
   );

@@ -16,7 +16,11 @@ export function HomeStep({ nav, user }: StepProps) {
     ? prefs.discover_home_country
     : null;
   const stored = resolveWidgets(user.role, prefs.home_widgets);
-  const [guess] = useState(() => (storedCountry ? null : guessCountry(navigator.languages)));
+  // Only a new account gets a guess: someone reopening the flow has a Home they
+  // know, which pressing Continue must leave alone.
+  const [guess] = useState(() =>
+    prefs.onboarding === "pending" && !storedCountry ? guessCountry(navigator.languages) : null,
+  );
   const [country, setCountry] = useState(storedCountry ?? guess ?? "");
   const [shown, setShown] = useState<ReadonlySet<WidgetKey>>(
     () => new Set<WidgetKey>(guess ? [...stored, "regional"] : stored),

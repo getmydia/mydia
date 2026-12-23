@@ -99,3 +99,16 @@ test("a_user_does_not_read_how_requests_work", async () => {
   await waitFor(() => expect(country()).toBeInTheDocument());
   expect(screen.queryByText(/An admin approves it/)).not.toBeInTheDocument();
 });
+
+test.each([
+  ["predates_onboarding", undefined],
+  ["finished_it_before", "done"],
+])("no_guess_for_an_account_that_%s", async (_name, onboarding) => {
+  speak("pt-BR");
+  const calls = await open({ prefs: { onboarding } });
+  expect(country()).toHaveValue("");
+  expect(regional()).not.toBeChecked();
+  next();
+  await player();
+  expect(savedPrefs(calls)).toEqual([]);
+});
