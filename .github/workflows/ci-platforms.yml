@@ -22,16 +22,30 @@ on:
     paths:
       - 'Cargo.lock'
       - 'Cargo.toml'
+      - 'crates/features/downloads/src/built_in/config.rs'
+      - 'crates/features/downloads/src/built_in/process.rs'
+      - 'crates/features/downloads/src/built_in/watchdog.rs'
+      - 'crates/features/downloads/src/path_mapping.rs'
+      - 'crates/features/indexers/src/cardigann/prowlarr/delivery.rs'
+      - 'crates/features/library/src/entities/media_files.rs'
+      - 'crates/features/library/src/files.rs'
       - 'crates/features/library/src/fs_identity.rs'
       - 'crates/features/library/src/posix.rs'
       - 'crates/features/library/src/trash/**'
+      - 'crates/features/remote_access/src/certificates.rs'
+      - 'crates/features/streaming/src/hls/args.rs'
       - 'crates/features/system/src/tools/**'
+      - 'crates/features/vpn/src/gate.rs'
+      - 'crates/features/vpn/src/settings_file.rs'
+      - 'crates/kernel/config/src/database.rs'
       - 'crates/kernel/config/src/data_root.rs'
       - 'crates/kernel/core/src/paths.rs'
       - 'crates/kernel/media/src/tools.rs'
       - 'crates/server/src/admin_channel.rs'
+      - 'crates/server/src/cli.rs'
       - 'crates/server/src/main.rs'
       - 'crates/server/src/service.rs'
+      - 'crates/shared/cardigann_engine/src/lib.rs'
       - 'crates/shared/mydia_media_names/**'
       - 'crates/shared/mydia_p2p_core/**'
       - 'flake.lock'
@@ -142,7 +156,13 @@ jobs:
 
       - name: Look for an APK built from these inputs
         id: stamp
-        run: echo "apk=$(scripts/ci-android-stamp.sh)" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          apk="$(scripts/ci-android-stamp.sh)"
+          # Whoever dispatches this wants the APK, and an earlier one expires.
+          if [ "$EVENT" = workflow_dispatch ]; then apk=needed; fi
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
 
       # Before the APK build, so a failing build still seeds the toolchain.
       - name: Push the dev shell's free inputs

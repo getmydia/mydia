@@ -75,7 +75,7 @@ newest push waits, and the pushes in between are covered by it.
 
 `Build / Android` looks for `ciAndroid.stamp` in the cache first
 (`nix/ci/android.nix`) and stops there when an APK already built from the same
-inputs.
+inputs, except in a run started by hand, which always builds and uploads one.
 
 ### From a push to `master` to the `:master` tag
 

@@ -56,6 +56,9 @@ check "the oldest is kept, the ones between are not" "6 7"
 jobs 5 "Server / test (1)=failure"
 check "a run whose checks failed cannot publish" "5 7"
 
+jobs 5 "Changes=failure" "Server / lint=skipped" "Docker / VPN netns e2e="
+check "nor one whose Changes job failed, which skips the server jobs" "5 7"
+
 jobs 5 "Publish :master=success" "Server / lint="
 check "nor can one that already did" "5 7"
 

@@ -69,14 +69,24 @@ flatpak=(
   'player/flatpak/**' 'player/linux/**' 'player/pubspec.lock' 'player/.fvmrc'
   '.github/actions/flatpak-tools/**'
 )
-# The code gated on Windows, or that handles its paths.
+# The code gated on Windows, or that handles its paths. ci-changes-test.sh fails
+# when a source file with a Windows `cfg` is missing.
 windows_server=(
   'Cargo.lock' 'rust-toolchain.toml'
   'crates/kernel/core/src/paths.rs' 'crates/kernel/config/src/data_root.rs'
   'crates/kernel/media/src/tools.rs' 'crates/features/system/src/tools/**'
   'crates/features/library/src/fs_identity.rs' 'crates/features/library/src/posix.rs'
   'crates/features/library/src/trash/**' 'crates/server/src/service.rs'
-  'crates/server/src/admin_channel.rs' 'crates/server/src/main.rs'
+  'crates/server/src/admin_channel.rs' 'crates/server/src/main.rs' 'crates/server/src/cli.rs'
+  'crates/features/downloads/src/built_in/config.rs'
+  'crates/features/downloads/src/built_in/process.rs'
+  'crates/features/downloads/src/built_in/watchdog.rs'
+  'crates/features/downloads/src/path_mapping.rs'
+  'crates/features/indexers/src/cardigann/prowlarr/delivery.rs'
+  'crates/features/library/src/entities/media_files.rs' 'crates/features/library/src/files.rs'
+  'crates/features/remote_access/src/certificates.rs' 'crates/features/streaming/src/hls/args.rs'
+  'crates/features/vpn/src/gate.rs' 'crates/features/vpn/src/settings_file.rs'
+  'crates/kernel/config/src/database.rs' 'crates/shared/cardigann_engine/src/lib.rs'
 )
 release_build=('Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml')
 

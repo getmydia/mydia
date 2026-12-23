@@ -17,11 +17,12 @@ readonly REPO_AREAS="appcast dev_env docs fastlane_android fastlane_ios flatpak_
 readonly PLATFORMS="android flatpak release_build windows_app windows_server"
 all="$(printf '%s\n' $REPO_AREAS $PLATFORMS | sort | paste -sd' ')"
 
-# The areas printed as true, sorted. Every key must be there, once.
+# The areas printed as true, sorted. Every key must be there, once: otherwise
+# the answer is one no caller expects (a flag set here would die in the subshell).
 areas() {
   local keys
   keys="$(cut -d= -f1 <<<"$1" | sort | paste -sd' ')"
-  [ "$keys" = "$all" ] || note_failure "$label: printed the keys '$keys'"
+  [ "$keys" = "$all" ] || { echo "the wrong keys: $keys"; return; }
   sed -n 's/=true$//p' <<<"$1" | sort | paste -sd' '
 }
 
@@ -41,7 +42,7 @@ expect "player Dart only" "" player/lib/main.dart
 expect "root markdown" "" README.md
 expect "nested markdown outside the list" "server" crates/relay/AGENTS.md
 expect "a new directory" "server" brand-new/thing.txt
-expect "server only" "server" crates/features/library/src/files.rs
+expect "server only" "server" crates/features/library/src/lib.rs
 expect "mixed" "server site" site/src/a.astro web/src/b.tsx
 expect "pub bump" "android flatpak windows_app" player/pubspec.lock
 expect "cargo bump" "release_build server windows_server" Cargo.lock
@@ -102,6 +103,14 @@ got="$(
 paths="$(sed -n '/^    paths:$/,/^  [a-z]/p' .github/workflows/ci-platforms.yml | sed -n "s/^      - '\(.*\)'$/\1/p" | sort)"
 [ "$paths" = "$(scripts/ci-changes.sh platform-globs | sort)" ] ||
   note_failure "the paths of ci-platforms.yml differ from 'ci-changes.sh platform-globs'"
+
+# A pull request that edits Windows-only code must run the Windows jobs. Tests are
+# left out: they run on Linux too, and a skip there breaks nothing.
+while IFS= read -r file; do
+  printf '%s\n' "$file" > "$tmp/files"
+  scripts/ci-changes.sh files "$tmp/files" | grep -qx 'windows_server=true' ||
+    note_failure "$file has code for Windows: add it to windows_server in scripts/ci-changes.sh and to the paths of ci-platforms.yml"
+done < <(git grep -lE 'cfg.*(\bwindows\b|not\(unix\))' -- 'crates/**/src/**.rs' ':!crates/relay')
 
 [ "$fail" -eq 0 ] && echo "ci-changes-test.sh: ok"
 exit "$fail"

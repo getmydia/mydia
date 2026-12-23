@@ -9,9 +9,9 @@ crates or a lock file. For any other branch, start it by hand:
 gh workflow run ci-platforms.yml -R getmydia/mydia --ref <branch>
 ```
 
-A run whose Android inputs already built once skips the APK, so look for it in an
-earlier run. These builds are the fastest way to try a change before it reaches a
-release.
+An automatic run skips the APK when one was already built from the same inputs. A
+run you start by hand always builds it. These builds are the fastest way to try a
+change before it reaches a release.
 
 CI builds are not release builds. The Windows build is unsigned and the APK
 carries a debug key.
