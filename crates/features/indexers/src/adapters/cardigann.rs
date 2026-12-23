@@ -745,6 +745,18 @@ fn status_error(reply: &RawReply) -> IndexerError {
     }
 }
 
+/// Why a reply is not a usable results page: a non-200 status, or a 200 block
+/// page without result rows. `None` when it is usable.
+fn reply_error(definition: &ParsedDefinition, reply: &RawReply) -> Option<IndexerError> {
+    if reply.status != 200 {
+        return Some(status_error(reply));
+    }
+    let body = decode_body(reply, &definition.encoding);
+    let title = block_page_fingerprint(&body)?;
+    (!row_selector_has_rows(definition, &body))
+        .then(|| IndexerError::search_failed(format!("Blocked page: {title}")))
+}
+
 async fn execute_on_candidates(
     net: &Client,
     definition: &ParsedDefinition,
@@ -828,24 +840,14 @@ async fn execute_on_candidates(
                 return Err(error);
             }
         };
-        let body = decode_body(&reply, &definition.encoding);
-        if reply.status == 200 {
-            if let Some(title) = block_page_fingerprint(&body)
-                && !row_selector_has_rows(definition, &body)
-            {
-                last_error = Some(IndexerError::search_failed(format!(
-                    "Blocked page: {title}"
-                )));
-                continue;
-            }
+        let Some(error) = reply_error(definition, &reply) else {
             return Ok(Attempt {
                 reply,
                 used_base: candidate.clone(),
                 flaresolverr_required,
                 session_sent,
             });
-        }
-        let error = status_error(&reply);
+        };
         if is_retryable(&error) {
             last_error = Some(error);
             continue;
@@ -1067,6 +1069,7 @@ pub async fn search_defined(
     search_defined_until(net, definition, config, query, opts, paging_deadline()).await
 }
 
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 async fn search_defined_until(
     net: &Client,
     definition: &ParsedDefinition,

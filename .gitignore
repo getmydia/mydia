@@ -41,6 +41,9 @@ docs/.venv/
 # Rust build artifacts
 **/target/
 
+# The benchmark's Prowlarr: its database and API key
+/bench/cardigann/data/
+
 # Cookie jars (from HTTP clients)
 cookie.jar
 

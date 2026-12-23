@@ -11,9 +11,11 @@ use crate::common;
 
 use chrono::{DateTime, Duration, TimeZone as _, Utc};
 use mydia_core::clock::Clock as _;
+use mydia_db::Backend;
 use mydia_db::harness::backends;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_indexers::cardigann::session::SessionManager;
+use mydia_indexers::cardigann::support::EngineSupport;
 use mydia_indexers::definitions::{DEFAULT_CARDIGANN_RATE_LIMIT, Definitions};
 use mydia_indexers::entities::cardigann_definitions;
 use mydia_indexers::health::RuntimeState;
@@ -732,4 +734,39 @@ async fn health_summary_counts_library_trackers_and_rolls_up_the_enabled_ones() 
         trackers.sort();
         assert_eq!(trackers, ["healthy", "unhealthy", "unknown"]);
     }
+}
+
+#[tokio::test]
+async fn a_definition_carries_the_engines_it_was_verified_on() {
+    let env = common::test_env(Backend::Sqlite, &[], "").await;
+    let now = env.clock.now();
+    let support = EngineSupport::bundled();
+    let mut ids: Vec<&str> = support
+        .verified
+        .keys()
+        .map(String::as_str)
+        .take(3)
+        .collect();
+    ids.push("not-in-the-benchmark");
+    let definitions = Definitions::new(env.db.db().clone());
+    for id in ids {
+        let model = insert_definition(&env, "http://tracker.example", now, id).await;
+        let view = definitions.get(&model.id.0.to_string()).await.unwrap();
+        assert_eq!(view.verified_engines, support.verified_engines(id), "{id}");
+    }
+}
+
+#[tokio::test]
+async fn a_stored_definition_is_created_and_then_updated() {
+    let env = common::test_env(Backend::Sqlite, &[], "").await;
+    let now = env.clock.now();
+    let definitions = Definitions::new(env.db.db().clone());
+    let yaml = definition_yaml("http://tracker.example");
+    assert!(definitions.store(&yaml, "file.yml", now).await.unwrap());
+    let renamed = yaml.replace("name: FakeHealth", "name: Renamed");
+    assert!(!definitions.store(&renamed, "file.yml", now).await.unwrap());
+    let model = definitions.get_by_indexer_id("fakehealth").await.unwrap();
+    let model = model.unwrap();
+    assert_eq!(model.name, "Renamed");
+    assert_eq!(model.definition, renamed);
 }

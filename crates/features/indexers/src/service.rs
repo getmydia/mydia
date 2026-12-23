@@ -799,6 +799,7 @@ impl IndexersService {
     /// callbacks: `on_start` receives one `pending` entry per target before
     /// any request is made, and `on_indexer_result` one settled entry per
     /// target in completion order.
+    #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     pub async fn search_all_with_progress<FStart, FResult>(
         &self,
         query: &str,

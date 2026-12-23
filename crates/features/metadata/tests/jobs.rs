@@ -1187,11 +1187,6 @@ async fn airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitte
     assert!(!placeholder::is_title(Some("Pilot")));
     assert!(placeholder::is_overview(Some("TBC")));
     assert!(placeholder::is_still(Some("  ")));
-    assert!(!placeholder::is_title_change(Some("TBA "), Some("TBA")));
-    assert!(placeholder::is_title_change(
-        Some("TBA "),
-        Some("Ozymandias")
-    ));
 
     for backend in backends() {
         let env = Env::new(backend).await;

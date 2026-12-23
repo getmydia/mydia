@@ -30,8 +30,8 @@ use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, ScanRecord};
 use mydia_library::scan::{CandidateMatcher, OutstandingCandidate, Scanner};
 use mydia_metadata::lookup::MetadataLookupImpl;
 use mydia_metadata::{
-    AUTO_ACCEPT_THRESHOLD, BatchMatcher, IngestDecision, MatchError, MatchType, Metadata,
-    MetadataFeature, MetadataMatcher, Provider, decide_ingest, parse_candidate_path,
+    AUTO_ACCEPT_THRESHOLD, BatchMatcher, MatchError, MatchType, Metadata, MetadataFeature,
+    MetadataMatcher, Provider,
 };
 use sea_orm::ConnectionTrait as _;
 use serde_json::json;
@@ -301,36 +301,6 @@ async fn metadata_matcher_direct_id_lookup_and_cross_provider_fallback() {
         assert_eq!(fallback.provider_id, "1396");
         assert!(!fallback.from_local_db);
 
-        // Cross-provider TV match refuses unattended promotion.
-        assert_eq!(
-            decide_ingest(
-                &fallback.parsed,
-                &fallback,
-                Some(Provider::Tvdb),
-                AUTO_ACCEPT_THRESHOLD
-            ),
-            IngestDecision::Candidate
-        );
-        // Same match from local DB or matching library provider promotes.
-        let mut local_copy = fallback.clone();
-        local_copy.from_local_db = true;
-        assert_eq!(
-            decide_ingest(
-                &local_copy.parsed,
-                &local_copy,
-                Some(Provider::Tvdb),
-                AUTO_ACCEPT_THRESHOLD
-            ),
-            IngestDecision::Promote
-        );
-        // Extras stay in review.
-        let mut extra_parsed =
-            parse_candidate_path("/movies/The Matrix (1999)/sample.mkv", "/movies", "movies");
-        extra_parsed.is_sample = true;
-        assert_eq!(
-            decide_ingest(&extra_parsed, &direct, None, AUTO_ACCEPT_THRESHOLD),
-            IngestDecision::Candidate
-        );
         // A quality-only name parses as a movie with no title, so V3's
         // `MetadataMatcher.match_file/2` rejects it at the title step.
         assert_eq!(

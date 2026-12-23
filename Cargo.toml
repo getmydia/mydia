@@ -2,6 +2,7 @@
 resolver = "3"
 # Explicit list: every new crate must be added here.
 members = [
+    "bench/cardigann",
     "crates/features/accounts",
     "crates/features/collections",
     "crates/features/downloads",

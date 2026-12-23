@@ -8352,6 +8352,12 @@ export interface components {
             /** @description `CARDIGANN_ENGINE` pins the engine. */
             locked: boolean;
             transition?: null | components["schemas"]["CardigannTransition"];
+            /**
+             * Format: date
+             * @description The day the engines were compared with Prowlarr, which is what
+             *     `verified_engines` of a definition rests on.
+             */
+            verified_on?: string | null;
         };
         /**
          * @description `CardigannSummary`: the engine serving searches, the library trackers and
@@ -9879,6 +9885,11 @@ export interface components {
             type: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * @description The engines whose results matched Prowlarr's on this tracker. Empty
+             *     when neither was verified, which does not mean that it is broken.
+             */
+            verified_engines: components["schemas"]["CardigannEngineKind"][];
         };
         /** @description Result of a Cardigann health check (`CardigannHealthCheck.test_result`). */
         IndexerCardigannTestResult: {

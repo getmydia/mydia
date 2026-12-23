@@ -459,17 +459,6 @@ pub fn detect_season_folders(
     folders
 }
 
-/// Counts the number of NFO files that would be written for a media item in
-/// a library path (`NfoWriter.count_nfo_files/2`).
-pub fn count_nfo_files(item: &NfoMediaItem, library_path: &NfoLibraryPath) -> usize {
-    let files = active_files(item, library_path);
-    match item.media_type.as_str() {
-        "movie" => files.len(),
-        "tv_show" => 1 + files.len() + detect_season_folders(&files, library_path).len(),
-        _ => 0,
-    }
-}
-
 fn find_show_root_parts(parts: &[String]) -> Vec<String> {
     if parts.len() < 2 {
         return Vec::new();
@@ -849,13 +838,6 @@ mod tests {
             detect_season_folders(&files, &s3_path)[0],
             (1, "s3://media/tv/Breaking Bad/Season 01".to_owned())
         );
-
-        let item = NfoMediaItem {
-            media_type: "tv_show".to_owned(),
-            files,
-            ..show(None)
-        };
-        assert_eq!(count_nfo_files(&item, &path), 1 + 3 + 2);
     }
 
     #[test]

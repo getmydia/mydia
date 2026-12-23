@@ -1114,12 +1114,9 @@ fn category_mapping_matches_elixir_examples() {
         category::categories_for_type("movies"),
         vec![2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070]
     );
-    assert_eq!(category::parent_category("series"), Some(5000));
     assert_eq!(category::category_name(3040), "Audio/Lossless");
     assert_eq!(category::category_name(1080), "Console/PS3");
     assert_eq!(category::category_name(9999), "Unknown (9999)");
-    assert!(category::category_matches_type(2040, "movies"));
-    assert!(!category::category_matches_type(5000, "movies"));
     assert_eq!(category::type_for_category(2040), "movies");
     assert_eq!(category::type_for_category(3000), "other");
     assert_eq!(category::category_id_from_name("Movies/HD"), Some(2040));

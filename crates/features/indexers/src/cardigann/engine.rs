@@ -18,7 +18,7 @@ use mydia_core::clock::Clock;
 use mydia_core::error_report::catch_panic;
 use mydia_db::Db;
 use mydia_events::{Audience, Event, EventBus};
-use mydia_net::{Client, Egress};
+use mydia_net::{Client, Egress, NetworkMeter};
 use mydia_settings::ConfigReloaded;
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
@@ -33,6 +33,7 @@ use super::prowlarr::{
 };
 use super::scope;
 use super::session::{SessionManager, parse_config};
+use super::support::EngineSupport;
 use crate::adapters::SearchOptions;
 use crate::adapters::cardigann::{
     CardigannConfig, SearchOutcome, search_defined, search_defined_with_session,
@@ -95,18 +96,34 @@ pub trait EngineSource: Send + Sync {
 pub struct BuiltinEngine {
     db: Db,
     config: ConfigHandle,
+    meter: Option<NetworkMeter>,
 }
 
 impl BuiltinEngine {
     pub fn new(db: Db, config: ConfigHandle) -> Self {
-        Self { db, config }
+        Self {
+            db,
+            config,
+            meter: None,
+        }
+    }
+
+    /// Adds the time of its requests to `meter`, for `cardigann-bench`.
+    #[must_use]
+    pub fn metered(mut self, meter: NetworkMeter) -> Self {
+        self.meter = Some(meter);
+        self
     }
 
     fn net(&self) -> Client {
-        Client::for_category(Egress::Indexers, &self.config.current())
+        let net = Client::for_category(Egress::Indexers, &self.config.current());
+        match &self.meter {
+            Some(meter) => net.metered(meter.clone()),
+            None => net,
+        }
     }
 
-    async fn search(
+    pub async fn search(
         &self,
         req: &EngineRequest<'_>,
         query: &str,
@@ -150,7 +167,7 @@ impl BuiltinEngine {
         }))
     }
 
-    async fn resolve_download(
+    pub async fn resolve_download(
         &self,
         name: &str,
         url: &str,
@@ -590,6 +607,7 @@ impl CardigannEngines {
             active: state.active(),
             cache_bytes: state.cache_bytes,
             transition: state.transition.clone(),
+            verified_on: EngineSupport::bundled().verified_on,
         }
     }
 
@@ -883,7 +901,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, reason = "test: a setup failure must fail it")]
 
     use std::collections::HashMap;
     use std::thread;

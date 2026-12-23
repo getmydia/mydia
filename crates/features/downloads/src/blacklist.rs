@@ -76,35 +76,6 @@ pub fn fallback_guid(indexer: Option<&str>, title: Option<&str>, size: Option<i6
     out
 }
 
-/// `Blacklists.release_guid/1`: the result's own guid, else the fallback.
-pub fn release_guid(result: &Value) -> String {
-    if let Some(guid) = result.get("guid").and_then(Value::as_str)
-        && !guid.is_empty()
-    {
-        return guid.to_owned();
-    }
-    fallback_guid(
-        result.get("indexer").and_then(Value::as_str),
-        result.get("title").and_then(Value::as_str),
-        result.get("size").and_then(Value::as_i64),
-    )
-}
-
-/// `Blacklists.release_guids/1`: primary guid plus the legacy fallback.
-pub fn release_guids(result: &Value) -> Vec<String> {
-    let primary = release_guid(result);
-    let legacy = fallback_guid(
-        result.get("indexer").and_then(Value::as_str),
-        result.get("title").and_then(Value::as_str),
-        result.get("size").and_then(Value::as_i64),
-    );
-    if legacy == primary {
-        vec![primary]
-    } else {
-        vec![primary, legacy]
-    }
-}
-
 pub fn info_hash_from_url(url: Option<&str>) -> Option<String> {
     torrent_hash::info_hash_from_url(url?)
 }
@@ -244,18 +215,6 @@ impl Downloads {
         ReleaseBlacklistView::try_from(inserted)
     }
 
-    /// `Blacklists.add/4` with default options.
-    pub async fn add_blacklist_default(
-        &self,
-        indexer: &str,
-        guid: &str,
-        title: &str,
-        failure_reason: &str,
-    ) -> Result<ReleaseBlacklistView, DownloadsError> {
-        self.add_blacklist(indexer, guid, title, failure_reason, &BanOptions::default())
-            .await
-    }
-
     /// `Blacklists.blacklisted?/2`: active ban for normalized `(indexer, guid)`,
     /// matching either `guid` or `fallback_guid`.
     pub async fn is_blacklisted(&self, indexer: &str, guid: &str) -> Result<bool, DownloadsError> {
@@ -340,15 +299,6 @@ impl Downloads {
         Ok(reasons)
     }
 
-    /// `Blacklists.get!/1`.
-    pub async fn get_blacklist(&self, id: Uuid) -> Result<ReleaseBlacklistView, DownloadsError> {
-        let row = release_blacklist::Entity::find_by_id(DbUuid(id))
-            .one(self.db.conn())
-            .await?
-            .ok_or_else(|| DownloadsError::not_found("Blacklist row"))?;
-        ReleaseBlacklistView::try_from(row)
-    }
-
     /// `Blacklists.remove/1`.
     pub async fn remove_blacklist(&self, id: Uuid) -> Result<(), DownloadsError> {
         let result = release_blacklist::Entity::delete_by_id(DbUuid(id))
@@ -391,42 +341,6 @@ impl Downloads {
             }
         }
         Ok(deleted)
-    }
-
-    /// Rejects blacklisted results (`Blacklists.reject_blacklisted/2`),
-    /// matching `(indexer, guid)`/fallback and magnet infohash. Results are
-    /// expected to carry `indexer`, `guid`/`title`/`size`, `download_url`.
-    pub async fn reject_blacklisted(
-        &self,
-        results: Vec<Value>,
-    ) -> Result<Vec<Value>, DownloadsError> {
-        let mut out = Vec::with_capacity(results.len());
-        for result in results {
-            let indexer = result.get("indexer").and_then(Value::as_str);
-            let Some(indexer) = indexer.filter(|v| !v.is_empty()) else {
-                out.push(result);
-                continue;
-            };
-            let keys = release_guids(&result);
-            let mut banned = false;
-            for guid in &keys {
-                if self.is_blacklisted(indexer, guid).await? {
-                    banned = true;
-                    break;
-                }
-            }
-            if !banned
-                && let Some(hash) =
-                    info_hash_from_url(result.get("download_url").and_then(Value::as_str))
-                && self.active_blacklist_by_info_hash(&hash).await?.is_some()
-            {
-                banned = true;
-            }
-            if !banned {
-                out.push(result);
-            }
-        }
-        Ok(out)
     }
 
     /// Best-effort `Queue.blacklist_release/2`: inserts the download's

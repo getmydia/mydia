@@ -61,6 +61,7 @@ pub async fn set(
     .await
 }
 
+#[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 pub async fn set_many(
     db: &Db,
     settings: &PluginSettings,

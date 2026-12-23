@@ -64,18 +64,6 @@ pub fn get_backoff_duration(failure_count: i32) -> i64 {
     BACKOFF_SCHEDULE[index]
 }
 
-pub fn format_backoff_duration(seconds: i64) -> String {
-    if seconds < 60 {
-        format!("{seconds} seconds")
-    } else if seconds < 3600 {
-        format!("{} minutes", seconds / 60)
-    } else if seconds < 86_400 {
-        format!("{} hours", seconds / 3600)
-    } else {
-        format!("{} days", seconds / 86_400)
-    }
-}
-
 pub fn calculate_next_eligible(failure_count: i32, now: DateTime<Utc>) -> DateTime<Utc> {
     now + Duration::seconds(get_backoff_duration(failure_count))
 }

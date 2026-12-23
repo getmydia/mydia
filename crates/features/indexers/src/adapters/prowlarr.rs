@@ -244,6 +244,35 @@ async fn privacy_by_indexer_id(
         .collect()
 }
 
+/// The declared protocol, else the one the item's links imply.
+fn download_protocol(item: &Value) -> Option<&'static str> {
+    match item
+        .get("downloadProtocol")
+        .or_else(|| item.get("protocol"))
+        .and_then(Value::as_str)
+    {
+        Some("torrent") => Some("torrent"),
+        Some("usenet") => Some("nzb"),
+        _ => {
+            if item
+                .get("magnetUrl")
+                .and_then(Value::as_str)
+                .is_some_and(|v| !v.is_empty())
+            {
+                Some("torrent")
+            } else if item
+                .get("downloadUrl")
+                .and_then(Value::as_str)
+                .is_some_and(|v| v.contains(".nzb"))
+            {
+                Some("nzb")
+            } else {
+                None
+            }
+        }
+    }
+}
+
 fn parse_result_item(
     item: &Value,
     indexer_name: &str,
@@ -291,31 +320,7 @@ fn parse_result_item(
         .get("publishDate")
         .and_then(Value::as_str)
         .and_then(parse_datetime);
-    let protocol = match item
-        .get("downloadProtocol")
-        .or_else(|| item.get("protocol"))
-        .and_then(Value::as_str)
-    {
-        Some("torrent") => Some("torrent"),
-        Some("usenet") => Some("nzb"),
-        _ => {
-            if item
-                .get("magnetUrl")
-                .and_then(Value::as_str)
-                .is_some_and(|v| !v.is_empty())
-            {
-                Some("torrent")
-            } else if item
-                .get("downloadUrl")
-                .and_then(Value::as_str)
-                .is_some_and(|v| v.contains(".nzb"))
-            {
-                Some("nzb")
-            } else {
-                None
-            }
-        }
-    };
+    let protocol = download_protocol(item);
     let (seeders, leechers, nzb_grabs) = match protocol {
         Some("nzb") => (None, None, parse_int_value(item.get("grabs"))),
         _ => (

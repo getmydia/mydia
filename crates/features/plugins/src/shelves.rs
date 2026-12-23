@@ -765,6 +765,10 @@ fn backoff_seconds(failures: i32, ttl: i64) -> i64 {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a separate input of the call"
+)]
 async fn update_shelf(
     db: &Db,
     clock: &dyn Clock,

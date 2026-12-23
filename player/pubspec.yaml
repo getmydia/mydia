@@ -47,7 +47,7 @@ dependencies:
   # usesDataProtectionKeychain was ignored and every keychain call failed with
   # -34018 on an app signed without a keychain access group.
   flutter_secure_storage: ^11.2.0
-  cached_network_image: ^4.0.7
+  cached_network_image: ^4.1.1
   # ImageRenderMethodForWeb lives here, not in cached_network_image's exports.
   # core/cache/artwork_decode.dart picks HttpGet so web decodes honour a size.
   cached_network_image_platform_interface: ^5.0.4

@@ -32,7 +32,8 @@ player/lib/l10n/gen
 # Rust build artifacts of the crates outside the workspace
 **/target
 
-# Never read by an image build
+# Never read by an image build. The benchmark's data holds Prowlarr's API key.
+bench/cardigann/data
 screenshots
 site
 infra

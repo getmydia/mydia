@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use mydia_db::types::{DbUuid, UtcSeconds};
-use mydia_library::hooks::{SidecarReconcileFile, SidecarTally};
+use mydia_library::hooks::{SidecarEntry, SidecarReconcileFile, SidecarTally};
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
@@ -109,10 +109,6 @@ impl From<Tally> for SidecarTally {
 }
 
 /// `Sidecars.reconcile_all/1` over the files the library chose sidecars for.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one reconcile/tally pass mirroring Sidecars.reconcile_dir/5"
-)]
 pub(crate) async fn reconcile(
     service: &Subtitles,
     files: &[SidecarReconcileFile],
@@ -164,62 +160,71 @@ pub(crate) async fn reconcile(
             if known.contains(entry.path.as_str()) {
                 continue;
             }
-            let Some(content) = &entry.content else {
-                tally.skipped += 1;
-                continue;
-            };
-            let format = match detect(content) {
-                Ok(format) => format,
-                Err(error) => {
-                    tracing::info!(
-                        path = %entry.path,
-                        ?error,
-                        "Sidecar unreadable or unrecognized"
-                    );
-                    tally.skipped += 1;
-                    continue;
-                }
-            };
-            let parsed = parse_filename(&entry.name, &file.media_basename);
-            let hash = content_hash(content);
-            let now = UtcSeconds::new(service.clock.now());
-            let row = subtitles::ActiveModel {
-                id: Set(DbUuid(Uuid::new_v4())),
-                media_file_id: Set(DbUuid(file.media_file_id)),
-                language: Set(parsed.language),
-                provider: Set("sidecar".into()),
-                subtitle_hash: Set(hash),
-                file_path: Set(entry.path.clone()),
-                format: Set(format.to_owned()),
-                rating: Set(None),
-                download_count: Set(None),
-                hearing_impaired: Set(parsed.hearing_impaired),
-                inserted_at: Set(now),
-                updated_at: Set(now),
-                origin: Set("sidecar".into()),
-                forced: Set(parsed.forced),
-            };
-            match row.insert(service.db.conn()).await {
-                Ok(subtitle) => {
-                    tally.adopted += 1;
-                    service
-                        .enqueue_resync(file.media_file_id, &subtitle.id.0.to_string())
-                        .await;
-                }
-                Err(error) => {
-                    // The common cause is the (media_file_id, subtitle_hash)
-                    // unique index: two byte-identical sidecars for one file.
-                    tracing::info!(
-                        path = %entry.path,
-                        %error,
-                        "Sidecar not adopted"
-                    );
-                    tally.skipped += 1;
-                }
-            }
+            adopt_sidecar(service, file, entry, &mut tally).await;
         }
     }
     Ok(tally.into())
+}
+
+async fn adopt_sidecar(
+    service: &Subtitles,
+    file: &SidecarReconcileFile,
+    entry: &SidecarEntry,
+    tally: &mut Tally,
+) {
+    let Some(content) = &entry.content else {
+        tally.skipped += 1;
+        return;
+    };
+    let format = match detect(content) {
+        Ok(format) => format,
+        Err(error) => {
+            tracing::info!(
+                path = %entry.path,
+                ?error,
+                "Sidecar unreadable or unrecognized"
+            );
+            tally.skipped += 1;
+            return;
+        }
+    };
+    let parsed = parse_filename(&entry.name, &file.media_basename);
+    let hash = content_hash(content);
+    let now = UtcSeconds::new(service.clock.now());
+    let row = subtitles::ActiveModel {
+        id: Set(DbUuid(Uuid::new_v4())),
+        media_file_id: Set(DbUuid(file.media_file_id)),
+        language: Set(parsed.language),
+        provider: Set("sidecar".into()),
+        subtitle_hash: Set(hash),
+        file_path: Set(entry.path.clone()),
+        format: Set(format.to_owned()),
+        rating: Set(None),
+        download_count: Set(None),
+        hearing_impaired: Set(parsed.hearing_impaired),
+        inserted_at: Set(now),
+        updated_at: Set(now),
+        origin: Set("sidecar".into()),
+        forced: Set(parsed.forced),
+    };
+    match row.insert(service.db.conn()).await {
+        Ok(subtitle) => {
+            tally.adopted += 1;
+            service
+                .enqueue_resync(file.media_file_id, &subtitle.id.0.to_string())
+                .await;
+        }
+        Err(error) => {
+            // The common cause is the (media_file_id, subtitle_hash)
+            // unique index: two byte-identical sidecars for one file.
+            tracing::info!(
+                path = %entry.path,
+                %error,
+                "Sidecar not adopted"
+            );
+            tally.skipped += 1;
+        }
+    }
 }
 
 impl Subtitles {

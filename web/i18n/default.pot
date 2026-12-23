@@ -3053,8 +3053,8 @@ msgid "Build a smart collection with your own rules, then use \"Pin to sidebar\"
 msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
-#: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/indexers/manualSearch/IndexerSearchStatus.tsx
+#: web/src/features/indexers/presentation.ts
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/quality/CustomFormatsPage.tsx
 msgid "Built-in"
@@ -10922,6 +10922,10 @@ msgstr ""
 msgid "Only smart collections can be pinned to the sidebar"
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Only verified on this engine: %{names}."
+msgstr ""
+
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Open %{name}"
 msgstr ""
@@ -11832,7 +11836,7 @@ msgstr ""
 msgid "Prowlarr"
 msgstr ""
 
-#: web/src/features/indexers/EngineSection.tsx
+#: web/src/features/indexers/presentation.ts
 msgid "Prowlarr-based"
 msgstr ""
 
@@ -13887,6 +13891,14 @@ msgstr ""
 
 #: web/src/features/library/detail/Pickers.tsx
 msgid "Search prefers releases with this audio. A language other than the original falls back to the original."
+msgstr ""
+
+#: web/src/features/indexers/VerifiedBadge.tsx
+msgid "Search results matched Prowlarr's on the %{engine} engine (checked %{date})."
+msgstr ""
+
+#: web/src/features/indexers/VerifiedBadge.tsx
+msgid "Search results matched Prowlarr's only on the %{engine} engine (checked %{date}). Change it under How library indexers run."
 msgstr ""
 
 #: web/src/features/library/detail/Pickers.tsx
@@ -17418,8 +17430,16 @@ msgstr ""
 msgid "Verification Status"
 msgstr ""
 
+#: web/src/features/indexers/VerifiedBadge.tsx
+msgid "Verified"
+msgstr ""
+
 #: web/src/features/library/detail/fileMenu.tsx
 msgid "Verified on %{date}"
+msgstr ""
+
+#: web/src/features/indexers/VerifiedBadge.tsx
+msgid "Verified on %{engine}"
 msgstr ""
 
 #: web/src/features/accounts/TotpPage.tsx

@@ -13,6 +13,7 @@ use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum_extra::extract::cookie::CookieJar;
+use chrono::{DateTime, Utc};
 use mydia_config::ServerConfig;
 use mydia_http::AppState;
 use mydia_http::auth::{AuthRejection, CurrentUser, SESSION_COOKIE};
@@ -27,7 +28,7 @@ use super::{
     verify_passkey_challenge,
 };
 use crate::authn::{LoginError, LoginOutcome};
-use crate::oidc::{OIDC_LINK_INTENT, OIDC_STATE, OidcState, STATE_TTL};
+use crate::oidc::{OIDC_LINK_INTENT, OIDC_STATE, OidcLogin, OidcState, STATE_TTL};
 use crate::passkeys::credential_param;
 use crate::themes::export_theme;
 use crate::{AuthType, OidcError};
@@ -670,10 +671,6 @@ async fn oidc_callback_post(
     handle_oidc_callback(&state, &auth, &provider, jar, params).await
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "mirrors AuthController.callback/2's branching"
-)]
 async fn handle_oidc_callback(
     state: &AppState,
     auth: &crate::authn::AccountsAuthenticator,
@@ -736,41 +733,64 @@ async fn handle_oidc_callback(
         }
     };
     if has_intent {
-        let target = "/profile";
-        let Some((intent_user_id, issued_at)) = intent else {
-            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
-        };
-        if now.timestamp().saturating_sub(issued_at) > STATE_TTL.num_seconds() {
-            tracing::info!(
-                user_id = %intent_user_id,
-                "OIDC link not completed: expired"
-            );
-            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
-        }
-        let session_user = match jar.get(SESSION_COOKIE).map(|c| c.value().to_owned()) {
-            Some(token) => auth.access_token_user(&token).await.ok().flatten(),
-            None => None,
-        };
-        let Some(session_user_id) = session_user else {
-            tracing::info!("OIDC link not completed: no session");
-            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
-        };
-        if session_user_id != intent_user_id {
-            tracing::info!("OIDC link not completed: user mismatch");
-            return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
-        }
-        return match auth
-            .accounts()
-            .link_oidc_identity(intent_user_id, &login.sub, "oidc")
-            .await
-        {
-            Ok(_) => (clear_oidc_cookies(jar, secure), found("/profile")).into_response(),
-            Err(error) => {
-                tracing::warn!(%error, "OIDC link failed");
-                oidc_failure_response(auth, &jar, secure, &error, target)
-            }
-        };
+        return complete_oidc_link(auth, jar, secure, intent, &login.sub, now).await;
     }
+    complete_oidc_sign_in(auth, jar, secure, login, target).await
+}
+
+/// Links the verified OIDC identity to the account that asked for it, only
+/// while that account is still the signed-in one.
+async fn complete_oidc_link(
+    auth: &crate::authn::AccountsAuthenticator,
+    jar: CookieJar,
+    secure: bool,
+    intent: Option<(Uuid, i64)>,
+    sub: &str,
+    now: DateTime<Utc>,
+) -> Response {
+    let target = "/profile";
+    let Some((intent_user_id, issued_at)) = intent else {
+        return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
+    };
+    if now.timestamp().saturating_sub(issued_at) > STATE_TTL.num_seconds() {
+        tracing::info!(
+            user_id = %intent_user_id,
+            "OIDC link not completed: expired"
+        );
+        return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
+    }
+    let session_user = match jar.get(SESSION_COOKIE).map(|c| c.value().to_owned()) {
+        Some(token) => auth.access_token_user(&token).await.ok().flatten(),
+        None => None,
+    };
+    let Some(session_user_id) = session_user else {
+        tracing::info!("OIDC link not completed: no session");
+        return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
+    };
+    if session_user_id != intent_user_id {
+        tracing::info!("OIDC link not completed: user mismatch");
+        return oidc_error_response(auth, &jar, secure, "oidc_link_expired", None, target);
+    }
+    match auth
+        .accounts()
+        .link_oidc_identity(intent_user_id, sub, "oidc")
+        .await
+    {
+        Ok(_) => (clear_oidc_cookies(jar, secure), found("/profile")).into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "OIDC link failed");
+            oidc_failure_response(auth, &jar, secure, &error, target)
+        }
+    }
+}
+
+async fn complete_oidc_sign_in(
+    auth: &crate::authn::AccountsAuthenticator,
+    jar: CookieJar,
+    secure: bool,
+    login: OidcLogin,
+    target: &str,
+) -> Response {
     match auth
         .accounts()
         .upsert_user_from_oidc(&login.sub, "oidc", login.attrs)

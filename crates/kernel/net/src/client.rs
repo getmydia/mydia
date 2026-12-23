@@ -2,8 +2,9 @@
 
 use std::net::SocketAddr;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Once, PoisonError, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use mydia_config::Config;
@@ -101,6 +102,18 @@ struct Clients {
     vpn_auth: Option<String>,
 }
 
+/// Adds up the time [`Client::raw`] spends on requests, reading the answer
+/// included. Clones add to the same total.
+#[derive(Clone, Debug, Default)]
+pub struct NetworkMeter(Arc<AtomicU64>);
+
+impl NetworkMeter {
+    #[must_use]
+    pub fn elapsed(&self) -> Duration {
+        Duration::from_micros(self.0.load(Ordering::Relaxed))
+    }
+}
+
 /// One `reqwest` client set and the proxy rule it follows. Cheap to clone.
 ///
 /// The underlying clients are rebuilt when the VPN gate publishes new proxy
@@ -111,6 +124,7 @@ pub struct Client {
     rule: Option<Arc<ProxyRule>>,
     explicit: Option<ExplicitProxy>,
     category: Egress,
+    meter: Option<NetworkMeter>,
 }
 
 impl std::fmt::Debug for Client {
@@ -246,6 +260,7 @@ impl Client {
             rule,
             explicit: None,
             category,
+            meter: None,
         }
     }
 
@@ -272,6 +287,7 @@ impl Client {
             rule: None,
             explicit: Some(explicit),
             category: Egress::Other,
+            meter: None,
         }
     }
 
@@ -283,7 +299,15 @@ impl Client {
             rule: None,
             explicit: None,
             category: Egress::Other,
+            meter: None,
         }
+    }
+
+    /// The same client, with the time of its requests added to `meter`.
+    #[must_use]
+    pub fn metered(mut self, meter: NetworkMeter) -> Self {
+        self.meter = Some(meter);
+        self
     }
 
     /// The current underlying clients, rebuilt when the VPN gate's proxy
@@ -584,6 +608,19 @@ impl Client {
     /// Sends a caller-built request (`GET`/`POST`/`PUT`/... with headers and
     /// body); any status is an answer.
     pub async fn raw(
+        &self,
+        request: crate::raw::RawRequest,
+    ) -> Result<crate::raw::RawReply, NetError> {
+        let started = Instant::now();
+        let reply = self.exchange(request).await;
+        if let Some(NetworkMeter(total)) = &self.meter {
+            let spent = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+            total.fetch_add(spent, Ordering::Relaxed);
+        }
+        reply
+    }
+
+    async fn exchange(
         &self,
         request: crate::raw::RawRequest,
     ) -> Result<crate::raw::RawReply, NetError> {

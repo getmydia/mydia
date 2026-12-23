@@ -671,6 +671,29 @@ fn parse_session_id(id: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(id).map_err(|_| ApiError::not_found("setup session not found"))
 }
 
+fn manifest_flag(manifest: Option<&Value>, key: &str) -> bool {
+    manifest
+        .and_then(|m| m.get(key))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// The granted `net:http` hosts, else the ones the manifest asks for.
+fn network_hosts(granted: &Map<String, Value>, capabilities: &Value) -> Vec<String> {
+    granted
+        .get("net:http")
+        .and_then(Value::as_array)
+        .or_else(|| capabilities.get("net:http").and_then(Value::as_array))
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 async fn config_view(
     service: &PluginsService,
     config: &ConfigRecord,
@@ -685,18 +708,12 @@ async fn config_view(
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let multi_instance = manifest_map
-        .and_then(|m| m.get("multi_instance"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let multi_instance = manifest_flag(manifest_map, "multi_instance");
     let category = manifest_map
         .and_then(|m| m.get("category"))
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let setup = manifest_map
-        .and_then(|m| m.get("setup"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let setup = manifest_flag(manifest_map, "setup");
     let description = manifest_map
         .and_then(|m| m.get("description"))
         .and_then(Value::as_str)
@@ -721,18 +738,7 @@ async fn config_view(
     let failures = shelves::failure_summary(&service.db, &config.slug).await?;
     let granted = config.granted_capabilities.clone();
     let ungranted = PluginsService::ungranted_capabilities(config);
-    let network_hosts: Vec<String> = granted
-        .get("net:http")
-        .and_then(Value::as_array)
-        .or_else(|| capabilities.get("net:http").and_then(Value::as_array))
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
+    let network_hosts = network_hosts(&granted, &capabilities);
     let page_writes =
         capabilities.get("surfaces:write").is_some() && capabilities.get("surfaces:page").is_some();
     let has_settings = (!settings_schema.is_empty() && !multi_instance) || page_writes;

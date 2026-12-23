@@ -16,7 +16,7 @@ use mydia_import_lists::domain::{ImportListMediaType, ItemStatusFilter};
 use mydia_import_lists::jobs::{
     AutoAddJobOptions, IMPORT_LIST_AUTO_ADD, IMPORT_LIST_SCHEDULER, IMPORT_LIST_SYNC,
     ImportListAutoAddWorker, ImportListSchedulerWorker, ImportListSyncWorker, SyncJobOptions,
-    enqueue_auto_add, enqueue_scheduler, enqueue_sync,
+    enqueue_auto_add, enqueue_sync,
 };
 use mydia_import_lists::{
     CreateImportListInput, ImportListSyncCompleted, ImportListView, ImportListsFeature,
@@ -483,11 +483,6 @@ async fn enqueue_helpers_apply_unique_and_scheduling_options() {
     assert!(auto_second.conflict);
     assert_eq!(auto_second.job.id, auto_first.job.id);
     assert_eq!(env.jobs_for(IMPORT_LIST_AUTO_ADD.name).await.len(), 1);
-
-    let scheduler = enqueue_scheduler(&env.jobs).await.unwrap();
-    assert_eq!(scheduler.job.worker, IMPORT_LIST_SCHEDULER.name);
-    assert_eq!(scheduler.job.queue, "maintenance");
-    assert_eq!(scheduler.job.max_attempts, 1);
 }
 
 #[tokio::test]

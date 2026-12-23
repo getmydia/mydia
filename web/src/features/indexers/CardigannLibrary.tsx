@@ -6,6 +6,7 @@ import { errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import { RowAction } from "./adminChrome";
 import {
+  type CardigannEngineStatus,
   configureDefinition,
   definitionSettingsQuery,
   type IndexerCardigannDefinition,
@@ -19,10 +20,13 @@ import {
   libraryTypeBadgeClass,
   libraryTypeLabel,
   needsLibraryConfig,
+  shownEngine,
 } from "./presentation";
+import { VerifiedBadge } from "./VerifiedBadge";
 
 export function LibraryBrowserModal({
   definitions,
+  engine,
   loading,
   error,
   syncing,
@@ -32,6 +36,7 @@ export function LibraryBrowserModal({
   onClose,
 }: {
   definitions: IndexerCardigannDefinition[] | undefined;
+  engine: CardigannEngineStatus | undefined;
   loading: boolean;
   error: unknown;
   syncing: boolean;
@@ -188,7 +193,7 @@ export function LibraryBrowserModal({
             <li
               key={definition.id}
               id={`library-definition-${definition.id}`}
-              className="flex flex-wrap items-start justify-between gap-3 p-4"
+              className="relative flex flex-wrap items-start justify-between gap-3 p-4"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -200,6 +205,13 @@ export function LibraryBrowserModal({
                   </span>
                   {definition.language && (
                     <span className="badge badge-sm badge-ghost">{definition.language}</span>
+                  )}
+                  {engine && (
+                    <VerifiedBadge
+                      definition={definition}
+                      engine={shownEngine(engine)}
+                      verifiedOn={engine.verified_on ?? null}
+                    />
                   )}
                 </div>
                 {definition.description && (

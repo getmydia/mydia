@@ -21,7 +21,6 @@
     clippy::redundant_closure_for_method_calls,
     clippy::similar_names,
     clippy::struct_excessive_bools,
-    clippy::too_many_lines,
     clippy::type_complexity,
     clippy::unnecessary_sort_by,
     clippy::unnecessary_to_owned,

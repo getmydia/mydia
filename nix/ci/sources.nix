@@ -65,6 +65,8 @@ let
       (at "parity/Cargo.toml")
       (at "parity/src")
       (at "parity/graphql")
+      (at "bench/cardigann/Cargo.toml")
+      (at "bench/cardigann/src")
       toolchainFiles
     ])
     (fs.unions [
