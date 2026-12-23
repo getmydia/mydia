@@ -13,7 +13,7 @@ An automatic run skips the APK when one was already built from the same inputs. 
 run you start by hand always builds it. These builds are the fastest way to try a
 change before it reaches a release.
 
-CI builds are not release builds. The Windows build is unsigned and the APK
+CI builds are not release builds.  The Windows build is unsigned and the APK
 carries a debug key.
 
 Artifacts are kept for 7 days.
