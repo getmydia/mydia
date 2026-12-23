@@ -108,3 +108,26 @@ test("another_failure_shows_in_the_alert", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Something else went wrong");
   expect(screen.getByLabelText("Movies folder")).toBeEnabled();
 });
+
+test("a_folder_cannot_be_edited_while_it_is_saving", async () => {
+  let finish = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      finish = () => {
+        controller.enqueue(
+          new TextEncoder().encode('{"id":"lib-0","path":"/media/movies","type":"movies"}'),
+        );
+        controller.close();
+      };
+    },
+  });
+  stubServer({ extra: { [`POST ${PATHS}`]: { status: 201, stream } } });
+  openWelcome("library");
+  await screen.findByRole("heading", { name: "Add your library" });
+  type("Movies folder", "/media/movies");
+  click("Continue");
+  await waitFor(() => expect(screen.getByLabelText("Movies folder")).toHaveAttribute("readonly"));
+  expect(screen.getByLabelText("TV folder")).toHaveAttribute("readonly");
+  finish();
+  await home();
+});

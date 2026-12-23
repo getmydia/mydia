@@ -98,6 +98,7 @@ export function LibraryStep({ nav }: StepProps) {
                   value={row.path}
                   placeholder={placeholder}
                   disabled={row.added}
+                  readOnly={create.isPending}
                   aria-invalid={!!row.error}
                   aria-describedby={row.error ? `welcome-${type}-error` : undefined}
                   onChange={(e) => update(type, { path: e.target.value, error: undefined })}
