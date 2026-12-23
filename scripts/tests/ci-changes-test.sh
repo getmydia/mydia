@@ -106,11 +106,14 @@ paths="$(sed -n '/^    paths:$/,/^  [a-z]/p' .github/workflows/ci-platforms.yml 
 
 # A pull request that edits Windows-only code must run the Windows jobs. Tests are
 # left out: they run on Linux too, and a skip there breaks nothing.
+windows="$(git ls-files 'crates/**/src/**.rs' 'crates/**/Cargo.toml' ':!crates/relay' |
+  xargs grep -lPz 'cfg(_attr)?!?\([^\]{;]*(\bwindows\b|not\(unix\))' || true)"
+[ -n "$windows" ] || note_failure "the scan for Windows code found no file"
 while IFS= read -r file; do
   printf '%s\n' "$file" > "$tmp/files"
   scripts/ci-changes.sh files "$tmp/files" | grep -qx 'windows_server=true' ||
     note_failure "$file has code for Windows: add it to windows_server in scripts/ci-changes.sh and to the paths of ci-platforms.yml"
-done < <(git grep -lE 'cfg.*(\bwindows\b|not\(unix\))' -- 'crates/**/src/**.rs' ':!crates/relay')
+done <<<"$windows"
 
 [ "$fail" -eq 0 ] && echo "ci-changes-test.sh: ok"
 exit "$fail"

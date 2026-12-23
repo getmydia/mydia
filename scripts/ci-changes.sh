@@ -70,7 +70,7 @@ flatpak=(
   '.github/actions/flatpak-tools/**'
 )
 # The code gated on Windows, or that handles its paths. ci-changes-test.sh fails
-# when a source file with a Windows `cfg` is missing.
+# when a source file or manifest with a Windows `cfg` is missing.
 windows_server=(
   'Cargo.lock' 'rust-toolchain.toml'
   'crates/kernel/core/src/paths.rs' 'crates/kernel/config/src/data_root.rs'
@@ -86,6 +86,7 @@ windows_server=(
   'crates/features/library/src/entities/media_files.rs' 'crates/features/library/src/files.rs'
   'crates/features/remote_access/src/certificates.rs' 'crates/features/streaming/src/hls/args.rs'
   'crates/features/vpn/src/gate.rs' 'crates/features/vpn/src/settings_file.rs'
+  'crates/server/Cargo.toml' 'crates/features/library/Cargo.toml'
   'crates/kernel/config/src/database.rs' 'crates/shared/cardigann_engine/src/lib.rs'
 )
 release_build=('Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml')

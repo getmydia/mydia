@@ -59,6 +59,9 @@ check "a run whose checks failed cannot publish" "5 7"
 jobs 5 "Changes=failure" "Server / lint=skipped" "Docker / VPN netns e2e="
 check "nor one whose Changes job failed, which skips the server jobs" "5 7"
 
+jobs 5 "Nix / Input (player-codegen)=failure" "Nix / player="
+check "a failed input does not hold the image back, so its run is kept" "6 7"
+
 jobs 5 "Publish :master=success" "Server / lint="
 check "nor can one that already did" "5 7"
 
