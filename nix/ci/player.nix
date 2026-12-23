@@ -35,17 +35,6 @@
     let
       checkLib = import ./check-lib.nix { inherit pkgs; };
 
-      # RustFS, the S3 server player-test runs against. nixpkgs' build is
-      # missing aws-lc and zstd, and full LTO makes it take an hour.
-      rustfs = pkgs.rustfs.overrideAttrs (old: {
-        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.pkg-config ];
-        buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.aws-lc pkgs.zstd ];
-        env = (old.env or { }) // {
-          CARGO_PROFILE_RELEASE_LTO = "false";
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
-        };
-      });
-
       flutter = import ../../player/flutter-version.nix { inherit pkgs; };
 
       pubspecLock = lib.importJSON ../../player/pubspec.lock.json;
@@ -527,7 +516,7 @@
       # Bumping very_good_cli means re-reading those two files.
       playerTest = mkPlayerCheck {
         name = "player-test";
-        nativeBuildInputs = nativeapiBuildInputs ++ [ rustfs pkgs.curl pkgs.perl ];
+        nativeBuildInputs = nativeapiBuildInputs ++ [ pkgs.rustfs pkgs.curl pkgs.perl ];
         # android/, ios/ and macos/ are not in player-codegen; these tests
         # read a manifest, two plists and the Xcode project from them.
         extraSource = ci.sources.toSource ci.sources.playerTestReads;
