@@ -3958,6 +3958,7 @@ dependencies = [
  "mydia-downloads",
  "mydia-indexers",
  "mydia-net",
+ "percent-encoding",
  "sea-orm",
  "serde",
  "serde_json",

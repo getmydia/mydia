@@ -36,22 +36,58 @@ fn normalize(title: &str) -> String {
         .to_owned()
 }
 
-/// Pairs releases one to one, and gives those left over.
+/// Pairs as many releases as can be paired one to one, whatever their order,
+/// and gives those left over.
 #[must_use]
 pub fn diff(left: &[Release], right: &[Release]) -> Diff {
-    let mut only_right = right.to_vec();
+    let mut pairs = Pairs {
+        candidates: left
+            .iter()
+            .map(|a| (0..right.len()).filter(|&b| same(a, &right[b])).collect())
+            .collect(),
+        partner: vec![None; right.len()],
+    };
     let mut only_left = Vec::new();
-    for release in left {
-        match only_right.iter().position(|other| same(release, other)) {
-            Some(index) => {
-                only_right.remove(index);
-            }
-            None => only_left.push(release.clone()),
+    for (index, release) in left.iter().enumerate() {
+        if !pairs.place(index, &mut vec![false; right.len()]) {
+            only_left.push(release.clone());
         }
     }
+    let unpaired = right.iter().zip(&pairs.partner);
     Diff {
         only_left,
-        only_right,
+        only_right: unpaired
+            .filter(|(_, partner)| partner.is_none())
+            .map(|(release, _)| release.clone())
+            .collect(),
+    }
+}
+
+struct Pairs {
+    /// The right releases that each left one is the same as.
+    candidates: Vec<Vec<usize>>,
+    /// The left release that each right one is paired with.
+    partner: Vec<Option<usize>>,
+}
+
+impl Pairs {
+    /// Pairs a left release, moving others to another of their candidates when
+    /// that makes room.
+    fn place(&mut self, left: usize, tried: &mut [bool]) -> bool {
+        for right in self.candidates[left].clone() {
+            if std::mem::replace(&mut tried[right], true) {
+                continue;
+            }
+            let free = match self.partner[right] {
+                None => true,
+                Some(other) => self.place(other, tried),
+            };
+            if free {
+                self.partner[right] = Some(left);
+                return true;
+            }
+        }
+        false
     }
 }
 

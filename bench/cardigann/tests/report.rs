@@ -142,7 +142,7 @@ async fn no_secret_reaches_the_report() {
             "{name} has no trace of the error"
         );
         for secret in ["the-api-key", "hunter 2", "hunter%202"] {
-            assert!(!text.contains(secret), "{secret} in {name}");
+            assert!(!text.contains(secret), "a secret is in {name}");
         }
     }
 }

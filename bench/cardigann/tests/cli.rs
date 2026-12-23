@@ -1,6 +1,6 @@
 use clap::Parser as _;
 use clap::error::ErrorKind;
-use mydia_cardigann_bench::cli::{Args, api_key_in};
+use mydia_cardigann_bench::cli::{Args, api_key_in, password_in};
 
 fn parse(args: &[&str]) -> Result<Args, clap::Error> {
     Args::try_parse_from(["cardigann-bench"].iter().chain(args))
@@ -27,4 +27,15 @@ fn the_api_key_is_read_from_prowlarrs_config() {
     assert_eq!(api_key_in(config).as_deref(), Some("abc123"));
     assert_eq!(api_key_in("<Config><ApiKey></ApiKey></Config>"), None);
     assert_eq!(api_key_in("<Config></Config>"), None);
+}
+
+#[test]
+fn a_password_in_prowlarrs_address_is_a_secret() {
+    let password = |url| password_in(url);
+    assert_eq!(
+        password("https://alice:hunter%202@127.0.0.1:1/").as_deref(),
+        Some("hunter 2")
+    );
+    assert_eq!(password("http://127.0.0.1:9696"), None);
+    assert_eq!(password("not an address"), None);
 }

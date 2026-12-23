@@ -14,7 +14,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, anyhow};
 use chrono::Utc;
 use clap::Parser as _;
-use mydia_cardigann_bench::cli::{Args, api_key_in};
+use mydia_cardigann_bench::cli::{Args, api_key_in, password_in};
 use mydia_cardigann_bench::corpus::{self, CorpusOptions, Settings, parse_credentials};
 use mydia_cardigann_bench::engines::{Builtin, Prowlarr, ProwlarrBased};
 use mydia_cardigann_bench::metrics::{Engine, Row, compute};
@@ -77,6 +77,7 @@ impl std::io::Write for LogWriter {
 
 struct Secrets {
     prowlarr_key: String,
+    prowlarr_password: Option<String>,
     credentials: std::collections::BTreeMap<String, Settings>,
 }
 
@@ -92,13 +93,17 @@ impl Secrets {
         };
         Ok(Self {
             prowlarr_key: prowlarr_key(args)?,
+            prowlarr_password: password_in(&args.prowlarr_url),
             credentials,
         })
     }
 
     fn redactor(&self) -> Redactor {
         let settings = self.credentials.values().flat_map(Settings::values);
-        Redactor::new(settings.chain([&self.prowlarr_key]).cloned())
+        let prowlarr = [&self.prowlarr_key]
+            .into_iter()
+            .chain(&self.prowlarr_password);
+        Redactor::new(settings.chain(prowlarr).cloned())
     }
 }
 

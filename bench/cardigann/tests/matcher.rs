@@ -87,6 +87,15 @@ fn matching_is_one_to_one_so_duplicates_do_not_inflate_the_score() {
 }
 
 #[test]
+fn the_order_of_the_results_does_not_change_the_score() {
+    let left = [100, 102].map(|size| sized("Tin Meadow", size * 1_000_000));
+    let right = [101, 99].map(|size| sized("Tin Meadow", size * 1_000_000));
+    let reversed = [right[1].clone(), right[0].clone()];
+    assert_eq!(jaccard(&left, &right), 1.0);
+    assert_eq!(jaccard(&left, &reversed), 1.0);
+}
+
+#[test]
 fn diff_lists_the_unmatched_releases_of_each_side() {
     let a = ["A", "B"].map(|title| sized(title, 1));
     let b = ["A", "C"].map(|title| sized(title, 1));

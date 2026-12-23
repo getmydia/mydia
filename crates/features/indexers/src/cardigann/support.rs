@@ -68,7 +68,8 @@ mod tests {
             assert!(!engines.is_empty(), "{id} names no engine");
             assert_eq!(unique.len(), engines.len(), "{id} names an engine twice");
         }
-        assert_eq!(support.verified.is_empty(), support.verified_on.is_none());
+        // A run may also verify nothing, which leaves a date without engines.
+        assert!(support.verified.is_empty() || support.verified_on.is_some());
     }
 
     #[test]

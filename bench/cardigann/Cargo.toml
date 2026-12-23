@@ -26,6 +26,7 @@ mydia-db = { path = "../../crates/kernel/db" }
 mydia-downloads = { path = "../../crates/features/downloads" }
 mydia-indexers = { path = "../../crates/features/indexers" }
 mydia-net = { path = "../../crates/kernel/net" }
+percent-encoding = "2"
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
