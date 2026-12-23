@@ -59,6 +59,8 @@ impl Failure {
 
 #[derive(Clone, Default)]
 struct Shared {
+    /// Paths that never answer.
+    hanging: Arc<Mutex<std::collections::HashSet<String>>>,
     seen: Arc<Mutex<Vec<Seen>>>,
     status: Arc<Mutex<HashMap<String, u16>>>,
     bodies: Arc<Mutex<HashMap<String, Value>>>,
@@ -98,6 +100,10 @@ async fn serve(State(shared): State<Shared>, request: Request) -> Response {
         path: path.clone(),
         query: query.clone(),
     });
+    let hangs = shared.hanging.lock().unwrap().contains(&path);
+    if hangs {
+        std::future::pending::<()>().await;
+    }
     if let Some(body) = shared
         .query_bodies
         .lock()
@@ -180,6 +186,11 @@ impl FakeRelay {
     /// The requests for `path`.
     pub fn hits(&self, path: &str) -> Vec<Seen> {
         self.seen().into_iter().filter(|s| s.path == path).collect()
+    }
+
+    /// Requests for `path` are recorded and never answered.
+    pub fn hang(&self, path: &str) {
+        self.shared.hanging.lock().unwrap().insert(path.to_owned());
     }
 
     /// Answers `status` for `path` from now on (`Retry-After: 0` for 429/503

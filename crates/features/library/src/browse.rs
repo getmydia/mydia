@@ -514,8 +514,7 @@ impl Library {
 
     /// `MediaResolver.resolve_similar/3`: the recommended TMDB ids that are
     /// items of the same type `p` may see, in recommendation order, each
-    /// once. Unlike Elixir, only items that own a file: the player lists no
-    /// others.
+    /// once. Unlike Elixir, only items with a version file, which can play.
     pub async fn similar(
         &self,
         p: &Principal,
@@ -532,7 +531,7 @@ impl Library {
         let rows = scope::restrict(media_items::Entity::find(), p)
             .filter(media_items::Column::Type.eq(kind))
             .filter(media_items::Column::TmdbId.is_in(ids.clone()))
-            .filter(owns_a_file())
+            .filter(owns_one_of(&versions()))
             .all(self.db.conn())
             .await?;
         let mut by_tmdb: HashMap<i32, media_items::Model> = rows
@@ -543,16 +542,23 @@ impl Library {
     }
 }
 
-/// `filter_by_has_files/1` on `media_items`: a movie by
-/// `media_files.media_item_id`, a show through an episode's
-/// `media_files.episode_id`. A trashed file still counts.
+/// `filter_by_has_files/1`: a trashed file still counts.
 pub(crate) fn owns_a_file() -> Condition {
-    let owners = media_files::Entity::find()
+    owns_one_of(&media_files::Entity::find())
+}
+
+/// `filter_by_has_files/1` on `media_items`, for one of `files`: a movie by
+/// `media_files.media_item_id`, a show through an episode's
+/// `media_files.episode_id`.
+fn owns_one_of(files: &Select<media_files::Entity>) -> Condition {
+    let owners = files
+        .clone()
         .select_only()
         .column(media_files::Column::MediaItemId)
         .filter(media_files::Column::MediaItemId.is_not_null())
         .into_query();
-    let file_episodes = media_files::Entity::find()
+    let file_episodes = files
+        .clone()
         .select_only()
         .column(media_files::Column::EpisodeId)
         .filter(media_files::Column::EpisodeId.is_not_null())

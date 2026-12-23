@@ -848,8 +848,13 @@ async fn similar_is_the_live_recommendations_the_library_can_play() {
         let movie = movie_with_file(&fx, Item::new("Quiet Orbit"), &recent(1)).await;
         set_tmdb(&db, movie, 50).await;
 
+        let trashed = fx.insert_show(Item::new("In The Trash")).await;
+        set_tmdb(&db, trashed, 60).await;
+        let ep = fx.insert_episode(trashed, 1, None, true).await;
+        fx.insert_episode_file(&[ep], File::new().trashed()).await;
+
         // 99 is not in the library, 900 is the show itself, 30 repeats.
-        let ids = vec![99, 30, 900, 40, 50, 20, 30];
+        let ids = vec![99, 30, 900, 40, 50, 60, 20, 30];
         let state = recommending(&db, Recommends::Ids(ids)).await;
         assert_eq!(
             similar_titles(&state, &user(), "tvShow", show).await,

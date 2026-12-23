@@ -766,6 +766,32 @@ async fn recommendations_hook_lists_recommended_then_similar_ids() {
 }
 
 #[tokio::test]
+async fn recommendations_hook_stops_asking_a_relay_that_does_not_answer() {
+    use mydia_library::hooks::Recommendations as _;
+
+    let (_db, relay, metadata) = setup(&[]).await;
+    metadata.tmdb_ids(603, "movie").await.unwrap();
+    for id in 701..=705 {
+        relay.hang(&format!("/tmdb/movies/{id}"));
+    }
+    for id in 701..=704 {
+        let metadata = metadata.clone();
+        tokio::spawn(async move { metadata.tmdb_ids(id, "movie").await });
+        while relay.hits(&format!("/tmdb/movies/{id}")).is_empty() {
+            tokio::task::yield_now().await;
+        }
+    }
+    let extra = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        metadata.tmdb_ids(705, "movie"),
+    );
+    assert!(extra.await.expect("refused at once").is_err());
+    assert!(relay.hits("/tmdb/movies/705").is_empty());
+    // A cached answer needs no lookup.
+    assert!(metadata.tmdb_ids(603, "movie").await.is_ok());
+}
+
+#[tokio::test]
 async fn people_search_popular_and_person_credits_parse_and_cache() {
     let (_db, relay, metadata) = setup(&[]).await;
 

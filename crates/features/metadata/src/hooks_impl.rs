@@ -49,6 +49,12 @@ impl CuratedLists for Metadata {
 impl Recommendations for Metadata {
     async fn tmdb_ids(&self, tmdb_id: i64, kind: &str) -> Result<Vec<i64>, String> {
         let kind = MediaKind::parse(kind).ok_or_else(|| format!("unknown media type {kind}"))?;
+        let _permit = if self.has_recommendations(tmdb_id, kind) {
+            None
+        } else {
+            let permit = self.recommendation_lookups.try_acquire();
+            Some(permit.map_err(|_| "too many recommendation lookups are running")?)
+        };
         let pools = self
             .fetch_recommendations(tmdb_id, kind, None)
             .await
