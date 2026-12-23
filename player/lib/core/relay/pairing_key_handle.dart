@@ -7,7 +7,7 @@ import '../../native/lib.dart';
 /// and more in a browser, and both the lookup and the open need the same seed.
 ///
 /// Abstract so tests can exercise the HTTP behaviour without loading the Rust
-/// native library. CI's `Test / Player` job runs `flutter test` with no cargo
+/// native library. CI's player test job runs `flutter test` with no cargo
 /// build, so anything reaching `RustLib.init` fails there. The derivation and
 /// sealing themselves are covered by Rust tests in `mydia_p2p_core` and
 /// `mydia_player_p2p`, which is where that logic actually lives.

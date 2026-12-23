@@ -3,7 +3,7 @@
 # Assert the iOS fastlane metadata helpers behave, using the system ruby.
 #
 # A Fastfile only loads under fastlane, so these two functions live in their own
-# plain-Ruby file to be testable here. ci-fastlane.yml separately proves the
+# plain-Ruby file to be testable here. `Repo checks` separately proves the
 # Fastfile still parses and that the file is reachable via require_relative;
 # this proves the logic inside it.
 #

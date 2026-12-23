@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the player suite the way CI's `Test / Player` does (very_good-style
+# Run the player suite the way CI's `Nix / player-test` does (very_good-style
 # bundles, so 850 files compile a handful of times instead of 850), split into
 # one bundle per shard so it uses more than one core.
 #

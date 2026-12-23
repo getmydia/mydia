@@ -4,7 +4,7 @@
 #
 # Reads the Flutter version from player/.fvmrc and lets rustup resolve
 # rust-toolchain.toml. Neither version is named here; see the Flutter and Rust
-# pin guards in ci-nix.yml and ci.yml, which scan this directory.
+# pin guards in ci.yml, which scan this directory.
 set -euo pipefail
 
 BUILD_HOME="${PWD}/.flatpak-build-home"

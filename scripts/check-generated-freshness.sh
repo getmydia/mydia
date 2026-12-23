@@ -14,7 +14,7 @@
 #   older stamp. frb compares the two at startup, so `RustLib.init()` threw and
 #   every native player build booted to an error screen instead of the app.
 #
-# Note for anyone editing the comments here: `Check / Flutter Pin` fails any
+# Note for anyone editing the comments here: `Repo checks` fails any
 # line carrying both that toolchain's name and a version literal, so versions
 # are described rather than written out.
 #
@@ -82,7 +82,7 @@ done
 #
 # `cargo metadata --locked` still hits the crates.io index to validate the lock.
 # On 2026-09-25 a transient index fetch failure on master (`failed to get libc`)
-# failed `Check / Generated Freshness` even though every lock was current. Retry
+# failed this check even though every lock was current. Retry
 # only errors that look like network or registry outages, not a stale lock.
 cargo_lock_err_is_transient() {
   case $1 in

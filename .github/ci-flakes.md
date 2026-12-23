@@ -40,13 +40,12 @@ A conflicted PR is not silent, which is what makes it hard to spot. On PR #596
 `Site build` and E2E were absent entirely. Not pending, not failing, just not
 there. Two pushes looked like a slow queue for about 40 minutes.
 
-Never conclude green from "nothing failed". Assert the named jobs are present and
-passing:
+Never conclude green from "nothing failed". Assert that `CI`, the required check, is
+present and passing:
 
 ```bash
 gh pr checks <n> --repo getmydia/mydia --json name,bucket --jq '
-  ["Test", "Test / PostgreSQL", "Test / E2E Browser", "Site build",
-   "Load lanes (ios)", "Load lanes (android)"] as $need
+  ["CI"] as $need
   | (map(select(.bucket=="pass") | .name)) as $passing
   | ($need - $passing)'
 ```
@@ -64,73 +63,30 @@ Also note `cancel-in-progress: true` in that workflow's concurrency group: pushi
 a new commit cancels the in-flight run, so a `gh pr checks --watch` started on the
 old head exits with a truncated view. Re-watch after each push.
 
-## Nine checks are required, and most are still advisory
+## One check is required
 
-The Master ruleset (`gh api repos/getmydia/mydia/rulesets/9740184`) requires
-nine status checks:
+The Master ruleset (`gh api repos/getmydia/mydia/rulesets/9740184`) requires one
+status check, `CI`, the last job of `ci.yml`. It fails when any other job of that
+workflow failed, was canceled, or was skipped although the change needed it
+(`scripts/ci-verdict.sh`).
 
-```text
-Test, Test / PostgreSQL, Test / E2E Browser, Site build,
-Load lanes (ios), Load lanes (android), Build / Web, Test / Player,
-Test / Player E2E
-```
+Everything in another workflow is advisory: `CI / Platforms` (Android, Windows, the
+Flatpak, the release build), `CI / Docker`, `CI / NixOS`, `CI / Relay` and the
+lockfile scanners. A break visible only to those still merges. Of these,
+`Flatpak / Build` has a catalogued network-block mode (below), and requiring it
+would trade a merge hole for a merge deadlock.
 
-Everything else is still advisory, including `Build / Android`, `Build / Linux`,
-`Build / Windows`, `Flatpak / Build`, `Rust`, every `Check / *`,
-and the lockfile scanners. A break visible only to those still merges.
+### Why the required name sits on a job of its own
 
-`Build / Web` and `Test / Player` were promoted 2026-08-31, and the two jobs with
-catalogued hang and network-block modes -- `Build / Linux` and `Flatpak / Build`
--- were deliberately left out. Requiring either would trade a merge hole for a
-merge deadlock.
+GitHub blocks forever on a required context that never reports. A workflow whose
+`paths` filter does not match never starts, so a required name must not live in a
+path-filtered workflow. A job-level `if:` concludes the job `skipped`, and whether
+a ruleset counts that as satisfied depends on its configuration. So `CI` has
+`if: always()` and nothing else, and always concludes success or failure. The
+`Guard the required check` step in `ci.yml` keeps it that way.
 
-Under Nix CI that list understates what blocks. `Test` and `Test / PostgreSQL`
-gate on `Nix / Checks`, which fails when any leg of the check matrix fails,
-because a matrix leg's result is not addressable through `needs`. So every
-flake check blocks merge through `Test`, whatever its own context name says:
-the Rust checks, `guards`, `player-linux` and `player-icons` included. That is
-deliberate. The hang and network-block modes that kept `Build / Linux` out of
-the list belonged to the runner job; `player-linux` builds offline in the
-sandbox, and a check that passes once is cached. `Build / Linux` and
-`Check / Web icons` stay out of the ruleset because `Test` already carries
-them. `Build / Android`, `Build / Windows` and
-`Flatpak / Build` are not flake checks and remain advisory.
-
-`Test / Player E2E` was promoted 2026-09-16. It had been green on 63 of 63 master
-pushes before PR #832 merged it red, and it stayed red for a day because nothing
-blocked on it. Since Nix CI phase 2 it is an aggregator in `ci.yml` over the
-`player-e2e` VM check, so it reports on every PR like the other aggregators,
-and the Docker-compose workflow it used to name is gone.
-
-### Why the list was short, and what changed
-
-GitHub required-status-checks block forever on a context that never reports.
-`ci-player.yml` used to filter on paths at the *workflow* level, so on a PR
-touching no `player/**` file the workflow never started and `Build / Web` never
-registered. The short required list was the workaround.
-
-The filter then moved into a `changes` job inside the workflow, so every job
-always reported, concluding in a few seconds with its steps skipped when nothing
-relevant changed. That is what made the two contexts requirable. Its gating
-conditions were step-level, never job-level: a job-level `if:` concludes the job
-`skipped`, and whether a ruleset counts a skipped required check as satisfied is
-configuration-dependent.
-
-Since Nix CI phase 2, `Test / Player`, `Test / Player E2E` and `Build / Web`
-(and `Build / Linux`, `Check / Web icons`) are aggregators in `ci.yml`, and `Build / Android` is a
-plain `ci.yml` job with no `needs` that runs on every PR. `ci.yml`'s build jobs
-carry non-required names and conclude `skipped` when every check is already
-cached (an empty matrix); the required names sit on aggregator jobs with
-`if: always()` that conclude success or failure. The
-`Guard the required-check aggregators` step in `ci.yml` is the safety net. What
-is left of `ci-player.yml` holds no required context, so it is
-`paths:`-filtered at the workflow level again; never move a required name back
-into it.
-
-Measured behaviour on real PRs under the `changes` job: on one touching
-`native/`, `Build / Web` ran 4m17s and `Test / Player` 12m57s. On one touching
-only `site/`, they reported `pass` in 2s and 4s. Under Nix CI, a PR that does
-not touch what a player check reads finds it cached.
+Until December 2026 nine names were required, eight of them on jobs that only
+repeated another job's result. The accounts below use those names.
 
 ### The failure that prompted all of this
 
@@ -195,12 +151,12 @@ matches nothing and so satisfies the negation:
 
 Waiting for "nothing pending" is not enough, for the reason two paragraphs up: the
 rollup can be complete-looking before the slower contexts register. Confirm
-`headRefOid` matches the commit you pushed, and require the six contexts by name.
+`headRefOid` matches the commit you pushed, and require `CI` by name.
 Keep this in a script file, since the worktree guard rejects the loop as an inline
 Bash command:
 
 ```bash
-required='["Test","Test / PostgreSQL","Test / E2E Browser","Site build","Load lanes (ios)","Load lanes (android)"]'
+required='["CI"]'
 
 while true; do
   head=$(gh pr view "$pr" --repo "$repo" --json headRefOid --jq .headRefOid 2>/dev/null || true)
@@ -286,7 +242,7 @@ catch what it is there to catch. The two modes are sequential, so clearing the
 first can expose the second; be willing to re-run twice.
 
 **Build / Linux could hang indefinitely on "Install Linux dependencies".**
-Historical: `Build / Linux` is now an aggregator over the `player-linux` Nix
+Historical: the Linux build is now the `player-linux` Nix
 check, which installs nothing with apt, so this mode is gone from it. It still
 applies to any job that runs `apt-get install`, such as the Flatpak jobs. Seen
 2026-08-19 on PR #507, where the job sat in that step for 90+ minutes while
@@ -344,8 +300,7 @@ codesign output above each one. Re-run later only when it is the timestamp
 message again; any other signing error is a real failure with its own cause.
 
 **Setup Flutter fails in about 25s with `Process completed with exit code 35`**, on
-any `ci-player.yml` job (today the Windows build; `Build / Web` was
-one until it moved to the `player-web` Nix check). Seen 2026-08-30 on PR #621.
+any job that sets Flutter up that way (`Build / Windows`, `ci-player.yml`). Seen 2026-08-30 on PR #621.
 `subosito/flutter-action@v2` shells out to curl to fetch the SDK, and exit 35 is
 `CURLE_SSL_CONNECT_ERROR`, a TLS handshake failure against the download host. The
 job dies before `flutter pub get`, so every later step shows `skipped` and the
@@ -551,8 +506,8 @@ At least two tests in this module flake this way, so match on the signature rath
 than the test name. The sibling "shows no banner to a user who is current"
 (`changelog_banner_test.exs:40`) failed identically on master after PR #505 merged,
 in a run whose diff was entirely under `lib/mydia/downloads/`. Post-merge `CI` on
-master is where this bites: `CI / Docker`, `CI / Nix` and `CI / Player E2E` all
-stay green while `CI` alone goes red on 1 failure out of about 8490.
+master was where this bit: `CI / Docker`, `CI / Nix` and `CI / Player E2E` all
+stayed green while `CI` alone went red on 1 failure out of about 8490.
 
 **`Indexers.Adapter.CardigannTest`**, "search purges an expired FlareSolverr
 session and does not crash". Fails the final
@@ -895,10 +850,9 @@ renders it is worth checking this way first: count the server renders for that
 test. Fixed by making `login/3` wait for its redirect and by moving the suite
 onto `visit_liveview/3`, which fails naming the page the browser is actually on.
 
-## Player E2E (`Test / Player E2E`)
+## Player E2E (`Nix / player-e2e`)
 
-The `player-e2e` VM test is a blocking check, so a flake in it reds every
-aggregator, not only its own context. Its build log carries the client's
+The `player-e2e` VM test is a blocking check, so a flake in it fails `CI`. Its build log carries the client's
 output as it runs, and on failure the relay, server and seed journals.
 
 **`Failed host lookup: 'server' (OS Error: ... errno = -11)`** from the app
@@ -953,7 +907,7 @@ suspect is the `TextureSW` bare-pointer hazard that same file documents: the
 raster thread can copy pixels from a buffer dispose has already freed. Not
 seen in CI yet; written down so there is something to look up.
 
-## Player (`Test / Player`)
+## Player (`Nix / player-test`)
 
 ### A Hive test times out after 30 seconds, and only in CI
 

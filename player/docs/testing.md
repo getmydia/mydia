@@ -107,7 +107,7 @@ before using it.
 ## E2E harness layout
 
 The player E2E is the `player-e2e` NixOS VM test (`nix/tests/player-e2e.nix`),
-which `Test / Player E2E` in CI aggregates. It boots three VMs with no
+which `Nix / player-e2e` runs in CI. It boots three VMs with no
 internet: a metadata-relay, a server running the NixOS module on the Nix
 package, and a client. Once the server reports healthy, a oneshot unit runs
 `scripts/e2e/seed.sh`, which seeds test data through `bin/mydia rpc "..."`
@@ -194,7 +194,7 @@ least `PLAYBACK_MIN_PASSED` tests whose names start with `playback ` passed.
 Adding a playback test means raising that constant at the top of
 `run-tests.sh` in the same change; removing one means lowering it.
 `scripts/ci/assert-test-count-test.sh` tests the guard itself and runs in
-`Check / Repo Contracts`.
+`Repo checks`.
 
 **Running only the playback file.** `E2E_TEST_TARGET=integration_test/playback_test.dart`
 runs only that file through `run-tests.sh`, and so does plain
