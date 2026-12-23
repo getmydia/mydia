@@ -267,7 +267,7 @@ fn details_url(item: &RssItem) -> Option<String> {
 pub fn retry_after_ms(header: Option<&str>) -> Option<u64> {
     let value = header?.trim();
     if let Ok(seconds) = value.parse::<u64>() {
-        return Some(seconds * 1000);
+        return Some(seconds.saturating_mul(1000));
     }
     let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
     let delta = date.with_timezone(&chrono::Utc) - chrono::Utc::now();

@@ -1,4 +1,4 @@
-//! Read-only state the admin Indexers page shows beside the connection list:
+//! State the admin Indexers page shows beside the connection list:
 //! the FlareSolverr summary (`Mydia.Indexers.FlareSolverr.status/0`) and the
 //! Cardigann engine picker's status (`EngineSwitcher.status/0`).
 
@@ -10,7 +10,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use crate::settings::{CARDIGANN_ENGINE, FLARESOLVERR_ENABLED, FLARESOLVERR_URL};
+use crate::cardigann::engine::Transition;
+use crate::cardigann::prowlarr::EngineKind;
+use crate::settings::{FLARESOLVERR_ENABLED, FLARESOLVERR_URL};
 
 /// The saved FlareSolverr config: `enabled`, the `url`, whether one is set and
 /// whether the environment supplies any of the settings (read-only rows).
@@ -106,20 +108,21 @@ pub(crate) fn flaresolverr_endpoint(base: &str) -> Option<String> {
     Some(url.to_string())
 }
 
-/// The Cardigann engine picker (`EngineSwitcher.Status`).
-///
-/// SIMPLIFIED(indexers): only the built-in engine exists in the port (no
-/// Prowlarr-based wasm engine to download or switch to), so `active` is always
-/// `builtin`, there is never a transition and no engine cache. A full port
-/// reports the wasm engine's state here.
+/// The Cardigann engine picker (`EngineSwitcher.Status`): which engine is
+/// chosen, which one serves, and how far getting Prowlarr's ready is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CardigannEngineStatus {
     /// Cardigann indexers are switched on (`ENABLE_CARDIGANN`).
     pub enabled: bool,
-    pub active: String,
     /// `CARDIGANN_ENGINE` pins the engine.
     pub locked: bool,
-    pub cache_bytes: u64,
+    pub desired: EngineKind,
+    pub active: EngineKind,
+    /// Disk space the downloaded engine takes, `null` when there is none.
+    pub cache_bytes: Option<u64>,
+    /// Set until the chosen engine is active. `null` while Cardigann indexers
+    /// are switched off: the choice is kept for when they are on.
+    pub transition: Option<Transition>,
 }
 
 /// `CardigannSummary`: the engine serving searches, the library trackers and
@@ -140,16 +143,6 @@ pub(crate) fn tracker_rollup(health: Option<&str>) -> &'static str {
         Some("healthy" | "degraded") => "healthy",
         Some("unhealthy" | "needs_login") => "unhealthy",
         _ => "unknown",
-    }
-}
-
-#[must_use]
-pub fn cardigann_engine_status(config: &Config, enabled: bool) -> CardigannEngineStatus {
-    CardigannEngineStatus {
-        enabled,
-        active: "builtin".to_owned(),
-        locked: config.resolve_def(&CARDIGANN_ENGINE).source == Source::Env,
-        cache_bytes: 0,
     }
 }
 

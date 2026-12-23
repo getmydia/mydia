@@ -1570,7 +1570,7 @@ msgid "Actions"
 msgstr ""
 
 #: web/src/features/accounts/AdminApiKeysPage.tsx
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Active"
 msgstr ""
 
@@ -3031,6 +3031,7 @@ msgid "Build a smart collection with your own rules, then use \"Pin to sidebar\"
 msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/indexers/manualSearch/IndexerSearchStatus.tsx
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/quality/CustomFormatsPage.tsx
@@ -3052,6 +3053,10 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Built-in formats cannot be deleted. Reset instead."
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Built-in keeps serving searches until the Prowlarr-based engine is ready."
 msgstr ""
 
 #: web/src/features/quality/CustomFormatsPage.tsx
@@ -3438,7 +3443,7 @@ msgstr ""
 msgid "Ceiling in pixels on the output height of any transcode, for example 720. Empty means no ceiling and a transcode keeps the source resolution, which a small server may not sustain in realtime for a 4K file. Never upscales, and never applies when the file is streamed without re-encoding."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Change"
 msgstr ""
 
@@ -3531,6 +3536,10 @@ msgstr ""
 #: web/src/features/indexers/AdminParts.tsx
 #: web/src/features/library/HomePage.tsx
 msgid "Checking…"
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Choose Built-in to end the switch."
 msgstr ""
 
 #: web/src/features/media_servers/LinksModal.tsx
@@ -4501,6 +4510,10 @@ msgstr ""
 msgid "Could not reach the server to link users. This retries on the next run."
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Could not reach the server. Check your connection and try again."
+msgstr ""
+
 #: web/src/features/downloads/ExternalTab.tsx
 msgid "Could not read %{clients}. This list may be incomplete."
 msgstr ""
@@ -4628,6 +4641,10 @@ msgstr ""
 
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "Could not sweep the trash directory: %{reason}"
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Could not switch engine: %{reason}"
 msgstr ""
 
 #: web/src/features/plugins/PluginActivityPage.tsx
@@ -5527,7 +5544,7 @@ msgstr ""
 #: web/src/features/accounts/AdminUsersPage.tsx
 #: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/collections/CollectionsPage.tsx
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/library/HomePage.tsx
 #: web/src/features/library/ListingPage.tsx
 msgid "Done"
@@ -5769,6 +5786,10 @@ msgid_plural "Downloading %{count} episodes"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Downloading the Prowlarr-based engine"
+msgstr ""
+
 #: web/src/app/Shell.tsx
 #: web/src/app/Sidebar.tsx
 #: web/src/app/title.ts
@@ -5798,6 +5819,10 @@ msgstr ""
 
 #: web/src/features/indexers/SearchPage.tsx
 msgid "Downloads to:"
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Drawback:"
 msgstr ""
 
 #: web/src/features/quality/QualityProfileModal.tsx
@@ -6089,7 +6114,7 @@ msgstr ""
 msgid "Engine"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Engine:"
 msgstr ""
 
@@ -6388,7 +6413,7 @@ msgstr ""
 msgid "Exit selection mode"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/settings/VpnSection.tsx
 msgid "Experimental"
 msgstr ""
@@ -6876,7 +6901,7 @@ msgstr ""
 msgid "Failed: %{reason} — click to retry"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Fails over to a mirror when a tracker's link is down"
 msgstr ""
 
@@ -6890,10 +6915,6 @@ msgstr ""
 
 #: web/src/features/settings/LanguageSection.tsx
 msgid "Fallback"
-msgstr ""
-
-#: web/src/features/indexers/AdminParts.tsx
-msgid "Fastest searches"
 msgstr ""
 
 #: web/src/features/streaming/PlayPage.tsx
@@ -7558,7 +7579,7 @@ msgstr ""
 msgid "Host"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "How library indexers run"
 msgstr ""
 
@@ -7578,7 +7599,7 @@ msgstr ""
 msgid "How round cards, buttons and inputs are. Theme keeps each theme's own corners."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "How they compare"
 msgstr ""
 
@@ -8420,6 +8441,10 @@ msgstr ""
 msgid "Library folders for movies and TV"
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Library indexers are disabled by the ENABLE_CARDIGANN environment variable. The chosen engine is used once they are enabled."
+msgstr ""
+
 #: web/src/features/library/detail/Pickers.tsx
 msgid "Library is now chosen automatically"
 msgstr ""
@@ -8570,6 +8595,10 @@ msgstr ""
 msgid "Loading media tools..."
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Loading the Prowlarr-based engine"
+msgstr ""
+
 #: web/src/features/library/Rails.tsx
 #: web/src/features/metadata/DiscoverParts.tsx
 msgid "Loading titles"
@@ -8673,7 +8702,7 @@ msgstr ""
 msgid "Logs"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Logs in to private trackers with Prowlarr's own code"
 msgstr ""
 
@@ -9474,7 +9503,11 @@ msgstr ""
 msgid "Mydia user for link"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Mydia will not try again by itself."
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Mydia's own Cardigann engine."
 msgstr ""
 
@@ -9711,6 +9744,10 @@ msgstr ""
 msgid "Next Run"
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Next attempt at %{time}."
+msgstr ""
+
 #: web/src/features/downloads/DetailDrawer.tsx
 msgid "Next retry"
 msgstr ""
@@ -9902,7 +9939,7 @@ msgstr ""
 msgid "No existing media files found. Please import at least one file first."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "No extra memory"
 msgstr ""
 
@@ -10539,7 +10576,7 @@ msgstr ""
 msgid "Nothing to clear. Dismissed decisions are preserved."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Nothing to download"
 msgstr ""
 
@@ -10745,8 +10782,8 @@ msgstr ""
 msgid "One season here has %{count} episodes. TVDB also splits this show into %{ordering} as a DVD ordering."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
-msgid "One-time download and compile, which needs a lot of memory while it runs"
+#: web/src/features/indexers/EngineSection.tsx
+msgid "One-time download of about 26 MB, 107 to 126 MB on disk"
 msgstr ""
 
 #: web/src/features/collections/labels.ts
@@ -11525,6 +11562,10 @@ msgstr ""
 msgid "Preferred Video Codecs"
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Preparing the Prowlarr-based engine"
+msgstr ""
+
 #: web/src/features/quality/QualityProfilesPage.tsx
 msgid "Preset \"%{name}\" imported successfully"
 msgstr ""
@@ -11690,11 +11731,7 @@ msgstr ""
 msgid "Prowlarr"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
-msgid "Prowlarr's Cardigann code, compiled from C# and built into Mydia. No Prowlarr server involved."
-msgstr ""
-
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Prowlarr-based"
 msgstr ""
 
@@ -12165,7 +12202,7 @@ msgstr[1] ""
 msgid "Reclassifying..."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Recommended for private trackers"
 msgstr ""
 
@@ -12469,6 +12506,10 @@ msgstr ""
 msgid "Remove and find another"
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Remove cached Prowlarr-based engine (%{size})"
+msgstr ""
+
 #: web/src/features/collections/RulesEditor.tsx
 msgid "Remove condition"
 msgstr ""
@@ -12610,6 +12651,10 @@ msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Removed from the download client"
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Removed the cached Prowlarr-based engine (%{size})"
 msgstr ""
 
 #: web/src/features/library/DetailPage.tsx
@@ -12969,7 +13014,7 @@ msgstr ""
 msgid "Results appear as each indexer responds"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Results can differ from Prowlarr's on some trackers"
 msgstr ""
 
@@ -13038,6 +13083,10 @@ msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
 msgid "Retry import"
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Retry now"
 msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
@@ -13182,11 +13231,15 @@ msgstr ""
 msgid "Running"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Runs Prowlarr's own Cardigann code inside Mydia. No Prowlarr server involved."
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Runs Prowlarr's own engine, so results match Prowlarr closely"
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Runs the tracker definitions in this library inside Mydia. Separate from Prowlarr connections, and needs no Prowlarr install."
 msgstr ""
 
@@ -13771,6 +13824,10 @@ msgstr ""
 msgid "Search your library or add a new title..."
 msgstr ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Searches keep using the built-in engine."
+msgstr ""
+
 #: web/src/features/indexers/TrackerTerms.tsx
 msgid "Searches per day"
 msgstr ""
@@ -14234,7 +14291,7 @@ msgstr ""
 msgid "Set by %{var}. Remove the variable to change it here."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
+#: web/src/features/indexers/EngineSection.tsx
 msgid "Set by CARDIGANN_ENGINE"
 msgstr ""
 
@@ -15058,6 +15115,10 @@ msgid_plural "Switched to %{ordering} — %{count} episodes remapped."
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Switching"
+msgstr ""
+
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 msgid "Sync"
 msgstr ""
@@ -15543,6 +15604,10 @@ msgstr ""
 
 #: web/src/features/plugins/PluginActivityPage.tsx
 msgid "That was already undone."
+msgstr ""
+
+#: web/src/features/indexers/EngineSection.tsx
+msgid "The Prowlarr-based engine is not available"
 msgstr ""
 
 #: web/src/features/settings/VpnSection.tsx
@@ -16794,6 +16859,7 @@ msgstr ""
 
 #: web/src/features/import_lists/AdminImportListsPage.tsx
 #: web/src/features/indexers/AdminIndexersPage.tsx
+#: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/indexers/IndexerModal.tsx
 #: web/src/features/indexers/ReleaseDownload.tsx
 #: web/src/features/indexers/SearchPage.tsx
@@ -17177,8 +17243,8 @@ msgstr ""
 msgid "Users authenticating via OIDC will be automatically registered on first login."
 msgstr ""
 
-#: web/src/features/indexers/AdminParts.tsx
-msgid "Uses more memory and is slightly slower per search"
+#: web/src/features/indexers/EngineSection.tsx
+msgid "Uses more memory, mostly while it searches"
 msgstr ""
 
 #: web/src/features/indexers/SearchPage.tsx

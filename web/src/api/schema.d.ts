@@ -2607,8 +2607,51 @@ export interface paths {
         };
         /** The Cardigann engine picker's status. */
         get: operations["indexers_cardigann_engine"];
+        /**
+         * Chooses the engine for library indexers. The built-in one takes over at
+         *     once. Prowlarr's is downloaded and loaded first, in the background, and the
+         *     answer has the transition that starts; the `indexers.cardigann_engine` event
+         *     follows it.
+         */
+        put: operations["indexers_update_cardigann_engine"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/engine/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
+        /** Deletes the downloaded engine. */
+        delete: operations["indexers_delete_cardigann_engine_cache"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/engine/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repeats a failed switch to Prowlarr's engine now. Changes nothing when none
+         *     failed.
+         */
+        post: operations["indexers_retry_cardigann_engine"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8285,21 +8328,30 @@ export interface components {
             video_codec?: string | null;
         };
         /**
-         * @description The Cardigann engine picker (`EngineSwitcher.Status`).
-         *
-         *     SIMPLIFIED(indexers): only the built-in engine exists in the port (no
-         *     Prowlarr-based wasm engine to download or switch to), so `active` is always
-         *     `builtin`, there is never a transition and no engine cache. A full port
-         *     reports the wasm engine's state here.
+         * @description Which Cardigann engine did something.
+         * @enum {string}
+         */
+        CardigannEngineKind: "builtin" | "prowlarr";
+        CardigannEngineRequest: {
+            engine: components["schemas"]["CardigannEngineKind"];
+        };
+        /**
+         * @description The Cardigann engine picker (`EngineSwitcher.Status`): which engine is
+         *     chosen, which one serves, and how far getting Prowlarr's ready is.
          */
         CardigannEngineStatus: {
-            active: string;
-            /** Format: int64 */
-            cache_bytes: number;
+            active: components["schemas"]["CardigannEngineKind"];
+            /**
+             * Format: int64
+             * @description Disk space the downloaded engine takes, `null` when there is none.
+             */
+            cache_bytes?: number | null;
+            desired: components["schemas"]["CardigannEngineKind"];
             /** @description Cardigann indexers are switched on (`ENABLE_CARDIGANN`). */
             enabled: boolean;
             /** @description `CARDIGANN_ENGINE` pins the engine. */
             locked: boolean;
+            transition?: null | components["schemas"]["CardigannTransition"];
         };
         /**
          * @description `CardigannSummary`: the engine serving searches, the library trackers and
@@ -8314,6 +8366,29 @@ export interface components {
             /** @description `healthy`, `unhealthy` or `unknown`, one per enabled tracker. */
             trackers: string[];
         };
+        /** @description Getting Prowlarr's engine ready, while the built-in one serves. */
+        CardigannTransition: {
+            /**
+             * Format: int64
+             * @description Downloaded so far, while downloading.
+             */
+            bytes?: number | null;
+            /** @description Set when the state is `failed`. */
+            error?: string | null;
+            /**
+             * Format: date-time
+             * @description When a failed attempt is repeated. `None` when only a person can help.
+             */
+            retry_at?: string | null;
+            state: components["schemas"]["CardigannTransitionState"];
+            /**
+             * Format: int64
+             * @description Of the whole download, when the server says it.
+             */
+            total?: number | null;
+        };
+        /** @enum {string} */
+        CardigannTransitionState: "pending" | "downloading" | "loading" | "failed";
         /** @description A cast member (`CastMember`). */
         CastMember: {
             character?: string | null;
@@ -21335,6 +21410,112 @@ export interface operations {
         };
     };
     indexers_cardigann_engine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cardigann engine status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardigannEngineStatus"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_update_cardigann_engine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardigannEngineRequest"];
+            };
+        };
+        responses: {
+            /** @description Cardigann engine status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardigannEngineStatus"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Set by the CARDIGANN_ENGINE environment variable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown engine */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_delete_cardigann_engine_cache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cardigann engine status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardigannEngineStatus"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The built-in engine is not active, or a switch is under way */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_retry_cardigann_engine: {
         parameters: {
             query?: never;
             header?: never;

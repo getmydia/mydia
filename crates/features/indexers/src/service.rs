@@ -13,13 +13,18 @@ use mydia_events::EventBus;
 use mydia_http::AppState;
 use mydia_http::services::Services;
 use mydia_net::{Client, Egress};
+use mydia_settings::{Settings, SettingsError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::adapters::{self, AdapterConfig, SearchOptions};
+use crate::admin::CardigannEngineStatus;
+use crate::cardigann::engine::{BuiltinEngine, CALL_TIMEOUT, CardigannEngines};
+use crate::cardigann::prowlarr::{Artifact, EngineKind, EngineRequest, ProwlarrSource};
 use crate::configs::{ConfigStore, TrackerRuleRecord};
 use crate::definitions::{
     CardigannTestResult, DefinitionFilter, DefinitionView, Definitions, GITHUB_API_BASE, SyncStats,
@@ -34,6 +39,7 @@ use crate::model::{
     SearchResult,
 };
 use crate::ranking;
+use crate::settings::CARDIGANN_ENGINE;
 use crate::sightings::TrackerRow;
 use crate::stats::{self, SearchEventInput, SearchStatsSummary};
 
@@ -159,6 +165,21 @@ impl Target {
 }
 
 /// One search target's settled outcome in the fan-out.
+/// How long a Cardigann search waits for the database once the engine is done.
+/// The search has a turn that others wait for until then.
+const BOOKKEEPING_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Waits for a write of what a search learned, but not longer than `until`. What
+/// the tracker answered is worth more, so a write that takes longer is dropped.
+async fn write_by<T>(until: tokio::time::Instant, indexer: &str, write: impl Future<Output = T>) {
+    if tokio::time::timeout_at(until, write).await.is_err() {
+        tracing::warn!(
+            indexer,
+            "The database did not take what a Cardigann search learned in time"
+        );
+    }
+}
+
 /// How long a settled Prowlarr search waits for the list of paused indexers.
 const PAUSED_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -172,6 +193,26 @@ struct TargetOutcome {
     paused: Vec<PausedIndexer>,
 }
 
+/// What a Cardigann search event says the engine did.
+#[derive(Clone, Copy)]
+struct Effort {
+    engine: EngineKind,
+    http_requests: Option<i32>,
+    network_ms: Option<i64>,
+}
+
+impl Effort {
+    /// For a search refused before it reached the engine. The built-in one
+    /// counts a request for every search, whatever became of it.
+    fn none(engine: EngineKind) -> Self {
+        Self {
+            engine,
+            http_requests: Some(i32::from(engine == EngineKind::Builtin)),
+            network_ms: None,
+        }
+    }
+}
+
 /// Cheap-to-clone service over the shared state.
 #[derive(Clone)]
 pub struct IndexersService {
@@ -183,11 +224,24 @@ pub struct IndexersService {
     services: Option<Services>,
     pub(crate) health_scheduler: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
     pub(crate) pending_logins: PendingLogins,
+    cardigann: CardigannEngines,
 }
 
 impl IndexersService {
     pub fn new(db: Db, config: ConfigHandle, clock: Arc<dyn Clock>, events: EventBus) -> Self {
         let runtime = RuntimeState::new(clock.clone());
+        let cardigann = CardigannEngines::new(
+            Arc::new(ProwlarrSource::new(
+                Artifact::pinned(),
+                db.clone(),
+                config.clone(),
+                clock.clone(),
+            )),
+            BuiltinEngine::new(db.clone(), config.clone()),
+            config.clone(),
+            events.clone(),
+            clock.clone(),
+        );
         Self {
             db,
             config,
@@ -197,7 +251,22 @@ impl IndexersService {
             services: None,
             health_scheduler: Arc::default(),
             pending_logins: PendingLogins::default(),
+            cardigann,
         }
+    }
+
+    /// Replaces the engines, for tests that bring their own.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_cardigann_engines(mut self, engines: CardigannEngines) -> Self {
+        self.cardigann = engines;
+        self
+    }
+
+    /// The engines that serve library indexers. The built-in one serves until
+    /// someone starts them.
+    pub fn cardigann_engines(&self) -> &CardigannEngines {
+        &self.cardigann
     }
 
     #[must_use]
@@ -250,7 +319,7 @@ impl IndexersService {
     }
 
     pub fn definitions(&self) -> Definitions {
-        Definitions::new(self.db.clone())
+        Definitions::new(self.db.clone()).with_engines(self.cardigann.clone())
     }
 
     pub(crate) fn net(&self) -> Client {
@@ -344,13 +413,15 @@ impl IndexersService {
         crate::download::credential_allowed_for(&self.db, indexer_name, download_url).await
     }
 
-    /// `Indexers.resolve_cardigann_download/2`.
+    /// `Indexers.resolve_cardigann_download/2`, with the active engine.
     pub async fn resolve_cardigann_download(
         &self,
         indexer_name: &str,
         download_url: &str,
     ) -> Result<crate::download::CardigannDownloadResolution, IndexerError> {
-        crate::download::resolve_download(&self.net(), &self.db, indexer_name, download_url).await
+        self.cardigann
+            .resolve_download(indexer_name, download_url)
+            .await
     }
 
     /// `Mydia.Indexers.FlareSolverr.get/2`, returning the solved body.
@@ -395,8 +466,37 @@ impl IndexersService {
     }
 
     /// The Cardigann engine picker's status.
-    pub fn cardigann_engine(&self) -> crate::admin::CardigannEngineStatus {
-        crate::admin::cardigann_engine_status(&self.config.current(), self.cardigann_enabled())
+    pub async fn cardigann_engine(&self) -> CardigannEngineStatus {
+        self.cardigann.measured_snapshot().await
+    }
+
+    /// Saves the choice and applies it. The answer already has the transition
+    /// that starts. Choosing the same engine again restarts nothing. Does not
+    /// wait for the disk: the cached engine's size is the last one measured.
+    pub async fn choose_cardigann_engine(
+        &self,
+        settings: &Settings,
+        engine: &str,
+        actor: Uuid,
+    ) -> Result<CardigannEngineStatus, SettingsError> {
+        let key = CARDIGANN_ENGINE.key;
+        settings.upsert(key, engine, Some(actor)).await?;
+        // The watcher of the configuration does this too, but at some point.
+        self.cardigann.reconcile();
+        Ok(self.cardigann.snapshot())
+    }
+
+    /// Repeats a failed switch now. Does nothing when none failed.
+    pub fn retry_cardigann_engine(&self) -> CardigannEngineStatus {
+        self.cardigann.retry_now();
+        self.cardigann.snapshot()
+    }
+
+    pub async fn remove_cardigann_engine_cache(
+        &self,
+    ) -> Result<CardigannEngineStatus, IndexerError> {
+        self.cardigann.remove_cache().await?;
+        Ok(self.cardigann.snapshot())
     }
 
     // ---- Health ----
@@ -878,47 +978,59 @@ impl IndexersService {
         let indexer_id = target.id_string();
         let start = Instant::now();
         let timeout = Duration::from_millis(opts.deadline_ms.max(1));
-        let run = async {
-            match target {
-                Target::Config(record) => self.search_config(record, query, opts, rules).await,
-                Target::Cardigann(definition) => {
-                    self.search_cardigann(definition, query, opts, rules).await
-                }
+        let now = tokio::time::Instant::now();
+        let deadline = now.checked_add(timeout).unwrap_or(now + CALL_TIMEOUT);
+        let settled = match target {
+            Target::Config(record) => {
+                let run = self.search_config(record, query, opts, rules);
+                tokio::time::timeout_at(deadline, run)
+                    .await
+                    .map_err(|_| None)
+            }
+            // The engines keep the deadline themselves: one that fails right at
+            // it can still say what the tracker answered.
+            Target::Cardigann(definition) => self
+                .search_cardigann(definition, query, opts, rules, deadline)
+                .await
+                .map_err(Some),
+        };
+        let (name, results, error) = match settled {
+            Ok(settled) => settled,
+            Err(engine) => {
+                let event = self.record_timeout_event(target, engine, start.elapsed());
+                let until = tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT;
+                write_by(until, &name, event).await;
+                return TargetOutcome {
+                    name,
+                    indexer_id,
+                    results: Vec::new(),
+                    error: Some(IndexerError::Timeout("Timed out".to_owned())),
+                    timed_out: true,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    paused: Vec::new(),
+                };
             }
         };
-        if let Ok((name, results, error)) = tokio::time::timeout(timeout, run).await {
-            let duration_ms = start.elapsed().as_millis() as u64;
-            // After the search, not before: an indexer that failed during this
-            // very search has just been paused. Outside the deadline and with
-            // a bound of its own, so a slow status read never costs results.
-            let paused = match target {
-                Target::Config(record) if opts.report_paused && record.kind == "prowlarr" => {
-                    tokio::time::timeout(PAUSED_READ_TIMEOUT, self.paused_indexer_list(&record.id))
-                        .await
-                        .unwrap_or_default()
-                }
-                _ => Vec::new(),
-            };
-            TargetOutcome {
-                name,
-                indexer_id,
-                results,
-                error,
-                timed_out: false,
-                duration_ms,
-                paused,
+        let duration_ms = start.elapsed().as_millis() as u64;
+        // After the search, not before: an indexer that failed during this
+        // very search has just been paused. Outside the deadline and with
+        // a bound of its own, so a slow status read never costs results.
+        let paused = match target {
+            Target::Config(record) if opts.report_paused && record.kind == "prowlarr" => {
+                tokio::time::timeout(PAUSED_READ_TIMEOUT, self.paused_indexer_list(&record.id))
+                    .await
+                    .unwrap_or_default()
             }
-        } else {
-            self.record_timeout_event(target, start.elapsed()).await;
-            TargetOutcome {
-                name,
-                indexer_id,
-                results: Vec::new(),
-                error: Some(IndexerError::Timeout("Timed out".to_owned())),
-                timed_out: true,
-                duration_ms: start.elapsed().as_millis() as u64,
-                paused: Vec::new(),
-            }
+            _ => Vec::new(),
+        };
+        TargetOutcome {
+            name,
+            indexer_id,
+            results,
+            error,
+            timed_out: false,
+            duration_ms,
+            paused,
         }
     }
 
@@ -1065,73 +1177,78 @@ impl IndexersService {
         }
     }
 
+    /// Fails with the engine that was still searching at `deadline`.
     async fn search_cardigann(
         &self,
         definition: &crate::entities::cardigann_definitions::Model,
         query: &str,
         opts: &SearchAllOptions,
         rules: &[TrackerRuleRecord],
-    ) -> (String, Vec<SearchResult>, Option<IndexerError>) {
+        deadline: tokio::time::Instant,
+    ) -> Result<(String, Vec<SearchResult>, Option<IndexerError>), EngineKind> {
         let start = Instant::now();
         let name = definition.name.clone();
         let id = definition.id.0.to_string();
+        let mut effort = Effort::none(self.cardigann.active());
         let parsed = match crate::cardigann::parse_definition(&definition.definition) {
             Ok(parsed) => parsed,
             Err(error) => {
-                self.record_cardigann_event(definition, Err(&error), 0, start.elapsed())
-                    .await;
-                return (name, Vec::new(), Some(error));
+                let elapsed = start.elapsed();
+                let event =
+                    self.record_cardigann_event(definition, effort, Err(&error), 0, elapsed);
+                let until = tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT;
+                write_by(until, &name, event).await;
+                return Ok((name, Vec::new(), Some(error)));
             }
         };
-        let adapter_config = adapters::cardigann::CardigannConfig::for_stored_definition(
-            definition,
-            &self.config,
-            Vec::new(),
-        );
         let search_opts = SearchOptions {
             categories: opts.categories.clone(),
             min_seeders: Some(opts.min_seeders),
             interactive: opts.interactive,
             ..SearchOptions::default()
         };
-        let result = match self.runtime.gate(
-            &id,
-            &name,
-            Some(crate::definitions::DEFAULT_CARDIGANN_RATE_LIMIT),
-        ) {
+        let rate_limit = Some(crate::definitions::DEFAULT_CARDIGANN_RATE_LIMIT);
+        let mut until = None;
+        let result = match self.runtime.gate(&id, &name, rate_limit) {
             Ok(()) => {
                 let result = match self.guard_tracker_query(&name, rules) {
                     Ok(()) => {
-                        let net = self.net();
-                        match adapters::cardigann::search_defined_with_session(
-                            &self.db,
-                            &net,
-                            &parsed,
-                            definition,
-                            &adapter_config,
-                            query,
-                            &search_opts,
-                            self.now(),
-                        )
-                        .await
+                        let request = EngineRequest {
+                            model: definition,
+                            parsed: &parsed,
+                            deadline,
+                        };
+                        let run = self.cardigann.search(request, query, &search_opts).await;
+                        if matches!(run.result, Err(IndexerError::Timeout(_)))
+                            && tokio::time::Instant::now() >= deadline
                         {
-                            Ok(outcome) => {
-                                if let Some(link) = outcome.promoted_link {
-                                    let _ = self
-                                        .definitions()
-                                        .set_active_link(definition.id, Some(link), self.now())
-                                        .await;
-                                }
-                                if outcome.flaresolverr_required {
-                                    let _ = self
-                                        .definitions()
-                                        .mark_flaresolverr_required(definition, self.now())
-                                        .await;
-                                }
-                                Ok(outcome.results)
-                            }
-                            Err(error) => Err(error),
+                            return Err(run.engine);
                         }
+                        let until =
+                            *until.insert(tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT);
+                        effort = Effort {
+                            engine: run.engine,
+                            http_requests: run
+                                .http_requests
+                                .map(|count| i32::try_from(count).unwrap_or(i32::MAX)),
+                            network_ms: run.network_ms,
+                        };
+                        if let Some(wait) = run.retry_after_ms {
+                            self.runtime.note_retry_after(&id, wait);
+                        }
+                        if let Some(link) = run.promoted_link {
+                            let definitions = self.definitions();
+                            let write =
+                                definitions.set_active_link(definition.id, Some(link), self.now());
+                            write_by(until, &name, write).await;
+                        }
+                        if run.flaresolverr_required {
+                            let definitions = self.definitions();
+                            let write =
+                                definitions.mark_flaresolverr_required(definition, self.now());
+                            write_by(until, &name, write).await;
+                        }
+                        run.result
                     }
                     Err(error) => Err(error),
                 };
@@ -1139,17 +1256,20 @@ impl IndexersService {
             }
             Err(error) => Err(error),
         };
-        self.record_cardigann_event(
+        let event = self.record_cardigann_event(
             definition,
+            effort,
             result.as_ref().map(|_| ()),
             result.as_ref().map_or(0, Vec::len),
             start.elapsed(),
-        )
-        .await;
-        match result {
+        );
+        // One limit for all of them, not one each.
+        let until = until.unwrap_or_else(|| tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT);
+        write_by(until, &name, event).await;
+        Ok(match result {
             Ok(results) => (name, results, None),
             Err(error) => (name, Vec::new(), Some(error)),
-        }
+        })
     }
 
     fn guard_tracker_query(
@@ -1209,6 +1329,7 @@ impl IndexersService {
     async fn record_cardigann_event(
         &self,
         definition: &crate::entities::cardigann_definitions::Model,
+        effort: Effort,
         result: Result<(), &IndexerError>,
         result_count: usize,
         elapsed: Duration,
@@ -1222,13 +1343,13 @@ impl IndexersService {
             indexer_id: &id,
             indexer_name: &definition.name,
             indexer_type: "cardigann",
-            engine: Some("builtin"),
+            engine: Some(effort.engine.as_str()),
             kind: "search",
             outcome,
             error_message: error_message.as_deref(),
             duration_ms: elapsed.as_millis() as i64,
-            network_ms: None,
-            http_requests: Some(1),
+            network_ms: effort.network_ms,
+            http_requests: effort.http_requests,
             result_count: result_count as i64,
         };
         if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
@@ -1238,22 +1359,26 @@ impl IndexersService {
 
     /// Telemetry for a target killed at the deadline (`outcome: :deadline`,
     /// no `http_requests`, like Elixir's `Task.async_stream` exit branch).
-    async fn record_timeout_event(&self, target: &Target, elapsed: Duration) {
+    async fn record_timeout_event(
+        &self,
+        target: &Target,
+        engine: Option<EngineKind>,
+        elapsed: Duration,
+    ) {
         let duration_ms = elapsed.as_millis() as i64;
         let id;
-        let (indexer_id, indexer_name, indexer_type, engine): (&str, &str, &str, Option<&str>) =
-            match target {
-                Target::Config(record) => (&record.id, &record.name, &record.kind, None),
-                Target::Cardigann(definition) => {
-                    id = definition.id.0.to_string();
-                    (&id, &definition.name, "cardigann", Some("builtin"))
-                }
-            };
+        let (indexer_id, indexer_name, indexer_type): (&str, &str, &str) = match target {
+            Target::Config(record) => (&record.id, &record.name, &record.kind),
+            Target::Cardigann(definition) => {
+                id = definition.id.0.to_string();
+                (&id, &definition.name, "cardigann")
+            }
+        };
         let event = SearchEventInput {
             indexer_id,
             indexer_name,
             indexer_type,
-            engine,
+            engine: engine.map(EngineKind::as_str),
             kind: "search",
             outcome: "deadline",
             error_message: Some("Timed out"),

@@ -19,6 +19,7 @@ than `README.md`.
 | `ci-platforms.yml` | Android, Windows (server and player), the Flatpak and the server's release build. Every push to `master`, and pull requests that touch a platform's own inputs. |
 | `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:master-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
+| `cardigann-guest.yml` | Builds the Cardigann guest, compiles it for every server platform and tests each file there, on pull requests that touch it (macOS only when dispatched). Dispatched with `publish=true`, it also releases the files. |
 | `ci-player.yml` | The player's native tests on macOS, iOS and Windows, by dispatch only. |
 | `ci-nixos.yml` | The server's Nix package and the NixOS module's VM tests. Runs only when the packaging changes, or by hand. |
 | `ci-security.yml` | Dependency scans. |
@@ -111,6 +112,19 @@ the Nix checks, `Server`, `Rust / SMB integration` and `Docker`, and then points
   `test (n)` jobs each run a slice of it, so another shard costs a runner but no
   compile time. Each uploads its own JUnit report, and `parity check` reads them
   all.
+
+### The pinned Cardigann engine
+
+`Server / test (n)`, `Server / test-windows-latest` and the `macOS tests` job of
+`release-server.yml` download the compiled Cardigann engine that
+`crates/shared/cardigann_guest/ARTIFACT.toml` pins (`scripts/fetch-cwasm.sh` in
+that directory) and set `MYDIA_REQUIRE_CARDIGANN=1`, so its tests cannot pass by
+being skipped. A pull request that moves wasmtime or the engine configuration
+fails `the_pin_matches_this_workspace` until it carries a new pin.
+
+The release is made from the branch, before the merge, so nothing has to run on a
+push to `master`. `crates/shared/cardigann_guest/README.md`, "Publishing a new
+version", has the steps.
 
 ### The Actions cache budget
 
@@ -310,13 +324,15 @@ without the App's secrets still works; it just never retries.
 ## Dependabot: cadence, groups and the fixup
 
 `.github/dependabot.yml` runs monthly, in multi-ecosystem groups plus
-nix and actions:
+the server workspace, nix and actions:
 
 | Group | Covers |
 |---|---|
 | `player` | pub, the player's Rust crate, both fastlane Gemfiles |
-| `rust` | the server workspace, `crates/shared/*`, `plugins/*` |
-| `tooling` | `/web`, `/site`, `/docs` |
+| `server` | the root Cargo workspace |
+| `wasmtime` | wasmtime in that workspace, alone because it needs a new Cardigann engine release and pin (above) before its checks pass |
+| `rust` | `/web`, the crates outside the workspace, `plugins/*` |
+| `tooling` | `/site`, `/scripts/appcast`, `/docs` |
 | `nix` | `flake.lock`, and `devenv.lock` through the fixup (below) |
 | `actions` | github-actions, alone because the gate cannot merge it (above) |
 
@@ -351,12 +367,11 @@ The devenv CLI in CI comes from that same nixpkgs (`--inputs-from .`), so it
 moves too.
 
 Every check a nix bump needs runs on its pull request, because the gate's
-merge starts no workflows on master (the trap that left the Cardigann guest
-unpublished). `flake.lock` moving changes the toolchain under every flake
-check, so the whole `ci.yml` check matrix reruns; and the
-fixup touches nothing under
-`.github/workflows/`, which the gate could not merge. `nixpkgs-android` is
-ignored: it moves by hand, with Flutter.
+merge starts no workflows on master (the trap that once left the Cardigann
+guest, then published on master pushes, unpublished). `flake.lock` moving
+changes the toolchain under every flake check, so the whole `ci.yml` check matrix
+reruns; and the fixup touches nothing under `.github/workflows/`, which the gate
+could not merge. `nixpkgs-android` is ignored: it moves by hand, with Flutter.
 
 If anything changed, the workflow pushes one commit,
 `chore(deps): regenerate derived files`, with the App token. A push made with

@@ -6,7 +6,7 @@
 //! `FlareSolverr` when the indexer asks for it, and enriches torrents with the
 //! public trackers.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use mydia_indexers::download::{
@@ -167,7 +167,7 @@ fn cookie_header(cookies: &[String]) -> String {
 
 struct Fetcher {
     downloads: Downloads,
-    indexers: IndexersService,
+    indexers: Arc<IndexersService>,
     indexer_name: Option<String>,
     cookie_header: String,
     raw_cookies: Vec<String>,
@@ -176,12 +176,7 @@ struct Fetcher {
 
 impl Fetcher {
     async fn new(downloads: &Downloads, indexer_name: Option<&str>) -> Self {
-        let indexers = IndexersService::new(
-            downloads.db.clone(),
-            downloads.config.clone(),
-            downloads.clock.clone(),
-            downloads.events.clone(),
-        );
+        let indexers = downloads.indexers();
         let config = match indexer_name {
             Some(name) => match indexers.cardigann_download_config(name).await {
                 Ok(Some(config)) => config,
@@ -284,7 +279,16 @@ impl Fetcher {
                         tracing::info!(indexer = %name, "Resolved download link via download block");
                         return self.download_torrent_file(&link).await;
                     }
+                    ResolvedDownload::Torrent(body) => {
+                        return classify_body(&body).map_err(fetch_failed);
+                    }
                 },
+                // The tracker refused, and fetching the link would ask it again.
+                // Or it could not be asked, and the error says why.
+                Ok(CardigannDownloadResolution::Failed(error)) => {
+                    tracing::warn!(indexer = %name, %error, "Could not get the file with the Cardigann engine");
+                    return Err(fetch_failed(error.to_string()));
+                }
                 Err(error) => {
                     tracing::warn!(
                         indexer = %name,

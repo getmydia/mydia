@@ -137,3 +137,30 @@ async fn plugin_request_refuses_when_the_vpn_proxy_is_down() {
     assert_eq!(error.message, "the outbound proxy is unavailable");
     vpn::reset();
 }
+
+#[tokio::test]
+async fn literal_addresses_are_refused_with_their_own_errors() {
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let cfg = config(&db, &[]).await;
+    let opts = GateOptions {
+        allowed_hosts: vec!["10.0.0.1".to_owned(), "127.0.0.1".to_owned()],
+        slug: Some("test-plugin".to_owned()),
+        ..GateOptions::default()
+    };
+    for (url, kind, message) in [
+        (
+            "http://10.0.0.1/",
+            PluginErrorType::Blocked,
+            "destination resolves to a private/blocked IP: 10.0.0.1",
+        ),
+        (
+            "http://2130706433/",
+            PluginErrorType::InvalidUrl,
+            "ambiguous numeric host: 2130706433",
+        ),
+    ] {
+        let error = net_gate::request(url, &opts, None, &cfg).await.unwrap_err();
+        assert_eq!(error.kind, kind, "{url}");
+        assert_eq!(error.message, message, "{url}");
+    }
+}

@@ -103,10 +103,26 @@ updates:
   # --- rust: the server workspace, the SPA and the plugin guests ------------
   #
   # The root Cargo.toml is a workspace, so one entry covers every member.
+  #
+  # The compiled Cardigann engine only loads in the wasmtime version that
+  # compiled it, so any wasmtime change needs a new engine release and a new pin.
+  # Nothing here makes them, and the tests fail until somebody does: see
+  # "Publishing a new version" in crates/shared/cardigann_guest/README.md.
+  # wasmtime has a pull request of its own, so the others do not wait for that.
+  #
+  # That is why this entry is not in the multi-ecosystem group. Such a group
+  # takes one set of patterns and puts all it matches in one pull request, and a
+  # second entry for this directory may not overlap with the first. With
+  # `groups`, a dependency belongs to the first group that matches.
   - package-ecosystem: cargo
     directory: /
-    multi-ecosystem-group: rust
-    patterns: ["*"]
+    schedule:
+      interval: monthly
+    groups:
+      wasmtime:
+        patterns: ["wasmtime*"]
+      server:
+        patterns: ["*"]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]

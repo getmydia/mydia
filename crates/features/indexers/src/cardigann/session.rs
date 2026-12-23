@@ -5,7 +5,10 @@ use chrono::{DateTime, Utc};
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_net::Client;
-use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set,
+    TryInsertResult,
+};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -137,6 +140,68 @@ impl<'a> SessionManager<'a> {
         Ok(())
     }
 
+    /// Writes `cookies` only if the row still holds `read`, the cookies the
+    /// caller started with (none for a missing or expired row), and tells
+    /// whether it did. A session stored meanwhile is newer than the caller's,
+    /// and one removed meanwhile was rejected.
+    pub async fn store_if_unchanged(
+        &self,
+        model: &cardigann_definitions::Model,
+        read: &[String],
+        cookies: &[String],
+    ) -> Result<bool, IndexerError> {
+        let cookies = serde_json::to_string(cookies)
+            .map_err(|error| IndexerError::Internal(error.to_string()))?;
+        let conn = self.db.conn();
+        let existing = cardigann_search_sessions::Entity::find()
+            .filter(cardigann_search_sessions::Column::CardigannDefinitionId.eq(model.id))
+            .one(conn)
+            .await?;
+        let now = UtcSeconds::new(self.now);
+        let written = if let Some(row) = existing {
+            let expired = row.expires_at.is_some_and(|at| at.get() <= self.now);
+            if parse_cookies(&row.cookies) != read && !(expired && read.is_empty()) {
+                return Ok(false);
+            }
+            let updated = cardigann_search_sessions::Entity::update_many()
+                .set(cardigann_search_sessions::ActiveModel {
+                    cookies: Set(cookies),
+                    expires_at: Set(None),
+                    updated_at: Set(now),
+                    ..Default::default()
+                })
+                .filter(cardigann_search_sessions::Column::Id.eq(row.id))
+                // The row can change between the two statements.
+                .filter(cardigann_search_sessions::Column::Cookies.eq(row.cookies))
+                .exec(conn)
+                .await?;
+            updated.rows_affected > 0
+        } else {
+            if !read.is_empty() {
+                return Ok(false);
+            }
+            let row = cardigann_search_sessions::ActiveModel {
+                id: Set(DbUuid(Uuid::new_v4())),
+                cardigann_definition_id: Set(model.id),
+                cookies: Set(cookies),
+                expires_at: Set(None),
+                inserted_at: Set(now),
+                updated_at: Set(now),
+            };
+            let inserted = cardigann_search_sessions::Entity::insert(row)
+                .on_conflict_do_nothing_on([
+                    cardigann_search_sessions::Column::CardigannDefinitionId,
+                ])
+                .exec_without_returning(conn)
+                .await?;
+            matches!(inserted, TryInsertResult::Inserted(rows) if rows > 0)
+        };
+        if written {
+            self.clear_needs_login(model.id).await?;
+        }
+        Ok(written)
+    }
+
     /// `SessionManager.park/1`: moves the definition to `needs_login` and
     /// reports the `login_required` error. The status is written first and the
     /// stored session read after, so a session stored by a person logging in
@@ -230,8 +295,19 @@ impl<'a> SessionManager<'a> {
         if parse_cookies(&session.cookies) != rejected {
             return Ok(());
         }
+        self.delete_unchanged(&session).await
+    }
+
+    /// Deletes the row only while it holds the cookies that were read: storing a
+    /// session keeps the row's id, so one a person stores in between would go
+    /// with it.
+    async fn delete_unchanged(
+        &self,
+        read: &cardigann_search_sessions::Model,
+    ) -> Result<(), IndexerError> {
         cardigann_search_sessions::Entity::delete_many()
-            .filter(cardigann_search_sessions::Column::Id.eq(session.id))
+            .filter(cardigann_search_sessions::Column::Id.eq(read.id))
+            .filter(cardigann_search_sessions::Column::Cookies.eq(read.cookies.as_str()))
             .exec(self.db.conn())
             .await?;
         Ok(())
@@ -268,4 +344,61 @@ fn parse_cookies(raw: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests may unwrap")]
+
+    use mydia_db::harness::{TestDb, backends};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_session_stored_after_the_read_survives_the_delete() {
+        for backend in backends() {
+            let db = TestDb::migrated(backend).await;
+            let conn = db.db().conn();
+            let now = UtcSeconds::new(Utc::now());
+            let model = cardigann_definitions::ActiveModel {
+                id: Set(DbUuid(Uuid::new_v4())),
+                indexer_id: Set("quill".to_owned()),
+                name: Set("Quill".to_owned()),
+                r#type: Set("private".to_owned()),
+                links: Set("{}".to_owned()),
+                capabilities: Set("{}".to_owned()),
+                definition: Set(String::new()),
+                schema_version: Set("v11".to_owned()),
+                enabled: Set(true),
+                in_library: Set(true),
+                inserted_at: Set(now),
+                updated_at: Set(now),
+                ..Default::default()
+            };
+            let model = model.insert(conn).await.unwrap();
+            let net = Client::direct();
+            let sessions = SessionManager::new(db.db(), &net, now.get());
+            let store = async |cookie: &str| {
+                let session = LoginSession {
+                    cookies: vec![cookie.to_owned()],
+                    method: None,
+                };
+                sessions.store(&model, &session).await.unwrap();
+            };
+            let row = async || {
+                let rows = cardigann_search_sessions::Entity::find();
+                rows.one(conn).await.unwrap()
+            };
+
+            store("sid=rejected").await;
+            let read = row().await.unwrap();
+            store("sid=newer").await;
+            sessions.delete_unchanged(&read).await.unwrap();
+            let kept = row().await.unwrap();
+            assert_eq!(parse_cookies(&kept.cookies), ["sid=newer"]);
+
+            sessions.delete_unchanged(&kept).await.unwrap();
+            assert_eq!(row().await, None);
+        }
+    }
 }
