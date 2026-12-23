@@ -185,6 +185,7 @@ class BrowseQuery {
     this.descending,
     this.filterIds = const {},
     this.pageSize = 60,
+    this.groupCollections = false,
   });
 
   /// Null uses the library's first sort option.
@@ -195,15 +196,23 @@ class BrowseQuery {
   final Set<String> filterIds;
   final int pageSize;
 
+  /// Whether the server may put collection cards in the listing, and hide the
+  /// titles inside them, as its own settings say. Off by default: a caller
+  /// that merges, previews or plays through a library wants plain titles.
+  /// Sources without grouped libraries ignore it.
+  final bool groupCollections;
+
   BrowseQuery copyWith({
     String? sortId,
     bool? descending,
     Set<String>? filterIds,
+    bool? groupCollections,
   }) => BrowseQuery(
     sortId: sortId ?? this.sortId,
     descending: descending ?? this.descending,
     filterIds: filterIds ?? this.filterIds,
     pageSize: pageSize,
+    groupCollections: groupCollections ?? this.groupCollections,
   );
 
   @override
@@ -212,7 +221,8 @@ class BrowseQuery {
       other.sortId == sortId &&
       other.descending == descending &&
       setEquals(other.filterIds, filterIds) &&
-      other.pageSize == pageSize;
+      other.pageSize == pageSize &&
+      other.groupCollections == groupCollections;
 
   @override
   int get hashCode => Object.hash(
@@ -220,6 +230,7 @@ class BrowseQuery {
     descending,
     Object.hashAllUnordered(filterIds),
     pageSize,
+    groupCollections,
   );
 }
 

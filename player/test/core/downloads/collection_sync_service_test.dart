@@ -6,6 +6,7 @@ import 'package:player/domain/models/download.dart';
 import 'package:player/domain/models/download_request.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/domain/sources/library.dart';
+import 'package:player/domain/sources/source_error.dart';
 
 import '../../presentation/screens/sources/fake_capable_source.dart';
 import '../../presentation/screens/sources/fake_media_source.dart';
@@ -63,6 +64,15 @@ class _SeasonedSource extends FakeCapableSource {
   }
 }
 
+/// Like [_SeasonedSource], but listing the show `s0` fails.
+class _UnlistableShowSource extends _SeasonedSource {
+  @override
+  Future<Page<ItemSummary>> children(ItemRef parent, {Cursor? cursor}) async =>
+      parent.externalId == 's0'
+      ? throw const SourceException.unsupported()
+      : super.children(parent, cursor: cursor);
+}
+
 /// A service that reports [downloaded] as on the device, starts everything
 /// else, and records what it was asked for.
 class _RecordingService extends Fake implements DownloadService {
@@ -92,6 +102,76 @@ class _RecordingService extends Fake implements DownloadService {
 }
 
 void main() {
+  group('collectionDownloadProbe', () {
+    const show = ItemSummary(
+      ref: ItemRef(
+        sourceId: fakeSourceId,
+        kind: ItemKind.show,
+        externalId: 's1',
+      ),
+      title: 'Invented Series',
+    );
+    const empty = ItemSummary(
+      ref: ItemRef(
+        sourceId: fakeSourceId,
+        kind: ItemKind.show,
+        externalId: 's0',
+      ),
+      title: 'Invented Pilot',
+    );
+
+    test('is the first movie when there is one', () async {
+      final source = _SeasonedSource();
+      final ref = await collectionDownloadProbe(source, [show, fakeMovie(1)]);
+      expect(ref, fakeMovie(1).ref);
+      expect(source.childCalls, isEmpty);
+    });
+
+    test('is an episode for a collection of shows', () async {
+      // A Plex show has no file of its own, so asking about the show would
+      // answer that nothing can be downloaded.
+      final ref = await collectionDownloadProbe(_SeasonedSource(), [
+        empty,
+        show,
+      ]);
+      expect(ref?.kind, ItemKind.episode);
+      expect(ref?.externalId, 'e11');
+    });
+
+    test('passes over a movie with no file', () async {
+      final source = _FilelessSource();
+      final later = await collectionDownloadProbe(source, [
+        fakeMovie(2),
+        fakeMovie(3),
+      ]);
+      expect(later, fakeMovie(3).ref);
+      final episode = await collectionDownloadProbe(source, [
+        fakeMovie(2),
+        show,
+      ]);
+      expect(episode?.externalId, 'e11');
+    });
+
+    test('passes over an item the source fails to answer for', () async {
+      final ref = await collectionDownloadProbe(_UnlistableShowSource(), [
+        empty,
+        show,
+      ]);
+      expect(ref?.externalId, 'e11');
+    });
+
+    test('fails when an item failed and no other has a file', () async {
+      await expectLater(
+        collectionDownloadProbe(_UnlistableShowSource(), [empty]),
+        throwsA(isA<SourceException>()),
+      );
+    });
+
+    test('is null when no show has an episode with a file', () async {
+      expect(await collectionDownloadProbe(_SeasonedSource(), [empty]), isNull);
+    });
+  });
+
   test(
     'queues movies and every episode of a show at the chosen option',
     () async {

@@ -50,10 +50,12 @@ String collectionLocation(SourceId id, String collectionId) =>
 String filterLocation(SourceId id, String filterId) =>
     _sourcePath(id, ['filter', filterId]);
 
-/// Kinds with a detail screen open it; videos and folders open the generic
-/// item route.
+/// Kinds with a detail screen open it, a collection opens its own screen, and
+/// videos and folders open the generic item route.
 String sourceItemLocation(ItemRef ref, {PlaybackSequence? sequence}) =>
-    detailKindOf(ref.kind) != null
+    ref.kind == ItemKind.collection
+    ? collectionLocation(ref.sourceId, ref.externalId)
+    : detailKindOf(ref.kind) != null
     ? detailLocation(SourceTarget(ref))
     : _sourcePath(ref.sourceId, [
         'item',

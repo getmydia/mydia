@@ -447,13 +447,6 @@ class _CollectionDownloadButtonState
     return context.l10n.collectionDetailTitle;
   }
 
-  /// The item whose options the dialog offers, for every item of the
-  /// collection. Prefers the first movie, falls back to the first item.
-  ItemRef _probe() =>
-      (widget.items.where((i) => i.ref.kind == ItemKind.movie).firstOrNull ??
-              widget.items.first)
-          .ref;
-
   Future<void> _startSync(String optionId) async {
     if (_isSyncing) return;
     final source = ref.read(mediaSourceProvider(widget.sourceId));
@@ -505,10 +498,9 @@ class _CollectionDownloadButtonState
   }
 
   Future<void> _handleDownloadTap() async {
-    final downloadable = ref
-        .read(mediaSourceProvider(widget.sourceId))
-        ?.as<Downloadable>();
-    if (downloadable == null) {
+    final source = ref.read(mediaSourceProvider(widget.sourceId));
+    final downloadable = source?.as<Downloadable>();
+    if (source == null || downloadable == null) {
       showToast(
         context,
         context.l10n.commonDownloadServerUnavailable,
@@ -519,7 +511,10 @@ class _CollectionDownloadButtonState
 
     final List<DownloadOption> options;
     try {
-      options = await downloadable.downloadOptions(_probe());
+      final probe = await collectionDownloadProbe(source, widget.items);
+      options = probe == null
+          ? const []
+          : await downloadable.downloadOptions(probe);
     } catch (e) {
       if (!mounted) return;
       showToast(

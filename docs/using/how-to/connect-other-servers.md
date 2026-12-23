@@ -78,6 +78,10 @@ Nothing changes on the server.
 ## What works
 
 - Browsing each server's libraries.
+- Plex collections, with their own artwork. A Plex library sorted by title
+  shows them the way Plex is set to, including hiding the titles inside a
+  collection. Other sorts and the Unwatched filter list every title, and so
+  does All servers.
 - Continue Watching and the server's own home rows.
 - Playback, with your position saved back to the server as you watch.
 - Watched status: an item is marked watched on the server once you reach

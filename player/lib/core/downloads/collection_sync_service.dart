@@ -58,10 +58,7 @@ Future<CollectionSyncResult> syncCollectionItems({
           continue;
         }
         try {
-          // A collection listing does not name versions, so ask the source
-          // before queueing something with no file.
-          if (item.defaultVersionId == null &&
-              (await source.item(item.ref)).versions.isEmpty) {
+          if (await _movieWithFile(source, item) == null) {
             skipped++;
             continue;
           }
@@ -110,6 +107,53 @@ Future<CollectionSyncResult> syncCollectionItems({
     skipped: skipped,
     failed: failed,
   );
+}
+
+/// The item whose download options stand for every one of [items]: the first
+/// movie with a file, else the first episode with one, since a server need not
+/// offer options for a show. Null when there is neither.
+///
+/// An item the source fails to answer for is passed over, as the sync does.
+/// Its error is thrown only when no other item has a file.
+Future<ItemRef?> collectionDownloadProbe(
+  MediaSource source,
+  List<ItemSummary> items,
+) async {
+  (Object, StackTrace)? failure;
+  for (final kind in const [ItemKind.movie, ItemKind.show]) {
+    for (final item in items.where((i) => i.ref.kind == kind)) {
+      try {
+        final ref = kind == ItemKind.movie
+            ? await _movieWithFile(source, item)
+            : await _episodeWithFile(source, item.ref);
+        if (ref != null) return ref;
+      } catch (e, stack) {
+        failure ??= (e, stack);
+      }
+    }
+  }
+  if (failure case (final error, final stack)?) {
+    Error.throwWithStackTrace(error, stack);
+  }
+  return null;
+}
+
+/// [movie]'s ref, or null when it has no file. A collection listing does not
+/// name versions, so the source is asked when the summary has none.
+Future<ItemRef?> _movieWithFile(MediaSource source, ItemSummary movie) async =>
+    movie.defaultVersionId != null ||
+        (await source.item(movie.ref)).versions.isNotEmpty
+    ? movie.ref
+    : null;
+
+Future<ItemRef?> _episodeWithFile(MediaSource source, ItemRef show) async {
+  for (final season in await _seasonsOf(source, show)) {
+    final episodes = await source.children(season.ref);
+    for (final episode in episodes.items) {
+      if (episode.defaultVersionId != null) return episode.ref;
+    }
+  }
+  return null;
 }
 
 /// Every item of [collectionId], following pages until the source says there

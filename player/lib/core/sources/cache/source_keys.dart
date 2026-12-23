@@ -60,6 +60,7 @@ abstract final class SourceKeys {
         'descending': query.descending,
         'filterIds': query.filterIds.toList()..sort(),
         'pageSize': query.pageSize,
+        if (query.groupCollections) 'groupCollections': true,
       });
 
   static QueryKey item(ItemRef ref) => _ofItem(SourceOps.item, ref);

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../../domain/models/download_option.dart';
 import '../../../domain/models/download_plan.dart';
 import '../../../domain/models/media_segment.dart';
+import '../../../domain/sources/collection.dart';
 import '../../../domain/sources/item.dart';
 import '../../../domain/sources/library.dart';
 import '../../../domain/sources/source_error.dart';
@@ -26,7 +27,8 @@ class PlexMediaSource extends MediaSource
         NextUp,
         SkipSegments,
         Downloadable,
-        ProgressSync {
+        ProgressSync,
+        Collections {
   PlexMediaSource({
     required this.source,
     required this.client,
@@ -50,6 +52,7 @@ class PlexMediaSource extends MediaSource
     SourceCapability.skipSegments,
     SourceCapability.downloadable,
     SourceCapability.progressSync,
+    SourceCapability.collections,
   };
 
   /// `ping` throws a `SourceException` on a transport failure or any non-2xx
@@ -145,6 +148,11 @@ class PlexMediaSource extends MediaSource
       'type': kind == LibraryKind.shows ? '2' : '1',
       'sort': '${sort.id}:${descending ? 'desc' : 'asc'}',
       if (query.filterIds.contains('unwatched')) 'unwatched': '1',
+      // Plex applies the library's and each collection's `collectionMode`
+      // itself: which cards appear, and which titles they hide. It groups
+      // only a listing sorted by title, and answers any other one flat.
+      if (query.groupCollections && query.filterIds.isEmpty)
+        'includeCollections': '1',
       'X-Plex-Container-Start': '$start',
       'X-Plex-Container-Size': '${query.pageSize}',
     });
@@ -154,7 +162,9 @@ class PlexMediaSource extends MediaSource
   Page<ItemSummary> _page(Map<String, dynamic> body, int start) {
     final items = [
       for (final m in (body['Metadata'] as List? ?? const []))
-        if (m is Map) plexSummary(id, m.cast<String, dynamic>()),
+        if (m is Map)
+          plexSummary(id, m.cast<String, dynamic>()) ??
+              plexCollectionItem(id, m.cast<String, dynamic>()),
     ].whereType<ItemSummary>().toList();
     final total = body['totalSize'] as int?;
     final size = body['size'] as int? ?? items.length;
@@ -183,6 +193,34 @@ class PlexMediaSource extends MediaSource
     final start = int.tryParse(cursor?.value ?? '') ?? 0;
     final body = await client.container(
       '/library/metadata/${parent.externalId}/children',
+      {'X-Plex-Container-Start': '$start', 'X-Plex-Container-Size': '200'},
+    );
+    return _page(body, start);
+  }
+
+  /// Every collection of every video library, also one its library hides:
+  /// `collectionMode` is about the library listing only.
+  @override
+  Future<List<SourceCollection>> collections() async {
+    final bodies = await Future.wait([
+      for (final l in await libraries())
+        client.container('/library/sections/${l.ref.id}/collections'),
+    ]);
+    return [
+      for (final body in bodies)
+        for (final m in (body['Metadata'] as List? ?? const []))
+          if (m is Map) ?plexCollection(id, m.cast<String, dynamic>()),
+    ];
+  }
+
+  @override
+  Future<Page<ItemSummary>> collectionItems(
+    String collectionId, {
+    Cursor? cursor,
+  }) async {
+    final start = int.tryParse(cursor?.value ?? '') ?? 0;
+    final body = await client.container(
+      '/library/collections/$collectionId/children',
       {'X-Plex-Container-Start': '$start', 'X-Plex-Container-Size': '200'},
     );
     return _page(body, start);

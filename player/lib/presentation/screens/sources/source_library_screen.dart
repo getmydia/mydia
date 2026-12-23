@@ -12,7 +12,6 @@ import '../../../core/layout/breakpoints.dart';
 import '../../../core/layout/dock_insets.dart';
 import '../../../core/player/input_capabilities.dart';
 import '../../../core/settings/settings_providers.dart';
-import '../../../core/sources/cache/source_keys.dart';
 import '../../../core/sources/media_source.dart' show SourceCapability;
 import '../../../domain/navigation/media_filter.dart';
 import '../filter/filter_editor_sheet.dart';
@@ -252,13 +251,16 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
       _ => null,
     };
     final query = _effective(ref.watch(libraryQueryProvider(library)));
-    final pages = LibraryPages(library, query);
+    // Only what is fetched is grouped: the stored query stays the viewer's
+    // sort and filters.
+    final listed = query.copyWith(groupCollections: true);
+    final pages = LibraryPages(library, listed);
     // Held back while the remembered sort loads: a fetch under the default
     // order would be thrown away a moment later.
     final browse = _loadingSort
         ? const AsyncLoading<PagedItems>()
         : ref.watch(sourcePagesProvider(pages));
-    final key = SourceKeys.browse(library, query);
+    final key = pages.key;
     final isList = _viewMode == _ViewMode.list;
     final isShows = info?.kind == LibraryKind.shows;
     final sort = info == null ? null : _sortOption(info, query);
@@ -574,7 +576,7 @@ class _ListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final caption = item.subtitle ?? item.year?.toString();
+    final caption = itemCaption(context, item);
     final fallback = Container(
       color: palette.surfaceVariant,
       child: Icon(Icons.movie_outlined, color: palette.textSecondary),

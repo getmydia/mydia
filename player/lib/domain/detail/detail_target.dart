@@ -20,13 +20,13 @@ sealed class DetailTarget {
   ItemRef get ref;
 }
 
-/// Null for a kind the detail screens do not show (video, folder).
+/// Null for a kind the detail screens do not show (video, folder, collection).
 DetailKind? detailKindOf(ItemKind kind) => switch (kind) {
   ItemKind.movie => DetailKind.movie,
   ItemKind.show => DetailKind.show,
   ItemKind.season => DetailKind.season,
   ItemKind.episode => DetailKind.episode,
-  ItemKind.video || ItemKind.folder => null,
+  ItemKind.video || ItemKind.folder || ItemKind.collection => null,
 };
 
 final class SourceTarget extends DetailTarget {

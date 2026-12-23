@@ -445,7 +445,7 @@ class FilesMediaSource extends MediaSource
           if (ref.kind == ItemKind.season && s != p!.season) continue;
           ids.add(episodeId(show.base, s, e));
         }
-      case ItemKind.folder:
+      case ItemKind.folder || ItemKind.collection:
         throw const SourceException.unsupported();
       case ItemKind.episode:
         // Its file may hold other episodes, whose state is read from it.

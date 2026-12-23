@@ -126,7 +126,10 @@ List<Override> refreshingOverrides() => [
   currentSourceStatusProvider.overrideWithValue(SourceConnectionStatus.remote),
   freshnessRegistryProvider.overrideWith(
     () => _PinnedFreshnessRegistry({
-      SourceKeys.browse(FakeMediaSource.movies, const BrowseQuery()): Freshness(
+      SourceKeys.browse(
+        FakeMediaSource.movies,
+        const BrowseQuery(groupCollections: true),
+      ): Freshness(
         fetchedAt: DateTime(2026, 8, 4),
         isRefreshing: true,
       ),

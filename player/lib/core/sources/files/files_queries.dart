@@ -588,6 +588,8 @@ class FilesCatalog {
   ItemDetail? detail(ItemRef r) {
     final id = r.externalId;
     switch (r.kind) {
+      case ItemKind.collection:
+        return null;
       case ItemKind.folder:
         final folder = parseFolderId(id);
         if (folder == null || !roots.containsKey(folder.rootId)) return null;
@@ -666,6 +668,8 @@ class FilesCatalog {
         final folder = parseFolderId(id);
         if (folder == null || !roots.containsKey(folder.rootId)) return null;
         return _folderChildren(folder.rootId, folder.dir);
+      case ItemKind.collection:
+        return null;
       case ItemKind.movie || ItemKind.episode || ItemKind.video:
         return const [];
     }

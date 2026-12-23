@@ -1,15 +1,17 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/sources/files/files_scan_controller.dart';
 import 'package:player/core/sources/source.dart';
 import 'package:player/core/sources/sources_providers.dart';
 import 'package:player/domain/navigation/media_filter.dart';
+import 'package:player/domain/sources/item.dart';
 import 'package:player/domain/sources/library.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/screens/filter/filter_editor_sheet.dart';
@@ -105,7 +107,84 @@ class _ToggledScan extends FilesScanController {
   void set(ScanState next) => state = next;
 }
 
+/// A library holding one collection, which only a grouped browse returns.
+class _GroupedSource extends FakeMediaSource {
+  @override
+  Future<Page<ItemSummary>> browse(
+    LibraryRef library,
+    BrowseQuery query, {
+    Cursor? cursor,
+  }) async => Page(
+    items: [
+      if (query.groupCollections)
+        const ItemSummary(
+          ref: ItemRef(
+            sourceId: fakeSourceId,
+            kind: ItemKind.collection,
+            externalId: '601',
+          ),
+          title: 'Harbour Cycle',
+          childCount: 2,
+        ),
+    ],
+  );
+}
+
 void main() {
+  for (final list in [false, true]) {
+    testWidgets(
+      'a collection in the ${list ? 'list' : 'grid'} counts its titles and '
+      'opens the collection',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) =>
+                  const SourceLibraryScreen(library: FakeMediaSource.movies),
+            ),
+            GoRoute(
+              path: '/s/:source/collection/:id',
+              builder: (_, state) =>
+                  Text('opened ${state.pathParameters['id']}'),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              mediaSourceProvider(fakeSourceId)
+                  .overrideWithValue(_GroupedSource()),
+              coreSettingsServiceProvider.overrideWithValue(
+                SettingsService(storage: MockAuthStorage()),
+              ),
+              sourceArtworkProvider.overrideWith((ref, key) async => null),
+            ],
+            child: MaterialApp.router(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (list) {
+          await tester.tap(find.byKey(const Key('source-view-toggle')));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('2 items'), findsOneWidget);
+        await tester.tap(
+          find.byKey(ValueKey('source-${list ? 'list' : 'poster'}-601')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('opened 601'), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('the list keeps its scroll when the scan banner comes and goes', (
     tester,
   ) async {
@@ -215,7 +294,10 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(fake.browseCalls.first.$1, const BrowseQuery());
+    expect(
+      fake.browseCalls.first.$1,
+      const BrowseQuery(groupCollections: true),
+    );
     expect(find.byKey(const ValueKey('source-poster-m1')), findsOneWidget);
   });
 
@@ -375,7 +457,7 @@ void main() {
     final fake = FakeMediaSource();
     const initial = BrowseQuery(sortId: 'added', filterIds: {'unwatched'});
     await pumpLibrary(tester, fake, initialQuery: initial);
-    expect(fake.browseCalls.first.$1, initial);
+    expect(fake.browseCalls.first.$1, initial.copyWith(groupCollections: true));
     expect(
       tester
           .widget<FilterChip>(find.byKey(const Key('source-filter-unwatched')))

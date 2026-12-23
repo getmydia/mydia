@@ -208,25 +208,24 @@ void main() {
     expect(find.text('Favorite'), findsNothing);
   });
 
-  test(
-    'sourceItemLocation points at detail routes except video and folder',
-    () {
-      ItemRef ref(ItemKind k) =>
-          ItemRef(sourceId: fakeSourceId, kind: k, externalId: 'x 1');
-      expect(sourceItemLocation(ref(ItemKind.movie)), '/s/$_id/movie/x%201');
-      expect(sourceItemLocation(ref(ItemKind.season)), '/s/$_id/season/x%201');
-      expect(
-        sourceItemLocation(ref(ItemKind.video)),
-        '/s/$_id/item/video/x%201',
-      );
-      expect(
-        sourceItemLocation(ref(ItemKind.folder)),
-        '/s/$_id/item/folder/x%201',
-      );
-      expect(
-        sourceItemLocation(ref(ItemKind.show)),
-        detailLocation(SourceTarget(ref(ItemKind.show))),
-      );
-    },
-  );
+  test('sourceItemLocation points at detail routes except video, folder and '
+      'collection', () {
+    ItemRef ref(ItemKind k) =>
+        ItemRef(sourceId: fakeSourceId, kind: k, externalId: 'x 1');
+    expect(sourceItemLocation(ref(ItemKind.movie)), '/s/$_id/movie/x%201');
+    expect(sourceItemLocation(ref(ItemKind.season)), '/s/$_id/season/x%201');
+    expect(sourceItemLocation(ref(ItemKind.video)), '/s/$_id/item/video/x%201');
+    expect(
+      sourceItemLocation(ref(ItemKind.folder)),
+      '/s/$_id/item/folder/x%201',
+    );
+    expect(
+      sourceItemLocation(ref(ItemKind.collection)),
+      '/s/$_id/collection/x%201',
+    );
+    expect(
+      sourceItemLocation(ref(ItemKind.show)),
+      detailLocation(SourceTarget(ref(ItemKind.show))),
+    );
+  });
 }

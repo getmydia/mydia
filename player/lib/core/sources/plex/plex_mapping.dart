@@ -3,6 +3,7 @@
 library;
 
 import '../../../domain/models/media_segment.dart';
+import '../../../domain/sources/collection.dart';
 import '../../../domain/sources/item.dart';
 import '../../../domain/sources/library.dart';
 import '../source.dart';
@@ -142,6 +143,39 @@ ItemSummary? plexSummary(SourceId sourceId, Map<String, dynamic> m) {
     addedAt: _epoch(m['addedAt']),
     lastPlayedAt: _epoch(m['lastViewedAt']),
     externalIds: plexExternalIds(m['Guid']),
+  );
+}
+
+/// A `collection` entry of a grouped library listing. Kept out of
+/// [plexSummary], so search, rails and children never answer one. Its `thumb`
+/// is the poster set in Plex, else the mosaic Plex draws.
+ItemSummary? plexCollectionItem(SourceId sourceId, Map<String, dynamic> m) {
+  final id = m['ratingKey'];
+  if (m['type'] != 'collection' || id is! String) return null;
+  return ItemSummary(
+    ref: ItemRef(sourceId: sourceId, kind: ItemKind.collection, externalId: id),
+    title: m['title'] as String? ?? '',
+    poster: _art(m['thumb']),
+    backdrop: _art(m['art']),
+    childCount: m['childCount'] as int?,
+    overview: m['summary'] as String?,
+    sortTitle: m['titleSort'] as String?,
+    addedAt: _epoch(m['addedAt']),
+  );
+}
+
+SourceCollection? plexCollection(SourceId sourceId, Map<String, dynamic> m) {
+  final item = plexCollectionItem(sourceId, m);
+  if (item == null) return null;
+  return SourceCollection(
+    sourceId: sourceId,
+    id: item.ref.externalId,
+    name: item.title,
+    description: item.overview,
+    // Plex sends the string `1`, or nothing.
+    smart: '${m['smart']}' == '1',
+    itemCount: item.childCount ?? 0,
+    posters: [?item.poster],
   );
 }
 

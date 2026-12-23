@@ -263,6 +263,96 @@ void main() {
     expect(episodes.items.last.subtitle, 'S1 · E2');
   });
 
+  group('collections', () {
+    const films = LibraryRef(sourceId: sid, id: '1');
+
+    test(
+      'a grouped browse shows a collection in place of its titles',
+      () async {
+        final page = await build().source.browse(
+          films,
+          const BrowseQuery(groupCollections: true),
+        );
+        expect(page.items.map((i) => i.title), [
+          'The Lantern Keeper',
+          'A Quiet Orbit',
+          'Nine Copper Bells',
+          'Harbour Cycle',
+        ]);
+        final card = page.items.last;
+        expect(card.ref.kind, ItemKind.collection);
+        expect(card.ref.externalId, '601');
+        expect(card.childCount, 2);
+        expect(
+          card.poster?.path,
+          '/library/collections/601/composite/1700?width=400&height=600',
+        );
+        expect(card.userState.watched, isFalse);
+      },
+    );
+
+    test('a grouped browse pages across a collection', () async {
+      final source = build().source;
+      const query = BrowseQuery(groupCollections: true, pageSize: 3);
+      final first = await source.browse(films, query);
+      final second = await source.browse(
+        films,
+        query,
+        cursor: first.nextCursor,
+      );
+      expect(first.items, hasLength(3));
+      expect(second.items.single.ref.kind, ItemKind.collection);
+      expect(second.nextCursor, isNull);
+    });
+
+    test('a browse that does not ask for groups lists every title', () async {
+      final page = await build().source.browse(films, const BrowseQuery());
+      expect(page.items, hasLength(FakePlexServer.movies.length));
+      expect(page.items.map((i) => i.ref.kind).toSet(), {ItemKind.movie});
+    });
+
+    test('the unwatched filter asks for titles, not collections', () async {
+      final b = build();
+      await b.source.browse(
+        films,
+        const BrowseQuery(groupCollections: true, filterIds: {'unwatched'}),
+      );
+      expect(
+        b.server.requests.last.url.queryParameters,
+        isNot(contains('includeCollections')),
+      );
+    });
+
+    test('lists the collections of every video library', () async {
+      final all = await build().source.as<Collections>()!.collections();
+      expect(all.map((c) => c.name), ['Harbour Cycle', 'Recent Lights']);
+      expect(all.first.id, '601');
+      expect(all.first.description, 'Two films, one tide.');
+      expect(all.first.itemCount, 2);
+      expect(all.first.smart, isFalse);
+      expect(
+        all.first.posters.single.path,
+        '/library/collections/601/composite/1700?width=400&height=600',
+      );
+      expect(all.last.smart, isTrue);
+      expect(all.last.posters, isEmpty);
+    });
+
+    test('collection items follow the cursor', () async {
+      final source = build().source.as<Collections>()!;
+      final first = await source.collectionItems('601');
+      final second = await source.collectionItems(
+        '601',
+        cursor: first.nextCursor,
+      );
+      expect([...first.items, ...second.items].map((i) => i.ref.externalId), [
+        '102',
+        '104',
+      ]);
+      expect(second.nextCursor, isNull);
+    });
+  });
+
   test('searches movies, shows and episodes only', () async {
     final results = await build().source.as<Searchable>()!.search('salt');
     expect(results.single.title, 'Saltwater Clocks');
