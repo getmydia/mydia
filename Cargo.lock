@@ -1531,6 +1531,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+dependencies = [
+ "crossbeam-epoch",
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-queue"
 version = "0.3.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3952,6 +3971,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-cardigann-engine"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "flate2",
+ "rustix",
+ "serde",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "wasmtime",
+ "wasmtime-wasi",
+]
+
+[[package]]
 name = "mydia-collections"
 version = "0.1.0"
 dependencies = [
@@ -4073,6 +4109,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
  "uuid",
@@ -4169,11 +4206,14 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "bytes",
  "chrono",
  "chrono-tz",
  "ego-tree",
  "encoding_rs",
+ "flate2",
  "html5ever",
+ "mydia-cardigann-engine",
  "mydia-config",
  "mydia-core",
  "mydia-db",
@@ -4184,7 +4224,9 @@ dependencies = [
  "mydia-net",
  "mydia-quality",
  "mydia-release-parser",
+ "mydia-settings",
  "mydia-system",
+ "rcgen",
  "regex",
  "roxmltree",
  "scraper",
@@ -4192,12 +4234,16 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tokio-stream",
+ "toml",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "unicode-normalization",
  "url",
  "utoipa",
@@ -4393,6 +4439,7 @@ name = "mydia-net"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bytes",
  "mydia-config",
  "mydia-db",
  "percent-encoding",
@@ -4400,6 +4447,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "simple-dns",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -6334,6 +6382,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
 dependencies = [
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rayon"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
+dependencies = [
+ "either",
+ "rayon-core",
+]
+
+[[package]]
+name = "rayon-core"
+version = "1.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
+dependencies = [
+ "crossbeam-deque",
+ "crossbeam-utils",
 ]
 
 [[package]]
@@ -8791,6 +8859,7 @@ dependencies = [
  "once_cell",
  "postcard",
  "pulley-interpreter",
+ "rayon",
  "rustix",
  "semver",
  "serde",
@@ -8808,6 +8877,7 @@ dependencies = [
  "wasmtime-internal-jit-icache-coherence",
  "wasmtime-internal-unwinder",
  "wasmtime-internal-versioned-export-macros",
+ "wasmtime-internal-winch",
  "windows-sys 0.61.2",
 ]
 
@@ -8955,6 +9025,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "wasmtime-internal-winch"
+version = "51.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f73408c87f3cbab3e79f146a26a6911d6985b6c7dda8e964169abb97e886469d"
+dependencies = [
+ "cranelift-codegen",
+ "gimli",
+ "log",
+ "object 0.40.0",
+ "target-lexicon",
+ "wasmparser 0.263.0",
+ "wasmtime-environ",
+ "wasmtime-internal-cranelift",
+ "winch-codegen",
 ]
 
 [[package]]
@@ -9114,6 +9201,25 @@ name = "winapi-x86_64-pc-windows-gnu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
+
+[[package]]
+name = "winch-codegen"
+version = "51.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa1184ffc8e710f9fc7c2a8270091ea1be35a5c09d2f298548d18efc5fe2e82b"
+dependencies = [
+ "cranelift-assembler-x64",
+ "cranelift-codegen",
+ "gimli",
+ "regalloc2",
+ "smallvec",
+ "target-lexicon",
+ "thiserror 2.0.21",
+ "wasmparser 0.263.0",
+ "wasmtime-environ",
+ "wasmtime-internal-core",
+ "wasmtime-internal-cranelift",
+]
 
 [[package]]
 name = "windows"

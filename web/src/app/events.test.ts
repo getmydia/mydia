@@ -1,6 +1,11 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
-import { registerEventInvalidations, startLiveEvents, subscribeEvent } from "./events";
+import {
+  registerEventInvalidations,
+  registerReconnectInvalidations,
+  startLiveEvents,
+  subscribeEvent,
+} from "./events";
 
 class FakeSource extends EventTarget {
   static last: FakeSource;
@@ -47,4 +52,27 @@ test("a_burst_of_events_refetches_at_once_and_then_once_a_second", () => {
   vi.advanceTimersByTime(5000);
   expect(invalidate).toHaveBeenCalledTimes(3);
   unsubscribe();
+});
+
+test("a_stream_that_opens_again_refetches_what_it_may_have_missed", () => {
+  vi.stubGlobal("EventSource", FakeSource);
+  registerReconnectInvalidations([["missed"]]);
+  const client = new QueryClient();
+  const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+  const stop = startLiveEvents(client);
+  const stream = (type: string) => FakeSource.last.dispatchEvent(new Event(type));
+
+  // The pages load their data themselves at the start.
+  stream("open");
+  expect(invalidate).not.toHaveBeenCalled();
+  for (let drops = 1; drops <= 2; drops += 1) {
+    // One for each attempt while the server is away.
+    stream("error");
+    stream("error");
+    expect(invalidate).toHaveBeenCalledTimes(drops - 1);
+    stream("open");
+    expect(invalidate).toHaveBeenCalledTimes(drops);
+    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ["missed"] });
+  }
+  stop();
 });

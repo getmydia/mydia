@@ -61,5 +61,5 @@ Admin-only routes (`AdminUser`) under `/api/v1/vpn` (`src/api.rs`), documented i
 - `src/manager.rs`: disabled/enabled settings file writes, expected hash, restart key changes, render failure keeps state.
 - `tests/service.rs`: mock Gluetun HTTP server tests with required `x-api-key` and `PUT` restart (`gluetun_client_reads_status_ip_and_forwarded_port`, `service_status_and_proxy_url_reflect_config_and_gluetun`, `service_restart_and_connectivity_test_cycle_gluetun`).
 - `tests/api.rs`: REST auth gating (`401`/`403`), disabled/connected/restart/test endpoints, and OpenAPI `operationId`s.
-- `mydia-net` `tests/client.rs::proxy_target_vpn_follows_gate_readiness_and_credentials`: `proxy.target = vpn` refusal and routing through the gate state.
+- `mydia-net` `tests/client.rs::proxy_target_vpn_follows_gate_readiness_and_credentials`: `proxy.target = vpn` refusal and routing through the gate state; `tests/tunnel_dns.rs`: name lookups through a fake gluetun proxy (`dns-proxy` in `docker/vpn-netns-e2e.sh` checks the real one).
 - `PARITY.toml`: all 14 `config:vpn.*` entries carry the behaviour tests above; `provider`/`type` are verified by the `validation::tests` and `settings_api` tests (`vpn_settings_store_trimmed_and_lowercased_values`, `vpn_deletes_run_the_same_validation`). Check with `cargo run -p mydia-parity -- check`.

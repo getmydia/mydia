@@ -35,7 +35,7 @@ roxmltree = "0.21"
 # client refuses to build without one.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tokio = { workspace = true, features = ["rt", "net", "signal", "macros"] }
-toml = "0.8"
+toml.workspace = true
 
 [dev-dependencies]
 # Only for `tests/relay_replay.rs`: the relay's own verifier checks `sign`.

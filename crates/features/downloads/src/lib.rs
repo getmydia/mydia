@@ -186,6 +186,7 @@ impl Feature for DownloadsFeature {
                     .services
                     .get::<dyn mydia_library::hooks::LibraryPathDirectory>(),
             );
+            downloads.configure_indexers(state.services.get::<mydia_indexers::IndexersService>());
             downloads.spawn_health_scheduler();
         }
     }

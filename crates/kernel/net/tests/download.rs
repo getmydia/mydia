@@ -220,6 +220,30 @@ async fn mid_stream_error_removes_the_partial_destination() {
 }
 
 #[tokio::test]
+async fn get_stream_hands_over_the_body_and_reports_a_short_one() {
+    let read = async |port: u16| {
+        let url = format!("http://127.0.0.1:{port}/engine");
+        let mut stream = Client::direct().get_stream(&url, TIMEOUT).await?;
+        let mut body = Vec::new();
+        while let Some(chunk) = stream.chunk().await? {
+            body.extend_from_slice(&chunk);
+        }
+        Ok::<_, NetError>((stream.content_length(), body))
+    };
+
+    let port = serve_raw(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nbody").await;
+    assert_eq!(read(port).await.unwrap(), (Some(4), b"body".to_vec()));
+
+    let port = serve_raw(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nbody").await;
+    let err = read(port).await.unwrap_err();
+    assert!(matches!(err, NetError::Request(_)), "{err:?}");
+
+    let port = serve_raw(b"HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\ngone").await;
+    let err = read(port).await.unwrap_err();
+    assert!(matches!(err, NetError::Status(404)), "{err:?}");
+}
+
+#[tokio::test]
 async fn resume_appends_a_partial_response_and_returns_the_total() {
     let router = Router::new().route(
         "/file",

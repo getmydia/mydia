@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Once, PoisonError, RwLock};
 use std::time::Duration;
 
+use bytes::Bytes;
 use mydia_config::Config;
 use reqwest::header::HeaderValue;
 use serde::Serialize;
@@ -12,7 +13,8 @@ use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use url::Url;
 
-use crate::proxy::{Egress, ProxyRule};
+use crate::gate::{self, AddressPolicy, GateError, Target};
+use crate::proxy::{self, Egress, ProxyRule};
 use crate::vpn;
 
 /// `BUILD_VERSION` at compile time, `0.0.0-dev` when unset or empty.
@@ -68,6 +70,29 @@ pub struct JsonReply {
 struct ExplicitProxy {
     url: Url,
     auth: Option<HeaderValue>,
+}
+
+/// The body of a 2xx answer, read as it arrives ([`Client::get_stream`]).
+pub struct BodyStream {
+    response: reqwest::Response,
+    /// Kept because reqwest's own counts down as the body is read.
+    length: Option<u64>,
+}
+
+impl BodyStream {
+    /// The whole length the server announced.
+    pub fn content_length(&self) -> Option<u64> {
+        self.length
+    }
+
+    /// The next bytes, or `None` at the end. A body shorter than announced is
+    /// an error.
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, NetError> {
+        self.response
+            .chunk()
+            .await
+            .map_err(|e| NetError::Request(describe(e)))
+    }
 }
 
 struct Clients {
@@ -315,6 +340,64 @@ impl Client {
         self.url(url).map(|_| ())
     }
 
+    /// [`gate::resolve`] for a request this client will send. When the
+    /// built-in VPN carries it, the name is looked up through the VPN, which
+    /// keeps it from the resolver outside; if the VPN is down or its resolver
+    /// does not answer, that is an error and no other resolver is asked.
+    pub async fn resolve(&self, url: &Url, policy: AddressPolicy) -> Result<Target, GateError> {
+        self.check_url(url.as_str()).map_err(|error| {
+            GateError::Unresolvable(vpn::blocking_message().unwrap_or_else(|| error.to_string()))
+        })?;
+        let vpn_proxy = self
+            .rule
+            .as_ref()
+            .and_then(|rule| rule.vpn_proxy_for(self.category, url));
+        gate::resolve_with(url, policy, vpn_proxy).await
+    }
+
+    /// How the proxy that carried a request for `url` failed it
+    /// (`Mydia.Net.Proxy.describe_error/3`), naming the proxy but never its
+    /// credentials. `None` when the request goes direct, or when the proxy is
+    /// not where it failed.
+    ///
+    /// Over plain http the proxy's own refusal arrives as an answer: pass that
+    /// one as `NetError::Status(407)`.
+    pub fn describe_proxy_error(&self, url: &Url, error: &NetError) -> Option<String> {
+        if matches!(error, NetError::ProxyUnavailable) {
+            return Some(vpn::blocking_message().unwrap_or_else(|| error.to_string()));
+        }
+        let proxy = match (&self.explicit, &self.rule) {
+            (Some(explicit), _) => &explicit.url,
+            (None, Some(rule)) => rule.proxy_for(self.category, url)?,
+            (None, None) => return None,
+        };
+        let endpoint = proxy::endpoint(proxy);
+        match error {
+            NetError::Status(407) if url.scheme() == "http" => {
+                Some(format!("proxy {endpoint} requires authentication"))
+            }
+            NetError::Request(text) if text.contains("proxy authorization required") => {
+                Some(format!("proxy {endpoint} requires authentication"))
+            }
+            NetError::Request(text) if text.contains("tunnel error: unsuccessful") => {
+                Some(format!("proxy {endpoint} refused the tunnel"))
+            }
+            // The TLS handshake runs with the site, inside the tunnel.
+            NetError::Request(text)
+                if text.contains("certificate") || text.contains("fatal alert") =>
+            {
+                None
+            }
+            NetError::Request(text) => {
+                let cause = text.rsplit(": ").next().unwrap_or(text);
+                Some(format!(
+                    "connection through proxy {endpoint} failed: {cause}"
+                ))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) async fn send(
         &self,
         request: reqwest::RequestBuilder,
@@ -362,6 +445,23 @@ impl Client {
             .text()
             .await
             .map_err(|e| NetError::Request(describe(e)))
+    }
+
+    /// `GET url`, expecting a 2xx body, for a caller that processes it while it
+    /// downloads and sets its own size limit. `timeout` bounds the whole
+    /// exchange, reading the body included.
+    pub async fn get_stream(&self, url: &str, timeout: Duration) -> Result<BodyStream, NetError> {
+        let url = self.url(url)?;
+        let inner = self.clients().inner.clone();
+        let response = self.send(inner.get(url).timeout(timeout)).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(NetError::Status(status.as_u16()));
+        }
+        Ok(BodyStream {
+            length: response.content_length(),
+            response,
+        })
     }
 
     /// `GET url`, streaming a 2xx body into `dest` in chunks (never buffered

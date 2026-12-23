@@ -992,10 +992,20 @@ async fn indexers_api_admin_page_support_routes() {
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         assert_eq!(res.body["enabled"], true);
         assert_eq!(res.body["active"], "builtin");
+        assert_eq!(res.body["desired"], "builtin");
+        assert_eq!(res.body["transition"], Value::Null);
         let res = app
             .call("GET", "/api/v1/indexers/cardigann/engine", None, &user)
             .await;
         assert_eq!(res.status, StatusCode::FORBIDDEN);
+        // Choosing the engine that is chosen already downloads nothing.
+        for (session, status) in [(&admin, StatusCode::OK), (&user, StatusCode::FORBIDDEN)] {
+            let body = Some(json!({"engine": "builtin"}));
+            let res = app
+                .call("PUT", "/api/v1/indexers/cardigann/engine", body, session)
+                .await;
+            assert_eq!(res.status, status, "{}", res.body);
+        }
 
         // FlareSolverr summary probes the configured URL; env makes it read-only.
         let res = app

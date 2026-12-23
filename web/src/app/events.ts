@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
  */
 const registry = new Map<string, QueryKey[]>();
 const subscribers = new Map<string, Set<(payload: unknown) => void>>();
+const onReconnect: QueryKey[] = [];
 const onRegister = new Set<(topic: string) => void>();
 
 /** Invalidate `queryKeys` whenever an event on `topic` arrives. */
@@ -18,6 +19,15 @@ export function registerEventInvalidations(topic: string, queryKeys: QueryKey[])
   for (const fn of onRegister) {
     fn(topic);
   }
+}
+
+/**
+ * Invalidate `queryKeys` when the stream opens again after a drop. The server does not repeat what
+ * happened meanwhile, so this is for state that is kept from event payloads and not asked for
+ * otherwise.
+ */
+export function registerReconnectInvalidations(queryKeys: QueryKey[]) {
+  onReconnect.push(...queryKeys);
 }
 
 /** Calls `fn` with each event's payload on `topic`; returns the unsubscribe. */
@@ -121,6 +131,18 @@ export function startLiveEvents(queryClient: QueryClient): () => void {
     attach(topic);
   }
   onRegister.add(attach);
+  let dropped = false;
+  source.addEventListener("error", () => {
+    dropped = true;
+  });
+  source.addEventListener("open", () => {
+    if (dropped) {
+      dropped = false;
+      for (const queryKey of onReconnect) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }
+  });
   source.addEventListener("resync", () => void queryClient.invalidateQueries());
   return () => {
     onRegister.delete(attach);

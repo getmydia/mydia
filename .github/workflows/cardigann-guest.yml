@@ -1,74 +1,90 @@
 name: Cardigann guest
 
-# Builds the Cardigann wasm guest (crates/shared/cardigann_guest) and publishes it as a
-# release asset named by the hash of its sources. Everything else (mix, Docker,
-# Nix) downloads it by that name, so nobody needs .NET locally.
+# Builds the Cardigann wasm guest (crates/shared/cardigann_guest), compiles it
+# with wasmtime for every platform the server runs on, and on request publishes
+# those files as a release. The server and the tests download the release that
+# crates/shared/cardigann_guest/ARTIFACT.toml pins; nothing compiles the guest
+# at run time.
 #
-# Pull requests build and test but never publish, and the build job holds a
-# read-only token because it runs PR-controlled build scripts. Only the publish
-# job (push to master) gets contents: write, and it runs no repository build
-# scripts. Never create the release or upload assets by hand.
+#   build       tests the C# on plain .NET, builds the .wasm component
+#   precompile  compiles it for all four platforms on one Linux runner
+#   verify      runs the engine tests against those files on a runner of each
+#               platform, which is what proves that cross-compiled files load
+#   publish     only for a dispatch with publish=true
 #
-# Dependabot's nuget bumps change the guest's sources, and the auto-merge gate
-# merges them with GITHUB_TOKEN, whose push starts no workflows. Running on
-# every master push (without a path filter) lets the 5-second release check in
-# `Skip if published` self-heal on the next push; `workflow_dispatch` recovers
-# immediately when no push is queued (`gh workflow run cardigann-guest.yml --ref master`).
+# Pull requests run everything but publish and the macOS runner of verify. To
+# publish, dispatch it on the branch that changes the guest, wasmtime or the
+# engine configuration, and commit the release's ARTIFACT.toml to that branch,
+# so the change and its pin merge together:
+#
+#   gh workflow run cardigann-guest.yml --ref <branch> -f publish=true
+#
+# build, precompile and verify run code from the branch, so their token can
+# only read. publish alone gets contents: write, and it runs no repository
+# script. Never create the release or upload assets by hand.
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the compiled files as an immutable release
+        type: boolean
+        default: false
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "crates/shared/cardigann_guest/**"
+      - "crates/shared/cardigann_engine/**"
       - ".github/workflows/cardigann-guest.yml"
-  push:
-    branches: [master]
 
 permissions:
   contents: read
 
 env:
-  GH_REPO: ${{ github.repository }}
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
       hash: ${{ steps.hash.outputs.hash }}
-      built: ${{ steps.exists.outputs.exists != 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # Same value as Mydia.Indexers.Cardigann.Wasm.SourceHash; a mix test
-      # (artifact_test.exs) fails when this script and the Elixir drift.
       - name: Compute source hash
         id: hash
-        run: echo "hash=$(crates/shared/cardigann_guest/scripts/source-hash.sh)" >> "$GITHUB_OUTPUT"
-
-      # Each hash has its own release, published only once every asset is on it,
-      # so a non-draft release means this hash is done. A draft is a failed run.
-      - name: Skip if published
-        id: exists
         run: |
-          if gh release view "cardigann-guest-${{ steps.hash.outputs.hash }}" --json isDraft -q .isDraft 2>/dev/null \
-            | grep -qx false; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          fi
+          hash="$(crates/shared/cardigann_guest/scripts/source-hash.sh)"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      # Only a warning: a branch can change the guest in several commits and
+      # publish once at the end, and until then the pinned engine still works.
+      - name: Compare with the pin
         env:
-          GH_TOKEN: ${{ github.token }}
+          HASH: ${{ steps.hash.outputs.hash }}
+        run: |
+          pinned="$(sed -n 's/^guest = "\(.*\)"$/\1/p' crates/shared/cardigann_guest/ARTIFACT.toml 2> /dev/null || true)"
+          if [ "$pinned" != "$HASH" ]; then
+            {
+              echo "### Warning: the guest changed without a new pin"
+              echo
+              echo "The sources hash to \`$HASH\`, but \`ARTIFACT.toml\` pins \`${pinned:-nothing}\`, so the server and the tests do not use this version of the guest."
+              echo "Before merging, dispatch this workflow on the branch with \`publish=true\` and commit the release's \`ARTIFACT.toml\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # Cold builds take several minutes (NuGet restore, the wasi-sdk download,
       # installing wit-bindgen/wac/wasm-tools). The keys cover every pin that
       # changes what those caches hold.
       - name: Cache build tools
-        if: steps.exists.outputs.exists != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -80,34 +96,171 @@ jobs:
             cardigann-guest-${{ runner.os }}-
 
       - name: Test on plain .NET
-        if: steps.exists.outputs.exists != 'true'
         run: crates/shared/cardigann_guest/build.sh test
 
       - name: Build component
-        if: steps.exists.outputs.exists != 'true'
         run: crates/shared/cardigann_guest/build.sh wasm
 
-      - name: Upload for this run
-        if: steps.exists.outputs.exists != 'true'
+      - name: Upload for precompile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cardigann-guest
           path: crates/shared/cardigann_guest/out/cardigann.wasm
+          if-no-files-found: error
           retention-days: 7
+
+  # No devenv shell: this needs Rust and nothing else, and the runner's rustup
+  # installs the toolchain rust-toolchain.toml names in seconds. The dev
+  # profile already optimizes dependencies, Cranelift among them, and builds
+  # faster than release; the compiled guest is the same bytes either way.
+  precompile:
+    name: Precompile
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      # The workspace's Clippy run leaves the `precompile` feature off.
+      - name: Clippy
+        run: cargo clippy --locked -p mydia-cardigann-engine --all-targets --features precompile -- -D warnings
+
+      - name: Download the component
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cardigann-guest
+          path: guest
+
+      - name: Precompile
+        env:
+          HASH: ${{ needs.build.outputs.hash }}
+        run: |
+          cargo run --locked -p mydia-cardigann-engine --features precompile --bin precompile -- \
+            --wasm guest/cardigann.wasm --guest-hash "$HASH" --out out
+          cat out/ARTIFACT.toml
+
+      # cardigann-<version>-<platform>.cwasm.gz gives cardigann-cwasm-<version>.
+      - name: Name the release
+        id: tag
+        run: |
+          asset="$(basename out/*-linux-x86_64.cwasm.gz -linux-x86_64.cwasm.gz)"
+          echo "tag=cardigann-cwasm-${asset#cardigann-}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload for this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cardigann-cwasm
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  verify:
+    name: Verify (${{ matrix.platform }})
+    needs: precompile
+    strategy:
+      fail-fast: false
+      # A pull request leaves macOS out (.github/ci.md: macOS runners are
+      # scarce). A dispatch tests all four, so nothing is published untested.
+      matrix:
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            {"platform": "linux-x86_64", "os": "ubuntu-latest"},
+            {"platform": "linux-aarch64", "os": "ubuntu-24.04-arm"},
+            {"platform": "windows-x86_64", "os": "windows-latest"}
+          ]' || '[
+            {"platform": "linux-x86_64", "os": "ubuntu-latest"},
+            {"platform": "linux-aarch64", "os": "ubuntu-24.04-arm"},
+            {"platform": "macos-aarch64", "os": "macos-latest"},
+            {"platform": "windows-x86_64", "os": "windows-latest"}
+          ]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      MYDIA_REQUIRE_CARDIGANN: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Install nextest
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
+        with:
+          tool: nextest
+
+      - name: Download the compiled files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cardigann-cwasm
+          path: out
+
+      # This run's ARTIFACT.toml takes the pin's place, and its files are served
+      # the way a release serves them, so the script that every other CI job and
+      # developer runs is tested on each platform before anything is published.
+      # The script checks the file against the checksum in ARTIFACT.toml, and
+      # fails when this platform has none. PLATFORM must come out of it too:
+      # otherwise a runner of another architecture would test the wrong file.
+      # Served over HTTP because Git Bash may rewrite a path inside a file:// URL.
+      - name: Fetch this platform's file
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TAG: ${{ needs.precompile.outputs.tag }}
+        run: |
+          mkdir -p "served/$TAG"
+          cp out/*.cwasm.gz "served/$TAG/"
+          cp out/ARTIFACT.toml crates/shared/cardigann_guest/ARTIFACT.toml
+
+          python="$(command -v python || command -v python3)"
+          "$python" -m http.server 18765 --bind 127.0.0.1 --directory served > /dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:18765/
+
+          fetch=crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
+          CARDIGANN_CWASM_BASE_URL=http://127.0.0.1:18765 "$fetch"
+          test -s "target/cardigann/cardigann-${TAG#cardigann-cwasm-}-$PLATFORM.cwasm"
+          # The file is there now, so a second run must not need the network.
+          CARDIGANN_CWASM_BASE_URL=http://127.0.0.1:1 "$fetch"
+
+      # The tests find the file through the pin put in place above.
+      - name: Test
+        run: cargo nextest run --locked -p mydia-cardigann-engine --no-fail-fast
 
   publish:
     name: Publish
-    needs: build
-    if: >-
-      github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/master' &&
-      needs.build.outputs.built == 'true'
+    needs: [precompile, verify]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     concurrency:
-      group: cardigann-guest-publish-${{ needs.build.outputs.hash }}
+      group: publish-${{ needs.precompile.outputs.tag }}
       cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.precompile.outputs.tag }}
     steps:
       # Only for LICENSE and NOTICE; no repository script runs in this job.
       - name: Checkout
@@ -115,43 +268,102 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download built component
+      - name: Download the compiled files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: cardigann-guest
+          name: cardigann-cwasm
           path: out
 
+      # The release has to name a commit people can find, so the commit must
+      # still be on a branch here. Newer commits on top are fine; a tag, a
+      # deleted branch or a force-push that dropped the commit is not. Last
+      # before publishing, because the run takes long enough for that to happen.
+      - name: Require the commit on a branch of this repository
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "::error::$1; dispatch the workflow on a branch of $GITHUB_REPOSITORY"
+            exit 1
+          }
+          [ "$GITHUB_REF_TYPE" = branch ] || refuse "$GITHUB_REF is not a branch"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" ||
+            refuse "the branch $GITHUB_REF_NAME was not found"
+          order="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$head?per_page=1" --jq .status)" ||
+            refuse "$GITHUB_SHA could not be compared with $GITHUB_REF_NAME"
+          case "$order" in
+            identical | ahead) ;;
+            *) refuse "$GITHUB_SHA is no longer on $GITHUB_REF_NAME" ;;
+          esac
+
       # Immutable releases are on for this repo: a published release takes no
-      # uploads, and its assets can never be replaced. So each source hash gets
-      # its own release, built as a draft holding every asset and published last
-      # (the draft-first pattern in .github/ci.md). A draft left by a failed run
-      # is deleted and rebuilt. --latest=false keeps Mydia's own release as
-      # "Latest".
+      # uploads, and its assets can never be replaced. So each combination of
+      # guest, wasmtime and configuration gets its own release, built as a draft
+      # holding every asset and published last (the draft-first pattern in
+      # .github/ci.md). A draft left by a failed run is deleted and rebuilt.
+      # --latest=false keeps Mydia's own release as "Latest".
       - name: Publish
         run: |
-          hash="${{ needs.build.outputs.hash }}"
-          tag="cardigann-guest-$hash"
-          name="cardigann-$hash.wasm"
-          cp out/cardigann.wasm "$name"
-          sha256sum "$name" | cut -d' ' -f1 > "$name.sha256"
-          cp crates/shared/cardigann_guest/LICENSE "$name.LICENSE"
-          { cat crates/shared/cardigann_guest/NOTICE; printf '\nBuilt from %s\n' "$GITHUB_SHA"; } > "$name.NOTICE"
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^cardigann-cwasm-[0-9a-f]{16}-wasmtime[0-9]+\.[0-9]+\.[0-9]+-cfg[0-9]+$ ]]; then
+            echo "::error::unexpected release tag '$TAG'"
+            exit 1
+          fi
+          version="${TAG#cardigann-cwasm-}"
+          test -s out/ARTIFACT.toml || { echo "::error::out/ARTIFACT.toml is missing"; exit 1; }
+          pinned() { sed -n "s/^$1 = \"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" out/ARTIFACT.toml; }
+
+          # A published pin can never be corrected, so it has to describe
+          # exactly this release and these files.
+          named="$(pinned guest)-wasmtime$(pinned wasmtime)-cfg$(pinned config)"
+          if [ "$named" != "$version" ]; then
+            echo "::error::ARTIFACT.toml describes $named, not $version"
+            exit 1
+          fi
+          assets=(out/ARTIFACT.toml)
+          for platform in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
+            asset="out/cardigann-$version-$platform.cwasm.gz"
+            test -s "$asset" || { echo "::error::$asset is missing"; exit 1; }
+            expected="$(pinned "$platform")"
+            actual="$(gzip -dc "$asset" | sha256sum | cut -c1-64)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$asset has SHA-256 $actual, ARTIFACT.toml says '$expected'"
+              exit 1
+            fi
+            assets+=("$asset")
+          done
+          cp crates/shared/cardigann_guest/LICENSE out/LICENSE
+          { cat crates/shared/cardigann_guest/NOTICE; printf '\nBuilt from %s\n' "$GITHUB_SHA"; } > out/NOTICE
+          assets+=(out/LICENSE out/NOTICE)
+
           # Re-read inside the concurrency group: two queued runs can build the
-          # same hash, and the first to publish wins.
-          state=$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null || true)
-          if [ "$state" = "false" ]; then
-            echo "$tag is already published"
-            exit 0
+          # same version, and the first to publish wins. Its files are the ones
+          # to pin, so the pin is always taken from the release, never from a
+          # run. The elixir branch uses the same tag names for releases without
+          # an ARTIFACT.toml; one of those must not pass for ours.
+          state="$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || true)"
+          if [ "$state" = false ]; then
+            if ! gh release view "$TAG" --json assets -q '.assets[].name' | grep -x ARTIFACT.toml; then
+              echo "::error::$TAG is already published without an ARTIFACT.toml"
+              exit 1
+            fi
+            echo "$TAG is already published"
+          else
+            if [ "$state" = true ]; then
+              gh release delete "$TAG" --yes
+            fi
+            gh release create "$TAG" --draft --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Cardigann engine $version" \
+              --notes "Prowlarr's Cardigann engine, compiled with wasmtime for Mydia. Mydia downloads it by itself; there is nothing to install by hand. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/crates/shared/cardigann_guest (commit $GITHUB_SHA). ARTIFACT.toml holds the SHA-256 of each file after decompression." \
+              "${assets[@]}"
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+            echo "Published $TAG"
           fi
-          if [ "$state" = "true" ]; then
-            gh release delete "$tag" --yes
-          fi
-          gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "Cardigann guest $hash" \
-            --notes "Prebuilt Cardigann wasm guest for source hash $hash, built from crates/shared/cardigann_guest at $GITHUB_SHA." \
-            "$name" "$name.sha256" "$name.LICENSE" "$name.NOTICE"
-          gh release edit "$tag" --draft=false --prerelease --latest=false
-          echo "Published $tag/$name"
-          echo "Pin for nix: $(cat "$name.sha256")"
-        env:
-          GH_TOKEN: ${{ github.token }}
+          {
+            echo "### $TAG"
+            echo
+            echo "Commit its pin to the branch:"
+            echo
+            echo '```sh'
+            echo "gh release download $TAG --repo $GITHUB_REPOSITORY --pattern ARTIFACT.toml --dir crates/shared/cardigann_guest --clobber"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

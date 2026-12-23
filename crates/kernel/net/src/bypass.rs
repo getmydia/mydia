@@ -107,6 +107,10 @@ fn strip_port(host: &str) -> &str {
 /// not loopback, private, link-local, shared (CGNAT), unspecified,
 /// broadcast, documentation, multicast or reserved, and for IPv6 not a
 /// unique-local or link-local address or an IPv4-mapped private one.
+///
+/// Decides proxy bypass only. Never use it to decide whether a destination is
+/// safe to reach: it misses forms such as NAT64 addresses with a private IPv4
+/// inside. That is `gate::public_ip`.
 pub(crate) fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {

@@ -78,6 +78,8 @@ impl FlareSolverrSettings {
 /// A solved FlareSolverr request (`FlareSolverr.Response`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SolvedResponse {
+    /// The page Chrome ended on, after any redirect.
+    pub url: Option<String>,
     pub http_status: Option<u16>,
     pub body: String,
     pub headers: Vec<(String, String)>,
@@ -162,6 +164,19 @@ pub async fn solve(
     request: SolveRequest<'_>,
     cookies: Option<&[String]>,
 ) -> Result<SolvedResponse, FlareSolverrFailure> {
+    solve_noting_dispatch(net, settings, request, cookies, || ()).await
+}
+
+/// [`solve`], calling `dispatched` when the wait for a free slot is over and
+/// the request goes out. A caller that is cancelled after that still had a page
+/// fetched.
+pub(crate) async fn solve_noting_dispatch(
+    net: &Client,
+    settings: &FlareSolverrSettings,
+    request: SolveRequest<'_>,
+    cookies: Option<&[String]>,
+    dispatched: impl FnOnce() + Send,
+) -> Result<SolvedResponse, FlareSolverrFailure> {
     if !settings.configured() {
         return Err(FlareSolverrFailure::NotConfigured);
     }
@@ -194,6 +209,7 @@ pub async fn solve(
         .await
         .map_err(|_| FlareSolverrFailure::Busy)?
         .map_err(|_| FlareSolverrFailure::Busy)?;
+    dispatched();
     let result = request_with_retry(net, &endpoint, &body, receive_timeout).await;
     drop(permit);
     result
@@ -308,6 +324,7 @@ fn parse_solution(body: &Value) -> SolvedResponse {
         _ => Vec::new(),
     };
     SolvedResponse {
+        url: field("url").as_str().map(str::to_owned),
         http_status: field("status").as_u64().map(|status| status as u16),
         body: field("response").as_str().unwrap_or_default().to_owned(),
         headers,
@@ -491,7 +508,8 @@ mod tests {
 
     #[test]
     fn clearance_ignores_requests_without_matching_cookies_or_user_agent() {
-        let url = "https://tracker.example.test/search";
+        // Its own host: the cache is shared by the whole process.
+        let url = "https://unmatched.example.test/search";
         let cookies = vec![SolvedCookie {
             name: "cf_clearance".to_owned(),
             value: "abc".to_owned(),
