@@ -10,6 +10,9 @@ import { engineName } from "./presentation";
  * the one that serves searches. A tracker verified only on the other engine names
  * that one, without a colour. Nothing is shown for a tracker verified on neither,
  * which does not mean that it is broken.
+ *
+ * On a phone the explanation is centred on the row, which has to be `relative`:
+ * centred on the badge it would leave the screen.
  */
 export function VerifiedBadge({
   definition,
@@ -39,12 +42,15 @@ export function VerifiedBadge({
         { engine: engineName(t, other), date },
       );
   return (
-    <span className="tooltip" data-tip={tip}>
+    <span
+      className="tooltip inline-flex max-sm:static max-sm:before:max-w-full max-sm:after:hidden"
+      data-tip={tip}
+    >
       {/* A button, so that a keyboard and a tap reach the explanation too. */}
       <button
         type="button"
         aria-describedby={id}
-        className={`badge badge-xs gap-1 cursor-help ${verified ? "badge-soft badge-success" : "badge-ghost"}`}
+        className={`badge badge-xs gap-1 cursor-help ${verified ? "badge-soft badge-success" : "badge-ghost font-normal text-base-content/70"}`}
       >
         {verified && <HeroIcon name="hero-check" className="w-3 h-3" />}
         {verified ? t("Verified") : t("Verified on %{engine}", { engine: engineName(t, other) })}

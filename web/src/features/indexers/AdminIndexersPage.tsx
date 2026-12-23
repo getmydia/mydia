@@ -600,7 +600,7 @@ export function AdminIndexersPage() {
                   <AdminRow
                     key={definition.id}
                     id={`library-indexer-${definition.id}`}
-                    className={definition.enabled ? undefined : "opacity-60"}
+                    className={definition.enabled ? "relative" : "relative opacity-60"}
                     title={
                       <>
                         {definition.name}
