@@ -4122,6 +4122,13 @@ to verify email addresses: anyone who can get an unverified address marked
 verified there can take over the matching Mydia account.</p>
 <p>Without either, an SSO sign-in whose email matches a local account is refused
 with a message pointing the user to the Profile page.</p>
+<div class="admonition note">
+<p class="admonition-title">Local accounts usually have no email</p>
+<p>Mydia does not ask for an email when an account is created, so there is
+nothing for <code>OIDC_LINK_BY_EMAIL</code> to match on those accounts. Signing in with
+SSO then creates a second, separate account. To keep the existing one, sign
+in with its password first and use <strong>Link SSO account</strong> from Profile.</p>
+</div>
 <h2 id="scopes">Scopes</h2>
 <p>Default scopes:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nv">OIDC_SCOPES</span><span class="o">=</span>openid<span class="w"> </span>profile<span class="w"> </span>email

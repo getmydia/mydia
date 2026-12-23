@@ -3713,6 +3713,8 @@ user can neither add media nor request it.</p>
 <li>You're guided through creating the initial admin user</li>
 <li>Choose to set a custom password or generate a secure random one</li>
 <li>After creation, you're automatically logged in</li>
+<li>A guided setup asks for your theme, your first library folders if there are
+   none yet, your country and what Home shows, and offers to connect a player</li>
 </ol>
 <h2 id="local-authentication">Local Authentication</h2>
 <p>By default, Mydia uses local username/password authentication.</p>
@@ -3724,17 +3726,26 @@ user can neither add media nor request it.</p>
 <ol>
 <li>Navigate to <strong>Admin &gt; System &gt; Users</strong></li>
 <li>Click <strong>Create Local User</strong></li>
-<li>Enter username and email</li>
+<li>Enter a username</li>
 <li>Select a role: Guest, Read Only, User, or Admin</li>
 <li>Either set a password or let Mydia generate a random one</li>
 <li>Save</li>
 </ol>
+<p>The form does not ask for an email address. An account can still have one: SSO
+usually supplies it, and the command line accepts one.</p>
+<p>The first time someone signs in, Mydia walks them through choosing a theme, their
+country and what Home shows, and connecting the player. Guests also read how
+requests work. They can skip any of it, and open it again from <strong>Profile</strong>.</p>
+<p>The command line creates accounts too, and asks for the password:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>add<span class="w"> </span>&lt;username&gt;<span class="w"> </span>--role<span class="w"> </span>guest
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>add<span class="w"> </span>&lt;email&gt;<span class="w"> </span>&lt;username&gt;<span class="w"> </span>--role<span class="w"> </span>guest<span class="w">   </span><span class="c1"># with an email</span>
+</code></pre></div>
 <p>You can change an existing user's role later from the same page, using the edit
 icon on their row. Mydia will not demote the only remaining admin: promote
 someone else to admin first. If an instance ends up with no admin anyway,
 restarting Mydia promotes the oldest local account back to admin, or you can
 pick the account from the command line:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>set-role<span class="w"> </span>&lt;username&gt;<span class="w"> </span>admin
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>set-role<span class="w"> </span>&lt;username&gt;<span class="w"> </span>admin
 </code></pre></div>
 <h3 id="two-factor-authentication">Two-Factor Authentication</h3>
 <p>Local users can require a code from an authenticator app (Aegis, 2FAS,
@@ -3755,7 +3766,7 @@ complete the code step and show a generic sign-in error.</p>
 <p>If someone loses both their authenticator and their recovery codes, an admin can
 turn two-factor authentication off for them from <strong>Admin &gt; System &gt; Users</strong> (the
 shield icon on their row). With no other admin available, use the command line:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>reset-2fa<span class="w"> </span>&lt;username&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>reset-2fa<span class="w"> </span>&lt;username&gt;
 </code></pre></div>
 <p>The authenticator secret is encrypted with a key derived from <code>SECRET_KEY_BASE</code>.
 Changing <code>SECRET_KEY_BASE</code> stops authenticator codes from working; recovery
@@ -3832,8 +3843,8 @@ approved or rejected. Both sides find out by looking. Admins should check
 <p>Disabling authentication is not recommended for production deployments.</p>
 </div>
 <p>For local/testing environments, you can disable local auth when using OIDC:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">LOCAL_AUTH_ENABLED</span><span class="o">=</span><span class="nb">false</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">OIDC_ENABLED</span><span class="o">=</span><span class="nb">true</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">LOCAL_AUTH_ENABLED</span><span class="o">=</span><span class="nb">false</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">OIDC_ENABLED</span><span class="o">=</span><span class="nb">true</span>
 </code></pre></div>
 <h2 id="next-steps">Next Steps</h2>
 <ul>
