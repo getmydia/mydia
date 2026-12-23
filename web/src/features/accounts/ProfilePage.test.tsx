@@ -44,6 +44,14 @@ test("shows_account_info_and_hides_password_for_sso_accounts", async () => {
   expect(screen.queryByRole("button", { name: "Change Password" })).not.toBeInTheDocument();
 });
 
+test("leaves_the_email_out_when_there_is_none", async () => {
+  stubApi(base({ "GET /api/v1/accounts/me": { body: { ...user(), email: null } } }));
+  renderApp("/profile");
+  expect(await screen.findByRole("heading", { name: "Profile & Preferences" })).toBeInTheDocument();
+  expect(screen.getByText("Authentication")).toBeInTheDocument();
+  expect(screen.queryByText("Email")).not.toBeInTheDocument();
+});
+
 test("saves_profile_and_shows_flash", async () => {
   const calls = stubApi(
     base({

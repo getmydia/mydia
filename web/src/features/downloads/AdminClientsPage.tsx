@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   AdminList,
   AdminModal,
@@ -183,10 +184,6 @@ function externalTorrentsLabel(t: Translate, mode: string): string {
   }
 }
 
-function errorText(e: unknown, fallback: string): string {
-  return e instanceof ApiFailure && e.message ? e.message : fallback;
-}
-
 /** `/admin/clients` (`AdminDownloadClientsLive.Index`). */
 export function AdminClientsPage() {
   const t = useT();
@@ -212,7 +209,7 @@ export function AdminClientsPage() {
         setFlash({
           kind: "error",
           text: t("Connection failed: %{error}", {
-            error: health.error || healthLabel(t, health),
+            error: health.error ? serverText(health.error) : healthLabel(t, health),
           }),
         });
       }
@@ -354,7 +351,7 @@ export function AdminClientsPage() {
                       {healthLabel(t, { ...health, status })}
                     </span>
                     {status === "unhealthy" && health.error && (
-                      <div className="tooltip tooltip-left" data-tip={health.error}>
+                      <div className="tooltip tooltip-left" data-tip={serverText(health.error)}>
                         <HeroIcon name="information-circle" className="w-4 h-4 text-error" />
                       </div>
                     )}
@@ -500,7 +497,9 @@ function TestResult({ health, error }: { health: HealthResult | null; error: Err
           ? connectionSuccessMessage(t, healthDetails(health))
           : t("Connection failed: %{error}", {
               error: health
-                ? health.error || healthLabel(t, health)
+                ? health.error
+                  ? serverText(health.error)
+                  : healthLabel(t, health)
                 : errorText(error, t("An error occurred")),
             })}
       </span>

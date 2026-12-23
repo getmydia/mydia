@@ -63,6 +63,41 @@ fn insert_user_sql(id: &str, email: &str, role: &str, oidc: bool) -> String {
 }
 
 #[tokio::test]
+async fn user_add_takes_an_optional_email() {
+    let dir = TempDir::new().unwrap();
+    let add = |args: &[&str]| {
+        let args: Vec<&str> = ["user", "add"].iter().chain(args).copied().collect();
+        cli(&dir, "mydia", &args)
+    };
+
+    let out = stdout(add(&["cleo", "--password=secret123"]));
+    assert!(out.contains("  Username: cleo"), "{out}");
+    assert!(out.contains("  Email:    -"), "{out}");
+
+    let out = stdout(add(&["dora@example.com", "dora", "--password=secret123"]));
+    assert!(out.contains("  Username: dora"), "{out}");
+    assert!(out.contains("  Email:    dora@example.com"), "{out}");
+
+    // An email alone is a forgotten username, not a name.
+    let err = stderr(add(&["eve@example.com", "--password=secret123"]));
+    assert!(
+        err.contains("✗ Username is missing. Use: mydia user add [EMAIL] <USERNAME>"),
+        "{err}"
+    );
+    let out = stdout(cli(&dir, "mydia", &["user", "list"]));
+    assert!(out.contains("Users (2):"), "{out}");
+
+    let prefs = query_one(
+        &db_url(&dir),
+        "SELECT p.preferences FROM user_preferences p JOIN users u ON u.id = p.user_id \
+         WHERE u.username = 'cleo'",
+    )
+    .await
+    .expect("a new account stores its preferences");
+    assert!(prefs.contains("pending"), "{prefs}");
+}
+
+#[tokio::test]
 async fn user_commands_match_the_elixir_task() {
     let dir = TempDir::new().unwrap();
     let url = db_url(&dir);

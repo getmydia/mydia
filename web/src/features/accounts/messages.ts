@@ -1,4 +1,5 @@
 import type { t as T } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 
 /**
  * The sign-in error codes the API (`error.code`) and the browser routes
@@ -73,6 +74,21 @@ export function authErrorMessage(
   }
 }
 
+export function roleLabel(t: typeof T, role: string): string {
+  switch (role) {
+    case "admin":
+      return t("Admin");
+    case "user":
+      return t("User");
+    case "readonly":
+      return t("Read Only");
+    case "guest":
+      return t("Guest");
+    default:
+      return role;
+  }
+}
+
 /** The `{"error": {"code"}}` of a kernel error body, if any. */
 export function errorCode(error: unknown): string | undefined {
   const inner = (error as { error?: unknown } | undefined)?.error;
@@ -95,15 +111,11 @@ export function errorMessage(error: unknown): string | undefined {
  * A server's `<field> <message>` with the form's label for the field:
  * `remote_prefix can't be blank` as `Remote prefix: can't be blank`.
  */
-export function labelledError(
-  t: (msgid: string) => string,
-  message: string,
-  labels: Record<string, string>,
-): string {
+export function labelledError(message: string, labels: Record<string, string>): string {
   for (const [field, label] of Object.entries(labels)) {
     if (message.startsWith(`${field} `)) {
-      return `${label}: ${t(message.slice(field.length + 1))}`;
+      return `${label}: ${serverText(message.slice(field.length + 1))}`;
     }
   }
-  return t(message);
+  return serverText(message);
 }

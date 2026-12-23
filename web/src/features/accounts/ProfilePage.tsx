@@ -4,14 +4,16 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { meQuery, type User, useBootstrap, useMe } from "../../app/auth";
 import { useShellFlags } from "../../app/navData";
-import type { CustomTheme } from "../../app/theme";
 import { useTimePrefs } from "../../app/timeDisplay";
 import { resolveLocale, setLocale, useT } from "../../i18n";
+import { LANGUAGES } from "../../i18n/languages";
+import { serverText } from "../../i18n/serverMessages";
 import { AddDefaultsCard } from "./AddDefaultsCard";
-import { AppLink, Field, HeroIcon, SelectField } from "./kit";
+import { AppLink, Field, HeroIcon, Segmented, SelectField } from "./kit";
 import { authErrorMessage, errorMessage } from "./messages";
 import { OidcSection, PasskeysSection } from "./ProfilePasskeys";
 import { TwoFactorSection } from "./ProfileTwoFactor";
+import { chosenTheme, ThemeGallery, themesOf } from "./ThemeGallery";
 import { zoneGroups } from "./timeZones";
 
 /** A server error body's message; anything else (a network error) is not shown raw. */
@@ -23,41 +25,6 @@ class ApiFailure extends Error {
 
 type Flash = { kind: "info" | "error"; text: string };
 type Prefs = Record<string, unknown>;
-
-/** Names as Elixir's `Mydia.Accounts.Themes.builtin/0`; slots from `app/theme.ts`. */
-const LIGHT_THEMES = [
-  ["mydia-light", "Mydia Light"],
-  ["nord", "Nord"],
-  ["emerald", "Emerald"],
-  ["zinc-light", "Zinc Light"],
-] as const;
-const DARK_THEMES = [
-  ["mydia-dark", "Mydia Dark"],
-  ["mydia-oled", "Mydia OLED"],
-  ["dim", "Dim"],
-  ["dracula", "Dracula"],
-  ["night", "Night"],
-  ["sunset", "Sunset"],
-  ["frappe", "Catppuccin Frappé"],
-  ["macchiato", "Catppuccin Macchiato"],
-  ["mocha", "Catppuccin Mocha"],
-  ["zinc-dark", "Zinc Dark"],
-] as const;
-
-/**
- * `Mydia.Locale.available/0` native names with their translation completion, as
- * Elixir's `language_label/1` writes them ("Español · 86%"; English is plain).
- */
-// SIMPLIFIED(accounts): the completion percentages are those of the baseline
-// commit's gettext catalogs; the API does not report them, so they are fixed
-// here. A full port serves `Mydia.Locale.available/0` with its completion.
-export const LANGUAGES: [string, string][] = [
-  ["en", "English"],
-  ["es", "Español · 86%"],
-  ["pt_BR", "Português (Brasil) · 86%"],
-  ["sr", "Српски · 100%"],
-  ["cnr", "Crnogorski · 100%"],
-];
 
 const str = (v: unknown, fallback: string) => (typeof v === "string" && v !== "" ? v : fallback);
 
@@ -108,48 +75,6 @@ function Hint({ children }: { children: ReactNode }) {
   return <p className="text-sm text-base-content/60 mb-3">{children}</p>;
 }
 
-/** `MydiaWeb.SegmentedControl`: a join of buttons, one `aria-pressed`. */
-function Segmented({
-  id,
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  options: { value: string; label: string; icon?: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
-    <div
-      id={id}
-      className="join join-vertical w-full sm:join-horizontal sm:w-auto"
-      role="group"
-      aria-label={label}
-    >
-      {options.map((o) => {
-        const selected = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            className={`btn join-item gap-1.5 ${selected ? "btn-primary" : "border-base-content/20 dark:hover:bg-base-300"}`}
-            aria-pressed={selected}
-            onClick={() => onChange(o.value)}
-          >
-            {o.icon && <HeroIcon name={o.icon} className="w-4 h-4" />}
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** `radius_picker/1`: each preset's `--radius-box` drawn as a corner glyph. */
 const RADII = [
   ["theme", null],
   ["sharp", "0.25rem"],
@@ -196,79 +121,6 @@ function RadiusPicker({ selected, onPick }: { selected: string; onPick: (id: str
         </label>
       ))}
     </div>
-  );
-}
-
-function ThemeGallery({
-  id,
-  title,
-  slot,
-  themes,
-  selected,
-  inUse,
-  onPick,
-}: {
-  id: string;
-  title: string;
-  slot: "light" | "dark";
-  themes: readonly (readonly [string, string])[];
-  selected: string;
-  inUse: boolean;
-  onPick: (id: string) => void;
-}) {
-  const t = useT();
-  return (
-    <fieldset id={id} className="mt-6">
-      <legend className="mb-3 flex items-center gap-2 text-sm font-medium">
-        {title}
-        {inUse && (
-          <span data-role="in-use" className="badge badge-primary badge-sm">
-            {t("In use")}
-          </span>
-        )}
-      </legend>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {themes.map(([themeId, label]) => (
-          <label key={themeId} id={`${id}-${themeId}`} className="group cursor-pointer">
-            <input
-              type="radio"
-              name={`${slot}_theme`}
-              value={themeId}
-              checked={themeId === selected}
-              onChange={() => onPick(themeId)}
-              className="peer sr-only"
-            />
-            <div className="rounded-box ring-offset-2 ring-offset-base-100 transition duration-150 group-hover:-translate-y-0.5 peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-base-content/40">
-              <div
-                data-theme={themeId}
-                className="rounded-box border border-base-300 bg-base-200 p-2 text-base-content"
-              >
-                <div className="flex gap-2">
-                  <div className="aspect-[2/3] w-8 shrink-0 rounded bg-base-300" />
-                  <div className="flex-1 space-y-1.5">
-                    <div className="h-2 w-3/4 rounded bg-base-content/70" />
-                    <div className="h-2 w-1/2 rounded bg-base-content/30" />
-                    <div className="flex gap-1 pt-0.5">
-                      <span className="h-2 w-3 rounded-full bg-info" />
-                      <span className="h-2 w-3 rounded-full bg-success" />
-                      <span className="h-2 w-3 rounded-full bg-warning" />
-                      <span className="h-2 w-3 rounded-full bg-error" />
-                    </div>
-                    <div className="h-3 w-10 rounded bg-primary" />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <span className="mt-2 flex items-center gap-1 text-sm">
-              {themeId === selected && (
-                <HeroIcon name="check-circle-mini" className="size-4 text-primary" />
-              )}
-              {label}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
@@ -376,7 +228,7 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
     onFlash({ kind: "info", text });
   };
   const failed = (e: Error) =>
-    setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+    setError(e instanceof ApiFailure && e.message ? serverText(e.message) : t("An error occurred"));
   const update = useMutation({
     mutationFn: async (avatar: string) => {
       const user = await patchProfile({ display_name: displayName.trim(), avatar_url: avatar });
@@ -493,7 +345,9 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
       } else if (e.message.includes("does not match new password")) {
         setError(t("does not match new password"));
       } else {
-        setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+        setError(
+          e instanceof ApiFailure && e.message ? serverText(e.message) : t("An error occurred"),
+        );
       }
     },
   });
@@ -630,19 +484,11 @@ export function ProfilePage() {
   };
 
   const mode = str(prefs.theme, "system");
-  const themesOf = (scheme: "light" | "dark") => [
-    ...(scheme === "light" ? LIGHT_THEMES : DARK_THEMES),
-    ...(bootstrap.data?.custom_themes ?? [])
-      .filter((c: CustomTheme) => c.scheme === scheme)
-      .map((c: CustomTheme) => [c.id, c.label] as const),
-  ];
-  const lightThemes = themesOf("light");
-  const darkThemes = themesOf("dark");
-  // A theme an admin deleted falls back to the default, as it does on screen.
-  const chosen = (value: unknown, themes: typeof lightThemes, fallback: string) =>
-    themes.some(([id]) => id === value) ? (value as string) : fallback;
-  const light = chosen(prefs.light_theme, lightThemes, "mydia-light");
-  const dark = chosen(prefs.dark_theme, darkThemes, "mydia-dark");
+  const custom = bootstrap.data?.custom_themes ?? [];
+  const lightThemes = themesOf("light", custom);
+  const darkThemes = themesOf("dark", custom);
+  const light = chosenTheme(prefs.light_theme, lightThemes, "mydia-light");
+  const dark = chosenTheme(prefs.dark_theme, darkThemes, "mydia-dark");
   const radius = str(prefs.radius, "theme");
   const language = str(prefs.interface_language, "auto");
   const zone = str(prefs.time_zone, "");
@@ -704,7 +550,7 @@ export function ProfilePage() {
                 {(
                   [
                     [t("Username"), user.username || "-", "font-medium"],
-                    [t("Email"), user.email || "-", "font-medium"],
+                    ...(user.email ? [[t("Email"), user.email, "font-medium"] as const] : []),
                     [t("Role"), user.role, "font-medium capitalize"],
                     [t("Authentication"), authType, "font-medium"],
                     [
@@ -988,6 +834,15 @@ export function ProfilePage() {
             <AppLink to="/devices" id="devices-link" className="btn btn-outline">
               <HeroIcon name="arrow-top-right-on-square" className="w-4 h-4" />{" "}
               {t("Manage Devices")}
+            </AppLink>
+          </Card>
+
+          <Card title={t("Tour")} icon="sparkles">
+            <p className="text-base-content/70 mb-4">
+              {t("Go through theme, Home and player setup again.")}
+            </p>
+            <AppLink to="/welcome" id="tour-link" className="btn btn-outline">
+              <HeroIcon name="play-circle" className="w-4 h-4" /> {t("Take the tour")}
             </AppLink>
           </Card>
         </div>

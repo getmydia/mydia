@@ -509,7 +509,7 @@ evidence = [
     "mydia-server::integration::library_admin_api::unrated_count_is_admin_only_and_skips_rated_titles",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "The last-admin hint now disables both the role select and its submit button, and the table's Requests column reads GET /api/v1/requests/stats per user. The access modal's unrated-items sentence reads GET /api/v1/library/unrated/count (Media.count_unrated_items)."
+notes = "The last-admin hint now disables both the role select and its submit button, and the table's Requests column reads GET /api/v1/requests/stats per user. The access modal's unrated-items sentence reads GET /api/v1/library/unrated/count (Media.count_unrated_items). Deliberate deviation: Create Local User has no email field and the API takes an optional email."
 
 [[entry]]
 id = "page:/profile"
@@ -524,7 +524,7 @@ evidence = [
     "mydia-accounts::integration::avatar::refuses_what_is_not_a_small_image",
     "mydia-accounts::integration::avatar::serves_nothing_but_avatars_and_spares_other_users_files",
 ]
-notes = "Wired the SPA profile to the passkey list/add/rename/delete endpoints, the OIDC link/unlink browser routes, TOTP enrolment (setup/confirm/disable) with one-time recovery codes and regeneration (disable asks password plus code; regeneration asks only a TOTP/recovery code) with a QR code, the date it was turned on and the codes left (GET /api/v1/accounts/me/2fa), and the Add Defaults card (monitor/search/season defaults, movie/series library selects via settings' library-paths options, and quality profile select via the existing quality REST API). Avatars upload through `PUT /api/v1/accounts/me/avatar` and are served by `GET /generated/avatars/{name}` with nosniff and a sandbox CSP; unlike Elixir, the type is read from the bytes and not from the file name. SIMPLIFIED: the language options' completion percentages are constants of the imported catalogs (the API does not report `Mydia.Locale.available/0`)."
+notes = "Wired the SPA profile to the passkey list/add/rename/delete endpoints, the OIDC link/unlink browser routes, TOTP enrolment (setup/confirm/disable) with one-time recovery codes and regeneration (disable asks password plus code; regeneration asks only a TOTP/recovery code) with a QR code, the date it was turned on and the codes left (GET /api/v1/accounts/me/2fa), and the Add Defaults card (monitor/search/season defaults, movie/series library selects via settings' library-paths options, and quality profile select via the existing quality REST API). Avatars upload through `PUT /api/v1/accounts/me/avatar` and are served by `GET /generated/avatars/{name}` with nosniff and a sandbox CSP; unlike Elixir, the type is read from the bytes and not from the file name. The language options' completion percentages are computed from the catalogs when the SPA is built, not reported by the API."
 
 [[entry]]
 id = "page:/setup"
@@ -534,7 +534,7 @@ evidence = [
     "mydia-accounts::integration::session::setup_creates_admin_and_logs_in",
     "mydia-accounts::integration::session::setup_twice_is_409",
 ]
-notes = "The OIDC sign-in option exists and is wired when OIDC is configured."
+notes = "The OIDC sign-in option exists and is wired when OIDC is configured. Deliberate deviations: no email field, and the new admin goes on to the guided setup at /welcome (no Elixir equivalent) before Home."
 
 [[entry]]
 id = "route:DELETE /auth/oidc/link"
@@ -767,7 +767,7 @@ evidence = [
     "mydia-accounts::prefs::tests::enums_are_checked_on_every_write",
     "mydia-settings::integration::library_paths::library_path_exists_as_type_checks_type_and_disabled",
 ]
-notes = "User preference writes validate every key with Elixir's UserPreference.validate_preferences/1 order and messages (theme, metadata_language, booleans, season monitoring, clock format, week start and home_widgets over the merged map; light_theme/dark_theme against the built-in and imported custom themes of their slot; radius, interface_language, time_zone, discover_home_country, discover_streaming_services, poster_fields and library_listing only when changed), and add_quality_profile_id plus the add library path ids in the delta must name existing rows of the right type (\"unknown <key>: <id>\"; add_movie_library_path_id accepts only enabled movies/mixed libraries and add_series_library_path_id only series/mixed, as Elixir's library_path_exists_as_type?/2). add-defaults is surfaced in the profile UI."
+notes = "User preference writes validate every key with Elixir's UserPreference.validate_preferences/1 order and messages (theme, metadata_language, booleans, season monitoring, clock format, week start and home_widgets over the merged map; light_theme/dark_theme against the built-in and imported custom themes of their slot; radius, interface_language, time_zone, discover_home_country, discover_streaming_services, poster_fields and library_listing only when changed), and add_quality_profile_id plus the add library path ids in the delta must name existing rows of the right type (\"unknown <key>: <id>\"; add_movie_library_path_id accepts only enabled movies/mixed libraries and add_series_library_path_id only series/mixed, as Elixir's library_path_exists_as_type?/2). add-defaults is surfaced in the profile UI. Two keys Elixir lacks: onboarding (pending or done; written as pending with each new account, absent on accounts that predate it) and setup_checklist_dismissed (boolean)."
 
 [[entry]]
 id = "table:user_recovery_codes"
@@ -790,4 +790,4 @@ evidence = [
     "mydia-accounts::integration::session::login_with_totp_requires_second_step",
     "mydia-accounts::integration::users::concurrent_demotions_leave_one_admin",
 ]
-notes = "OIDC and avatar columns are read and written (OIDC sign-in/link/unlink and profile updates); totp_secret and totp_enabled_at are written by profile two-factor confirmation, totp_last_used_at by sign-in, code checks and confirmation."
+notes = "OIDC and avatar columns are read and written (OIDC sign-in/link/unlink and profile updates); totp_secret and totp_enabled_at are written by profile two-factor confirmation, totp_last_used_at by sign-in, code checks and confirmation. Deliberate deviation: email is optional for new accounts (the column was always nullable); a given one is still validated and unique."

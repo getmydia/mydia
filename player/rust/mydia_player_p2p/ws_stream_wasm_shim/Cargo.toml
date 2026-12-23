@@ -1,0 +1,47 @@
+# ws_stream_wasm 0.8 under a 0.7 version number, for iroh-relay in the browser
+# build. mydia_player_p2p points `[patch.crates-io]` here.
+#
+# 0.7 installs its `onmessage` handler only once the task awaiting `connect`
+# resumes. The web build has `target-feature=+atomics`, where that takes
+# another browser task, so a message right behind the open is dropped. A relay
+# speaks first: its handshake challenge got lost, and each lost one cost
+# iroh's 10 s connect timeout, which failed pairing on web.mydia.dev.
+# 0.8.0 fixes it, but iroh-relay 1.7 asks for ^0.7 and a cargo patch must
+# satisfy that requirement.
+#
+# Remove this crate and the patch once iroh-relay depends on ws_stream_wasm
+# 0.8 or later. Cargo then warns that the patch "was not used in the crate
+# graph".
+[package]
+name = "ws_stream_wasm"
+version = "0.7.99"
+edition = "2021"
+publish = false
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+upstream = { package = "ws_stream_wasm", version = "0.8" }
+
+# Copied from rust-lints.toml; scripts/check-rust-lints.sh keeps it in sync.
+[lints.rust]
+unsafe_code = "deny"
+unused_qualifications = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(frb_expand)"] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints we opt out of.
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# Panic-free non-test code.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Hygiene.
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+undocumented_unsafe_blocks = "warn"
+allow_attributes_without_reason = "warn"

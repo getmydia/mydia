@@ -263,36 +263,48 @@ void main() {
 
   const show = ItemRef(sourceId: sid, kind: ItemKind.show, externalId: 's-1');
 
-  test('similar caps at 20 and never answers the show itself', () async {
-    final b = build();
-    b.t.handlers['TvShowDetail'] = (v) {
-      final s = fx.show('s-1');
-      s['similar'] = [
-        {
-          'id': 's-1',
-          'type': 'TV_SHOW',
-          'title': 'Self',
-          'year': 2019,
-          'artwork': null,
+  const movie = ItemRef(sourceId: sid, kind: ItemKind.movie, externalId: 'm-1');
+
+  for (final (ref, operation, field, type) in [
+    (movie, 'SimilarMovies', 'movie', 'MOVIE'),
+    (show, 'SimilarShows', 'tvShow', 'TV_SHOW'),
+  ]) {
+    test('similar on a $field asks for it alone, caps at 20 and never '
+        'answers the item itself', () async {
+      final b = build();
+      Map<String, dynamic> row(String id) => {
+        'id': id,
+        'type': type,
+        'title': 'Other $id',
+        'year': 2018,
+        'artwork': null,
+      };
+      b.t.handlers[operation] = (v) => {
+        field: {
+          'id': v['id'],
+          'similar': [
+            row(ref.externalId),
+            for (var i = 0; i < 24; i++) row('x-$i'),
+          ],
         },
-        for (var i = 0; i < 24; i++)
-          {
-            'id': 'x-$i',
-            'type': 'TV_SHOW',
-            'title': 'Other $i',
-            'year': 2018,
-            'artwork': null,
-          },
-      ];
-      return {'tvShow': s};
-    };
-    final items = await b.source.similar(show);
-    expect(items, hasLength(20));
-    expect(items.map((i) => i.ref), isNot(contains(show)));
-    final movies = await b.source.similar(
-      const ItemRef(sourceId: sid, kind: ItemKind.movie, externalId: 'm-1'),
+      };
+      final items = await b.source.similar(ref);
+      expect(items.map((i) => i.ref), [
+        for (var i = 0; i < 20; i++)
+          ItemRef(sourceId: sid, kind: ref.kind, externalId: 'x-$i'),
+      ]);
+      expect(b.t.calls.map((c) => c.operation), [operation]);
+      expect(b.t.calls.single.vars, {'id': ref.externalId});
+    });
+  }
+
+  test('an episode has no similar titles and asks for none', () async {
+    final b = build();
+    final items = await b.source.similar(
+      const ItemRef(sourceId: sid, kind: ItemKind.episode, externalId: 'e-1'),
     );
-    expect(movies, isEmpty);
+    expect(items, isEmpty);
+    expect(b.t.calls, isEmpty);
   });
 
   test('next up is the fixture episode', () async {

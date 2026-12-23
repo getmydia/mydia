@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
-import { type Activation, installSideload, pluginErrorMessage, pluginsKeys } from "./api";
+import { errorText, Modal } from "../accounts/adminUi";
+import { type Activation, installSideload, pluginsKeys } from "./api";
 
 function bytesToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -36,7 +36,7 @@ export function SideloadModal({
       onSideloaded(activation);
     },
     onError: (err) => {
-      setError(pluginErrorMessage(err, t("An error occurred")));
+      setError(errorText(err, t("An error occurred")));
     },
   });
 

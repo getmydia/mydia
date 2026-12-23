@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import { collectionsQuery } from "../collections/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { Hero } from "../small_admin/Hero";
@@ -100,7 +101,10 @@ export function AdminImportListsPage() {
         }),
       });
     } else {
-      setFlash({ kind: "error", text: t("Sync failed: %{reason}", { reason: event.error }) });
+      setFlash({
+        kind: "error",
+        text: t("Sync failed: %{reason}", { reason: serverText(event.error) }),
+      });
     }
   });
 
@@ -125,7 +129,7 @@ export function AdminImportListsPage() {
       setFlash({ kind: "info", text: t("Sync started for %{name}", { name: list.name }) });
     },
     onError: (e) => {
-      const reason = e instanceof ApiFailure && e.message ? e.message : t("Unknown error");
+      const reason = errorText(e, t("Unknown error"));
       setFlash({ kind: "error", text: t("Failed to start sync: %{reason}", { reason }) });
     },
   });
@@ -139,7 +143,7 @@ export function AdminImportListsPage() {
       });
     },
     onError: (e) => {
-      const message = e instanceof ApiFailure && e.message ? e.message : t("An error occurred");
+      const message = errorText(e, t("An error occurred"));
       setFlash({ kind: "error", text: message });
     },
   });
@@ -151,7 +155,7 @@ export function AdminImportListsPage() {
       void refresh();
     },
     onError: (e) => {
-      const message = e instanceof ApiFailure && e.message ? e.message : t("An error occurred");
+      const message = errorText(e, t("An error occurred"));
       setFlash({ kind: "error", text: message });
     },
   });
@@ -189,7 +193,7 @@ export function AdminImportListsPage() {
         setFlash({ kind: "error", text: t("Preset not found") });
         return;
       }
-      const reason = e instanceof ApiFailure && e.message ? e.message : t("Unknown error");
+      const reason = errorText(e, t("Unknown error"));
       setFlash({ kind: "error", text: t("Failed to enable: %{reason}", { reason }) });
     },
   });
@@ -377,7 +381,7 @@ export function AdminImportListsPage() {
                             onClick={() => addPending.mutate(list.id)}
                           >
                             <Hero name="plus" className="w-3 h-3" />{" "}
-                            {t("%{count} pending", { count: pending })}
+                            {t.nt("%{count} pending", "%{count} pending", pending)}
                           </button>
                         )}
                       </>

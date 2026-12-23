@@ -80,12 +80,16 @@ RUST_CHANNEL="$(sed -n 's/^channel = "\(.*\)"$/\1/p' ../rust-toolchain.toml)"
 # a shared-memory module but does not export it, and wasm-bindgen's threading
 # pass fails with "failed to find `__wasm_init_tls`" when it cannot see it.
 #
+# --export=__heap_base is needed by the same pass, which puts each thread's id
+# there and fails with "failed to find `__heap_base`" otherwise.
+#
 # The consequence is that the page must be cross-origin isolated, since a
 # shared memory is a SharedArrayBuffer. See web/_headers.
 WASM_RUSTFLAGS="-C target-feature=+atomics,+bulk-memory,+mutable-globals"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--shared-memory"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--import-memory"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--max-memory=1073741824"
+WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__heap_base"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__wasm_init_tls"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__tls_base"
 WASM_RUSTFLAGS="$WASM_RUSTFLAGS -C link-arg=--export=__tls_size"
@@ -128,6 +132,10 @@ grep -qE 'new WebAssembly\.Memory\(\{[^}]*shared:[[:space:]]*true' "$WASM_GLUE" 
   exit 1
 }
 
+# Named after its contents, so a cached copy of one build's glue can never load
+# another build's wasm. See tool/version_web_assets.sh for the rest of the page.
+WASM_VERSION="$(cat "$WASM_GLUE" "$WASM_MODULE" | sha256sum | cut -c1-16)"
+
 echo "==> Building Flutter web bundle"
 # MYDIA_WEB_P2P is what tells main.dart the module above is there. Without it
 # the web build skips RustLib.init() entirely, which is what the same-origin
@@ -150,10 +158,15 @@ echo "==> Building Flutter web bundle"
 # each other's registration on every load and playback cycle. This is the
 # build that runs the p2p proxy, so it is the one that must not do that.
 # Flutter's own build output already calls its service worker deprecated.
+#
+# Flutter writes over the last bundle without clearing it, which would leave
+# the previous build's versioned directories next to the new ones.
+rm -rf build/web
 flutter build web --release --base-href / \
   --no-web-resources-cdn \
   --pwa-strategy=none \
-  --dart-define=MYDIA_WEB_P2P=true
+  --dart-define=MYDIA_WEB_P2P=true \
+  --dart-define=MYDIA_WEB_P2P_DIR="pkg/$WASM_VERSION/"
 
 # The module is only useful if flutter copied it across. This is the same
 # failure as a partial upload, caught here rather than in a browser.
@@ -161,6 +174,14 @@ flutter build web --release --base-href / \
   echo "ERROR: web/pkg did not make it into build/web." >&2
   exit 1
 }
+
+# Moved here rather than in web/, which stays at the default path for a plain
+# `flutter run`.
+mv build/web/pkg "build/web/$WASM_VERSION"
+mkdir build/web/pkg
+mv "build/web/$WASM_VERSION" build/web/pkg/
+
+tool/version_web_assets.sh build/web
 
 # _headers is the file that makes the whole bundle work: without the COOP/COEP
 # lines it carries, the page never becomes cross-origin isolated, there is no

@@ -252,9 +252,12 @@ String? allServersRouteRedirect({
   required int included,
 }) => sourcesLoading ? null : allServersRedirect(included);
 
+/// The Mydia sign-in form, the only add-server page on web.
+const _addMydiaLocation = '/sources/add/mydia';
+
 /// Where `/sources/add/mydia` redirects: an instance-hosted web player that
-/// already has its Mydia account cannot add servers of its own. With no
-/// account yet it must stay, or sign-in would loop through `/login`.
+/// already shows its Mydia server cannot add servers of its own. With none
+/// to show it must stay: `/` would send it straight back here.
 String? addMydiaRouteRedirect({
   required bool hasMydia,
   bool? instanceHostedWeb,
@@ -284,12 +287,20 @@ String? appRedirect({
   Set<SourceId> gated = const {},
   String? fullLocation,
   String? Function(Uri uri)? legacy,
+  bool isWeb = false,
 }) {
   // A locked or hidden source opens only after unlocking. Same screen for
   // both, so a deep link never confirms that a hidden source exists.
   final target = _sourceIdIn(location);
   if (target != null && gated.contains(target)) {
     return unlockLocation(fullLocation ?? location);
+  }
+  // Web keeps Mydia servers only (see `sourceKindAllowedOnWeb`), so there is
+  // no kind to pick and the other kinds' forms could never save anything.
+  if (isWeb &&
+      location != _addMydiaLocation &&
+      (location == '/sources/add' || location.startsWith('/sources/add/'))) {
+    return _addMydiaLocation;
   }
   // Held while loading: the instance ids a legacy location maps to are not
   // known yet. The router refreshes when loading ends.
@@ -317,7 +328,7 @@ String? appRedirect({
       !isLoginRoute &&
       !isUnlockRoute &&
       !isSignedOutSourcesRoute) {
-    return '/sources/add';
+    return isWeb ? _addMydiaLocation : '/sources/add';
   }
   return null;
 }
@@ -374,6 +385,7 @@ GoRouter appRouter(Ref ref) {
         sourcesLoading: ref.read(sourcesLoadingProvider),
         sources: ref.read(thirdPartySourcesProvider),
         gated: ref.read(gatedSourceIdsProvider),
+        isWeb: ref.read(isWebProvider),
         fullLocation: state.uri.toString(),
         legacy: (uri) => legacyLocation(
           uri,
@@ -398,7 +410,7 @@ GoRouter appRouter(Ref ref) {
         name: 'login',
         parentNavigatorKey: rootNavigatorKey,
         redirect: (context, state) => Uri(
-          path: '/sources/add/mydia',
+          path: _addMydiaLocation,
           query: state.uri.hasQuery ? state.uri.query : null,
         ).toString(),
         builder: (context, state) => const SizedBox.shrink(),
@@ -423,7 +435,7 @@ GoRouter appRouter(Ref ref) {
         name: 'restore_backup',
         parentNavigatorKey: rootNavigatorKey,
         redirect: (context, state) =>
-            ref.read(isWebProvider) ? '/sources/add' : null,
+            ref.read(isWebProvider) ? _addMydiaLocation : null,
         // `?store=icloud` opens straight on that store's backup.
         builder: (context, state) => RestoreBackupScreen(
           initialStore: BackupStoreKind.parse(
@@ -494,17 +506,15 @@ GoRouter appRouter(Ref ref) {
         ),
       ),
       GoRoute(
-        path: '/sources/add/mydia',
+        path: _addMydiaLocation,
         name: 'add_source_mydia',
         parentNavigatorKey: rootNavigatorKey,
         redirect: (context, state) => addMydiaRouteRedirect(
-          hasMydia:
-              ref
-                  .read(sourceRecordsProvider)
-                  .value
-                  ?.accounts
-                  .any((r) => r.account.kind == SourceKind.mydia) ??
-              false,
+          // The list appRedirect reads, so the two never bounce between
+          // here and `/` over a server only one of them counts.
+          hasMydia: ref
+              .read(thirdPartySourcesProvider)
+              .any((s) => s.kind == SourceKind.mydia),
         ),
         builder: (context, state) =>
             LoginScreen(reauthAccountId: state.uri.queryParameters['account']),

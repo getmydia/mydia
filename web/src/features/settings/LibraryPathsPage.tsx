@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { useTimePrefs } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { check, type Flash, FlashBanner, formatDateTime, Modal } from "../accounts/adminUi";
 import {
   AdminList,
@@ -84,11 +85,11 @@ function fieldMessage(t: Translate, message: string): string {
       return t("path is not a directory");
     case "directory is not accessible (permission denied)":
       return t("directory is not accessible (permission denied)");
-    case "can't be blank":
-      return t("can't be blank");
     default: {
       const read = /^cannot read directory: (.*)$/.exec(message);
-      return read ? t("cannot read directory: %{reason}", { reason: read[1] }) : message;
+      return read
+        ? t("cannot read directory: %{reason}", { reason: read[1] })
+        : serverText(message);
     }
   }
 }
@@ -102,14 +103,14 @@ function sentence(t: Translate, message: string): string {
     case "Cannot delete environment-configured libraries":
       return t("Cannot delete environment-configured libraries");
     default:
-      return message;
+      return serverText(message);
   }
 }
 
 type Failure = { fields: Partial<Record<Field, string>>; general: string | null };
 
 /** Splits a changeset error (`<field> <message>`) from a whole-sentence one. */
-function classify(t: Translate, e: unknown): Failure {
+export function classifyLibraryError(t: Translate, e: unknown): Failure {
   const message = e instanceof Error ? e.message : "";
   if (!message) {
     return { fields: {}, general: t("An error occurred") };
@@ -155,7 +156,10 @@ export function LibraryPathsPage() {
       void refresh();
     },
     onError: (e) => {
-      setFlash({ kind: "error", text: classify(t, e).general ?? t("An error occurred") });
+      setFlash({
+        kind: "error",
+        text: classifyLibraryError(t, e).general ?? t("An error occurred"),
+      });
       setDeleting(null);
       void refresh();
     },
@@ -458,7 +462,7 @@ function LibraryPathModal({
       check(response.ok, error);
     },
     onSuccess: onSaved,
-    onError: (e) => setFailure(classify(t, e)),
+    onError: (e) => setFailure(classifyLibraryError(t, e)),
   });
 
   const submit = (e: FormEvent) => {

@@ -7,6 +7,7 @@ import '../../../core/theme/depth_tokens.dart';
 import '../../../core/theme/palette.dart';
 import '../sources/continue_watching_card.dart';
 import '../sources/source_home_hero.dart';
+import '../sources/source_home_hero_backdrop.dart';
 import '../sources/source_poster_row.dart';
 import '../../widgets/focus_emphasis.dart';
 import '../../widgets/horizontal_rail.dart';
@@ -31,9 +32,8 @@ class HomeLoadingSkeleton extends StatelessWidget {
   /// with a rail.
   final bool showHero;
 
-  /// Space above the first child. A source home's hero starts at y=0 behind
-  /// the bar, so it needs none; a heroless home passes where its loaded list
-  /// starts.
+  /// Space above the first child: where the loaded list starts. The stacked
+  /// hero's artwork block fills it, as the loaded hero's backdrop does.
   final double topInset;
 
   /// Test handle for the hero block.
@@ -42,6 +42,10 @@ class HomeLoadingSkeleton extends StatelessWidget {
   /// Test handle for the hero's poster placeholder.
   @visibleForTesting
   static const heroPosterKey = ValueKey<String>('home-skeleton-hero-poster');
+
+  /// Test handle for the stacked hero's artwork placeholder.
+  @visibleForTesting
+  static const heroArtKey = ValueKey<String>('home-skeleton-hero-art');
 
   /// Test handle shared by every placeholder rail.
   @visibleForTesting
@@ -57,10 +61,15 @@ class HomeLoadingSkeleton extends StatelessWidget {
     // the bar's bottom edge from MediaQuery there and would push the
     // placeholder hero below the bar. Rails are separated by their own
     // heading padding alone, as `SourcePosterRow` lays them out.
+    final artBleeds = showHero && !Breakpoints.isDesktop(context);
     return ListView(
-      padding: EdgeInsets.only(top: topInset),
+      padding: EdgeInsets.only(top: artBleeds ? 0 : topInset),
       children: [
-        if (showHero) const _ShimmerHero(key: HomeLoadingSkeleton.heroKey),
+        if (showHero)
+          _ShimmerHero(
+            key: HomeLoadingSkeleton.heroKey,
+            bleedTop: artBleeds ? topInset : 0,
+          ),
         // The first rail is Continue Watching, drawn as landscape cards. Each
         // sits under its own key: the rails share `railKey`, and sibling
         // duplicates break the list's child bookkeeping on a rebuild.
@@ -85,7 +94,10 @@ class HomeLoadingSkeleton extends StatelessWidget {
 }
 
 class _ShimmerHero extends StatelessWidget {
-  const _ShimmerHero({super.key});
+  const _ShimmerHero({super.key, required this.bleedTop});
+
+  /// How much of this block's height sits above the loaded hero's own top.
+  final double bleedTop;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +107,9 @@ class _ShimmerHero extends StatelessWidget {
     // The same offsets as the loaded hero, so nothing moves on the swap.
     final inset = EdgeInsets.fromLTRB(
       padding,
-      MediaQuery.paddingOf(context).top + 24,
+      wide
+          ? MediaQuery.paddingOf(context).top + 24
+          : bleedTop + SourceHomeHero.narrowTextTop(context),
       padding,
       32,
     );
@@ -182,10 +196,10 @@ class _ShimmerHero extends StatelessWidget {
     return Shimmer.fromColors(
       baseColor: palette.shimmerBase,
       highlightColor: palette.shimmerHighlight,
-      child: Padding(
-        padding: inset,
-        child: wide
-            ? Row(
+      child: wide
+          ? Padding(
+              padding: inset,
+              child: Row(
                 children: [
                   SizedBox(
                     key: HomeLoadingSkeleton.heroPosterKey,
@@ -200,28 +214,36 @@ class _ShimmerHero extends StatelessWidget {
                   const SizedBox(width: 36),
                   Expanded(child: lines),
                 ],
-              )
-            : Column(
-                children: [
-                  SizedBox(
-                    width: SourceHomeHero.narrowPosterWidth(context),
-                    child: AspectRatio(
-                      key: HomeLoadingSkeleton.heroPosterKey,
-                      aspectRatio:
-                          SourceHomeHero.posterSize.width /
-                          SourceHomeHero.posterSize.height,
-                      child: bar(
-                        double.infinity,
-                        double.infinity,
-                        AppTheme.radiusHeroPoster,
+              ),
+            )
+          : Stack(
+              fit: StackFit.passthrough,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  // Stops at the text, so its bars stay readable as bars.
+                  height: inset.top,
+                  child: DecoratedBox(
+                    key: HomeLoadingSkeleton.heroArtKey,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          palette.shimmerBase,
+                          palette.shimmerBase,
+                          palette.shimmerBase.withValues(alpha: 0),
+                        ],
+                        stops: const [0, HomeHeroBackdropTokens.fadeStart, 1],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  lines,
-                ],
-              ),
-      ),
+                ),
+                Padding(padding: inset, child: lines),
+              ],
+            ),
     );
   }
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import type { Flash } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
 import { Icon } from "./icons";
@@ -90,7 +91,7 @@ export function GroupMembers({
     onFlash({
       kind: "error",
       text: t("Could not queue the delete: %{reason}", {
-        reason: errorMessage(error) ?? String(response.status),
+        reason: serverText(errorMessage(error) ?? String(response.status)),
       }),
     });
   }

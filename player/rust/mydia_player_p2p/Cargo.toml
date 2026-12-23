@@ -85,6 +85,12 @@ futures-util = "0.3"
 tempfile = "3"
 tokio = { version = "1.49", features = ["net", "rt-multi-thread", "macros"] }
 
+# Browser build only: iroh-relay's websocket client, with the fix for the relay
+# handshake it loses under `+atomics`. Why, and when to remove it, is in the
+# shim's Cargo.toml.
+[patch.crates-io]
+ws_stream_wasm = { path = "ws_stream_wasm_shim" }
+
 # Never strip build scripts or proc-macros. Rust 1.96's bundled objcopy writes
 # Mach-O string tables that macOS 27's dyld rejects ("mis-aligned LINKEDIT
 # string pool"), so rustc cannot load a stripped proc-macro and the build fails

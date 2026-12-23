@@ -131,6 +131,10 @@ const RULES: &[(&str, Rule)] = &[
         Rule::OneOf(&["all", "first", "future", "none"]),
     ),
     ("hide_player", Rule::Bool),
+    // Not in Elixir. Neither has a default: an account without `onboarding`
+    // predates it, and the web UI invites it instead of redirecting it.
+    ("onboarding", Rule::OneOf(&["pending", "done"])),
+    ("setup_checklist_dismissed", Rule::Bool),
     ("player_banner_dismissed", Rule::Bool),
     ("clock_format", Rule::OneOf(&["auto", "12", "24"])),
     ("week_start", Rule::OneOf(&["auto", "monday", "sunday"])),
@@ -314,6 +318,35 @@ fn stored_map(model: &user_preferences::Model) -> Map<String, Value> {
     }
 }
 
+fn new_row(
+    user_id: Uuid,
+    now: mydia_db::types::UtcSeconds,
+    preferences: Map<String, Value>,
+) -> user_preferences::ActiveModel {
+    user_preferences::ActiveModel {
+        id: Set(DbUuid(Uuid::new_v4())),
+        user_id: Set(DbUuid(user_id)),
+        preferences: Set(Some(JsonMap(Value::Object(preferences)))),
+        inserted_at: Set(now),
+        updated_at: Set(now),
+    }
+}
+
+/// Marks a new account as not yet onboarded. Call it in the transaction that
+/// inserts the user.
+pub(crate) async fn insert_pending<C: ConnectionTrait>(
+    conn: &C,
+    user_id: Uuid,
+    now: mydia_db::types::UtcSeconds,
+) -> Result<(), DbErr> {
+    let mut preferences = default_preferences();
+    preferences.insert("onboarding".to_owned(), Value::from("pending"));
+    user_preferences::Entity::insert(new_row(user_id, now, preferences))
+        .exec_without_returning(conn)
+        .await?;
+    Ok(())
+}
+
 /// The user's row, inserting one holding the defaults when missing. The
 /// insert is `ON CONFLICT (user_id) DO NOTHING` and the row is always re-read,
 /// so two first reads racing both succeed (Elixir
@@ -333,14 +366,7 @@ async fn ensure_row<C: ConnectionTrait>(
     if let Some(row) = find().one(conn).await? {
         return Ok(row);
     }
-    let row = user_preferences::ActiveModel {
-        id: Set(DbUuid(Uuid::new_v4())),
-        user_id: Set(DbUuid(user_id)),
-        preferences: Set(Some(JsonMap(Value::Object(default_preferences())))),
-        inserted_at: Set(now),
-        updated_at: Set(now),
-    };
-    user_preferences::Entity::insert(row)
+    user_preferences::Entity::insert(new_row(user_id, now, default_preferences()))
         .on_conflict_do_nothing_on([user_preferences::Column::UserId])
         .exec_without_returning(conn)
         .await?;

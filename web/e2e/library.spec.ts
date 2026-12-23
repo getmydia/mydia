@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { skipWelcome } from "./welcome";
 
 // Rows from e2e/fixtures/library.sql, loaded by the `seed` project.
 const MATRIX = "00000000-0000-4000-8000-00000000e101";
@@ -102,7 +103,7 @@ test("restricted_user_sees_only_allowed_categories", async ({ page, browser, bas
     await viewer.getByLabel("Username").fill("movie_only");
     await viewer.getByLabel("Password").fill("movie-only-password");
     await viewer.getByRole("button", { name: "Log In" }).click();
-    await expect(viewer).toHaveURL(/\/$/);
+    await skipWelcome(viewer);
 
     await viewer.goto("/movies");
     await expect(cards(viewer)).toHaveCount(1);
@@ -288,7 +289,7 @@ test("readonly_show_page_lists_disabled_smart_space_entry", async ({ page, brows
     await viewer.getByLabel("Username").fill("show_reader");
     await viewer.getByLabel("Password").fill("show-reader-password");
     await viewer.getByRole("button", { name: "Log In" }).click();
-    await expect(viewer).toHaveURL(/\/$/);
+    await skipWelcome(viewer);
 
     await viewer.goto(`/tv/${BREAKING_BAD}`);
     await expect(viewer.getByRole("heading", { level: 1, name: "Breaking Bad" })).toBeVisible();

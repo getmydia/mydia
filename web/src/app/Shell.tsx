@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppLink, cx, navActive } from "../components/AppLink";
-import { FlashGroup } from "../components/Flash";
+import { FlashGroup, flash } from "../components/Flash";
 import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
+import { PairingModal } from "../features/remote_access/PairingModal";
+import { PairingContext } from "../features/remote_access/pairing";
 import { useT } from "../i18n";
 import { type User, useMe } from "./auth";
 import { ChangelogBanner, useChangelogNotice } from "./changelogNotice";
@@ -144,6 +146,7 @@ export function Shell() {
   const counts = useNavCounts(me.data?.role);
   const pluginPages = useSidebarPluginPages();
   const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const href = useRouterState({ select: (s) => s.location.href });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -161,6 +164,32 @@ export function Shell() {
     }
     void queryClient.invalidateQueries({ queryKey: ["nav"] });
   }, [pathname, queryClient]);
+
+  // The shell outlives page changes, so an open drawer would stay over the page
+  // the user just chose. Listening to the router rather than to `pathname` also
+  // closes it for a link to the current page.
+  const drawer = useRef<HTMLInputElement>(null);
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", () => {
+        if (drawer.current) {
+          drawer.current.checked = false;
+        }
+      }),
+    [router],
+  );
+
+  // The dialog lives here because the drawer and the page can both go away
+  // under it.
+  const [pairing, setPairing] = useState(false);
+  const openPairing = useCallback(() => {
+    if (drawer.current) {
+      drawer.current.checked = false;
+    }
+    setPairing(true);
+  }, []);
+  const closePairing = useCallback(() => setPairing(false), []);
+  const pairingNotice = useCallback((text: string) => flash("info", text), []);
 
   // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
   // once, with the page the user was on (the location changes while the
@@ -183,9 +212,9 @@ export function Shell() {
     return me.isError ? <LoadError retry={() => void me.refetch()} busy={me.isFetching} /> : null;
   }
   return (
-    <>
+    <PairingContext value={openPairing}>
       <div className="drawer lg:drawer-open">
-        <input id="main-drawer" type="checkbox" className="drawer-toggle" />
+        <input id="main-drawer" ref={drawer} type="checkbox" className="drawer-toggle" />
 
         <div className="drawer-content flex flex-col">
           <header
@@ -231,7 +260,14 @@ export function Shell() {
         </div>
       </div>
 
+      {/* Keyed by account: another tab can change who is signed in, and a claim pairs to its owner. */}
+      <PairingModal
+        key={me.data.id}
+        open={pairing}
+        onClose={closePairing}
+        onNotice={pairingNotice}
+      />
       <FlashGroup />
-    </>
+    </PairingContext>
   );
 }

@@ -1425,12 +1425,7 @@ fn transform_row(
     let protocol = detect_download_protocol(&download_url);
     let guid = download_field.unwrap_or_else(|| download_url.clone());
     let terms = filters::row_terms(&row);
-    let privacy = match definition.kind.as_str() {
-        "private" | "semi-private" => Some(true),
-        "public" => Some(false),
-        _ => None,
-    };
-    let terms = match (terms, privacy) {
+    let terms = match (terms, definition.private()) {
         (Some(mut terms), Some(private)) => {
             terms.private = Some(private);
             Some(terms)

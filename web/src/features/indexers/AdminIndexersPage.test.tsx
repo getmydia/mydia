@@ -107,7 +107,14 @@ function baseRoutes(extra: Record<string, unknown> = {}) {
       },
     },
     "GET /api/v1/indexers/cardigann/engine": {
-      body: { enabled: true, active: "builtin", locked: false, cache_bytes: 0 },
+      body: {
+        enabled: true,
+        locked: false,
+        desired: "builtin",
+        active: "builtin",
+        cache_bytes: null,
+        transition: null,
+      },
     },
     "GET /api/v1/indexers/search/stats": { body: {} },
     ...extra,

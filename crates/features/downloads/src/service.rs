@@ -11,6 +11,7 @@ use mydia_db::Db;
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
+use mydia_indexers::service::IndexersService;
 use mydia_jobs::Jobs;
 use mydia_library::Library;
 use mydia_library::hooks::LibraryPathDirectory;
@@ -60,6 +61,10 @@ pub struct Downloads {
     /// and path-mapping suggestion roots; configured from the settings hook
     /// in `start` (and by `from_state`), absent in tests that do not wire it.
     pub(crate) library_paths: Arc<OnceLock<Arc<dyn LibraryPathDirectory>>>,
+    /// The server's indexers service, whose Cardigann engines are the running
+    /// ones; configured in `start` (and by `from_state`), absent in tests that
+    /// do not wire it.
+    indexers: Arc<OnceLock<Arc<IndexersService>>>,
     /// The built-in torrent client, off until its manager starts it.
     pub(crate) built_in: BuiltIn,
     /// One lock per download whose file selection is being changed.
@@ -90,6 +95,7 @@ impl Downloads {
             status_wait: DEFAULT_CLIENT_STATUS_WAIT,
             health_scheduler: Arc::default(),
             library_paths: Arc::new(OnceLock::new()),
+            indexers: Arc::new(OnceLock::new()),
         }
     }
 
@@ -120,6 +126,7 @@ impl Downloads {
             let mut service = (*service).clone();
             service.jobs = jobs;
             service.configure_library_paths(state.services.get::<dyn LibraryPathDirectory>());
+            service.configure_indexers(state.services.get::<IndexersService>());
             service
         } else {
             let service = Self::new(
@@ -130,6 +137,7 @@ impl Downloads {
             )
             .with_jobs(jobs);
             service.configure_library_paths(state.services.get::<dyn LibraryPathDirectory>());
+            service.configure_indexers(state.services.get::<IndexersService>());
             service
         }
     }
@@ -140,6 +148,33 @@ impl Downloads {
         if let Some(paths) = paths {
             let _ = self.library_paths.set(paths);
         }
+    }
+
+    /// Attaches the server's indexers service once, shared with every clone
+    /// like the library paths. Not in `provide`, which may run before the
+    /// indexers slice has registered it.
+    pub(crate) fn configure_indexers(&self, indexers: Option<Arc<IndexersService>>) {
+        if let Some(indexers) = indexers {
+            let _ = self.indexers.set(indexers);
+        }
+    }
+
+    /// The server's indexers service. Without one, a service of its own, which
+    /// can only grab with the built-in Cardigann engine.
+    pub(crate) fn indexers(&self) -> Arc<IndexersService> {
+        if let Some(indexers) = self.indexers.get() {
+            return indexers.clone();
+        }
+        tracing::warn!(
+            "Downloads has no shared indexers service, so this grab uses the built-in Cardigann \
+             engine whatever the setting says"
+        );
+        Arc::new(IndexersService::new(
+            self.db.clone(),
+            self.config.clone(),
+            self.clock.clone(),
+            self.events.clone(),
+        ))
     }
 
     /// The built-in torrent client.

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { registerEventInvalidations, useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { type Flash, Modal } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
 import { ImportMatchModal } from "./ImportMatchModal";
@@ -312,7 +313,10 @@ export function ImportPage() {
   }
 
   function flashError(error: unknown) {
-    setFlash({ kind: "error", text: errorMessage(error) ?? t("An error occurred") });
+    setFlash({
+      kind: "error",
+      text: serverText(errorMessage(error) ?? "") || t("An error occurred"),
+    });
   }
 
   function resetExpansion() {
@@ -673,7 +677,7 @@ export function ImportPage() {
       return;
     }
     setDeleteConfirm(null);
-    const reason = errorMessage(error) ?? String(response.status);
+    const reason = serverText(errorMessage(error) ?? String(response.status));
     setFlash({ kind: "error", text: t("Could not queue the delete: %{reason}", { reason }) });
   }
 
@@ -745,7 +749,7 @@ export function ImportPage() {
       setFlash({ kind: "info", text: t("That show was already created from this folder.") });
       return;
     }
-    const reason = errorMessage(error) ?? String(response.status);
+    const reason = serverText(errorMessage(error) ?? String(response.status));
     setFlash({ kind: "error", text: t("Could not create the show: %{reason}", { reason }) });
   }
 

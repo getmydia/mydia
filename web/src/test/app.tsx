@@ -95,7 +95,13 @@ export function user(role: "guest" | "readonly" | "user" | "admin" = "admin") {
     passkey_count: 0,
     inserted_at: "2026-12-15T00:00:00Z",
     last_login_at: null,
-    preferences: { interface_language: "auto", theme: "system" },
+    preferences: {
+      interface_language: "auto",
+      theme: "system",
+      // Past onboarding: Home neither redirects nor shows its cards.
+      onboarding: "done",
+      setup_checklist_dismissed: true,
+    },
   };
 }
 

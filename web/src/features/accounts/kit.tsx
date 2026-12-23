@@ -776,3 +776,46 @@ export function AdminTable<Row>({
     </div>
   );
 }
+
+/** `MydiaWeb.SegmentedControl`: a join of buttons, one `aria-pressed`. */
+export function Segmented({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: { value: string; label: string; icon?: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity)
+    <div
+      id={id}
+      className="join join-vertical w-full sm:join-horizontal sm:w-auto"
+      role="group"
+      aria-label={label}
+    >
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            className={`btn join-item gap-1.5 ${selected ? "btn-primary" : "border-base-content/20 dark:hover:bg-base-300"}`}
+            aria-pressed={selected}
+            onClick={() => onChange(o.value)}
+          >
+            {o.icon && <HeroIcon name={o.icon} className="w-4 h-4" />}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** `radius_picker/1`: each preset's `--radius-box` drawn as a corner glyph. */

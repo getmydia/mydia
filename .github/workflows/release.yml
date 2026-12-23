@@ -241,9 +241,11 @@ jobs:
           - arch: amd64
             runner: ubuntu-latest
             platform: linux/amd64
+            cache: buildcache-next
           - arch: arm64
             runner: ubuntu-24.04-arm
             platform: linux/arm64
+            cache: buildcache-next-arm64
 
     permissions:
       contents: read
@@ -295,11 +297,11 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
             org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
-          # The layer cache is a registry tag (buildcache-next) on the public
+          # The layer cache is a registry tag per architecture on the public
           # image package, shared with ci-docker.yml, not the 10 GB Actions
           # cache (see .github/ci.md).
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
-          # Only amd64 writes cache to avoid arm64 overwriting with different layers.
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }}
+          # Only amd64 writes its cache; ci-docker.yml keeps the arm64 one.
           # A rehearsal writes nothing to ghcr, the cache tag included.
           cache-to: ${{ (matrix.arch == 'amd64' && !inputs.dry_run) && format('type=registry,ref={0}/{1}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.REGISTRY, env.IMAGE_NAME) || '' }}
 
@@ -621,6 +623,21 @@ jobs:
             echo "note=${NOTE}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Checkout release scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      # The installer carries a GPLv3 libmpv-2.dll. Publishing it needs its
+      # source to be downloadable, and a published release is immutable, so
+      # this runs before anything is uploaded.
+      - name: Require the libmpv source
+        if: needs.player-windows.result == 'success'
+        env:
+          LIBMPV_SOURCE_URL: ${{ needs.player-windows.outputs.libmpv_source_url }}
+        run: scripts/release-libmpv-source.sh check "$LIBMPV_SOURCE_URL"
+
       - name: Download artifacts
         uses: actions/download-artifact@v8
         with:
@@ -635,6 +652,7 @@ jobs:
       - name: Create release archives
         env:
           APPIMAGE_RESULT: ${{ needs.player-appimage.result }}
+          WINDOWS_RESULT: ${{ needs.player-windows.result }}
         run: |
           cd artifacts
           [ -d "mydia-player-android-apk" ] && \
@@ -643,7 +661,7 @@ jobs:
           [ -d "mydia-player-macos-dmg" ] && \
             mv "mydia-player-macos-dmg/Mydia Player.dmg" mydia-player-macos-v${{ needs.prepare.outputs.version }}.dmg || true
 
-          [ -d "mydia-player-windows-installer" ] && \
+          [ "$WINDOWS_RESULT" = success ] && [ -d "mydia-player-windows-installer" ] && \
             mv mydia-player-windows-installer/mydia-player-windows-v${{ needs.prepare.outputs.version }}.exe . || true
 
           [ -d "mydia-player-linux-bundle" ] && \
@@ -709,6 +727,24 @@ jobs:
           fi
           echo "appcast.xml passed publish-gate validation (sparkle:version=$sparkle_version)."
 
+      # An earlier attempt on this draft may have uploaded an installer. This run
+      # neither built nor checked it, and the notes will say Windows is missing.
+      - name: Drop a stale Windows installer
+        if: needs.player-windows.result != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          STALE=$(gh release view "$TAG" --repo "$REPO" --json assets \
+            --jq '.assets[].name | select(startswith("mydia-player-windows-"))')
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            echo "Removing $name from the draft"
+            gh release delete-asset "$TAG" "$name" --repo "$REPO" --yes
+          done <<< "$STALE"
+
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -748,6 +784,8 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           SHA: ${{ needs.prepare.outputs.sha }}
           WAIVER: ${{ steps.gate.outputs.note }}
+          # Empty when the Windows build was waived: no installer, no link.
+          LIBMPV_SOURCE_URL: ${{ needs.player-windows.outputs.libmpv_source_url }}
         run: |
           set -euo pipefail
 
@@ -757,6 +795,13 @@ jobs:
           if [ -n "$WAIVER" ]; then
             BODY=$(gh release view "$TAG" --repo "$REPO" --json body --jq '.body')
             printf '%s\n\n---\n\n> **Incomplete release.** %s\n' "$BODY" "$WAIVER" \
+              | gh release edit "$TAG" --repo "$REPO" --notes-file -
+          fi
+
+          if [ -n "$LIBMPV_SOURCE_URL" ]; then
+            BODY=$(gh release view "$TAG" --repo "$REPO" --json body --jq '.body')
+            printf '%s\n' "$BODY" \
+              | scripts/release-libmpv-source.sh notes "$LIBMPV_SOURCE_URL" \
               | gh release edit "$TAG" --repo "$REPO" --notes-file -
           fi
 
@@ -833,8 +878,8 @@ jobs:
     permissions:
       contents: read
     # Builds and deploys the same bundle a manual dispatch would. Reused
-    # rather than restated here: the build is nine steps of nix, devenv,
-    # Cachix and a pinned flutter_rust_bridge install, and a second copy
+    # rather than restated here: the build is several steps of nix and
+    # a pinned flutter_rust_bridge install, and a second copy
     # would drift from the one that gets exercised between releases.
     uses: ./.github/workflows/deploy-web-player.yml
     with:
@@ -847,9 +892,8 @@ jobs:
       branch: master
     # Named one by one instead of `secrets: inherit`, which would pass this
     # workflow every secret the repository holds, signing keys included, to
-    # build a static bundle. These two are what it uses.
+    # build a static bundle. This one is what it uses.
     secrets:
-      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   flatpak-publish:

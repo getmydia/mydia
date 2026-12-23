@@ -37,4 +37,8 @@ screenshots
 site
 infra
 design
-crates/shared/cardigann_guest
+# The Cardigann guest is built apart from the server, which compiles in only
+# its interface and the pin of its published build.
+crates/shared/cardigann_guest/*
+!crates/shared/cardigann_guest/wit
+!crates/shared/cardigann_guest/ARTIFACT.toml

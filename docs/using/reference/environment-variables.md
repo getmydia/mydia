@@ -117,9 +117,9 @@ name as `s3://<name>/<prefix>`.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `ENABLE_PLAYER` | Everything that serves the Mydia player: p2p remote access and pairing, streaming, offline downloads, intro and credits detection, and the player's pages and buttons | `true` |
-| `ENABLE_CARDIGANN` | Enable native Cardigann indexer support | `true` |
-| `CARDIGANN_ENGINE` | Pins which engine runs Cardigann definitions, `builtin` or `prowlarr`, and locks the choice on the Indexers page. Unset, the choice is made there (default `builtin`). The Prowlarr-based engine (`prowlarr`) is experimental: it downloads about 39 MB and compiles, and uses more memory; see [Cardigann Indexers](../how-to/cardigann-indexers.md#using-the-prowlarr-based-engine-experimental). Any other value stops startup | (unset) |
-| `CARDIGANN_WASM_PATH` | When the Prowlarr-based engine is selected (on the Indexers page or with `CARDIGANN_ENGINE=prowlarr`): path to a local `cardigann-<hash>.wasm`, for servers without internet access. Checked against the checksum built into the release | (unset) |
+| `ENABLE_CARDIGANN` | Enable native Cardigann indexer support. With `false`, library indexers are off whichever engine is chosen, and no engine is downloaded | `true` |
+| `CARDIGANN_ENGINE` | Pins which engine runs Cardigann definitions, `builtin` or `prowlarr`, and locks the choice on the Indexers page. Unset, the choice is made there (default `builtin`). The Prowlarr-based engine (`prowlarr`) is experimental: it downloads about 26 MB on first use, and uses more memory; see [Cardigann Indexers](../how-to/cardigann-indexers.md#using-the-prowlarr-based-engine-experimental). Any other value runs the built-in engine | (unset) |
+| `CARDIGANN_ENGINE_PATH` | When the Prowlarr-based engine is chosen (on the Indexers page or with `CARDIGANN_ENGINE=prowlarr`): path to its `.cwasm` file, for servers without internet access. It must be the file this version of Mydia needs; see [where to get it](../how-to/cardigann-indexers.md#without-internet-access-on-the-server). Replaces `CARDIGANN_WASM_PATH`, which is ignored | (unset) |
 | `ENABLE_IMPORT_LISTS` | Enable import lists for syncing external lists (TMDB watchlists, popular, etc.) | `true` |
 | `ENABLE_REMOTE_ACCESS` | P2P remote access for the player. Also a toggle under **Admin › System › Remote Access**; when the variable is set it wins and the toggle is locked | `true` |
 | `IROH_RELAY_URL` | Your own iroh relay, used instead of Mydia's. Comma-separate several, in preference order; each must be an `https://` URL or startup stops. iroh's public relays stay in the list, and iroh picks whichever relay has the lowest latency. Also a field under **Admin › System › Remote Access**; when the variable is set it wins and the field is locked | (unset) |
@@ -555,11 +555,13 @@ For PostgreSQL deployments (using `latest-pg` image):
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `DATABASE_TYPE` | Set to `postgres` | `sqlite` |
-| `DATABASE_HOST` | PostgreSQL hostname | `localhost` |
+| `DATABASE_HOST` | PostgreSQL hostname, or the directory of its Unix socket (`/run/postgresql`) | `localhost` |
 | `DATABASE_PORT` | PostgreSQL port | `5432` |
 | `DATABASE_NAME` | Database name | `mydia` |
 | `DATABASE_USER` | Database username | `postgres` |
 | `DATABASE_PASSWORD` | Database password | - |
+| `DATABASE_SSL_MODE` | `disable` never uses TLS. `require` always does, without checking the server's certificate. `verify-ca` checks the certificate, and `verify-full` also checks the host name. Anything else uses TLS when the server offers it | `prefer` |
+| `PGSSLROOTCERT` | File with certificate authorities to trust besides the public ones, for `verify-ca` and `verify-full` | - |
 | `POOL_SIZE` | Connection pool size | `10` |
 
 ## Remote Access (P2P)
@@ -685,6 +687,7 @@ incompatible 4K file would otherwise ask of it. Also settable under **Admin > Sy
 | `LOG_LEVEL` | Log level (debug, info, warning, error) | `info` |
 | `MYDIA_PERF_METRICS` | Records hourly performance timings (page loads, API calls, database queries, background jobs) in the database, kept 14 days, for diagnosing slowness. Set to `false`, `0`, `no`, or `off` to turn off | `true` |
 | `MYDIA_METRICS_ENABLED` | Serves Prometheus metrics at `/metrics`: memory, request latency, background jobs, library size, downloads and active streams. The endpoint has no authentication, so keep it off your public reverse proxy, including the HTTPS player port when the player is enabled. Accepts `true`, `1`, `yes`, `on`. See [Monitoring with Prometheus](../how-to/monitoring-with-prometheus.md) | `false` |
+| `MYDIA_GENERATED_DIR` | Folder for the files Mydia generates: covers, preview thumbnails, uploaded posters and avatars | `/data/generated` |
 | `SKIP_BACKUPS` | Skip the automatic database snapshot Mydia takes before applying pending migrations. SQLite only, since PostgreSQL has no automatic backup to skip. Accepts `true`, `1`, `yes`, `on` | `false` |
 
 See [Backing Up and Restoring](../how-to/backup-restore.md) for what the automatic backup does, where it writes, and what it does not protect you from.

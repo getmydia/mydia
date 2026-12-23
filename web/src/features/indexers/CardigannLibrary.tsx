@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import { RowAction } from "./adminChrome";
 import {
@@ -13,7 +14,6 @@ import {
   testDefinition,
 } from "./api";
 import {
-  errorText,
   healthStatusBadgeClass,
   healthStatusLabel,
   libraryTypeBadgeClass,
@@ -502,14 +502,16 @@ export function DefinitionConfigModal({
               className="h-5 w-5 shrink-0"
             />
             <div>
-              <div className="font-medium">{testResult.message}</div>
+              <div className="font-medium">{serverText(testResult.message)}</div>
               {testResult.response_time_ms !== null &&
                 testResult.response_time_ms !== undefined && (
                   <div className="text-sm opacity-80">
                     {t("Response time: %{ms}ms", { ms: testResult.response_time_ms })}
                   </div>
                 )}
-              {testResult.error && <div className="text-sm opacity-80">{testResult.error}</div>}
+              {testResult.error && (
+                <div className="text-sm opacity-80">{serverText(testResult.error)}</div>
+              )}
             </div>
           </div>
         )}

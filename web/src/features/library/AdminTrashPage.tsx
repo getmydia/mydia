@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
-import { ApiFailure, check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { ApiFailure, check, errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import {
   AdminList,
   AdminPage,
@@ -164,7 +164,7 @@ function sweepMessage(t: Translate, r: SweepResult): string {
   )}`;
 }
 
-const reason = (e: unknown) => (e instanceof ApiFailure && e.message ? e.message : String(e));
+const reason = (e: unknown) => errorText(e, String(e));
 
 /** `/admin/trash`: trashed files waiting to be purged (`AdminTrashLive`). */
 export function AdminTrashPage() {

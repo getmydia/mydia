@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useT } from "../../i18n";
+import { type Msgid, msgid, useT } from "../../i18n";
 import { HeroIcon } from "./heroicon";
 
 /**
@@ -23,53 +23,53 @@ type HubKey =
   | "media_servers"
   | "storage_backends";
 
-const CONFIGURATION_TABS: { key: HubKey; icon: string; path: string; label: string }[] = [
-  { key: "quality", icon: "sparkles", path: "/admin/quality", label: "Quality" },
+const CONFIGURATION_TABS: { key: HubKey; icon: string; path: string; label: Msgid }[] = [
+  { key: "quality", icon: "sparkles", path: "/admin/quality", label: msgid("Quality") },
   {
     key: "custom_formats",
     icon: "language",
     path: "/admin/custom-formats",
-    label: "Custom Formats",
+    label: msgid("Custom Formats"),
   },
-  { key: "clients", icon: "arrow-down-tray", path: "/admin/clients", label: "Clients" },
-  { key: "indexers", icon: "magnifying-glass", path: "/admin/indexers", label: "Indexers" },
-  { key: "library_paths", icon: "folder", path: "/admin/library-paths", label: "Library" },
+  { key: "clients", icon: "arrow-down-tray", path: "/admin/clients", label: msgid("Clients") },
+  { key: "indexers", icon: "magnifying-glass", path: "/admin/indexers", label: msgid("Indexers") },
+  { key: "library_paths", icon: "folder", path: "/admin/library-paths", label: msgid("Library") },
   {
     key: "path_mappings",
     icon: "arrows-right-left",
     path: "/admin/path-mappings",
-    label: "Path Mappings",
+    label: msgid("Path Mappings"),
   },
   {
     key: "subtitle_providers",
     icon: "chat-bubble-bottom-center-text",
     path: "/admin/subtitle-providers",
-    label: "Subtitle Providers",
+    label: msgid("Subtitle Providers"),
   },
   {
     key: "media_servers",
     icon: "server-stack",
     path: "/admin/media-servers",
-    label: "Media Servers",
+    label: msgid("Media Servers"),
   },
   {
     key: "storage_backends",
     icon: "circle-stack",
     path: "/admin/storage-backends",
-    label: "Storage",
+    label: msgid("Storage"),
   },
 ];
 
-const DESCRIPTIONS: Record<HubKey, string> = {
-  quality: "Profiles that decide which releases get grabbed and upgraded",
-  custom_formats: "Rules that score releases",
-  clients: "Torrent, Usenet and debrid download clients",
-  indexers: "Where searches look for releases",
-  library_paths: "Library folders for movies and TV",
-  path_mappings: "Translate download client paths to paths this server sees",
-  subtitle_providers: "Where subtitles are searched and downloaded",
-  media_servers: "Plex and Jellyfin refresh and watched-status sync",
-  storage_backends: "S3-compatible buckets that libraries can live in",
+const DESCRIPTIONS: Record<HubKey, Msgid> = {
+  quality: msgid("Profiles that decide which releases get grabbed and upgraded"),
+  custom_formats: msgid("Rules that score releases"),
+  clients: msgid("Torrent, Usenet and debrid download clients"),
+  indexers: msgid("Where searches look for releases"),
+  library_paths: msgid("Library folders for movies and TV"),
+  path_mappings: msgid("Translate download client paths to paths this server sees"),
+  subtitle_providers: msgid("Where subtitles are searched and downloaded"),
+  media_servers: msgid("Plex and Jellyfin refresh and watched-status sync"),
+  storage_backends: msgid("S3-compatible buckets that libraries can live in"),
 };
 
 /** `admin_page/1` for the Configuration hub: header, tabs, switcher, bordered body. */

@@ -842,7 +842,7 @@ impl Fixture {
         let user = accounts
             .create_user(NewUser {
                 username: format!("u{}", &Uuid::new_v4().simple().to_string()[..8]),
-                email: format!("u{}@example.com", Uuid::new_v4().simple()),
+                email: Some(format!("u{}@example.com", Uuid::new_v4().simple())),
                 display_name: None,
                 role,
                 password: Some("password1".to_owned()),

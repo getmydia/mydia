@@ -5,12 +5,13 @@ settings and the same player as the Elixir server, which ends with version 0.21.
 
 - `master` and `master-pg` are the Rust server now. The next release will be too;
   until then `latest` stays on 0.21.
-- These images are for x86-64 (amd64) only. Releases are also built for arm64.
+- The images run on x86-64 (amd64) and arm64.
 - One image covers both databases. The `-pg` tags are the same image with
   PostgreSQL as the default database.
 - `next`, the tag the Rust server was previewed under, still works and is the
   same image as `master`.
-- There is no NixOS module yet. See [NixOS deployment](nixos.md).
+- On NixOS, the flake's module runs the Rust server. The steps are in
+  [NixOS deployment](nixos.md#upgrade-from-021).
 
 ## Before you switch
 
@@ -64,7 +65,8 @@ services:
       # Everything your current service has, including both secrets
       - SECRET_KEY_BASE=...
       - GUARDIAN_SECRET_KEY=...
-      # PostgreSQL only: the second database, never your real one
+      # PostgreSQL only: the second database, never your real one.
+      # Leave DATABASE_URL out: it would win over DATABASE_NAME.
       # - DATABASE_TYPE=postgres
       # - DATABASE_NAME=mydia_copy
     volumes:

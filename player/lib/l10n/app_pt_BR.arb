@@ -588,7 +588,6 @@
   "sourcesAddPlexSubtitle": "Entre com sua conta do Plex",
   "sourcesAddJellyfinSubtitle": "Entre com o Quick Connect ou uma senha",
   "sourcesAddStashSubtitle": "Conecte com o endereço do servidor",
-  "sourcesAddMydiaOnlyInApps": "Adicione mais servidores do Mydia pelo app de computador ou de celular",
   "sourcesAddMydiaShared": "Adicione o servidor de um amigo ou familiar",
   "sourcesAddMydiaSignIn": "Entre em um servidor do Mydia",
   "sourcesConnectOtherServer": "Conectar outro servidor",

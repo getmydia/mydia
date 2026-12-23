@@ -27,6 +27,7 @@ Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920
 - **Library detail pages:** `/media/:id`, `/movies/:id` and `/tv/:id` have Elixir's layout, actions and popups (the register below predates that).
 - **Environment-dependent pages:** status, jobs, changelog and settings show runtime/host/ffmpeg data that cannot zero out across the two runtimes (debug `dev` badge, Rust vs Elixir version, live job timings, temp DB path, `PHX_HOST` vs localhost).
 - **Content residuals named by the fix agents:** small-admin timezone and reduced approve modal; a few older accounts modals; shell Install/Send feedback menu items.
+- **Intended differences:** a new account's first visit to Home goes to the guided setup at `/welcome`, which has no Elixir page and so no catalog entry; Home adds an invitation to it for accounts that predate it and a "Finish setting up" card for admins; first-run setup and Create Local User have no email field; Profile has a "Tour" card linking to `/welcome`.
 - **Accepted exclusions:** plugin guest frames (`/plugins/:slug[/activity]`) still need a shared wasm fixture; third-party Elixir ErrorTracker pages and the separate Flutter `/player` app are not parity targets.
 
 ## Gap register
@@ -414,6 +415,7 @@ Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920
 
 - `page:/plugins/:slug` and `page:/plugins/:slug/activity` (`plugins.page`, `plugins.activity`): excluded in the catalog because the plugin guest frame requires an enabled wasm fixture not yet shared by both runtimes. Documented in `web/visual/screens/plugins.mjs`.
 - Elixir's third-party ErrorTracker pages at `/admin/errors[/:id/:occurrence_id]`: not Mydia-authored layout; the SPA's own `/admin/errors` page is not a parity target.
+- "Pair a player" (every page): the sidebar has a pinned primary button that opens the pairing dialog from any page, the Devices card uses a solid button instead of Elixir's pale row, and the header's "Player" button is softened so the two do not compete. Deliberate: Elixir hides pairing two levels deep under the account menu.
 - Flutter `/player` app: separate existing app, intentionally not part of this SPA parity harness.
 - Playback video decoder surface is masked (`streaming.play`); the surrounding player chrome is compared.
 - Empty-state seed (`empty`) and the full theme/radius matrix screens are catalogued in the plan but not yet expanded in this run; only `full` and `fresh` seeds were captured here.

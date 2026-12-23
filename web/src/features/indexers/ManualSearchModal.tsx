@@ -6,6 +6,7 @@ import { meQuery, useMe } from "../../app/auth";
 import { useEventPayload } from "../../app/events";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
 import { type GrabEventTopic, grabEventPayload } from "../downloads/api";
@@ -441,7 +442,7 @@ export function ManualSearchModal({
             <div role="alert" id="manual-search-error" className="alert alert-error mx-4 mb-1 mt-3">
               <HeroIcon name="exclamation-circle" className="h-5 w-5 shrink-0" />
               <span className="text-sm">
-                {t("Search failed: %{reason}", { reason: searchState.error })}
+                {t("Search failed: %{reason}", { reason: serverText(searchState.error) })}
               </span>
             </div>
           )}

@@ -4,7 +4,8 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { bootstrapQuery } from "../../app/auth";
 import { useT } from "../../i18n";
-import { check, type Flash } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { check, errorText, type Flash } from "../accounts/adminUi";
 import {
   AdminList,
   AdminModal,
@@ -22,6 +23,7 @@ type Previewed = components["schemas"]["PreviewedTheme"];
 type Preview = components["schemas"]["ThemePreview"];
 
 const MAX_THEME_BYTES = 64 * 1024;
+const THEME_EXAMPLE: string = '@plugin "daisyui/theme" {\n  name: "mytheme";\n  ...\n}';
 const GENERATOR_URL = "https://daisyui.com/theme-generator/";
 
 /** The textarea's `phx-debounce`. */
@@ -315,7 +317,7 @@ function ImportThemeModal({
         setProblems(outcome.errors);
       }
     },
-    onError: (err: Error) => setProblems([err.message || t("An error occurred")]),
+    onError: (err: Error) => setProblems([errorText(err, t("An error occurred"))]),
   });
   const edit = (next: string) => {
     setCss(next);
@@ -371,7 +373,7 @@ function ImportThemeModal({
             rows={9}
             spellCheck={false}
             autoComplete="off"
-            placeholder={'@plugin "daisyui/theme" {\n  name: "mytheme";\n  ...\n}'}
+            placeholder={THEME_EXAMPLE}
             className="textarea w-full bg-base-200/50 font-mono text-xs leading-relaxed focus:bg-base-100"
             value={css}
             onChange={(e) => edit(e.target.value)}
@@ -404,7 +406,7 @@ function ImportThemeModal({
               <p className="font-semibold">{t("This theme cannot be imported")}</p>
               <ul className="list-disc ms-4 mt-1 space-y-0.5">
                 {errors.map((error) => (
-                  <li key={error}>{error}</li>
+                  <li key={error}>{serverText(error)}</li>
                 ))}
               </ul>
             </div>
@@ -517,7 +519,7 @@ function RenameThemeForm({
       return data?.label ?? label.trim();
     },
     onSuccess: onDone,
-    onError: (err: Error) => setError(err.message || t("An error occurred")),
+    onError: (err: Error) => setError(errorText(err, t("An error occurred"))),
   });
   return (
     <form

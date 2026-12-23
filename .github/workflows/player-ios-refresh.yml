@@ -12,7 +12,7 @@ name: Player / iOS TestFlight Refresh
 # This file cannot be tested before it is merged. workflow_dispatch only
 # triggers for a file on the default branch, and schedules only run there. The
 # decision is therefore in scripts/ios-refresh-due.sh, covered by
-# scripts/check-ios-refresh-due.sh in ci-nix.yml, and the two inputs below exist
+# scripts/check-ios-refresh-due.sh in ci.yml, and the two inputs below exist
 # so the first runs on master can be staged.
 
 on:

@@ -7,9 +7,17 @@ import { type Role, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner, failureText, formatDate, Modal } from "./adminUi";
+import {
+  check,
+  errorText,
+  type Flash,
+  FlashBanner,
+  failureText,
+  formatDate,
+  Modal,
+} from "./adminUi";
 import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
-import { labelledError } from "./messages";
+import { labelledError, roleLabel } from "./messages";
 
 type AdminUser = components["schemas"]["AdminUser"];
 type PasswordMode = components["schemas"]["PasswordModeBody"];
@@ -133,9 +141,6 @@ export function AdminUsersPage() {
     setDialog(null);
   };
 
-  const roleLabel = (role: string) =>
-    ({ admin: t("Admin"), user: t("User"), readonly: t("Read Only"), guest: t("Guest") })[role] ??
-    role;
   const roleBadge = (role: string) =>
     ({
       admin: "badge-error",
@@ -200,7 +205,7 @@ export function AdminUsersPage() {
             <option value="all">{t("All Roles")}</option>
             {[...ROLES].reverse().map((r) => (
               <option key={r} value={r}>
-                {roleLabel(r)}
+                {roleLabel(t, r)}
               </option>
             ))}
           </select>
@@ -254,7 +259,7 @@ export function AdminUsersPage() {
           {
             label: t("Role"),
             cell: (u) => (
-              <span className={`badge ${roleBadge(u.role)} badge-lg`}>{roleLabel(u.role)}</span>
+              <span className={`badge ${roleBadge(u.role)} badge-lg`}>{roleLabel(t, u.role)}</span>
             ),
           },
           {
@@ -325,7 +330,6 @@ export function AdminUsersPage() {
         <RoleModal
           user={dialog.user}
           isLastAdmin={lastAdmin(dialog.user)}
-          roleLabel={roleLabel}
           onClose={() => setDialog(null)}
           onDone={done}
           onNotify={notify}
@@ -389,7 +393,7 @@ function UserCell({ user }: { user: AdminUser }) {
         <div className="font-bold" id={`user-name-${user.id}`}>
           {name}
         </div>
-        <div className="text-sm text-base-content/70">{user.email}</div>
+        {user.email && <div className="text-sm text-base-content/70">{user.email}</div>}
         {user.display_name && user.display_name !== name && (
           <div className="text-xs text-base-content/50">{user.display_name}</div>
         )}
@@ -539,7 +543,6 @@ function CreateUserModal({
 }) {
   const t = useT();
   const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("guest");
   const [mode, setMode] = useState<PasswordMode>("auto");
   const [password, setPassword] = useState("");
@@ -553,7 +556,6 @@ function CreateUserModal({
       const { data, error, response } = await api.POST("/api/v1/accounts/users", {
         body: {
           username: username.trim(),
-          email: email.trim(),
           role,
           password_mode: mode,
           ...(mode === "manual" ? { password, password_confirmation: confirm } : {}),
@@ -576,9 +578,8 @@ function CreateUserModal({
     },
     onError: (e: Error) =>
       setError(
-        labelledError(t, e.message || "Failed to create user", {
+        labelledError(e.message || t("Failed to create user"), {
           username: t("Username"),
-          email: t("Email"),
           password: t("Password"),
         }),
       ),
@@ -613,16 +614,6 @@ function CreateUserModal({
               value={username}
               placeholder="john_doe"
               onChange={(e) => setUsername(e.target.value)}
-            />
-          </label>
-          <label className="form-control mt-4 w-full">
-            <span className="label-text mb-1 block">{t("Email")}</span>
-            <input
-              type="email"
-              className="input input-bordered w-full"
-              value={email}
-              placeholder="john@example.com"
-              onChange={(e) => setEmail(e.target.value)}
             />
           </label>
           <label className="form-control mt-4 w-full">
@@ -684,11 +675,10 @@ function CreateUserModal({
 function RoleModal({
   user,
   isLastAdmin,
-  roleLabel,
   onClose,
   onDone,
   onFail,
-}: ModalProps & { isLastAdmin: boolean; roleLabel: (r: string) => string }) {
+}: ModalProps & { isLastAdmin: boolean }) {
   const t = useT();
   const [role, setRole] = useState<Role>(user.role);
   const change = useMutation({
@@ -737,7 +727,7 @@ function RoleModal({
           >
             {ROLES.map((r) => (
               <option key={r} value={r}>
-                {roleLabel(r)}
+                {roleLabel(t, r)}
               </option>
             ))}
           </select>
@@ -797,7 +787,7 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
       if (e.message === "This user has no local password to reset") {
         onFail(t("This user has no local password to reset"));
       } else {
-        setError(e.message || t("Failed to reset password"));
+        setError(errorText(e, t("Failed to reset password")));
       }
     },
   });

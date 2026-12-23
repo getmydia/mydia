@@ -92,7 +92,7 @@ struct Cooldown {
 }
 
 const COOLDOWN_LADDER_SECONDS: [i64; 7] = [60, 300, 900, 1800, 3600, 10_800, 21_600];
-const MAX_RETRY_AFTER_SECONDS: i64 = 24 * 3600;
+pub(crate) const MAX_RETRY_AFTER_SECONDS: i64 = 24 * 3600;
 const RETRY_HINT_MAX_AGE_SECONDS: i64 = 5 * 60;
 const COOLDOWN_IDLE_SECONDS: i64 = 24 * 3600;
 
@@ -343,6 +343,8 @@ impl RuntimeState {
         if ms < 0 {
             return;
         }
+        // A tracker can ask for a wait that overflows the clock.
+        let ms = ms.min(MAX_RETRY_AFTER_SECONDS * 1000);
         let now = self.now();
         let mut inner = self
             .rate

@@ -15,15 +15,18 @@ use std::collections::HashMap;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
+use mydia_core::error::ErrorKind;
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState};
+use mydia_settings::{Settings, SettingsError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 
+use crate::cardigann::prowlarr::EngineKind;
 use crate::category;
 use crate::configs::{IndexerConfigInput, IndexerConfigView, TrackerRuleInput, TrackerRuleView};
 use crate::definitions::{
@@ -78,7 +81,15 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/flaresolverr", get(flaresolverr_status))
         .route("/flaresolverr/test", post(flaresolverr_test))
-        .route("/cardigann/engine", get(cardigann_engine))
+        .route(
+            "/cardigann/engine",
+            get(cardigann_engine).put(update_cardigann_engine),
+        )
+        .route("/cardigann/engine/retry", post(retry_cardigann_engine))
+        .route(
+            "/cardigann/engine/cache",
+            delete(delete_cardigann_engine_cache),
+        )
         .route("/cardigann/summary", get(definitions_summary))
         .route("/cardigann/health", get(cardigann_health))
         .route("/cardigann/sync", post(sync_definitions))
@@ -153,6 +164,9 @@ pub(crate) fn routes() -> Router<AppState> {
         flaresolverr_status,
         flaresolverr_test,
         cardigann_engine,
+        update_cardigann_engine,
+        retry_cardigann_engine,
+        delete_cardigann_engine_cache,
         definitions_summary,
         cardigann_health,
         sync_definitions,
@@ -221,6 +235,7 @@ pub(crate) fn routes() -> Router<AppState> {
         crate::admin::FlareSolverrSummary,
         crate::admin::FlareSolverrTestRequest,
         crate::admin::FlareSolverrTestResult,
+        CardigannEngineRequest,
         crate::admin::CardigannEngineStatus,
         crate::admin::CardigannHealth,
         IndexerErrorBody
@@ -339,6 +354,13 @@ pub(crate) struct IndexerConfigureRequest {
 pub(crate) struct DefinitionFlaresolverrRequest {
     required: Option<bool>,
     enabled: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct CardigannEngineRequest {
+    // Text here, so that the setting's own rule and error text apply.
+    #[schema(value_type = EngineKind)]
+    engine: String,
 }
 
 fn not_found() -> Response {
@@ -914,7 +936,81 @@ pub(crate) async fn cardigann_engine(
     State(state): State<AppState>,
     _admin: AdminUser,
 ) -> Json<crate::admin::CardigannEngineStatus> {
-    Json(service(&state).cardigann_engine())
+    Json(service(&state).cardigann_engine().await)
+}
+
+/// Chooses the engine for library indexers. The built-in one takes over at
+/// once. Prowlarr's is downloaded and loaded first, in the background, and the
+/// answer has the transition that starts; the `indexers.cardigann_engine` event
+/// follows it.
+#[utoipa::path(
+    put,
+    path = "/cardigann/engine",
+    operation_id = "indexers_update_cardigann_engine",
+    tag = "indexers",
+    request_body = CardigannEngineRequest,
+    responses(
+        (status = 200, description = "Cardigann engine status", body = crate::admin::CardigannEngineStatus),
+        (status = 403, description = "Not an admin"),
+        (status = 409, description = "Set by the CARDIGANN_ENGINE environment variable"),
+        (status = 422, description = "Unknown engine")
+    )
+)]
+pub(crate) async fn update_cardigann_engine(
+    State(state): State<AppState>,
+    AtLeast(admin): AdminUser,
+    Json(body): Json<CardigannEngineRequest>,
+) -> Result<Json<crate::admin::CardigannEngineStatus>, ApiError> {
+    let settings = Settings::from_state(&state);
+    service(&state)
+        .choose_cardigann_engine(&settings, &body.engine, admin.user_id)
+        .await
+        .map(Json)
+        .map_err(|error| match error {
+            SettingsError::EnvControlled { .. } => {
+                ApiError::new(ErrorKind::Conflict, "conflict", error.to_string())
+            }
+            error => error.into(),
+        })
+}
+
+/// Repeats a failed switch to Prowlarr's engine now. Changes nothing when none
+/// failed.
+#[utoipa::path(
+    post,
+    path = "/cardigann/engine/retry",
+    operation_id = "indexers_retry_cardigann_engine",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Cardigann engine status", body = crate::admin::CardigannEngineStatus),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn retry_cardigann_engine(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Json<crate::admin::CardigannEngineStatus> {
+    Json(service(&state).retry_cardigann_engine())
+}
+
+/// Deletes the downloaded engine.
+#[utoipa::path(
+    delete,
+    path = "/cardigann/engine/cache",
+    operation_id = "indexers_delete_cardigann_engine_cache",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Cardigann engine status", body = crate::admin::CardigannEngineStatus),
+        (status = 403, description = "Not an admin"),
+        (status = 409, description = "The built-in engine is not active, or a switch is under way")
+    )
+)]
+pub(crate) async fn delete_cardigann_engine_cache(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<crate::admin::CardigannEngineStatus>, ApiError> {
+    let status = service(&state).remove_cardigann_engine_cache().await?;
+    Ok(Json(status))
 }
 
 /// Per-indexer search stats summary.

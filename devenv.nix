@@ -22,7 +22,6 @@
 #
 # The player's tools (Flutter, wasm-pack, rqbit, git hooks) are left out in CI:
 # the server jobs do not use them, and the player's CI runs through the flake.
-# deploy-web-player.yml sets MYDIA_DEVENV_PLAYER=1 to get them there.
 
 let
   root = config.devenv.root;
@@ -42,19 +41,31 @@ let
   # there is also no main checkout to seed target/ from.
   isCI = builtins.getEnv "CI" != "";
 
-  withPlayer = !isCI || builtins.getEnv "MYDIA_DEVENV_PLAYER" == "1";
+  withPlayer = !isCI;
 
   # wasm32-unknown-unknown is the browser build of the p2p core.
   rustToolchain = (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override {
     targets = [ "wasm32-wasip2" "wasm32-unknown-unknown" ];
   };
 
-  # nixpkgs' rqbit lists only openssl, so aws-lc-sys finds no AWS-LC and the
-  # build panics. Drop this once nixpkgs' rqbit carries aws-lc itself.
-  rqbit = pkgs.rqbit.overrideAttrs (old: {
-    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.pkg-config ];
-    buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.aws-lc ];
-  });
+  rqbit = import ./nix/packages/rqbit.nix { inherit pkgs; };
+
+  # kache's shims without `clang` and `clang++`. Dart's build hooks take the
+  # first clang on PATH and follow its symlinks, so a shim makes them run
+  # `kache` itself, which refuses a compiler's arguments. Cargo builds use `cc`.
+  kacheShims = pkgs.runCommand "kache-${pkgs.kache.version}-shims" { } ''
+    mkdir -p $out
+    cp -a ${pkgs.kache.shims}/bin $out/bin
+    chmod u+w $out/bin
+    rm -f $out/bin/clang $out/bin/clang++
+  '';
+
+  # The clang those hooks need (they accept no other compiler on Linux). Only
+  # these two names: the package's own cc and c++ would shadow the shell's gcc.
+  clangForDart = pkgs.runCommand "clang-for-dart" { } ''
+    mkdir -p $out/bin
+    ln -s ${pkgs.clang}/bin/clang ${pkgs.clang}/bin/clang++ $out/bin/
+  '';
 in
 {
   packages = [
@@ -80,9 +91,10 @@ in
   ] ++ lib.optionals (!isCI) [
     # kache: shared compiler cache in ~/.cache/kache (RUSTC_WRAPPER below).
     pkgs.kache
-    pkgs.kache.shims
+    kacheShims
   ] ++ lib.optionals withPlayer [
     (import ./player/flutter-version.nix { inherit pkgs; })
+    clangForDart
     # The built-in torrent engine and the audio fingerprinter, for `mydia serve`.
     rqbit
     pkgs.chromaprint
@@ -334,7 +346,7 @@ in
   enterShell = ''
     # kache's shims (cargo, cc, rustdoc) go through the cache; they must come
     # before the real toolchain on PATH. `KACHE_DISABLED=1` bypasses kache.
-    ${lib.optionalString (!isCI) "export PATH=\"${pkgs.kache.shims}/bin:$PATH\""}
+    ${lib.optionalString (!isCI) "export PATH=\"${kacheShims}/bin:$PATH\""}
     # Database tests use MYDIA_TEST_POSTGRES_URL: this worktree's Postgres when
     # it answers, otherwise another worktree's answering server, otherwise a
     # loud warning that they will run on SQLite only. scripts/test-postgres-url

@@ -3,13 +3,12 @@ import { useEffect, useState } from "react";
 import { useEventPayload } from "../../app/events";
 import { formatDisplay, formatFull, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { type Flash, Modal } from "../accounts/adminUi";
+import { ApiFailure, type Flash, Modal } from "../accounts/adminUi";
 import {
   listLogs,
   listRequests,
   type PluginConfig,
   type PluginLog,
-  pluginErrorMessage,
   pluginsKeys,
   testInvoke,
 } from "./api";
@@ -86,7 +85,7 @@ export function PluginLogsModal({
       });
     },
     onError: (err) => {
-      const message = pluginErrorMessage(err, "");
+      const message = err instanceof ApiFailure ? err.message : "";
       if (message.includes("no enabled instance") || message.includes("no instance to test")) {
         onFlash({
           kind: "error",

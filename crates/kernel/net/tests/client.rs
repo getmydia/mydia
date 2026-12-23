@@ -19,7 +19,10 @@ use mydia_net::{
     Client, Egress, NetError, ProxyRule, proxy_overview, test_proxy, unmask_proxy_url, user_agent,
 };
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use url::Url;
+
+use crate::VpnState;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -268,7 +271,7 @@ async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
         ],
     )
     .await;
-    vpn::reset();
+    let _vpn = VpnState::down().await;
 
     // Configured VPN but the gate has not marked it ready: refused.
     let client = Client::new(&cfg);
@@ -314,7 +317,6 @@ async fn proxy_target_vpn_follows_gate_readiness_and_credentials() {
         matches!(refused, Err(NetError::ProxyUnavailable)),
         "{refused:?}"
     );
-    vpn::reset();
 }
 
 #[tokio::test]
@@ -457,4 +459,54 @@ async fn the_proxy_test_forces_the_proxy_and_names_it_without_credentials() {
         "{answer}"
     );
     assert!(!answer.contains("secret"), "{answer}");
+}
+
+/// A proxy that answers every CONNECT with `status`.
+async fn refusing_proxy(status: &'static str) -> u16 {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut connection, _)) = listener.accept().await {
+            let mut head = [0; 1024];
+            let _ = connection.read(&mut head).await;
+            let answer = format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\n\r\n");
+            let _ = connection.write_all(answer.as_bytes()).await;
+        }
+    });
+    port
+}
+
+#[tokio::test]
+async fn a_failure_of_the_proxy_names_it() {
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let site = Url::parse("https://tracker.example/passkey").unwrap();
+    for (status, message) in [
+        (
+            "407 Proxy Authentication Required",
+            "requires authentication",
+        ),
+        ("403 Forbidden", "refused the tunnel"),
+    ] {
+        let port = refusing_proxy(status).await;
+        let proxy = format!("http://user:hush@127.0.0.1:{port}");
+        let client = Client::new(&config(&db, &[("MYDIA_PROXY_URL", &proxy)]).await);
+        let error = client.get_text(site.as_str(), TIMEOUT).await.unwrap_err();
+        assert_eq!(
+            client.describe_proxy_error(&site, &error),
+            Some(format!("proxy 127.0.0.1:{port} {message}")),
+            "{error}"
+        );
+        // Nothing to blame on the proxy: a direct request, the site's own
+        // status and its certificate.
+        let local = Url::parse("http://127.0.0.1:1/").unwrap();
+        assert_eq!(client.describe_proxy_error(&local, &error), None);
+        for error in [
+            NetError::Status(503),
+            NetError::Request("invalid peer certificate: Expired".to_owned()),
+        ] {
+            assert_eq!(client.describe_proxy_error(&site, &error), None);
+        }
+    }
+    let error = NetError::Request("client error (Connect): refused".to_owned());
+    assert_eq!(Client::direct().describe_proxy_error(&site, &error), None);
 }

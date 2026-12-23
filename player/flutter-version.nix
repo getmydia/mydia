@@ -1,7 +1,7 @@
 # Resolves the Flutter package pinned by ./.fvmrc, the single source of truth for
 # the Flutter version across devenv.nix, nix/devShells, the CI workflows and
 # the Dockerfile. No other build or CI file may name a Flutter version, and
-# ci-nix.yml's "Check / Flutter Pin" job enforces that on every pull request.
+# ci.yml's `Repo checks` job enforces that on every pull request.
 #
 # `pkgs` is a parameter rather than an import so this module can be evaluated
 # against a fake attrset, with no nixpkgs fetch, which is how its three outcomes
@@ -19,7 +19,7 @@ let
   # tracks one patch per minor; the equality check below is what catches a drift.
   #
   # No illustrative version appears here on purpose. .fvmrc is the only file that
-  # may name a Flutter version, and the "Check / Flutter Pin" job rejects any
+  # may name a Flutter version, and `Repo checks` rejects any
   # version literal in a build or CI file, including one inside a comment.
   parts = builtins.splitVersion version;
   attr = "flutter" + builtins.elemAt parts 0 + builtins.elemAt parts 1;

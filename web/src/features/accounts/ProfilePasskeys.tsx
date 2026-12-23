@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 import { meQuery, type User } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { formatDate } from "./adminUi";
 import { Field, HeroIcon } from "./kit";
 import { authErrorMessage } from "./messages";
@@ -97,7 +98,7 @@ export function PasskeysSection({ hasPassword }: { hasPassword: boolean }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["profile", "passkeys"] });
 
   const failed = (e: Error) =>
-    setError(e instanceof ApiFailure && e.message ? t(e.message) : t("An error occurred"));
+    setError(e instanceof ApiFailure && e.message ? serverText(e.message) : t("An error occurred"));
 
   const add = useMutation({
     mutationFn: async () => {

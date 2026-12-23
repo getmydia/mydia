@@ -150,7 +150,7 @@ impl App {
         self.accounts()
             .create_user(NewUser {
                 username: username.to_owned(),
-                email: format!("{username}@example.com"),
+                email: Some(format!("{username}@example.com")),
                 display_name: None,
                 role,
                 password: Some("password1".to_owned()),
@@ -259,7 +259,12 @@ async fn create_user_auto_password_returns_it_once() {
                 json!({"username": "carol", "password": password}).to_string(),
             ))
             .unwrap();
-        assert_eq!(app.send(req).await.status, StatusCode::OK);
+        let signed_in = app.send(req).await;
+        assert_eq!(signed_in.status, StatusCode::OK);
+        assert_eq!(
+            signed_in.body["user"]["preferences"]["onboarding"],
+            "pending"
+        );
         // The list does not repeat it.
         let list = app.call("GET", "/users", None, &cookie).await;
         assert!(!list.body.to_string().contains(&password));
@@ -280,6 +285,22 @@ async fn create_user_auto_password_returns_it_once() {
             .await;
         assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
         assert!(res.body.get("generated_password").is_none());
+    }
+}
+
+#[tokio::test]
+async fn create_user_without_an_email() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let (_, cookie) = app.session("admin", Role::Admin).await;
+        for body in [
+            json!({"username": "carol", "role": "user", "password_mode": "auto"}),
+            json!({"username": "dave", "email": "", "role": "user", "password_mode": "auto"}),
+        ] {
+            let res = app.call("POST", "/users", Some(body), &cookie).await;
+            assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+            assert!(res.body["user"]["email"].is_null(), "{}", res.body);
+        }
     }
 }
 

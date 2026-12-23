@@ -47,8 +47,8 @@ check the command carried the flag. The full suite was about 7,600 tests as of
 ./dev flutter test --concurrency=1 [paths]
 ```
 
-CI does not run this command. The `player-test` Nix check (behind the
-`Test / Player` context) runs the suite as one bundle, the way
+CI does not run this command. The `player-test` Nix check (the
+`Nix / player-test` job) runs the suite as one bundle, the way
 `very_good test --concurrency 1` does: every test file compiled into a single
 entrypoint instead of each separately, the cost that took 760 of the old test
 step's 988 seconds. Bundled, every file shares one isolate, so a test
@@ -201,7 +201,7 @@ use a real temp-dir box, which is what `subtitle_language_prefs_test.dart` does.
 `offline_sentinel_streaming_fallback_test.dart` can fail during a local full-suite
 run with
 `Bad state: Tried to read a provider from a ProviderContainer that was already disposed`,
-while passing 2/2 as the only file and passing the `Test / Player` CI job. That is
+while passing 2/2 as the only file and passing the player test CI job. That is
 cross-test pollution in the local run. Re-run the file alone; if it passes in
 isolation, confirm against CI rather than bisecting the suite.
 

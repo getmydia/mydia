@@ -1,4 +1,4 @@
-import type { useT } from "../../i18n";
+import { english, type Msgid, msgid } from "../../i18n";
 import type { IconName } from "./icons";
 
 /**
@@ -6,18 +6,13 @@ import type { IconName } from "./icons";
  * `for_event/1`, `detail/1`, with `Presentation.Changes`,
  * `Presentation.Requests` and `Presentation.RelativeTime`).
  *
- * `title` is the Elixir msgid `ActivityLive.EventText.title/2` translates,
- * under `context` when it is a `pgettext`; `untranslated` entries have no
- * EventText clause, so Elixir shows their English title in every locale.
  * The detail half is English data, as in Elixir.
  */
 export type Entry = {
   icon: IconName;
   /** A Tailwind text colour; `null` means "derive from severity". */
   color: string | null;
-  title: string;
-  context?: string;
-  untranslated?: true;
+  title: Msgid;
   /** `feed?: false`: recorded, but kept out of the activity feed. */
   hidden?: true;
 };
@@ -25,193 +20,230 @@ export type Entry = {
 /** The 51 registered types, in `@entries` order. */
 export const PRESENTATION: Record<string, Entry> = {
   // media_item.*
-  "media_item.added": { icon: "plus-circle", color: "text-info", title: "Added to library" },
+  "media_item.added": { icon: "plus-circle", color: "text-info", title: msgid("Added to library") },
   "media_item.updated": {
     icon: "arrow-path",
     color: "text-info",
-    title: "Updated",
-    context: "event title",
+    title: msgid("Updated", "event title"),
   },
-  "media_item.removed": { icon: "trash", color: "text-error", title: "Removed from library" },
+  "media_item.removed": {
+    icon: "trash",
+    color: "text-error",
+    title: msgid("Removed from library"),
+  },
   "media_item.monitoring_changed": {
     icon: "eye",
     color: "text-warning",
-    title: "Monitoring changed",
+    title: msgid("Monitoring changed"),
   },
   "media_item.episodes_refreshed": {
     icon: "arrow-path",
     color: "text-info",
-    title: "Episodes refreshed",
+    title: msgid("Episodes refreshed"),
   },
   "media_item.episode_titles_updated": {
     icon: "pencil-square",
     color: "text-info",
-    title: "Episode titles updated",
+    title: msgid("Episode titles updated"),
   },
   "media_item.duplicate_provider_id": {
     icon: "exclamation-triangle",
     color: "text-warning",
-    title: "Duplicate provider id skipped",
+    title: msgid("Duplicate provider id skipped"),
   },
   // media_file.*
-  "media_file.imported": { icon: "document-check", color: "text-success", title: "File imported" },
-  "media_file.upgraded": { icon: "arrow-up-circle", color: "text-success", title: "File upgraded" },
+  "media_file.imported": {
+    icon: "document-check",
+    color: "text-success",
+    title: msgid("File imported"),
+  },
+  "media_file.upgraded": {
+    icon: "arrow-up-circle",
+    color: "text-success",
+    title: msgid("File upgraded"),
+  },
   "media_file.upgrade_rejected": {
     icon: "x-circle",
     color: "text-warning",
-    title: "Upgrade rejected",
+    title: msgid("Upgrade rejected"),
   },
   "media_item.library_moved": {
     icon: "arrow-right-circle",
     color: "text-info",
-    title: "Moved to library",
+    title: msgid("Moved to library"),
   },
   "media_item.library_move_failed": {
     icon: "exclamation-triangle",
     color: "text-warning",
-    title: "Library move failed",
+    title: msgid("Library move failed"),
   },
-  "media_file.pruned": { icon: "trash", color: "text-info", title: "Duplicate pruned" },
+  "media_file.pruned": { icon: "trash", color: "text-info", title: msgid("Duplicate pruned") },
   "media_file.returned_to_review": {
     icon: "arrow-uturn-left",
     color: "text-warning",
-    title: "Returned to review",
+    title: msgid("Returned to review"),
   },
   "media_file.prune_undone": {
     icon: "arrow-uturn-left",
     color: "text-warning",
-    title: "Duplicate prune undone",
+    title: msgid("Duplicate prune undone"),
   },
   // download.*
   "download.initiated": {
     icon: "arrow-down-tray",
     color: "text-primary",
-    title: "Download started",
+    title: msgid("Download started"),
   },
   "download.adopted": {
     icon: "inbox-arrow-down",
     color: "text-info",
-    title: "Adopted from download client",
+    title: msgid("Adopted from download client"),
   },
   "download.completed": {
     icon: "check-circle",
     color: "text-success",
-    title: "Download completed",
+    title: msgid("Download completed"),
   },
-  "download.failed": { icon: "x-circle", color: "text-error", title: "Download failed" },
+  "download.failed": { icon: "x-circle", color: "text-error", title: msgid("Download failed") },
   "download.cancelled": {
     icon: "minus-circle",
     color: "text-warning",
-    title: "Download cancelled",
+    title: msgid("Download cancelled"),
   },
-  "download.paused": { icon: "pause-circle", color: "text-warning", title: "Download paused" },
-  "download.resumed": { icon: "play-circle", color: "text-info", title: "Download resumed" },
+  "download.paused": {
+    icon: "pause-circle",
+    color: "text-warning",
+    title: msgid("Download paused"),
+  },
+  "download.resumed": { icon: "play-circle", color: "text-info", title: msgid("Download resumed") },
   "download.stalled": {
     icon: "exclamation-triangle",
     color: "text-warning",
-    title: "Download stalled",
+    title: msgid("Download stalled"),
   },
-  "download.unstalled": { icon: "arrow-path", color: "text-success", title: "Download recovered" },
+  "download.unstalled": {
+    icon: "arrow-path",
+    color: "text-success",
+    title: msgid("Download recovered"),
+  },
   "download.auto_reject_suppressed": {
     icon: "shield-exclamation",
     color: "text-warning",
-    title: "Auto-reject suppressed",
+    title: msgid("Auto-reject suppressed"),
   },
   "download.cleared": {
     icon: "archive-box-x-mark",
     color: "text-base-content/60",
-    title: "Download cleared",
+    title: msgid("Download cleared"),
   },
   // media_request.*: no EventText clause.
   "media_request.created": {
     icon: "inbox-arrow-down",
     color: "text-info",
-    title: "Requested",
-    untranslated: true,
+    title: msgid("Requested"),
   },
   "media_request.approved": {
     icon: "check-circle",
     color: "text-success",
-    title: "Request approved",
-    untranslated: true,
+    title: msgid("Request approved"),
   },
   "media_request.rejected": {
     icon: "x-circle",
     color: "text-warning",
-    title: "Request rejected",
-    untranslated: true,
+    title: msgid("Request rejected"),
   },
   // job.*
-  "job.executed": { icon: "cog-6-tooth", color: "text-success", title: "Job executed" },
-  "job.failed": { icon: "exclamation-triangle", color: "text-error", title: "Job failed" },
+  "job.executed": { icon: "cog-6-tooth", color: "text-success", title: msgid("Job executed") },
+  "job.failed": { icon: "exclamation-triangle", color: "text-error", title: msgid("Job failed") },
   // search.*
-  "search.started": { icon: "magnifying-glass", color: "text-info", title: "Search started" },
+  "search.started": {
+    icon: "magnifying-glass",
+    color: "text-info",
+    title: msgid("Search started"),
+  },
   "search.completed": {
     icon: "magnifying-glass",
     color: "text-success",
-    title: "Search completed",
+    title: msgid("Search completed"),
   },
-  "search.no_results": { icon: "magnifying-glass", color: "text-warning", title: "No results" },
+  "search.no_results": {
+    icon: "magnifying-glass",
+    color: "text-warning",
+    title: msgid("No results"),
+  },
   "search.filtered_out": {
     icon: "funnel",
     color: "text-warning",
-    title: "All results filtered out",
+    title: msgid("All results filtered out"),
   },
-  "search.deferred": { icon: "clock", color: "text-info", title: "Grab delayed" },
+  "search.deferred": { icon: "clock", color: "text-info", title: msgid("Grab delayed") },
   "search.skipped_unavailable": {
     icon: "calendar",
     color: "text-info",
-    title: "Waiting for release",
-    untranslated: true,
+    title: msgid("Waiting for release"),
   },
   "search.identity_shadow": {
     icon: "scale",
     color: "text-info",
-    title: "Identity check disagreed",
+    title: msgid("Identity check disagreed"),
   },
-  "search.error": { icon: "exclamation-circle", color: "text-error", title: "Search failed" },
+  "search.error": {
+    icon: "exclamation-circle",
+    color: "text-error",
+    title: msgid("Search failed"),
+  },
   "search.backoff_applied": {
     icon: "clock",
     color: "text-warning",
-    title: "Search backoff applied",
+    title: msgid("Search backoff applied"),
   },
   "search.backoff_reset": {
     icon: "arrow-path",
     color: "text-success",
-    title: "Search backoff cleared",
+    title: msgid("Search backoff cleared"),
   },
   // plugin.*
-  "plugin.http_request": { icon: "globe-alt", color: null, title: "Plugin request", hidden: true },
+  "plugin.http_request": {
+    icon: "globe-alt",
+    color: null,
+    title: msgid("Plugin request"),
+    hidden: true,
+  },
   "plugin.update_available": {
     icon: "arrow-up-circle",
     color: "text-info",
-    title: "Plugin update available",
+    title: msgid("Plugin update available"),
   },
   // playback.*
-  "playback.started": { icon: "play", color: "text-info", title: "Playback started" },
-  "playback.progressed": { icon: "forward", color: "text-info", title: "Playback progressed" },
-  "playback.paused": { icon: "pause", color: "text-info", title: "Playback paused" },
-  "playback.finished": { icon: "check-circle", color: "text-success", title: "Playback finished" },
-  "playback.unwatched": { icon: "eye-slash", color: "text-info", title: "Marked unwatched" },
+  "playback.started": { icon: "play", color: "text-info", title: msgid("Playback started") },
+  "playback.progressed": {
+    icon: "forward",
+    color: "text-info",
+    title: msgid("Playback progressed"),
+  },
+  "playback.paused": { icon: "pause", color: "text-info", title: msgid("Playback paused") },
+  "playback.finished": {
+    icon: "check-circle",
+    color: "text-success",
+    title: msgid("Playback finished"),
+  },
+  "playback.unwatched": { icon: "eye-slash", color: "text-info", title: msgid("Marked unwatched") },
   // smart_space.*: no EventText clause.
   "smart_space.cleanup": {
     icon: "sparkles",
     color: "text-info",
-    title: "Smart Space moved watched TV to the trash",
-    untranslated: true,
+    title: msgid("Smart Space moved watched TV to the trash"),
   },
   "smart_space.run": {
     icon: "sparkles",
     color: "text-info",
-    title: "Smart Space ran",
-    untranslated: true,
+    title: msgid("Smart Space ran"),
     hidden: true,
   },
   "smart_space.misconfigured": {
     icon: "exclamation-triangle",
     color: "text-warning",
-    title: "Smart Space skipped: selected users not found",
-    untranslated: true,
+    title: msgid("Smart Space skipped: selected users not found"),
   },
 };
 
@@ -244,27 +276,19 @@ function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
 }
 
-/** `for_event/1` without the detail: the entry, or the severity fallback for an unregistered type. */
-export function presentation(event: EventLike): Entry & { color: string } {
+/** `for_event/1` without the title and detail: the entry's, or by severity for an unregistered type. */
+export function presentation(event: EventLike): { icon: IconName; color: string } {
   const entry = PRESENTATION[event.type];
-  if (!entry) {
-    return {
-      icon: severityIcon(event.severity),
-      color: severityColor(event.severity),
-      title: humanizeType(event.type),
-      untranslated: true,
-    };
-  }
-  return { ...entry, color: entry.color ?? severityColor(event.severity) };
+  return {
+    icon: entry?.icon ?? severityIcon(event.severity),
+    color: entry?.color ?? severityColor(event.severity),
+  };
 }
 
-/** `EventText.title/2`. */
-export function eventTitle(t: ReturnType<typeof useT>, event: EventLike): string {
-  const p = presentation(event);
-  if (p.untranslated) {
-    return p.title;
-  }
-  return p.context ? t.pt(p.context, p.title) : t(p.title);
+/** `EventText.title/2`. An unregistered type has only its English name. */
+export function eventTitle(t: (id: string) => string, event: Pick<EventLike, "type">): string {
+  const entry = PRESENTATION[event.type];
+  return entry ? t(entry.title) : humanizeType(event.type);
 }
 
 // Elixir truthiness: only nil (null/undefined here) and false are falsy.
@@ -386,26 +410,27 @@ export const SIMPLE_CHANGE_FIELDS = [
   "tvdb_id",
 ];
 
-const FIELD_LABELS: Record<string, string> = {
-  title: "Title",
-  original_title: "Original Title",
-  year: "Year",
-  monitored: "Monitoring",
-  monitor_new_seasons: "New season monitoring",
-  category: "Category",
-  category_override: "Category override",
-  poster_override: "Poster",
-  tmdb_id: "TMDB ID",
-  tvdb_id: "TVDB ID",
-  overview: "Description",
-  poster: "Poster",
-  backdrop: "Backdrop",
-  tagline: "Tagline",
-  rating: "Rating",
-  runtime: "Runtime",
-  genres: "Genres",
-  cast: "Cast",
-  crew: "Crew",
+/** `EventText.field_label/1`'s msgids. */
+export const FIELD_LABELS: Record<string, Msgid> = {
+  title: msgid("Title", "changed field"),
+  original_title: msgid("Original Title"),
+  year: msgid("Year", "changed field"),
+  monitored: msgid("Monitoring", "changed field"),
+  monitor_new_seasons: msgid("New season monitoring"),
+  category: msgid("Category", "changed field"),
+  category_override: msgid("Category override"),
+  poster_override: msgid("Poster", "changed field"),
+  tmdb_id: msgid("TMDB ID"),
+  tvdb_id: msgid("TVDB ID"),
+  overview: msgid("Description", "changed field"),
+  poster: msgid("Poster", "changed field"),
+  backdrop: msgid("Backdrop", "changed field"),
+  tagline: msgid("Tagline", "changed field"),
+  rating: msgid("Rating", "changed field"),
+  runtime: msgid("Runtime", "changed field"),
+  genres: msgid("Genres", "changed field"),
+  cast: msgid("Cast", "changed field"),
+  crew: msgid("Crew", "changed field"),
 };
 
 /** `Phoenix.Naming.humanize/1` on a string. */
@@ -415,7 +440,9 @@ function humanize(s: string): string {
 
 /** `Changes.field_label/1` (English; the expanded view translates through EventText). */
 export function fieldLabel(field: unknown): string {
-  return typeof field === "string" ? (FIELD_LABELS[field] ?? humanize(field)) : "Unknown field";
+  return typeof field === "string"
+    ? english(FIELD_LABELS[field] ?? humanize(field))
+    : "Unknown field";
 }
 
 /** Small Elixir maps iterate in key order. */

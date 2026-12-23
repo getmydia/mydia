@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   CooldownBadge,
-  EngineSection,
   FlareSolverrModal,
   FlareSolverrRow,
   StatsStrip,
@@ -40,13 +40,14 @@ import {
   testDefinition,
   testIndexer,
   trackersQuery,
+  useCardigannEngineEvents,
 } from "./api";
 import { DefinitionConfigModal, LibraryBrowserModal } from "./CardigannLibrary";
 import { useDefinitionLogin } from "./DefinitionLogin";
+import { EngineSection } from "./EngineSection";
 import { HeroIcon } from "./heroicon";
 import { IndexerModal } from "./IndexerModal";
 import {
-  errorText,
   healthStatusBadgeClass,
   healthStatusLabel,
   healthVersion,
@@ -102,7 +103,7 @@ function libraryTestFlash(
     kind: "error" as const,
     text: t("%{message}: %{error}", {
       message: result.message,
-      error: result.error ?? t("Unknown error"),
+      error: result.error ? serverText(result.error) : t("Unknown error"),
     }),
   };
 }
@@ -127,6 +128,7 @@ export function AdminIndexersPage() {
   const trackers = useQuery(trackersQuery());
   const flaresolverr = useQuery(flaresolverrQuery());
   const engine = useQuery(cardigannEngineQuery());
+  useCardigannEngineEvents();
   const [statsWindow, setStatsWindow] = useState<StatsWindow>("day");
   const stats = useQuery(searchStatsQuery(statsWindow));
   const libraryDefinitions = (definitions.data ?? []).filter((definition) => definition.in_library);
@@ -148,7 +150,7 @@ export function AdminIndexersPage() {
         setFlash({
           kind: "error",
           text: t("Indexer connection failed: %{error}", {
-            error: health?.error ?? t("Unknown error"),
+            error: health?.error ? serverText(health.error) : t("Unknown error"),
           }),
         });
       }
@@ -301,6 +303,19 @@ export function AdminIndexersPage() {
   const fs = flaresolverr.data;
   const flaresolverrAvailable = Boolean(fs?.configured && fs.status !== "disabled");
   const engineStatus = engine.data;
+  // While they are disabled, the engine is only worth a mention if it matters:
+  // for the indexers there are, or for a choice or a file someone left. Once
+  // shown it stays, or undoing the choice would take the section away.
+  const engineMatters =
+    engineStatus !== undefined &&
+    (engineStatus.enabled ||
+      libraryDefinitions.length > 0 ||
+      engineStatus.desired === "prowlarr" ||
+      engineStatus.cache_bytes != null);
+  const [engineShown, setEngineShown] = useState(false);
+  if (engineMatters && !engineShown) {
+    setEngineShown(true);
+  }
   const libraryVisible = libraryDefinitions.length > 0 || Boolean(engineStatus?.enabled);
   const statsFor = (id: string) => stats.data?.[id] ?? [];
   const closeDropdown = () => {
@@ -484,7 +499,10 @@ export function AdminIndexersPage() {
                             </span>
                             <CooldownBadge indexerId={item.id} until={item.cooldown_until} />
                             {status === "unhealthy" && item.health.error && (
-                              <div className="tooltip tooltip-left" data-tip={item.health.error}>
+                              <div
+                                className="tooltip tooltip-left"
+                                data-tip={serverText(item.health.error)}
+                              >
                                 <HeroIcon
                                   name="hero-information-circle"
                                   className="w-4 h-4 text-error"
@@ -545,153 +563,166 @@ export function AdminIndexersPage() {
         )
       )}
 
-      {loaded && libraryVisible && (
+      {loaded && engineShown && (
         <AdminSection
           id="library-indexers-section"
           title={t("Library Indexers")}
           icon="hero-book-open"
           count={libraryDefinitions.length}
         >
-          {engineStatus?.enabled && <EngineSection status={engineStatus} />}
-          <div className="flex justify-end">
-            <button
-              id="add-more-library-indexers"
-              type="button"
-              className="btn btn-xs btn-ghost text-primary"
-              title={t("Browse and add more indexers from the library")}
-              onClick={() => setBrowserOpen(true)}
-            >
-              <HeroIcon name="hero-plus" className="w-3 h-3" /> {t("Add More")}
-            </button>
-          </div>
-          <AdminList
-            id="library-indexers"
-            items={libraryDefinitions}
-            empty={t("No library indexers.")}
-            row={(definition) => (
-              <AdminRow
-                key={definition.id}
-                id={`library-indexer-${definition.id}`}
-                className={definition.enabled ? undefined : "opacity-60"}
-                title={
-                  <>
-                    {definition.name}
-                    <span className={`badge badge-xs ${libraryTypeBadgeClass(definition.type)}`}>
-                      {libraryTypeLabel(t, definition.type)}
-                    </span>
-                    {definition.language && (
-                      <span className="badge badge-xs badge-ghost">{definition.language}</span>
-                    )}
-                  </>
-                }
-                descriptor={definition.description || undefined}
-                badges={
-                  <>
-                    {!definition.enabled && (
-                      <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>
-                    )}
-                    {definition.health_status && definition.health_status !== "unknown" && (
-                      <span
-                        className={`badge badge-sm badge-outline ${healthStatusBadgeClass(definition.health_status)}`}
-                      >
-                        {healthStatusLabel(t, definition.health_status)}
-                      </span>
-                    )}
-                    {needsLibraryConfig(definition) && (
-                      <div className="tooltip" data-tip={t("This indexer requires configuration")}>
-                        <HeroIcon
-                          name="hero-exclamation-triangle"
-                          className="w-4 h-4 text-warning"
-                        />
-                      </div>
-                    )}
-                    <div
-                      className="tooltip"
-                      data-tip={definition.enabled ? t("Disable") : t("Enable")}
-                    >
-                      <input
-                        type="checkbox"
-                        className="toggle toggle-success toggle-sm"
-                        checked={definition.enabled}
-                        aria-label={
-                          definition.enabled
-                            ? t("Disable %{name}", { name: definition.name })
-                            : t("Enable %{name}", { name: definition.name })
-                        }
-                        onChange={() => toggleDefinition.mutate(definition)}
-                      />
-                    </div>
-                    {flaresolverrAvailable && (
-                      <div
-                        className="tooltip tooltip-left"
-                        data-tip={
-                          definition.flaresolverr_required
-                            ? t("Cloudflare bypass (recommended for this indexer)")
-                            : t("Enable Cloudflare bypass via FlareSolverr")
-                        }
-                      >
-                        <label className="flex items-center gap-1.5 cursor-pointer">
-                          <HeroIcon
-                            name="hero-shield-check"
-                            className={`w-4 h-4 ${definition.flaresolverr_enabled ? "text-warning" : "text-base-content/30"}`}
-                          />
-                          <span className="text-xs text-base-content/60 hidden sm:inline">CF</span>
+          {engineStatus && <EngineSection status={engineStatus} onFlash={setFlash} />}
+          {libraryVisible && (
+            <>
+              <div className="flex justify-end">
+                <button
+                  id="add-more-library-indexers"
+                  type="button"
+                  className="btn btn-xs btn-ghost text-primary"
+                  title={t("Browse and add more indexers from the library")}
+                  onClick={() => setBrowserOpen(true)}
+                >
+                  <HeroIcon name="hero-plus" className="w-3 h-3" /> {t("Add More")}
+                </button>
+              </div>
+              <AdminList
+                id="library-indexers"
+                items={libraryDefinitions}
+                empty={t("No library indexers.")}
+                row={(definition) => (
+                  <AdminRow
+                    key={definition.id}
+                    id={`library-indexer-${definition.id}`}
+                    className={definition.enabled ? undefined : "opacity-60"}
+                    title={
+                      <>
+                        {definition.name}
+                        <span
+                          className={`badge badge-xs ${libraryTypeBadgeClass(definition.type)}`}
+                        >
+                          {libraryTypeLabel(t, definition.type)}
+                        </span>
+                        {definition.language && (
+                          <span className="badge badge-xs badge-ghost">{definition.language}</span>
+                        )}
+                      </>
+                    }
+                    descriptor={definition.description || undefined}
+                    badges={
+                      <>
+                        {!definition.enabled && (
+                          <span className="badge badge-sm badge-ghost">{t("Disabled")}</span>
+                        )}
+                        {definition.health_status && definition.health_status !== "unknown" && (
+                          <span
+                            className={`badge badge-sm badge-outline ${healthStatusBadgeClass(definition.health_status)}`}
+                          >
+                            {healthStatusLabel(t, definition.health_status)}
+                          </span>
+                        )}
+                        {needsLibraryConfig(definition) && (
+                          <div
+                            className="tooltip"
+                            data-tip={t("This indexer requires configuration")}
+                          >
+                            <HeroIcon
+                              name="hero-exclamation-triangle"
+                              className="w-4 h-4 text-warning"
+                            />
+                          </div>
+                        )}
+                        <div
+                          className="tooltip"
+                          data-tip={definition.enabled ? t("Disable") : t("Enable")}
+                        >
                           <input
                             type="checkbox"
-                            className={`toggle toggle-xs ${definition.flaresolverr_required ? "toggle-warning" : "toggle-info"}`}
-                            checked={definition.flaresolverr_enabled}
+                            className="toggle toggle-success toggle-sm"
+                            checked={definition.enabled}
                             aria-label={
-                              definition.flaresolverr_enabled
-                                ? t("Disable Cloudflare bypass for %{name}", {
-                                    name: definition.name,
-                                  })
-                                : t("Enable Cloudflare bypass for %{name}", {
-                                    name: definition.name,
-                                  })
+                              definition.enabled
+                                ? t("Disable %{name}", { name: definition.name })
+                                : t("Enable %{name}", { name: definition.name })
                             }
-                            onChange={() => toggleFlaresolverr.mutate(definition)}
+                            onChange={() => toggleDefinition.mutate(definition)}
                           />
-                        </label>
-                      </div>
-                    )}
-                  </>
-                }
-                actions={
-                  <RowActions>
-                    {definition.health_status === "needs_login" && (
-                      <RowAction
-                        id={`indexer-login-${definition.id}`}
-                        icon="hero-key"
-                        title={t("Log in")}
-                        disabled={login.busyId === definition.id}
-                        onClick={() => login.begin(definition)}
-                      />
-                    )}
-                    <RowAction
-                      id={`configure-library-indexer-${definition.id}`}
-                      icon="hero-cog-6-tooth"
-                      title={t("Configure")}
-                      onClick={() => setConfigDefinition(definition)}
-                    />
-                    <RowAction
-                      id={`test-library-indexer-${definition.id}`}
-                      icon="hero-signal"
-                      title={t.pt("verb", "Test")}
-                      onClick={() => testLibrary.mutate(definition.id)}
-                    />
-                    <RowAction
-                      id={`remove-library-indexer-${definition.id}`}
-                      icon="hero-trash"
-                      title={t("Remove")}
-                      destructive
-                      onClick={() => setDeletingLibrary(definition)}
-                    />
-                  </RowActions>
-                }
-                body={<StatsStrip indexerId={definition.id} summaries={statsFor(definition.id)} />}
+                        </div>
+                        {flaresolverrAvailable && (
+                          <div
+                            className="tooltip tooltip-left"
+                            data-tip={
+                              definition.flaresolverr_required
+                                ? t("Cloudflare bypass (recommended for this indexer)")
+                                : t("Enable Cloudflare bypass via FlareSolverr")
+                            }
+                          >
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                              <HeroIcon
+                                name="hero-shield-check"
+                                className={`w-4 h-4 ${definition.flaresolverr_enabled ? "text-warning" : "text-base-content/30"}`}
+                              />
+                              <span className="text-xs text-base-content/60 hidden sm:inline">
+                                CF
+                              </span>
+                              <input
+                                type="checkbox"
+                                className={`toggle toggle-xs ${definition.flaresolverr_required ? "toggle-warning" : "toggle-info"}`}
+                                checked={definition.flaresolverr_enabled}
+                                aria-label={
+                                  definition.flaresolverr_enabled
+                                    ? t("Disable Cloudflare bypass for %{name}", {
+                                        name: definition.name,
+                                      })
+                                    : t("Enable Cloudflare bypass for %{name}", {
+                                        name: definition.name,
+                                      })
+                                }
+                                onChange={() => toggleFlaresolverr.mutate(definition)}
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </>
+                    }
+                    actions={
+                      <RowActions>
+                        {definition.health_status === "needs_login" && (
+                          <RowAction
+                            id={`indexer-login-${definition.id}`}
+                            icon="hero-key"
+                            title={t("Log in")}
+                            disabled={login.busyId === definition.id}
+                            onClick={() => login.begin(definition)}
+                          />
+                        )}
+                        <RowAction
+                          id={`configure-library-indexer-${definition.id}`}
+                          icon="hero-cog-6-tooth"
+                          title={t("Configure")}
+                          onClick={() => setConfigDefinition(definition)}
+                        />
+                        <RowAction
+                          id={`test-library-indexer-${definition.id}`}
+                          icon="hero-signal"
+                          title={t.pt("verb", "Test")}
+                          onClick={() => testLibrary.mutate(definition.id)}
+                        />
+                        <RowAction
+                          id={`remove-library-indexer-${definition.id}`}
+                          icon="hero-trash"
+                          title={t("Remove")}
+                          destructive
+                          onClick={() => setDeletingLibrary(definition)}
+                        />
+                      </RowActions>
+                    }
+                    body={
+                      <StatsStrip indexerId={definition.id} summaries={statsFor(definition.id)} />
+                    }
+                  />
+                )}
               />
-            )}
-          />
+            </>
+          )}
         </AdminSection>
       )}
 

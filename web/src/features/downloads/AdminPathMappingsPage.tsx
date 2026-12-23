@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import { labelledError } from "../accounts/messages";
 import { useDebouncedValue } from "../library/useDebouncedValue";
 import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
@@ -18,10 +18,6 @@ import {
 } from "./api";
 import { TextField } from "./Field";
 import { HeroIcon } from "./heroIcons";
-
-function errorText(e: unknown, fallback: string): string {
-  return e instanceof ApiFailure && e.message ? e.message : fallback;
-}
 
 /** `/admin/path-mappings` (`AdminPathMappingsLive.Index`). */
 export function AdminPathMappingsPage() {
@@ -190,13 +186,10 @@ function PathMappingModal({
     },
     onError: (e) =>
       setError(
-        labelledError(
-          t,
-          e instanceof Error && !(e instanceof ApiFailure)
-            ? e.message
-            : errorText(e, "Failed to save path mapping"),
-          { remote_prefix: t("Remote prefix"), local_prefix: t("Local prefix") },
-        ),
+        labelledError((e instanceof Error && e.message) || t("Failed to save path mapping"), {
+          remote_prefix: t("Remote prefix"),
+          local_prefix: t("Local prefix"),
+        }),
       ),
   });
 
