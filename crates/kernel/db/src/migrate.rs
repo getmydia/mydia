@@ -123,6 +123,47 @@ pub enum MigrateOutcome {
     AlreadyCurrent,
 }
 
+/// How far an Elixir database is behind the baseline, as [`elixir_state`]
+/// finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ElixirState {
+    /// No tables, or already adopted by the Rust server. Nothing to upgrade.
+    NotPending,
+    /// Every baseline version is recorded.
+    Current,
+    /// The baseline versions not recorded, ascending.
+    Behind { missing: Vec<i64> },
+}
+
+/// Reads how far the database is behind the baseline, changing nothing.
+///
+/// Refuses what [`migrate`] refuses, except that an old database [`migrate`]
+/// would not adopt is reported as [`ElixirState::Behind`], and that
+/// `mydia_migrations` names are not checked against the feature migrations.
+/// An adopted database missing a baseline version is
+/// [`DbError::ElixirSchemaTooOld`].
+pub async fn elixir_state(db: &Db) -> Result<ElixirState, DbError> {
+    let backend = db.backend();
+    db.write_txn(move |txn| {
+        Box::pin(async move {
+            lock(txn, backend).await?;
+            let Inspection { elixir, recorded } = inspect(txn, backend).await?;
+            Ok(match (elixir, recorded) {
+                (None, _) => ElixirState::NotPending,
+                (Some(elixir), Some(_)) => {
+                    elixir.require_complete()?;
+                    ElixirState::NotPending
+                }
+                (Some(elixir), None) if elixir.missing.is_empty() => ElixirState::Current,
+                (Some(elixir), None) => ElixirState::Behind {
+                    missing: elixir.missing,
+                },
+            })
+        })
+    })
+    .await
+}
+
 /// Brings the database to the baseline plus `feature_migrations`.
 ///
 /// Returns what was found and the names of the feature migrations applied
@@ -182,23 +223,26 @@ fn is_valid_name(name: &str) -> bool {
     bytes.len() > 15 && bytes[..14].iter().all(u8::is_ascii_digit) && bytes[14] == b'_'
 }
 
-/// Checks the database and installs or adopts the baseline. Runs in one
-/// transaction; every `Err` is returned before any DDL.
-async fn prepare(
-    txn: &DatabaseTransaction,
-    backend: Backend,
-    known: &BTreeSet<String>,
-) -> Result<MigrateOutcome, DbError> {
-    lock(txn, backend).await?;
+/// What the two ledgers record. [`inspect`] returns it only for a database
+/// that is empty or that mydia wrote, so both `None` means empty.
+struct Inspection {
+    /// `schema_migrations`, when the table exists.
+    elixir: Option<ElixirVersions>,
+    /// The names in `mydia_migrations`, when the database was adopted.
+    recorded: Option<Vec<String>>,
+}
+
+/// The checks [`migrate`] and [`elixir_state`] share. Reads only.
+async fn inspect(txn: &DatabaseTransaction, backend: Backend) -> Result<Inspection, DbError> {
     let has_ledger = table_exists(txn, backend, LEDGER).await?;
-    let elixir_version = if table_exists(txn, backend, ELIXIR_LEDGER).await? {
-        Some(check_elixir_version(txn).await?)
+    let elixir = if table_exists(txn, backend, ELIXIR_LEDGER).await? {
+        Some(read_elixir_versions(txn).await?)
     } else {
         None
     };
 
     if has_ledger {
-        if elixir_version.is_none() {
+        if elixir.is_none() {
             return Err(DbError::UnknownState(format!(
                 "{LEDGER} exists but {ELIXIR_LEDGER} is missing"
             )));
@@ -209,6 +253,43 @@ async fn prepare(
                 "{LEDGER} does not record {BASELINE_MIGRATION_NAME}"
             )));
         }
+        return Ok(Inspection {
+            elixir,
+            recorded: Some(recorded),
+        });
+    }
+
+    if elixir.is_none() {
+        let existing = user_tables(txn, backend).await?;
+        if !existing.is_empty() {
+            return Err(DbError::UnknownState(format!(
+                "the database has tables ({}) but neither {ELIXIR_LEDGER} nor {LEDGER}; \
+                 point mydia-rs at an empty database or one migrated by mydia",
+                existing.join(", ")
+            )));
+        }
+    }
+    Ok(Inspection {
+        elixir,
+        recorded: None,
+    })
+}
+
+/// Checks the database and installs or adopts the baseline. Runs in one
+/// transaction; every `Err` is returned before any DDL.
+async fn prepare(
+    txn: &DatabaseTransaction,
+    backend: Backend,
+    known: &BTreeSet<String>,
+) -> Result<MigrateOutcome, DbError> {
+    lock(txn, backend).await?;
+    let Inspection { elixir, recorded } = inspect(txn, backend).await?;
+    let elixir_version = elixir
+        .as_ref()
+        .map(ElixirVersions::require_complete)
+        .transpose()?;
+
+    if let Some(recorded) = recorded {
         let unknown: Vec<String> = recorded
             .into_iter()
             .filter(|n| n != BASELINE_MIGRATION_NAME && !known.contains(n))
@@ -224,14 +305,6 @@ async fn prepare(
             elixir_version: version,
         }
     } else {
-        let existing = user_tables(txn, backend).await?;
-        if !existing.is_empty() {
-            return Err(DbError::UnknownState(format!(
-                "the database has tables ({}) but neither {ELIXIR_LEDGER} nor {LEDGER}; \
-                 point mydia-rs at an empty database or one migrated by mydia",
-                existing.join(", ")
-            )));
-        }
         txn.execute_unprepared(baseline_sql(backend)).await?;
         if backend == Backend::Postgres {
             txn.execute_unprepared(POSTGRES_BASELINE_RESET).await?;
@@ -243,19 +316,40 @@ async fn prepare(
     Ok(outcome)
 }
 
-/// Checks `schema_migrations` against the baseline's version set and
-/// returns its highest version.
+/// `schema_migrations` compared with the baseline's version set.
+#[derive(Debug)]
+struct ElixirVersions {
+    /// The highest version recorded.
+    found: i64,
+    /// Baseline versions not recorded, ascending.
+    missing: Vec<i64>,
+}
+
+impl ElixirVersions {
+    /// The highest version, or [`DbError::ElixirSchemaTooOld`] if any
+    /// baseline version is missing.
+    fn require_complete(&self) -> Result<i64, DbError> {
+        if self.missing.is_empty() {
+            return Ok(self.found);
+        }
+        Err(DbError::ElixirSchemaTooOld {
+            found: self.found,
+            required: BASELINE_ELIXIR_VERSION,
+            missing: self.missing.clone(),
+        })
+    }
+}
+
+/// Reads `schema_migrations` and compares it with the baseline's version set.
 ///
 /// Versions are compared as sets, not by maximum: mydia has committed
 /// migrations whose timestamp is lower than one already released, so a
 /// newer Elixir can add a version below [`BASELINE_ELIXIR_VERSION`].
 ///
 /// - any version outside baseline ∪ [`RETIRED_ELIXIR_VERSIONS`] →
-///   [`DbError::ElixirSchemaTooNew`] (checked first);
-/// - any baseline version missing → [`DbError::ElixirSchemaTooOld`] with the
-///   highest version present;
+///   [`DbError::ElixirSchemaTooNew`];
 /// - an empty table → [`DbError::UnknownState`].
-async fn check_elixir_version(txn: &DatabaseTransaction) -> Result<i64, DbError> {
+async fn read_elixir_versions(txn: &DatabaseTransaction) -> Result<ElixirVersions, DbError> {
     let present: BTreeSet<i64> =
         column::<i64>(txn, &format!("SELECT version FROM {ELIXIR_LEDGER}"))
             .await?
@@ -267,7 +361,7 @@ async fn check_elixir_version(txn: &DatabaseTransaction) -> Result<i64, DbError>
 fn classify_elixir_versions(
     present: &BTreeSet<i64>,
     baseline: &BTreeSet<i64>,
-) -> Result<i64, DbError> {
+) -> Result<ElixirVersions, DbError> {
     let Some(&found) = present.last() else {
         return Err(DbError::UnknownState(format!(
             "{ELIXIR_LEDGER} exists but is empty"
@@ -281,21 +375,14 @@ fn classify_elixir_versions(
     if !unknown.is_empty() {
         return Err(DbError::ElixirSchemaTooNew { unknown });
     }
-    let missing: Vec<i64> = baseline.difference(present).copied().collect();
-    if !missing.is_empty() {
-        return Err(DbError::ElixirSchemaTooOld {
-            found,
-            required: BASELINE_ELIXIR_VERSION,
-            missing,
-        });
-    }
-    Ok(found)
+    let missing = baseline.difference(present).copied().collect();
+    Ok(ElixirVersions { found, missing })
 }
 
 /// The Elixir migration versions the baseline includes, parsed from the
 /// embedded SQLite baseline's `INSERT INTO schema_migrations` rows (a unit
 /// test checks both baseline files carry the same `migration_count` set).
-fn baseline_versions() -> BTreeSet<i64> {
+pub fn baseline_versions() -> BTreeSet<i64> {
     SQLITE_BASELINE
         .lines()
         .filter(|line| line.starts_with("INSERT INTO schema_migrations"))
@@ -332,7 +419,9 @@ async fn apply(
     Ok(true)
 }
 
-async fn lock(txn: &DatabaseTransaction, backend: Backend) -> Result<(), DbError> {
+/// Takes the migration lock for the rest of `txn`, so instances starting
+/// together serialize. A no-op on SQLite, whose write transactions already do.
+pub async fn lock(txn: &DatabaseTransaction, backend: Backend) -> Result<(), DbError> {
     if backend == Backend::Postgres {
         txn.execute_unprepared(&format!(
             "SELECT pg_advisory_xact_lock({PG_MIGRATION_LOCK})"
@@ -471,6 +560,7 @@ mod tests {
         let baseline: BTreeSet<i64> = [b1, b2, b3].into();
         let check = |present: &[i64]| {
             classify_elixir_versions(&present.iter().copied().collect(), &baseline)
+                .and_then(|versions| versions.require_complete())
         };
         assert_eq!(check(&[b1, b2, b3]).unwrap(), b3);
         let retired = RETIRED_ELIXIR_VERSIONS[0];

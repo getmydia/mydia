@@ -15,4 +15,6 @@ pub mod types;
 
 pub use connect::{Backend, Db, DbConfig, connect, location, redact_url};
 pub use error::{DbError, is_foreign_key_violation};
-pub use migrate::{BASELINE_ELIXIR_VERSION, MigrateOutcome, Migration, migrate};
+pub use migrate::{
+    BASELINE_ELIXIR_VERSION, ElixirState, MigrateOutcome, Migration, elixir_state, migrate,
+};

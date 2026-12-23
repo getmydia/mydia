@@ -181,32 +181,31 @@ pub async fn schema_exists(db: &Db) -> Result<bool, BackupError> {
 
 /// Whether any migration in `migrations` is still pending (`pending_migrations?/0`).
 ///
-/// On a database with a schema, the feature migrations are pending when the
-/// `mydia_migrations` ledger has not recorded them. On an empty database
-/// everything is pending (and the schema check then skips the backup).
+/// A database without the `mydia_migrations` ledger is pending whatever
+/// `migrations` holds: it is empty (and the schema check then skips the
+/// backup) or not yet adopted, so adopting it will write to it. Otherwise the
+/// feature migrations the ledger has not recorded are pending.
 pub async fn pending_migrations(db: &Db, migrations: &[Migration]) -> Result<bool, BackupError> {
-    if !schema_exists(db).await? {
+    if !table_exists(db, "mydia_migrations").await? {
         return Ok(true);
     }
     if migrations.is_empty() {
         return Ok(false);
     }
+    let conn = db.conn();
+    let rows = conn
+        .query_all_raw(Statement::from_string(
+            conn.get_database_backend(),
+            "SELECT name FROM mydia_migrations",
+        ))
+        .await
+        .map_err(|e| db_message(&DbError::Query(e)))?;
     let mut recorded: HashSet<String> = HashSet::new();
-    if table_exists(db, "mydia_migrations").await? {
-        let conn = db.conn();
-        let rows = conn
-            .query_all_raw(Statement::from_string(
-                conn.get_database_backend(),
-                "SELECT name FROM mydia_migrations",
-            ))
-            .await
-            .map_err(|e| db_message(&DbError::Query(e)))?;
-        for row in rows {
-            recorded.insert(
-                row.try_get_by_index::<String>(0)
-                    .map_err(|e| db_message(&DbError::Query(e)))?,
-            );
-        }
+    for row in rows {
+        recorded.insert(
+            row.try_get_by_index::<String>(0)
+                .map_err(|e| db_message(&DbError::Query(e)))?,
+        );
     }
     Ok(migrations
         .iter()
@@ -460,7 +459,7 @@ mod tests {
     )]
 
     use super::*;
-    use crate::harness::TestDb;
+    use crate::harness::{TestDb, backends};
 
     fn pending_migration(name: &str) -> Migration {
         struct Noop;
@@ -542,6 +541,33 @@ mod tests {
             .unwrap(),
             BackupOutcome::NoMigrations
         );
+    }
+
+    #[tokio::test]
+    async fn an_unadopted_database_counts_as_pending() {
+        for backend in backends() {
+            let db = TestDb::empty(backend).await;
+            db.db()
+                .conn()
+                .execute_unprepared(crate::migrate::baseline_sql(backend))
+                .await
+                .unwrap();
+            assert!(
+                pending_migrations(db.db(), &[]).await.unwrap(),
+                "{backend:?}"
+            );
+
+            if backend == Backend::Sqlite {
+                let path = crate::location(db.url());
+                boot_backup(db.db(), Some(&path), &HashMap::new(), &[]).await;
+                let backups = std::fs::read_dir(Path::new(&path).parent().unwrap())
+                    .unwrap()
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_name().to_string_lossy().starts_with("test_backup_"))
+                    .count();
+                assert_eq!(backups, 1);
+            }
+        }
     }
 
     #[tokio::test]

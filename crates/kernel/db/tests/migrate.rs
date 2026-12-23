@@ -11,8 +11,8 @@
 
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::migrate::{
-    BASELINE_ELIXIR_VERSION, BASELINE_MIGRATION_NAME, MigrateOutcome, Migration,
-    RETIRED_ELIXIR_VERSIONS, baseline_sql, migrate,
+    BASELINE_ELIXIR_VERSION, BASELINE_MIGRATION_NAME, ElixirState, MigrateOutcome, Migration,
+    RETIRED_ELIXIR_VERSIONS, baseline_sql, baseline_versions, elixir_state, migrate,
 };
 use mydia_db::{Backend, DbError};
 use sea_orm::{ConnectionTrait, DbErr, Statement, TryGetable};
@@ -249,6 +249,112 @@ async fn refuses_newer_elixir_database() {
             "{err}"
         );
         assert_untouched(&db, &before).await;
+    }
+}
+
+#[tokio::test]
+async fn elixir_state_of_an_empty_database_is_not_pending() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let state = elixir_state(db.db()).await.unwrap();
+        assert_eq!(state, ElixirState::NotPending, "{backend:?}");
+        assert!(tables(&db).await.is_empty(), "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn elixir_state_of_current_and_adopted_databases() {
+    for backend in backends() {
+        let db = elixir_db(backend).await;
+        let before = schema_dump(&db).await;
+        let state = elixir_state(db.db()).await.unwrap();
+        assert_eq!(state, ElixirState::Current, "{backend:?}");
+        assert_untouched(&db, &before).await;
+
+        migrate(db.db(), vec![]).await.unwrap();
+        let state = elixir_state(db.db()).await.unwrap();
+        assert_eq!(state, ElixirState::NotPending, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn elixir_state_lists_missing_versions_ascending() {
+    for backend in backends() {
+        let db = elixir_db(backend).await;
+        let versions = baseline_versions();
+        let (a, b) = (*versions.first().unwrap(), *versions.last().unwrap());
+        exec(
+            &db,
+            &format!("DELETE FROM schema_migrations WHERE version IN ({b}, {a})"),
+        )
+        .await;
+        let before = schema_dump(&db).await;
+
+        let state = elixir_state(db.db()).await.unwrap();
+        assert_eq!(
+            state,
+            ElixirState::Behind {
+                missing: vec![a, b]
+            },
+            "{backend:?}"
+        );
+        assert_untouched(&db, &before).await;
+    }
+}
+
+#[tokio::test]
+async fn elixir_state_refuses_newer_and_unknown_databases() {
+    for backend in backends() {
+        let db = elixir_db(backend).await;
+        exec(
+            &db,
+            &format!(
+                "INSERT INTO schema_migrations VALUES ({NEWER_VERSION}, '2999-12-31 00:00:00')"
+            ),
+        )
+        .await;
+        let before = schema_dump(&db).await;
+        let err = elixir_state(db.db()).await.unwrap_err();
+        assert!(
+            matches!(&err, DbError::ElixirSchemaTooNew { unknown } if unknown == &[NEWER_VERSION]),
+            "{backend:?}: {err:?}"
+        );
+        assert_untouched(&db, &before).await;
+
+        let empty_ledger = elixir_db(backend).await;
+        exec(&empty_ledger, "DELETE FROM schema_migrations").await;
+        let foreign = TestDb::empty(backend).await;
+        exec(&foreign, "CREATE TABLE foo (x INTEGER)").await;
+        for db in [&empty_ledger, &foreign] {
+            let before = tables(db).await;
+            let err = elixir_state(db.db()).await.unwrap_err();
+            assert!(
+                matches!(err, DbError::UnknownState(_)),
+                "{backend:?}: {err:?}"
+            );
+            assert_eq!(tables(db).await, before, "{backend:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_adopted_database_missing_a_version_is_refused() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        exec(
+            &db,
+            &format!("DELETE FROM schema_migrations WHERE version = {BASELINE_ELIXIR_VERSION}"),
+        )
+        .await;
+        let ledger_before = ledger(&db).await;
+
+        let err = elixir_state(db.db()).await.unwrap_err();
+        assert!(
+            matches!(&err, DbError::ElixirSchemaTooOld { missing, .. }
+                if *missing == [BASELINE_ELIXIR_VERSION]),
+            "{backend:?}: {err:?}"
+        );
+        assert_eq!(ledger(&db).await, ledger_before, "{backend:?}");
     }
 }
 
