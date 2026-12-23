@@ -297,7 +297,7 @@ pub(crate) async fn run_ffmpeg(
 
 /// ffmpeg names its input when it fails. A URL there is presigned, and a
 /// `data:` list holds one, so neither may reach a log or an error.
-fn without_urls(error: MediaError) -> MediaError {
+pub(crate) fn without_urls(error: MediaError) -> MediaError {
     static URL: LazyLock<Regex> = LazyLock::new(|| {
         #[expect(clippy::expect_used, reason = "constant pattern")]
         Regex::new(r"(?:https?://|data:text/plain)\S*").expect("static regex")

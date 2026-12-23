@@ -608,7 +608,7 @@ impl HlsManager {
         }
         let flat = files::safe_path(&session.dir, name).ok_or(StreamingError::PathTraversal)?;
         for path in [nested, flat] {
-            if is_file(&path).await {
+            if !files::is_live_subtitle(&path) && is_file(&path).await {
                 return Ok(SessionFile::new(path, name));
             }
         }
@@ -624,7 +624,7 @@ impl HlsManager {
             return Ok(file);
         }
         let path = files::safe_path(&session.dir, name).ok_or(StreamingError::PathTraversal)?;
-        if is_file(&path).await {
+        if !files::is_live_subtitle(&path) && is_file(&path).await {
             Ok(SessionFile::new(path, name))
         } else {
             Err(StreamingError::NotFound)

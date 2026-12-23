@@ -122,6 +122,14 @@ pub fn full_subtitle(name: &str) -> Option<u32> {
     decimal(name.strip_prefix("subs_")?.strip_suffix(".full.vtt")?)
 }
 
+/// Whether `path` is named like a window or a whole track. Those are answered
+/// by name only: a window on disk may be older than the track's offset.
+pub fn is_live_subtitle(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| window_subtitle(name).is_some() || full_subtitle(name).is_some())
+}
+
 /// A number of digits only: `parse` alone takes a leading `+`.
 fn decimal<T: FromStr>(text: &str) -> Option<T> {
     text.bytes()

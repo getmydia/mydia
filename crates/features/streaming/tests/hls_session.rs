@@ -40,7 +40,9 @@ use mydia_streaming::hls::manager::{
     HlsManager, HlsMode, SEGMENT_WAIT, SessionEnded, SessionOpts, Timeouts,
 };
 use mydia_streaming::{StreamingError, StreamingFeature};
+use mydia_subtitles::Subtitles;
 use mydia_subtitles::fill::chunks_extracted;
+use mydia_subtitles::image_track::image_dir;
 use sea_orm::EntityTrait as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -1263,6 +1265,18 @@ async fn subtitle_window_then_full() {
             assert_eq!(res.status.as_u16(), status, "{name}");
             assert_eq!(res.json(), json!({"error": error}), "{name}");
         }
+        // Only its own name serves a window: the file on disk may be older
+        // than the track's offset.
+        for name in [
+            "x/subs_2.at_0.vtt",
+            "x/subs_2.full.vtt",
+            "x/.%2Fsubs_2.at_0.vtt",
+            ".%2Fsubs_2.at_0.vtt",
+        ] {
+            let res = env.get(&format!("{base}/{name}"), &p).await;
+            assert_eq!(res.status, StatusCode::NOT_FOUND, "{name}");
+            assert_eq!(res.json(), json!({"error": "Segment not found"}), "{name}");
+        }
         for uri in [&window, &whole] {
             let res = env.get(uri, &other).await;
             assert_eq!(res.status, StatusCode::NOT_FOUND, "{uri}");
@@ -1322,6 +1336,47 @@ async fn subtitle_files_of_an_s3_movie_are_served() {
             let uri = format!("/api/v1/hls/{sid}/{name}");
             assert_cue(&env.poll(&uri, &p, FILL_WAIT).await, "00:01.000");
         }
+        env.hls.stop_all().await;
+    }
+}
+
+/// ffmpeg names its input when it fails, and a presigned URL holds
+/// credentials.
+#[tokio::test(flavor = "current_thread")]
+async fn subtitle_failures_on_s3_name_no_presigned_url() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new_s3(backend, Timeouts::default()).await;
+        let p = env.user().await;
+        let file_id = env.subtitled_movie_file(12).await;
+        let file = env.playable(&p, file_id).await;
+        let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
+        env.segment(&p, sid, 0).await;
+        env.bucket.as_ref().unwrap().put(
+            &format!("media/{file_id}/film.mkv"),
+            b"not a video".to_vec(),
+        );
+
+        let uri = format!("/api/v1/hls/{sid}/subs_3.mks");
+        let (res, logs) = crate::support::capture_logs(env.poll(&uri, &p, FILL_WAIT)).await;
+        assert_eq!(res.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert!(logs.contains("image subtitle copy failed"), "{logs}");
+        assert!(!logs.contains("X-Amz"), "{logs}");
+        let marker = image_dir(&file).join("subs_3.mks.failed");
+        let reason = std::fs::read_to_string(marker).unwrap();
+        assert!(reason.contains("<input>"), "{reason}");
+        assert!(!reason.contains("X-Amz"), "{reason}");
+
+        let subtitles = Subtitles::from_state(&env.state);
+        let (_, logs) = crate::support::capture_logs(subtitles.resync(&file, "2")).await;
+        assert!(
+            logs.contains("Subtitle re-sync could not read input"),
+            "{logs}"
+        );
+        assert!(logs.contains("<input>"), "{logs}");
+        assert!(!logs.contains("X-Amz"), "{logs}");
         env.hls.stop_all().await;
     }
 }
