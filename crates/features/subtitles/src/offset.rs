@@ -99,6 +99,14 @@ fn shift_vtt_block(block: &str, offset_ms: i64) -> Option<String> {
     Some(lines.join("\n"))
 }
 
+/// The start and end of a `WebVTT` block in milliseconds, `None` when it has no
+/// timing line.
+pub(crate) fn vtt_times(block: &str) -> Option<(i64, i64)> {
+    let timing = block.lines().find(|l| l.contains("-->"))?;
+    let mut times = VTT_TIME.captures_iter(timing).map(|c| parse_vtt_hms(&c));
+    Some((times.next()?, times.next()?))
+}
+
 /// Where `Start` and `End` sit in an `[Events]` `Format:` line.
 #[derive(Debug, Clone, Copy)]
 enum AssMapping {

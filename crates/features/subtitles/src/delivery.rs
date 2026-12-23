@@ -127,14 +127,7 @@ impl Subtitles {
         if let Ok(body) = tokio::fs::read_to_string(&cached).await {
             return Ok(body);
         }
-        let tracks = self.try_tracks(file).await?;
-        let track = tracks
-            .iter()
-            .find(|t| t.track_id == TrackId::Embedded(index))
-            .ok_or(SubtitlesError::SubtitleNotFound)?;
-        if !track.deliverable {
-            return Err(SubtitlesError::ImageSubtitle);
-        }
+        self.require_text_track(file, index).await?;
         let extraction = FullExtraction {
             file_id: file.id,
             index,
@@ -148,6 +141,23 @@ impl Subtitles {
         flight::share(&extraction.cached.clone(), extraction.run())
             .await
             .map_err(SubtitlesError::Extraction)
+    }
+
+    /// Fails unless `index` is an embedded text track of `file`.
+    pub(crate) async fn require_text_track(
+        &self,
+        file: &PlayableFile,
+        index: u32,
+    ) -> Result<(), SubtitlesError> {
+        let tracks = self.try_tracks(file).await?;
+        let track = tracks
+            .iter()
+            .find(|t| t.track_id == TrackId::Embedded(index))
+            .ok_or(SubtitlesError::SubtitleNotFound)?;
+        if !track.deliverable {
+            return Err(SubtitlesError::ImageSubtitle);
+        }
+        Ok(())
     }
 }
 
@@ -172,45 +182,76 @@ impl FullExtraction {
         let started = Instant::now();
         let extracted = extract(&self.input, self.index, self.format)
             .await
-            .map_err(|error| match error {
-                // Its message hides ffmpeg's own.
-                SubtitlesError::Extraction(reason) => reason,
-                other => other.to_string(),
-            });
-        self.log(started.elapsed(), extracted.as_ref().err());
+            .map_err(failure_reason);
+        log_extraction(
+            self.file_id,
+            self.index,
+            "full",
+            started.elapsed(),
+            self.source_bytes,
+            extracted.as_ref().err(),
+        );
         let shifted = offset::shift(&extracted?, self.format.as_str(), i64::from(self.offset_ms));
         write_cache(&self.cached, &shifted).await;
         Ok(shifted)
     }
+}
 
-    /// Logged here because no caller may be left to hear of it.
-    fn log(&self, elapsed: Duration, failure: Option<&String>) {
-        let elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
-        let Some(reason) = failure else {
-            tracing::info!(
-                file_id = %self.file_id,
-                track = self.index,
-                kind = "full",
-                elapsed_ms,
-                source_bytes = self.source_bytes,
-                "subtitle extracted"
-            );
-            return;
-        };
-        tracing::warn!(
-            file_id = %self.file_id,
-            track = self.index,
-            kind = "full",
-            elapsed_ms,
-            source_bytes = self.source_bytes,
-            %reason,
-            "subtitle extraction failed"
-        );
+/// What to log of a failed extraction.
+pub(crate) fn failure_reason(error: SubtitlesError) -> String {
+    match error {
+        // Its message hides ffmpeg's own.
+        SubtitlesError::Extraction(reason) => reason,
+        other => other.to_string(),
     }
 }
 
-/// `ffmpeg -v error -y -i IN -map 0:<idx> -f <srt|ass|webvtt> <tmp>`.
+/// Logged by whoever ran ffmpeg, since no caller may be left to hear of it.
+pub(crate) fn log_extraction(
+    file_id: Uuid,
+    track: u32,
+    kind: &str,
+    elapsed: Duration,
+    source_bytes: u64,
+    failure: Option<&String>,
+) {
+    let elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+    let Some(reason) = failure else {
+        tracing::info!(
+            %file_id,
+            track,
+            kind,
+            elapsed_ms,
+            source_bytes,
+            "subtitle extracted"
+        );
+        return;
+    };
+    tracing::warn!(
+        %file_id,
+        track,
+        kind,
+        elapsed_ms,
+        source_bytes,
+        %reason,
+        "subtitle extraction failed"
+    );
+}
+
+/// The whole of track `index`.
 async fn extract(input: &str, index: u32, format: Fmt) -> Result<String, SubtitlesError> {
+    run_ffmpeg(input, index, &[], &[], format, EXTRACT_TIMEOUT).await
+}
+
+/// `ffmpeg -v error -y <before> -i IN -map 0:<idx> <after> -f <srt|ass|webvtt> <tmp>`.
+pub(crate) async fn run_ffmpeg(
+    input: &str,
+    index: u32,
+    before_input: &[OsString],
+    after_map: &[OsString],
+    format: Fmt,
+    timeout: Duration,
+) -> Result<String, SubtitlesError> {
     let tools = Tools::from_env()?;
     let out = std::env::temp_dir().join(format!(
         "mydia-subextract-{}-{}.{}",
@@ -218,22 +259,20 @@ async fn extract(input: &str, index: u32, format: Fmt) -> Result<String, Subtitl
         TEMP_SEQ.fetch_add(1, Ordering::Relaxed),
         format.as_str()
     ));
-    let args: Vec<OsString> = vec![
-        "-v".into(),
-        "error".into(),
-        "-y".into(),
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-y".into()];
+    args.extend_from_slice(before_input);
+    args.extend([
         "-i".into(),
         OsString::from(input),
         "-map".into(),
         format!("0:{index}").into(),
-        "-f".into(),
-        format.muxer().into(),
-        out.clone().into(),
-    ];
+    ]);
+    args.extend_from_slice(after_map);
+    args.extend(["-f".into(), format.muxer().into(), out.clone().into()]);
     // Removed however this ends, the future being dropped mid-extraction
     // included (ffmpeg is killed with it).
     let _remove = RemoveOnDrop(out.clone());
-    tools.run(Tool::Ffmpeg, &args, EXTRACT_TIMEOUT).await?;
+    tools.run(Tool::Ffmpeg, &args, timeout).await?;
     let bytes = tokio::fs::read(&out).await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

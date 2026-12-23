@@ -43,3 +43,6 @@ mod search;
 
 #[path = "sidecars.rs"]
 mod sidecars;
+
+#[path = "window.rs"]
+mod window;

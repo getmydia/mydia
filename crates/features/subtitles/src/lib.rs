@@ -3,6 +3,7 @@
 mod api;
 pub mod candidate;
 pub mod chain;
+pub mod cues;
 pub mod delivery;
 pub mod entities;
 pub mod error;
@@ -27,6 +28,7 @@ pub mod sidecars;
 pub mod track_settings;
 pub mod tracks;
 pub mod uploader;
+mod window;
 
 use std::sync::Arc;
 

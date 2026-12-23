@@ -1,0 +1,255 @@
+//! The cues around a playback position.
+#![allow(
+    clippy::unwrap_used,
+    reason = "test: a setup failure must fail the test"
+)]
+
+use crate::common;
+
+use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::path::Path;
+use std::time::Duration;
+
+use common::Env;
+use mydia_db::harness::backends;
+use mydia_library::PlayableFile;
+use mydia_media::Tool;
+use mydia_media::synth::{Synth, require_ffmpeg, video};
+use mydia_subtitles::cues::{Cue, parse};
+use mydia_subtitles::delivery::cache_path;
+use mydia_subtitles::format::Fmt;
+use mydia_subtitles::{Subtitles, SubtitlesError, TrackId};
+use uuid::Uuid;
+
+/// A 300 s video with the cue `cue <t>` at every even second `t`.
+fn fixture(dir: &Path) -> std::path::PathBuf {
+    let mut srt = String::new();
+    for t in (0..300).step_by(2) {
+        let (m, s) = (t / 60, t % 60);
+        write!(
+            srt,
+            "{}\n00:{m:02}:{s:02},000 --> 00:{m:02}:{s:02},900\ncue {t}\n\n",
+            t / 2 + 1
+        )
+        .unwrap();
+    }
+    let synth = Synth {
+        seconds: 300,
+        width: 160,
+        height: 90,
+        audio: None,
+        subtitle_srt: Some(&srt),
+        ..Synth::default()
+    };
+    video(dir, "film", &synth)
+}
+
+/// `source` stored as a movie file, and its subtitle stream's index.
+async fn stored(env: &Env, source: &Path) -> (Uuid, PlayableFile, u32) {
+    let ann = env.user(None).await;
+    let movie = env.movie("movie").await;
+    let bytes = std::fs::read(source).unwrap();
+    let id = env.file(movie, Some(&bytes), "{}").await;
+    let playable = env.playable(&ann, id).await;
+    let tracks = Subtitles::from_state(&env.state).tracks(&playable).await;
+    let TrackId::Embedded(index) = tracks[0].track_id else {
+        unreachable!("the only track is embedded")
+    };
+    (id, playable, index)
+}
+
+/// The first and last start times, and the text of the cue at 100 s.
+fn summary(cues: &[Cue]) -> (i64, i64, String) {
+    let at_100 = cues.iter().find(|c| c.start_ms == 100_000).unwrap();
+    (
+        cues.first().unwrap().start_ms,
+        cues.last().unwrap().start_ms,
+        at_100.block.lines().last().unwrap().to_owned(),
+    )
+}
+
+#[tokio::test]
+async fn window_cues_are_absolute_and_bounded() {
+    let Some(_tools) = require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = fixture(scratch.path());
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let (_, file, index) = stored(&env, &source).await;
+        let service = Subtitles::from_state(&env.state);
+
+        let body = service.window_vtt(&file, index, 100).await.unwrap();
+        assert_eq!(
+            summary(&parse(&body)),
+            (90_000, 218_000, "cue 100".to_owned())
+        );
+        let first = parse(&service.window_vtt(&file, index, 0).await.unwrap());
+        assert_eq!(first.first().unwrap().start_ms, 0);
+        assert_eq!(first.last().unwrap().start_ms, 118_000);
+    }
+}
+
+#[tokio::test]
+async fn window_applies_the_offset_and_moves_the_source_range() {
+    let Some(_tools) = require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = fixture(scratch.path());
+    let env = Env::new(backends()[0]).await;
+    let (id, file, index) = stored(&env, &source).await;
+    let service = Subtitles::from_state(&env.state);
+    let track = index.to_string();
+
+    for (offset_ms, text) in [(-30_000, "cue 130"), (30_000, "cue 70")] {
+        service.set_offset(id, &track, offset_ms).await.unwrap();
+        let body = service.window_vtt(&file, index, 100).await.unwrap();
+        assert_eq!(
+            summary(&parse(&body)),
+            (90_000, 218_000, text.to_owned()),
+            "offset {offset_ms}"
+        );
+    }
+    // The whole range lies before the track's first moment.
+    service.set_offset(id, &track, 600_000).await.unwrap();
+    assert_eq!(
+        service.window_vtt(&file, index, 0).await.unwrap(),
+        "WEBVTT\n"
+    );
+}
+
+#[tokio::test]
+async fn window_past_the_end_is_empty() {
+    let Some(_tools) = require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = fixture(scratch.path());
+    let env = Env::new(backends()[0]).await;
+    let (_, file, index) = stored(&env, &source).await;
+    let service = Subtitles::from_state(&env.state);
+
+    for at in [5_000, u64::MAX] {
+        assert_eq!(
+            service.window_vtt(&file, index, at).await.unwrap(),
+            "WEBVTT\n",
+            "at {at}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn window_matches_full_extraction_when_the_file_starts_late() {
+    let Some(tools) = require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = fixture(scratch.path());
+    let late = scratch.path().join("late.mkv");
+    let args: Vec<OsString> = vec![
+        "-v".into(),
+        "error".into(),
+        "-y".into(),
+        "-i".into(),
+        source.into(),
+        "-map".into(),
+        "0".into(),
+        "-c".into(),
+        "copy".into(),
+        "-output_ts_offset".into(),
+        "5".into(),
+        late.clone().into(),
+    ];
+    tools
+        .run(Tool::Ffmpeg, &args, Duration::from_mins(1))
+        .await
+        .unwrap();
+    let env = Env::new(backends()[0]).await;
+    let (_, file, index) = stored(&env, &late).await;
+    let service = Subtitles::from_state(&env.state);
+
+    let window = parse(&service.window_vtt(&file, index, 100).await.unwrap());
+    let full = service
+        .deliver(&file, &index.to_string(), Fmt::Vtt)
+        .await
+        .unwrap();
+    let full = parse(&full);
+    assert_eq!(window.len(), 65);
+    for cue in window {
+        assert!(full.contains(&cue), "{cue:?}");
+    }
+}
+
+#[tokio::test]
+async fn window_comes_from_the_cached_full_track() {
+    let Some(_tools) = require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = fixture(scratch.path());
+    let env = Env::new(backends()[0]).await;
+    let (id, file, index) = stored(&env, &source).await;
+    let service = Subtitles::from_state(&env.state);
+    let track = index.to_string();
+    let meta = std::fs::metadata(file.local_path.as_ref().unwrap()).unwrap();
+    let marker = "WEBVTT\n\n00:01:40.000 --> 00:01:40.900\nmarker\n\n\
+                  00:10:00.000 --> 00:10:00.900\nfar away\n";
+    let expected = "WEBVTT\n\n00:01:40.000 --> 00:01:40.900\nmarker\n";
+
+    // The cached body of an offset already carries it: it is not shifted again.
+    for offset_ms in [0, 30_000] {
+        service.set_offset(id, &track, offset_ms).await.unwrap();
+        service.deliver(&file, &track, Fmt::Vtt).await.unwrap();
+        let cached = cache_path(
+            file.id,
+            index,
+            (meta.modified().ok(), meta.len()),
+            Fmt::Vtt,
+            offset_ms,
+        );
+        assert!(cached.exists());
+        std::fs::write(&cached, marker).unwrap();
+        assert_eq!(
+            service.window_vtt(&file, index, 100).await.unwrap(),
+            expected,
+            "offset {offset_ms}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn window_refuses_what_it_cannot_extract() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(None).await;
+        let movie = env.movie("movie").await;
+        let metadata = r#"{"streams": [
+            {"index": 2, "type": "subtitle", "codec": "subrip"},
+            {"index": 3, "type": "subtitle", "codec": "dvd_subtitle"}
+        ]}"#;
+        let id = env.file(movie, Some(b"not a video"), metadata).await;
+        let file = env.playable(&ann, id).await;
+        let service = Subtitles::from_state(&env.state);
+
+        let bitmap = service.window_vtt(&file, 3, 0).await;
+        assert!(
+            matches!(bitmap, Err(SubtitlesError::ImageSubtitle)),
+            "{bitmap:?}"
+        );
+        let unknown = service.window_vtt(&file, 99, 0).await;
+        assert!(
+            matches!(unknown, Err(SubtitlesError::SubtitleNotFound)),
+            "{unknown:?}"
+        );
+        if require_ffmpeg().is_some() {
+            let broken = service.window_vtt(&file, 2, 0).await;
+            assert!(
+                matches!(broken, Err(SubtitlesError::Extraction(_))),
+                "{broken:?}"
+            );
+        }
+    }
+}
