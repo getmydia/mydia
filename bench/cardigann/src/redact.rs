@@ -1,5 +1,7 @@
 //! Keeps passwords and keys out of everything the benchmark writes.
 
+use std::io::{self, Write};
+
 use crate::metrics::Failure;
 
 /// The most characters of an error that a report quotes.
@@ -52,6 +54,33 @@ impl Redactor {
             detail: detail.chars().take(DETAIL_LIMIT).collect(),
             ..failure
         }
+    }
+}
+
+impl Redactor {
+    /// Cleans whatever is written to `out`, a line or more at a time.
+    pub fn writer<W: Write>(&self, out: W) -> Cleaned<'_, W> {
+        Cleaned {
+            redactor: self,
+            out,
+        }
+    }
+}
+
+pub struct Cleaned<'a, W> {
+    redactor: &'a Redactor,
+    out: W,
+}
+
+impl<W: Write> Write for Cleaned<'_, W> {
+    fn write(&mut self, text: &[u8]) -> io::Result<usize> {
+        let clean = self.redactor.clean(&String::from_utf8_lossy(text));
+        self.out.write_all(clean.as_bytes())?;
+        Ok(text.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
     }
 }
 

@@ -29,10 +29,7 @@ pub async fn info_hash(net: &Client, link: &str) -> Result<String, Failure> {
             .await
             .map_err(|error| net_failure(&error))?;
         match reply.status {
-            200..=299 => {
-                return extract_file(&reply.body, true)
-                    .map_err(|_| Failure::new("not_a_torrent", "the answer is no torrent file"));
-            }
+            200..=299 => return hash_of_file(&reply.body),
             300..=399 => {
                 let target = reply.header("location").unwrap_or_default();
                 link = Url::parse(&link)
@@ -47,6 +44,11 @@ pub async fn info_hash(net: &Client, link: &str) -> Result<String, Failure> {
         "too_many_redirects",
         format!("more than {MAX_REDIRECTS}"),
     ))
+}
+
+pub fn hash_of_file(torrent: &[u8]) -> Result<String, Failure> {
+    extract_file(torrent, true)
+        .map_err(|_| Failure::new("not_a_torrent", "the answer is no torrent file"))
 }
 
 pub(crate) fn net_failure(error: &NetError) -> Failure {

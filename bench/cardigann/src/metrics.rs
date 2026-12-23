@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mydia_indexers::cardigann::prowlarr::EngineKind;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::matcher::jaccard;
 use crate::release::Release;
@@ -56,9 +56,16 @@ impl Failure {
 #[derive(Debug, Clone, Serialize)]
 pub struct Outcome {
     pub result: Result<Vec<Release>, Failure>,
+    #[serde(rename = "wall_ms", serialize_with = "as_ms")]
     pub wall: Option<Duration>,
     /// Unknown for Prowlarr, which does not say.
+    #[serde(rename = "network_ms", serialize_with = "as_ms")]
     pub network: Option<Duration>,
+}
+
+#[allow(clippy::ref_option, reason = "what serde passes")]
+fn as_ms<S: Serializer>(time: &Option<Duration>, to: S) -> Result<S::Ok, S::Error> {
+    time.map(|time| time.as_secs_f64() * 1000.0).serialize(to)
 }
 
 impl Outcome {

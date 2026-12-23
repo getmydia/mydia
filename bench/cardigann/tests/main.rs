@@ -8,8 +8,12 @@
 
 mod common;
 
+#[path = "cli.rs"]
+mod cli;
 #[path = "corpus.rs"]
 mod corpus;
+#[path = "engines.rs"]
+mod engines;
 #[path = "matcher.rs"]
 mod matcher;
 #[path = "metrics.rs"]
@@ -20,3 +24,9 @@ mod oracle;
 mod redact;
 #[path = "release.rs"]
 mod release;
+#[path = "report.rs"]
+mod report;
+#[path = "runner.rs"]
+mod runner;
+#[path = "support.rs"]
+mod support;

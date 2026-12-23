@@ -5,6 +5,8 @@ use mydia_indexers::SearchResult;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::metrics::Failure;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Release {
     pub title: String,
@@ -30,6 +32,12 @@ impl From<SearchResult> for Release {
 }
 
 impl Release {
+    pub fn link(&self) -> Result<&str, Failure> {
+        self.link
+            .as_deref()
+            .ok_or_else(|| Failure::new("no_link", "the release has no link"))
+    }
+
     /// A release of Prowlarr's `GET /api/v1/search`.
     #[must_use]
     pub fn from_prowlarr(json: &Value) -> Self {

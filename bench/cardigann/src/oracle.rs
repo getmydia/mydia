@@ -107,11 +107,7 @@ impl Oracle {
 
     /// The torrent that Prowlarr hands out for one of its releases.
     pub async fn info_hash(&self, release: &Release) -> Result<String, Failure> {
-        let link = release
-            .link
-            .as_deref()
-            .ok_or_else(|| Failure::new("no_link", "the release has no link"))?;
-        grab::info_hash(&self.net, link).await
+        grab::info_hash(&self.net, release.link()?).await
     }
 
     fn get(&self, path: &str) -> RawRequest {

@@ -42,3 +42,13 @@ fn a_secret_across_the_cut_is_removed_before_the_text_is_cut() {
     assert_eq!(failure.detail.chars().count(), 300);
     assert!(!failure.detail.contains("p@"));
 }
+
+#[test]
+fn log_lines_are_cleaned_on_their_way_out() {
+    use std::io::Write as _;
+    let mut out = Vec::new();
+    let line = "WARN url=/?p=p%40ss\n";
+    let written = redactor().writer(&mut out).write(line.as_bytes()).unwrap();
+    assert_eq!(written, line.len());
+    assert_eq!(out, b"WARN url=/?p=[removed]\n");
+}
