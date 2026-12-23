@@ -1040,15 +1040,6 @@ impl PluginsService {
         )
         .await
     }
-
-    pub async fn shelf_item_owner(
-        &self,
-        user_id: Uuid,
-        item_id: Uuid,
-    ) -> Result<ShelfItemRecord, PluginError> {
-        let (_, item) = owned_item(&self.db, user_id, item_id).await?;
-        Ok(item)
-    }
 }
 
 /// Records a crash/failure for a shelf outside `fill_shelf` (the `ShelfFill`

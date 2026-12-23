@@ -17,18 +17,6 @@ pub fn parse_size_mb_to_bytes(value: Option<&Value>) -> i64 {
     (mb * BYTES_PER_MIB as f64).round() as i64
 }
 
-pub fn parse_size_bytes(value: Option<&Value>) -> i64 {
-    let Some(value) = value else { return 0 };
-    match value {
-        Value::Number(n) => n
-            .as_i64()
-            .or_else(|| n.as_f64().map(|f| f.round() as i64))
-            .unwrap_or(0),
-        Value::String(s) => s.trim().parse::<f64>().map_or(0, |f| f.round() as i64),
-        _ => 0,
-    }
-}
-
 pub fn parse_timestamp_unix(value: Option<&Value>) -> Option<DateTime<Utc>> {
     let seconds = match value? {
         Value::Number(n) => n.as_i64()?,
@@ -47,14 +35,6 @@ pub fn parse_non_negative_i64(value: Option<&Value>) -> Option<i64> {
         Value::String(s) => s.trim().parse::<i64>().ok().filter(|v| *v >= 0),
         _ => None,
     }
-}
-
-pub fn value_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value.get(key).and_then(Value::as_str)
-}
-
-pub fn value_i64(value: &Value, key: &str) -> Option<i64> {
-    value.get(key).and_then(Value::as_i64)
 }
 
 pub fn value_f64(value: &Value, key: &str) -> f64 {
@@ -288,14 +268,6 @@ pub fn filter_statuses(
             _ => true,
         })
         .collect()
-}
-
-pub fn parse_eta(value: Option<&Value>, min: i64) -> Option<i64> {
-    match value? {
-        Value::Number(n) => n.as_i64().filter(|v| *v >= min),
-        Value::String(s) => s.trim().parse::<i64>().ok().filter(|v| *v >= min),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

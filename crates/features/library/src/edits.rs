@@ -123,10 +123,6 @@ pub struct ItemChanges {
 /// What the item's next downloads follow; the outer `None` leaves a field
 /// unchanged and `Some(None)` returns it to the server default. Not among
 /// Elixir's audited fields, so a change records no history.
-#[allow(
-    clippy::option_option,
-    reason = "tri-state fields: omitted, null, value"
-)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DownloadSettings {
     pub quality_profile_id: Option<Option<Uuid>>,
@@ -448,10 +444,6 @@ impl Library {
     /// - category: `Category updated` / `Category reset to auto-detected`
     ///   (`CategoryEvents`), with the `category` and `category_override`
     ///   changes.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "one audit record per edit action, each with Elixir's actor"
-    )]
     fn audit_item_edit(
         &self,
         p: &Principal,

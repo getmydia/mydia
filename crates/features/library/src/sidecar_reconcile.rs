@@ -165,7 +165,7 @@ impl Library {
         self.reconcile_sidecars_in(all, targets).await
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one directory-grouping pass mirroring Sidecars.reconcile_all/1"
     )]

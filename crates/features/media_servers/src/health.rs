@@ -176,19 +176,6 @@ impl MediaServersHealth {
         }
     }
 
-    /// Performs all checks now, sequentially (for tests).
-    pub async fn refresh_all_now(&self) -> Vec<Result<HealthView, MediaServersError>> {
-        let mut out = Vec::new();
-        let configs = match self.servers.list_configs().await {
-            Ok(configs) => configs,
-            Err(err) => return vec![Err(err)],
-        };
-        for config in configs.into_iter().filter(|c| c.enabled) {
-            out.push(self.check_health(&config.id, true).await);
-        }
-        out
-    }
-
     /// Starts the immediate check and the 5-minute loop
     /// (`MediaServer.Health.init/1`).
     pub fn spawn_scheduler(self: &Arc<Self>) {

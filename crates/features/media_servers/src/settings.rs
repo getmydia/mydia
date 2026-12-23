@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 
 use mydia_config::{Config, ConfigError, ConfigValidator};
 use serde_json::{Map, Value};
-use url::Url;
 
 use crate::config::ServerConfig;
 
@@ -127,11 +126,6 @@ pub fn addressable(url: Option<&str>) -> bool {
 
 /// `Schema` accepts only `jellyfin` for native media servers.
 pub const SERVER_TYPES: &[&str] = &["jellyfin"];
-
-/// Whether the configured type is supported, and a URL with a host parses.
-pub fn valid_url(url: &str) -> bool {
-    Url::parse(url).is_ok()
-}
 
 /// Every declared media server entry before schema casts, YAML entries in
 /// file order followed by env entries, as Elixir merges the two layers

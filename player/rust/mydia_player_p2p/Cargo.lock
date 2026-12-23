@@ -2006,8 +2006,6 @@ dependencies = [
 name = "mydia_p2p_core"
 version = "0.1.0"
 dependencies = [
- "android_logger",
- "anyhow",
  "argon2",
  "base64 0.23.1",
  "chacha20poly1305",

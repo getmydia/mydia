@@ -146,7 +146,7 @@ fn search_hit(result: SearchResult) -> ProviderSearchResult {
     }
 }
 
-#[allow(
+#[expect(
     clippy::similar_names,
     reason = "TMDB and TVDB provider ids are distinct"
 )]
@@ -194,7 +194,6 @@ fn provider_metadata(
 
 #[async_trait]
 impl MetadataLookup for MetadataLookupImpl {
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
     async fn fetch_by_ref(
         &self,
         provider_type: &str,

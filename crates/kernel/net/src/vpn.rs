@@ -28,8 +28,6 @@ pub const VPN_NOT_CONFIGURED_MESSAGE: &str =
     "Proxy target is the built-in VPN but the VPN is not configured";
 /// The fallback refusal when no gate has published a reason.
 pub const VPN_DOWN_MESSAGE: &str = "Built-in VPN is not connected";
-/// The initial refusal while the tunnel connects.
-pub const VPN_CONNECTING_MESSAGE: &str = "Built-in VPN is connecting";
 /// The refusal when the proxy side of the leak check detected a leak.
 pub const PROXY_LEAK_DETECTED_MESSAGE: &str =
     "Proxy leak check failed; requests that use the built-in VPN are refused";
@@ -74,7 +72,7 @@ pub fn vpn_proxy_settings(config: &Config) -> VpnProxySettings {
 }
 
 /// gluetun's loopback HTTP proxy URL for `port`.
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "a loopback URL with a numeric port always parses"
 )]

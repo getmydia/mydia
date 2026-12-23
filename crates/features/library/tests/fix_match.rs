@@ -1015,12 +1015,7 @@ async fn show_adopt_switches_provider_rebuilds_episodes_and_demotes_files() {
         // under the show's pre-switch identity and each episode's parsed info.
         let files = media_files::Entity::find()
             .filter(
-                media_files::Column::EpisodeId.is_in(
-                    rig.old_episodes
-                        .iter()
-                        .map(|id| DbUuid(*id))
-                        .collect::<Vec<_>>(),
-                ),
+                media_files::Column::EpisodeId.is_in(rig.old_episodes.iter().map(|id| DbUuid(*id))),
             )
             .all(e.db.conn())
             .await
@@ -1314,10 +1309,7 @@ async fn assert_show_untouched(e: &Env, rig: &ShowRig) {
     let ids: HashSet<Uuid> = eps.iter().map(|ep| ep.id.0).collect();
     assert_eq!(ids, rig.old_episodes.iter().copied().collect());
     let files = media_files::Entity::find()
-        .filter(
-            media_files::Column::Id
-                .is_in(rig.files.iter().map(|id| DbUuid(*id)).collect::<Vec<_>>()),
-        )
+        .filter(media_files::Column::Id.is_in(rig.files.iter().map(|id| DbUuid(*id))))
         .all(e.db.conn())
         .await
         .unwrap();

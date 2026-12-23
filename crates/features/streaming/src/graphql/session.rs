@@ -113,7 +113,7 @@ pub fn clamp_start_position(position: Option<i32>, duration: Option<f64>) -> u64
     };
     let position = u64::try_from(position).unwrap_or(0);
     match duration {
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "`trunc/1` of a positive duration in seconds"
@@ -191,7 +191,7 @@ pub struct SessionMutation;
 impl SessionMutation {
     /// Start an HLS streaming session for a media file
     #[graphql(guard = "RequireAuth")]
-    #[allow(clippy::too_many_arguments, reason = "the field's arguments")]
+    #[expect(clippy::too_many_arguments, reason = "the field's arguments")]
     async fn start_streaming_session(
         &self,
         ctx: &Context<'_>,
@@ -322,7 +322,7 @@ impl SessionMutation {
 
     /// Remember which subtitle this viewer wants for a show or film
     #[graphql(guard = "RequireAuth")]
-    #[allow(clippy::too_many_arguments, reason = "the field's arguments")]
+    #[expect(clippy::too_many_arguments, reason = "the field's arguments")]
     async fn set_subtitle_preference(
         &self,
         ctx: &Context<'_>,

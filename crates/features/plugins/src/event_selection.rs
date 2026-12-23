@@ -2,7 +2,6 @@
 
 use serde_json::{Map, Value};
 
-use crate::manifest::EventField;
 use crate::plugin::Plugin;
 
 /// The events an instance with `settings` receives, in `plugin.events` order.
@@ -66,11 +65,6 @@ fn parse_value(value: &Value) -> Vec<String> {
             .collect(),
         _ => Vec::new(),
     }
-}
-
-/// Convenience for tests/descriptor construction.
-pub fn event_field_of(field: Option<EventField>) -> Option<EventField> {
-    field
 }
 
 #[cfg(test)]

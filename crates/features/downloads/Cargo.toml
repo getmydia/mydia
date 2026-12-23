@@ -23,7 +23,6 @@ mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 mydia-settings = { path = "../settings" }
 mydia-system = { path = "../system" }
 mydia-vpn = { path = "../vpn" }
-quick-xml = "0.42"
 rand.workspace = true
 regex.workspace = true
 russh.workspace = true
@@ -47,7 +46,6 @@ rustix = { version = "1", features = ["process"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
-tower.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 [lints]

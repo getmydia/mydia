@@ -25,7 +25,7 @@ fn cam_excluded() -> Vec<String> {
 }
 
 /// The 8 shipped default quality profiles (`DefaultQualityProfiles.defaults/0`).
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "declarative table of the 8 shipped default profiles"
 )]

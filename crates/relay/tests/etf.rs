@@ -91,7 +91,7 @@ fn rejects_other_terms() {
         None
     );
     // trailing bytes
-    let mut v = bin.clone();
+    let mut v = bin;
     v.push(0);
     assert_eq!(etf::decode(&v), None);
     assert_eq!(etf::decode(&[]), None);

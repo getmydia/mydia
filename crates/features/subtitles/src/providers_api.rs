@@ -60,7 +60,7 @@ pub(crate) struct ErrorDetail {
 
 /// A provider configuration as the admin page shows it.
 #[derive(Serialize, ToSchema)]
-#[allow(clippy::struct_excessive_bools, reason = "the JSON shape")]
+#[expect(clippy::struct_excessive_bools, reason = "the JSON shape")]
 #[schema(as = SubtitleProvider)]
 pub(crate) struct ProviderView {
     id: String,

@@ -53,7 +53,7 @@ pub fn classify(
     if eligible.is_empty() {
         return HashMap::new();
     }
-    #[allow(clippy::cast_precision_loss, reason = "runtimes are minutes")]
+    #[expect(clippy::cast_precision_loss, reason = "runtimes are minutes")]
     let (reference, from_runtime) = match runtime_minutes.filter(|r| *r > 0) {
         Some(r) => (Some(r as f64 * 60.0), true),
         None if eligible.len() == 1 => (None, false),

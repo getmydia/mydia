@@ -61,12 +61,6 @@ impl UpdateCheck {
             store: None,
         }
     }
-
-    #[must_use]
-    pub fn with_store(mut self, store: Arc<dyn InstallIdStore>) -> Self {
-        self.store = Some(store);
-        self
-    }
 }
 
 /// Queues the after-boot check (10 to 60 minutes out). Never fails boot.

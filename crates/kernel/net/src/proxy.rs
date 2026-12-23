@@ -410,7 +410,7 @@ pub fn masked_url(raw: &str) -> Option<String> {
 /// The proxy as the settings page shows it
 /// (`AdminSettingsLive.ProxySettings`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent switches and facts of the settings page"
 )]

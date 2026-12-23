@@ -201,7 +201,7 @@ pub fn parse_output(output: &str) -> Result<FpResult, SegError> {
     if hashes.is_empty() {
         return Err(SegError::Atom("no_fingerprint"));
     }
-    #[allow(clippy::cast_precision_loss, reason = "frame counts are small")]
+    #[expect(clippy::cast_precision_loss, reason = "frame counts are small")]
     let frame_ms = duration * 1000.0 / hashes.len() as f64;
     Ok(FpResult {
         hashes,

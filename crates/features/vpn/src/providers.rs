@@ -6,9 +6,6 @@
 //! (`settings/portforward.go`). Every provider accepts `OpenVPN`. Refresh the
 //! table when the gluetun version changes.
 
-/// The gluetun release this table was built from.
-pub const GLUETUN_VERSION: &str = "v3.41.3";
-
 /// One provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Provider {

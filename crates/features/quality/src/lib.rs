@@ -9,7 +9,7 @@ mod error;
 pub mod hooks;
 pub mod languages;
 pub mod parser;
-#[allow(
+#[expect(
     unsafe_code,
     reason = "pcre.rs is a thin wrapper over pcre2-sys: the PCRE2 code, match context and match \
               data pointers are owned and freed by the wrapper"

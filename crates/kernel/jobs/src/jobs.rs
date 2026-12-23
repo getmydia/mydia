@@ -164,17 +164,6 @@ impl Jobs {
         Ok(rows)
     }
 
-    /// [`Jobs::insert_all`] inside the caller's transaction.
-    pub async fn insert_all_in(
-        &self,
-        txn: &DatabaseTransaction,
-        jobs: Vec<NewJob>,
-    ) -> Result<Vec<Job>, JobsError> {
-        let rows = sql::insert_rows(txn, &jobs, self.now()).await?;
-        self.wake_all(&rows);
-        Ok(rows)
-    }
-
     fn wake_all(&self, rows: &[Job]) {
         let mut queues: Vec<&str> = rows.iter().map(|j| j.queue.as_str()).collect();
         queues.sort_unstable();

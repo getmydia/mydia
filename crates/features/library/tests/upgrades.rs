@@ -438,7 +438,7 @@ async fn exec(db: &Db, sql: &str) {
     execute_all(db, &[sql]).await;
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "mirrors the Elixir fixture attributes"
 )]
@@ -490,7 +490,7 @@ fn sql_bool(value: bool) -> &'static str {
     if value { "TRUE" } else { "FALSE" }
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "mirrors the Elixir fixture attributes"
 )]
@@ -518,7 +518,7 @@ async fn insert_episode(
     .await;
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "mirrors the Elixir fixture attributes"
 )]
@@ -1543,7 +1543,7 @@ struct FinalizePair {
     download: Uuid,
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "mirrors the Elixir fixture options"
 )]

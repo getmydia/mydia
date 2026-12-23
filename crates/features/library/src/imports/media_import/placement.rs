@@ -479,7 +479,7 @@ async fn ensure_episode_link(
     Ok(())
 }
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one Records.create_media_file_record port"
 )]
@@ -680,7 +680,7 @@ async fn import_into_free_destination(
     create_media_file_record(lib, ctx, dest_path, size, episode, library_path).await
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "mirrors FileImport/Placement arguments"
 )]
@@ -986,8 +986,7 @@ fn unresolved_info(file: &SourceFile, season: Option<i32>, episode: Option<i32>)
     }
 }
 
-#[allow(
-    clippy::too_many_arguments,
+#[expect(
     clippy::too_many_lines,
     clippy::expect_used,
     reason = "mirrors FileImport.import_file/5 inputs; item is checked above"
@@ -1511,7 +1510,6 @@ pub(crate) async fn cleanup_sources(
     }
 }
 
-#[allow(clippy::too_many_lines, reason = "one FileImport port")]
 pub(crate) async fn organize_and_import_files(
     lib: &Library,
     ctx: &super::ImportContext,

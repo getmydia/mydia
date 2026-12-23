@@ -94,10 +94,6 @@ pub struct ProfileFormatScore {
 
 /// Quality profile representation returned by [`QualityService`] and the REST API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "matches quality_profiles columns and is_default flag"
-)]
 pub struct QualityProfileView {
     pub id: Uuid,
     pub name: String,
@@ -165,10 +161,6 @@ impl Default for ProfileOrigin {
 
 /// Partial update for an existing quality profile.
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
-#[allow(
-    clippy::option_option,
-    reason = "tri-state field: omitted, null, value"
-)]
 pub struct QualityProfilePatch {
     #[serde(default)]
     pub name: Option<String>,
@@ -191,7 +183,7 @@ pub struct QualityProfilePatch {
 }
 
 /// Deserializes `null` as `Some(None)` and an omitted field as `None`.
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "tri-state field: omitted, null, value"
 )]
@@ -1008,20 +1000,6 @@ impl QualityService {
                     Ok(())
                 })
             })
-            .await?;
-        self.events.publish(CustomFormatsChanged);
-        Ok(())
-    }
-
-    /// Drops any override row for a built-in format (`CustomFormats.reset_builtin/1`).
-    pub async fn reset_builtin_format(&self, slug: &str) -> Result<(), QualityError> {
-        if !is_builtin_slug(slug) {
-            return Err(QualityError::FormatNotFound);
-        }
-        custom_formats::Entity::delete_many()
-            .filter(custom_formats::Column::Slug.eq(slug))
-            .filter(custom_formats::Column::OverridesBuiltin.eq(true))
-            .exec(self.db.conn())
             .await?;
         self.events.publish(CustomFormatsChanged);
         Ok(())

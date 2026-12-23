@@ -46,7 +46,7 @@ impl fmt::Display for TrackId {
 
 /// One subtitle track of a media file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the flags are the track's JSON booleans"
 )]

@@ -547,7 +547,7 @@ fn with_junk() -> Torrent {
     downloading(&[("Show.S01E01.mkv", BIG, 0), ("release.nfo", 2000, 0)])
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "test: small positive ratios"

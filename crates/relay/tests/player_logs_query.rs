@@ -447,9 +447,9 @@ async fn sweep_test__the_cap_evicts_the_oldest_stream_chunks_before_any_report_c
             .iter()
             .any(|c| c.report_code.as_deref() == Some(&code))
     );
-    #[allow(clippy::cast_precision_loss, reason = "test arithmetic")]
+    #[expect(clippy::cast_precision_loss, reason = "test arithmetic")]
     let limit = max as f64 * 0.9;
-    #[allow(clippy::cast_precision_loss, reason = "test arithmetic")]
+    #[expect(clippy::cast_precision_loss, reason = "test arithmetic")]
     let total = capped.total_bytes().await.unwrap() as f64;
     assert!(total <= limit);
 }

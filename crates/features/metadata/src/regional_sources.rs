@@ -66,11 +66,6 @@ impl RegionalSource {
         out
     }
 
-    /// Sources for the Home widget's chip row (movies and TV together).
-    pub fn home_sources(country: Option<&str>, services: &[RegionalService]) -> Vec<Self> {
-        Self::sources_for(country, services, MediaKind::Movie)
-    }
-
     /// Whether a source only exists for movies.
     pub fn movies_only(&self) -> bool {
         matches!(self, Self::InCinemas | Self::ComingSoon)

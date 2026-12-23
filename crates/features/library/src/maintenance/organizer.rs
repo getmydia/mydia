@@ -20,10 +20,10 @@ use crate::hooks::LibraryPathData;
 use crate::storage::{self, Storage, StorageErrorKind, is_s3_path};
 use crate::{Library, LibraryError};
 
-#[allow(clippy::expect_used, reason = "static regex patterns")]
+#[expect(clippy::expect_used, reason = "static regex patterns")]
 static INVALID_FOLDER_CHARS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"[<>:"/\\|?*]"#).expect("invalid folder chars regex"));
-#[allow(clippy::expect_used, reason = "static regex patterns")]
+#[expect(clippy::expect_used, reason = "static regex patterns")]
 static MULTI_SPACE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s+").expect("multi-space regex"));
 

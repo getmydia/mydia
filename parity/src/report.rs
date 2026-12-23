@@ -25,7 +25,7 @@ impl Counts {
         let pct = if live == 0 {
             "n/a".to_owned()
         } else {
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "surface counts are far below 2^52"
             )]

@@ -542,7 +542,7 @@ pub fn redact(text: &str) -> String {
 /// (`Storage.redact_text/1`).
 pub fn redact_text(text: &str) -> String {
     static URL_QUERY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        #[allow(clippy::unwrap_used, reason = "constant pattern")]
+        #[expect(clippy::unwrap_used, reason = "constant pattern")]
         regex::Regex::new(r#"(https?://[^\s'"?]+)\?[^\s'"]*"#).unwrap()
     });
     URL_QUERY.replace_all(text, "$1").into_owned()

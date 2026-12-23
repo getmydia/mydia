@@ -297,16 +297,6 @@ impl Definitions {
             .await?)
     }
 
-    pub async fn get_by_name(
-        &self,
-        name: &str,
-    ) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
-        Ok(cardigann_definitions::Entity::find()
-            .filter(cardigann_definitions::Column::Name.eq(name))
-            .one(self.db.conn())
-            .await?)
-    }
-
     pub async fn enabled_definitions(
         &self,
     ) -> Result<Vec<cardigann_definitions::Model>, IndexerError> {
@@ -900,7 +890,7 @@ fn recent_success_since_last_check(
 
 /// Fetch and upsert definitions from a GitHub-compatible contents API.
 /// `api_base` defaults to GitHub; tests point it at an in-process server.
-#[allow(
+#[expect(
     clippy::case_sensitive_file_extension_comparisons,
     reason = "Elixir matches the literal `.yml` suffix; keep the same case rule"
 )]

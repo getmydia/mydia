@@ -266,7 +266,7 @@ fn pull(conn: &Connection, api_base: &str) -> Result<(BTreeSet<String>, usize, u
         return Ok((load_pulled_set(conn), 0, 0));
     }
 
-    let date_from = stored.clone().unwrap_or_default();
+    let date_from = stored.unwrap_or_default();
     // `episode_watched_at=yes&extended=full` makes shows/anime entries carry
     // `seasons[].episodes[].watched_at` (KTD2); without them Simkl returns only a
     // show-level summary that cannot produce per-episode coordinates. `date_from`

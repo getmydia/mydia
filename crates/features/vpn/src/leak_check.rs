@@ -22,7 +22,7 @@ use mydia_net::{Client, NetError, RawReply, RawRequest};
 use serde_json::Value;
 use tokio::process::Command;
 
-use crate::status::{LeakResult, LeakStatus, Reason};
+use crate::status::{LeakResult, Reason};
 
 const RETRIES: u32 = 2;
 const RETRY_DELAY: Duration = Duration::from_millis(250);
@@ -148,15 +148,6 @@ pub async fn run(options: &LeakOptions) -> LeakReport {
 pub struct LeakReport {
     pub torrent: LeakResult,
     pub proxy: LeakResult,
-}
-
-impl LeakReport {
-    pub fn into_status(self) -> LeakStatus {
-        LeakStatus {
-            torrent: self.torrent,
-            proxy: self.proxy,
-        }
-    }
 }
 
 fn failure(side: Side, kind: FailureKind) -> LeakResult {

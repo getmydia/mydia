@@ -852,7 +852,7 @@ mod tests {
 
         let item = NfoMediaItem {
             media_type: "tv_show".to_owned(),
-            files: files.clone(),
+            files,
             ..show(None)
         };
         assert_eq!(count_nfo_files(&item, &path), 1 + 3 + 2);

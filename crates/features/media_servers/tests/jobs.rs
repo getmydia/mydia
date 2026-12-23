@@ -103,7 +103,7 @@ async fn feature_registers_workers_and_cron() {
         db: env.db.clone(),
         events: env.events.clone(),
         config: env.config.clone(),
-        clock: env.clock.clone(),
+        clock: env.clock,
         services: services.build(),
         settings: Arc::new(SettingsRegistry::new(vec![]).unwrap()),
     };

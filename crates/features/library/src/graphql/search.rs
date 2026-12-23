@@ -179,7 +179,7 @@ impl CalendarItem {
     }
 
     /// Episode title, or movie title
-    #[allow(clippy::unused_async, reason = "an `#[Object]` field")]
+    #[expect(clippy::unused_async, reason = "an `#[Object]` field")]
     async fn title(&self) -> Result<&str> {
         self.0.title.as_deref().ok_or_else(|| {
             async_graphql::Error::new(

@@ -69,7 +69,7 @@ fn filter_value(value: &str) -> String {
     format!("'{}'", inner.replace('\'', "'\\\\\\''"))
 }
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "millisecond values of real media"
 )]
@@ -86,7 +86,7 @@ pub fn search_window(end_ms: i64) -> (i64, i64) {
     (start, end - start)
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static pattern, covered by the unit tests"
 )]

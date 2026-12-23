@@ -117,7 +117,7 @@ fn storage_path(file: &media_files::Model, roots: &HashMap<Uuid, String>) -> Opt
 /// (`ImportCandidates.Store.provider_identity/1`), in Elixir's clause order: a
 /// source agrees with its own id first, then either source stands alone, and
 /// only then does whichever id exists decide.
-#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+#[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
 fn provider_identity(
     metadata_source: Option<&str>,
     tmdb_id: Option<i32>,
@@ -159,7 +159,6 @@ fn episode_parsed_info(season: i32, episode: i32, item_type: &str) -> String {
     .to_string()
 }
 
-#[allow(clippy::too_many_arguments, reason = "transaction parking helper")]
 async fn upsert_candidate(
     txn: &sea_orm::DatabaseTransaction,
     item: &media_items::Model,
@@ -392,7 +391,7 @@ impl Library {
     /// database rows) and, when `delete_files`, remove its files and empty
     /// folders from storage. With `delete_files` false its files are parked as
     /// dismissed import candidates instead.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one deletion transaction plus post-commit disk removal"
     )]
@@ -707,7 +706,7 @@ mod tests {
     /// exists. A `tmdb` source without a `tmdb_id` answers `("tmdb", nil)` even
     /// when a `tvdb_id` is present.
     #[test]
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     fn provider_identity_matches_elixir_clause_order() {
         let tmdb = |source: Option<&str>, tmdb_id, tvdb_id| {
             assert_eq!(

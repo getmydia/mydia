@@ -84,7 +84,7 @@ impl Outcome {
 
 /// `Resync.decide/4`: the gates, and the absolute offset (`existing_ms +
 /// residual_ms`, since delivery already applies the stored offset).
-#[allow(clippy::cast_precision_loss, reason = "cue counts are small")]
+#[expect(clippy::cast_precision_loss, reason = "cue counts are small")]
 pub fn decide(
     residual_ms: i64,
     existing_ms: i64,
@@ -108,7 +108,7 @@ pub fn decide(
     }
 }
 
-#[allow(clippy::expect_used, reason = "static pattern, exercised by the tests")]
+#[expect(clippy::expect_used, reason = "static pattern, exercised by the tests")]
 static CUE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(\d{1,2}:)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}:)?(\d{2}):(\d{2})[,.](\d{3})",
@@ -133,7 +133,7 @@ pub fn cue_spans(content: &str) -> Vec<(i64, i64)> {
 
 /// `Resync.drop_out_of_range_cues/2`: cues past the file's duration plus
 /// ten minutes (six hours without a duration) are dropped before alignment.
-#[allow(clippy::cast_possible_truncation, reason = "durations are hours")]
+#[expect(clippy::cast_possible_truncation, reason = "durations are hours")]
 pub fn drop_out_of_range(cues: Vec<(i64, i64)>, duration_s: Option<f64>) -> Vec<(i64, i64)> {
     let bound = match duration_s {
         Some(d) if d > 0.0 => (d * 1000.0).round() as i64 + DURATION_MARGIN_MS,
@@ -240,7 +240,7 @@ impl Subtitles {
             Ok(aligned) => aligned,
             Err(error) => return (Outcome::Failed(error.to_string()), None),
         };
-        #[allow(clippy::cast_precision_loss, reason = "cue counts are small")]
+        #[expect(clippy::cast_precision_loss, reason = "cue counts are small")]
         let normalized = Some(score / count as f64);
         let existing = match self.offsets(file.id).await {
             Ok(rows) => rows

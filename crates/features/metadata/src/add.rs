@@ -131,10 +131,6 @@ fn positive_i32(value: Option<Value>) -> Option<i32> {
 /// derived source is TMDB, and otherwise uses TVDB's metadata resolved through
 /// TMDB's `external_ids` cross-reference, falling back to a TVDB title/year
 /// search, and to TMDB's metadata when TVDB cannot provide the show.
-#[allow(
-    clippy::similar_names,
-    reason = "TMDB and TVDB provider ids are distinct"
-)]
 pub async fn resolve_attrs(
     lookup: &dyn MetadataLookup,
     library: &Library,
@@ -212,11 +208,6 @@ async fn resolve_tv_from_tvdb(
     })
 }
 
-#[allow(
-    clippy::similar_names,
-    clippy::too_many_lines,
-    reason = "the TMDB show resolution mirrors Add.resolve_attrs/4's provider choice and fallback"
-)]
 async fn resolve_tv_from_tmdb(
     lookup: &dyn MetadataLookup,
     library: &Library,
@@ -349,10 +340,6 @@ async fn search_tvdb_id(
 /// `Add.put_franchise_library/4`: the library most of a movie's TMDB
 /// collection already lives in. Every failure is swallowed into `None`, since
 /// an add must never fail because of this lookup.
-#[allow(
-    clippy::similar_names,
-    reason = "the collection's TMDB id and the movie's TMDB id are distinct"
-)]
 async fn franchise_library(
     lookup: &dyn MetadataLookup,
     library: &Library,

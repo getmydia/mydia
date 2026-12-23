@@ -27,7 +27,6 @@ utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
-mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
 mydia-config = { path = "../../kernel/config" }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }

@@ -23,7 +23,7 @@ use crate::{Library, LibraryError};
 /// A loader failure, as the field's error message.
 type LoadError = Arc<String>;
 
-#[allow(clippy::needless_pass_by_value, reason = "a `map_err` adapter")]
+#[expect(clippy::needless_pass_by_value, reason = "a `map_err` adapter")]
 fn load_err(e: impl ToString) -> LoadError {
     Arc::new(e.to_string())
 }

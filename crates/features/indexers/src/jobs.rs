@@ -2815,6 +2815,3 @@ pub fn cron() -> Vec<CronEntry> {
         CronEntry::new("45 4 * * *", INDEXER_STATS_CLEANUP),
     ]
 }
-
-#[allow(dead_code, reason = "JobState referenced by Unique::states docs/tests")]
-fn _job_state_used(_: JobState) {}
