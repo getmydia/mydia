@@ -29,7 +29,8 @@ const WINDOW_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The cues of embedded track `index` from `from_s` to `to_s` (the end when
 /// `None`), in the file's own time. ffmpeg also returns cues from before
-/// `from_s`, so callers filter.
+/// `from_s`, so callers filter. `timeout` limits ffmpeg; the probe before it
+/// has its own limit on top.
 pub(crate) async fn extract_range(
     input: &str,
     index: u32,
@@ -62,32 +63,35 @@ struct RangeInput {
 /// `outpoint` on any stream's packet, so most files are read through a
 /// one-entry list. MP4 is read directly: its sample table already bounds the
 /// read, to less than the list does.
+///
+/// `-start_at_zero` is for the plain command only: the list's timestamps
+/// already start where the full extraction's do, and adding it would shift
+/// every cue by the audio encoder's delay.
 async fn range_input(input: &str, from_s: u64, to_s: Option<u64>) -> RangeInput {
     let mut before: Vec<OsString> = vec![
         "-ss".into(),
         from_s.saturating_sub(SEEK_LEAD_S).to_string().into(),
         "-copyts".into(),
-        "-start_at_zero".into(),
     ];
     let after = to_s.map_or_else(Vec::new, |to| vec!["-to".into(), to.to_string().into()]);
     let list = match to_s {
         Some(to) => concat_list(input, to).await,
         None => None,
     };
-    let input = match list {
-        Some(list) => {
-            let options = [
-                "-f",
-                "concat",
-                "-safe",
-                "0",
-                "-protocol_whitelist",
-                "file,data",
-            ];
-            before.extend(options.map(OsString::from));
-            format!("data:text/plain;base64,{}", STANDARD.encode(list))
-        }
-        None => input.to_owned(),
+    let input = if let Some(list) = list {
+        let options = [
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-protocol_whitelist",
+            list.protocols,
+        ];
+        before.extend(options.map(OsString::from));
+        format!("data:text/plain;base64,{}", STANDARD.encode(list.text))
+    } else {
+        before.push("-start_at_zero".into());
+        input.to_owned()
     };
     RangeInput {
         input,
@@ -96,26 +100,57 @@ async fn range_input(input: &str, from_s: u64, to_s: Option<u64>) -> RangeInput 
     }
 }
 
+/// A one-entry concat list, and the protocols reading it takes.
+struct ConcatList {
+    text: String,
+    protocols: &'static str,
+}
+
 /// The list that stops reading `input` just past `to_s`, or `None` when the
 /// plain command must read it.
-async fn concat_list(input: &str, to_s: u64) -> Option<String> {
-    // The list names local files, one to a line.
-    if !Path::new(input).is_absolute() || input.contains(['\n', '\r']) {
+async fn concat_list(input: &str, to_s: u64) -> Option<ConcatList> {
+    // The list holds one name to a line: a local file, or a presigned URL.
+    if input.contains(['\n', '\r']) {
         return None;
     }
+    let (scheme, protocols) = if input.starts_with("http://") || input.starts_with("https://") {
+        ("", "file,data,http,https,tcp,tls,crypto")
+    } else if Path::new(input).is_absolute() {
+        ("file:", "file,data")
+    } else {
+        return None;
+    };
     // `outpoint` is in the file's own timestamps.
     let outpoint =
         container_start(input).await? + Duration::from_secs(to_s + OUTPOINT_MARGIN_S).as_secs_f64();
     let quoted = input.replace('\'', "'\\''");
     // Without a `duration` the list cannot be seeked.
-    Some(format!(
-        "ffconcat version 1.0\nfile 'file:{quoted}'\noutpoint {outpoint:.6}\nduration 1000000\n"
-    ))
+    Some(ConcatList {
+        text: format!(
+            "ffconcat version 1.0\nfile '{scheme}{quoted}'\noutpoint {outpoint:.6}\nduration 1000000\n"
+        ),
+        protocols,
+    })
 }
 
 /// The start time of a container worth listing: `None` for MP4, and when
 /// ffprobe cannot tell.
 async fn container_start(input: &str) -> Option<f64> {
+    let Some((format_name, start)) = probe_start(input).await else {
+        // A URL is presigned, so only a local file is named.
+        let path = Path::new(input);
+        let file = path.is_absolute().then(|| path.file_name()).flatten();
+        tracing::debug!(
+            ?file,
+            "ffprobe gave no start time, reading the input directly"
+        );
+        return None;
+    };
+    (!format_name.contains("mp4")).then_some(start)
+}
+
+/// The container's format name and start time.
+async fn probe_start(input: &str) -> Option<(String, f64)> {
     let args: Vec<OsString> = [
         "-v",
         "error",
@@ -131,10 +166,9 @@ async fn container_start(input: &str) -> Option<f64> {
     let out = tools.run(Tool::Ffprobe, &args, PROBE_TIMEOUT).await.ok()?;
     let probed: serde_json::Value = serde_json::from_slice(&out).ok()?;
     let format = probed.get("format")?;
-    if format.get("format_name")?.as_str()?.contains("mp4") {
-        return None;
-    }
-    format.get("start_time")?.as_str()?.parse().ok()
+    let name = format.get("format_name")?.as_str()?.to_owned();
+    let start = format.get("start_time")?.as_str()?.parse().ok()?;
+    Some((name, start))
 }
 
 /// A span of playback time.
@@ -222,6 +256,10 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::PathBuf;
 
+    use axum::Router;
+    use axum::http::{HeaderMap, Method};
+    use axum::routing::get;
+    use mydia_media::range;
     use mydia_media::synth::{Synth, require_ffmpeg, video};
 
     use super::*;
@@ -298,26 +336,86 @@ mod tests {
 
     #[tokio::test]
     async fn an_input_that_cannot_be_listed_is_read_directly() {
-        for input in ["https://example.invalid/film.mkv", "/films/two\nlines.mkv"] {
+        for input in [
+            "films/relative.mkv",
+            "/films/two\nlines.mkv",
+            "https://example.invalid/two\nlines.mkv",
+        ] {
             assert!(
                 !is_list(&range_input(input, 90, Some(120)).await),
-                "{input}"
+                "{input:?}"
             );
         }
     }
 
-    /// The bytes ffmpeg reports having read, over every file it opened.
-    async fn bytes_read(input: &str, index: u32, from_s: u64, to_s: u64) -> u64 {
+    /// Serves `path` with ranges, as an object store does, on a loopback port;
+    /// a signed URL to it. Anything under `/gone` is a 404.
+    async fn serve(path: PathBuf) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("address");
+        let file = move |method: Method, headers: HeaderMap| async move {
+            range::respond(&path, &method, &headers, HeaderMap::new()).await
+        };
+        let router = Router::new().route("/film.mkv", get(file));
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.expect("serve");
+        });
+        format!("http://{addr}/film.mkv?signature=it's-secret&part=1")
+    }
+
+    #[tokio::test]
+    async fn a_url_is_read_through_the_list_up_to_the_range() {
+        if require_ffmpeg().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (path, index) = fixture(dir.path(), "mkv", &[1, 290]);
+        let size = std::fs::metadata(&path).expect("metadata").len();
+        let url = serve(path).await;
+
+        assert!(is_list(&range_input(&url, 0, Some(130)).await));
+        let cues = extract_range(&url, index, 0, Some(130), LIMIT)
+            .await
+            .expect("extract");
+        assert_eq!(starts(&cues), [1]);
+        let read = bytes_read(&url, &dir.path().join("out.vtt"), index, 10, 130).await;
+        assert!(read > 0, "ffmpeg reported nothing read");
+        assert!(read < size * 7 / 10, "read {read} of {size} bytes");
+    }
+
+    #[tokio::test]
+    async fn a_failure_over_http_does_not_repeat_the_url() {
+        if require_ffmpeg().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("temp dir");
+        let url = serve(dir.path().join("film.mkv")).await;
+
+        let error = extract_range(&url, 1, 0, Some(130), LIMIT)
+            .await
+            .expect_err("there is no such file");
+        let SubtitlesError::Extraction(reason) = error else {
+            unreachable!("{error:?}")
+        };
+        assert!(reason.contains("404"), "{reason}");
+        for secret in ["secret", "http://", "signature"] {
+            assert!(!reason.contains(secret), "{reason}");
+        }
+    }
+
+    /// The bytes ffmpeg reports having read, over every input it opened.
+    async fn bytes_read(input: &str, out: &Path, index: u32, from_s: u64, to_s: u64) -> u64 {
         let tools = require_ffmpeg().expect("checked by the caller");
         let range = range_input(input, from_s, Some(to_s)).await;
-        let out = Path::new(input).with_extension("out.vtt");
         let mut args = ffmpeg_args(
             &range.input,
             index,
             &range.before,
             &range.after,
             Fmt::Vtt,
-            &out,
+            out,
         );
         args[1] = "debug".into();
         let log = tools
@@ -342,7 +440,7 @@ mod tests {
         let input = path.to_str().expect("utf-8 path");
 
         // The first 135 s of 300, with no cue after them until 290 s.
-        let read = bytes_read(input, index, 10, 130).await;
+        let read = bytes_read(input, &dir.path().join("out.vtt"), index, 10, 130).await;
         assert!(read > 0, "ffmpeg reported nothing read");
         assert!(read < size * 7 / 10, "read {read} of {size} bytes");
     }

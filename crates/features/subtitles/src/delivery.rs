@@ -13,12 +13,14 @@ use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsString;
 use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use mydia_db::types::DbUuid;
 use mydia_library::files::PlayableFile;
-use mydia_media::{Tool, Tools};
+use mydia_media::{MediaError, Tool, Tools};
+use regex::Regex;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use uuid::Uuid;
 
@@ -285,9 +287,34 @@ pub(crate) async fn run_ffmpeg(
     // Removed however this ends, the future being dropped mid-extraction
     // included (ffmpeg is killed with it).
     let _remove = RemoveOnDrop(out.clone());
-    tools.run(Tool::Ffmpeg, &args, timeout).await?;
+    tools
+        .run(Tool::Ffmpeg, &args, timeout)
+        .await
+        .map_err(without_urls)?;
     let bytes = tokio::fs::read(&out).await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// ffmpeg names its input when it fails. A URL there is presigned, and a
+/// `data:` list holds one, so neither may reach a log or an error.
+fn without_urls(error: MediaError) -> MediaError {
+    static URL: LazyLock<Regex> = LazyLock::new(|| {
+        #[expect(clippy::expect_used, reason = "constant pattern")]
+        Regex::new(r"(?:https?://|data:text/plain)\S*").expect("static regex")
+    });
+    match error {
+        MediaError::Failed {
+            exit_code,
+            stderr_tail,
+        } => MediaError::Failed {
+            exit_code,
+            stderr_tail: stderr_tail
+                .iter()
+                .map(|line| URL.replace_all(line, "<input>").into_owned())
+                .collect(),
+        },
+        other => other,
+    }
 }
 
 /// Deletes a temporary file when dropped.
@@ -323,6 +350,24 @@ async fn write_cache(path: &Path, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_names_no_url_and_no_list() {
+        let failed = without_urls(MediaError::Failed {
+            exit_code: 1,
+            stderr_tail: vec![
+                "[concat @ 0x1] Impossible to open 'https://store.invalid/a.mkv?sig=abc'".into(),
+                "data:text/plain;base64,ZmZjb25jYXQ=: Invalid data found".into(),
+            ],
+        })
+        .to_string();
+        assert!(
+            failed.ends_with(
+                "[concat @ 0x1] Impossible to open '<input> | <input> Invalid data found"
+            ),
+            "{failed}"
+        );
+    }
 
     #[tokio::test]
     async fn temp_output_is_removed_when_the_caller_hangs_up() {

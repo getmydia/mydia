@@ -24,6 +24,11 @@ use uuid::Uuid;
 
 /// A 300 s video with the cue `cue <t>` at every even second `t`.
 fn fixture(dir: &Path) -> std::path::PathBuf {
+    fixture_with(dir, None)
+}
+
+/// [`fixture`] with an audio track in the `audio` codec.
+fn fixture_with(dir: &Path, audio: Option<&str>) -> std::path::PathBuf {
     let mut srt = String::new();
     for t in (0..300).step_by(2) {
         let (m, s) = (t / 60, t % 60);
@@ -38,7 +43,7 @@ fn fixture(dir: &Path) -> std::path::PathBuf {
         seconds: 300,
         width: 160,
         height: 90,
-        audio: None,
+        audio,
         subtitle_srt: Some(&srt),
         ..Synth::default()
     };
@@ -157,14 +162,15 @@ async fn window_past_the_end_is_empty() {
 }
 
 #[tokio::test]
-async fn window_matches_full_extraction_when_the_file_starts_late() {
+async fn window_matches_full_extraction_wherever_the_file_starts() {
     let Some(tools) = require_ffmpeg() else {
         return;
     };
     let scratch = tempfile::tempdir().unwrap();
-    let source = fixture(scratch.path());
-    // One start within the read margin of the concat list and one far past it.
-    for start in ["5", "5000"] {
+    // An encoder's delay puts the audio's first packet before zero.
+    let source = fixture_with(scratch.path(), Some("aac"));
+    // At zero, within the read margin of the concat list and far past it.
+    for start in ["0", "5", "5000"] {
         let late = scratch.path().join(format!("late-{start}.mkv"));
         let args: Vec<OsString> = vec![
             "-v".into(),
@@ -185,7 +191,9 @@ async fn window_matches_full_extraction_when_the_file_starts_late() {
             .await
             .unwrap();
         let env = Env::new(backends()[0]).await;
-        let (_, file, index) = stored(&env, &late).await;
+        // A start of zero is the source as muxed, not a remux of it.
+        let stored_path = if start == "0" { &source } else { &late };
+        let (_, file, index) = stored(&env, stored_path).await;
         let service = Subtitles::from_state(&env.state);
 
         let window = parse(&service.window_vtt(&file, index, 100).await.unwrap());
@@ -196,7 +204,7 @@ async fn window_matches_full_extraction_when_the_file_starts_late() {
         let full = parse(&full);
         assert_eq!(window.len(), 65);
         for cue in window {
-            assert!(full.contains(&cue), "{cue:?}");
+            assert!(full.contains(&cue), "start {start}: {cue:?}");
         }
     }
 }

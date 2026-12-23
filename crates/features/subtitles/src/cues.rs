@@ -8,7 +8,7 @@ use crate::offset;
 pub struct Cue {
     pub start_ms: i64,
     pub end_ms: i64,
-    /// The timing line and the text.
+    /// The timing line and the text, after the cue identifier when there is one.
     pub block: String,
 }
 
