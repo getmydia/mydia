@@ -939,6 +939,78 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Using the Prowlarr-based engine (experimental)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#switching-to-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching to it
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-the-download-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If the download fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#switching-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pinning-the-choice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning the choice
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-to-expect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What to expect
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#without-internet-access-on-the-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Without internet access on the server
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1102,6 +1174,17 @@
     <span class="md-ellipsis">
       
         Setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-flaresolverr-gets-to-see" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What FlareSolverr gets to see
       
     </span>
   </a>
@@ -3738,6 +3821,78 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Using the Prowlarr-based engine (experimental)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#switching-to-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching to it
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-the-download-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If the download fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#switching-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pinning-the-choice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning the choice
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-to-expect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What to expect
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#without-internet-access-on-the-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Without internet access on the server
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3901,6 +4056,17 @@
     <span class="md-ellipsis">
       
         Setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-flaresolverr-gets-to-see" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What FlareSolverr gets to see
       
     </span>
   </a>
@@ -4078,19 +4244,19 @@ is a separate indexer manager Mydia connects to.</p>
 <tr>
 <td><strong>Setup</strong></td>
 <td>On by default</td>
-<td>One switch under <strong>Configuration &gt; Indexers</strong>, then a 68 MB download on first use</td>
+<td>One switch under <strong>Configuration &gt; Indexers</strong>, then a download of about 26 MB on first use</td>
 <td>Run the server, then <a href="../connect-indexer/">add a connection</a></td>
 </tr>
 <tr>
-<td><strong>Matches Prowlarr's results</strong> (44 public trackers)</td>
-<td>28 of 44</td>
-<td>44 of 44</td>
+<td><strong>Matches Prowlarr's results</strong></td>
+<td>Can differ on some trackers</td>
+<td>Runs Prowlarr's own code</td>
 <td>It is Prowlarr</td>
 </tr>
 <tr>
 <td><strong>Private trackers</strong></td>
 <td>API key, cookie and form logins, including captcha and 2FA (<a href="#private-trackers">details</a>); tested against simulated trackers</td>
-<td>Prowlarr's own login code; captcha and 2FA as on the built-in engine</td>
+<td>Prowlarr's own login code; captcha and 2FA as on the built-in engine; tested against simulated trackers</td>
 <td>Supported</td>
 </tr>
 <tr>
@@ -4102,8 +4268,14 @@ is a separate indexer manager Mydia connects to.</p>
 <tr>
 <td><strong>Extra memory</strong></td>
 <td>None</td>
-<td>About 65 MB idle, up to about 120 MB more while searching</td>
+<td>Some, more while searching (<a href="#what-to-expect">details</a>)</td>
 <td>A separate process</td>
+</tr>
+<tr>
+<td><strong>Runs on</strong></td>
+<td>Every server Mydia runs on</td>
+<td>Linux x86_64 and ARM64, macOS ARM64, Windows x86_64</td>
+<td>Its own container</td>
 </tr>
 <tr>
 <td><strong>Maturity</strong></td>
@@ -4134,83 +4306,144 @@ without running a separate indexer manager.</p>
 <p>To disable:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">ENABLE_CARDIGANN</span><span class="o">=</span><span class="nb">false</span>
 </code></pre></div>
+<p>This turns library indexers off whichever engine is chosen, and nothing is
+downloaded for the Prowlarr-based one. An engine you choose meanwhile is used
+once you enable Cardigann again and restart Mydia. The page offers the choice
+only if you have library indexers, have chosen the Prowlarr-based engine or have
+its file cached.</p>
 <h2 id="using-the-prowlarr-based-engine-experimental">Using the Prowlarr-based engine (experimental)</h2>
-<p>Mydia can run Prowlarr's own Cardigann code, compiled from C# and built into
-Mydia, instead of its built-in engine. It needs no Prowlarr server and is
-unrelated to adding a Prowlarr connection. It is recommended for private
-trackers, since their logins then follow Prowlarr's code exactly.</p>
+<p>Mydia can run Prowlarr's own Cardigann code inside Mydia, instead of its
+built-in engine. It needs no Prowlarr server and is unrelated to adding a
+Prowlarr connection. It is recommended for private trackers, since their logins
+then follow Prowlarr's code.</p>
 <p>Choose the engine under <strong>Configuration &gt; Indexers</strong>, in the <strong>Library
 Indexers</strong> section: <strong>How library indexers run</strong> shows the active engine, and
-<strong>Change</strong> opens a Built-in and a Prowlarr-based card. The default is Built-in.
-Switching takes effect without a restart.</p>
-<p>The first time you switch to Prowlarr-based, Mydia downloads the engine and prepares it
-while the built-in engine keeps serving your searches, and the page shows
-progress. When it is ready, searches move over by themselves. If something goes
-wrong, the page shows the reason. Problems that can pass, such as a network
-failure, are retried in the background (use <strong>Retry now</strong> to try again at once).
-Permanent ones, such as a checksum mismatch or a Mydia version with no published
-engine, need the cause fixed first. If the Prowlarr-based engine stops being ready
-later, for example if the engine crashes and restarts, the built-in engine serves searches again
-until it is.</p>
-<p>Switching back to Built-in frees the engine's memory but keeps the downloaded
-and prepared files, so switching to Prowlarr-based again takes about a second. Use
-<strong>Remove cached Prowlarr-based engine</strong> under <strong>Change</strong> to delete them. The button
-appears while Built-in is selected.</p>
-<p>A "verified" badge on a tracker means that engine returned results for it that
-matched Prowlarr's in our benchmark. No badge means "not verified", not
-"broken".</p>
-<p>To pin the choice instead, for example in a Docker Compose file, set:</p>
+<strong>Change</strong> opens a <strong>Built-in</strong> and a <strong>Prowlarr-based</strong> card. The default is
+Built-in. Switching takes effect without a restart, and you stay logged in to
+your trackers whichever way you switch.</p>
+<p>The active engine runs the searches and health checks of your library indexers,
+and gets the <code>.torrent</code> or magnet link when you grab one of their releases.</p>
+<h3 id="switching-to-it">Switching to it</h3>
+<p>The first time you choose Prowlarr-based, Mydia downloads the engine from
+GitHub: about 26 MB, which take 107 to 126 MB on disk depending on your
+platform. It arrives ready to run, so your server does not have to compile
+anything. The page shows the progress. The built-in engine keeps serving your
+searches meanwhile, and searches move over by themselves when the new engine is
+ready.</p>
+<p>The file is kept in a <code>cardigann</code> folder in your data directory
+(<code>MYDIA_DATA_DIR</code>, which is <code>/config</code> in the Docker image), so later starts
+download nothing. Keep that directory on a volume, or every new container
+downloads the engine again. A Mydia update can need a newer engine. Mydia then
+downloads that one and removes the old file.</p>
+<p>The engine is available for Linux on x86_64 and ARM64, macOS on ARM64 and
+Windows on x86_64. On anything else the page says that there is none for your
+platform.</p>
+<h3 id="if-the-download-fails">If the download fails</h3>
+<p>The page shows the reason, and the built-in engine keeps serving your searches.</p>
+<ul>
+<li>Problems that can pass, such as a network failure, are retried by themselves:
+  after 30 seconds at first, then less and less often, up to every 30 minutes.
+  <strong>Retry now</strong> tries again at once.</li>
+<li>A file that does not match your Mydia version, a platform without an engine
+  and a processor the engine does not run on are not retried by themselves. Use
+  <strong>Retry now</strong> once you have fixed the cause, or choose Built-in.</li>
+</ul>
+<h3 id="switching-back">Switching back</h3>
+<p>Choosing Built-in applies at once and frees the engine's memory. The downloaded
+file stays, so switching to Prowlarr-based again needs no download. To delete
+it, open <strong>Change</strong> and use <strong>Remove cached Prowlarr-based engine</strong>. The button
+appears while Built-in is active and there is a file to delete.</p>
+<h3 id="pinning-the-choice">Pinning the choice</h3>
+<p>To fix the engine outside the page, for example in a Docker Compose file, set:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">CARDIGANN_ENGINE</span><span class="o">=</span>prowlarr
 </code></pre></div>
 <p>The variable wins over the page and locks the choice there. Use <code>builtin</code> or
-<code>prowlarr</code>; anything else stops Mydia at startup with a message naming the two
-valid values. With <code>prowlarr</code>, definitions are read by the same
-code Prowlarr uses, so results match Prowlarr's, and a search that hits a dead or
-blocked mirror moves on to the next link the definition lists. Against Prowlarr on
-the 44 public trackers where Prowlarr returned results, it matched on all of them,
-and the built-in engine on 28.</p>
-<p>It is opt-in because it costs something. Read this before turning it on:</p>
+<code>prowlarr</code>, in lower case. Anything else runs the built-in engine.</p>
+<h3 id="what-to-expect">What to expect</h3>
 <ul>
-<li><strong>The first start downloads about 68 MB from GitHub.</strong> With the usual setup the
-  engine is ready about 6 s after the container starts and uses up to about
-  0.65 GB of memory on the way, then settles at about 500 MB. If the prepared
-  copy cannot be downloaded, Mydia prepares the engine on your server instead.
-  That takes about 18 s and uses up to about 1.6 GB of memory, and a container
-  limited to less than about 2 GB can be killed during it. The built-in engine
-  keeps serving searches meanwhile, and the rest of Mydia is not held up. If the
-  download fails, Mydia retries in the background.</li>
-<li><strong>Later starts load the prepared copy in under a second.</strong> It is kept in a
-  <code>cardigann</code> folder in your data directory (<code>MYDIA_DATA_DIR</code>, or next to the
-  database file, which is <code>/config</code> in the Docker image): 39 MB for the engine
-  and 119 MB for the prepared copy. Keep that folder on a volume. Without one,
-  every container recreate downloads the engine again.</li>
-<li><strong>Memory.</strong> About 65 MB more than the built-in engine when idle. A search in
-  progress adds roughly 60 MB for a typical result page, and up to about 180 MB
-  for a very large one, and gives it back when it finishes. Mydia runs at most two
-  searches at a time on this engine and queues the rest, so the extra stays near
-  120 MB however many indexers you search at once.</li>
-<li><strong>Speed.</strong> About 60 ms slower per search at the median, 110 ms at the 95th
-  percentile, not counting the tracker's own response time. When many indexers are
-  searched at once, the searches beyond the second wait their turn, which adds a
-  fraction of a second to the slowest of them.</li>
-<li><strong>Errors are Prowlarr's wording</strong>, such as an HTTP status, "Cloudflare protection
-  detected" or "No answer from the tracker". In the benchmark, 20 of 81 public
-  trackers ended in one of these; Prowlarr could not search any of those 20 either.
-  FlareSolverr still applies.</li>
-<li><strong>It cannot reach trackers on your local network</strong>, and it is only measured
-  against public trackers. Private-tracker logins are tested against simulated
-  trackers only; see <a href="#private-trackers">Private trackers</a>.</li>
-<li><strong>It is built with an experimental toolchain</strong> (a pre-release .NET compiled to
-  WebAssembly). Expect rough edges, and report them.</li>
+<li><strong>Your credentials stay on the tracker's own sites.</strong> The engine sends your
+  session, keys and login forms only to the addresses that the tracker's
+  definition names, whatever a page links or redirects to. The one exception is
+  a form that meets a Cloudflare challenge: your own FlareSolverr gets it, see
+  <a href="#what-flaresolverr-gets-to-see">What FlareSolverr gets to see</a>. The built-in
+  engine does not log in anywhere else either, so for a tracker that needs its
+  login on another domain, use a Prowlarr or Jackett server. When a release's
+  download link leads to another site, the built-in code fetches it, without your
+  session.</li>
+<li><strong>It cannot reach trackers on your local network.</strong> The engine refuses private
+  addresses. Use the built-in engine for those trackers.</li>
+<li><strong>No logins over plain <code>http://</code>.</strong> Anyone on the way could read them, so the
+  engine sends no session, login or form to an <code>http://</code> address, and no key in
+  a header. A key that is part of a search or download address is still sent.
+  The built-in engine refuses these logins too. A tracker that redirects to
+  <code>https://</code> works.
+  For one that does not, a search ends with "Refused to send a login or form to
+  ..., which is not reached over https". Trackers that need neither a login nor
+  a form are searched over <code>http://</code> as usual. The way to your own FlareSolverr
+  is <a href="#what-flaresolverr-gets-to-see">up to you</a>.</li>
+<li><strong>It can show fewer results.</strong> Prowlarr's code leaves out releases in a
+  category that the tracker's definition does not map. The built-in engine shows
+  them.</li>
+<li><strong>Memory.</strong> Expect Mydia to use about 20 to 55 MB more while the engine is
+  idle, about 115 MB more during a search and about 180 MB more while two run at
+  once. Mydia itself took about 130 to 160 MB. These figures are the server's
+  resident memory, measured with the Docker image on Linux x86_64. Other
+  platforms can differ. If your data directory is mounted <code>noexec</code>, or other
+  accounts can write to the engine's file or its directory, the engine takes
+  about 75 MB more for as long as it is loaded.</li>
+<li><strong>Speed.</strong> One search takes about as long as with the built-in engine. The
+  engine adds less than 0.1 seconds on a usual results page, and most of the time
+  goes to waiting for the tracker.</li>
+<li><strong>Two at a time.</strong> Two searches run at a time and the others wait their turn,
+  so a search over many indexers takes longer to finish. The indexers at the
+  back of the queue can time out before Mydia asks them. A grab does not wait
+  for searches, and takes about as much extra memory as one while it runs.</li>
+<li><strong>Dead links.</strong> When a tracker's address is down or blocked, a search moves on
+  to the next one its definition lists, three at most, and remembers the one
+  that worked.</li>
+<li><strong>FlareSolverr</strong> works as with the built-in engine, except that it can also
+  get a login form. See <a href="#what-flaresolverr-gets-to-see">What FlareSolverr gets to see</a>.</li>
+<li><strong>It is experimental.</strong> Its logins are tested against simulated trackers only,
+  see <a href="#private-trackers">Private trackers</a>. Please report what does not work.</li>
 </ul>
-<p>Without internet access on the server, download <code>cardigann-&lt;hash&gt;.wasm</code> for your
-Mydia version yourself, put it on the server and point Mydia at it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">CARDIGANN_WASM_PATH</span><span class="o">=</span>/path/to/cardigann-&lt;hash&gt;.wasm
+<h3 id="without-internet-access-on-the-server">Without internet access on the server</h3>
+<p>Mydia can use a file that you put in place yourself. It must be the engine that
+your Mydia version needs, for the platform your server runs on.</p>
+<ol>
+<li>Choose the Prowlarr-based engine. The download fails, and the line with
+   <code>Cardigann engine: downloading</code> in Mydia's log names the file it needs:
+   <code>cardigann-&lt;build&gt;-&lt;platform&gt;.cwasm</code>. The line is written at the <code>info</code> level,
+   so it is missing while <code>LOG_LEVEL</code> is <code>warning</code> or <code>error</code>.
+   <code>&lt;platform&gt;</code> is the end of the name, such as <code>linux-x86_64</code>, and <code>&lt;build&gt;</code> is
+   everything between it and <code>cardigann-</code>.</li>
+<li>On a computer with internet access, open
+   <code>https://github.com/getmydia/mydia/releases/tag/cardigann-cwasm-&lt;build&gt;</code>, with
+   the build from the log line. Under <strong>Assets</strong>, download the file with the name
+   from the log and <code>.gz</code> at the end.</li>
+<li>Unpack it, for example with <code>gunzip</code>, and copy the <code>.cwasm</code> file to your
+   server, where Mydia can read it. With Docker, put it on the volume mounted at
+   <code>/config</code>.</li>
+<li>Set its path, as Mydia sees it, and restart Mydia. With Docker, that is a path
+   such as <code>/config/cardigann-&lt;build&gt;-&lt;platform&gt;.cwasm</code>. Add the variable to the
+   container's settings and create the container again, for example with
+   <code>docker compose up -d</code>: <code>docker restart</code> does not pick up a new variable.</li>
+</ol>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">CARDIGANN_ENGINE_PATH</span><span class="o">=</span>/path/to/cardigann-&lt;build&gt;-&lt;platform&gt;.cwasm
 </code></pre></div>
 <p>Mydia checks the file against the checksum built into your version and refuses
-one that does not match. Nothing is downloaded, and the prepared copy is still
-cached in the data directory.</p>
-<p>If you set <code>ENABLE_CARDIGANN=false</code>, Cardigann is off whichever engine you pick.</p>
+any other file. It downloads nothing and never changes or deletes your file. Let
+only the account Mydia runs as, or root, write to the file and to the directory
+it is in. On Linux and macOS, Mydia otherwise copies the engine into memory
+before it checks it, so that nobody can change it afterwards, and that takes
+about 75 MB more. On Windows it does not look at who can write there, and whoever
+can replace the file while Mydia runs can have their own code run with Mydia's
+rights. The variable does not choose the engine, so keep it chosen on the page or
+with <code>CARDIGANN_ENGINE</code>.</p>
+<p>After a Mydia update the page can say that the file is not the one this version
+needs. The built-in engine serves your searches until you replace it. To see the
+new name in the log, start Mydia once without the variable.</p>
+<p>The variable <code>CARDIGANN_WASM_PATH</code> of earlier versions named a different kind of
+file. Mydia ignores it and logs a warning.</p>
 <h2 id="supported-indexers">Supported Indexers</h2>
 <p>Mydia syncs the full upstream definition catalogue. Coverage is strongest for
 public trackers.</p>
@@ -4235,12 +4468,6 @@ verified on every build.</p>
 <p>The remaining definitions are included and may well work, but nothing pins their
 behaviour, so an upstream site change can break them silently. For private
 trackers, see <a href="#private-trackers">Private trackers</a>.</p>
-<p>To see what the engine actually supports against the current upstream
-catalogue, run the compatibility report:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>mix<span class="w"> </span>mydia.cardigann_compat<span class="w"> </span>--type<span class="w"> </span>public
-</code></pre></div>
-<p>It lists, per unsupported feature, how many definitions that feature blocks,
-and how many logins it supports.</p>
 <h2 id="private-trackers">Private trackers</h2>
 <p>A private tracker needs an account, and Mydia logs in to it for you. Which
 settings an indexer asks for comes from its definition, so the form under
@@ -4251,7 +4478,12 @@ needs. Most use one of three kinds of login.</p>
 for an <strong>API key</strong>. Generate one in your account settings on the tracker's
 website, usually under a "Security" or "API key" tab, and paste it in. Mydia
 sends it with every search. There is no session to expire; if the key is
-revoked, searches fail with an authentication error until you paste a new one.</p>
+revoked, searches fail with an authentication error until you paste a new one.
+The Prowlarr-based engine cannot tell a refused key from an empty search on
+trackers whose definition logs in at the address it also searches, such as most
+with a NexusPHP or Torznab API. There, a wrong or revoked key can look like a
+search without results. UNIT3D definitions log in at another address, so the
+error is shown.</p>
 <h3 id="username-and-password">Username and password</h3>
 <p>Most other trackers ask for a <strong>username</strong> and <strong>password</strong>. Mydia fetches the
 tracker's login page, fills in the form (including the hidden security token
@@ -4281,8 +4513,8 @@ code. Mydia cannot answer those, so it asks you:</p>
    searches resume on the session the tracker returned.</li>
 </ol>
 <p>The answers are used once and never stored. When the tracker ends the session
-later, the indexer shows <strong>Needs login</strong> again and you repeat these steps. If you leave the 2FA field empty, Mydia submits it empty, which is
-what trackers expect when 2FA is not turned on for your account.</p>
+later, the indexer shows <strong>Needs login</strong> again and you repeat these steps. If you
+leave the 2FA field empty, Mydia submits it empty, which is what trackers expect when 2FA is not turned on for your account.</p>
 <p>This works the same with the built-in and the Prowlarr-based engine: the
 <strong>Log in</strong> button always runs the built-in login, and both engines use the
 session it stores.</p>
@@ -4296,8 +4528,7 @@ database query log prints stored download links, passkey included, so keep debug
 logs private and do not paste them into public reports.</p>
 <h3 id="what-is-covered">What is covered</h3>
 <p>Of the 440 private-tracker definitions in the upstream catalogue (counted on
-2026-10-30 with <code>mix mydia.cardigann_compat --type private</code>), all 440 log in
-with features the built-in engine implements:</p>
+2026-10-30), all 440 log in with features the built-in engine implements:</p>
 <table>
 <thead>
 <tr>
@@ -4347,10 +4578,12 @@ and the error the Indexers page shows. Leave out your passkey, API key and
 cookies. Reports from real accounts are how private-tracker support gets
 verified.</p>
 <h3 id="dead-and-moved-domains">Dead and moved domains</h3>
-<p>Public trackers rotate domains often. Mydia probes every link a definition
-ships, including its historical ones, picks the first that responds, and stores
-it. If that host later stops answering, a search transparently fails over to the
-next candidate and remembers the new one. No configuration is involved.</p>
+<p>Public trackers rotate domains often. When one stops
+answering, a search moves on to the next link its definition lists and remembers
+the one that worked, so later searches start there. A search tries three links at
+most. The built-in engine also tries the historical links a definition keeps,
+after the current ones. The Prowlarr-based engine uses the current ones only. No
+configuration is involved.</p>
 <h2 id="configuration">Configuration</h2>
 <h3 id="adding-a-cardigann-indexer">Adding a Cardigann Indexer</h3>
 <ol>
@@ -4376,13 +4609,28 @@ next candidate and remembers the new one. No configuration is involved.</p>
 <li>Run a FlareSolverr instance (e.g., via Docker)</li>
 <li>Configure the following environment variables:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">FLARESOLVERR_URL</span><span class="o">=</span>http://flaresolverr:8191
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="c1"># FLARESOLVERR_ENABLED is auto-enabled when URL is set</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="c1"># FLARESOLVERR_TIMEOUT=60000</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="c1"># FLARESOLVERR_MAX_TIMEOUT=120000</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="c1"># FLARESOLVERR_MAX_CONCURRENT_REQUESTS=1</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">FLARESOLVERR_URL</span><span class="o">=</span>http://flaresolverr:8191
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="c1"># FLARESOLVERR_ENABLED is auto-enabled when URL is set</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># FLARESOLVERR_TIMEOUT=60000</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># FLARESOLVERR_MAX_TIMEOUT=120000</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="c1"># FLARESOLVERR_MAX_CONCURRENT_REQUESTS=1</span>
 </code></pre></div>
 <p>See <a href="../../reference/environment-variables/#flaresolverr">Environment Variables</a> for the full reference.</p>
+<h3 id="what-flaresolverr-gets-to-see">What FlareSolverr gets to see</h3>
+<p>When a site answers with a challenge and FlareSolverr is on for that indexer,
+Mydia passes the request on to the FlareSolverr you configured. That is the
+address, which can contain a key, and the fields of a form. With the
+Prowlarr-based engine it can be the login form with your username and password,
+but never your session cookies. The built-in engine sends logins to the tracker
+only. So use a FlareSolverr that you run yourself.</p>
+<p>A form travels to FlareSolverr the way its address says. With an <code>http://</code>
+address it is not encrypted, so keep FlareSolverr on a private network then, such
+as the Docker network it shares with Mydia.</p>
+<p>FlareSolverr opens the page in a browser of its own, which follows redirects
+without asking Mydia. The Prowlarr-based engine drops a page that ended on a
+private address, but by then the browser has already asked for it. If that
+matters to you, run FlareSolverr on a network that does not reach your other
+services.</p>
 <h2 id="limitations">Limitations</h2>
 <h3 id="known-issues">Known Issues</h3>
 <ul>
@@ -4401,7 +4649,7 @@ next candidate and remembers the new one. No configuration is involved.</p>
 <li>Check application logs for errors</li>
 </ol>
 <h3 id="connection-failed-behind-a-proxy">Connection Failed Behind a Proxy</h3>
-<p>If your container reaches the internet only through an HTTP proxy, set <code>MYDIA_PROXY_URL</code> (or <code>HTTPS_PROXY</code>) and Mydia sends both Cardigann engines through it. Without it, searches fail with errors such as <code>Connection failed: :closed</code>. See <a href="../../reference/configuration/#outbound-proxy">Outbound proxy</a>.</p>
+<p>If your container reaches the internet only through an HTTP proxy, set <code>MYDIA_PROXY_URL</code> (or <code>HTTPS_PROXY</code>) and Mydia sends both Cardigann engines through it. Without it, searches fail with connection errors. With a proxy other than the built-in VPN, the Prowlarr-based engine still looks up tracker names on this server before it uses the proxy, so the server needs a DNS that knows them. See <a href="../../reference/configuration/#outbound-proxy">Outbound proxy</a>.</p>
 <h3 id="authentication-errors">Authentication Errors</h3>
 <ol>
 <li>Verify credentials are correct</li>
