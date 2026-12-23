@@ -192,6 +192,8 @@ pub struct HostReport {
     pub proxy_error: Option<String>,
     /// The host name of the last exchange, when it could not be looked up.
     pub unresolved_host: Option<String>,
+    /// The last exchange was for an address Mydia does not connect to.
+    pub refused_address: bool,
     /// The `host` or `host:port` that was not sent a body, which may only go to
     /// the definition's own sites. A later answer does not undo it, but an
     /// address refused later does: the last refusal is the one to report.
@@ -447,7 +449,10 @@ impl GuestHost {
     fn url_failure(&self, error: GateError) -> HttpError {
         match error {
             GateError::InvalidUrl(message) | GateError::Blocked(message) => {
-                self.update(|report| report.refused_site = None);
+                self.update(|report| {
+                    report.refused_site = None;
+                    report.refused_address = true;
+                });
                 HttpError::Blocked(message)
             }
             GateError::Unresolvable(message) => HttpError::Connect(message),
@@ -482,6 +487,7 @@ impl Host for GuestHost {
         let before = self.update(|report| {
             report.proxy_error = None;
             report.unresolved_host = None;
+            report.refused_address = false;
             report.last_status.take()
         });
         let definition = &self.options.definition_id;

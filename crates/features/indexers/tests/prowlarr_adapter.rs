@@ -681,6 +681,43 @@ async fn a_name_that_cannot_be_looked_up_is_named() {
     assert_eq!(bench.search(&model).await.result, Err(expected()));
 }
 
+/// The engine refuses private addresses, and says so: no tracker failed to
+/// answer. A grab finds out in two ways, with and without a `download:` block.
+#[tokio::test]
+async fn a_private_address_is_not_called_a_silent_tracker() {
+    let Some(guest) = guest() else { return };
+    let server = always(200, LANTERN_ROWS).await;
+    let refused = IndexerError::ConnectionFailed(
+        "The Prowlarr engine may not connect to this address".to_owned(),
+    );
+    let mut bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    bench.adapter = bench.adapter.with_address_policy(AddressPolicy::PublicOnly);
+    let block = "download:\n  selectors:\n    - selector: a.torrent\n      attribute: href\n";
+    for (id, yaml, config) in [
+        ("open", LANTERN.to_owned(), json!({})),
+        ("person", QUILL_CAPTCHA.to_owned(), credentials()),
+        ("block", format!("{LANTERN}\n{block}"), json!({})),
+    ] {
+        let own = parse_definition(&yaml).unwrap().id;
+        let yaml =
+            linked(&yaml, &[&server.base]).replace(&format!("id: {own}"), &format!("id: {id}"));
+        let model = bench.insert(&yaml, config).await;
+        let run = bench.search(&model).await;
+        assert_eq!(run.result, Err(refused.clone()), "{id}");
+        assert_eq!(run.http_requests, Some(0));
+        let health = bench.reload(&model).await.health_status;
+        assert_eq!(health, model.health_status);
+        let grab = bench
+            .download(&model, &format!("{}/t/1", server.base))
+            .await;
+        let Err(GrabFailure::Tracker(error)) = grab else {
+            panic!("{id}: {grab:?}");
+        };
+        assert_eq!(error, refused, "{id}");
+    }
+    assert_eq!(count(&server), 0);
+}
+
 /// The tracker shows its login page, whose form goes to a name nobody knows.
 #[tokio::test]
 async fn an_unknown_name_during_a_login_does_not_blame_the_login() {
