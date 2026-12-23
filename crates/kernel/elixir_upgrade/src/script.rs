@@ -82,12 +82,12 @@ mod tests {
 
     #[test]
     fn no_header_ends_up_inside_a_script() {
-        for backend in [Backend::Sqlite, Backend::Postgres] {
-            for entry in entries(backend) {
-                if let Body::Sql(sql) = entry.body {
-                    assert!(!sql.contains(HEADER), "{backend:?}: {}", entry.version);
-                }
-            }
+        for (backend, text) in [(Backend::Sqlite, SQLITE), (Backend::Postgres, POSTGRES)] {
+            assert_eq!(
+                text.matches(HEADER).count(),
+                entries(backend).count(),
+                "{backend:?}"
+            );
         }
     }
 }

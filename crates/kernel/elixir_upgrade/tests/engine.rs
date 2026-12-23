@@ -69,6 +69,17 @@ async fn dump(db: &Db) -> Vec<String> {
     out
 }
 
+async fn has_calendar_feed_tokens(db: &Db) -> bool {
+    let sql = match db.backend() {
+        Backend::Sqlite => "SELECT name FROM sqlite_master WHERE name = 'calendar_feed_tokens'",
+        Backend::Postgres => {
+            "SELECT CAST(tablename AS TEXT) FROM pg_tables \
+             WHERE schemaname = current_schema() AND tablename = 'calendar_feed_tokens'"
+        }
+    };
+    !column::<String>(db, sql).await.is_empty()
+}
+
 async fn upgrade(db: &Db) -> Upgrade {
     check(db).await.unwrap().unwrap()
 }
@@ -120,12 +131,20 @@ async fn records_a_step_as_ecto_does() {
     assert_eq!(shapes, ["text19T"]);
 }
 
+/// Drops the table and gives the name of the last index its step creates to
+/// another one, so that the step fails after creating the table and an index.
+/// One script, so one pooled connection: SQLite checks an index name against
+/// the connection's cached schema, where the dropped table may linger.
+const BLOCK_LAST_INDEX: &str = "DROP TABLE calendar_feed_tokens; \
+     CREATE INDEX calendar_feed_tokens_token_hash_index ON users (username);";
+
 #[tokio::test]
 async fn a_failed_step_rolls_back_and_names_itself() {
     for backend in backends() {
-        let db = missing(backend, &[CUSTOM_THEMES, CALENDAR_FEED_TOKENS]).await;
+        let db = missing(backend, &[CALENDAR_FEED_TOKENS]).await;
         let db = db.db();
-        execute_all(db, &["DROP TABLE custom_themes"]).await;
+        execute_all(db, &[BLOCK_LAST_INDEX]).await;
+        let before = dump(db).await;
 
         let err = upgrade(db).await.run(db, &dirs()).await.unwrap_err();
 
@@ -134,19 +153,57 @@ async fn a_failed_step_rolls_back_and_names_itself() {
         for part in [
             "20261213123300",
             "create_calendar_feed_tokens",
+            "calendar_feed_tokens_token_hash_index",
             "already exists",
         ] {
             assert!(message.contains(part), "{backend:?}: {message}");
         }
-        // The step before it stays, so the next start resumes at the failure.
-        assert_eq!(
-            upgrade(db).await.missing(),
-            [CALENDAR_FEED_TOKENS],
-            "{backend:?}"
-        );
+        assert!(!has_calendar_feed_tokens(db).await, "{backend:?}");
+        assert_eq!(dump(db).await, before, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_step_that_cannot_be_recorded_rolls_back() {
+    for backend in backends() {
+        let db = missing(backend, &[CALENDAR_FEED_TOKENS]).await;
+        let db = db.db();
+        let refuse_ledger_rows: &[&str] = match backend {
+            Backend::Sqlite => &["CREATE TRIGGER refuse BEFORE INSERT ON schema_migrations \
+                 BEGIN SELECT RAISE(ABORT, 'ledger refused'); END"],
+            Backend::Postgres => &[
+                "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS \
+                 $$ BEGIN RAISE EXCEPTION 'ledger refused'; END $$",
+                "CREATE TRIGGER refuse BEFORE INSERT ON schema_migrations \
+                 FOR EACH ROW EXECUTE FUNCTION refuse()",
+            ],
+        };
         execute_all(db, &["DROP TABLE calendar_feed_tokens"]).await;
+        execute_all(db, refuse_ledger_rows).await;
+        let before = dump(db).await;
+
+        let err = upgrade(db).await.run(db, &dirs()).await.unwrap_err();
+
+        assert!(err.to_string().contains("ledger refused"), "{err}");
+        assert!(!has_calendar_feed_tokens(db).await, "{backend:?}");
+        assert_eq!(dump(db).await, before, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_failure_keeps_the_earlier_steps_and_the_next_run_resumes() {
+    for backend in backends() {
+        let db = missing(backend, &[CUSTOM_THEMES, CALENDAR_FEED_TOKENS]).await;
+        let db = db.db();
+        execute_all(db, &["DROP TABLE custom_themes", BLOCK_LAST_INDEX]).await;
+
+        upgrade(db).await.run(db, &dirs()).await.unwrap_err();
+        let resumed = upgrade(db).await;
+        assert_eq!(resumed.missing(), [CALENDAR_FEED_TOKENS], "{backend:?}");
+
+        execute_all(db, &["DROP INDEX calendar_feed_tokens_token_hash_index"]).await;
         assert_eq!(
-            upgrade(db).await.run(db, &dirs()).await.unwrap(),
+            resumed.run(db, &dirs()).await.unwrap(),
             [CALENDAR_FEED_TOKENS],
             "{backend:?}"
         );

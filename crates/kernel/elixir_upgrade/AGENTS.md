@@ -17,7 +17,7 @@ There is one step per baseline version, listed in `steps/sqlite.sql` and `steps/
 
 Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it.
 
-Each step runs in one `Db::write_txn_with` transaction that takes `mydia_db::migrate::lock`, skips the step when another instance has recorded it, and commits with its `schema_migrations` row (`inserted_at` is a `naive_datetime`: `NaiveSeconds`). A failure keeps the earlier steps and the next start resumes.
+Each step runs in one `Db::write_txn_with` transaction that takes `mydia_db::migrate::lock`, skips the step when another instance has recorded it, and commits with its `schema_migrations` row (`inserted_at` is a `naive_datetime`: `NaiveSeconds`). A failure keeps the earlier steps and the next start resumes. On SQLite a second instance waits for a running step at most the 30 s busy timeout, then stops with "database is locked"; restarting it recovers.
 
 ## Tests
 
