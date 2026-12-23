@@ -1309,19 +1309,18 @@ async fn subtitle_full_starts_at_the_last_window() {
         let file_id = env.subtitled_movie_file(300).await;
         let file = env.playable(&p, file_id).await;
         let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
-        let before = chunks_extracted().len();
         for position in [130, 250] {
             let uri = format!("/api/v1/hls/{sid}/subs_2.at_{position}.vtt");
             let res = env.get(&uri, &p).await;
             assert_eq!(res.status, StatusCode::OK, "{uri}");
         }
-        assert_eq!(chunks_extracted().len(), before);
+        assert!(chunks_extracted(file_id).is_empty());
         let whole = format!("/api/v1/hls/{sid}/subs_2.full.vtt");
         assert_cue(
             &env.poll(&whole, &p, Duration::from_mins(1)).await,
             "00:01.000",
         );
-        assert_eq!(chunks_extracted()[before..], [2, 0, 1]);
+        assert_eq!(chunks_extracted(file_id), [2, 0, 1]);
         env.hls.stop_all().await;
     }
 }

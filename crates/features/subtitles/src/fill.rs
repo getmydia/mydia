@@ -59,12 +59,17 @@ impl Default for FillTuning {
 }
 
 static FILLS: LazyLock<Fills> = LazyLock::new(Fills::default);
-static CHUNKS_EXTRACTED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+static CHUNKS_EXTRACTED: Mutex<Vec<(Uuid, u32)>> = Mutex::new(Vec::new());
 
-/// The chunk indexes this process ran ffmpeg for, in order, a retry included.
+/// The chunks of `file_id` this process ran ffmpeg for, in order, a retry
+/// included.
 #[doc(hidden)]
-pub fn chunks_extracted() -> Vec<u32> {
-    lock(&CHUNKS_EXTRACTED).clone()
+pub fn chunks_extracted(file_id: Uuid) -> Vec<u32> {
+    lock(&CHUNKS_EXTRACTED)
+        .iter()
+        .filter(|(file, _)| *file == file_id)
+        .map(|(_, chunk)| *chunk)
+        .collect()
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -97,6 +102,8 @@ impl Key {
 struct Progress {
     /// Finished chunks by index, in the file's own time.
     chunks: BTreeMap<u32, Vec<Cue>>,
+    /// The division of the track `chunks` belong to: [`Plan::partition`].
+    partition: Option<(u64, u32)>,
     last_request: Instant,
     running: bool,
     failed_at: Option<Instant>,
@@ -144,6 +151,7 @@ impl Fills {
             .or_insert_with(|| {
                 Arc::new(Fill(Mutex::new(Progress {
                     chunks: BTreeMap::new(),
+                    partition: None,
                     last_request: Instant::now(),
                     running: false,
                     failed_at: None,
@@ -217,6 +225,17 @@ impl Run {
         true
     }
 
+    /// Drops chunks cut for another division of the track. A corrected
+    /// duration changes it, and the open-ended last chunk of the old one would
+    /// repeat cues of the new one's.
+    fn adopt(&self, plan: Plan) {
+        let mut progress = lock(&self.fill.0);
+        if progress.partition != Some(plan.partition()) {
+            progress.chunks.clear();
+            progress.partition = Some(plan.partition());
+        }
+    }
+
     fn next_chunk(&self, plan: Plan) -> Option<u32> {
         plan.next(&lock(&self.fill.0).chunks)
     }
@@ -272,6 +291,11 @@ impl Plan {
             count,
             first: u32::try_from(first).unwrap_or(u32::MAX).min(count - 1),
         })
+    }
+
+    /// What decides where each chunk starts and ends.
+    fn partition(self) -> (u64, u32) {
+        (self.chunk_s, self.count)
     }
 
     /// The first chunk not `done`, from the first one to the end, then from
@@ -380,6 +404,7 @@ impl Filler {
     }
 
     async fn fill(&mut self, plan: Plan) -> Result<Ended, String> {
+        self.run.adopt(plan);
         let source = &self.source;
         let extract = |chunk| source.extract_chunk(plan, chunk);
         if !extract_missing(&mut self.run, plan, self.idle, extract).await? {
@@ -416,7 +441,7 @@ impl Source {
         if (mtime, size) != (self.key.mtime, self.key.size) {
             return Err("the media file was replaced".to_owned());
         }
-        lock(&CHUNKS_EXTRACTED).push(chunk);
+        lock(&CHUNKS_EXTRACTED).push((self.key.file_id, chunk));
         let (from_s, to_s) = plan.range(chunk);
         let mut cues = extract_range(&input, self.key.index, from_s, to_s, EXTRACT_TIMEOUT)
             .await
@@ -693,6 +718,27 @@ mod tests {
         for unknown in [None, Some(0.0), Some(-1.0), Some(f64::NAN)] {
             assert_eq!(Plan::new(unknown, 0, chunk), None, "{unknown:?}");
         }
+    }
+
+    #[test]
+    fn chunks_of_another_duration_are_extracted_again() {
+        let fills = Fills::default();
+        let run = start(&fills, key(1), FillTuning::default());
+        let plan = |duration, ms| {
+            Plan::new(Some(duration), ms, Duration::from_mins(2))
+                .unwrap_or_else(|| unreachable!("the duration is known"))
+        };
+        run.adopt(plan(240.0, 130_000));
+        run.store(1, vec![cue(250_000, "past the stored end")]);
+
+        // Another position alone keeps them.
+        run.adopt(plan(240.0, 0));
+        assert_eq!(run.next_chunk(plan(240.0, 130_000)), Some(0));
+
+        // Chunk 2 of the longer plan covers the same cue.
+        run.adopt(plan(300.0, 130_000));
+        assert_eq!(run.next_chunk(plan(300.0, 130_000)), Some(1));
+        drop(run);
     }
 
     #[test]

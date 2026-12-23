@@ -21,6 +21,7 @@ use mydia_subtitles::cues::parse;
 use mydia_subtitles::delivery::extractions_started;
 use mydia_subtitles::fill::chunks_extracted;
 use mydia_subtitles::{FillState, FillTuning, Subtitles, SubtitlesError};
+use uuid::Uuid;
 
 /// The fixture's 300 s make 15 chunks.
 const CHUNK: Duration = Duration::from_secs(20);
@@ -171,13 +172,13 @@ async fn fill_starts_at_the_playhead_and_wraps() {
 
     let ready = filled(&service, &file, index, 130, tuning()).await;
     let order = [6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 1, 2, 3, 4, 5];
-    assert_eq!(chunks_extracted(), order);
+    assert_eq!(chunks_extracted(file.id), order);
     // From then on the file is served, without another run.
     assert_eq!(
         service.full_vtt(&file, index, 0).await.unwrap(),
         FillState::Ready(ready)
     );
-    assert_eq!(chunks_extracted(), order);
+    assert_eq!(chunks_extracted(file.id), order);
 }
 
 #[tokio::test]
@@ -196,7 +197,7 @@ async fn two_callers_share_one_fill() {
         filled(&service, &file, index, 200, tuning())
     );
     assert_eq!(a, b);
-    let mut ran = chunks_extracted();
+    let mut ran = chunks_extracted(file.id);
     ran.sort_unstable();
     assert_eq!(ran, (0..15).collect::<Vec<u32>>());
 }
@@ -219,14 +220,14 @@ async fn fill_stops_without_requests_and_resumes() {
     let first = service.full_vtt_tuned(&file, index, 0, tuning).await;
     assert_eq!(first.unwrap(), FillState::Pending);
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let stopped = chunks_extracted();
+    let stopped = chunks_extracted(file.id);
     assert!(stopped.len() < 15, "{stopped:?}");
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(chunks_extracted(), stopped);
+    assert_eq!(chunks_extracted(file.id), stopped);
 
     // It goes on from the new position and skips what it has.
     filled(&service, &file, index, 200, tuning).await;
-    let mut ran = chunks_extracted();
+    let mut ran = chunks_extracted(file.id);
     assert_eq!(ran[stopped.len()], 10);
     ran.sort_unstable();
     assert_eq!(ran, (0..15).collect::<Vec<u32>>());
@@ -249,7 +250,7 @@ async fn offset_saved_during_a_fill_applies() {
     let ready = filled(&service, &file, index, 0, tuning()).await;
     let cues = parse(&std::fs::read_to_string(ready).unwrap());
     assert_eq!(cues.first().unwrap().start_ms, 1_000);
-    assert_eq!(chunks_extracted().len(), 15);
+    assert_eq!(chunks_extracted(file.id).len(), 15);
 }
 
 #[tokio::test]
@@ -267,7 +268,7 @@ async fn unknown_duration_extracts_once() {
     let ready = filled(&service, &file, index, 0, tuning()).await;
     let cues = parse(&std::fs::read_to_string(ready).unwrap());
     assert_eq!(cues.len(), 151);
-    assert_eq!(chunks_extracted(), [0_u32; 0]);
+    assert_eq!(chunks_extracted(file.id), [0_u32; 0]);
     assert_eq!(extractions_started(), 1);
 }
 
@@ -286,7 +287,7 @@ async fn broken(env: &Env) -> PlayableFile {
 
 /// Polls a broken file of `duration` to `Failed`, runs `check`, and sees the
 /// fill start again once the failure is old enough.
-async fn fails_then_retries(duration: Option<f64>, check: fn()) {
+async fn fails_then_retries(duration: Option<f64>, check: fn(Uuid)) {
     let env = Env::new(backends()[0]).await;
     let mut file = broken(&env).await;
     file.duration = duration;
@@ -298,7 +299,7 @@ async fn fails_then_retries(duration: Option<f64>, check: fn()) {
 
     let settled = settle(&service, &file, 2, 0, tuning).await;
     assert_eq!(settled, FillState::Failed);
-    check();
+    check(file.id);
     tokio::time::sleep(Duration::from_millis(400)).await;
     let patient = service.full_vtt(&file, 2, 0).await;
     assert_eq!(patient.unwrap(), FillState::Failed);
@@ -310,14 +311,14 @@ async fn fails_then_retries(duration: Option<f64>, check: fn()) {
 async fn broken_source_fails_then_retries() {
     if require_ffmpeg().is_some() {
         // The first chunk is tried twice before the fill gives up.
-        fails_then_retries(Some(300.0), || assert_eq!(chunks_extracted(), [0, 0])).await;
+        fails_then_retries(Some(300.0), |id| assert_eq!(chunks_extracted(id), [0, 0])).await;
     }
 }
 
 #[tokio::test]
 async fn broken_source_of_unknown_duration_fails_then_retries() {
     if require_ffmpeg().is_some() {
-        fails_then_retries(None, || assert_eq!(extractions_started(), 1)).await;
+        fails_then_retries(None, |_| assert_eq!(extractions_started(), 1)).await;
     }
 }
 
