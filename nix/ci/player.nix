@@ -31,9 +31,20 @@
 { ... }:
 
 {
-  perSystem = { pkgs, lib, ci, ciRust, ciTests, ... }:
+  perSystem = { pkgs, lib, ci, ciRust, ... }:
     let
-      mixLib = import ./mix-lib.nix { inherit pkgs lib; };
+      checkLib = import ./check-lib.nix { inherit pkgs; };
+
+      # RustFS, the S3 server player-test runs against. nixpkgs' build is
+      # missing aws-lc and zstd, and full LTO makes it take an hour.
+      rustfs = pkgs.rustfs.overrideAttrs (old: {
+        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.pkg-config ];
+        buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.aws-lc pkgs.zstd ];
+        env = (old.env or { }) // {
+          CARGO_PROFILE_RELEASE_LTO = "false";
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+        };
+      });
 
       flutter = import ../../player/flutter-version.nix { inherit pkgs; };
 
@@ -167,12 +178,12 @@
         dontFixup = true;
         buildPhase = ''
           runHook preBuild
-          ${mixLib.setupHome}
+          ${checkLib.setupHome}
           ${flutterEnv}
           ${enterPlayer}
           flutter pub get --offline --enforce-lockfile
           flutter gen-l10n
-          # `flutter pub run`, as ci-player.yml runs it: a bare `dart run`
+          # `flutter pub run`, as ci-platforms.yml runs it: a bare `dart run`
           # re-checks the resolution without Flutter's SDK and fails.
           flutter pub run build_runner build --delete-conflicting-outputs
           runHook postBuild
@@ -242,14 +253,14 @@
         ${enterPlayer}
       '';
 
-      # mixLib.mkLogCheck's shape, on setupPlayerTree's tree, running `script`
+      # checkLib.mkLogCheck's shape, on setupPlayerTree's tree, running `script`
       # in player/ with PUB_CACHE and HOME set, and `flutter` resolving to
       # flutterShim. The output is the log, $out/log.
       #
       # `extraSource`, a source tree (ci.sources.toSource), is copied over
       # the codegen tree for files only that check reads.
       mkPlayerCheck = { name, nativeBuildInputs ? [ ], extraSource ? null, script }:
-        (mixLib.mkLogCheck {
+        (checkLib.mkLogCheck {
           inherit name;
           src = null;
           env = { };
@@ -274,7 +285,7 @@
         done
       '';
 
-      # Build / Linux: `flutter build linux --release`, with the bundle as
+      # `flutter build linux --release`, with the bundle as
       # $out/bundle and the log as $out/log.
       #
       # The p2p library is ciInternal.player-p2p-so, built by crane
@@ -428,7 +439,7 @@
       # Analyze / Player: zero issues, infos included. The pre-commit hook
       # enforces the same bar, but it only runs inside devenv.
       #
-      # `find` stands in for ci-player.yml's `git ls-files`: the sandbox has
+      # `find` stands in for `git ls-files`: the sandbox has
       # no .git.
       playerAnalyze = mkPlayerCheck {
         name = "player-analyze";
@@ -474,9 +485,9 @@
         '';
       };
 
-      # Test / Player: the VM suite, the television tier and the S3 tests.
+      # The VM suite, the television tier and the S3 tests.
       #
-      # The S3 server s3_integration_test.dart runs against is ciTests.rustfs,
+      # The S3 server s3_integration_test.dart runs against is rustfs,
       # the same RustFS build as the backend test shards and devenv. It listens
       # on 127.0.0.1:9000 with its data under $TMPDIR. CI is set, as on GitHub, so that test
       # fails on a dead server instead of skipping itself.
@@ -484,7 +495,7 @@
       # very_good_cli is not used. It is a global tool with some sixty
       # transitive packages that are not in player/pubspec.lock, so running
       # it would mean a second pinned pub cache and a second resolution, to
-      # drive one feature: ci-player.yml pinned 1.5.0, and the part of it
+      # drive one feature: CI once pinned 1.5.0, and the part of it
       # this suite relies on is the test optimizer, a mason template that
       # writes test/.test_optimizer.dart. The script below reproduces that
       # template (very_good_cli 1.5.0, lib/src/cli/templates, and its
@@ -492,7 +503,7 @@
       # Bumping very_good_cli means re-reading those two files.
       playerTest = mkPlayerCheck {
         name = "player-test";
-        nativeBuildInputs = nativeapiBuildInputs ++ [ ciTests.rustfs pkgs.curl pkgs.perl ];
+        nativeBuildInputs = nativeapiBuildInputs ++ [ rustfs pkgs.curl pkgs.perl ];
         # android/, ios/ and macos/ are not in player-codegen; these tests
         # read a manifest, two plists and the Xcode project from them.
         extraSource = ci.sources.toSource ci.sources.playerTestReads;
@@ -651,7 +662,7 @@
         '';
       };
 
-      # Build / Web: nothing compiled the player for the web until this
+      # Nothing compiled the player for the web until this
       # existed. The platform builds cover Windows, macOS, Linux and Android,
       # and `icons` only diffs the generated SVG set, so 183 commits landed on
       # player/ between the public web player merging and its first deploy
@@ -664,7 +675,7 @@
       # flutter_rust_bridge codegen install (player/tool/build_web.sh), which
       # is too much for every player PR. The split is deliberate rather than
       # lazy: the rust-p2p-core-wasm check already compiles
-      # native/mydia_p2p_core for wasm32-unknown-unknown, so the crate
+      # crates/shared/mydia_p2p_core for wasm32-unknown-unknown, so the crate
       # reaching wasm is covered, and what stays uncovered here is wasm-pack's
       # packaging step, whose inputs are pinned toolchain versions that move
       # only on a deliberate bump. Dart source, which every PR touches, is
@@ -705,6 +716,11 @@
               exit 1
             fi
           done
+
+          # The deploy versions the bundle's script URLs with this. It edits
+          # files Flutter generates and fails when their format changes, so a
+          # Flutter upgrade finds out here instead of at the deploy.
+          bash tool/version_web_assets.sh build/web
 
           cp -r build/web $out/web
         '';

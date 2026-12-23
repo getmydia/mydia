@@ -1,7 +1,15 @@
 [Unit]
 Description=Drop admin and cluster ports on the public interface
+# Without DefaultDependencies=no the unit is implicitly After=sysinit.target,
+# while Before=network-pre.target puts it ahead of systemd-networkd and so of
+# cloud-init-network.service, which is Before=sysinit.target. systemd breaks
+# that cycle at every boot by dropping cloud-init-network's job; cloud-init
+# then never finishes, and apt-daily, ordered after cloud-final, never runs.
+# Debian's nftables.service is declared the same way for the same reason.
+DefaultDependencies=no
 Wants=network-pre.target
-Before=network-pre.target k3s.service
+Before=network-pre.target k3s.service shutdown.target
+Conflicts=shutdown.target
 
 [Service]
 Type=oneshot

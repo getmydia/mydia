@@ -1,0 +1,309 @@
+import { QueryClient } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { BOOTSTRAP, renderApp, stubApi, user } from "../test/app";
+import { registerEventInvalidations, startLiveEvents } from "./events";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const HEALTH = { body: { status: "ok", version: "0.1.0" } };
+
+test("sidebar_hides_admin_for_user_role", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("user") },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  for (const label of [/^Home$/, /^Movies \d+$/, /^TV Shows \d+$/, /^Calendar$/, /^Activity$/]) {
+    expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
+  }
+  expect(within(nav).queryByText("Admin")).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+});
+
+test("sidebar_shows_admin_hubs_for_admin", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": { body: { player_enabled: true, import_lists_enabled: true } },
+    "GET /api/v1/requests/stats": {
+      body: { pending: 2, approved: 0, rejected: 0, total: 2, users: [] },
+    },
+    "GET /api/v1/library/import/pending": { body: { pending: 1 } },
+    "GET /api/v1/downloads/": { body: { data: [] } },
+  });
+  renderApp("/admin/trash");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(nav).getByText("Admin")).toBeInTheDocument();
+  expect(within(nav).getByRole("link", { name: "Configuration" })).toHaveAttribute(
+    "href",
+    "/admin/quality",
+  );
+  expect(within(nav).getByRole("link", { name: "System" })).toHaveAttribute(
+    "href",
+    "/admin/status",
+  );
+  const administration = await within(nav).findByRole("link", { name: "Administration 2" });
+  expect(administration).toHaveAttribute("href", "/admin/requests");
+  // The hub holding the current page is active.
+  expect(administration).toHaveClass("menu-active");
+  expect(await within(nav).findByRole("link", { name: "Import 1" })).toHaveAttribute(
+    "href",
+    "/import",
+  );
+  expect(within(nav).getByRole("link", { name: "Import Lists" })).toHaveAttribute(
+    "href",
+    "/admin/import-lists",
+  );
+  // Hub pages are tabs on the page, not sidebar links.
+  expect(within(nav).queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Player" })).toHaveAttribute("href", "/player");
+  expect(screen.getByRole("link", { name: "Log out" })).toHaveAttribute("href", "/auth/logout");
+  expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+  expect(screen.getByRole("link", { name: "Devices" })).toHaveAttribute("href", "/devices");
+});
+
+test("player_off_hides_player_entry_points", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": { body: { player_enabled: false, import_lists_enabled: false } },
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByRole("link", { name: "Devices" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pair a player" })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: "Import Lists" })).not.toBeInTheDocument();
+});
+
+test("guest_sees_my_requests_and_request_dock", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("guest") },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(nav).getByRole("link", { name: "My Requests" })).toHaveAttribute(
+    "href",
+    "/requests",
+  );
+  const dock = document.getElementById("mobile-dock")!;
+  expect(within(dock).getByRole("link", { name: "Requests" })).toHaveAttribute("href", "/requests");
+  expect(within(dock).queryByRole("link", { name: "Movies" })).not.toBeInTheDocument();
+});
+
+test("sets_the_route_title_as_elixir", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+  });
+  const { router } = renderApp("/calendar");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() => expect(document.title).toBe("Calendar · Mydia"));
+  await router.navigate({ to: "/" });
+  await waitFor(() => expect(document.title).toBe("Home · Mydia"));
+});
+
+test("readonly_user_has_no_activity_link", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("readonly") },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(nav).getByRole("link", { name: /^Movies/ })).toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: "Activity" })).not.toBeInTheDocument();
+});
+
+test("admin_route_redirects_lower_roles_home", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("user") },
+    "GET /api/v1/health": HEALTH,
+  });
+  const { requireAuth } = await import("./auth");
+  const queryClient = new QueryClient();
+  const guard = requireAuth("admin");
+  await expect(
+    guard({ context: { queryClient }, location: { href: "/admin/users", search: {} } }),
+  ).rejects.toMatchObject({ options: { to: "/" } });
+});
+
+test("applies_user_theme_and_locale", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": {
+      body: {
+        ...user(),
+        preferences: {
+          theme: "light",
+          light_theme: "nord",
+          dark_theme: "dracula",
+          radius: "sharp",
+        },
+      },
+    },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe("nord"));
+  expect(document.documentElement.dataset.radius).toBe("sharp");
+  expect(document.documentElement.dataset.colorScheme).toBe("light");
+});
+
+class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  url: string;
+  closed = false;
+  listeners = new Map<string, ((e: MessageEvent) => void)[]>();
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.last = this;
+  }
+  addEventListener(type: string, fn: (e: MessageEvent) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  }
+  close() {
+    this.closed = true;
+  }
+  emit(type: string) {
+    for (const fn of this.listeners.get(type) ?? []) {
+      fn(new MessageEvent(type, { data: "{}" }));
+    }
+  }
+}
+
+test("live_events_invalidate_registered_topics", () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const queryClient = new QueryClient();
+  const spy = vi.spyOn(queryClient, "invalidateQueries");
+  registerEventInvalidations("test_topic_a", [["things"]]);
+  const stop = startLiveEvents(queryClient);
+  const es = FakeEventSource.last!;
+  expect(es.url).toBe("/api/v1/events");
+
+  es.emit("test_topic_a");
+  expect(spy).toHaveBeenCalledWith({ queryKey: ["things"] });
+
+  // A topic registered after the stream opened is still delivered.
+  registerEventInvalidations("test_topic_b", [["others"], ["more"]]);
+  es.emit("test_topic_b");
+  expect(spy).toHaveBeenCalledWith({ queryKey: ["others"] });
+  expect(spy).toHaveBeenCalledWith({ queryKey: ["more"] });
+
+  spy.mockClear();
+  es.emit("resync");
+  expect(spy).toHaveBeenCalledWith();
+
+  stop();
+  expect(es.closed).toBe(true);
+});
+
+test("session_check_failure_shows_an_error_with_retry", async () => {
+  let fail = true;
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": () => (fail ? { status: 500, body: {} } : { body: user("user") }),
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("navigation", { name: "Sidebar" })).toBeInTheDocument();
+});
+
+test("restriction_and_settings_events_refresh_what_they_change", () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const queryClient = new QueryClient();
+  const spy = vi.spyOn(queryClient, "invalidateQueries");
+  const stop = startLiveEvents(queryClient);
+  const es = FakeEventSource.last!;
+  const keys = () => spy.mock.calls.map(([filters]) => (filters as { queryKey: unknown }).queryKey);
+
+  es.emit("accounts.restrictions_changed");
+  expect(keys()).toEqual(expect.arrayContaining([["library"], ["me"], ["admin", "users"]]));
+  spy.mockClear();
+  es.emit("settings.config_reloaded");
+  expect(keys()).toEqual(expect.arrayContaining([["bootstrap"]]));
+  spy.mockClear();
+  es.emit("settings.library_paths_changed");
+  expect(keys()).toEqual(expect.arrayContaining([["library", "library-options"]]));
+  stop();
+});
+
+test("download_activity_refreshes_downloads_library_and_nav_queries", () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const queryClient = new QueryClient();
+  const spy = vi.spyOn(queryClient, "invalidateQueries");
+  const stop = startLiveEvents(queryClient);
+  const es = FakeEventSource.last!;
+  const keys = () => spy.mock.calls.map(([filters]) => (filters as { queryKey: unknown }).queryKey);
+
+  // `library.item_updated` is already wired: every library query (listing,
+  // home, calendar, detail) invalidates off it.
+  es.emit("library.item_updated");
+  expect(keys()).toEqual(expect.arrayContaining([["library"]]));
+  spy.mockClear();
+
+  for (const topic of [
+    "download.started",
+    "download.updated",
+    "download.completed",
+    "download.failed",
+    "download.imported",
+  ]) {
+    es.emit(topic);
+    expect(keys()).toEqual(
+      expect.arrayContaining([["downloads", "list"], ["nav", "downloads-active"], ["library"]]),
+    );
+    spy.mockClear();
+  }
+  stop();
+});
+
+test("running_jobs_follow_the_status_tracker_rules", async () => {
+  const { visibleJobs, workerName } = await import("./navData");
+  expect(workerName("Mydia.Jobs.LibraryScanner")).toBe("Library scanner");
+  expect(workerName("Mydia.Jobs.HTTPHealthCheck")).toBe("Http health check");
+  const now = Date.parse("2026-12-16T12:00:10Z");
+  const jobs = [
+    { id: 1, worker: "A", attempted_at: "2026-12-16T12:00:09Z" },
+    { id: 2, worker: "B", attempted_at: "2026-12-16T12:00:05Z" },
+  ];
+  expect(visibleJobs(jobs, now).map((j) => j.id)).toEqual([2]);
+});
+
+test("unread_release_notes_show_a_banner_until_dismissed", async () => {
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("user") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/system/changelog/notice": { body: { version: "9.1.0", older_count: 2 } },
+    "POST /api/v1/system/changelog/seen": { status: 204 },
+  });
+  renderApp("/");
+  expect(await screen.findByText(/New in Mydia v9\.1\.0/)).toHaveTextContent(
+    "New in Mydia v9.1.0 and 2 earlier releases",
+  );
+  expect(screen.getByRole("link", { name: "See what's new" })).toHaveAttribute(
+    "href",
+    "/changelog",
+  );
+  expect(document.getElementById("user-menu-changelog")).toHaveTextContent("What's new New");
+  fireEvent.click(document.getElementById("changelog-dismiss") as HTMLElement);
+  await waitFor(() => expect(document.getElementById("changelog-banner")).toBeNull());
+  expect(document.getElementById("user-menu-changelog")).not.toHaveTextContent("New");
+  expect(calls.some((c) => c.path === "/api/v1/system/changelog/seen")).toBe(true);
+});

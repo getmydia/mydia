@@ -71,12 +71,12 @@ class _NativeSidebarHostState extends ConsumerState<NativeSidebarHost> {
   }
 
   void _onEvent(NativeTabBarEvent event) {
-    if (event is NativeTabSelected && mounted) _onSelected(event.id);
+    if (event is NativeTabSelected && mounted) _onSelected(event);
   }
 
-  void _onSelected(String id) {
+  void _onSelected(NativeTabSelected event) {
     final location = widget.location;
-    switch (id) {
+    switch (event.id) {
       case kMydiaBackTabId:
         widget.onBackToMydia();
       case kSourceHeaderId:
@@ -90,6 +90,7 @@ class _NativeSidebarHostState extends ConsumerState<NativeSidebarHost> {
               location: location,
               current: current,
               onNavigate: widget.onNavigate,
+              anchorRect: _rowAnchor(event),
             ),
           );
         }
@@ -106,8 +107,19 @@ class _NativeSidebarHostState extends ConsumerState<NativeSidebarHost> {
           showSidebarEditSheet(context: context, ref: ref, location: location),
         );
       default:
-        _openRow(id);
+        _openRow(event.id);
     }
+  }
+
+  /// The macOS pane sits beside the Flutter view, so the row is a
+  /// zero-width rect on the view's leading edge, and the popover opens just
+  /// past the sidebar, level with the row. Null when native sent no extent
+  /// (iPad), which keeps the [_anchorKey] box.
+  static Rect? _rowAnchor(NativeTabSelected event) {
+    final top = event.rowTop;
+    final height = event.rowHeight;
+    if (top == null || height == null) return null;
+    return Rect.fromLTWH(0, top, 0, height);
   }
 
   /// A destination row navigates to its route; a server row selects that
@@ -187,7 +199,8 @@ class _NativeSidebarHostState extends ConsumerState<NativeSidebarHost> {
       unawaited(_channel.setVisible(visible));
     });
     // The picker's popover opens beside a narrow anchor, so this sits just
-    // inside the sidebar's trailing edge, level with the header row.
+    // inside the iPad sidebar's trailing edge, level with the header row.
+    // The macOS pick carries the row's real extent instead (_rowAnchor).
     final leading = ref.watch(nativeSidebarInsetsProvider)?.leading ?? 0;
     return IgnorePointer(
       child: Stack(

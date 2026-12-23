@@ -2,6 +2,10 @@
 
 This guide covers deploying Mydia declaratively on NixOS using the provided flake and module.
 
+!!! warning "Coming from 0.21?"
+    The module now runs the [Rust server](upgrade-to-rust.md). Start 0.21.0 once
+    and back up before you switch. See [Upgrade from 0.21](#upgrade-from-021).
+
 ## Flake Configuration
 
 ```nix
@@ -17,6 +21,13 @@ This guide covers deploying Mydia declaratively on NixOS using the provided flak
 }
 ```
 
+The module installs the package from the same flake: the server, the web player
+and the tools they need, such as ffmpeg. The first build compiles the server and
+can take a while. x86-64 and ARM (aarch64) Linux are supported.
+
+Leave out `inputs.mydia.inputs.nixpkgs.follows`: the package is built and tested
+with the nixpkgs the flake pins.
+
 ## Module Configuration
 
 ```nix
@@ -27,10 +38,19 @@ This guide covers deploying Mydia declaratively on NixOS using the provided flak
     host = "mydia.example.com";
     secretKeyBaseFile = "/run/secrets/mydia/secret_key_base";
     guardianSecretKeyFile = "/run/secrets/mydia/guardian_secret_key";
-    mediaLibraries = [ "/mnt/media/movies" "/mnt/media/tv" ];
+    mediaLibraries = [ "/mnt/media" ];
   };
 }
 ```
+
+Create the first user after the switch:
+
+```bash
+sudo mydia-cli user add you --role=admin
+```
+
+`mydia-cli` is on every user's path and needs root. It uses the service's
+database and settings. `sudo mydia-cli --help` lists the other commands.
 
 ## Module Options
 
@@ -41,12 +61,13 @@ Every option lives under `services.mydia`.
 | Option | Type | Default | Purpose |
 |---|---|---|---|
 | `enable` | bool | `false` | Turn the service on |
-| `package` | package | the flake's | Which build to run |
+| `package` | package | the flake's | Which build to run. One package serves both databases. |
 | `host` | str | `"localhost"` | Public hostname, used for URL generation |
 | `port` | port | `4000` | Web interface port |
-| `listenAddress` | str | `"127.0.0.1"` | Bind address. Change it or put a proxy in front. |
+| `listenAddress` | str | `"127.0.0.1"` | Bind address: an IPv4 address, or `"::"` for all. Change it or put a proxy in front. |
 | `dataDir` | path | `"/var/lib/mydia"` | Application data directory |
-| `mediaLibraries` | list of paths | `[]` | Paths the service is granted read access to |
+| `mediaLibraries` | list of paths | `[]` | Folders the service may write to. See [Media folders](#media-folders). |
+| `torrentDownloadDir` | path | `"${dataDir}/downloads"` | Where the built-in torrent client saves downloads |
 | `user` / `group` | str | `"mydia"` | Service account |
 | `openFirewall` | bool | `false` | Open `port` in the firewall |
 | `logLevel` | enum | `"info"` | `debug`, `info`, `warning`, or `error` |
@@ -55,6 +76,29 @@ Every option lives under `services.mydia`.
 `extraEnvironment` is the escape hatch: anything in
 [Environment Variables](../reference/environment-variables.md) can be set through
 it, including feature flags such as `ENABLE_PLAYER` and `ENABLE_REMOTE_ACCESS`.
+These values end up in the Nix store, which every user can read, so do not put
+secrets there.
+
+`openFirewall` opens only `port`. Open these yourself if you need them:
+
+- TCP 4443, for the mobile app to reach the server directly on your network.
+- TCP and UDP 51413, for the built-in torrent client to accept connections.
+
+### Media folders
+
+The service sees the rest of the system as read-only. `mediaLibraries` lists what
+it may write to: your libraries, and the folder your download client saves to.
+
+If downloads and libraries share a disk, list the folder that contains both
+(`/mnt/media`) instead of each one. Mydia can then hard link a download into the
+library. With separate entries it has to copy, which takes time and disk space.
+
+The service also needs ordinary file permissions there. The usual way is a shared
+group:
+
+```nix
+users.users.mydia.extraGroups = [ "media" ];
+```
 
 ### Secrets
 
@@ -66,25 +110,33 @@ it, including feature flags such as `ENABLE_PLAYER` and `ENABLE_REMOTE_ACCESS`.
 Both are read from files rather than set inline, so secrets never land in the Nix
 store.
 
-Each file must exist and be non-empty. An empty secrets file is now a startup
-failure naming the variable, rather than something the service boots through:
-a blank signing key would otherwise be accepted and used to both sign and
-verify tokens. Generate one with `mix guardian.gen.secret` or
-`openssl rand -base64 48`.
+Each must hold at least 32 characters. Generate one with
+`openssl rand -base64 48`. The service does not start with a missing or empty
+file, and its log names the variable.
 
 ### Database
 
 | Option | Type | Default | Purpose |
 |---|---|---|---|
-| `database.type` | `"sqlite"` or `"postgres"` | `"sqlite"` | Backend. Must match the package variant. |
+| `database.type` | `"sqlite"` or `"postgres"` | `"sqlite"` | Backend |
 | `database.path` | path | `"/var/lib/mydia/mydia.db"` | SQLite file (sqlite only) |
-| `database.host` | str | `"localhost"` | Postgres host |
+| `database.host` | str | `"localhost"` | Postgres host. Not used with `createLocally`. |
 | `database.port` | port | `5432` | Postgres port |
 | `database.name` | str | `"mydia"` | Postgres database |
 | `database.user` | str | `"mydia"` | Postgres user |
-| `database.passwordFile` | path or null | `null` | Not needed with local peer auth |
-| `database.createLocally` | bool | `true` | Provision a local PostgreSQL instance |
-| `database.sslMode` | `"verify"` or `"disable"` | `"disable"` | Use `verify` for remote Postgres over SSL |
+| `database.passwordFile` | path or null | `null` | File with the password. Not needed with `createLocally`. |
+| `database.createLocally` | bool | `true` | Provision a local PostgreSQL instance. Mydia signs in as its system user, without a password. `database.name` and `database.user` must be the same. |
+| `database.sslMode` | `"verify"` or `"disable"` | `"disable"` | `verify` requires TLS and checks the certificate. Not used with `createLocally`. |
+
+With `sslMode = "verify"` the certificate must come from an authority your system
+trusts. To add a private one:
+
+```nix
+security.pki.certificateFiles = [ ./my-ca.pem ];
+```
+
+A self-signed server certificate is refused. Create an authority and have it
+sign the server's certificate.
 
 ### OIDC
 
@@ -103,7 +155,9 @@ caveat there if you are not serving Mydia over https.
 ### Download clients
 
 `downloadClients` is an attribute set. Each entry takes `type`, `host`, `port`,
-`username`, `passwordFile`, and `useSsl`:
+`username`, `passwordFile`, and `useSsl`. The types are `qbittorrent`,
+`transmission`, `rqbit`, `rtorrent`, `sabnzbd` and `nzbget`. For SABnzbd,
+`passwordFile` holds the API key.
 
 ```nix
 services.mydia.downloadClients = {
@@ -117,6 +171,9 @@ services.mydia.downloadClients = {
 };
 ```
 
+The entry's name is the client's name in Mydia. A client you added in the web
+interface under the same name wins.
+
 ### FlareSolverr
 
 | Option | Type | Default |
@@ -125,6 +182,83 @@ services.mydia.downloadClients = {
 | `flareSolverr.url` | str | `"http://localhost:8191"` |
 | `flareSolverr.timeout` | int | `60000` |
 | `flareSolverr.maxTimeout` | int | `120000` |
+
+## Hardware transcoding
+
+The service has access to the GPU. Turn on the graphics drivers, and add the video
+driver your card needs:
+
+```nix
+hardware.graphics = {
+  enable = true;
+  extraPackages = [ pkgs.intel-media-driver ]; # Intel, Broadwell and newer
+};
+```
+
+AMD needs nothing beyond `enable`.
+
+## Change the package
+
+`override` changes what the package contains:
+
+```nix
+services.mydia.package = mydia.packages.x86_64-linux.default.override {
+  webPlayer = null;    # leave out the web player
+  ffmpeg = pkgs.ffmpeg; # another ffmpeg build
+};
+```
+
+## Upgrade from 0.21
+
+Your configuration carries over: the options have the same names, and the data
+stays where it is.
+
+1. Pin the flake to `github:getmydia/mydia/v0.21.0`, switch, and open the web
+   interface once. The Rust server opens a database only if 0.21.0 has brought it
+   up to date. Otherwise it refuses to start and changes nothing.
+2. Stop Mydia and make a copy to go back to. Use your own paths and names if you
+   changed `dataDir` or the `database` options:
+
+    ```bash
+    sudo systemctl stop mydia
+    sudo cp -a /var/lib/mydia /var/lib/mydia-before-rust
+    # Only if databasePath is outside dataDir
+    sudo cp -a /srv/mydia/mydia.db* /var/lib/mydia-before-rust/
+    # PostgreSQL only. For a server on another machine, add -h and -U
+    sudo -u postgres pg_dump mydia > mydia.sql
+    ```
+
+    Check that the copy holds `mydia.db`, or that `mydia.sql` has the
+    line `PostgreSQL database dump complete` near its end.
+
+3. Remove the version from the flake's URL, run `nix flake update mydia`, and
+   switch.
+
+Check these if you use them:
+
+- **`downloadClients`**: 0.21 ignored them, so you may have added the same client in
+  the web interface. Both now show up. Remove one, or give them the same name.
+  For a client on another machine, set `useSsl` if it offers TLS: without it the
+  password crosses the network unencrypted.
+- **`mediaLibraries`**: 0.21 could only read these folders. Mydia can now write to
+  them, which importing and deleting need. Remove a folder from the list to keep it
+  read-only.
+- **`database.sslMode = "verify"`**: 0.21 connected without TLS. A connection to
+  another machine now fails unless the server offers a certificate your system
+  trusts.
+- **`database.createLocally`**: 0.21 let every account on the machine open the
+  database. Now only Mydia's system user can, over the Unix socket.
+- **`databasePath`** is now `database.path`. The old name still works, with a
+  warning.
+
+To go back, stop Mydia, restore the copy and the dump, and pin 0.21.0 again. See
+[Go back](upgrade-to-rust.md#go-back).
+
+## What is not included
+
+The [built-in VPN](../reference/environment-variables.md#built-in-torrent-client)
+works only in the Docker image. On NixOS, run a VPN on the system, or a download
+client behind one.
 
 ## Worked Examples
 
@@ -141,5 +275,5 @@ which is the authoritative option list if this page ever falls behind.
 
 - [Managing Libraries](manage-libraries.md) - Point Mydia at the paths you listed in `mediaLibraries`
 - [Reverse Proxy](reverse-proxy.md) - Put TLS in front of `listenAddress`
-- [Backing Up and Restoring](backup-restore.md) - The unit snapshots the SQLite database before migrating, nothing backs up the rest of `dataDir` for you
+- [Backing Up and Restoring](backup-restore.md) - Mydia snapshots the SQLite database before migrating, nothing backs up the rest of `dataDir` for you
 - [Monitoring and Logs](monitor-and-logs.md) - Where to look when the unit misbehaves

@@ -1,0 +1,19 @@
+# Allowances for `parity check`'s wiring rules (parity/src/wiring.rs).
+#
+# [hook_defaults]: a production implementation of a hook trait (a trait in
+# crates/features/<slice>/src/hooks.rs) that keeps one of the trait's default
+# method bodies. Default bodies are no-ops, so each key here is either right
+# for that implementation or a known gap; say which. Keys are
+# "<Trait>::<method> for <Impl>". A key for a method that is now implemented
+# fails the check, so remove it when the gap is fixed.
+
+[hook_defaults]
+# SinglePath is the one-library view the metadata matcher hands to the
+# library's unattended ingest rules; they read only list/get/roots.
+"LibraryPathDirectory::all_roots for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::category_paths for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::default_path for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::disabled for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::display_name for SinglePath" = "matcher view of one library; ingest rules never call it"
+"LibraryPathDirectory::record_scan for SinglePath" = "matcher view of one library; ingest rules never call it"
+

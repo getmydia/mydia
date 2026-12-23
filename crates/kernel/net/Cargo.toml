@@ -1,0 +1,37 @@
+[package]
+name = "mydia-net"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+bytes.workspace = true
+mydia-config = { path = "../config" }
+percent-encoding = "2"
+# `rustls-no-provider`: the ring provider iroh already uses is installed
+# before the first client is built, so aws-lc-rs never enters the build.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde.workspace = true
+serde_json.workspace = true
+# Encodes and decodes the DNS messages of `tunnel_dns`. iroh already brings it
+# in; it has no network code of its own.
+simple-dns = "0.13"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "time"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+mydia-db = { path = "../db", features = ["harness"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "test-util", "time"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

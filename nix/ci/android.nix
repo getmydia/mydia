@@ -1,6 +1,6 @@
 # Build / Android's two cache entries. The APK build itself stays outside
-# the sandbox (.github/ci.md, "Build / Android runs when its inputs
-# change"); these let ci.yml skip it when nothing it reads changed, and
+# the sandbox (.github/ci.md, "Platform builds run after
+# merge"); these let ci-platforms.yml skip it when nothing it reads changed, and
 # fetch most of its toolchain instead of assembling it.
 #
 #   ciAndroid.shell   devShells.android's inputDerivation: every store path
@@ -9,10 +9,10 @@
 #                     composition, which is unfree and must not reach the
 #                     public cache (scripts/ci-android-shell-push.sh).
 #   ciAndroid.stamp   a marker naming the shell and the files the APK build
-#                     reads, with no store references. Build / Android pushes it after the APK builds
-#                     and passes its ABI check; ci-plan.sh reports `android`
-#                     true while the cache lacks it, so a run whose Android
-#                     inputs already built once skips the job.
+#                     reads, with no store references. Build / Android
+#                     pushes it after the APK builds and passes its ABI check; ci-android-stamp.sh looks for it,
+#                     so a run whose Android inputs already built once
+#                     skips the build.
 #
 # Neither is a check or a ciInternal entry: the checks matrix would build
 # the stamp without the APK, and scripts/nix-cache-push.sh pushes every
@@ -39,9 +39,9 @@
           ci.sources.playerApp
           ci.sources.playerAndroid
           (ci.sources.playerCrate "mydia_player_p2p")
-          (at "priv/graphql/schema.graphql")
+          (at "parity/graphql/schema.graphql")
           (at "scripts/check-apk-abis.sh")
-          (at ".github/workflows/ci.yml")
+          (at ".github/workflows/ci-platforms.yml")
         ])
         (fs.fileFilter (file: file.hasExt "md") root);
 

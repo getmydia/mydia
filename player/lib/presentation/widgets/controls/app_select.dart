@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,7 +5,7 @@ import '../../../core/player/input_capabilities.dart';
 import '../../../core/theme/palette.dart';
 import '../../../core/theme/surface_roles.dart';
 import '../focus_emphasis.dart';
-import '../media_context_menu.dart' show popupPositionBelow;
+import 'app_menu.dart';
 import 'press_scale.dart';
 
 /// One choice of an [AppSelect].
@@ -71,7 +69,7 @@ class AppSelect<T> extends StatefulWidget {
 
   static const fieldKey = ValueKey('app-select-field');
   static const chevronKey = ValueKey('app-select-chevron');
-  static const checkKey = ValueKey('app-select-check');
+  static const checkKey = AppMenuKeys.check;
 
   static const double fieldHeight = 40;
   static const double hitHeight = 48;
@@ -90,39 +88,30 @@ class _AppSelectState<T> extends State<AppSelect<T>> {
 
   Future<void> _openMenu(BuildContext anchor) async {
     if (!widget.enabled || _open) return;
-    final position = popupPositionBelow(anchor);
     final box = anchor.findRenderObject();
-    if (position == null || box is! RenderBox) return;
+    if (box is! RenderBox || !box.hasSize) return;
     final width = box.size.width;
     // The menu shows these rows; resolve the pick against them, not against
     // whatever items the field has by the time it closes.
     final items = List.of(widget.items);
     final selected = _selectedIndex;
-    final palette = context.palette;
 
     _open = true;
     // Indices, not values: a nullable T has null as a real choice, and
-    // showMenu also answers null when dismissed.
-    final picked = await showMenu<int>(
-      context: context,
-      position: position,
-      constraints: BoxConstraints(
-        minWidth: width,
-        maxWidth: math.max(width, 280),
-      ),
-      items: [
+    // showAppMenu also answers null when dismissed.
+    final picked = await showAppMenu<int>(
+      context,
+      anchor: AppMenuAnchor.below(anchor),
+      minWidth: width,
+      initialFocusIndex: selected < 0 ? 0 : selected,
+      entries: [
         for (var i = 0; i < items.length; i++)
-          _AppSelectEntry(
-            autofocus: i == (selected < 0 ? 0 : selected),
-            child: PopupMenuItem<int>(
-              key: items[i].key,
-              value: i,
-              child: _MenuRow(
-                item: items[i],
-                checked: i == selected,
-                palette: palette,
-              ),
-            ),
+          AppMenuItem<int>(
+            key: items[i].key,
+            value: i,
+            label: items[i].label,
+            icon: items[i].icon,
+            checked: i == selected,
           ),
       ],
     );
@@ -253,115 +242,4 @@ class _AppSelectState<T> extends State<AppSelect<T>> {
       },
     );
   }
-}
-
-/// A menu row: optional icon, the label, and a check on the current value.
-class _MenuRow<T> extends StatelessWidget {
-  const _MenuRow({
-    required this.item,
-    required this.checked,
-    required this.palette,
-  });
-
-  final AppSelectItem<T> item;
-  final bool checked;
-  final MydiaPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    final icon = item.icon;
-    return Semantics(
-      selected: checked,
-      child: Row(
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 18, color: palette.textSecondary),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Text(
-              item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 18,
-            child: checked
-                ? Icon(
-                    Icons.check_rounded,
-                    key: AppSelect.checkKey,
-                    size: 18,
-                    color: palette.primary,
-                  )
-                : null,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Wraps a menu row so the television Back key closes the menu (Escape
-/// already does, through the app's DismissIntent), and so the current row
-/// takes focus when the menu opens.
-class _AppSelectEntry extends PopupMenuEntry<int> {
-  const _AppSelectEntry({required this.child, required this.autofocus});
-
-  final PopupMenuItem<int> child;
-  final bool autofocus;
-
-  @override
-  double get height => child.height;
-
-  @override
-  bool represents(int? value) => child.represents(value);
-
-  @override
-  State<_AppSelectEntry> createState() => _AppSelectEntryState();
-}
-
-class _AppSelectEntryState extends State<_AppSelectEntry> {
-  final FocusNode _node = FocusNode(
-    canRequestFocus: false,
-    skipTraversal: true,
-    debugLabel: 'AppSelect entry',
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.autofocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        for (final node in _node.descendants) {
-          if (node.canRequestFocus && !node.skipTraversal) {
-            node.requestFocus();
-            return;
-          }
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _node.dispose();
-    super.dispose();
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.goBack ||
-            event.logicalKey == LogicalKeyboardKey.browserBack)) {
-      Navigator.of(context).pop();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      Focus(focusNode: _node, onKeyEvent: _onKey, child: widget.child);
 }

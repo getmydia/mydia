@@ -53,7 +53,7 @@ authors never hand-write the generated binding boilerplate.
 
 A plugin is a Wasm **component** built for `wasm32-wasip2` against the
 canonical WIT contract `mydia:plugin@1.8.0`, living at
-`native/mydia_plugin_sdk/wit/plugin.wit`.
+`crates/shared/mydia_plugin_sdk/wit/plugin.wit`.
 
 It **exports** handlers the host calls (events, schedules, the setup wizard,
 health checks, pages, shelves) and **imports** the host's capabilities (HTTP,
@@ -169,7 +169,7 @@ grant on every call rather than trusting the manifest.
 
 There is a third path, for the plugin you are still writing. A **sideloaded**
 plugin is installed from a `.wasm` file and manifest on the operator's own disk,
-with `mix mydia.plugin install` in development or `mydia-cli plugin install` in
+with `./dev plugin install` in development or `mydia-cli plugin install` in
 production. Its bytes are trusted the way the override directory is: the file
 came from the operator, so there is no catalog hash to verify against. Its
 capabilities are not trusted. It installs inactive and waits for approval like
@@ -301,7 +301,7 @@ instance whenever they choose, and a plugin author has no way to know which
 host version any given installation is running. `min_host_version` lets a
 plugin that genuinely needs a capability, event, or host function added in a
 specific release say so explicitly. Mydia refuses to activate a plugin whose
-floor exceeds the running host with a clear "requires mydia >= X" message,
+floor exceeds the running host with a clear "requires Mydia >= X" message,
 before instantiation, rather than instantiating it anyway and failing in a way
 that looks like a mysterious runtime bug. A guest that imports a function newer
 than the host serves cannot link, so the floor lets an older host decline it

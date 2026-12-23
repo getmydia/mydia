@@ -1,0 +1,423 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:plugin_instances.enabled"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
+
+[[entry]]
+id = "config:plugin_instances.legacy_source"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::legacy_plex_media_servers_translate_to_plex_plugin_instances",
+]
+notes = "Deprecated Plex `MEDIA_SERVER_<N>_*` and `media_servers:` declarations translate to `plex` plugin instances with `legacy_source = \"media_servers\"`, name from the declaration, `enabled != false`, and url/token settings present when non-blank; non-plex entries stay media servers. The deprecation warning is logged once per boot. Translated entries sync as declared runtime instances (`runtime_key = name`) and repeated declarations dedupe by `(plugin, name)` with the first winning."
+
+[[entry]]
+id = "config:plugin_instances.name"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
+
+[[entry]]
+id = "config:plugin_instances.plugin"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+  "mydia-plugins::runtime_config::tests::instance_slug_validation_matches_elixir",
+]
+
+[[entry]]
+id = "config:plugin_instances.settings"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
+
+[[entry]]
+id = "config:plugin_settings.settings"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
+
+[[entry]]
+id = "config:plugin_settings.slug"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
+
+[[entry]]
+id = "config:plugin_sources.public_key"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+  "mydia-plugins::signature::tests::verifies_real_minisign_legacy_and_prehashed_fixtures",
+]
+
+[[entry]]
+id = "config:plugin_sources.url"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
+
+[[entry]]
+id = "config:plugins.fuel_enabled"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::integration::platform::kv_store_enforces_quotas_and_link_prefix_sweep",
+]
+
+[[entry]]
+id = "config:plugins.fuel_limit"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.index_public_key"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::index::tests::official_source_uses_compiled_key_and_override",
+]
+
+[[entry]]
+id = "config:plugins.index_url"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::index::tests::official_source_uses_compiled_key_and_override",
+]
+
+[[entry]]
+id = "config:plugins.invocation_timeout_ms"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.memory_limit_bytes"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.override_dir"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.page_http_timeout_ms"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.page_timeout_ms"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.pool_size"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.schedule_timeout_ms"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.setup_timeout_ms"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
+
+[[entry]]
+id = "config:plugins.store_max_bytes"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::integration::platform::kv_store_enforces_quotas_and_link_prefix_sweep",
+]
+
+[[entry]]
+id = "config:plugins.store_max_keys"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::integration::platform::kv_store_enforces_quotas_and_link_prefix_sweep",
+]
+
+[[entry]]
+id = "cron:* * * * * Mydia.Jobs.PluginScheduler"
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir",
+]
+
+[[entry]]
+id = "cron:0 7 * * * Mydia.Jobs.PluginUpdateCheck"
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir",
+]
+
+[[entry]]
+id = "cron:30 4 * * * Mydia.Jobs.PluginLogCleanup"
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir",
+]
+
+[[entry]]
+id = "job:Mydia.Jobs.PluginLogCleanup"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::jobs::plugin_log_cleanup_worker_prunes_by_age_and_invocation_cap",
+  "mydia-plugins::integration::platform::logs_recent_query_and_prune",
+]
+notes = "Worker, args defaults and cron implemented; the Oban worker execution path (age and max-invocations retention) and Logs.prune are covered by tests."
+
+[[entry]]
+id = "job:Mydia.Jobs.PluginScheduler"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::jobs::plugin_scheduler_worker_ticks_live_guest_pool_and_records_schedule",
+  "mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir",
+]
+notes = "Worker, unique options, cron, scheduler_tick/effective_interval and connections_invalid handling implemented; the worker ticks the live wasmtime guest pool (on-schedule fixture), records last_scheduled_at/reset failures and honors the interval gate."
+
+[[entry]]
+id = "job:Mydia.Jobs.PluginUpdateCheck"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::jobs::plugin_update_check_worker_runs_without_sources_and_with_unreachable_source",
+  "mydia-plugins::integration::platform::index_entries_browse_detects_update_only_from_same_origin",
+]
+notes = "Worker, cron and check_for_updates implemented; the worker execution path is exercised with no installed plugins and with an installed plugin plus an unreachable/blocked source, and update comparison is unit tested. A successful signed-catalog fetch over a live source is not exercised in tests (no outbound network); the catalog verify/signature paths are covered by the minisign fixture tests."
+
+[[entry]]
+id = "job:Mydia.Jobs.ShelfFill"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::jobs::shelf_fill_worker_fills_live_guest_shelf",
+  "mydia-plugins::integration::platform::shelves_fill_verify_rate_add_and_stale_refresh",
+  "mydia-plugins::integration::hooks::default_hooks_shelf_verification_applies_content_restrictions",
+]
+notes = "Worker and fill pipeline implemented; the Oban worker execution path runs a live 1.7 guest shelf fill, cancels a missing shelf_id and skips/keeps unknown or fresh shelves; fill/verify/rate/stale-refresh are verified by the service test and restricted verification by the hooks test."
+
+[[entry]]
+id = "job:Mydia.Plugins.Notifier.Delivery"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::jobs::notifier_delivery_worker_delivers_and_cancels",
+]
+notes = "Worker implemented (durable delivery payload with config.webhook_url, cancellation for missing instance/slug or no webhook_url); the Oban execution path is exercised with a guest-runtime double returning delivered=true, cancellation paths, and the config injection. The default WasmtimeRuntime executes guest components; no test POSTs a webhook through a bundled notifier guest."
+
+[[entry]]
+id = "page:/admin/plugins"
+status = "ported"
+evidence = [
+  "plugins.spec.ts::admin_plugins_page_sideloads_lists_logs_and_removes_plugin",
+  "mydia-server::integration::plugins_api::plugins_api_auth_lifecycle_settings_logs_sources_and_openapi",
+]
+notes = "SPA `/admin/plugins` page ported: installed plugin rows (provenance/status/re-approval/shelf-failure/instance badges, clamped description, network hosts), Browse store modal with catalog states, capability-approval modal (host-owned capability summary, publisher/replaces warnings), approve/re-approve, enable/disable, settings modal (schema fields, visible_when, events chips, write-only secrets) with role ceilings, logs modal (activity-log level/query filters, network requests and test-event trigger), detail modal, remove confirmation, plugin sources card (preview/trust-and-add/remove) and a sideload modal; component tests in web/src/features/plugins/AdminPluginsPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. The logs modal's Network tab lists the plugin's `plugin.http_request` rows (`GET /{slug}/requests`) and both tabs tail live (`plugins.log_added`, `activity.created`). The update-available badge comes from the newest `plugin.update_available` row (`available_update`) and goes away once that version is installed, where Elixir keeps it until the event is pruned. Fields set through the environment or config file (`env_keys`) are read-only in the settings modal and dropped from its saves. SIMPLIFIED: the SPA adds a Revoke action in the detail modal (Elixir's admin UI has no revoke control) and a sideload modal (Elixir sideloads only via the CLI), both with SPA-authored strings. SIMPLIFIED: the sideload modal opens from the Browse store modal (Elixir has no sideload in the admin UI), so the default page header matches Elixir. The three plugins Elixir bundles in `priv/plugins` (plex, simkl_sync, webhook-notifier) are embedded manifests and `.wasm` artifacts seeded approved and enabled at boot; `report-sync-run` records `sync_runs` rows through `MediaServers::record_run`, and the dispatcher parses `activity.created`/`activity.record` envelopes to invoke `on-event` handlers and mark shelves stale."
+
+[[entry]]
+id = "page:/integrations"
+status = "ported"
+evidence = [
+  "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
+]
+notes = "SPA `/integrations` page ported: connectable plugins with host-run device flow (verification URL, user code, polling with slow_down interval backoff, pending/expired/denied handling), connect/reconnect, disconnect confirmation, admin-linked account list, standing plugin permission grants with revoke; component tests in web/src/features/plugins/IntegrationsPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. Linked accounts name the instance and the plugin (`instance_name`, `plugin_name`)."
+
+[[entry]]
+id = "page:/plugins/:slug"
+status = "ported"
+evidence = [
+  "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
+]
+notes = "SPA `/plugins/:slug` page host ported: page-session minting (session id, frame token, choices), sandboxed iframe with frame_token URL, theme bridge on load and color-scheme changes, write-confirmation modal from POST /{slug}/pending with confirm/deny posting mydia confirmed/denied/expired messages and ignoring requests while a decision is pending, Activity link; component tests in web/src/features/plugins/PluginPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. A missing, disabled or not-granted page goes to `/`, as in Elixir. An open page gets a new frame token every 45 minutes (`POST /{slug}/page-session/{session_id}/token`)."
+
+[[entry]]
+id = "page:/plugins/:slug/activity"
+status = "verified"
+evidence = [
+  "plugins.spec.ts::plugin_pages_integrations_and_activity_render_for_signed_in_user",
+]
+notes = "SPA `/plugins/:slug/activity` page ported: the signed-in user's journal grouped by batch newest first, applied/undone/conflict/irreversible statuses, per-entry undo and batch undo with Elixir's flash messages; component tests in web/src/features/plugins/PluginActivityPage.test.tsx and Playwright e2e in web/e2e/plugins.spec.ts. The API (like Elixir's Journal.list/3) has only a limit, so the page lists the first 100 entries with no filters or pagination; plugin logs stay in the admin logs modal as in Elixir."
+
+[[entry]]
+id = "route:GET /plugins/:slug/app"
+status = "verified"
+evidence = [
+  "mydia-server::integration::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
+
+[[entry]]
+id = "route:GET /plugins/:slug/app/*path"
+status = "verified"
+evidence = [
+  "mydia-server::integration::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
+
+[[entry]]
+id = "route:OPTIONS /plugins/:slug/app"
+status = "verified"
+evidence = [
+  "mydia-server::integration::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
+
+[[entry]]
+id = "route:OPTIONS /plugins/:slug/app/*path"
+status = "verified"
+evidence = [
+  "mydia-server::integration::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
+
+[[entry]]
+id = "route:POST /plugins/:slug/app"
+status = "ported"
+evidence = [
+  "mydia-server::integration::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+  "mydia-plugins::integration::platform::data_list_namespaces_paginate_serialize_and_watch_history",
+  "mydia-plugins::integration::platform::page_media_add_prepares_and_executes_through_hooks",
+  "mydia-plugins::integration::platform::page_media_add_undo_removes_the_item_unless_in_use",
+  "mydia-plugins::integration::platform::host_watch_functions_forward_watched_at_and_reject_malformed",
+  "mydia-plugins::integration::hooks::default_hooks_data_list_pages_paginate_and_filter",
+  "mydia-plugins::integration::hooks::default_hooks_progress_page_paginates_and_serializes",
+  "mydia-plugins::integration::hooks::default_hooks_watch_history_lists_newest_with_show_id",
+  "mydia-plugins::integration::hooks::default_hooks_watch_state_honors_watched_at_and_authoritative_flag",
+  "mydia-plugins::integration::hooks::default_hooks_catalog_search_applies_content_restrictions",
+  "mydia-plugins::integration::hooks::default_hooks_downloads_and_collections_match_page_reads",
+  "mydia-plugins::integration::hooks::default_hooks_prepare_and_execute_media_add_create_then_find_existing",
+  "mydia-plugins::integration::hooks::default_hooks_media_add_undo_removes_the_item_and_respects_in_use",
+  "mydia-plugins::integration::hooks::default_hooks_media_add_uses_instance_and_user_add_defaults",
+  "mydia-plugins::integration::hooks::page_watch_state_description_names_the_episode_and_page_write_is_authoritative",
+  "mydia-plugins::host_functions::tests::parse_watched_at_accepts_rfc3339_and_rejects_malformed_values",
+  "mydia-plugins::integration::frame_token::frame_token_binds_to_the_password_hash_fingerprint",
+]
+notes = "Frame-token payload, query/body forwarding, CORS/CSP and host/guest handling verified. `DefaultHooks` implements the `data-list` `media_item`/`library_item`/`playback_progress` pages (library `list_items_page`/`list_library_items_page`, streaming `Playback::list_user_progress_page`), `watch_history` (streaming `Playback::list_user_history`, resolving an episode row's media-item-id to its show), authoritative watch writes with `watched-at`, page `media-add` prepare/execute/undo (the item is removed through `Library::in_use` and `Library::delete_media_item`, as `PageWrites.undo/6` for `media_add`), catalog RemoteFilter restrictions (metadata `filter_results`, including the restricted three-page walk) and the page collection/download reads (active-download filter with live status and system collections such as Favorites). A page write and its journal row commit or roll back in one database transaction through the slices' transaction-joining service APIs. Shelf fills exclude every title the whole library owns (`owned_external_keys`, `Library::owned_provider_keys`) and verify restricted users' picks with `RemoteFilter`'s category and age rules over the resolved metadata (`metadata_allowed`). Page `media-add` resolves `Media.AddDefaults.resolve/3` (`Library::resolve_add_defaults`: explicit options, franchise library, user `add_*` preferences via `AddPreferences`, instance settings and defaults for library path/quality profile/monitored/season monitoring/search-on-add), inserts through `Library::add_media`, queues `MovieSearch` immediately for a movie when `search_on_add` and `EpisodeFetch` for a show."
+
+[[entry]]
+id = "route:POST /plugins/:slug/app/*path"
+status = "verified"
+evidence = [
+  "mydia-server::integration::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
+
+[[entry]]
+id = "table:plugin_account_links"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_configs"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_instances"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_kv"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_logs"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_pending_writes"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_shelf_dismissals"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_shelf_items"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_shelves"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_sources"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_write_grants"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:plugin_write_journal"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]
+
+[[entry]]
+id = "table:user_integrations"
+status = "verified"
+evidence = [
+  "mydia-plugins::integration::entities::entities_load_from_baseline",
+]

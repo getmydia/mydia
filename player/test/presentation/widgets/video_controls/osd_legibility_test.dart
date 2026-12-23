@@ -49,17 +49,19 @@ void main() {
         expect(osdContrast(palette.textSecondary), greaterThanOrEqualTo(4.5));
       });
 
-      // The accent is drawn as text and icon colour on the OSD (toast actions,
-      // selected-state checks). The macOS accent is the viewer's, so check
-      // every accent System Settings offers.
+      // The accent is drawn as text and icon colour on the OSD (selected-state
+      // checks, the played span) as primaryOnOsd. The macOS accent is the
+      // viewer's, so check every accent System Settings offers.
       final primaries = preset == ThemePreset.macos
           ? {
               for (final a in macAccents.entries)
-                'macos/${a.key}': preset.palette(systemAccent: a.value).primary,
+                'macos/${a.key}': preset
+                    .palette(systemAccent: a.value)
+                    .primaryOnOsd,
             }
-          : {preset.name: palette.primary};
+          : {preset.name: palette.primaryOnOsd};
       primaries.forEach((name, primary) {
-        test('$name: primary clears 4.5:1 on the OSD fill', () {
+        test('$name: primaryOnOsd clears 4.5:1 on the OSD fill', () {
           expect(osdContrast(primary), greaterThanOrEqualTo(4.5));
         });
       });

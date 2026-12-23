@@ -1,0 +1,28 @@
+{
+ "season_number": 1,
+ "name": "Season 1",
+ "overview": "High school chemistry teacher...",
+ "air_date": "2008-01-20",
+ "poster_path": "/s1.jpg",
+ "episodes": [
+  {
+   "season_number": 1,
+   "episode_number": 1,
+   "name": "Pilot",
+   "overview": "Walter...",
+   "air_date": "2008-01-20",
+   "runtime": 58,
+   "still_path": "/e1.jpg",
+   "vote_average": 8.3,
+   "vote_count": 300
+  },
+  {
+   "season_number": 1,
+   "episode_number": 2,
+   "name": "Cat's in the Bag...",
+   "air_date": "2008-01-27",
+   "runtime": 48,
+   "still_path": null
+  }
+ ]
+}

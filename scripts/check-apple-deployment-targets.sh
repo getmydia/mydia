@@ -20,7 +20,7 @@ ios_found=""
 macos_found=""
 
 # A dotted version literal. Kept on its own line, well away from any path
-# containing the word the Check / Flutter Pin scan looks for, so that scan
+# containing the word the Flutter pin scan looks for, so that scan
 # never sees a version pattern and that word on one line.
 num='[0-9][0-9.]*[0-9]'
 

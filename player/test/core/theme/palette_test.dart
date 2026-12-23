@@ -80,21 +80,32 @@ void main() {
       expect(Palettes.macos(const Color(0xFFBF5AF2)).ambientTint, isFalse);
     });
 
-    test('accents that are already legible come through unchanged', () {
-      for (final name in ['yellow', 'green']) {
-        final accent = macAccents[name]!;
-        expect(Palettes.macos(accent).primary, accent, reason: name);
+    test('every system accent is the exact system colour on the window', () {
+      for (final MapEntry(key: name, value: accent) in macAccents.entries) {
+        final p = Palettes.macos(accent);
+        expect(p.primary, accent, reason: name);
+        expect(
+          contrastRatio(p.primary, p.background),
+          greaterThanOrEqualTo(4.55),
+          reason: name,
+        );
       }
     });
 
-    test('a failing accent is lifted and keeps its hue', () {
+    test('accents already legible on the OSD are not lifted there', () {
+      for (final name in ['yellow', 'green', 'orange']) {
+        final accent = macAccents[name]!;
+        expect(Palettes.macos(accent).primaryOnOsd, accent, reason: name);
+      }
+    });
+
+    test('a failing accent is lifted on the OSD only and keeps its hue', () {
       final blue = macAccents['blue']!;
-      final lifted = Palettes.macos(blue).primary;
+      final p = Palettes.macos(blue);
+      expect(p.primary, blue);
+      final lifted = p.primaryOnOsd;
       expect(lifted, isNot(blue));
-      expect(
-        contrastRatio(lifted, Palettes.macos(blue).background),
-        greaterThanOrEqualTo(4.5),
-      );
+      expect(lifted, Palettes.osdAccent(blue));
       final before = Hct.fromInt(blue.toARGB32());
       final after = Hct.fromInt(lifted.toARGB32());
       expect(after.tone, greaterThan(before.tone));
@@ -102,7 +113,7 @@ void main() {
       expect(math.min(drift, 360 - drift), lessThan(1.0));
     });
 
-    test('on-primary and focus derive from the lifted accent', () {
+    test('on-primary and focus derive from the accent', () {
       final p = Palettes.macos(Palettes.macosDefaultAccent);
       expect(p.onPrimary, onColorFor(p.primary));
       expect(
@@ -202,6 +213,11 @@ void main() {
           );
         },
       );
+
+      test('${d.name}: the OSD accent derives from the window accent', () {
+        final p = Palettes.linux(d, null);
+        expect(p.primaryOnOsd, Palettes.osdAccent(p.primary));
+      });
 
       test('${d.name}: extreme accents stay legible', () {
         for (final entry in linuxAccents.entries) {
@@ -369,6 +385,13 @@ void main() {
       ),
     );
     expect(seen, same(Palettes.projectionBooth));
+  });
+
+  test('primaryOnOsd defaults to primary', () {
+    expect(
+      Palettes.projectionBooth.primaryOnOsd,
+      Palettes.projectionBooth.primary,
+    );
   });
 
   test('lerp blends every colour', () {

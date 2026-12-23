@@ -1,0 +1,1260 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import { api } from "../../api/client";
+import type { components } from "../../api/schema";
+import { atLeast, useMe } from "../../app/auth";
+import { posterUrl } from "../../app/media";
+import { useShellFlags } from "../../app/navData";
+import { useT } from "../../i18n";
+import { type Titles, useTitles } from "../metadata/titles";
+import { InviteCard, showsInvite } from "../onboarding/InviteCard";
+import { SetupChecklist } from "../onboarding/SetupChecklist";
+import { FatalAlertsCard, useHealthAlerts } from "../system/healthAlerts";
+import { episodeCode, shortDate } from "./dateNames";
+import { HeroIcon } from "./HeroIcon";
+import { Hero } from "./home/Hero";
+import { Regional } from "./home/Regional";
+import { Shelves, useShelfFeedback } from "./home/Shelves";
+import { TrendingRail } from "./home/TrendingRail";
+import { useHeroIds } from "./home/trending";
+import {
+  cells,
+  defaultKeys,
+  hidden as hiddenWidgets,
+  resolveWidgets as resolve,
+  toggle,
+  type WidgetKey,
+} from "./homeLayout";
+import { clientsQuery, HEALTH_REFRESH_MS, indexersQuery, trackersQuery } from "./homeQueries";
+import { Icon } from "./icons";
+import { DetailLink } from "./PosterCard";
+import { PosterCardBody, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
+import { usePageTitle } from "./usePageTitle";
+import { widgetText } from "./widgetText";
+
+type Home = components["schemas"]["LibraryHome"];
+type Added = components["schemas"]["LibraryRecentlyAdded"];
+type Entry = components["schemas"]["LibraryCalendarEntry"];
+type Storage = components["schemas"]["LibraryStorage"];
+type T = ReturnType<typeof useT>;
+
+export { resolve as resolveWidgets };
+
+export const homeQuery = {
+  queryKey: ["library", "home"],
+  queryFn: async (): Promise<Home> => {
+    const { data, error } = await api.GET("/api/v1/library/home");
+    if (error || !data) {
+      throw new Error("could not load home", { cause: error });
+    }
+    return data;
+  },
+} as const;
+
+export const detailPath = (type: string, id: string) =>
+  `/${type === "movie" ? "movies" : "tv"}/${id}`;
+
+/** `DashboardLive.Text.format_bytes/1`. */
+function formatBytes(bytes: number): string {
+  const round = (n: number, d: number) => {
+    const s = String(Math.round(n * 10 ** d) / 10 ** d);
+    return s.includes(".") ? s : `${s}.0`;
+  };
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 ** 2) {
+    return `${round(bytes / 1024, 1)} KB`;
+  }
+  if (bytes < 1024 ** 3) {
+    return `${round(bytes / 1024 ** 2, 1)} MB`;
+  }
+  if (bytes < 1024 ** 4) {
+    return `${round(bytes / 1024 ** 3, 1)} GB`;
+  }
+  return `${round(bytes / 1024 ** 4, 2)} TB`;
+}
+
+function addedCaption(t: T, count: number, fallback: string) {
+  return count > 0 ? t.nt("%{count} added this week", "%{count} added this week", count) : fallback;
+}
+
+/** The eight empty zones daisyUI's `hover-3d` reads the pointer from. */
+const Hover3dZones = () => (
+  <>
+    {Array.from({ length: 8 }, (_, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical hover zones whose identity is their position
+      <div key={i} />
+    ))}
+  </>
+);
+
+function StatTile({
+  id,
+  icon,
+  label,
+  value,
+  caption,
+  href,
+  detail,
+}: {
+  id: string;
+  icon: string;
+  label: string;
+  value: ReactNode;
+  caption: string;
+  href?: string;
+  detail?: ReactNode;
+}) {
+  const body = (
+    <div className="card-body">
+      <h2 className="card-title">
+        <HeroIcon name={icon} className="h-6 w-6 text-primary" /> {label}
+      </h2>
+      <p className="text-3xl font-bold">{value}</p>
+      <p className="text-sm text-base-content/60">{caption}</p>
+      {detail}
+    </div>
+  );
+  if (!href) {
+    return (
+      <div id={id} className="card bg-base-100 shadow-sm">
+        {body}
+      </div>
+    );
+  }
+  return (
+    <DetailLink href={href} id={id} className="hover-3d grid w-full">
+      <div className="card h-full bg-base-100 shadow-sm">{body}</div>
+      <Hover3dZones />
+    </DetailLink>
+  );
+}
+
+type Activity = { active: number; speed?: number | null; progress?: number | null };
+
+/** `Downloads.activity_summary/0`: the active downloads, from the clients' cached answers. */
+function useDownloadActivity(): Activity {
+  const { data } = useQuery({
+    queryKey: ["library", "home", "downloads"],
+    queryFn: async () => {
+      const { data: activity, error } = await api.GET("/api/v1/downloads/activity");
+      if (error || !activity) {
+        throw new Error("could not load downloads", { cause: error });
+      }
+      return activity;
+    },
+    refetchInterval: (q) => ((q.state.data?.active ?? 0) > 0 ? 5000 : false),
+    retry: false,
+  });
+  return { active: 0, speed: null, progress: null, ...data };
+}
+
+function downloadsCaption(t: T, a: Activity): string {
+  if (a.active === 0) {
+    return t("Nothing downloading");
+  }
+  const count = t.nt("%{count} downloading", "%{count} downloading", a.active, { count: a.active });
+  return a.speed == null ? count : `${count} · ${t("%{speed}/s", { speed: formatBytes(a.speed) })}`;
+}
+
+type Segment = { key: string; label: string; cls: string; percent: number };
+
+/** `Components.storage_segments/2`. */
+function storageSegments(t: T, storage: Storage): Segment[] {
+  const b = storage.breakdown;
+  const seg = (key: string, label: string, cls: string, bytes: number, whole: number): Segment => ({
+    key,
+    label,
+    cls,
+    percent: whole > 0 ? Math.round((bytes / whole) * 10000) / 100 : 0,
+  });
+  const library = (whole: number) => [
+    seg("movies", t("Movies"), "bg-primary", b.movies, whole),
+    seg("tv", t("TV"), "bg-secondary", b.tv, whole),
+    seg("other", t("Other"), "bg-accent", b.other, whole),
+  ];
+  const cap = storage.capacity;
+  if (cap && cap.total > 0) {
+    const outside = Math.max(cap.total - cap.free - b.total, 0);
+    return [
+      ...library(cap.total),
+      seg("outside", t("Other files"), "bg-base-content/30", outside, cap.total),
+      seg("free", t("Free"), "bg-base-300", cap.free, cap.total),
+    ].filter((s) => s.percent !== 0);
+  }
+  if (b.total === 0) {
+    return [];
+  }
+  return library(b.total).filter((s) => s.percent !== 0);
+}
+
+function StorageBar({ storage }: { storage: Storage }) {
+  const t = useT();
+  const segments = storageSegments(t, storage);
+  if (segments.length === 0) {
+    return null;
+  }
+  return (
+    <div id="storage-bar" className="mt-3">
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-base-200">
+        {segments.map((s) => (
+          <div
+            key={s.key}
+            id={`storage-bar-${s.key}`}
+            className={`h-full ${s.cls}`}
+            style={{ width: `${s.percent}%` }}
+            title={s.label}
+          />
+        ))}
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-base-content/60">
+        {segments.map((s) => (
+          <li key={s.key} className="flex items-center gap-1">
+            <span className={`inline-block h-2 w-2 rounded-full ${s.cls}`} />
+            {s.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function LibraryStats({ stats, admin }: { stats: Home["stats"]; admin: boolean }) {
+  const t = useT();
+  const downloads = useDownloadActivity();
+  const storage = useQuery({
+    queryKey: ["library", "home", "storage"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/library/storage");
+      if (error || !data) {
+        throw new Error("could not load storage", { cause: error });
+      }
+      return data;
+    },
+    retry: false,
+  });
+  const episodes = t.nt("%{count} episode", "%{count} episodes", stats.downloaded_episodes);
+  const breakdown = storage.data?.breakdown;
+  const cap = storage.data?.capacity;
+  return (
+    <div
+      id="library-stats-widget"
+      className="mb-6 grid grid-cols-2 gap-3 md:mb-8 md:grid-cols-2 md:gap-4 lg:grid-cols-4"
+    >
+      <StatTile
+        id="stat-tile-movies"
+        icon="hero-film"
+        label={t("Movies")}
+        value={stats.movies}
+        caption={addedCaption(t, stats.movies_added_7d, t("Total movies"))}
+        href="/movies"
+      />
+      <StatTile
+        id="stat-tile-tv-shows"
+        icon="hero-tv"
+        label={t("TV Shows")}
+        value={stats.tv_shows}
+        caption={`${addedCaption(t, stats.tv_shows_added_7d, t("Total series"))} · ${episodes}`}
+        href="/tv"
+      />
+      <StatTile
+        id="stat-tile-downloads"
+        icon="hero-arrow-down-tray"
+        label={t("Downloads")}
+        value={downloads.active}
+        caption={downloadsCaption(t, downloads)}
+        href="/downloads"
+        detail={
+          downloads.progress != null && (
+            <progress
+              id="downloads-progress"
+              className="progress progress-primary mt-3 w-full"
+              value={Math.round(downloads.progress * 100)}
+              max={100}
+            />
+          )
+        }
+      />
+      <StatTile
+        id="stat-tile-storage"
+        icon="hero-circle-stack"
+        label={t("Storage")}
+        value={formatBytes(breakdown?.total ?? 0)}
+        caption={
+          cap && cap.total > 0
+            ? t("of %{size} (%{percent}%)", {
+                size: formatBytes(cap.total),
+                percent: Math.round(((cap.total - cap.free) / cap.total) * 100),
+              })
+            : t("Total storage used")
+        }
+        href={admin ? "/admin/library-paths" : undefined}
+        detail={storage.data && <StorageBar storage={storage.data} />}
+      />
+    </div>
+  );
+}
+
+type Rollup = { healthy: number; unhealthy: number; unknown: number; total: number; state: string };
+
+/** `Health.Rollup.from_status_map/1` over a list of statuses. */
+function rollupOf(statuses: string[]): Rollup {
+  const live = statuses.filter((s) => s !== "disabled");
+  const healthy = live.filter((s) => s === "healthy").length;
+  const unhealthy = live.filter((s) => s === "unhealthy").length;
+  const unknown = live.filter((s) => s === "unknown").length;
+  const total = live.length;
+  const state =
+    total === 0
+      ? "none"
+      : unknown === total
+        ? "checking"
+        : unhealthy === total
+          ? "down"
+          : unhealthy > 0
+            ? "degraded"
+            : "ok";
+  return { healthy, unhealthy, unknown, total, state };
+}
+
+/** `StatusLabels.rollup/1`. */
+function rollupLabel(t: T, r: Rollup): string {
+  if (r.state === "none") {
+    return "";
+  }
+  if (r.state === "checking") {
+    return t("Checking…");
+  }
+  if (r.unknown > 0) {
+    return t("%{healthy}/%{total} healthy, %{unknown} checking", {
+      healthy: r.healthy,
+      total: r.total,
+      unknown: r.unknown,
+    });
+  }
+  return t("%{healthy}/%{total} healthy", { healthy: r.healthy, total: r.total });
+}
+
+const STATE_BADGE: Record<string, string> = {
+  ok: "badge-success text-success-content",
+  degraded: "badge-warning text-warning-content",
+  down: "badge-error text-error-content",
+};
+
+function HealthTile({
+  id,
+  href,
+  icon,
+  label,
+  children,
+}: {
+  id: string;
+  href: string;
+  icon: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <DetailLink href={href} id={id} className="hover-3d grid w-full">
+      <div className="card h-full border border-base-content/5 bg-base-100 shadow-sm">
+        <div className="card-body flex h-full flex-col justify-between p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-sm font-medium">{label}</span>
+            <HeroIcon name={icon} className="h-4 w-4 shrink-0 text-base-content/60" />
+          </div>
+          <div className="mt-2">{children}</div>
+        </div>
+      </div>
+      <Hover3dZones />
+    </DetailLink>
+  );
+}
+
+/** `StatusLabels.cardigann/1`; the built-in engine is the only one here. */
+function cardigannLabel(t: T, c: components["schemas"]["CardigannHealth"]): string {
+  return t("Cardigann: %{engine} · %{enabled}/%{installed}", {
+    engine: t("Built-in"),
+    enabled: c.enabled,
+    installed: c.installed,
+  });
+}
+
+function flaresolverrLabel(t: T, status: string | undefined): string {
+  switch (status) {
+    case undefined:
+      return t("FlareSolverr: checking…");
+    case "healthy":
+      return t("FlareSolverr: ok");
+    case "unhealthy":
+      return t("FlareSolverr: down");
+    case "disabled":
+      return t("FlareSolverr: disabled");
+    default:
+      return t("FlareSolverr: unknown");
+  }
+}
+
+function SystemHealth({ compact }: { compact: boolean }) {
+  const t = useT();
+  const clients = useQuery(clientsQuery);
+  const indexers = useQuery(indexersQuery);
+  const trackers = useQuery(trackersQuery);
+  const flaresolverr = useQuery({
+    queryKey: ["library", "home", "flaresolverr"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/indexers/flaresolverr");
+      if (error || !data) {
+        throw new Error("could not check FlareSolverr", { cause: error });
+      }
+      return data;
+    },
+    refetchInterval: HEALTH_REFRESH_MS,
+    retry: false,
+  });
+  const servers = useQuery({
+    queryKey: ["library", "home", "media-servers"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/media-servers/health");
+      if (error || !data) {
+        throw new Error("could not load media servers", { cause: error });
+      }
+      return data;
+    },
+    refetchInterval: HEALTH_REFRESH_MS,
+    retry: false,
+  });
+  const trash = useQuery({
+    queryKey: ["library", "home", "trash"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/library/trash");
+      if (error || !data) {
+        throw new Error("could not load the trash", { cause: error });
+      }
+      return data.summary;
+    },
+    refetchInterval: HEALTH_REFRESH_MS,
+    retry: false,
+  });
+  const duplicates = useQuery({
+    queryKey: ["library", "home", "duplicates"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/library/duplicates/count");
+      if (error || !data) {
+        throw new Error("could not count duplicates", { cause: error });
+      }
+      return data.count;
+    },
+    refetchInterval: HEALTH_REFRESH_MS,
+    retry: false,
+  });
+
+  const clientsRollup = rollupOf(
+    (clients.data ?? []).filter((c) => c.enabled).map((c) => c.health.status),
+  );
+  // While a list is loading (an indexer check can take a moment) its tile counts as checking.
+  const indexersRollup =
+    indexers.isPending || trackers.isPending
+      ? rollupOf(["unknown"])
+      : rollupOf([
+          ...(indexers.data ?? []).filter((i) => i.enabled).map((i) => i.health.status),
+          ...(trackers.data?.trackers ?? []),
+        ]);
+  const serversRollup = rollupOf(Object.values(servers.data ?? {}).map((h) => h.status));
+  const summary = trash.data ?? { count: 0, bytes: 0 };
+
+  const rollupTile = (
+    id: string,
+    href: string,
+    icon: string,
+    label: string,
+    r: Rollup,
+    empty?: string,
+    detail?: ReactNode,
+  ) => (
+    <HealthTile id={id} href={href} icon={icon} label={label}>
+      <div className="flex items-center gap-2">
+        <span className={`badge badge-sm font-medium ${STATE_BADGE[r.state] ?? "badge-ghost"}`}>
+          {r.state === "none" ? empty : rollupLabel(t, r)}
+        </span>
+      </div>
+      {detail}
+    </HealthTile>
+  );
+
+  return (
+    <div id="system-health-widget" className="mb-6 md:mb-8">
+      <div className="mb-3 flex items-center gap-3 md:mb-4">
+        <h2 className="truncate text-lg font-semibold md:text-xl">{t("System Health")}</h2>
+      </div>
+      <div
+        className={`grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 ${compact ? "xl:grid-cols-2 2xl:grid-cols-5" : "lg:grid-cols-5"}`}
+      >
+        {clientsRollup.state !== "none" &&
+          rollupTile(
+            "health-tile-clients",
+            "/admin/clients",
+            "hero-arrow-down-tray",
+            t("Clients"),
+            clientsRollup,
+          )}
+        {rollupTile(
+          "health-tile-indexers",
+          "/admin/indexers",
+          "hero-magnifying-glass",
+          t("Indexers"),
+          indexersRollup,
+          t("Not set up"),
+          <>
+            {trackers.data && trackers.data.installed > 0 && (
+              <div
+                id="cardigann-engine-subline"
+                title={cardigannLabel(t, trackers.data)}
+                className="mt-1.5 truncate text-xs text-base-content/60"
+              >
+                {cardigannLabel(t, trackers.data)}
+              </div>
+            )}
+            {flaresolverr.data?.enabled && (
+              <div
+                id="flaresolverr-subline"
+                className="mt-1.5 truncate text-xs text-base-content/60"
+              >
+                {flaresolverrLabel(t, flaresolverr.data.status)}
+              </div>
+            )}
+          </>,
+        )}
+        {serversRollup.state !== "none" &&
+          rollupTile(
+            "health-tile-media-servers",
+            "/admin/media-servers",
+            "hero-server-stack",
+            t("Media Servers"),
+            serversRollup,
+          )}
+        <HealthTile
+          id="health-tile-duplicates"
+          href="/admin/duplicates"
+          icon="hero-document-duplicate"
+          label={t("Duplicates")}
+        >
+          {duplicates.isError ? (
+            <span className="badge badge-ghost badge-sm font-medium">{t("Unavailable")}</span>
+          ) : duplicates.data === undefined ? (
+            <span className="badge badge-ghost badge-sm font-medium">{t("Checking…")}</span>
+          ) : duplicates.data === 0 ? (
+            <span className="badge badge-success badge-sm font-medium">{t("None")}</span>
+          ) : (
+            <span className="badge badge-warning badge-sm font-medium">
+              {t.nt("%{count} to review", "%{count} to review", duplicates.data, {
+                count: duplicates.data,
+              })}
+            </span>
+          )}
+        </HealthTile>
+        <HealthTile id="health-tile-trash" href="/admin/trash" icon="hero-trash" label={t("Trash")}>
+          <span className="text-sm font-semibold text-base-content/80">
+            {summary.count === 0
+              ? t("Empty")
+              : t.nt("%{count} file · %{size}", "%{count} files · %{size}", summary.count, {
+                  count: summary.count,
+                  size: formatBytes(summary.bytes),
+                })}
+          </span>
+        </HealthTile>
+      </div>
+    </div>
+  );
+}
+
+type Color = "primary" | "secondary" | "accent" | "warning";
+const COLOR_BG: Record<Color, string> = {
+  primary: "bg-primary/10",
+  secondary: "bg-secondary/10",
+  accent: "bg-accent/10",
+  warning: "bg-warning/10",
+};
+const COLOR_TEXT: Record<Color, string> = {
+  primary: "text-primary",
+  secondary: "text-secondary",
+  accent: "text-accent",
+  warning: "text-warning",
+};
+
+function QuickAction({
+  id,
+  href,
+  icon,
+  title,
+  description,
+  color,
+  badge,
+  borderClass,
+  compact,
+}: {
+  id: string;
+  href: string;
+  icon: string;
+  title: string;
+  description: string;
+  color: Color;
+  badge?: number;
+  borderClass?: string;
+  compact: boolean;
+}) {
+  return (
+    <DetailLink href={href} id={id} className="hover-3d grid w-full">
+      <div className={["card h-full bg-base-100 shadow-sm", borderClass].filter(Boolean).join(" ")}>
+        <div className={`card-body flex-row items-center ${compact ? "gap-3 p-4" : "gap-4"}`}>
+          <div
+            className={`flex shrink-0 items-center justify-center rounded-full ${compact ? "h-9 w-9" : "h-12 w-12"} ${COLOR_BG[color]}`}
+          >
+            <HeroIcon
+              name={icon}
+              className={`${compact ? "h-5 w-5" : "h-6 w-6"} ${COLOR_TEXT[color]}`}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className={`font-semibold ${compact ? "leading-tight" : "truncate"}`}>{title}</h3>
+            {!compact && <p className="truncate text-sm text-base-content/60">{description}</p>}
+          </div>
+          {badge !== undefined && <div className="badge badge-warning shrink-0">{badge}</div>}
+        </div>
+      </div>
+      <Hover3dZones />
+    </DetailLink>
+  );
+}
+
+function QuickActions({ role, compact }: { role: string | undefined; compact: boolean }) {
+  const t = useT();
+  const requests = useQuery({
+    queryKey: ["library", "home", "requests-stats"],
+    enabled: role === "admin",
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/requests/stats");
+      if (error || !data) {
+        throw new Error("could not load request stats", { cause: error });
+      }
+      return data;
+    },
+    retry: false,
+  });
+  const pending = requests.data?.pending ?? 0;
+  const common = { compact };
+  return (
+    <div id="quick-actions-widget" className="mb-6 md:mb-8">
+      <h2 className="mb-3 text-lg font-semibold md:mb-4 md:text-xl">{t("Quick Actions")}</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+        {role === "guest" ? (
+          <>
+            <QuickAction
+              {...common}
+              id="qa-request-movie"
+              href="/discover?type=movie"
+              icon="hero-film"
+              title={t("Request Movie")}
+              description={t("Submit a movie request")}
+              color="primary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-request-tv"
+              href="/discover?type=tv_show"
+              icon="hero-tv"
+              title={t("Request Series")}
+              description={t("Submit a series request")}
+              color="secondary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-my-requests"
+              href="/requests"
+              icon="hero-queue-list"
+              title={t("My Requests")}
+              description={t("View your requests")}
+              color="accent"
+            />
+          </>
+        ) : (
+          <>
+            <QuickAction
+              {...common}
+              id="qa-add-movie"
+              href="/discover?type=movie"
+              icon="hero-plus"
+              title={t("Add Movie")}
+              description={t("Search and add movies")}
+              color="primary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-add-tv"
+              href="/discover?type=tv_show"
+              icon="hero-plus"
+              title={t("Add TV Show")}
+              description={t("Search and add series")}
+              color="secondary"
+            />
+            <QuickAction
+              {...common}
+              id="qa-import"
+              href="/import"
+              icon="hero-arrow-down-tray"
+              title={t("Import Files")}
+              description={t("Scan and import media")}
+              color="accent"
+            />
+            {pending > 0 && (
+              <QuickAction
+                {...common}
+                id="qa-pending-requests"
+                href="/admin/requests"
+                icon="hero-inbox-stack"
+                title={t("Pending Requests")}
+                description={t.nt(
+                  "%{count} request awaiting review",
+                  "%{count} requests awaiting review",
+                  pending,
+                  { count: pending },
+                )}
+                color="warning"
+                badge={pending}
+                borderClass="border-2 border-warning"
+              />
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RecentlyAddedRail({
+  id,
+  title,
+  entries,
+}: {
+  id: string;
+  title: string;
+  entries: Added[];
+}) {
+  const t = useT();
+  if (entries.length === 0) {
+    return null;
+  }
+  return (
+    <div id={id} className="mb-6 md:mb-8">
+      <div className="mb-3 flex items-center gap-3">
+        <h2 className="truncate text-2xl font-bold">{title}</h2>
+      </div>
+      <PosterRail id={`${id}-items`}>
+        {entries.map((entry, index) => {
+          const count = entry.new_episode_count;
+          const badge =
+            entry.type === "tv_show" && typeof count === "number" && count >= 1
+              ? t.nt("%{count} new episode", "%{count} new episodes", count)
+              : null;
+          return (
+            <div
+              key={entry.id}
+              id={`${id}-item-${entry.id}`}
+              className={`flex-shrink-0 snap-start ${RAIL_CARD_FLUID}`}
+            >
+              <div className="group card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl">
+                <DetailLink href={`/media/${entry.id}`}>
+                  <PosterFigure
+                    src={posterUrl(entry.poster_path, "w342")}
+                    alt={entry.title}
+                    className="rounded-t-box"
+                    loading={index < 6 ? null : "lazy"}
+                    overlay={
+                      badge && (
+                        <span className="badge badge-primary badge-sm absolute right-1 bottom-1 left-1 justify-center truncate">
+                          {badge}
+                        </span>
+                      )
+                    }
+                  />
+                </DetailLink>
+                <PosterCardBody title={entry.title} />
+              </div>
+            </div>
+          );
+        })}
+      </PosterRail>
+    </div>
+  );
+}
+
+/**
+ * `ActivityComponents.activity_card/1`. The list scrolls past about four rows, so a full
+ * season airing on one day does not stretch both tiles.
+ */
+function EpisodeList({
+  id,
+  title,
+  icon,
+  entries,
+  showFiles,
+}: {
+  id: string;
+  title: string;
+  icon: "clock" | "calendar";
+  entries: Entry[];
+  showFiles: boolean;
+}) {
+  const t = useT();
+  return (
+    <div id={id} className="card bg-base-100 shadow-sm">
+      <div className="card-body">
+        <h3 className="card-title text-base font-semibold">
+          <HeroIcon name={`hero-${icon}`} className="h-5 w-5" /> {title}
+        </h3>
+        <ul
+          id={`${id}-list`}
+          className="-mx-2 max-h-80 space-y-2 overflow-y-auto overscroll-contain px-2"
+        >
+          {entries.map((e) => (
+            <li key={e.id} id={`${id}-episode-${e.id}`}>
+              <DetailLink
+                href={`/media/${e.media_item_id}`}
+                className="flex items-start gap-3 rounded p-2 transition-colors hover:bg-base-200 focus-visible:bg-base-200"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{e.media_item_title}</p>
+                  <p className="text-xs text-base-content/70">
+                    {t("S%{season}E%{episode} - %{title}", {
+                      season: episodeCode(e).slice(1, 3),
+                      episode: episodeCode(e).slice(4),
+                      title: e.title ?? "",
+                    })}
+                  </p>
+                  <p className="text-xs text-base-content/50">{shortDate(t, e.air_date)}</p>
+                </div>
+                {showFiles &&
+                  (e.has_files ? (
+                    <Icon name="check-circle" className="h-5 w-5 flex-shrink-0 text-success" />
+                  ) : (
+                    <Icon name="arrow-down-tray" className="h-5 w-5 flex-shrink-0 text-warning" />
+                  ))}
+              </DetailLink>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function Episodes({ home }: { home: Home }) {
+  const t = useT();
+  if (home.episodes_recent.length === 0 && home.episodes_upcoming.length === 0) {
+    return null;
+  }
+  return (
+    <div id="episodes-widget" className="mb-6 md:mb-8">
+      <h2 className="mb-3 text-lg font-semibold md:mb-4 md:text-xl">{t("Your Activity")}</h2>
+      <div className="grid grid-cols-1 gap-3 md:gap-4 lg:grid-cols-2">
+        {home.episodes_recent.length > 0 && (
+          <EpisodeList
+            id="recent-episodes"
+            title={t("Recently Aired")}
+            icon="clock"
+            entries={home.episodes_recent}
+            showFiles
+          />
+        )}
+        {home.episodes_upcoming.length > 0 && (
+          <EpisodeList
+            id="upcoming-episodes"
+            title={t("Coming Soon")}
+            icon="calendar"
+            entries={home.episodes_upcoming}
+            showFiles={false}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** `EditHomeComponents.edit_home_modal/1`. */
+function EditHomeModal({
+  role,
+  visible,
+  onChange,
+  onClose,
+}: {
+  role: string | undefined;
+  visible: WidgetKey[];
+  onChange: (keys: WidgetKey[]) => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const text = widgetText(t);
+  const hiddenKeys = hiddenWidgets(role, visible);
+  const move = (key: WidgetKey, delta: number) => {
+    const i = visible.indexOf(key);
+    const j = i + delta;
+    if (j < 0 || j >= visible.length) {
+      return;
+    }
+    const next = [...visible];
+    next.splice(i, 1);
+    next.splice(j, 0, key);
+    onChange(next);
+  };
+  return (
+    <dialog
+      id="edit-home-modal"
+      open
+      className="modal modal-open"
+      aria-modal="true"
+      onCancel={onClose}
+    >
+      <div className="modal-box">
+        <div className="space-y-6">
+          <div>
+            <h2 className="text-xl font-bold">{t("Customize Home")}</h2>
+            <p className="mt-1 text-sm text-base-content/70">
+              {t(
+                "Choose which sections appear on your dashboard. Drag the handle to reorder them.",
+              )}
+            </p>
+          </div>
+          <div className="space-y-2">
+            <div id="edit-home-visible" className="space-y-2">
+              {visible.map((key) => (
+                <div
+                  key={key}
+                  id={`edit-home-widget-${key}`}
+                  data-key={key}
+                  className="flex items-center gap-3 rounded-lg border border-base-content/10 bg-base-200/50 p-3"
+                >
+                  <button
+                    id={`edit-home-handle-${key}`}
+                    type="button"
+                    className="btn btn-ghost btn-xs btn-square shrink-0 cursor-grab touch-none active:cursor-grabbing"
+                    aria-label={t("Reorder %{widget}. Use arrow keys to move.", {
+                      widget: text[key][0],
+                    })}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        move(key, -1);
+                      } else if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        move(key, 1);
+                      }
+                    }}
+                  >
+                    <HeroIcon name="hero-bars-3" className="h-4 w-4" />
+                  </button>
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={() => onChange(toggle(visible, key))}
+                      className="checkbox checkbox-primary checkbox-sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{text[key][0]}</p>
+                      <p className="truncate text-xs text-base-content/60">{text[key][1]}</p>
+                    </div>
+                  </label>
+                </div>
+              ))}
+            </div>
+            {hiddenKeys.length > 0 && (
+              <>
+                <div className="divider my-4 text-xs text-base-content/50 uppercase">
+                  {t("Hidden")}
+                </div>
+                {hiddenKeys.map((key) => (
+                  <div
+                    key={key}
+                    id={`edit-home-widget-${key}`}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-base-content/15 bg-base-100 p-3"
+                  >
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={false}
+                        onChange={() => onChange(toggle(visible, key))}
+                        className="checkbox checkbox-primary checkbox-sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-base-content/70">
+                          {text[key][0]}
+                        </p>
+                        <p className="truncate text-xs text-base-content/50">{text[key][1]}</p>
+                      </div>
+                    </label>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+          <div className="flex items-center justify-between border-t border-base-content/10 pt-4">
+            <button
+              id="reset-home-widgets"
+              type="button"
+              className="btn btn-ghost btn-sm text-error"
+              onClick={() => onChange(defaultKeys(role))}
+            >
+              {t("Reset to default")}
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onClose}>
+              {t("Done")}
+            </button>
+          </div>
+        </div>
+      </div>
+      {/** biome-ignore lint/a11y/noStaticElementInteractions: mirrors Elixir markup (UI parity) */}
+      {/** biome-ignore lint/a11y/useKeyWithClickEvents: mirrors Elixir markup (UI parity) */}
+      <div className="modal-backdrop" onClick={onClose} />
+    </dialog>
+  );
+}
+
+function renderWidget(
+  key: WidgetKey,
+  ctx: {
+    home: Home;
+    role: string | undefined;
+    compact: boolean;
+    heroMovies: Set<string>;
+    heroTv: Set<string>;
+    titles: Titles;
+    t: T;
+  },
+) {
+  const { home, role, compact, t, titles } = ctx;
+  switch (key) {
+    case "hero":
+      return <Hero titles={titles} />;
+    case "library_stats":
+      return <LibraryStats stats={home.stats} admin={role === "admin"} />;
+    case "system_health":
+      return role === "admin" ? <SystemHealth compact={compact} /> : null;
+    case "quick_actions":
+      return <QuickActions role={role} compact={compact} />;
+    case "recently_added":
+      return (
+        <RecentlyAddedRail
+          id="recently-added-rail"
+          title={t("Recently Added")}
+          entries={home.recently_added}
+        />
+      );
+    case "recently_added_movies":
+      return (
+        <RecentlyAddedRail
+          id="recently-added-movies-rail"
+          title={t("Recently Added Movies")}
+          entries={home.recently_added_movies}
+        />
+      );
+    case "recently_added_tv":
+      return (
+        <RecentlyAddedRail
+          id="recently-added-tv-rail"
+          title={t("Recently Added TV Shows")}
+          entries={home.recently_added_tv}
+        />
+      );
+    case "trending_movies":
+      return <TrendingRail type="movie" hero={ctx.heroMovies} titles={titles} />;
+    case "trending_tv":
+      return <TrendingRail type="tv_show" hero={ctx.heroTv} titles={titles} />;
+    case "episodes":
+      return <Episodes home={home} />;
+    case "shelves":
+      return <Shelves titles={titles} />;
+    case "regional":
+      return <Regional titles={titles} />;
+  }
+}
+
+/** `/`: the Home dashboard, its widgets in the order of the `home_widgets` preference. */
+export function HomePage() {
+  const t = useT();
+  usePageTitle(t("Home"));
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const home = useQuery(homeQuery);
+  const [editing, setEditing] = useState(false);
+  const role = me.data?.role;
+  const health = useHealthAlerts(atLeast(role, "admin"));
+  const prefs = (me.data?.preferences ?? {}) as Record<string, unknown>;
+  const stored = prefs.home_widgets;
+  const widgets = resolve(role, stored);
+  const heroMovies = useHeroIds(widgets, "movie");
+  const heroTv = useHeroIds(widgets, "tv_show");
+  const data = home.data;
+  const flags = useShellFlags();
+  const onTaken = useShelfFeedback();
+  const titles = useTitles({ onTaken, recommend: false });
+
+  // The invite takes its place, so an account from before onboarding sees one card at a time.
+  const playerBanner =
+    flags.player_enabled &&
+    !prefs.hide_player &&
+    !prefs.player_banner_dismissed &&
+    me.data &&
+    !showsInvite(me.data);
+
+  const save = useMutation({
+    mutationFn: async (keys: WidgetKey[]) => {
+      const { data: merged, error } = await api.PATCH("/api/v1/accounts/me/preferences", {
+        body: { home_widgets: keys },
+      });
+      if (error || !merged) {
+        throw new Error("could not save preferences", { cause: error });
+      }
+      return merged as Record<string, unknown>;
+    },
+    onMutate: (keys) => {
+      queryClient.setQueryData(["me"], (u: components["schemas"]["User"] | null | undefined) =>
+        u ? { ...u, preferences: { ...u.preferences, home_widgets: keys } } : u,
+      );
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
+  });
+
+  const dismiss = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.PATCH("/api/v1/accounts/me/preferences", {
+        body: { player_banner_dismissed: true },
+      });
+      if (error) {
+        throw new Error("could not dismiss the banner", { cause: error });
+      }
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
+  });
+
+  return (
+    <div>
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">{t("Welcome to Mydia")}</h1>
+          <p className="mt-1 text-base-content/70">{t("Your personal media management system")}</p>
+        </div>
+        <button
+          id="edit-home-btn"
+          type="button"
+          onClick={() => setEditing(true)}
+          className="btn btn-ghost btn-sm gap-1.5 self-start md:self-center"
+        >
+          <HeroIcon name="hero-adjustments-horizontal" className="h-4 w-4" /> {t("Edit Home")}
+        </button>
+      </div>
+
+      <FatalAlertsCard alerts={health.alerts} now={health.now} />
+
+      {me.data && <InviteCard user={me.data} />}
+      {me.data && <SetupChecklist user={me.data} />}
+
+      {playerBanner && (
+        <div id="player-cta-banner" className="card mb-6 bg-base-100 shadow-sm md:mb-8">
+          <div className="card-body flex-col gap-4 sm:flex-row sm:items-center">
+            <a
+              href="/player"
+              className="group flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center"
+            >
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                <HeroIcon name="hero-play-circle-solid" className="h-6 w-6 text-primary" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold">{t("Open the Mydia Player")}</h3>
+                <p className="text-sm text-base-content/60">
+                  {t("Watch your library right here, no separate app needed.")}
+                </p>
+              </div>
+              <span className="btn btn-primary btn-sm shrink-0 self-start transition-shadow group-hover:shadow-md sm:self-center">
+                {t("Launch Player")} <HeroIcon name="hero-arrow-right" className="h-4 w-4" />
+              </span>
+            </a>
+            <button
+              id="dismiss-player-banner"
+              type="button"
+              className="btn btn-ghost btn-sm btn-square shrink-0 self-start sm:self-center"
+              aria-label={t("Dismiss")}
+              onClick={() => dismiss.mutate()}
+            >
+              <HeroIcon name="hero-x-mark" className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {data && (
+        <div id="home-widgets" className="grid grid-cols-1 xl:grid-cols-2 xl:gap-x-4">
+          {cells(widgets).map(({ key, span }) => (
+            <div
+              key={key}
+              id={`home-widget-${key}`}
+              className={`min-w-0 ${span === "full" ? "xl:col-span-2" : ""}`}
+            >
+              {renderWidget(key, {
+                home: data,
+                role,
+                compact: span === "half",
+                heroMovies,
+                heroTv,
+                titles,
+                t,
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {widgets.length === 0 && (
+        <div id="home-empty" className="px-4 py-16 text-center">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-base-200 text-base-content/60">
+            <HeroIcon name="hero-squares-plus" className="h-8 w-8" />
+          </div>
+          <h2 className="mb-2 text-xl font-bold">{t("Your Home is empty")}</h2>
+          <p className="mx-auto mb-6 max-w-md text-base-content/70">
+            {t(
+              "All sections are currently hidden. Choose which widgets to show to customize your dashboard.",
+            )}
+          </p>
+          <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>
+            <HeroIcon name="hero-adjustments-horizontal" className="h-4 w-4" /> {t("Edit Home")}
+          </button>
+        </div>
+      )}
+
+      {data && data.stats.movies === 0 && data.stats.tv_shows === 0 && (
+        <div role="note" className="alert alert-info mt-4">
+          <HeroIcon name="hero-information-circle" className="h-5 w-5" />
+          <div>
+            <p className="font-semibold">{t("Getting Started")}</p>
+            <p className="text-sm">
+              {t("Your media library is empty. Start by adding movies or TV shows.")}{" "}
+              <DetailLink href="/discover" className="link font-medium">
+                {t("Browse Discover")}
+              </DetailLink>
+            </p>
+          </div>
+        </div>
+      )}
+
+      {titles.dialogs}
+
+      {editing && (
+        <EditHomeModal
+          role={role}
+          visible={widgets}
+          onChange={(keys) => save.mutate(keys)}
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,292 @@
+{
+ "id": 603,
+ "imdb_id": "tt0133093",
+ "title": "The Matrix",
+ "original_title": "The Matrix",
+ "release_date": "1999-03-30",
+ "overview": "Set in the 22nd century...",
+ "tagline": "Welcome to the Real World.",
+ "runtime": 136,
+ "status": "Released",
+ "poster_path": "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
+ "backdrop_path": "/fNG7i7RqMErkcqhohV2a6cV1Ehy.jpg",
+ "popularity": 85.2,
+ "vote_average": 8.2,
+ "vote_count": 25000,
+ "homepage": "https://www.warnerbros.com/movies/matrix",
+ "original_language": "en",
+ "origin_country": [
+  "US"
+ ],
+ "genres": [
+  {
+   "id": 28,
+   "name": "Action"
+  },
+  {
+   "id": 878,
+   "name": "Science Fiction"
+  }
+ ],
+ "production_companies": [
+  {
+   "id": 79,
+   "name": "Village Roadshow Pictures"
+  },
+  {
+   "id": 174,
+   "name": "Warner Bros. Pictures"
+  }
+ ],
+ "production_countries": [
+  {
+   "iso_3166_1": "AU",
+   "name": "Australia"
+  },
+  {
+   "iso_3166_1": "US",
+   "name": "United States of America"
+  }
+ ],
+ "spoken_languages": [
+  {
+   "iso_639_1": "en",
+   "name": "English"
+  }
+ ],
+ "belongs_to_collection": {
+  "id": 2344,
+  "name": "The Matrix Collection",
+  "poster_path": "/c.jpg"
+ },
+ "credits": {
+  "cast": [
+   {
+    "id": 6384,
+    "name": "Keanu Reeves",
+    "character": "Neo",
+    "order": 0,
+    "profile_path": "/keanu.jpg"
+   },
+   {
+    "id": 2975,
+    "name": "Laurence Fishburne",
+    "character": "Morpheus",
+    "order": 1,
+    "profile_path": null
+   }
+  ],
+  "crew": [
+   {
+    "id": 9339,
+    "name": "Lilly Wachowski",
+    "job": "Director",
+    "department": "Directing",
+    "profile_path": null
+   },
+   {
+    "id": 1091,
+    "name": "Joel Silver",
+    "job": "Producer",
+    "department": "Production",
+    "profile_path": "/joel.jpg"
+   },
+   {
+    "id": 5555,
+    "name": "Someone",
+    "job": "Gaffer",
+    "department": "Lighting"
+   }
+  ]
+ },
+ "release_dates": {
+  "results": [
+   {
+    "iso_3166_1": "DE",
+    "release_dates": [
+     {
+      "certification": "16",
+      "type": 3,
+      "release_date": "1999-06-17T00:00:00.000Z"
+     }
+    ]
+   },
+   {
+    "iso_3166_1": "US",
+    "release_dates": [
+     {
+      "certification": "",
+      "type": 1,
+      "release_date": "1999-03-24T00:00:00.000Z"
+     },
+     {
+      "certification": "R",
+      "type": 3,
+      "release_date": "1999-03-31T00:00:00.000Z"
+     },
+     {
+      "certification": "R",
+      "type": 5,
+      "release_date": "1999-09-21T00:00:00.000Z"
+     },
+     {
+      "certification": "",
+      "type": 4,
+      "release_date": "2001-02-01T00:00:00.000Z"
+     }
+    ]
+   },
+   {
+    "iso_3166_1": "GB",
+    "release_dates": [
+     {
+      "certification": "15",
+      "type": 4,
+      "release_date": "2000-11-20T00:00:00.000Z"
+     }
+    ]
+   }
+  ]
+ },
+ "videos": {
+  "results": [
+   {
+    "id": "v1",
+    "key": "teaserkey",
+    "name": "Teaser",
+    "site": "YouTube",
+    "type": "Teaser",
+    "official": true,
+    "published_at": "1999-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "v2",
+    "key": "oldtrailer",
+    "name": "Trailer",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": true,
+    "published_at": "1999-02-01T00:00:00.000Z"
+   },
+   {
+    "id": "v3",
+    "key": "newtrailer",
+    "name": "Trailer 2",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": true,
+    "published_at": "2021-02-01T00:00:00.000Z"
+   },
+   {
+    "id": "v4",
+    "key": "fan",
+    "name": "Fan trailer",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": false,
+    "published_at": "2022-02-01T00:00:00.000Z"
+   },
+   {
+    "id": "v5",
+    "key": "vimeo",
+    "name": "Vimeo",
+    "site": "Vimeo",
+    "type": "Trailer",
+    "official": true
+   },
+   {
+    "id": "v6",
+    "key": "clip",
+    "name": "Clip",
+    "site": "YouTube",
+    "type": "Clip",
+    "official": true
+   }
+  ]
+ },
+ "external_ids": {
+  "imdb_id": "tt0133093",
+  "tvdb_id": null,
+  "facebook_id": "TheMatrixMovie"
+ },
+ "alternative_titles": {
+  "titles": [
+   {
+    "iso_3166_1": "FR",
+    "title": "Matrix"
+   },
+   {
+    "iso_3166_1": "BE",
+    "title": "Matrix"
+   },
+   {
+    "iso_3166_1": "JP",
+    "title": "マトリックス"
+   }
+  ]
+ },
+ "recommendations": {
+  "page": 1,
+  "results": [
+   {
+    "id": 604,
+    "title": "The Matrix Reloaded",
+    "original_title": "The Matrix Reloaded",
+    "release_date": "2003-05-15",
+    "overview": "The Matrix Reloaded overview",
+    "poster_path": "/p604.jpg",
+    "backdrop_path": "/b604.jpg",
+    "popularity": 50.5,
+    "vote_average": 7.9,
+    "vote_count": 1200,
+    "genre_ids": [
+     28,
+     878
+    ],
+    "original_language": "en",
+    "adult": false
+   },
+   {
+    "id": 605,
+    "title": "The Matrix Revolutions",
+    "original_title": "The Matrix Revolutions",
+    "release_date": "2003-11-05",
+    "overview": "The Matrix Revolutions overview",
+    "poster_path": "/p605.jpg",
+    "backdrop_path": "/b605.jpg",
+    "popularity": 50.5,
+    "vote_average": 7.9,
+    "vote_count": 1200,
+    "genre_ids": [
+     28,
+     878
+    ],
+    "original_language": "en",
+    "adult": false
+   }
+  ]
+ },
+ "similar": {
+  "page": 1,
+  "results": [
+   {
+    "id": 1858,
+    "title": "Transformers",
+    "original_title": "Transformers",
+    "release_date": "2007-06-27",
+    "overview": "Transformers overview",
+    "poster_path": "/p1858.jpg",
+    "backdrop_path": "/b1858.jpg",
+    "popularity": 50.5,
+    "vote_average": 7.9,
+    "vote_count": 1200,
+    "genre_ids": [
+     28,
+     878
+    ],
+    "original_language": "en",
+    "adult": false
+   }
+  ]
+ }
+}

@@ -10,6 +10,7 @@
 // Requires --dart-define=MYDIA_FORCE_TV=true.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -296,7 +297,7 @@ void main() {
       (tester) async {
         _tvView(tester);
         await _pumpEpisodeRail(tester, watchedMenu: true);
-        expect(find.byType(PopupMenuButton<String>), findsNWidgets(3));
+        expect(find.byType(AppMenuButton<String>), findsNWidgets(3));
         const keys = [ValueKey('ep-0'), ValueKey('ep-1'), ValueKey('ep-2')];
         await _focus(tester, find.byKey(keys[0]));
 

@@ -2833,10 +2833,6 @@
     "@sourcesAddStashSubtitle": {
         "description": "Subtitle under Stash in the list of server kinds to add. Stash is a product name."
     },
-    "sourcesAddMydiaOnlyInApps": "Додајте још Mydia сервера из апликације за рачунар или телефон",
-    "@sourcesAddMydiaOnlyInApps": {
-        "description": "Subtitle under Mydia, shown on the web player where a second Mydia server cannot be added."
-    },
     "sourcesAddMydiaShared": "Додајте сервер пријатеља или члана породице",
     "@sourcesAddMydiaShared": {
         "description": "Subtitle under Mydia when the viewer already has a Mydia server and can add somebody else's."
@@ -6514,5 +6510,72 @@
     "railScrollForward": "Скролуј напред",
     "@railScrollForward": {
         "description": "Tooltip of the arrow button that appears at the end of a horizontal row of posters when the mouse hovers it, and scrolls the row on to further items."
+    },
+    "audioTrackSwitchFailed": "Није било могуће променити аудио запис",
+    "@audioTrackSwitchFailed": {
+        "description": "Toast when the web player could not switch to the audio track the viewer picked."
+    },
+    "signInAgainTitle": "Пријави се на своје сервере",
+    "@signInAgainTitle": {
+        "description": "Title of the sheet that opens on launch when one or more servers have lost their saved sign-in, for example after moving to a new phone."
+    },
+    "signInAgainBody": "Ови сервери траже да се поново пријавиш пре него што наставиш да их користиш.",
+    "@signInAgainBody": {
+        "description": "Explanation under the title of the sign-in-again sheet, above the list of servers."
+    },
+    "signInAgainAction": "Пријави се",
+    "@signInAgainAction": {
+        "description": "Button on each server row of the sign-in-again sheet; opens that server's sign-in screen."
+    },
+    "signInAgainLater": "Касније",
+    "@signInAgainLater": {
+        "description": "Button that closes the sign-in-again sheet until the next launch. The servers stay marked as needing sign-in."
+    },
+    "statsHdrOutputPeak": "HDR излаз, {transfer}, вршно {nits} нита",
+    "@statsHdrOutputPeak": {
+        "description": "Value of the stats panel HDR row on the Linux video surface when the HDR picture is sent to the screen as HDR. {transfer} is PQ or HLG. {nits} is the output's peak brightness in nits, a whole number, for example 1000.",
+        "placeholders": {
+            "transfer": {
+                "type": "String"
+            },
+            "nits": {
+                "type": "String"
+            }
+        }
+    },
+    "statsHdrOutputWindows": "HDR екран, {transfer}, {headroom}x",
+    "@statsHdrOutputWindows": {
+        "description": "Value of the stats panel HDR row on the Windows video surface when the HDR picture is sent to the screen as HDR. {transfer} is the output transfer, for example pq. {headroom} is how many times brighter than SDR white the screen can draw, to one decimal, for example 3.0.",
+        "placeholders": {
+            "transfer": {
+                "type": "String"
+            },
+            "headroom": {
+                "type": "String"
+            }
+        }
+    },
+    "statsDisplayDescription": "{format}, реф. {reference} нита, макс. {max} нита",
+    "@statsDisplayDescription": {
+        "description": "Value of the stats panel Display row on the Linux video surface for an HDR output. {format} is the output's transfer function and primaries as mpv names them, for example PQ bt.2020. {reference} is the brightness of SDR white and {max} the peak brightness, both in nits and whole numbers, for example 406 and 1000.",
+        "placeholders": {
+            "format": {
+                "type": "String"
+            },
+            "reference": {
+                "type": "String"
+            },
+            "max": {
+                "type": "String"
+            }
+        }
+    },
+    "statsDisplaySdr": "SDR",
+    "@statsDisplaySdr": {
+        "description": "Value of the stats panel Display row on the Linux video surface when the screen is in its standard (SDR) mode. SDR means standard dynamic range and is usually left as is."
+    },
+    "statsWhyNoHdrColorManagement": "Композитор нема HDR управљање бојама",
+    "@statsWhyNoHdrColorManagement": {
+        "description": "Stats panel Why row, Linux Wayland only: the desktop's window compositor does not support colour management, so the player draws HDR video as SDR."
     }
 }

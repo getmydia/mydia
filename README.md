@@ -1,10 +1,16 @@
 # Mydia
 
 [![CI](https://github.com/getmydia/mydia/actions/workflows/ci.yml/badge.svg)](https://github.com/getmydia/mydia/actions/workflows/ci.yml)
-[![Documentation](https://github.com/getmydia/mydia/actions/workflows/ci-docs.yml/badge.svg)](https://docs.mydia.dev)
+[![Documentation](https://github.com/getmydia/mydia/actions/workflows/deploy-docs.yml/badge.svg)](https://docs.mydia.dev)
 [![Code health](https://api.repowise.dev/badge/health/getmydia/mydia.svg)](https://repowise.dev/repo/getmydia/mydia)
 [![TestFlight](https://img.shields.io/badge/TestFlight-Install%20on%20iOS-0D96F6?logo=apple&logoColor=white)](https://testflight.apple.com/join/KFSYxaQP)
 [![Translation status](https://hosted.weblate.org/widget/mydia/svg-badge.svg)](https://hosted.weblate.org/engage/mydia/)
+
+> [!NOTE]
+> Mydia Server has been rewritten in Rust. The latest release, 0.21, is the last
+> one of the Elixir server. The Rust server reads the same database, configuration
+> and volumes, and is published as `ghcr.io/getmydia/mydia:master` until the next
+> release. See [Upgrade to the Rust server](docs/using/how-to/upgrade-to-rust.md).
 
 Mydia is two open-source apps for movies and TV shows:
 
@@ -193,10 +199,9 @@ Documentation is hosted at **[docs.mydia.dev](https://docs.mydia.dev)**:
 ## Contributing
 
 ```bash
-./dev up -d              # Start development environment
-./dev mix ecto.migrate   # Run migrations
-./dev mix test           # Run tests
-./dev mix precommit      # Run all checks
+devenv up                             # Postgres, the server and the web UI
+cargo nextest run --workspace         # server tests
+pnpm -C web test                      # web UI tests
 ```
 
 See the [Development Guide](https://docs.mydia.dev/latest/contributing/setup/)

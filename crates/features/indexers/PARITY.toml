@@ -1,0 +1,603 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:cardigann.engine"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys",
+    "mydia-indexers::integration::cardigann_engine::cuts_over_only_once_loaded",
+    "mydia-indexers::integration::cardigann_engine::searches_and_probes_use_the_active_engine",
+    "mydia-indexers::integration::cardigann_engine::a_grab_uses_the_active_engine",
+    "mydia-indexers::integration::cardigann_engine::the_environment_wins",
+    "mydia-indexers::integration::cardigann_engine_api::a_locked_engine_answers_409",
+    "mydia-indexers::integration::prowlarr_journeys::switching_engines_keeps_the_login",
+]
+notes = "Registered as a select (builtin/prowlarr), CARDIGANN_ENGINE, default builtin. Searches, health checks and grabs go to the chosen engine; the built-in one serves until Prowlarr's is downloaded and loaded, and while it cannot be. A change applies without a restart, and the variable locks the choice. Prowlarr's engine arrives compiled for the platform (Elixir downloads the wasm component and compiles it), so CARDIGANN_ENGINE_PATH replaces CARDIGANN_WASM_PATH, which is ignored with a warning. An unknown CARDIGANN_ENGINE value runs the built-in engine; Elixir refuses to start."
+
+[[entry]]
+id = "config:flaresolverr.enabled"
+status = "ported"
+evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Consumed by Cardigann search clearance (solve before the direct request, solve on a challenge) and by the download TorrentFetch path. Registered with FLARESOLVERR_ENABLED and default false."
+
+[[entry]]
+id = "config:flaresolverr.max_concurrent_requests"
+status = "ported"
+evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Consumed by the FlareSolverr request gate of Cardigann search clearance and the download TorrentFetch path (one Chrome tab per slot). Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1."
+
+[[entry]]
+id = "config:flaresolverr.max_timeout"
+status = "ported"
+evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Consumed by Cardigann search clearance (maxTimeout of request.get/request.post plus the receive timeout, and the slot wait) and by the download TorrentFetch path. Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000."
+
+[[entry]]
+id = "config:flaresolverr.timeout"
+status = "ported"
+evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Consumed by Cardigann search clearance (request timeout) and by the download TorrentFetch path. Registered with FLARESOLVERR_TIMEOUT and default 60000."
+
+[[entry]]
+id = "config:flaresolverr.url"
+status = "ported"
+evidence = ["mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys"]
+notes = "SIMPLIFIED: URL required when enabled is not enforced by SettingDef validation yet. Registered with FLARESOLVERR_URL."
+
+[[entry]]
+id = "config:indexers.api_key"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::runtime_env_indexers_and_tracker_rules_merge",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "The YAML indexers list and INDEXER_<N>_* declarations are merged (YAML first, DB rows win), with invalid entries failing config load with the changeset errors; stored as the baseline TEXT column, masked as *** in API views, and inherited from `<ENV_NAME>_API_KEY` for env-named rows."
+
+[[entry]]
+id = "config:indexers.base_url"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::runtime_env_indexers_and_tracker_rules_merge",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; scheme defaulted to http, URL validated without its trailing slash but kept as declared (listed so by Elixir), required for YAML/env indexers, and runtime declarations are read-only with DB rows winning."
+
+[[entry]]
+id = "config:indexers.categories"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; stored/validated on DB rows and parsed from YAML lists and comma-separated env vars."
+
+[[entry]]
+id = "config:indexers.connection_settings"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; JSON object stored as text, Newznab api_path validated and defaulted to /api, and read timeout uses connection_settings.timeout."
+
+[[entry]]
+id = "config:indexers.enabled"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; stored/validated on DB rows and parsed from YAML/env (default true)."
+
+[[entry]]
+id = "config:indexers.indexer_ids"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; stored/validated on DB rows and parsed from YAML lists and comma-separated env vars."
+
+[[entry]]
+id = "config:indexers.name"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; required and unique on DB rows (duplicates return 409) and required for YAML/env entries."
+
+[[entry]]
+id = "config:indexers.priority"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; stored/validated (> 0, default 1) on DB rows and parsed from YAML/env."
+
+[[entry]]
+id = "config:indexers.rate_limit"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; stored/validated (> 0) on DB rows and parsed from YAML/env."
+
+[[entry]]
+id = "config:indexers.timeout"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; parsed from YAML `timeout` and INDEXER_<N>_TIMEOUT with the schema default 30000 ms and > 0 validation, and carried on runtime records (the DB indexer_configs table has no timeout column; connection_settings.timeout remains the DB-row timeout)."
+
+[[entry]]
+id = "config:indexers.type"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::integration::configs::yaml_indexers_and_timeouts_parse_like_config_schema",
+    "mydia-indexers::integration::configs::invalid_declared_indexer_fails_config_load",
+]
+notes = "Invalid entries fail config load with the changeset errors; prowlarr, jackett, newznab, public, with legacy nzbhydra2 normalized to newznab."
+
+[[entry]]
+id = "config:tracker_rules.grab_limit"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings",
+    "mydia-indexers::integration::jobs::search_all_skips_capped_trackers_for_background_searches",
+    "mydia-indexers::integration::manual::manual_search_ranks_with_profile_limits_and_identity_kept_and_reports_context",
+    "mydia-downloads::integration::grab_counts::grab_counts_counts_last_24h_by_tracker_key",
+    "mydia-downloads::integration::grab_counts::search_all_enforces_grab_caps_through_registered_downloads_hook",
+    "mydia-downloads::integration::grab_counts::search_all_does_not_count_grabs_older_than_24h",
+]
+notes = "Stored/validated/merged with runtime TRACKER_RULE_<N>_*; background `search_all` drops results from trackers at their daily grab cap through the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`, counting `downloads` rows from the last 24h with an indexer, keyed by tracker key). Manual search keeps capped rows and reports `limit_reason` (`daily grab limit reached (count/limit)`); a manual grab is not refused. Tracker grab recency for `tracker_sightings` stale detection comes from the `TrackerGrabRecency` hook that `downloads` registers (`DownloadsTrackerGrabRecency`, latest `downloads` grab per tracker key in the 30-day window)."
+
+[[entry]]
+id = "config:tracker_rules.private"
+status = "verified"
+evidence = ["mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings"]
+notes = "Overrides reported privacy in effective tracker terms."
+
+[[entry]]
+id = "config:tracker_rules.query_limit"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings",
+    "mydia-indexers::integration::jobs::service_search_all_reads_indexer_and_records_stats",
+]
+notes = "Enforced per tracker key per rolling 24h; refused searches report rate_limited with source daily_cap."
+
+[[entry]]
+id = "config:tracker_rules.seed_ratio"
+status = "verified"
+evidence = ["mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings"]
+
+[[entry]]
+id = "config:tracker_rules.seed_time"
+status = "verified"
+evidence = ["mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings"]
+notes = "Stored in minutes and exposed as minimum_seed_time seconds in effective terms."
+
+[[entry]]
+id = "config:tracker_rules.tracker"
+status = "verified"
+evidence = ["mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings"]
+
+[[entry]]
+id = "config:upgrades.sweep_batch_size"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys",
+    "mydia-indexers::integration::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+]
+notes = "Registered with UPGRADE_SWEEP_BATCH_SIZE and default 50; UpgradeSweep reads it from the layered config to bound indexer searches per run, and treats a non-positive value as the default."
+
+[[entry]]
+id = "config:upgrades.sweep_enabled"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::jobs::settings_definitions_cover_elixir_keys",
+    "mydia-indexers::integration::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+]
+notes = "Registered with UPGRADE_SWEEP_ENABLED and default true; UpgradeSweep returns Ok without enqueuing or stamping when disabled."
+
+[[entry]]
+id = 'cron:*/30 * * * * Mydia.Jobs.TVShowSearch {"mode":"all_monitored"}'
+status = "verified"
+evidence = ["mydia-indexers::integration::jobs::cron_entries_and_worker_definitions_match_elixir"]
+
+[[entry]]
+id = 'cron:0 * * * * Mydia.Jobs.MovieSearch {"mode":"all_monitored"}'
+status = "verified"
+evidence = ["mydia-indexers::integration::jobs::cron_entries_and_worker_definitions_match_elixir"]
+
+[[entry]]
+id = "cron:0 1 * * * Mydia.Jobs.UpgradeSweep"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::jobs::cron_entries_and_worker_definitions_match_elixir",
+    "mydia-indexers::integration::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+]
+
+[[entry]]
+id = "cron:0 3 * * * Mydia.Jobs.DefinitionSync"
+status = "verified"
+evidence = ["mydia-indexers::integration::jobs::cron_entries_and_worker_definitions_match_elixir"]
+
+[[entry]]
+id = "cron:45 * * * * Mydia.Jobs.CardigannHealthCheck"
+status = "verified"
+evidence = ["mydia-indexers::integration::jobs::cron_entries_and_worker_definitions_match_elixir"]
+
+[[entry]]
+id = "cron:45 4 * * * Mydia.Jobs.IndexerStatsCleanup"
+status = "verified"
+evidence = ["mydia-indexers::integration::jobs::cron_entries_and_worker_definitions_match_elixir"]
+
+[[entry]]
+id = "integration:indexer:cardigann"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::adapters::cardigann_html_search_template_filters_and_failover",
+    "mydia-indexers::integration::adapters::cardigann_search_tries_at_most_three_candidates",
+    "mydia-indexers::integration::adapters::cardigann_stored_definition_request_timeout_is_capped_at_thirty_seconds",
+    "mydia-indexers::integration::adapters::cardigann_paging_budget_caps_a_later_page_and_keeps_page_one",
+    "mydia-indexers::integration::adapters::cardigann_json_rows_attribute_and_parent_selectors",
+    "mydia-indexers::integration::adapters::cardigann_xml_rows_and_fields",
+    "mydia-indexers::integration::adapters::cardigann_template_and_filters",
+    "mydia-indexers::integration::date_filters::date_filters_match_elixir_on_every_fixture_case",
+    "mydia-indexers::integration::date_filters::dateparse_parses_go_layouts",
+    "mydia-indexers::integration::date_filters::dateparse_parses_dotnet_layouts",
+    "mydia-indexers::integration::date_filters::dateparse_falls_back_to_iso8601_and_keeps_unparsed_values",
+    "mydia-indexers::integration::date_filters::timeago_subtracts_each_amount_from_now",
+    "mydia-indexers::integration::date_filters::fuzzytime_parses_unix_times_relative_days_and_dates",
+    "mydia-indexers::integration::date_filters::values_elixir_raises_on_are_left_unchanged",
+    "mydia-indexers::integration::adapters::cardigann_post_search_sends_form_body",
+    "mydia-indexers::integration::adapters::cardigann_path_template_values_are_url_encoded",
+    "mydia-indexers::integration::adapters::cardigann_windows_1251_definition_transcodes_request_and_response",
+    "mydia-indexers::integration::template::transcodes_template_values_in_the_definition_encoding",
+    "mydia-indexers::integration::download::windows_1251_download_page_is_decoded_before_matching",
+    "mydia-indexers::integration::adapters::cardigann_search_drops_invalid_releases_unless_interactive",
+    "mydia-indexers::integration::adapters::cardigann_search_applies_seed_size_and_limit_filters",
+    "mydia-indexers::integration::adapters::cardigann_cloudflare_detection_is_status_specific_and_fingerprints_block_pages",
+    "mydia-indexers::integration::adapters::cardigann_default_user_agent_and_definition_override",
+    "mydia-indexers::integration::adapters::cardigann_request_delay_throttles_requests",
+    "mydia-indexers::integration::adapters::cardigann_allow_empty_inputs_and_failed_render_are_omitted",
+    "mydia-indexers::integration::adapters::cardigann_follow_redirect_respects_definition_and_path_flags",
+    "mydia-indexers::integration::adapters::cardigann_query_id_aliases_resolve",
+    "mydia-indexers::integration::jobs::service_search_all_populates_cardigann_search_options_and_interactive",
+    "mydia-indexers::integration::cardigann_auth::cardigann_cookie_login_uses_the_pasted_cookie_header",
+    "mydia-indexers::integration::cardigann_auth::cardigann_get_and_post_logins_send_credentials_and_check_the_logged_in_page",
+    "mydia-indexers::integration::cardigann_auth::cardigann_form_login_scrapes_fills_and_submits_the_form",
+    "mydia-indexers::integration::cardigann_auth::cardigann_form_login_uses_login_headers_seed_cookies_and_get_selector_inputs",
+    "mydia-indexers::integration::cardigann_auth::cardigann_form_login_pauses_for_a_captcha_and_a_two_factor_code",
+    "mydia-indexers::integration::cardigann_auth::cardigann_login_rejects_an_unsupported_method",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_logs_in_stores_the_session_and_retries_once_when_logged_out",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_gives_up_when_the_tracker_still_answers_logged_out",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_renews_the_session_when_the_results_page_is_logged_out",
+    "mydia-indexers::integration::cardigann_auth::cardigann_login_needing_a_person_parks_the_definition_as_needs_login",
+    "mydia-indexers::integration::cardigann_auth::cardigann_login_by_a_person_unparks_the_definition",
+    "mydia-indexers::integration::cardigann_auth::cardigann_flaresolverr_solves_a_challenge_caches_clearance_and_repeats",
+    "mydia-indexers::integration::cardigann_auth::cardigann_flaresolverr_falls_back_to_the_rendered_page_and_posts_challenged_requests",
+    "mydia-indexers::integration::cardigann_auth::cardigann_flaresolverr_solve_first_and_failure_text",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_marks_the_definition_as_requiring_flaresolverr",
+    "mydia-indexers::integration::cardigann_definitions::definition_that_replaces_another_supersedes_it",
+    "mydia-indexers::integration::cardigann_definitions::replaces_supersedes_the_replaced_definition_in_any_load_order",
+    "mydia-indexers::integration::cardigann_definitions::replaces_chain_leaves_only_the_replacing_definition",
+    "mydia-indexers::integration::cardigann_definitions::replaces_matches_definition_ids_verbatim",
+    "mydia-indexers::integration::cardigann_definitions::definition_naming_itself_in_replaces_supersedes_nothing",
+    "mydia-indexers::integration::cardigann_definitions::shipped_world_torrent_definition_supersedes_its_replaced_ids",
+    "mydia-indexers::integration::cardigann_definitions::definition_overrides_are_registered_by_indexer_id",
+    "mydia-indexers::integration::cardigann_definitions::parse_definition_applies_the_1337x_override",
+    "mydia-indexers::integration::cardigann_definitions::shipped_1337x_definition_parses_with_the_override_paths",
+    "mydia-indexers::integration::cardigann_definitions::definition_without_an_override_keeps_its_search_paths",
+    "mydia-indexers::integration::result::html5_tree_and_modern_css_selectors",
+    "mydia-indexers::integration::result::html_contains_selector_variants",
+    "mydia-indexers::integration::result::html_scope_remove_and_missing_attribute",
+    "mydia-indexers::integration::result::html_case_uses_css_selectors_and_scope",
+    "mydia-indexers::integration::result::html_result_templates_follow_extraction_order",
+    "mydia-indexers::integration::result::html_text_field_chaining_defaults_and_compounds",
+    "mydia-indexers::integration::result::json_path_dotted_index_bracket_and_errors",
+    "mydia-indexers::integration::result::json_rows_attribute_parent_and_count_selector",
+    "mydia-indexers::integration::result::json_case_defaults_and_text_fields",
+    "mydia-indexers::integration::result::xml_rows_selectors_case_and_presence",
+    "mydia-indexers::integration::result::error_messages_name_the_indexer_or_format",
+    "mydia-indexers::integration::result::non_scalar_case_values_and_remove_entries_fail_the_search",
+    "mydia-indexers::integration::result::shipped_definitions_parse_and_run_their_fixtures",
+    "mydia-indexers::integration::result::shipped_definition_snapshot_assertions",
+    "mydia-indexers::integration::download::before_request_and_infohash_block_builds_a_magnet",
+    "mydia-indexers::integration::download::hash_selector_that_matches_nothing_is_an_error",
+    "mydia-indexers::integration::download::failing_title_selector_still_builds_the_magnet",
+    "mydia-indexers::integration::download::infohash_block_reads_the_landing_page_without_use_before_response",
+    "mydia-indexers::integration::download::selectors_block_returns_the_selector_link_made_absolute",
+    "mydia-indexers::integration::download::selectors_pointing_at_a_magnet_return_a_magnet_not_a_link",
+    "mydia-indexers::integration::download::contains_selector_matches_the_landing_page",
+    "mydia-indexers::integration::download::selector_uses_config_setting_default_and_operator_override",
+    "mydia-indexers::integration::download::selector_config_does_not_expose_session_cookies",
+    "mydia-indexers::integration::download::invalid_selector_error_names_the_definition_and_label",
+    "mydia-indexers::integration::download::definitions_without_a_download_block_are_not_applicable",
+    "mydia-indexers::integration::download::active_link_is_used_instead_of_the_first_site_link",
+    "mydia-indexers::integration::download::download_url_redirecting_to_a_magnet_resolves_to_that_magnet",
+    "mydia-indexers::integration::download::redirect_to_a_landing_page_still_runs_download_selectors",
+    "mydia-indexers::integration::download::session_cookie_is_not_carried_onto_a_cross_host_redirect",
+    "mydia-indexers::integration::download::credential_scope_withholds_the_session_from_a_foreign_host",
+    "mydia-indexers::integration::download::credential_scope_sends_the_session_to_the_site_host",
+    "mydia-indexers::integration::download::credential_scope_trusts_an_operator_configured_api_host",
+    "mydia-indexers::integration::download::unknown_definition_and_download_config_read_the_stored_row",
+    "mydia-indexers::integration::download::download_fixtures_cover_each_block_shape",
+    "mydia-indexers::integration::download::shipped_definitions_download_blocks_resolve",
+    "mydia-indexers::integration::prowlarr_adapter::search_maps_releases_and_applies_filters",
+    "mydia-indexers::integration::prowlarr_adapter::json_xml_and_windows_1251_definitions_search",
+    "mydia-indexers::integration::prowlarr_adapter::a_blocked_mirror_fails_over_and_is_promoted",
+    "mydia-indexers::integration::prowlarr_adapter::failures_name_the_cause",
+    "mydia-indexers::integration::prowlarr_adapter::a_wrong_password_is_reported",
+    "mydia-indexers::integration::prowlarr_adapter::a_refused_get_login_is_reported",
+    "mydia-indexers::integration::prowlarr_adapter::a_get_login_on_a_search_path_never_fails_a_search",
+    "mydia-indexers::integration::prowlarr_adapter::download_returns_bytes_or_a_magnet",
+    "mydia-indexers::integration::prowlarr_adapter::only_links_on_the_definitions_own_sites_are_grabbed_by_the_engine",
+    "mydia-indexers::integration::prowlarr_host::a_private_address_is_refused",
+    "mydia-indexers::integration::prowlarr_host::credentials_stay_on_the_definitions_own_sites",
+    "mydia-indexers::integration::prowlarr_host::nothing_secret_is_logged",
+    "mydia-indexers::integration::prowlarr_host::flaresolverr_solves_a_challenge_when_enabled",
+    "mydia-indexers::integration::prowlarr_delivery::downloads_verifies_and_reports_progress",
+    "mydia-indexers::integration::prowlarr_journeys::an_api_key_searches_and_grabs",
+    "mydia-indexers::integration::prowlarr_journeys::a_form_login_is_reused_until_it_expires",
+    "mydia-indexers::integration::prowlarr_journeys::a_captcha_and_a_code_wait_for_a_person",
+    "mydia-indexers::integration::prowlarr_journeys::switching_engines_keeps_the_login",
+]
+notes = "SIMPLIFIED: built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS selectors with Elixir semantics (`:contains` anywhere including `:has`/`:not`, nested `:has`, `:scope`, `remove`), JSONPath per Elixir's `Cardigann.JsonPath` (dotted paths, bracket indices, quoted keys, `..parent`, `rows.count` selectors), XML rows/fields with attribute predicates and namespace-insensitive local names, `case` per format (CSS selector keys, equal values, `:contains` and element presence), defaults, filters, infohash magnet, the Go template language (variables, if/else/else if/end, range/with, pipelines, functions, arithmetic, variable assignment), mirror failover promotion). Ported: release validity filtering and min_seeders/min_size/max_size/limit options (interactive manual searches keep invalid releases), URL-encoded path template values and query/form inputs in the definition's declared charset (responses decoded with it before parsing, download and login pages included), status-specific Cloudflare challenge detection (200 interstitial titles only; 403/503 indicators) with block-page fingerprinting, requestDelay throttling, followredirect (definition and per path), allowEmptyInputs and failed-render omission, the desktop Chrome default User-Agent with definition override, and .Query IMDB/IMDBIDShort/TMDB/TMDBID/TVDB/TVDBID aliases. Ported login and clearance: the `login:` methods (form, cookie, get, post; any other method such as oneurl is invalid_config as in Elixir), the login HTTP jar and per-hop credential-scope checks, post-login checks (`login.error` selectors with message selectors, `login.test` selector, HTTP 401), sessions stored one row per definition in cardigann_search_sessions with `needs_login` parking and one relogin+retry when a search comes back logged out, and FlareSolverr clearance (clearance cache per host, bare request.get/request.post, direct repeat with the clearance cookies and user-agent, Chrome's rendered page as fallback, solve-first for a definition flagged as requiring FlareSolverr, operator-facing error text, auto-flagging of the definition). Remaining gaps: GET search paths send inputs as query parameters and `method: post` paths send a form body; config fields beyond cookie/defaults are partial. Answering a captcha/2FA login challenge (Login.complete) is exposed at admin `POST /api/v1/indexers/cardigann/definitions/{id}/login` and `.../login/answers`, with a form on the SPA indexers page. Ported Prowlarr's engine (`cardigann::prowlarr`, Elixir's `Cardigann.Wasm`): the pinned component runs searches and grabs, two at a time, over the same definitions, settings, stored sessions and FlareSolverr clearance as the built-in engine, with mirror failover over at most three current links. Its requests reach public addresses only and carry the definition's credentials only to its own sites; a grab link on another site is fetched by the built-in code. A refused `get` login (an API key) is an authentication error there too, except for definitions that log in on a search path, where it reads as an empty search. Ported the date filters (`cardigann::filters::date`): `dateparse`/`timeparse` translate every Go and .NET layout token to Timex strftime and parse it as Timex does (every directive, space-padded and optional fields, zone abbreviations, offsets and IANA names applied after the wall time), falling back to Elixir's ISO 8601, RFC 1123 and Timex default formats; `timeago`/`reltime` and `fuzzytime` read every relative phrase, unix time and day word Elixir reads, all relative to the current time (`filters::apply_at` takes it explicitly); proven against 1188 Elixir-generated cases in `tests/fixtures/filters/dates.jsonl`. Where Elixir raises (an ambiguous DST wall time in a named zone, an impossible ISO date with a zone, `Today 25:00`, `%n`/`%t`, an out-of-range unix time) the filter leaves the value unchanged instead of failing the row. Ported definition loading: `replaces` is parsed on the definition and `cardigann::load_definitions` drops definitions another loaded definition supersedes (ids match verbatim, load order does not matter, a chain keeps only the replacing definition), and `CardigannOverrides` patches known-bug definitions at parse (`cardigann::overrides`, the 1337x sort-search search-path patch). Ported the `download:` block (`CardigannDownload`): before requests (GET/POST, templated path and inputs), infohash hash/title selectors with usebeforeresponse, magnet and link selectors over HTML/JSON through the same selector/JSONPath/filter/template engines, magnet redirects, per-hop credential-scope cookie checks, active_link base, stored session cookies, requestDelay throttling and cached clearance cookies; tests ported from Elixir plus fixtures for each block shape and every shipped definition with a download block. SIMPLIFIED: Cardigann search, health-probe and download requests use Elixir's 30 s receive timeout cap (`SearchRequest.receive_timeout/1`) rather than the 100 s indexer search timeout, but not its 10 s connect cap (`SearchRequest.connect_timeout/1`), because `mydia_net::RawRequest` carries a single total timeout. Ported the multi-page paging budget (`Adapter.Cardigann.@paging_budget_ms`, `SearchPages.collect/7`): no later search path starts once 15 s from the search's start (login and a relogin retry included) have passed, each later page's request timeout is capped at the time left, and a failed, empty or timed-out page ends paging with the pages already collected. SIMPLIFIED: a later page's `requestDelay` wait is not taken out of that budget as `SearchRequest.throttled/2` does, so a page can overrun it by its own delay. Ported `Result.Plan.compile`'s compile errors: a field `case` key/value or `remove` entry that Elixir's `to_string/1` cannot convert (a map, or a list that is not chardata) fails a non-empty response's parse with `search_failed` `Failed to compile the <indexer> definition: <message>` (logged), and chardata lists convert as Elixir's. SIMPLIFIED: the message's `inspect/1` rendering of the offending value is approximated (no line wrapping, Rust float formatting)."
+
+[[entry]]
+id = "integration:indexer:jackett"
+status = "verified"
+evidence = ["mydia-indexers::integration::adapters::jackett_caps_and_search"]
+
+[[entry]]
+id = "integration:indexer:newznab"
+status = "verified"
+evidence = ["mydia-indexers::integration::adapters::newznab_caps_and_search"]
+
+[[entry]]
+id = "integration:indexer:prowlarr"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::adapters::prowlarr_connection_search_privacy_and_paused",
+    "mydia-indexers::integration::adapters::prowlarr_retest_indexer_posts_resource_and_surfaces_errors",
+    "mydia-indexers::integration::jobs::retest_paused_prowlarr_indexers_tests_each_and_rereads_paused",
+    "mydia-indexers::integration::jobs::retest_paused_prowlarr_indexers_errors_when_reread_fails",
+]
+notes = "SIMPLIFIED: the privacy lookup is uncached per search (Elixir caches for 1h). Search, caps, paused-indexer listing and paused-indexer retest (`retest_indexer/2` posting `/api/v1/indexer/test?forceTest=true` with the fetched resource, plus `Indexers.retest_paused_prowlarr_indexers/1` exposed at admin `POST /api/v1/indexers/{id}/retest-paused`) are implemented; Prowlarr search also runs under `search_all`'s per-indexer deadline."
+
+[[entry]]
+id = "job:Mydia.Jobs.CardigannHealthCheck"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::jobs::cardigann_health_check_job_updates_status",
+    "mydia-indexers::integration::definitions::health_sweep_skips_a_cooling_definition_and_keeps_its_status",
+    "mydia-indexers::integration::definitions::health_sweep_trusts_a_recent_successful_search_without_contacting_the_tracker",
+    "mydia-indexers::integration::definitions::health_sweep_trusting_a_recent_success_leaves_a_needs_login_row_parked",
+    "mydia-indexers::integration::definitions::health_sweep_skips_a_definition_at_its_per_minute_slot_limit",
+    "mydia-indexers::integration::definitions::health_sweep_probe_takes_a_slot_and_records_success",
+    "mydia-indexers::integration::definitions::health_sweep_probe_429_sets_cooldown_and_rate_limited_result",
+    "mydia-indexers::integration::definitions::health_check_slow_success_is_degraded_and_still_a_success",
+    "mydia-indexers::integration::definitions::health_check_failures_escalate_to_unhealthy_after_three_consecutive_failures",
+    "mydia-indexers::integration::definitions::health_check_429_is_rate_limited_without_adding_a_failure",
+]
+notes = "Checks one definition or all enabled definitions through the active Cardigann engine and updates health columns/flaresolverr flags with `Status.determine_health_status/3`'s rules: a success under 5 s is healthy and a slower one degraded, a failure is degraded until the definition has already failed three times in a row, and a 429 sets `rate_limited` and leaves `consecutive_failures` alone. The sweep follows Elixir's limiter rules: a cooling definition is skipped and keeps its stored status, a real search that succeeded within the last hour stands in for the probe, a probe takes one of the definition's per-minute search slots (default 3), and probe success/429 outcomes update the service runtime. SIMPLIFIED: probe query choice is simplified (movie/tv/generic by advertised modes), health and rate-limit state is process memory (shared within one service runtime copy), and search result count uses parsed rows."
+
+[[entry]]
+id = "job:Mydia.Jobs.DefinitionSync"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::jobs::definition_sync_upserts_and_preserves_membership",
+    "mydia-indexers::integration::jobs::definition_sync_job_skips_when_cardigann_disabled",
+]
+notes = "Fetches the v11 contents listing and raw YAML, upserts metadata/capabilities and preserves enabled/in_library/config; ENABLE_CARDIGANN gates the job. Tests use an in-process GitHub-compatible API server; live GitHub was not exercised."
+
+[[entry]]
+id = "job:Mydia.Jobs.IndexerStatsCleanup"
+status = "verified"
+evidence = ["mydia-indexers::integration::jobs::indexer_stats_cleanup_prunes_old_rows"]
+
+[[entry]]
+id = "job:Mydia.Jobs.MovieSearch"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook",
+    "mydia-indexers::integration::jobs::automatic_search_ranks_profile_limits_identity_and_shares_the_tv_path",
+    "mydia-indexers::integration::jobs::automatic_search_filters_blacklist_and_emits_download_failed_on_grab_error",
+    "mydia-indexers::integration::jobs::automatic_search_holds_fresh_release_for_grab_delay_and_schedules_recheck",
+    "mydia-indexers::integration::jobs::automatic_search_applies_custom_format_rejection_and_audio_policy",
+    "mydia-indexers::integration::jobs::automatic_search_emits_filtered_out_event_and_all_filtered_backoff",
+    "mydia-indexers::integration::jobs::automatic_search_applies_min_seeders_setting_and_emits_no_results",
+    "mydia-indexers::integration::jobs::search_all_runs_targets_with_bounded_concurrency",
+    "mydia-indexers::integration::jobs::search_all_prowlarr_deadline_times_out",
+    "mydia-indexers::integration::jobs::search_all_skips_capped_trackers_for_background_searches",
+    "mydia-indexers::integration::selection::ranking_prefers_profile_resolution_over_first_result_seeders",
+    "mydia-indexers::integration::selection::profile_limits_reject_releases_below_min_resolution",
+    "mydia-indexers::integration::selection::identity_mismatches_are_removed_before_ranking",
+    "mydia-indexers::integration::selection::custom_formats_reject_and_score_and_audio_policy_ranks_languages",
+    "mydia-indexers::integration::selection::grab_delay_waits_for_fresh_release_and_grabs_when_old_or_bypassed",
+    "mydia-indexers::integration::selection::grab_delay_with_null_upgrade_cutoff_waits_for_the_delay",
+    "mydia-indexers::integration::jobs::automatic_search_uses_item_original_language_and_show_audio_override",
+    "mydia-indexers::integration::jobs::user_started_movie_searches_skip_backoff_but_tv_searches_record_and_reset_it",
+    "mydia-indexers::integration::jobs::all_monitored_sweep_continues_after_a_failed_item_and_returns_ok",
+    "mydia-downloads::integration::grab::movie_search_job_grabs_through_the_registered_downloads_hook",
+    "mydia-indexers::integration::upgrades::movie_search_upgrade_filters_and_grabs_with_target_metadata",
+    "mydia-downloads::integration::grab::upgrade_grab_is_manual_and_stamps_target_and_reason",
+]
+notes = "SIMPLIFIED: all_monitored, specific and upgrade search sides run through Library public APIs and the shared MovieSearch/TVShowSearch selection pipeline: ReleaseValidator, the ReleaseBlacklist hook `downloads` registers in Services (backed by `Blacklists.reject_blacklisted/2`), downloads.min_seeders via background search and RankingOptions, QualityProfileResolver fallback, custom formats (PCRE lookaround/backreferences via fancy-regex), item audio policy from `AudioLanguagePolicy.effective/1` (metadata original language and the item's `download_audio_language` override read through `Library::item_for`, else `downloads.audio_language`), identity target, tags, ReleaseRanker/ProfileLimits/preferred resolutions/zero-title-match filtering, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events. Backoff applies only to `all_monitored` sweeps (user-started specific searches neither check nor record it), and a failed item is logged without retrying the sweep (a missing hook remains a wiring error). Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`); a hook grab failure emits download.failed and records no backoff. Minimum-availability gating uses library `MinimumAvailability.status/3`: `all_monitored` skips unavailable movies and a specific search records `search.skipped_unavailable` (with level and eligible_on) and searches nothing unless `ignore_availability` is true. Upgrade mode filters candidates through `Upgrades.filter_candidates/5` (Comparator.upgrade?/6 under `Upgrades.upgrade_policy/2` and the Reasons buckets), grabs with `manual: true` plus the `upgrade_target_media_file_id`/`upgrade_reason` metadata patch, rechecks as an upgrade and records/resets backoff in the reason buckets. Gaps: blocked_release_tokens config merge and cron pending-recheck filtering. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`), and a missing hook skips capped-tracker filtering with a debug log."
+
+[[entry]]
+id = "job:Mydia.Jobs.TVShowSearch"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook",
+    "mydia-indexers::integration::jobs::automatic_search_ranks_profile_limits_identity_and_shares_the_tv_path",
+    "mydia-indexers::integration::jobs::automatic_search_holds_fresh_release_for_grab_delay_and_schedules_recheck",
+    "mydia-indexers::integration::selection::tv_identity_penalty_prefers_the_matching_episode_over_a_pack",
+    "mydia-indexers::integration::selection::season_pack_quality_scoring_uses_per_episode_size",
+    "mydia-indexers::integration::jobs::season_pack_search_filters_non_packs_and_targets_only_missing_aired_episodes",
+    "mydia-indexers::integration::jobs::season_pack_search_falls_back_to_individual_episodes_when_no_packs",
+    "mydia-indexers::integration::jobs::tv_sweep_skips_active_downloads_missing_and_future_air_dates",
+    "mydia-indexers::integration::jobs::tv_sweep_searches_packs_even_when_the_season_is_in_backoff",
+    "mydia-indexers::integration::jobs::tv_sweep_skips_episodes_in_active_season_packs_and_awaiting_rechecks",
+    "mydia-indexers::integration::jobs::user_started_show_searches_do_not_skip_in_flight_or_backed_off_episodes",
+    "mydia-indexers::integration::jobs::user_started_movie_searches_skip_backoff_but_tv_searches_record_and_reset_it",
+    "mydia-indexers::integration::jobs::automatic_search_uses_item_original_language_and_show_audio_override",
+    "mydia-downloads::integration::grab::tv_season_pack_search_job_persists_the_targeted_episode_list",
+    "mydia-indexers::integration::upgrades::tv_search_upgrade_episode_and_season_modes",
+]
+notes = "SIMPLIFIED: all_monitored/specific/season/show and upgrade search sides use Library public APIs, the season-pack preference heuristic, episode/season backoff (every TV search records it on no results/all filtered and resets it after a grab, as Elixir does; only the all_monitored sweep skips backed-off episodes, and user-started movie searches never record) and the shared MovieSearch/TVShowSearch selection pipeline (ReleaseValidator, ReleaseBlacklist hook, RankingOptions with expected season/episode identity penalty and per-episode season-pack size, ProfileLimits, custom formats, item audio policy from metadata original language and `download_audio_language`, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events). Season searches pre-filter to season packs (a single episode is never ranked as the pack), rank packs per episode over aired episodes and fall back to individual episodes when no pack exists or none survives ranking; pack grabs carry the missing aired episode ids and count to downloads. The all_monitored sweep skips episodes with an occupying download (`Download.occupying/1`, through the `UpgradeDownloads` hook), episodes covered by an active season-pack download (`Queue.reject_episodes_in_active_season_packs/1`), episodes whose grab-delay re-check is scheduled (`filter_episodes_awaiting_recheck/1`, scheduled `recheck` TVShowSearch jobs) and episodes in episode backoff, never checking a season backoff; the show and season loaders skip none of those (show drops S00 like the sweep, season does not), and every loader drops episodes with no air date or a future one. Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`). Upgrade modes (`upgrade_episode`, `upgrade_season`) filter candidates through `Upgrades.filter_candidates/5`, normalise a season pack's size per aired episode, grab with `manual: true` plus the upgrade target metadata patch (the pack carries every season episode), recheck as an upgrade, record/reset `episode_upgrade`/`season_upgrade` buckets, and never fall back from a season pack to individual episode searches. Gaps: `monitor_special_episodes` configuration, multi-episode rules and blocked_release_tokens. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook that `downloads` registers (`DownloadsTrackerGrabCounts`), and a missing hook skips capped-tracker filtering with a debug log."
+
+[[entry]]
+id = "job:Mydia.Jobs.UpgradeFinalize"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::jobs::upgrade_jobs_honour_the_sweep_switch_and_call_the_finalize_hook",
+    "mydia-indexers::integration::upgrades::finalize_worker_device_and_provider_hook",
+    "mydia-library-api::integration::upgrade_finalize::feature_provides_and_configures_the_hook",
+    "mydia-library-api::integration::upgrade_finalize::unconfigured_provider_refuses_and_configured_delegates",
+    "mydia-library::integration::upgrades::finalize_upgrade_matrix",
+    "mydia-library::integration::upgrades::finalize_upgrade_language_decisions",
+    "mydia-library::integration::upgrades::apply_analysis_enqueues_upgrade_finalize_only_for_superseding_files",
+    "mydia-downloads::integration::upgrades::upgrade_release_blacklist_paths",
+]
+notes = "Queue media, max_attempts 5, unique 3600 s on media_file_id; resolves the `UpgradeFinalize` hook that `library_api` provides (delegating to `Library::finalize_upgrade` in the library slice's `Mydia.Upgrades` module: compare, apply/reject, trash, pointer clear, activity trail, release blacklist, media-server notify). Enqueued from `Library::apply_analysis` when a file with a non-null `supersedes_media_file_id` finishes analysis; every terminal branch clears the pointer so a re-run is a noop."
+
+[[entry]]
+id = "job:Mydia.Jobs.UpgradeSweep"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::jobs::cron_entries_and_worker_definitions_match_elixir",
+    "mydia-indexers::integration::jobs::upgrade_jobs_honour_the_sweep_switch_and_call_the_finalize_hook",
+    "mydia-indexers::integration::upgrades::sweep_disabled_batch_size_and_lead_alternation",
+    "mydia-indexers::integration::upgrades::sweep_episode_pack_routing_target_and_backoff",
+    "mydia-indexers::integration::upgrades::sweep_episode_budget_skips_oversized_group_unstamped",
+    "mydia-indexers::integration::upgrades::sweep_movie_and_language_reasons_and_scope",
+    "mydia-indexers::integration::upgrades::upgrade_sweep_reregisters_backoffs_and_job_factory_hooks",
+    "mydia-indexers::integration::upgrades::upgrade_sweep_enqueues_finalize_through_job_factory",
+    "mydia-library::integration::upgrades::eligible_movies_orders_filters_and_overfetches",
+    "mydia-library::integration::upgrades::eligible_episodes_filters_seasons_and_keeps_whole_season",
+    "mydia-library::integration::upgrades::language_eligibility_backoff_give_up_scope_and_stamping",
+]
+notes = "Queue search, max_attempts 3, unique 3600 s on worker+args over incomplete states, cron 0 1 * * *; reads upgrades.sweep_enabled/sweep_batch_size from layered config, alternates the lead by calendar day (or the lead arg), selects below-cutoff and audio-language candidates through the library slice's `Mydia.Upgrades` domain (`eligible_movies/1`, `eligible_episodes/1`, `language_eligible_movies/2`, `language_eligible_episodes/2`, `merge_candidates/3`), honours over-fetch, backoff buckets (including the language 90-day give-up) and active season packs, routes episodes through the 70% season-pack threshold and `bucket_open?/4`, enforces a search-cost budget while skipping unaffordable groups unstamped, enqueues MovieSearch `upgrade` / TVShowSearch `upgrade_episode`/`upgrade_season` jobs and stamps last_upgrade_check_at/last_language_check_at."
+
+[[entry]]
+id = "page:/admin/indexers"
+status = "ported"
+notes = "SPA `/admin/indexers` page ported: connection CRUD/test/reset/refresh, unsaved-config connection test (POST /api/v1/indexers/test), Cardigann definitions/library/configure, FlareSolverr toggle, tracker terms overrides; component tests in web/src/features/indexers/AdminIndexersPage.test.tsx. Paused-indexer retest backend route (POST /api/v1/indexers/{id}/retest-paused, `Indexers.retest_paused_prowlarr_indexers/1`) re-reads the connection's health afterwards, and the page names the paused indexers with a Retest button. A definition whose tracker asks for a captcha or a 2FA code has a Log in action (`POST /cardigann/definitions/{id}/login`, `/login/answers`); the FlareSolverr settings have their own modal, which checks the values before saving. The Library Indexers section shows how library indexers run, with a picker for the two engines, the download progress, Retry now and the removal of the cached engine (component tests in web/src/features/indexers/EngineSection.test.tsx). Elixir has no plugin indexers tab."
+
+[[entry]]
+id = "page:/search"
+status = "ported"
+notes = "SPA `/search` page ported: query form, indexer selection, quality/seeders/size/sort filters, result table/detail; component tests in web/src/features/indexers/SearchPage.test.tsx. Manual search fan-out is bounded concurrent (default 16, background 2) with a per-indexer deadline (`deadline_ms`, default 120s) and populations of adapter SearchOptions. Ranking treats results as generic search results (no movie identity penalty, matching Elixir's `rank_and_dedupe` which passes no media type), tied duplicates keep the first copy, and the score breakdown records the quality file-size component. Manual media-page search backend (`Mydia.Indexers.ManualSearch` + `SearchHelpers.build_manual_ranking_opts`, `ExistingFiles.summarize`, `blocking_downloads`, `PriorAttempts.for_results`, `TrackerLimitNote`) is implemented at `POST /api/v1/indexers/search/manual` (profile limits and identity removal kept visible, prior attempts, limit reasons, existing files, blocking downloads); it answers a newline-delimited JSON progress stream (`start` with the pending indexers, one `indexer_result` per indexer in completion order carrying its state and ranked rows, then `done` with the response) and the SPA manual search modal renders each indexer's state and rows as they arrive, with the filter drawer, sort menu, tracker-term and audio badges, paused Prowlarr indexers and a per-indexer retry (`indexer_ids` plus `known_results`, ranked together) (tests in indexers/tests/manual.rs, web/src/features/library/DetailPage.test.tsx and web/src/features/indexers/manualSearch/manualSearch.test.tsx). \"Choose files…\" (`FileChoiceEvents`): the `start` event's `file_choice` says whether the grab's client can select files, `POST /api/v1/indexers/grab/files` lists the torrent with Mydia's picks without adding it, and the grab takes the choice as `file_choice` (the listing is kept on the server for 30 minutes and made again when it is gone). Manual grab at `POST /api/v1/indexers/grab` through the `DownloadGrab::initiate_manual` hook (`Grabber.grab_async/2`'s optimistic client-less row, background task and grab events; tests in indexers/tests/manual.rs and downloads/tests/manual.rs). `/search` runs the same streaming search with per-indexer status and retry; each row carries `release_type` (`ResultType.detect/1`), and Download picks the type and library, matches the title (`POST /api/v1/metadata/release-match`), asks when several titles match or none do, adds the title and grabs the release. Differences: the outcome of the grab arrives as a live event, and the \"no download clients\" outcome shows as an error flash because the SPA has no warning flash; the count above the table is of the filtered results."
+
+[[entry]]
+id = "route:GET /api/v1/indexers"
+status = "verified"
+evidence = ["mydia-server::integration::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+notes = "Authenticated CurrentUser per Elixir controller (not admin-only); data array shape with health/rate_limit_stats/consecutive_failures; health checks reuse/refresh the 5-minute cache."
+
+[[entry]]
+id = "route:GET /api/v1/indexers/:id"
+status = "verified"
+evidence = ["mydia-server::integration::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+notes = "API key masked as ***; missing id returns Elixir's {error: \"Indexer not found\"} 404."
+
+[[entry]]
+id = "route:POST /api/v1/indexers/:id/reset-failures"
+status = "verified"
+evidence = ["mydia-server::integration::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+
+[[entry]]
+id = "route:POST /api/v1/indexers/:id/test"
+status = "verified"
+evidence = ["mydia-server::integration::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+
+[[entry]]
+id = "route:POST /api/v1/indexers/refresh"
+status = "verified"
+evidence = ["mydia-server::integration::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+notes = "Returns 202 and spawns forced health checks for enabled, non-cooling indexers."
+
+[[entry]]
+id = "table:cardigann_definitions"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::jobs::definition_sync_upserts_and_preserves_membership",
+]
+
+[[entry]]
+id = "table:cardigann_search_sessions"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::cardigann_auth::cardigann_search_logs_in_stores_the_session_and_retries_once_when_logged_out",
+]
+notes = "Entity round-trips on both backends; written one row per definition by Cardigann logins, read back by searches and health checks, and cleared when a definition's config changes or it is removed."
+
+[[entry]]
+id = "table:indexer_configs"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::configs::indexer_configs_crud_and_validation",
+]
+
+[[entry]]
+id = "table:indexer_search_events"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::jobs::service_search_all_reads_indexer_and_records_stats",
+    "mydia-indexers::integration::jobs::indexer_stats_cleanup_prunes_old_rows",
+]
+
+[[entry]]
+id = "table:search_backoffs"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::configs::search_backoff_schedule",
+]
+
+[[entry]]
+id = "table:tracker_rule_configs"
+status = "verified"
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings",
+]
+
+[[entry]]
+id = "table:tracker_sightings"
+status = "ported"
+evidence = [
+    "mydia-indexers::integration::entities::entities_load_from_baseline",
+    "mydia-indexers::integration::configs::tracker_rules_validation_effective_terms_and_sightings",
+    "mydia-indexers::integration::configs::tracker_stale_check_uses_grab_recency",
+    "mydia-downloads::integration::grab_recency::list_trackers_treats_a_recent_grab_as_fresh_without_a_sighting",
+]

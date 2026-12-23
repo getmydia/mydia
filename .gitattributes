@@ -1,0 +1,3 @@
+# Check out text files with LF on every OS: tests compare golden files and
+# snapshots byte for byte, and Git for Windows would otherwise write CRLF.
+* text=auto eol=lf

@@ -2,15 +2,14 @@
 
 Set up a local development environment for Mydia.
 
-The local developer environment is built on [devenv.sh](https://devenv.sh) (a
-Nix-based, declarative dev environment) and auto-loaded per git worktree via
-[direnv](https://direnv.net). The daily loop (Phoenix server, `mix test`,
-`mix precommit`, Flutter codegen) runs **natively** (no Docker dev container).
-Each worktree derives its own non-colliding ports and isolated state, so several
-worktrees can run their full stacks at once.
+The development environment is built on [devenv.sh](https://devenv.sh) (a
+Nix-based, declarative dev environment) and loaded per git worktree through
+[direnv](https://direnv.net). Server, web UI and tests run natively, without a
+dev container. Each worktree has its own ports, database and build output, so
+several can run at once.
 
 > Docker is still used for the production image (`Dockerfile`) and the
-> metadata-relay deploy, but **not** for day-to-day development. The player E2E
+> metadata relay, but **not** for day-to-day development. The player E2E
 > suite is a NixOS VM test (`./dev player e2e`, which needs KVM).
 
 ## Prerequisites
@@ -35,145 +34,68 @@ sudo systemctl restart nix-daemon   # or: sudo launchctl kickstart -k system/org
 git clone https://github.com/getmydia/mydia.git
 cd mydia
 
-# Authorize direnv for this worktree (one time). This builds the toolchain and
-# runs first-run setup (deps.get, asset npm install, flutter pub get). The first
-# build downloads the toolchain and can take a while.
-#
-# Shell entry deliberately does NOT touch the development database: it must not
-# boot the app or start a service. `./dev up` sets the database up before
-# starting Phoenix, and `./dev db.setup` does it on demand.
+# Load the environment for this worktree (one time). The first build downloads
+# the toolchain and can take a while.
 direnv allow
 
-# Start the stack (Phoenix + Flutter codegen watcher)
+# Start the server, the web UI's dev server and PostgreSQL
 ./dev up
 ```
 
-On shell entry devenv prints this worktree's assigned URL and ports, e.g.:
-
-```
-Mydia dev environment (devenv): /home/you/mydia
-  Phoenix:   http://localhost:4740
-  P2P bind:  4741
-  Flutter:   dev-server port 4743
-```
-
-Open the printed Phoenix URL (the port is derived from the worktree path, so it
-is stable across restarts but differs between worktrees).
+Entering the shell prints this worktree's ports. Open the Vite address
+(`VITE_PORT`) for the web UI with live reload; the server itself listens on
+`PORT`. The ports are derived from the worktree path, so they stay the same
+across restarts and differ between worktrees.
 
 If you don't use direnv, run commands through `devenv shell` directly, or just
 use the `./dev` wrapper (it loads the environment for each command).
 
-## Per-worktree ports & overrides
+## Per-worktree ports and overrides
 
-Ports are derived deterministically by hashing the worktree's absolute path, so
-two worktrees never collide and you can run both stacks simultaneously. Ports
-change only if the checkout physically moves (a branch rename does not change
-them).
+To pin a port, copy `devenv.local.nix.example` to `devenv.local.nix`
+(git-ignored) and re-enter the shell. The other ports follow `PORT`.
 
-To pin ports explicitly (escape hatch for a hash collision or a fixed port),
-copy the example override (git-ignored) and edit it:
+## PostgreSQL
 
-```bash
-cp devenv.local.nix.example devenv.local.nix
-```
-
-## PostgreSQL (optional)
-
-SQLite is the default adapter and needs no service. To develop against
-PostgreSQL, set `DATABASE_TYPE=postgres` before entering the shell; devenv then
-runs a per-worktree Postgres (data under `.devenv/state/postgres`) on a derived
-port and creates `mydia_dev` / `mydia_test`.
-
-> `initialDatabases` only runs on first init. To change it later, delete
-> `.devenv/state/postgres` and re-enter the shell.
->
-> The dev Postgres is whatever major `devenv.lock`'s nixpkgs defaults to, so a
-> lock bump can move it (the move to PostgreSQL 18 did). An existing data dir
-> from an older major will not start; delete `.devenv/state/postgres` and
-> re-enter the shell to re-initialise it.
-
-`DATABASE_TYPE` is read when devenv evaluates, so export it *before* entering
-the shell. Postgres builds into `_build/postgres` rather than `_build`, because
-the Ecto adapter is a compile-time setting and sharing one build root between
-adapters makes Phoenix restart-loop on a compile-env mismatch. Switching back
-and forth costs no recompile.
-
-## The `./dev` Script
-
-`./dev` is a thin wrapper over devenv that preserves the historical command
-vocabulary. Run `./dev` with no arguments to see everything.
-
-### Process lifecycle
+The server uses SQLite by default. `./dev up` also starts this worktree's
+PostgreSQL, which the database tests use. To run the server on it:
 
 ```bash
-./dev up -d        # Start the stack in the background
-./dev down         # Stop background processes
-./dev restart      # Restart the stack
-./dev logs phoenix # Show a process's logs
-./dev ps           # List managed processes
+DATABASE_TYPE=postgres ./dev up
 ```
 
-### Shells & mix
+## The `./dev` script
+
+`./dev` wraps the common commands and loads the environment for each. Run it
+without arguments for the full list.
 
 ```bash
-./dev shell        # Interactive devenv shell
-./dev iex          # IEx console (iex -S mix)
-./dev mix <args>   # Any mix command
-./dev mix test     # Run tests
-./dev mix format   # Format code
+./dev up -d          # start in the background
+./dev logs mydia     # recent server output
+./dev down           # stop
+./dev check          # format, lint and test the server and web UI
+./dev user add you --role admin
 ```
 
-### Shortcuts
+## Git hooks
 
-```bash
-./dev test         # Run tests
-./dev format       # Format code
-./dev deps.get     # Fetch dependencies
-./dev db.setup     # Create and migrate the development database
-./dev ecto.migrate # Run migrations
-```
-
-`./dev up`, `./dev iex`, and `./dev phx.server` run `db.setup` for you. `./dev
-test` and `./dev mix` do not need it: the `test` alias builds and migrates its
-own database, and formatting, Credo, and compilation never open one.
-
-## Code Quality
-
-### Pre-commit checks
-
-```bash
-./dev mix precommit
-```
-
-Runs Dependencies → Compile (warnings-as-errors) → Unused deps → Format →
-Database → Tests, with a compact per-step summary.
-
-> Precommit runs against the active adapter. SQLite (the default) serializes
-> async tests; `DATABASE_TYPE=postgres ./dev mix precommit` uses the warm
-> Postgres and keeps async tests parallel.
-
-### Git hooks
-
-Pre-commit hooks are managed by devenv (`git-hooks.hooks` in `devenv.nix`) and
-installed automatically when you enter the shell. They lint Rust (cargo
-fmt/clippy against the pinned toolchain in `rust-toolchain.toml`), the WASM plugin guests, and
-Elixir/Dart formatting. No `nix develop` needed. devenv owns the generated
-`.pre-commit-config.yaml` (git-ignored); edit `devenv.nix` to change hooks.
+Pre-commit hooks are defined in `devenv.nix` and installed when you enter the
+shell. They check Rust, web and Dart formatting, the plugins, and the lint rules
+shared by every crate.
 
 ## Player (Flutter)
 
 ```bash
 ./dev flutter <args>   # Run a flutter command in player/
 ./dev player setup     # Install deps + run code generation
-./dev player build     # Build + deploy web assets to priv/static/player
+./dev player build     # Build the web player to player/build/web
 ./dev player icons     # Regenerate web icons from assets/*.svg (--check verifies)
 ./dev player logs      # Show recent build_runner (codegen) process logs
 ```
 
-Access the player at the Phoenix URL under `/player` (e.g.
-`http://localhost:4740/player`). `MydiaWeb.FlutterWatcher` rebuilds the web app
-on source changes; the `flutter-codegen` process runs `build_runner watch` for
-GraphQL/Riverpod codegen.
+The server serves the built web player at `/player`. After
+`./dev player build`, restart it with `./dev restart`. Start the code generator
+for GraphQL and Riverpod with `devenv processes start flutter-codegen`.
 
 Android builds use the player's own Nix flake (not devenv):
 
@@ -197,20 +119,16 @@ CocoaPods (`pod`), Flutter, and rustup on the host; `./dev` preflights all four
 and tells you how to fix whichever is missing. Release output lands in
 `player/build/macos/Build/Products/Release/Mydia Player.app`.
 
-## Project Structure
+## Project structure
 
 ```
-mydia/
-├── assets/           # Frontend assets (JS, CSS)
-├── config/           # Configuration files
-├── devenv.nix        # Developer environment (toolchain, services, hooks)
-├── lib/
-│   ├── mydia/        # Business logic
-│   └── mydia_web/    # Web layer (LiveViews, controllers)
-├── priv/
-│   ├── repo/         # Database migrations
-│   └── static/       # Static assets
-└── test/             # Test files
+crates/     Rust: kernel, features, shared crates, server and relay
+web/        web UI (TypeScript)
+player/     Flutter player
+plugins/    WebAssembly plugins
+parity/     records of the Elixir server's behaviour
+nix/        flake checks and packages
+docs/       this documentation
 ```
 
 ## Next Steps

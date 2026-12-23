@@ -147,7 +147,8 @@ class _AllServersListingScreenState
                           ? () => playItem(context, ref, item.ref)
                           : null,
                       onContextMenu: resuming
-                          ? (c) => showAllServersContinueMenu(c, ref, item)
+                          ? (c, {at}) =>
+                                showAllServersContinueMenu(c, ref, item, at: at)
                           : null,
                     );
                   },

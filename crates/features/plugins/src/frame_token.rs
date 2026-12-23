@@ -1,0 +1,153 @@
+//! Signed bearer token for a plugin page's sandboxed iframe
+//! (`MydiaWeb.PluginFrameToken`).
+//!
+//! The iframe runs in an opaque origin and cannot use the session cookie.
+//! The host page mints this token for the signed-in user and the frame sends
+//! it back as `?frame_token=` or `x-mydia-frame-token`. It expires after one
+//! hour and is bound to the user's current password hash, so a password
+//! change invalidates it at once; the controller re-reads the user on every
+//! request.
+
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use mydia_accounts::User;
+use mydia_config::ConfigHandle;
+use mydia_core::auth::Principal;
+use mydia_core::plug_crypto::{Etf, sign, verify};
+use mydia_http::AppState;
+use mydia_http::auth::Authenticator;
+use uuid::Uuid;
+
+use crate::error::PluginError;
+
+pub const PARAM: &str = "frame_token";
+const SALT: &str = "plugin frame";
+const MAX_AGE_SECS: i64 = 60 * 60;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameClaims {
+    pub slug: String,
+    pub user_id: Uuid,
+    pub session_id: String,
+    pub credential: String,
+}
+
+fn secret(config: &ConfigHandle) -> Result<String, PluginError> {
+    let current = config.current();
+    let section = current
+        .section::<mydia_config::ServerConfig>()
+        .map_err(|e| PluginError::internal(e.to_string()))?;
+    section
+        .guardian_secret_key
+        .or(section.secret_key_base)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| PluginError::internal("no signing secret configured"))
+}
+
+/// The credential fingerprint bound into tokens (`PluginFrameToken.credential/1`),
+/// from the `Authenticator` hook. `None` when no hook is registered or the
+/// user no longer exists.
+pub async fn credential(state: &AppState, user_id: Uuid) -> Result<Option<String>, PluginError> {
+    let Some(authenticator) = state.services.get::<dyn Authenticator>() else {
+        return Ok(None);
+    };
+    authenticator
+        .credential_fingerprint(user_id)
+        .await
+        .map_err(|_| PluginError::internal("could not read the frame credential"))
+}
+
+pub fn sign_claims(
+    config: &ConfigHandle,
+    claims: &FrameClaims,
+    now: DateTime<Utc>,
+) -> Result<String, PluginError> {
+    let secret = secret(config)?;
+    let data = Etf::Tuple(vec![
+        Etf::text(&claims.slug),
+        Etf::text(&claims.user_id.to_string()),
+        Etf::text(&claims.session_id),
+        Etf::text(&claims.credential),
+    ]);
+    Ok(sign(
+        &secret,
+        SALT,
+        &data,
+        now.timestamp_millis(),
+        MAX_AGE_SECS,
+    ))
+}
+
+pub fn verify_claims(
+    config: &ConfigHandle,
+    token: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<FrameClaims, PluginError> {
+    let token = token.filter(|t| !t.is_empty()).ok_or_else(|| {
+        PluginError::new(
+            crate::error::PluginErrorType::InvalidRequest,
+            "missing frame token",
+        )
+    })?;
+    let secret = secret(config)?;
+    let data = verify(
+        &secret,
+        SALT,
+        token,
+        Some(Duration::from_secs(MAX_AGE_SECS as u64)),
+        now,
+    )
+    .ok_or_else(|| {
+        PluginError::new(
+            crate::error::PluginErrorType::InvalidRequest,
+            "invalid frame token",
+        )
+    })?;
+    let Etf::Tuple(items) = data else {
+        return Err(PluginError::new(
+            crate::error::PluginErrorType::InvalidRequest,
+            "invalid frame token",
+        ));
+    };
+    if items.len() != 4 {
+        return Err(PluginError::new(
+            crate::error::PluginErrorType::InvalidRequest,
+            "invalid frame token",
+        ));
+    }
+    let slug = items[0].as_text().unwrap_or_default().to_owned();
+    let user_id = items[1]
+        .as_text()
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| {
+            PluginError::new(
+                crate::error::PluginErrorType::InvalidRequest,
+                "invalid frame token",
+            )
+        })?;
+    let session_id = items[2].as_text().unwrap_or_default().to_owned();
+    let credential = items[3].as_text().unwrap_or_default().to_owned();
+    Ok(FrameClaims {
+        slug,
+        user_id,
+        session_id,
+        credential,
+    })
+}
+
+/// True when the token's credential still matches the user's.
+pub fn current(claims: &FrameClaims, credential: &str) -> bool {
+    claims.credential == credential
+}
+
+/// Builds a principal for the frame's user (page calls run as that user).
+pub fn principal_for(user: &User, restrictions: mydia_core::auth::Restrictions) -> Principal {
+    Principal::new(
+        user.id,
+        user.role,
+        restrictions,
+        None,
+        mydia_core::auth::AuthMethod::Session,
+    )
+}

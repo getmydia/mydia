@@ -30,12 +30,10 @@ on:
         required: true
     # Named rather than left to `secrets: inherit` at the call site, which
     # would hand this workflow every secret the repository holds: Apple and
-    # Android signing keys, the Flatpak GPG key, R2 credentials. It needs two.
-    # These same names resolve to the repository secrets on a bare dispatch,
+    # Android signing keys, the Flatpak GPG key, R2 credentials. It needs one.
+    # The same name resolves to the repository secret on a bare dispatch,
     # so the steps below read `secrets.*` either way.
     secrets:
-      CACHIX_AUTH_TOKEN:
-        required: true
       CLOUDFLARE_API_TOKEN:
         required: true
 
@@ -47,9 +45,12 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
 
-    # Checking out the tree is the only thing this needs from GitHub. Cachix
-    # and Cloudflare each authenticate with their own token, so nothing here
-    # wants a writable GITHUB_TOKEN. When release.yml calls this workflow, the
+    env:
+      CARGO_INSTALL_ROOT: ${{ github.workspace }}/.cargo-install
+
+    # Checking out the tree is the only thing this needs from GitHub.
+    # Cloudflare authenticates with its own token, so nothing here wants a
+    # writable GITHUB_TOKEN. When release.yml calls this workflow, the
     # caller's grant and this one intersect, and both are contents: read.
     permissions:
       contents: read
@@ -62,40 +63,32 @@ jobs:
           # whichever ref was picked, so this matches the previous behaviour.
           ref: ${{ inputs.ref || github.sha }}
 
-      # The devenv/Cachix/Nix steps below were copied from ci.yml's former
-      # `rust` job; CI now builds native/mydia_p2p_core for
-      # wasm32-unknown-unknown in the rust-p2p-core-wasm flake check. This
-      # build needs the same pinned Rust
-      # toolchain, the same wasm32 target, and the same Flutter SDK devenv.nix
-      # resolves from player/.fvmrc. CI's player-web check builds the same
-      # bundle without the wasm module, so it never installs that toolchain.
+      # Not the nix-ci action: that one trusts cache.mydia.dev, which pull
+      # request runs can push to, and this job publishes what it builds.
+      # devShells.web needs nothing beyond cache.nixos.org.
       - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Setup Cachix
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-        with:
-          name: mydia
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          extraPullNames: devenv
-
-      # From the nixpkgs flake.lock pins (which check-generated-freshness.sh
-      # holds equal to devenv.lock's), so this workflow resolves the identical toolchain (Rust, Flutter,
-      # wasm-pack, binaryen) that PRs already build and test against.
-      - name: Install devenv
-        run: nix profile install --inputs-from . nixpkgs#devenv
-
-      - name: Warm devenv environment
+      # devShells.web (nix/devShells/flake-module.nix) holds only what this
+      # build uses, at the versions CI and devenv resolve: Flutter from
+      # player/.fvmrc, Rust from rust-toolchain.toml. Do not go back to
+      # `devenv shell`: it carries the server's dev tools too, and one that no
+      # cache had (RustFS) once held a release here for two hours.
+      #
+      # The timeout turns a package that has to be compiled into a failure
+      # instead of a release that hangs.
+      - name: Warm web build environment
+        timeout-minutes: 15
         run: |
           for attempt in 1 2 3; do
-            if devenv shell -- true; then exit 0; fi
-            echo "::warning::devenv shell attempt $attempt failed"
+            if nix develop .#web -c true; then exit 0; fi
+            echo "::warning::nix develop attempt $attempt failed"
             [ "$attempt" -lt 3 ] && sleep 15
           done
-          echo "::error::devenv environment failed to materialize after 3 attempts"
+          echo "::error::web build environment failed to materialize after 3 attempts"
           exit 1
 
       # The generated Dart files (*.g.dart, *.freezed.dart, *.graphql.dart) are
@@ -104,23 +97,19 @@ jobs:
       # itself assumes they already exist (true on a developer's worktree,
       # false on a first-time runner checkout) and does not run them.
       - name: Install Flutter dependencies
-        run: devenv shell -- bash -c "cd player && flutter pub get --enforce-lockfile"
+        run: nix develop .#web -c bash -c "cd player && flutter pub get --enforce-lockfile"
 
       - name: Run code generation
-        run: devenv shell -- bash -c "cd player && flutter pub run build_runner build"
+        run: nix develop .#web -c bash -c "cd player && flutter pub run build_runner build"
 
       # build_web.sh asserts the codegen tool matches the crate's pinned
-      # version at $CARGO_INSTALL_ROOT/bin before it does anything else, but
-      # nothing installs that binary inside this shell: devenv.nix does not
-      # carry it
-      # (only the .#android dev shell's shellHook does, for a different
-      # workflow entirely), and $CARGO_INSTALL_ROOT is `.devenv/state/`, which
-      # is per-checkout and empty on every fresh runner. The version is read
-      # from the crate's own pin rather than restated, mirroring
-      # nix/devShells/flake-module.nix's identical install-if-missing check.
+      # version at $CARGO_INSTALL_ROOT/bin before it does anything else, and
+      # the shell does not carry it. The version is read from the crate's own
+      # pin rather than restated, mirroring the Android shell's
+      # install-if-missing check in nix/devShells/flake-module.nix.
       - name: Install flutter_rust_bridge_codegen
         run: |
-          devenv shell -- bash <<'DEVENV'
+          nix develop .#web -c bash <<'WEBSHELL'
           set -euo pipefail
           frb_version="$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"$/\1/p' player/rust/mydia_player_p2p/Cargo.toml)"
           if [ -z "$frb_version" ]; then
@@ -133,10 +122,10 @@ jobs:
             echo "Installing flutter_rust_bridge_codegen $frb_version..."
             cargo install flutter_rust_bridge_codegen --version "$frb_version" --locked --force
           fi
-          DEVENV
+          WEBSHELL
 
       - name: Build
-        run: devenv shell -- ./player/tool/build_web.sh
+        run: nix develop .#web -c ./player/tool/build_web.sh
 
       - name: Setup Node
         uses: actions/setup-node@v7

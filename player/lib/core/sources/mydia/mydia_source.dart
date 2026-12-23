@@ -33,6 +33,7 @@ import '../../../graphql/queries/mydia_queries.dart';
 import '../../../graphql/queries/search.graphql.dart';
 import '../../../graphql/queries/season_episodes.graphql.dart';
 import '../../../graphql/queries/show_detail.graphql.dart';
+import '../../../graphql/queries/similar.graphql.dart';
 import '../../../graphql/queries/trending_in_library.graphql.dart';
 import '../../p2p/local_proxy_service.dart';
 import '../../p2p/media_route.dart';
@@ -761,9 +762,14 @@ class MydiaSource extends MediaSource
 
   @override
   Future<List<ItemSummary>> similar(ItemRef ref) async {
-    if (ref.kind != ItemKind.show) return const [];
-    final show = await _show(ref.externalId);
-    return [for (final r in _maps(show['similar'])) searchResultSummary(id, r)]
+    final (document, field) = switch (ref.kind) {
+      ItemKind.movie => (documentNodeQuerySimilarMovies, 'movie'),
+      ItemKind.show => (documentNodeQuerySimilarShows, 'tvShow'),
+      _ => (null, ''),
+    };
+    if (document == null) return const [];
+    final item = await _payload(document, {'id': ref.externalId}, field);
+    return [for (final r in _maps(item['similar'])) searchResultSummary(id, r)]
         .whereType<ItemSummary>()
         .where((s) => s.ref != ref)
         .take(_rowLimit)

@@ -106,7 +106,7 @@ so a page never sees more than the person using it.
 Functions: [`data-read`](host-functions.md#data-read),
 [`data-list`](host-functions.md#data-list).
 
-<!-- source: lib/mydia/plugins/manifest.ex:187-197,534-548; native/mydia_plugin_sdk/wit/plugin.wit:119-131; lib/mydia/plugins/page_reads.ex:60-90 -->
+<!-- source: lib/mydia/plugins/manifest.ex:187-197,534-548; crates/shared/mydia_plugin_sdk/wit/plugin.wit:119-131; lib/mydia/plugins/page_reads.ex:60-90 -->
 
 ### data:search
 

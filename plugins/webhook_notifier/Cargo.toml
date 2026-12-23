@@ -13,7 +13,7 @@ crate-type = ["cdylib"]
 # target renders over the arbitrary event metadata bag, which is carried across
 # the typed boundary as a JSON string.
 [dependencies]
-mydia-plugin-sdk = { path = "../../native/mydia_plugin_sdk" }
+mydia-plugin-sdk = { path = "../../crates/shared/mydia_plugin_sdk" }
 tinyjson = "2"
 
 [profile.release]

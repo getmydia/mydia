@@ -1,0 +1,48 @@
+{
+  "name": "mydia-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "gen:api": "cargo run -q -p mydia-server -- openapi > openapi.json && openapi-typescript openapi.json -o src/api/schema.d.ts",
+    "test": "vitest run",
+    "i18n:extract": "node i18n/extract.ts",
+    "e2e": "playwright test",
+    "lint": "biome ci --error-on-warnings .",
+    "fix": "biome check --write ."
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-router": "^1.171.0",
+    "hls.js": "^1.7.5",
+    "openapi-fetch": "^0.17.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@catppuccin/palette": "^1.8.0",
+    "@playwright/test": "1.64.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "daisyui": "^5.8.3",
+    "jsdom": "^31.3.0",
+    "openapi-typescript": "^7.13.0",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

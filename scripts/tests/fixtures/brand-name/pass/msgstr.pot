@@ -1,0 +1,2 @@
+msgid "Welcome to Mydia"
+msgstr "Bienvenue sur mydia"

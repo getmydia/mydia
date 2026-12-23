@@ -58,10 +58,20 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # From this workflow's own commit, not inputs.ref: an older ref
+      # predates the action.
+      - name: Checkout CI actions
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .ci-actions
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
       - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak ostree rclone
+        uses: ./.ci-actions/.github/actions/flatpak-tools
+        with:
+          packages: flatpak ostree rclone gnupg
 
       - name: Download staged repo
         uses: actions/download-artifact@v8

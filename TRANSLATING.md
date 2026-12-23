@@ -6,6 +6,8 @@ https://hosted.weblate.org/projects/mydia/
 You need a free Weblate account, no git and no code. Translations reach Mydia
 as pull requests that a maintainer merges, and ship in the next release.
 
+Writing UI code instead? See [`web/i18n/README.md`](web/i18n/README.md).
+
 ## Translating
 
 1. Open the project, pick the `default` component (the interface) or `errors`
@@ -25,8 +27,8 @@ and the language picker shows how complete each language is.
 ## Adding a language
 
 Start it from the Weblate project page ("Start new translation"). It appears in
-Mydia's language picker in the first release after its first translations are
-merged.
+Mydia's language picker in the first release after a maintainer merges its first
+translations.
 
 ## Glossary
 

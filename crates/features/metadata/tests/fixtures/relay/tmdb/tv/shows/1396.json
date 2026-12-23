@@ -1,0 +1,105 @@
+{
+ "id": 1396,
+ "name": "Breaking Bad",
+ "original_name": "Breaking Bad",
+ "first_air_date": "2008-01-20",
+ "last_air_date": "2013-09-29",
+ "overview": "Walter White...",
+ "status": "Ended",
+ "in_production": false,
+ "episode_run_time": [
+  45,
+  47
+ ],
+ "number_of_seasons": 5,
+ "number_of_episodes": 62,
+ "origin_country": [
+  "US"
+ ],
+ "original_language": "en",
+ "poster_path": "/ggFHVNu6YYI5L9pCfOacjizRGt.jpg",
+ "backdrop_path": "/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg",
+ "genres": [
+  {
+   "id": 18,
+   "name": "Drama"
+  }
+ ],
+ "vote_average": 8.9,
+ "vote_count": 13000,
+ "content_ratings": {
+  "results": [
+   {
+    "iso_3166_1": "DE",
+    "rating": "16"
+   },
+   {
+    "iso_3166_1": "US",
+    "rating": "TV-MA"
+   }
+  ]
+ },
+ "credits": {
+  "cast": [
+   {
+    "id": 17419,
+    "name": "Bryan Cranston",
+    "character": "Walter White",
+    "order": 0
+   }
+  ]
+ },
+ "external_ids": {
+  "imdb_id": "tt0903747",
+  "tvdb_id": 81189
+ },
+ "seasons": [
+  {
+   "season_number": 0,
+   "name": "Specials",
+   "episode_count": 9,
+   "air_date": "2009-02-17",
+   "poster_path": "/s0.jpg"
+  },
+  {
+   "season_number": 1,
+   "name": "Season 1",
+   "episode_count": 7,
+   "air_date": "2008-01-20",
+   "poster_path": "/s1.jpg"
+  }
+ ],
+ "videos": {
+  "results": [
+   {
+    "id": "bb1",
+    "key": "bbtrailer",
+    "name": "Trailer",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": true,
+    "published_at": "2008-01-01T00:00:00.000Z"
+   }
+  ]
+ },
+ "aggregate_credits": {
+  "cast": [
+   {
+    "id": 17419,
+    "name": "Bryan Cranston"
+   },
+   {
+    "id": 84497,
+    "name": "Aaron Paul"
+   },
+   {
+    "id": 1,
+    "name": "Dup Name"
+   },
+   {
+    "id": 2,
+    "name": "Dup Name"
+   }
+  ]
+ }
+}

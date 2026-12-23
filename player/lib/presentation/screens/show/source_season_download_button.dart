@@ -16,6 +16,7 @@ import '../../../l10n/l10n.dart';
 import '../../widgets/quality_download_dialog.dart';
 import '../../widgets/toast/toaster.dart';
 import '../detail/download_metadata.dart';
+import '../../widgets/controls/app_menu_button.dart';
 
 /// Queues every episode of the selected season, or of every season from the
 /// menu shown when the show has more than one. A source that offers more than
@@ -57,42 +58,29 @@ class SourceSeasonDownloadButton extends ConsumerWidget {
         onPressed: () => _download(context, ref, [season]),
       );
     }
-    return PopupMenuButton<String>(
+    return AppMenuButton<String>(
       key: const Key('source-season-download'),
       icon: icon,
       tooltip: context.l10n.showDownloadSeasonTooltip,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(),
       style: const ButtonStyle(
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
-      color: palette.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (value) =>
           _download(context, ref, value == 'all' ? all : [season]),
-      itemBuilder: (context) => [
-        PopupMenuItem(
+      entries: (context) => [
+        AppMenuItem(
           key: const Key('source-download-one-season'),
           value: 'season',
-          child: Row(
-            children: [
-              const Icon(Icons.folder_rounded, size: 18),
-              const SizedBox(width: 12),
-              Text(context.l10n.showDownloadSeasonNumber(season.number)),
-            ],
-          ),
+          label: context.l10n.showDownloadSeasonNumber(season.number),
+          icon: Icons.folder_rounded,
         ),
-        PopupMenuItem(
+        AppMenuItem(
           key: const Key('source-download-all-seasons'),
           value: 'all',
-          child: Row(
-            children: [
-              const Icon(Icons.folder_copy_rounded, size: 18),
-              const SizedBox(width: 12),
-              Text(context.l10n.showDownloadAllSeasons),
-            ],
-          ),
+          label: context.l10n.showDownloadAllSeasons,
+          icon: Icons.folder_copy_rounded,
         ),
       ],
     );

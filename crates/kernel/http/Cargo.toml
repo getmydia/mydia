@@ -1,0 +1,37 @@
+[package]
+name = "mydia-http"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+mydia-config = { path = "../config" }
+mydia-core = { path = "../core" }
+mydia-db = { path = "../db" }
+mydia-events = { path = "../events" }
+mydia-jobs = { path = "../jobs" }
+serde.workspace = true
+serde_json.workspace = true
+tokio-stream.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+http-body-util = "0.1"
+mydia-db = { path = "../db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+tower.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

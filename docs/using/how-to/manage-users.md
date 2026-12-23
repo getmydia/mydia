@@ -31,6 +31,8 @@ When you first access Mydia:
 1. You're guided through creating the initial admin user
 2. Choose to set a custom password or generate a secure random one
 3. After creation, you're automatically logged in
+4. A guided setup asks for your theme, your first library folders if there are
+   none yet, your country and what Home shows, and offers to connect a player
 
 ## Local Authentication
 
@@ -48,10 +50,24 @@ Admins can create users through the Admin UI:
 
 1. Navigate to **Admin > System > Users**
 2. Click **Create Local User**
-3. Enter username and email
+3. Enter a username
 4. Select a role: Guest, Read Only, User, or Admin
 5. Either set a password or let Mydia generate a random one
 6. Save
+
+The form does not ask for an email address. An account can still have one: SSO
+usually supplies it, and the command line accepts one.
+
+The first time someone signs in, Mydia walks them through choosing a theme, their
+country and what Home shows, and connecting the player. Guests also read how
+requests work. They can skip any of it, and open it again from **Profile**.
+
+The command line creates accounts too, and asks for the password:
+
+```bash
+mydia-cli user add <username> --role guest
+mydia-cli user add <email> <username> --role guest   # with an email
+```
 
 You can change an existing user's role later from the same page, using the edit
 icon on their row. Mydia will not demote the only remaining admin: promote

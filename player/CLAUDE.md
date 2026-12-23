@@ -1,6 +1,7 @@
 # Flutter Player - Development Guidelines
 
-This is the Flutter web client for Mydia, built for streaming media playback.
+This is the Flutter player for Mydia, built for streaming media playback on
+web, Android, Android TV, iOS, macOS, Windows and Linux.
 
 Deeper reference lives alongside this file in `player/docs/`:
 
@@ -30,7 +31,7 @@ Deeper reference lives alongside this file in `player/docs/`:
 
 ## Project Overview
 
-- **Platform**: Flutter Web (served through Phoenix at `/player`)
+- **Platforms**: web (served by Mydia Server at `/player`), Android and Android TV, iOS, macOS, Windows, Linux
 - **State Management**: Riverpod with code generation
 - **Routing**: go_router with hash-based URLs
 - **Data Layer**: GraphQL documents with codegen, sent through each instance's `MydiaClient`
@@ -43,11 +44,11 @@ Deeper reference lives alongside this file in `player/docs/`:
 **Always use the `./dev` wrapper from the project root:**
 
 ```bash
-./dev up -d               # Start everything (Phoenix + Flutter dev server)
-./dev player logs         # Follow Flutter dev server logs (press R for hot restart)
-./dev player restart      # Restart Flutter dev server
+./dev up -d               # Start the server and the web UI
+./dev player logs         # Show the code generator's output
+./dev player restart      # Restart the code generator
 ./dev player setup        # Install deps and run code generation
-./dev player build        # Build AND deploy to Phoenix (for production)
+./dev player build        # Build the web player the dev server serves
 ./dev player icons        # Regenerate web icons from assets/*.svg (--check verifies)
 ./dev flutter pub get     # Install dependencies
 ./dev flutter analyze     # Run static analysis
@@ -93,22 +94,12 @@ Inspect or drive the running emulator from a second shell:
 nix develop .#android-tv --command adb devices
 ```
 
-### Development
+### Web player on the server
 
-Access the player at: **http://localhost:4000/player**
-
-Phoenix reverse-proxies to the Flutter dev server, giving you:
-- Hot restart support (press `R` in `./dev player logs`)
-- Proper auth injection (your session token is automatically passed to Flutter)
-- Single URL (no need to remember different ports)
-
-### Production Builds
-
-**Use `./dev player build`** for production builds. This command:
-1. Runs `flutter build web --base-href /player/`
-2. Copies output to `priv/static/player/` (served directly by Phoenix)
-
-In production, Phoenix serves the static files without the dev server proxy.
+`./dev player build` runs `flutter build web --base-href /player/`. The dev
+server serves the result, `player/build/web`, at `/player` on its `PORT` after
+`./dev restart`, with your session passed to the app. For hot reload, run the
+app itself, for example `./dev flutter run -d chrome`, against that server.
 
 ## Architecture
 
@@ -128,123 +119,14 @@ lib/
 - **presentation/screens/**: Full-page widgets with their controllers
 - **presentation/widgets/**: Reusable UI components
 
-## Dart & Flutter Guidelines
+## Widget conventions
 
-### Immutability & Const
-
-**Always** use `const` constructors where possible:
-
-```dart
-// GOOD
-const EdgeInsets.all(16)
-const Text('Hello')
-const SizedBox(height: 8)
-
-// BAD - will trigger linter warning
-EdgeInsets.all(16)
-Text('Hello')
-SizedBox(height: 8)
-```
-
-### Widget Keys
-
-**Always** provide keys for widgets in lists:
-
-```dart
-// GOOD
-ListView.builder(
-  itemBuilder: (context, index) {
-    final item = items[index];
-    return MediaCard(key: ValueKey(item.id), item: item);
-  },
-)
-
-// BAD
-ListView.builder(
-  itemBuilder: (context, index) => MediaCard(item: items[index]),
-)
-```
-
-### Null Safety
-
-**Never** use the bang operator (`!`) without good reason:
-
-```dart
-// GOOD - handle null explicitly
-final title = movie.title ?? 'Untitled';
-
-// GOOD - early return
-if (movie == null) return const SizedBox.shrink();
-
-// BAD - crashes if null
-final title = movie!.title;
-```
-
-### Avoid Print Statements
-
-The linter forbids `print()`. Use proper logging or debugPrint:
-
-```dart
-// GOOD
-debugPrint('Loading movie: ${movie.id}');
-
-// BAD - linter error
-print('Loading movie');
-```
-
-## Riverpod Guidelines
-
-### Provider Naming
-
-Providers should be named descriptively with the `Provider` suffix:
-
-```dart
-// Generated providers (from riverpod_generator)
-@riverpod
-Future<List<Movie>> movies(MoviesRef ref) async { ... }
-// Usage: ref.watch(moviesProvider)
-
-// Manual providers
-final authStateProvider = StateNotifierProvider<AuthNotifier, AuthState>(...);
-```
-
-### Watching vs Reading
-
-```dart
-// GOOD - watch for reactive updates in build methods
-@override
-Widget build(BuildContext context, WidgetRef ref) {
-  final movies = ref.watch(moviesProvider);
-  return MovieList(movies: movies);
-}
-
-// GOOD - read for one-time access in callbacks
-onPressed: () {
-  ref.read(authProvider.notifier).logout();
-}
-
-// BAD - watching in callbacks causes unnecessary rebuilds
-onPressed: () {
-  ref.watch(authProvider.notifier).logout(); // Don't do this
-}
-```
-
-### Async Providers
-
-Handle loading and error states properly:
-
-```dart
-@override
-Widget build(BuildContext context, WidgetRef ref) {
-  final asyncMovies = ref.watch(moviesProvider);
-
-  return asyncMovies.when(
-    data: (movies) => MovieGrid(movies: movies),
-    loading: () => const ShimmerGrid(),
-    error: (error, stack) => ErrorWidget(message: error.toString()),
-  );
-}
-```
+- Key list items by id: `ValueKey(item.id)`.
+- Handle null explicitly; use `!` only where null is impossible.
+- Use named parameters for widgets with more than two.
+- Extract a widget once its pattern appears three times.
+- Log with `debugPrint`; the linter rejects `print`.
+- Use the existing `ShimmerCard` for loading placeholders.
 
 ## GraphQL Guidelines
 
@@ -274,59 +156,6 @@ try {
 final data = await client.request(documentNodeQueryMovieDetail, vars);
 ```
 
-## Widget Guidelines
-
-### Prefer Composition Over Inheritance
-
-```dart
-// GOOD - composition
-class MediaCard extends StatelessWidget {
-  final Widget? overlay;
-  final VoidCallback? onTap;
-  // ...
-}
-
-// BAD - inheritance for customization
-class SpecialMediaCard extends MediaCard { ... }
-```
-
-### Extract Reusable Widgets
-
-If a widget pattern appears 3+ times, extract it:
-
-```dart
-// presentation/widgets/shimmer_card.dart
-class ShimmerCard extends StatelessWidget {
-  final double width;
-  final double height;
-
-  const ShimmerCard({
-    super.key,
-    required this.width,
-    required this.height,
-  });
-
-  @override
-  Widget build(BuildContext context) { ... }
-}
-```
-
-### Use Named Parameters
-
-For widgets with more than 2 parameters:
-
-```dart
-// GOOD
-MediaCard(
-  title: movie.title,
-  imageUrl: movie.posterUrl,
-  onTap: () => context.go(sourceItemLocation(movie.ref)),
-)
-
-// BAD - positional parameters are hard to read
-MediaCard(movie.title, movie.posterUrl, () => context.go(...))
-```
-
 ## Navigation (go_router)
 
 ### Route Paths
@@ -351,51 +180,7 @@ context.push(sourceItemLocation(ref));
 context.replace('/login');
 ```
 
-## Testing Guidelines
-
-### Widget Tests
-
-```dart
-testWidgets('MediaCard shows title', (tester) async {
-  await tester.pumpWidget(
-    const ProviderScope(
-      child: MaterialApp(
-        home: MediaCard(title: 'Test Movie', imageUrl: ''),
-      ),
-    ),
-  );
-
-  expect(find.text('Test Movie'), findsOneWidget);
-});
-```
-
-### Provider Tests
-
-```dart
-test('authProvider starts unauthenticated', () {
-  final container = ProviderContainer();
-  addTearDown(container.dispose);
-
-  expect(
-    container.read(authStateProvider),
-    equals(const AuthState.unauthenticated()),
-  );
-});
-```
-
 ## Common Patterns
-
-### Loading States with Shimmer
-
-Use the existing shimmer widgets for loading placeholders:
-
-```dart
-asyncValue.when(
-  data: (items) => ContentRail(items: items),
-  loading: () => const ShimmerRail(),
-  error: (e, _) => Text('Error: $e'),
-)
-```
 
 ### Cached Images
 
@@ -423,11 +208,3 @@ After modifying Riverpod providers or GraphQL queries, run:
 ```
 
 Generated files (`*.g.dart`) are excluded from analysis and should not be edited manually.
-
-## Performance Tips
-
-- Use `const` constructors to enable widget caching
-- Prefer `ListView.builder` over `ListView` for long lists
-- Use `AutoDispose` providers to free memory when not in use
-- Avoid unnecessary `setState` calls - let Riverpod handle reactivity
-- Use `RepaintBoundary` for complex widgets that repaint independently

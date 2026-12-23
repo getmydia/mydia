@@ -1,0 +1,21 @@
+schema {
+  query: Query
+}
+
+type Query {
+  "Lists movies"
+  movies: [Movie]
+}
+
+type Movie {
+  id: ID!
+  title(lang: String): String
+}
+
+input MovieFilter {
+  title: String
+}
+
+enum Kind {
+  A
+}

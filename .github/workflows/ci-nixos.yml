@@ -1,0 +1,97 @@
+name: CI / NixOS
+
+# The server's Nix package and the NixOS module (nix/packages, nix/module.nix),
+# with the module's VM tests. Apart from ci.yml because the package compiles the
+# server a second time, with the shipping profile: this runs only when the
+# packaging itself changes. A server change that breaks it (a new environment
+# variable the module should set, a new tool on the PATH) shows up on the next
+# run, so dispatch it before a release. Not a required context, so a run the
+# filter skips blocks nothing.
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'flake.nix'
+      - 'nix/ci/sources.nix'
+      - 'nix/module.nix'
+      - 'nix/modules/**'
+      - 'nix/packages/**'
+      - 'nix/checks/**'
+      - 'nix/tests/module.nix'
+      - 'nix/tests/examples.nix'
+      - 'examples/nixos/**'
+      - 'flake.lock'
+      - '.github/workflows/ci-nixos.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'flake.nix'
+      - 'nix/ci/sources.nix'
+      - 'nix/module.nix'
+      - 'nix/modules/**'
+      - 'nix/packages/**'
+      - 'nix/checks/**'
+      - 'nix/tests/module.nix'
+      - 'nix/tests/examples.nix'
+      - 'examples/nixos/**'
+      - 'flake.lock'
+      - '.github/workflows/ci-nixos.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  module:
+    name: NixOS / Module
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Nix
+        uses: ./.github/actions/nix-ci
+        with:
+          pin: master-mydia
+
+      # First, because it takes a minute and compiles nothing.
+      - name: Evaluate the examples
+        run: ./scripts/ci-nix-build.sh "$RUNNER_TEMP/examples" checks.x86_64-linux.nixos-examples
+
+      # Pushed before the server itself builds, so a server that does not compile
+      # keeps its compiled dependencies.
+      - name: Build and push the server's dependencies
+        run: |
+          ./scripts/ci-nix-build.sh "$RUNNER_TEMP/deps" mydia.server.cargoArtifacts
+          mapfile -t paths < "$RUNNER_TEMP/deps"
+          NIKS3_PIN="" "$NIX_CI_PUSH" "${paths[@]}"
+
+      - name: Build and push the package
+        run: |
+          ./scripts/ci-nix-build.sh "$RUNNER_TEMP/package" mydia
+          mapfile -t paths < "$RUNNER_TEMP/package"
+          "$NIX_CI_PUSH" "${paths[@]}"
+
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test the module on SQLite
+        run: ./scripts/ci-nix-build.sh "$RUNNER_TEMP/sqlite" checks.x86_64-linux.nixos-module
+
+      - name: Test the module on PostgreSQL
+        if: ${{ !cancelled() }}
+        run: ./scripts/ci-nix-build.sh "$RUNNER_TEMP/postgres" checks.x86_64-linux.nixos-module-postgres

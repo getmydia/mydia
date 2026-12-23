@@ -1,0 +1,6 @@
+{
+  "@greeting": {"description": "brand-check: ignore",
+    "placeholders": {}
+  },
+  "greeting": "Welcome to mydia"
+}

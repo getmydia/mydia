@@ -1,11 +1,9 @@
 name: Dependabot fixup
 
 # Dependabot edits manifests and lockfiles and nothing else, so a bump that
-# moves anything derived from them fails `Check / Generated Freshness`:
-# deps.nix behind mix.lock (the app's or metadata-relay/'s, both regenerated
-# here), a Cargo.lock behind a shared path crate,
-# a fetchNpmDeps hash behind assets/package-lock.json or
-# metadata-relay/assets/package-lock.json, devenv.lock behind flake.lock.
+# moves anything derived from them fails `Repo checks`:
+# a Cargo.lock behind a shared path crate, player/pubspec.lock.json behind
+# player/pubspec.lock, devenv.lock behind flake.lock.
 # This job regenerates them with
 # scripts/regenerate-derived.sh and pushes the result onto the Dependabot
 # branch.
@@ -72,7 +70,7 @@ jobs:
           push: 'false'
           free-disk: 'false'
 
-      # rustup reads rust-toolchain.toml, as `Check / Generated Freshness` does.
+      # rustup reads rust-toolchain.toml, as `Repo checks` does.
       - name: Install the pinned Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
 

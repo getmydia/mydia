@@ -114,7 +114,11 @@ class ToastPill extends StatelessWidget {
                         key: const Key('toast-action'),
                         onPressed: onAction,
                         style: TextButton.styleFrom(
-                          foregroundColor: palette.primary,
+                          // The OSD-legible accent: the pill's fill is
+                          // lighter than the window, and a macOS system
+                          // accent kept exact for the window (blue, 3.8:1)
+                          // falls short of 4.5:1 on it.
+                          foregroundColor: palette.primaryOnOsd,
                           minimumSize: const Size(0, 32),
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,

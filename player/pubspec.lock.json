@@ -1286,11 +1286,11 @@
       "dependency": "direct main",
       "description": {
         "name": "media_kit_hdr_libs_windows",
-        "sha256": "7c2c2d42a3ae9340eb0839cd5af7dbdcb4d721b087bc773bd8230dc3f7a78f84",
+        "sha256": "a0dc801a4e68f1e71fea6a1c091e6c53b7f28e28cf484c915f03be15c99edaaf",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     "media_kit_libs_android_video": {
       "dependency": "direct main",

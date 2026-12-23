@@ -440,10 +440,10 @@ void main() {
     // The accent is lifted against the OSD fill, which is not the dry panel
     // (tint plus catch light), so rate every system accent on the panel too.
     for (final a in macAccents.entries) {
-      test('${a.key}: primary clears 4.5:1 on the dry panel', () {
+      test('${a.key}: primaryOnOsd clears 4.5:1 on the dry panel', () {
         final primary = ThemePreset.macos
             .palette(systemAccent: a.value)
-            .primary;
+            .primaryOnOsd;
         for (final v in [for (var i = 0; i <= 20; i++) i / 20]) {
           final bg = Color.alphaBlend(
             Colors.white.withValues(alpha: GlassTokens.dryCatchLightAlpha),

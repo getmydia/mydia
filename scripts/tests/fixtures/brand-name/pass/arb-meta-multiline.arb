@@ -1,0 +1,10 @@
+{
+  "greeting": "Welcome to Mydia",
+  "@greeting": {
+    "description": "the mydia greeting",
+    "placeholders": {
+      "name": {"example": "mydia"}
+    }
+  },
+  "other": "Open Mydia"
+}

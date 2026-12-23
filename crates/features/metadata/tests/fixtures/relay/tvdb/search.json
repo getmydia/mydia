@@ -1,0 +1,26 @@
+{
+ "status": "success",
+ "data": [
+  {
+   "tvdb_id": "81189",
+   "name": "Breaking Bad",
+   "year": "2008",
+   "first_air_time": "2008-01-20",
+   "image_url": "https://artworks.thetvdb.com/banners/posters/81189-10.jpg",
+   "overview": "Native overview",
+   "translations": {
+    "eng": "Breaking Bad",
+    "spa": "Breaking Bad (ES)"
+   },
+   "overviews": {
+    "eng": "A chemistry teacher..."
+   }
+  },
+  {
+   "id": "series-999",
+   "tvdb_id": "999",
+   "name": "Ohne Jahr",
+   "first_air_time": "2011-05-01"
+  }
+ ]
+}

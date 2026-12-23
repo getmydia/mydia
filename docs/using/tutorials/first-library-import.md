@@ -16,7 +16,7 @@ Use that name exactly. Mydia reads the title and year straight out of the filena
 
 ## Step 2: Trigger a Library Scan
 
-Open Mydia in your browser and click **Import Files** on the dashboard, the same page you landed on after creating your admin account. Your **Movies** library tab is already selected.
+Open Mydia in your browser and click **Import Files** on the dashboard, the page the guided setup ended on. Your **Movies** library tab is already selected.
 
 Click **Start scan**. Mydia scans the folder and searches for a metadata match for anything it finds, with **Automatically import confident matches in this run** checked by default.
 

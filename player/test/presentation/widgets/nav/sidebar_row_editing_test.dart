@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/nav/sidebar_row.dart';
@@ -71,7 +72,7 @@ void main() {
     );
 
     expect(find.byKey(const Key('grip')), findsOneWidget);
-    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(find.byType(AppMenuButton<String>), findsNothing);
   });
 
   testWidgets('a normal customizable row keeps its overflow menu', (
@@ -79,7 +80,7 @@ void main() {
   ) async {
     await _pumpRow(tester, isEditing: false);
 
-    expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+    expect(find.byType(AppMenuButton<String>), findsOneWidget);
   });
 
   testWidgets('a hidden row strikes its label and dims it', (tester) async {
@@ -119,7 +120,7 @@ void main() {
     );
 
     expect(slot.width, _menuWidth);
-    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(find.byType(AppMenuButton<String>), findsNothing);
   });
 
   testWidgets(
@@ -134,7 +135,7 @@ void main() {
       );
 
       expect(find.byKey(const Key('grip')), findsOneWidget);
-      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      expect(find.byType(AppMenuButton<String>), findsNothing);
     },
   );
 

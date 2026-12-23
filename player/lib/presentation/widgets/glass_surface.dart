@@ -46,6 +46,7 @@ class MydiaGlassSurface extends GlassSurface {
   MydiaGlassSurface.modal({
     super.key,
     BorderRadius? borderRadius,
+    super.shadows,
     super.grouped,
     Widget? child,
   }) : super(

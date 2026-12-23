@@ -103,8 +103,15 @@ sealed class NativeTabBarEvent {
 
 /// The user tapped an enabled tab. Flutter decides whether to go there.
 final class NativeTabSelected extends NativeTabBarEvent {
-  const NativeTabSelected(this.id);
+  const NativeTabSelected(this.id, {this.rowTop, this.rowHeight});
   final String id;
+
+  /// Where the picked row sits vertically in the Flutter view, in logical
+  /// pixels. Only the macOS server switcher row sends it: that sidebar is a
+  /// pane beside the Flutter view, so its picker popover has no Flutter
+  /// widget to hang from. Null everywhere else.
+  final double? rowTop;
+  final double? rowHeight;
 }
 
 /// Where the native chrome sits over the Flutter view, in points. Each edge
@@ -377,7 +384,16 @@ class NativeTabBarChannel {
   Future<Object?> _onCall(MethodCall call) async {
     final arguments = call.arguments;
     final NativeTabBarEvent? event = switch (call.method) {
-      'tabSelected' when arguments is String => NativeTabSelected(arguments),
+      'tabSelected' => switch (arguments) {
+        String id => NativeTabSelected(id),
+        {'id': String id, 'top': num top, 'height': num height} =>
+          NativeTabSelected(
+            id,
+            rowTop: top.toDouble(),
+            rowHeight: height.toDouble(),
+          ),
+        _ => null,
+      },
       'insetsChanged' => switch (NativeInsets.fromChannel(arguments)) {
         final insets? => NativeInsetsChanged(insets),
         null => null,

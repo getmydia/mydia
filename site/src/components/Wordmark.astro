@@ -1,0 +1,31 @@
+---
+// The Mydia wordmark, drawn from design/brand/mydia-wordmark.svg. Never set
+// the name in a font beside the mark (design/brand/README.md, "Wordmark").
+// The strokes take currentColor, so it follows the text colour. It is
+// decorative: put the name in a visually hidden element beside it.
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<svg viewBox="0 0 610 230" aria-hidden="true" focusable="false" class={className}>
+  <g
+    transform="translate(16 0)"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="22"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path d="M11 100V190M11 128A28 28 0 0 1 67 128V190M67 128A28 28 0 0 1 123 128V190"></path>
+    <path d="M175 100V150A28 28 0 0 0 231 150V100M231 100V196A30 30 0 0 1 177 214"></path>
+    <circle cx="328" cy="145" r="45"></circle>
+    <path d="M373 40V190"></path>
+    <path d="M425 104V190"></path>
+    <circle cx="522" cy="145" r="45"></circle>
+    <path d="M567 100V190"></path>
+    <circle cx="425" cy="62" r="13" fill="currentColor" stroke="none"></circle>
+  </g>
+</svg>

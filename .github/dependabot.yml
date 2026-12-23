@@ -6,8 +6,8 @@ version: 2
 # requests every Monday. On 2026-09-21 six were open at once, each parked by
 # one of three things that are now handled elsewhere:
 #
-# - Derived files Dependabot does not regenerate (deps.nix, Cargo.lock files
-#   sharing a path crate, npmDeps.hash). dependabot-fixup.yml regenerates them
+# - Derived files Dependabot does not regenerate (Cargo.lock files sharing a
+#   path crate, player/pubspec.lock.json). dependabot-fixup.yml regenerates them
 #   on the branch.
 # - Flaky checks unrelated to the change. The merge gate in
 #   dependabot-auto-merge.yml re-runs failed Actions jobs once.
@@ -31,12 +31,6 @@ version: 2
 # `patterns` and take their schedule from the group.
 
 multi-ecosystem-groups:
-  backend:
-    schedule:
-      interval: monthly
-  relay:
-    schedule:
-      interval: monthly
   player:
     schedule:
       interval: monthly
@@ -48,95 +42,6 @@ multi-ecosystem-groups:
       interval: monthly
 
 updates:
-  # --- backend: the Phoenix app ---------------------------------------------
-  #
-  # Each dependency ignored by name here moves a pin in
-  # nix/packages/flake-module.nix that nothing regenerates, and CI / Nix does
-  # not build on pull requests, so a bump would pass its PR and break master.
-  # Their version updates are ignored; bump them by hand, together with the pin.
-  # Security updates still open, and the freshness check holds most of them:
-  #
-  #   fine       fineVersion and its sha256; arrives through lazy_html
-  #   lazy_html  the lexbor override copies into a directory named after the
-  #              commit lazy_html's Makefile expects
-  #   wasmex     patches/wasmex/isa-baseline.patch, @dep_patches in mix.exs and
-  #              nix/wasmex-Cargo.lock move with it
-  #   heroicons  fetchFromGitHub rev and hash
-  - package-ecosystem: mix
-    directory: /
-    multi-ecosystem-group: backend
-    patterns: ["*"]
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: fine
-        update-types:
-          - "version-update:semver-patch"
-          - "version-update:semver-minor"
-          - "version-update:semver-major"
-      - dependency-name: lazy_html
-        update-types:
-          - "version-update:semver-patch"
-          - "version-update:semver-minor"
-          - "version-update:semver-major"
-      - dependency-name: wasmex
-        update-types:
-          - "version-update:semver-patch"
-          - "version-update:semver-minor"
-          - "version-update:semver-major"
-      - dependency-name: heroicons
-        update-types:
-          - "version-update:semver-patch"
-          - "version-update:semver-minor"
-          - "version-update:semver-major"
-      # Held on 3.14, see the ecto_sql entry in mix.exs: ecto_sql 3.15 rejects
-      # ecto_sqlite3's `check:` column option. ecto moves with it.
-      - dependency-name: ecto_sql
-        update-types: ["version-update:semver-minor"]
-      - dependency-name: ecto
-        update-types: ["version-update:semver-minor"]
-    cooldown:
-      default-days: 7
-
-  # tailwindcss is pinned in lockstep across assets/package.json,
-  # config/config.exs and tailwindVersion plus four binary hashes in
-  # nix/packages/flake-module.nix.
-  - package-ecosystem: npm
-    directory: /assets
-    multi-ecosystem-group: backend
-    patterns: ["*"]
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: tailwindcss
-        update-types:
-          - "version-update:semver-patch"
-          - "version-update:semver-minor"
-          - "version-update:semver-major"
-    cooldown:
-      default-days: 7
-
-  # --- relay: metadata-relay (Elixir) ---------------------------------------
-  - package-ecosystem: mix
-    directory: /metadata-relay
-    multi-ecosystem-group: relay
-    patterns: ["*"]
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-    cooldown:
-      default-days: 7
-
-  - package-ecosystem: npm
-    directory: /metadata-relay/assets
-    multi-ecosystem-group: relay
-    patterns: ["*"]
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-    cooldown:
-      default-days: 7
-
   # --- player: the Flutter app and everything that ships inside it ----------
   #
   # flutter_rust_bridge is pinned on both the Dart and the Rust side and the
@@ -195,36 +100,63 @@ updates:
     cooldown:
       default-days: 7
 
-  # --- rust: the server and the backend's native crates ---------------------
+  # --- rust: the server workspace, the SPA and the plugin guests ------------
   #
-  # server/ is a workspace, so one entry covers every crate under crates/.
+  # The root Cargo.toml is a workspace, so one entry covers every member.
+  #
+  # The compiled Cardigann engine only loads in the wasmtime version that
+  # compiled it, so any wasmtime change needs a new engine release and a new pin.
+  # Nothing here makes them, and the tests fail until somebody does: see
+  # "Publishing a new version" in crates/shared/cardigann_guest/README.md.
+  # wasmtime has a pull request of its own, so the others do not wait for that.
+  #
+  # That is why this entry is not in the multi-ecosystem group. Such a group
+  # takes one set of patterns and puts all it matches in one pull request, and a
+  # second entry for this directory may not overlap with the first. With
+  # `groups`, a dependency belongs to the first group that matches.
   - package-ecosystem: cargo
-    directory: /server
-    multi-ecosystem-group: rust
-    patterns: ["*"]
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      wasmtime:
+        patterns: ["wasmtime*"]
+      server:
+        patterns: ["*"]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     cooldown:
       default-days: 7
 
-  # Separate workspaces. Deliberately excluded, because updating them buys
-  # nothing: native/mydia_plugin_sdk/examples/minimal is a documentation
-  # example, and test/support/fixtures/plugins/{host_fns,host_test}_fixture
-  # are test fixtures whose purpose is a pinned, reproducible build.
-  # ci-security.yml still scans all three.
+  # @playwright/test is pinned to nixpkgs' Playwright, whose browsers the dev
+  # shell provides; it moves with devenv.lock, by hand.
+  - package-ecosystem: npm
+    directory: /web
+    multi-ecosystem-group: rust
+    patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@playwright/test"
+        update-types:
+          - "version-update:semver-patch"
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+    cooldown:
+      default-days: 7
+
+  # Crates outside the workspace. Left out, because updating them buys nothing:
+  # crates/shared/mydia_plugin_sdk/examples/minimal is a documentation example,
+  # and crates/features/plugins/tests/fixture-crates are test fixtures whose
+  # purpose is a pinned, reproducible build. ci-security.yml still scans them.
   - package-ecosystem: cargo
     directories:
-      - /native/mydia_media_names
-      - /native/mydia_p2p
-      - /native/mydia_p2p_core
-      - /native/mydia_plugin_macros
-      - /native/mydia_plugin_sdk
-      - /native/mydia_subsync
+      - /crates/shared/mydia_media_names
       - /plugins/plex
       - /plugins/simkl_sync
       - /plugins/webhook_notifier
-      - /plugins-extra/assistant_openai
+      - /plugins-extra/assistant
     multi-ecosystem-group: rust
     patterns: ["*"]
     ignore:
@@ -263,8 +195,7 @@ updates:
   # fixup closes both: when flake.lock's nixpkgs moves it runs `devenv update`,
   # then scripts/regenerate-derived.sh copies flake.lock's nixpkgs node into
   # devenv.lock, and check-generated-freshness.sh fails any tree where the two
-  # differ. ci.yml runs the NixOS module tests on Dependabot's PRs (and on no
-  # other PR), so a nixpkgs that breaks the package fails here, not on master.
+  # differ.
   #
   # Version updates only: the nix ecosystem has no security updates. Inputs
   # track commits rather than versions, so there is no semver and no major to
@@ -274,7 +205,7 @@ updates:
   # broke the Cardigann guest: the gate merges with GITHUB_TOKEN, so the merge
   # starts no workflows, and every check this bump needs has to run on the
   # pull request. It does: devenv.lock moving gates in the ci.yml suite, and
-  # flake.lock moving gates in the NixOS module tests. The fixup edits only
+  # flake.lock moving gates in the flake checks. The fixup edits only
   # devenv.lock, never a file under .github/workflows/, so the gate can merge it.
   #
   # nixpkgs-android is ignored. flake.nix pins it to a commit so the shipped

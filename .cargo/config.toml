@@ -7,5 +7,16 @@
 # Cargo reads this file only when invoked from inside the repo. The player
 # crate repeats the setting in its own Cargo.toml for builds driven from Xcode.
 # Remove both once rust-toolchain.toml reaches 1.98 or later.
+#
+# No linker flags here: every crate below the repo root reads this file,
+# including the player's release builds on runners without mold. devenv.nix
+# sets mold for the dev shell and the server's CI jobs.
 [profile.release.build-override]
 strip = false
+
+# Build pcre2-sys's bundled PCRE2 statically on every platform (Linux CI,
+# macOS, Windows) instead of picking up whatever system libpcre2 pkg-config
+# happens to find, so custom format matching and compile errors do not vary
+# with the machine's PCRE2 version.
+[env]
+PCRE2_SYS_STATIC = "1"

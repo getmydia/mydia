@@ -328,7 +328,7 @@ class _ProtocolGroup extends ConsumerWidget {
             key: Key('cast-device-${device.id}'),
             leading: Icon(
               isConnected ? Icons.cast_connected : Icons.cast,
-              color: isChosen ? palette.primary : palette.textSecondary,
+              color: isChosen ? palette.primaryOnOsd : palette.textSecondary,
             ),
             title: Text(device.name),
             subtitle: servers.isEmpty
@@ -341,7 +341,7 @@ class _ProtocolGroup extends ConsumerWidget {
                     ],
                   ),
             trailing: isConnected
-                ? Icon(Icons.check, color: palette.primary)
+                ? Icon(Icons.check, color: palette.primaryOnOsd)
                 : null,
             onTap: () => Navigator.of(context).pop(device),
           );

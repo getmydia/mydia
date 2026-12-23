@@ -1,31 +1,34 @@
 name: CI
 
-# The backend's checks are flake checks (nix/ci/), built as derivations and
-# cached in niks3 (cache.mydia.dev); see .github/ci.md, "ci.yml: the
-# flake-check graph".
+# Every push and pull request. `CI`, the last job, is the one required check.
 #
-#   plan          nix-eval-jobs --check-cache-status: which checks the cache lacks
-#   inputs        ciInternal derivations two or more of those checks need, built once
-#   checks        one job per uncached check; inputs come from the cache by now
-#   nixos         the NixOS module VM tests, the same way but non-blocking;
-#                 master pushes, workflow_dispatch and Dependabot PRs only
-#   Nix / Checks  the aggregator of plan, inputs and checks
-#   pins          master only: refresh the master-<name> pin of every output
-#   Build / Android  outside the sandbox; runs when the plan finds no
-#                 ciAndroid.stamp for this run's Android inputs
+#   changes       which parts this change needs (scripts/ci-changes.sh); a push to
+#                 master needs all of them
+#   repo-checks   contract scripts, pins, generated files; the docs, the site and
+#                 the packaging metadata when they changed
+#   server        ci-server.yml: the server, the relay and the SPA, on Linux, with
+#                 cargo and pnpm in the devenv shell
+#   smb           mydia_smb against a real Samba
+#   plan          nix-eval-jobs --check-cache-status: which flake checks (nix/ci/:
+#                 the player, the plugins, the crates outside the root workspace)
+#                 the cache lacks
+#   inputs        ciInternal derivations two or more of the jobs below need
+#   checks        the uncached checks, in up to four groups
+#   ci            the verdict (scripts/ci-verdict.sh)
 #
-# A run where nothing changed what the checks read plans two empty matrices,
-# skips both build jobs and finishes in the time it takes to evaluate. There
-# is no path filter: the derivation graph is the filter.
+# and on a push to master:
 #
-# Four jobs stay outside the sandbox: Guards (yq over this file), Lint /
-# Ratchet (reads git history), Rust / SMB integration (needs a root smbd)
-# and Build / Android (Gradle has no lockfile Nix could fetch from; the plan
-# still decides whether it runs, through nix/ci/android.nix's stamp). The
-# required checks Test, Test / PostgreSQL, Test / E2E Browser, Test / Player,
-# Test / Player E2E, Build / Web, Build / Linux and Check / Web icons sit on
-# aggregators at the end; the player ones gate on the player-* checks
-# through Nix / Checks.
+#   pins          refreshes the master-<name> pin of every Nix output
+#   docker        ci-docker.yml, in parallel with the checks, publishes the
+#                 smoke-tested image as :master-<sha>
+#   supersede     cancels the runs this push made pointless
+#   publish-master  moves :master, :master-pg and :next to that image once every
+#                 Linux check passed
+#
+# The flake checks need no path filter: the derivation graph is the filter, and a
+# run that changed nothing they read plans two empty matrices.
+#
+# Android, Windows, the Flatpak and the release profile are in ci-platforms.yml.
 
 on:
   push:
@@ -37,11 +40,12 @@ on:
       - "**"
   workflow_dispatch:
 
-# In-progress master runs are not cancelled, so a started run finishes and
-# refreshes the pins. GitHub still replaces a pending (queued) master run when
-# a newer one joins the group; the newer run then pins the newer closure.
+# Every push to master is a group of its own, and the `supersede` job cancels the
+# runs a newer push made pointless. A shared group would cancel them all, and
+# :master would not move while pushes arrive faster than a run finishes. The
+# newest run is never canceled, so the pins follow it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job reads the repository and nothing more. id-token: write (the niks3
@@ -59,37 +63,431 @@ env:
   CARGO_NET_RETRY: "10"
 
 jobs:
-  # The repository's file-only guards are the `guards` flake check
-  # (nix/ci/guards.nix). This one reads the workflows with yq, and as a
-  # check it would rerun on every workflow edit, so it stays a job: it needs
-  # no Nix and takes seconds.
-  guards:
-    name: Guards
+  changes:
+    name: Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      server: ${{ steps.changes.outputs.server }}
+      inventory: ${{ steps.changes.outputs.inventory }}
+      dev_env: ${{ steps.changes.outputs.dev_env }}
+      smb: ${{ steps.changes.outputs.smb }}
+      docs: ${{ steps.changes.outputs.docs }}
+      site: ${{ steps.changes.outputs.site }}
+      fastlane_ios: ${{ steps.changes.outputs.fastlane_ios }}
+      fastlane_android: ${{ steps.changes.outputs.fastlane_android }}
+      appcast: ${{ steps.changes.outputs.appcast }}
+      flatpak_meta: ${{ steps.changes.outputs.flatpak_meta }}
     steps:
+      # fetch-depth: 0 so the diff can reach the merge base.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
-      # The required contexts in the Master ruleset must never conclude
-      # `skipped` (.github/ci-flakes.md, "Why the list was short"). Each lives on
-      # an aggregator whose only job-level condition is always(). Build /
-      # Android is not required: the plan skips it when its stamp is cached.
-      - name: Guard the required-check aggregators
+      - name: Decide what this change needs
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            scripts/ci-changes.sh diff "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/changes"
+          else
+            scripts/ci-changes.sh all > "$RUNNER_TEMP/changes"
+          fi
+          cat "$RUNNER_TEMP/changes" >> "$GITHUB_OUTPUT"
+          grep '=true$' "$RUNNER_TEMP/changes" || echo "Nothing this workflow decides."
+
+      # The verdict must always run and must wait for every job that can fail: a
+      # job missing here could fail without failing the required check.
+      - name: Guard the required check
         run: |
           set -euo pipefail
-          FAIL=0
-          for name in "Test" "Test / PostgreSQL" "Test / E2E Browser" \
-                      "Test / Player" "Test / Player E2E" "Build / Web" "Build / Linux" "Check / Web icons"; do
-            count=$(yq -r "[.jobs[] | select(.name == \"$name\")] | length" .github/workflows/ci.yml)
-            cond=$(yq -r ".jobs[] | select(.name == \"$name\") | .if" .github/workflows/ci.yml)
-            if [ "$count" != "1" ] || [ "$cond" != "always()" ]; then
-              echo "::error::required check '$name' must be on exactly one job with if: always() (found $count job(s), if: $cond)"
-              FAIL=1
-            fi
-          done
-          exit "$FAIL"
+          got="$(yq -r '[.jobs[] | select(.name == "CI")] | length' .github/workflows/ci.yml)"
+          cond="$(yq -r '.jobs.ci.if' .github/workflows/ci.yml)"
+          needs="$(yq -r '.jobs.ci.needs | sort | join(" ")' .github/workflows/ci.yml)"
+          # Every job but `CI` itself, the cache upkeep and what runs only on master.
+          jobs="$(yq -r '.jobs | keys | .[]' .github/workflows/ci.yml |
+            grep -vxE 'ci|pins|supersede|docker|publish-master' | sort | paste -sd' ')"
+          if [ "$got" != 1 ] || [ "$cond" != "always()" ] ||
+            [ "$needs" != "$jobs" ]; then
+            echo "::error::'CI' must be one job with if: always() that needs every other check (found $got job(s), if: $cond, needs: $needs, jobs: $jobs)"
+            exit 1
+          fi
+
+  # Everything that takes seconds and needs no compiler, on one runner. A step runs
+  # whether or not the ones before it passed, so one run names every broken rule.
+  # The docs, the sites and the packaging metadata run when their files changed.
+  repo-checks:
+    name: Repo checks
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # fetch-depth: 0 because check-ios-refresh-due.sh's commit-log fallback
+      # resolves a previous tag and walks a commit range. No credentials: npm ci
+      # and bundle install run code the pull request names.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The minimum OS version is duplicated across a Podfile, an Xcode project
+      # and a podspec on each Apple platform; assert agreement per platform.
+      - name: Assert every Apple deployment target agrees
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-apple-deployment-targets.sh
+
+      # TestFlight store release notes ("What to Test", capped at 4000 chars and
+      # non-empty) and refresh/build-number derivation scripts exercised before merge.
+      - name: Assert the store release notes hold their contract
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-testflight-notes.sh
+
+      - name: Assert the TestFlight refresh decision holds its contract
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-ios-refresh-due.sh
+
+      - name: Check / Build number formula
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/build-number-test.sh
+
+      - name: Check / On-demand version
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ondemand-version-test.sh
+
+      - name: Check / Branch build number
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/branch-build-number-test.sh
+
+      - name: Assert the iOS fastlane metadata helpers behave
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-ios-fastlane-metadata.sh
+
+      # Pre-commit hook contract test: the scratch-docs gate.
+      - name: Assert the scratch-docs guard holds its contract
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-no-scratch-docs-test.sh
+
+      - name: Assert the brand-name check holds its contract
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-brand-name-test.sh
+
+      - name: Check / Brand name casing
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-brand-name.sh
+
+      - name: Assert the E2E test count guard holds its contract
+        if: ${{ !cancelled() }}
+        run: ./scripts/ci/assert-test-count-test.sh
+
+      - name: Assert the Dependabot merge gate against its fixtures
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/dependabot-gate-test.sh
+
+      - name: Assert the nix-ci niks3 push keeps its contract
+        if: ${{ !cancelled() }}
+        run: ./.github/actions/nix-ci/push.test.sh
+
+      - name: Assert the flake-check planner against its fixtures
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ci-plan-test.sh
+
+      - name: Assert which superseded runs get canceled
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ci-supersede-test.sh
+
+      - name: Assert the master pin refresh against its stubs
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ci-nix-pin-test.sh
+
+      - name: Assert what a change is said to need
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ci-changes-test.sh
+
+      - name: Assert when a run passes
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ci-verdict-test.sh
+
+      - name: Assert a failing Nix build keeps what it built
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ci-nix-build-test.sh
+
+      - name: Assert when the APK build is skipped
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/ci-android-stamp-test.sh
+
+      - name: The parity tools' player documents are the player's
+        if: ${{ !cancelled() }}
+        run: diff -r --exclude=schema.graphql --exclude='*.dart' --exclude=README.md player/lib/graphql parity/graphql/player
+
+      - name: Assert no other build or CI file names a Flutter version
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          hits="$(
+            git ls-files -z \
+                '*.nix' '.github/workflows/*' '.github/actions/*' '*Dockerfile*' '*compose*.yml' \
+                'scripts/*' 'dev' 'player/flatpak/*' 'player/appimage/*' \
+              | xargs -0 grep -HnIiE 'flutter' \
+              | grep -vE ':[[:space:]]*uses:[[:space:]]*[^[:space:]]+@' \
+              | grep -E '[0-9]+\.[0-9]+|[Ff]lutter[0-9]' \
+              || true
+          )"
+          if [ -n "$hits" ]; then
+            echo "::error::A Flutter version literal escaped player/.fvmrc"
+            echo "$hits"
+            echo
+            echo "player/.fvmrc is the single source of truth. Read from it instead:"
+            echo "  workflows   -> subosito/flutter-action with flutter-version-file"
+            echo "  Dockerfiles -> jq -r .flutter player/.fvmrc"
+            echo "  nix         -> import player/flutter-version.nix"
+            echo "  flatpak     -> read it in build.sh from player/.fvmrc"
+            exit 1
+          fi
+          echo "OK: player/.fvmrc is the only file naming a Flutter version."
+
+      - name: Assert pubspec.yaml bounds Dependabot to the pinned minor
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          pinned="$(jq -r .flutter player/.fvmrc)"
+          IFS=. read -r major minor _ <<< "$pinned"
+          expected=">=$major.$minor.0 <$major.$((minor + 1)).0"
+          actual="$(yq -r '.environment.flutter // ""' player/pubspec.yaml)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::environment.flutter in player/pubspec.yaml does not match player/.fvmrc"
+            echo "  found:    ${actual:-<missing>}"
+            echo "  expected: $expected"
+            echo
+            echo "Set it to '$expected' and re-run \`flutter pub get\` in player/"
+            echo "so pubspec.lock is resolved against the pinned SDK."
+            exit 1
+          fi
+          echo "OK: environment.flutter is '$expected'."
+
+      # rustup reads rust-toolchain.toml, so `cargo metadata --locked` resolves
+      # with the same toolchain the Nix build uses.
+      - name: Install the pinned Rust toolchain
+        if: ${{ !cancelled() }}
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # Reads cache.mydia.dev, which CI's own builds fill (.github/ci.md,
+      # "niks3"). Nothing here builds for others, so nothing is pushed.
+      - name: Nix
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/nix-ci
+        with:
+          push: 'false'
+          free-disk: 'false'
+
+      - name: Assert the Android shell resolves the pinned Flutter
+        if: ${{ !cancelled() }}
+        run: nix eval --raw .#packages.x86_64-linux.flutter.version
+
+      - name: Assert generated artifacts match their manifests
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-generated-freshness.sh
+
+      - name: Docs / Install uv
+        if: ${{ !cancelled() && needs.changes.outputs.docs == 'true' }}
+        uses: astral-sh/setup-uv@v7
+
+      - name: Docs / Install dependencies
+        if: ${{ !cancelled() && needs.changes.outputs.docs == 'true' }}
+        run: uv sync --frozen --project docs
+
+      - name: Docs / Build documentation in strict mode
+        if: ${{ !cancelled() && needs.changes.outputs.docs == 'true' }}
+        run: uv run --project docs mkdocs build --strict
+
+      - name: Docs / Check for em dashes in published prose
+        if: ${{ !cancelled() && needs.changes.outputs.docs == 'true' }}
+        run: |
+          # .venv is created by `uv sync` two steps above and is full of
+          # third-party package prose we neither own nor publish.
+          # The other exclusions mirror exclude_docs in mkdocs.yml.
+          if grep -rn '—' docs/ --include='*.md' \
+               --exclude-dir=plans --exclude-dir=brainstorms \
+               --exclude-dir=research --exclude-dir=solutions \
+               --exclude-dir=superpowers --exclude-dir=.venv \
+               --exclude-dir=plan --exclude-dir=decisions \
+               --exclude-dir=relay --exclude=release.md; then
+            echo "::error::Em dashes found in published documentation."
+            echo "Use commas, colons, or parentheses instead."
+            exit 1
+          fi
+
+      - name: Site / Set up Node
+        if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Site / Install
+        if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
+        working-directory: site
+        run: npm ci
+
+      - name: Site / Test
+        if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
+        working-directory: site
+        run: npm test
+
+      # astro build type-checks every page and renders the whole site. It is
+      # the substantive signal here: site/ has one test file against 23 source
+      # files, so npm test alone would not catch a dependency bump breaking a
+      # component.
+      - name: Site / Build
+        if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
+        working-directory: site
+        run: npm run build
+
+      - name: Site / Check SEO
+        if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
+        working-directory: site
+        run: npm run check-seo
+
+      # With no ruby-version input, setup-ruby reads player/<platform>/.ruby-version
+      # from working-directory, as the release lanes in player-android.yml and
+      # player-ios.yml do. Dependabot resolves Gemfile.lock on its own Ruby
+      # (at least 3.3: it picked excon 1.7.1, which requires that), so the Ruby
+      # here must not trail it, or a bump resolves for Dependabot and installs
+      # nowhere else.
+      - name: Set up Ruby (ios)
+        if: ${{ !cancelled() && needs.changes.outputs.fastlane_ios == 'true' }}
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+          working-directory: player/ios
+
+      # Running a real lane needs signing credentials this job does not have.
+      # Listing lanes proves the resolved gem set installs and that fastlane
+      # can parse the Fastfile, which is what a dependency bump can break.
+      - name: Load lanes (ios)
+        if: ${{ !cancelled() && needs.changes.outputs.fastlane_ios == 'true' }}
+        working-directory: player/ios
+        # Listing lanes otherwise posts anonymous analytics on every run.
+        env:
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: bundle exec fastlane lanes
+
+      - name: Set up Ruby (android)
+        if: ${{ !cancelled() && needs.changes.outputs.fastlane_android == 'true' }}
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+          working-directory: player/android
+
+      - name: Load lanes (android)
+        if: ${{ !cancelled() && needs.changes.outputs.fastlane_android == 'true' }}
+        working-directory: player/android
+        env:
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: bundle exec fastlane lanes
+
+      - name: Appcast / Setup Node
+        if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/appcast/package-lock.json
+
+      # rclone and jq for the dev build index publisher's contract test,
+      # xmllint so test/validate.test.mjs runs instead of skipping.
+      - name: Appcast / Install test tools
+        if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
+        working-directory: scripts/appcast
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone jq libxml2-utils
+
+      # The dev build index publisher feeds this generator, so its contract
+      # test runs here, against an rclone local-filesystem bucket.
+      - name: Appcast / Test the dev build index publisher
+        if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
+        working-directory: scripts/appcast
+        run: ../dev-builds/publish-test.sh
+
+      - name: Appcast / Install dependencies
+        if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
+        working-directory: scripts/appcast
+        run: npm ci
+
+      - name: Appcast / Run tests
+        if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
+        working-directory: scripts/appcast
+        run: npm test
+
+      # player/flatpak/test/ holds four script tests and nothing ran any of
+      # them, which is how the publish.sh skeleton bug reached v0.13.1. This one
+      # needs no packages beyond bash, so it runs first. The other three want
+      # ostree, rclone, flatpak and gpg and are still manual.
+      - name: Flatpak / Test the ostree skeleton repair
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        run: ./player/flatpak/test/ensure-skeleton-test.sh
+
+      - name: Flatpak / Test channel branding
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        run: ./player/tool/test/apply-channel-test.sh
+
+      - name: Flatpak / Test the AppImage pins
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        run: ./player/appimage/test/pins-test.sh
+
+      # Seconds, not minutes. Catches most manifest metadata mistakes long
+      # before Flatpak / Build (ci-platforms.yml) finishes compiling mpv.
+      - name: Flatpak / Install validators
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        uses: ./.github/actions/flatpak-tools
+        with:
+          packages: desktop-file-utils appstream
+
+      - name: Flatpak / Validate desktop entry
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        run: desktop-file-validate player/flatpak/dev.mydia.player.desktop
+
+      # appstreamcli only checks that each screenshot URL answers today. The
+      # ones on mydia.dev stopped answering when the site moved its images,
+      # which failed this job on every branch at once. Serving them from this
+      # repo moves that failure to the change that deletes or renames the file.
+      - name: Flatpak / Check the screenshots come from this repo
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        # An XML parser, so an <image> carrying attributes (type="source",
+        # width=...) is checked too rather than skipped by a pattern match.
+        shell: python3 {0}
+        run: |
+          import os, sys
+          import xml.etree.ElementTree as ET
+
+          prefix = "https://raw.githubusercontent.com/getmydia/mydia/master/"
+          root = ET.parse("player/flatpak/dev.mydia.player.metainfo.xml").getroot()
+          images = [(i.text or "").strip() for i in root.iterfind("screenshots/screenshot/image")]
+          if not images:
+              sys.exit("::error::no screenshot images found in the metainfo")
+          failed = False
+          for url in images:
+              if not url.startswith(prefix):
+                  print(f"::error::{url} is not served from this repo; use {prefix}<path>")
+                  failed = True
+              elif not os.path.isfile(url[len(prefix):]):
+                  print(f"::error::screenshot {url[len(prefix):]} is not in the repo")
+                  failed = True
+              else:
+                  print(f"ok: {url[len(prefix):]}")
+          sys.exit(1 if failed else 0)
+
+      - name: Flatpak / Validate AppStream metainfo
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        run: appstreamcli validate --explain player/flatpak/dev.mydia.player.metainfo.xml
+
+      - name: Flatpak / Validate finish-args
+        if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
+        run: player/flatpak/test/finish-args-test.sh
 
   plan:
     name: Nix / Plan
@@ -98,8 +496,6 @@ jobs:
     outputs:
       inputs: ${{ steps.plan.outputs.inputs }}
       checks: ${{ steps.plan.outputs.checks }}
-      nixos: ${{ steps.plan.outputs.nixos }}
-      android: ${{ steps.plan.outputs.android }}
       all: ${{ steps.plan.outputs.all }}
     steps:
       - name: Checkout
@@ -124,36 +520,23 @@ jobs:
         id: plan
         env:
           CI_PLAN_WORKERS: '4'
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           plan="$RUNNER_TEMP/plan.json"
           scripts/ci-plan.sh > "$plan"
           {
             echo "inputs=$(jq -c .inputs "$plan")"
             echo "checks=$(jq -c .checks "$plan")"
-            echo "nixos=$(jq -c .nixos "$plan")"
-            echo "android=$(jq -c .android "$plan")"
             echo "all=$(jq -c .all "$plan")"
           } >> "$GITHUB_OUTPUT"
 
           {
             echo "### Nix plan"
             echo
-            nixos_note="to build"
-            if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$PR_AUTHOR" != 'dependabot[bot]' ]; then
-              nixos_note="uncached, not built on non-Dependabot pull requests"
-            fi
-            echo "$(jq '.inputs | length' "$plan") inputs and $(jq '.checks | length' "$plan") checks to build, $(jq '.nixos | length' "$plan") NixOS VM tests (non-blocking) $nixos_note; everything else is cached."
-            if [ "$(jq .android "$plan")" = true ]; then
-              echo "Build / Android runs: no APK has built from these Android inputs yet."
-            else
-              echo "Build / Android is skipped: an APK already built from these Android inputs."
-            fi
+            echo "$(jq '.inputs | length' "$plan") shared inputs and $(jq '.checks | length' "$plan") groups of checks to build; everything else is cached."
             echo
-            jq -r --arg note "$nixos_note" '
+            jq -r '
               (.inputs | map("- input `\(.name)`")),
-              (.checks | map("- `\(.name)` (\(.group))")),
-              (.nixos | map("- `\(.name)` (nixos, non-blocking, \($note))"))
+              (.checks | map("- \(.name): " + (.attrs | gsub("checks[.]x86_64-linux[.]"; ""))))
               | .[]' "$plan"
           } >> "$GITHUB_STEP_SUMMARY"
           jq 'del(.all)' "$plan"
@@ -190,14 +573,10 @@ jobs:
         with:
           pin: master-${{ matrix.name }}
 
-      # ALSO: what a forced input builds and pushes with it (ci-plan.sh).
       - name: Build
         env:
           ATTR: ${{ matrix.attr }}
-          ALSO: ${{ join(matrix.also, ' ') }}
-        run: |
-          read -ra also <<< "$ALSO"
-          ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths" "${also[@]}"
+        run: ./scripts/ci-nix-build.sh "$RUNNER_TEMP/out-paths" "$ATTR"
 
       - name: Push to the cache
         run: |
@@ -227,11 +606,8 @@ jobs:
 
       - name: Set up Nix
         uses: ./.github/actions/nix-ci
-        with:
-          pin: master-${{ matrix.name }}
 
-      # player-e2e is a NixOS VM test that blocks (Test / Player E2E is
-      # required), so it builds here rather than in the nixos job below.
+      # player-e2e is a NixOS VM test that blocks (CI needs it), so its job needs KVM.
       - name: Enable KVM access
         if: matrix.name == 'player-e2e'
         run: |
@@ -239,116 +615,47 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Build
+      # What the group compiles for itself alone (ci-plan.sh, `also`), pushed
+      # before the checks run: a failing or canceled check keeps it.
+      - name: Build and push its inputs
+        if: matrix.also
         env:
-          ATTR: ${{ matrix.attr }}
-        run: ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths"
-
-      - name: Push to the cache
+          ALSO: ${{ matrix.also }}
+          CI_NIX_MAX_JOBS: ${{ matrix.name == 'player' && '2' || '' }}
         run: |
-          mapfile -t paths < "$RUNNER_TEMP/out-paths"
+          read -ra also <<< "$ALSO"
+          ./scripts/ci-nix-build.sh "$RUNNER_TEMP/also-paths" "${also[@]}"
+          mapfile -t paths < "$RUNNER_TEMP/also-paths"
           "$NIX_CI_PUSH" "${paths[@]}"
 
-  # The NixOS module VM tests (nixos-module, nixos-module-postgres): same
-  # build and push as `checks`, but outside the Nix / Checks verdict, so they
-  # block nothing. A QEMU boot on a shared runner is the slowest and flakiest
-  # build in the set. The package they boot used to take the whole repo as
-  # its source, so they reran on every commit and cost ~28 runner-minutes on
-  # every PR, a docs-only one included. It now takes the `mydiaPackage` file
-  # set (nix/ci/sources.nix), so a docs-only PR would find them cached, but
-  # the PR policy below predates that and is unchanged: on
-  # pull_request they run only for Dependabot's PRs: the Dependabot gate
-  # merges with GITHUB_TOKEN, which starts no master run, so the PR run is
-  # the only one a dependency bump gets, and the gate requires it to pass.
-  # Otherwise they run on master pushes and manual dispatches. For pre-merge
-  # results on a .nix, flake.lock or packaging change, dispatch this workflow
-  # on the branch: gh workflow run ci.yml --ref <branch>. Master pins include
-  # them.
-  nixos:
-    name: Nix / NixOS (${{ matrix.name }})
-    needs: [plan, inputs]
-    if: >-
-      ${{ !cancelled()
-      && (github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]')
-      && needs.plan.result == 'success'
-      && needs.plan.outputs.nixos != '[]' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.nixos) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Nix
-        uses: ./.github/actions/nix-ci
-        with:
-          pin: master-${{ matrix.name }}
-
-      # The NixOS module tests boot a QEMU VM.
-      - name: Enable KVM access
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
+      # Two at a time for the player: six Flutter builds at once would exhaust
+      # the runner's 16 GB.
+      # Also when an input failed: the checks that do not need it still run.
       - name: Build
+        if: ${{ !cancelled() }}
         env:
-          ATTR: ${{ matrix.attr }}
-        run: ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths"
-
-      - name: Push to the cache
+          ATTRS: ${{ matrix.attrs }}
+          CI_NIX_MAX_JOBS: ${{ matrix.name == 'player' && '2' || '' }}
         run: |
+          read -ra attrs <<< "$ATTRS"
+          ./scripts/ci-nix-build.sh "$RUNNER_TEMP/out-paths" "${attrs[@]}"
+
+      # Also after a failure: the file then holds the checks that passed.
+      - name: Push to the cache
+        if: ${{ !cancelled() }}
+        run: |
+          [ -s "$RUNNER_TEMP/out-paths" ] || exit 0
           mapfile -t paths < "$RUNNER_TEMP/out-paths"
           "$NIX_CI_PUSH" "${paths[@]}"
-
-  nix-result:
-    name: Nix / Checks
-    needs: [plan, inputs, checks]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # A skipped build job means an empty matrix (everything was cached) or,
-      # for inputs, a run that cannot push. Pins and the nixos-* module VM
-      # tests (the nixos job) are not part of the verdict; the player-e2e VM
-      # test builds in the checks matrix, so it is.
-      - name: Assert every planned build succeeded
-        env:
-          PLAN: ${{ needs.plan.result }}
-          INPUTS: ${{ needs.inputs.result }}
-          CHECKS: ${{ needs.checks.result }}
-        run: |
-          echo "plan=$PLAN inputs=$INPUTS checks=$CHECKS"
-          if [ "$PLAN" != success ]; then
-            echo "::error::Nix / Plan did not succeed ($PLAN)"
-            exit 1
-          fi
-          for result in "$INPUTS" "$CHECKS"; do
-            case "$result" in
-              success | skipped) ;;
-              *)
-                echo "::error::a Nix build job ended $result"
-                exit 1
-                ;;
-            esac
-          done
 
   # niks3 keeps unpinned paths for 14 days. PR runs push everything before it
   # merges, so master's own run usually plans nothing and its build jobs never
   # pass a pin; this job pins every check and ciInternal output as
   # master-<name> regardless, from the cache. Upkeep, not a verdict: it only
-  # warns, never fails the run, and the aggregators ignore it.
+  # warns, never fails the run, and `CI` does not wait for it.
   pins:
     name: Nix / Pins
-    needs: [plan, inputs, checks, nixos]
+    needs: [plan, inputs, checks]
     if: always() && needs.plan.result == 'success' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -372,50 +679,17 @@ jobs:
           printf '%s' "$ALL" > "$RUNNER_TEMP/all.json"
           ./scripts/ci-nix-pin.sh "$RUNNER_TEMP/all.json"
 
-  # Blocks new complexity, nesting and module-size debt relative to the merge
-  # base (see "Ratchets" in CONTRIBUTING.md). It reads git history, so it is
-  # a job rather than a check, but it does not compile the app: it lays the
-  # cached test build over the checkout (scripts/ci-restore-test-build.sh,
-  # which needs the checkout at /build/source), and Mix recompiles only a
-  # handful of files (about 14). It waits for the inputs wave,
-  # which builds and pushes that test build when the run changed it.
-  ratchet:
-    name: Lint / Ratchet
-    needs: [plan, inputs]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # mix mydia.ratchet compares against the merge base with origin/master.
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Nix
-        uses: ./.github/actions/nix-ci
-        with:
-          push: 'false'
-          free-disk: 'false'
-
-      # Bind-mounts the checkout at /build/source; later steps run there.
-      - name: Restore the cached test build
-        run: scripts/ci-restore-test-build.sh --mount
-
-      - name: Ratchet
-        working-directory: /build/source
-        run: nix develop .#ci -c mix mydia.ratchet --from-git-merge-base origin/master
-
-      # Advisory dead-code report (non-blocking; see CONTRIBUTING.md "Quality
-      # gates"). It recompiles every file a second time for output nothing is
-      # gated on (.github/ci.md: mix_unused is advisory by design and must
-      # not be promoted to blocking), so pull requests skip it and master
-      # pushes still produce the report.
-      - name: Unused-code report (advisory)
-        if: github.event_name == 'push'
-        working-directory: /build/source
-        run: nix develop .#ci -c env UNUSED_CHECK=true mix compile --force || true
+  # The server, the relay and the SPA: cargo and pnpm in the devenv shell.
+  server:
+    name: Server
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    uses: ./.github/workflows/ci-server.yml
+    with:
+      inventory: ${{ needs.changes.outputs.inventory == 'true' }}
+      dev-env: ${{ needs.changes.outputs.dev_env == 'true' }}
+    permissions:
+      contents: read
 
   # mydia_smb's Samba integration tests need a root smbd, which the Nix
   # sandbox cannot provide: rust-mydia_smb-test runs the crate's tests with
@@ -424,6 +698,8 @@ jobs:
   # into a failure rather than a skip.
   smb:
     name: Rust / SMB integration
+    needs: changes
+    if: needs.changes.outputs.smb == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -449,204 +725,128 @@ jobs:
           test -n "${MYDIA_SMB_TEST_HOST:-}"
           nix develop .#ci -c cargo test --features test-introspection --manifest-path player/rust/mydia_smb/Cargo.toml
 
-  # The release APK, whenever the plan finds no ciAndroid.stamp in the cache
-  # for this run's Android inputs: the player app, player/android, the p2p
-  # crate and its path deps, the GraphQL schema, the ABI check script, this
-  # workflow, and the .#android shell's derivation, so a flake.lock or
-  # toolchain change reruns it too (nix/ci/android.nix). The job pushes the
-  # stamp only after the APK built and passed its ABI check. It cannot be a
-  # derivation: Gradle has no dependency lockfile for nixpkgs' mitmCache to
-  # fetch from, and Flutter's Android engine artifacts in the sandbox are
-  # unproven.
-  #
-  # The toolchain is the .#android dev shell `./dev player android build`
-  # uses (Flutter from player/.fvmrc, the Android SDK and NDK, JDK 17, Rust
-  # with the Android targets). The job pushes every input of that shell
-  # except the Android SDK composition, which is unfree and stays out of the
-  # public cache (scripts/ci-android-shell-push.sh), so the SDK and NDK are
-  # still unpacked on each run. No pub or Gradle cache: both fetch each run.
-  #
-  # The Build APK step drives cargokit, which cross-compiles
-  # player/rust/mydia_player_p2p (and native/mydia_p2p_core under it) against
-  # the NDK, so this is what keeps the Rust/Dart FFI boundary under PR
-  # coverage on Android. `flutter pub run`, not `dart run`: a bare `dart run`
-  # re-checks the resolution without Flutter's SDK and fails.
-  build-android:
-    name: Build / Android
-    needs: plan
-    if: needs.plan.outputs.android == 'true'
+  # The one check the Master ruleset requires. It always runs and never concludes
+  # `skipped`, whose meaning to the ruleset depends on its configuration
+  # (.github/ci-flakes.md). scripts/ci-verdict.sh accepts a skipped job only when
+  # `changes` or `plan` decided it was not needed.
+  ci:
+    name: CI
+    needs: [changes, repo-checks, plan, inputs, checks, server, smb]
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      id-token: write
+    timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # Keeps free-disk: the Android SDK and NDK closure is about 8 GB.
-      - name: Set up Nix
-        uses: ./.github/actions/nix-ci
-
-      # Before the APK build, so a failing build still seeds the toolchain.
-      - name: Push the dev shell's free inputs
-        run: |
-          shell="$(nix build --no-link --print-out-paths .#ciAndroid.shell)"
-          scripts/ci-android-shell-push.sh "$shell"
-
-      # --enforce-lockfile fails the job when pubspec.lock does not resolve on
-      # the .fvmrc SDK, instead of quietly testing a re-resolved tree.
-      # The APK build never regenerates the Rust/Dart bindings, so the dev
-      # shell's flutter_rust_bridge_codegen install is skipped.
-      - name: Build APK
+      - name: Require every job to pass, or to be unneeded
         env:
-          MYDIA_SKIP_FRB_CODEGEN_INSTALL: "1"
-        run: |
-          nix develop .#android --command bash -c '
-            set -euo pipefail
-            cd player
-            flutter pub get --enforce-lockfile
-            flutter pub run build_runner build
-            flutter build apk --release --target-platform android-arm,android-arm64
-          '
+          NEEDS: ${{ toJSON(needs) }}
+        run: scripts/ci-verdict.sh
 
-      - name: Check APK ABIs
-        run: ./scripts/check-apk-abis.sh player/build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+  # Keeps the oldest run that can still move :master, cancels the others before
+  # this one (scripts/ci-supersede.sh).
+  supersede:
+    name: Cancel superseded runs
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: mydia-player-android-apk
-          path: player/build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 7
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-supersede.sh "$GITHUB_RUN_ID"
 
-      - name: Record the passing inputs
-        run: |
-          stamp="$(nix build --no-link --print-out-paths .#ciAndroid.stamp)"
-          "$NIX_CI_PUSH" "$stamp"
+  # The image, built while the checks run and published as :master-<sha> only.
+  docker:
+    name: Docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/ci-docker.yml
+    permissions:
+      contents: read
+      packages: write
 
-  # Required contexts live on these aggregators: each always runs and
-  # concludes success or failure, never `skipped` (whether the ruleset counts
-  # `skipped` as passing is configuration-dependent, .github/ci-flakes.md).
-  # Each accepts `success` or `skipped` from what it needs. `Guards`
-  # enforces the always() condition. All of them gate on the whole Nix matrix
-  # through Nix / Checks (Test / E2E Browser for the e2e-browser check, Test /
-  # Player for player-test, player-test-web, player-analyze and
-  # player-l10n-test, Test / Player E2E for the player-e2e VM test, Build /
-  # Web for player-web, Build / Linux for player-linux, Check / Web icons for
-  # player-icons): a matrix leg's result is not addressable through `needs`.
-  test:
-    name: Test
-    needs: [guards, nix-result, ratchet, smb]
-    if: always()
-    permissions: {}
+  # `:master` is what people run, so it never points at a commit whose checks
+  # failed: this job moves it to the image `docker` published, and
+  # needs every check of what the image holds (`docker` includes the smoke test
+  # and the VPN kill switch). The platform builds (ci-platforms.yml) and
+  # `Repo checks` are not in the image, so they do not hold it back.
+  #
+  # always() keeps a newer run from canceling the job; the results are
+  # therefore checked one by one, and a canceled check is not a success. `checks`
+  # is skipped when every Nix check was cached. Two runs can overlap and an old one
+  # can be re-run, so the job never moves :master back to an ancestor of the commit
+  # it is at (the image's revision label).
+  #
+  # One image serves both databases. The -pg tag is that image with
+  # DATABASE_TYPE=postgres as its default, because the Elixir -pg images needed
+  # no such variable and an install without it would start on an empty SQLite
+  # database. :next is the tag the Rust server had before it replaced the Elixir
+  # one, kept for the installs that follow it.
+  publish-master:
+    name: Publish :master
+    needs: [plan, checks, server, smb, docker]
+    if: >-
+      always()
+      && github.event_name == 'push' && github.ref == 'refs/heads/master'
+      && needs.plan.result == 'success'
+      && (needs.checks.result == 'success'
+          || (needs.checks.result == 'skipped' && needs.plan.outputs.checks == '[]'))
+      && needs.server.result == 'success'
+      && needs.smb.result == 'success'
+      && needs.docker.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: publish-master
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Require every needed job to pass or skip
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
+      # The runner's default builder cannot build for two platforms (:master-pg).
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
-  test-postgres-result:
-    name: Test / PostgreSQL
-    needs: [nix-result]
-    if: always()
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every needed job to pass or skip
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
+      - name: Login to registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-  test-e2e-result:
-    name: Test / E2E Browser
-    needs: [nix-result]
-    if: always()
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every needed job to pass or skip
+      # --prefer-index=false copies the index as it is, so :master and
+      # :master-<sha> have one digest. `.Image` is one config per platform for a
+      # multi-arch tag and a bare config for a single-platform one, which :master
+      # was until arm64 was added; `..` finds the label in both.
+      - name: Move the tags
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          DIGEST: ${{ needs.docker.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
-
-  test-player-result:
-    name: Test / Player
-    needs: [nix-result]
-    if: always()
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every needed job to pass or skip
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
-
-  test-player-e2e-result:
-    name: Test / Player E2E
-    needs: [nix-result]
-    if: always()
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every needed job to pass or skip
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
-
-  build-web-result:
-    name: Build / Web
-    needs: [nix-result]
-    if: always()
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every needed job to pass or skip
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
-
-  # No artifact: the Nix bundle's runpath points into /nix/store, so it runs
-  # nowhere else. Release bundles come from player-linux.yml.
-  build-linux-result:
-    name: Build / Linux
-    needs: [nix-result]
-    if: always()
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every needed job to pass or skip
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
-
-  icons-result:
-    name: Check / Web icons
-    needs: [nix-result]
-    if: always()
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every needed job to pass or skip
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
+          test -n "$DIGEST"
+          current="$(docker buildx imagetools inspect "$IMAGE:master" --format '{{json .Image}}' |
+            jq -r 'first(.. | objects | .["org.opencontainers.image.revision"]? // empty)' || true)"
+          if [ -n "$current" ]; then
+            order="$(gh api "repos/$GITHUB_REPOSITORY/compare/$current...$GITHUB_SHA" --jq .status)"
+            if [ "$order" = behind ]; then
+              echo "::notice::$IMAGE:master is already at $current, which contains this commit"
+              exit 0
+            fi
+          fi
+          printf 'FROM %s\nENV DATABASE_TYPE=postgres\n' "$IMAGE@$DIGEST" |
+            docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push --tag "$IMAGE:master-pg" -
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$IMAGE:master" --tag "$IMAGE:next" "$IMAGE@$DIGEST"
+          published="$(docker buildx imagetools inspect "$IMAGE:master" --format '{{.Manifest.Digest}}')"
+          test "$published" = "$DIGEST"
+          echo "\`$IMAGE:master\` is \`$DIGEST\` (\`master-${GITHUB_SHA::12}\`)" >> "$GITHUB_STEP_SUMMARY"

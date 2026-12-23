@@ -1,0 +1,226 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:library_paths.default_for_movies"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::integration::library_paths::env_paths_are_read_only",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_layers_name_and_interval_and_disables_removed",
+    "mydia-settings::integration::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:library_paths.default_for_series"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::integration::library_paths::env_paths_are_read_only",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_layers_name_and_interval_and_disables_removed",
+    "mydia-settings::integration::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:library_paths.monitored"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::integration::library_paths::env_paths_are_read_only",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_layers_name_and_interval_and_disables_removed",
+    "mydia-settings::integration::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:library_paths.name"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::integration::library_paths::env_paths_are_read_only",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_layers_name_and_interval_and_disables_removed",
+    "mydia-settings::integration::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:library_paths.path"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::integration::library_paths::env_paths_are_read_only",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_layers_name_and_interval_and_disables_removed",
+    "mydia-settings::integration::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:library_paths.scan_interval"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::integration::library_paths::env_paths_are_read_only",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_layers_name_and_interval_and_disables_removed",
+    "mydia-settings::integration::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:library_paths.type"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::integration::library_paths::env_paths_are_read_only",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_upserts_rows_and_is_idempotent",
+    "mydia-settings::integration::library_paths::sync_from_runtime_config_layers_name_and_interval_and_disables_removed",
+    "mydia-settings::integration::library_paths::runtime_paths_auto_organize_flags_from_media_settings",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Runtime (YAML/env) entries are merged into the listing and read-only; at startup `LibraryPaths::sync_from_runtime_config` (`LibraryPathSync.sync_from_runtime_config/0`, from the settings feature's after_start) syncs them into `library_paths` rows: upserted by path as `from_env` rows (an unset name/scan_interval leaves the stored value; `auto_organize` is never written, so a new row takes the schema default and a stored value wins over `MOVIES_AUTO_ORGANIZE`/`TV_AUTO_ORGANIZE`), removed env paths disabled, idempotent. An invalid runtime entry is skipped with a warning (Elixir refuses to boot)."
+
+[[entry]]
+id = "config:ui.default_locale"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::general_lists_categories_with_sources",
+    "mydia-accounts::integration::session::bootstrap_reports_needs_setup_until_first_user",
+]
+
+[[entry]]
+id = "page:/admin/library-paths"
+status = "ported"
+evidence = [
+    "settings.spec.ts::admin_manages_library_paths",
+    "mydia-server::integration::library_paths_api::library_paths_api_gates_and_shapes",
+    "mydia-settings::integration::library_paths::delete_cascades_files_and_nulls_items",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+]
+notes = "SPA page over `/api/v1/settings/library-paths` and `/api/v1/library` maintenance triggers: library CRUD/test/default flags, env read-only handling, the maintenance menu (reorganize, reclassify, bulk rename, sidecar cleanup) and Export (JSON/CSV/files CSV through `GET /api/v1/library/export`); component tests in web/src/features/settings/LibraryPathsPage.test.tsx. Reorganize and reclassify confirm first, rename and sidecar cleanup open their preview (the `/paths/{id}/*/preview` routes), and the menu shows a spinner, progress and the completion message from the `library.*` events. S3 path reachability is not checked and `s3://` path changes are not file-sampled (local validation samples 10 files). An env-controlled change is refused with the generic \"Invalid setting value\", as in Elixir."
+
+[[entry]]
+id = "page:/admin/settings"
+status = "ported"
+evidence = [
+    "settings.spec.ts::admin_toggles_a_setting",
+    "settings.spec.ts::settings_shows_proxy_vpn_smart_space_and_themes",
+    "mydia-vpn::integration::api::the_proxy_form_masks_restores_and_validates_the_url",
+    "mydia-vpn::integration::api::the_vpn_form_saves_its_fields_together_and_never_returns_secrets",
+    "mydia-server::integration::settings_api::general_lists_categories_with_sources",
+    "mydia-server::integration::settings_api::invalid_registered_row_is_listed_and_deletable",
+    "mydia-server::integration::settings_api::auth_settings_cannot_lock_everyone_out",
+]
+notes = "All listed sections are wired to /api/v1/settings/general: categories, invalid-settings alert, Themes (custom theme import/export/rename/delete backed by /api/v1/accounts/themes), Proxy (masked URL and a connection test, `/api/v1/vpn/proxy`), VPN (live status, write-only secret inputs and per-provider fields saved together, `/api/v1/vpn/settings`), Smart Space, and Language (ui.default_locale plus metadata.language). Writes that would leave no sign-in method or OIDC enabled without credentials are rejected 422 before storing. SIMPLIFIED: the proxy test's message for a proxy that refuses the tunnel lacks the HTTP status. Remaining gap: select rows other than ui.default_locale show raw option values because SettingDef carries no option labels."
+
+[[entry]]
+id = "route:DELETE /api/v1/config/:key"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::legacy_config_get_put_delete_shapes",
+    "mydia-server::integration::settings_api::legacy_config_treats_direct_lookup_keys_like_elixir",
+    "mydia-server::integration::settings_api::auth_settings_cannot_lock_everyone_out",
+]
+notes = "new_value is the value after the reload (Elixir returns the stale pre-delete runtime value). Deleting an unregistered key is 404 (Elixir answers 200 and deletes the row). A deletion whose merged config would violate auth rules is refused before deleting."
+
+[[entry]]
+id = "route:GET /admin/config"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::admin_config_redirects",
+]
+
+[[entry]]
+id = "route:GET /admin/config/*slug"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::admin_config_redirects",
+]
+notes = "import-lists is redirected like the other admin pages, where Elixir answers 404."
+
+[[entry]]
+id = "route:GET /api/v1/config"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::legacy_config_get_put_delete_shapes",
+    "mydia-server::integration::settings_api::legacy_config_treats_direct_lookup_keys_like_elixir",
+    "mydia-server::integration::settings_api::non_admin_is_403",
+    "mydia-server::integration::settings_api::legacy_config_masks_secret_keys",
+]
+notes = "Lists only registered keys; Elixir's other runtime keys appear as their slices register them. server.secret_key_base and server.guardian_secret_key are never listed (Elixir returns them in clear to admins): a deliberate security deviation. Differential replay: parity/replay/v1.toml."
+
+[[entry]]
+id = "route:GET /api/v1/config/:key"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::legacy_config_get_put_delete_shapes",
+    "mydia-server::integration::settings_api::legacy_get_after_put_returns_new_value",
+    "mydia-server::integration::settings_api::legacy_config_treats_direct_lookup_keys_like_elixir",
+    "mydia-server::integration::settings_api::legacy_config_masks_secret_keys",
+]
+notes = "Elixir's @secret_keys (vpn.openvpn_password, vpn.wireguard_private_key) are masked ({value: null, secret: true, set}) even while unregistered; server.secret_key_base and server.guardian_secret_key are masked too (Elixir returns them in clear): a deliberate security deviation. After a PUT it returns the new value (Elixir returns its stale runtime value until restart). Direct-lookup keys show value null like Elixir once registered with .direct_lookup(); media.default_quality_profile_id is registered that way by quality, so it shows value null like Elixir."
+
+[[entry]]
+id = "route:POST /api/v1/config/test-connection"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::test_connection_is_501",
+]
+notes = "501 with Elixir's body; Elixir does not implement it either."
+
+[[entry]]
+id = "route:PUT /api/v1/config/:key"
+status = "verified"
+evidence = [
+    "mydia-server::integration::settings_api::legacy_config_get_put_delete_shapes",
+    "mydia-server::integration::settings_api::put_rejects_env_controlled_key_with_elixir_message",
+    "mydia-server::integration::settings_api::legacy_put_records_no_actor_like_elixir",
+    "mydia-server::integration::settings_api::put_reloads_config",
+    "mydia-server::integration::settings_api::auth_settings_cannot_lock_everyone_out",
+]
+notes = "The value is checked against the key's type, also for direct-lookup keys (Elixir stores those unchecked), cross-key auth rules are validated before writing (so the API rejects a lockout change), and an env-controlled key is refused with 403 even outside Elixir's config_key_to_env_var map. The config is reloaded after the write (Elixir's PUT does not reload)."
+
+[[entry]]
+id = "table:config_settings"
+status = "verified"
+evidence = [
+    "mydia-settings::integration::entities::entities_load_from_baseline",
+    "mydia-server::integration::settings_api::unknown_elixir_rows_are_left_alone",
+    "mydia-server::integration::settings_api::boots_with_an_unusable_row_and_deletes_it",
+    "mydia-server::integration::settings_api::db_over_env_value_equal_to_env_is_still_stored",
+]
+notes = "A row that does not cast for its kernel section field is skipped with a warning, as Elixir's RuntimeConfig. library.* rows are stored under category \"general\" (Elixir's category enum has no :library). The general settings API refuses env-controlled keys with 422 (Elixir's LiveView shows a flash)."
+
+[[entry]]
+id = "table:library_paths"
+status = "ported"
+evidence = [
+    "mydia-settings::integration::entities::entities_load_from_baseline",
+    "mydia-settings::integration::library_paths::create_validates_like_elixir",
+    "mydia-settings::integration::library_paths::path_change_refused_when_files_missing",
+    "mydia-settings::integration::library_paths::set_default_moves_flag_atomically",
+    "mydia-settings::integration::library_paths::delete_cascades_files_and_nulls_items",
+]
+notes = "A default flag incompatible with the type is refused before saving (Elixir saves, then errors). S3 bucket reachability is not checked and `s3://` path changes are not file-sampled (settings validation skips `s3://`; local changes sample 10 files through `Library::files_reachable_under`)."

@@ -1,0 +1,1 @@
+Open Mydia's settings.

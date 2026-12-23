@@ -1,10 +1,14 @@
 # Nix-native CI: checks as derivations. See nix/ci/README.md.
 #
+# These cover the player, the plugin guests and the crates outside the root
+# Cargo workspace. The server, the relay and the SPA are checked by cargo and
+# pnpm in the devenv shell (.github/workflows/ci-server.yml).
+#
 # This module owns the shared pieces (source file sets, toolchains, the
 # crane lib) and the outputs the per-check files add to:
 #
 #   legacyPackages.<system>.ciInternal   internal derivations (dependency
-#                                        builds, NIFs, plugin wasm), built
+#                                        builds, the player's codegen), built
 #                                        with `nix build .#ciInternal.<name>`
 #   legacyPackages.<system>.ciRustAttrs  list of Rust check attribute names
 #   legacyPackages.<system>.ciAndroid    Build / Android's dev shell and
@@ -15,13 +19,12 @@
 #
 # All of it is Linux only. The checks copy their build from /build/source,
 # the Linux sandbox's build directory, and CI runs on x86_64-linux, so on
-# the flake's Darwin systems `checks` holds none of them and the two
-# legacyPackages entries are absent, as for the NixOS tests in
-# nix/checks/flake-module.nix.
+# the flake's Darwin systems `checks` holds none of them and the
+# legacyPackages entries are absent.
 { inputs, lib, flake-parts-lib, ... }:
 
 {
-  imports = [ ./rust.nix ./mix-deps.nix ./elixir.nix ./tests.nix ./relay.nix ./guards.nix ./player.nix ./android.nix ];
+  imports = [ ./rust.nix ./guards.nix ./player.nix ./android.nix ];
 
   options.perSystem = flake-parts-lib.mkPerSystemOption {
     options = {
@@ -48,15 +51,9 @@
     };
   };
 
-  config.perSystem = { pkgs, system, config, ciElixir, ... }:
+  config.perSystem = { pkgs, system, config, ... }:
     let
-      toolchains = import ../toolchains.nix { inherit inputs pkgs system; };
-      inherit (toolchains) beamPackages;
-
-      # The CI toolchain: the rust-toolchain.toml version with fmt and clippy
-      # (nix/toolchains.nix `rustToolchainCi`). The package keeps its own
-      # `rustToolchain`; nothing under nix/ci uses that one.
-      rustToolchain = toolchains.rustToolchainCi;
+      inherit (import ../toolchains.nix { inherit inputs system; }) rustToolchain;
 
       root = ../..;
       sources = import ./sources.nix { inherit lib root; };
@@ -64,7 +61,7 @@
       craneLib = (inputs.crane.mkLib pkgs).overrideToolchain rustToolchain;
 
       # Directories whose tracked files must belong to a source file set.
-      codeDirs = [ "lib" "config" "priv" "test" "native" "plugins" "server" "metadata-relay" "player" ];
+      codeDirs = [ "plugins" "plugins-extra" "player" ];
 
       tracked = lib.fileset.intersection
         (lib.fileset.gitTracked root)
@@ -75,7 +72,7 @@
           (lib.fileset.toList (lib.fileset.difference tracked sources.all)));
     in
     {
-      _module.args.ci = { inherit sources rustToolchain beamPackages craneLib; };
+      _module.args.ci = { inherit sources rustToolchain craneLib; };
 
       checks = lib.mkIf pkgs.stdenv.hostPlatform.isLinux config.ciChecks;
 
@@ -83,21 +80,10 @@
         inherit (config) ciInternal ciRustAttrs ciAndroid;
       };
 
-      # The shell of the CI jobs that stay outside the sandbox: `Lint /
-      # Ratchet`, which reads git history, and `Rust / SMB integration`,
-      # which needs a root smbd. The checks' BEAM pair and Rust toolchain,
-      # and the checks' Mix environment (MIX_ENV=test, Hex offline from the
-      # store, MYDIA_PREBUILT_NIFS/PLUGINS), so Mix accepts a copy of
-      # ciInternal.mydiaTestBuild-sqlite as up to date. See
-      # scripts/ci-restore-test-build.sh.
+      # The shell of `Rust / SMB integration`, which needs a root smbd and so
+      # stays outside the sandbox.
       devShells.ci = pkgs.mkShell {
-        packages = [
-          beamPackages.erlang
-          beamPackages.elixir
-          rustToolchain
-          pkgs.git
-        ];
-        env = ciElixir.env;
+        packages = [ rustToolchain pkgs.git ];
       };
 
       ciChecks.ci-fileset-coverage = pkgs.runCommand "ci-fileset-coverage"

@@ -1,0 +1,31 @@
+---
+id: before-selectors
+name: Before Selectors
+description: Cardigann download fixture
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://fixture.example/
+download:
+  before:
+    path: api/links
+    inputs:
+      id: "{{ re_replace .DownloadUri.Query \"id=\" \"\" }}"
+  selectors:
+    - selector: a.dl
+      attribute: href
+caps:
+  modes:
+    search: [q]
+search:
+  paths:
+    - path: search
+  rows:
+    selector: tr
+  fields:
+    title:
+      selector: a
+    download:
+      selector: a
+      attribute: href

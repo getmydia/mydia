@@ -19,7 +19,7 @@ instead.
 
 **1. Write the release notes into the repository.**
 
-Open a PR adding `priv/changelog/0.13.0.md`, containing only what changed in
+Open a PR adding `crates/features/system/priv/changelog/0.13.0.md`, containing only what changed in
 this release. Do not carry forward the previous version's content; the app
 stacks releases itself for anyone who skipped one.
 
@@ -40,7 +40,7 @@ gh release create v0.13.0 \
   --repo getmydia/mydia \
   --target "$SHA" \
   --draft \
-  --notes-file priv/changelog/0.13.0.md
+  --notes-file crates/features/system/priv/changelog/0.13.0.md
 ```
 
 Add `--prerelease` for a beta or rc.
@@ -54,18 +54,7 @@ Pinning also fixes what the release contains. Anything merged to master after
 this point is simply not in the release, which is what you want, and the
 workflow tells you about it rather than absorbing it silently.
 
-**3. Attach the Windows libmpv source.** The Windows player bundles a GPLv3
-`libmpv-2.dll`, so each release carries its corresponding source. Build the
-archive as `player/docs/packaging.md` describes ("The Windows libmpv is a
-current shinchiro build"), or reuse the last one if the libmpv pin has not
-changed. Upload it to the draft before dispatching, because a published
-release cannot take new assets:
-
-```bash
-gh release upload v0.13.0 libmpv-source-20261204.tar.xz --repo getmydia/mydia
-```
-
-**4. Dispatch the workflow.**
+**3. Dispatch the workflow.**
 
 ```bash
 gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0
@@ -74,6 +63,15 @@ gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0
 The workflow builds Docker images for both database variants on both
 architectures, builds and signs the player for Android, iOS, macOS, Windows and
 Linux, uploads the assets to the draft, and publishes it.
+
+The Windows player bundles a GPLv3 `libmpv-2.dll`, so the workflow also adds a
+link to its source to the release notes, and refuses to publish when that
+archive is missing. After a libmpv bump whose source was not uploaded, follow
+the error, then re-run the failed jobs. A draft pinned to a commit without
+`player/tool/bundle_windows_licenses.ps1` also stops there, with no source URL;
+re-running keeps the same commit, so re-pin the draft to a newer one and
+dispatch again. See "The Windows libmpv is a current shinchiro build" in
+`player/docs/packaging.md`.
 
 For a stable release it then deploys versioned documentation. Prereleases skip
 the docs deploy.
@@ -125,7 +123,7 @@ holds only the patch's own changes, so the app never shows the same content
 twice. Concatenate at release time:
 
 ```bash
-cat priv/changelog/0.13.1.md priv/changelog/0.13.0.md > /tmp/notes.md
+cat crates/features/system/priv/changelog/0.13.1.md crates/features/system/priv/changelog/0.13.0.md > /tmp/notes.md
 
 gh release create v0.13.1 \
   --repo getmydia/mydia \
@@ -233,10 +231,10 @@ Or ship the pinned commit as-is and leave the rest for the next release:
 gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0 -f accept_drift=true
 ```
 
-**"v0.13.0 has no bundled release notes at priv/changelog/0.13.0.md in commit ab12cd34ef56."**
+**"v0.13.0 has no bundled release notes at crates/features/system/priv/changelog/0.13.0.md in commit ab12cd34ef56."**
 
 The notes PR from step 1 never got merged, or was merged after this draft was
-already pinned. Write `priv/changelog/0.13.0.md`, merge it, then re-pin the
+already pinned. Write `crates/features/system/priv/changelog/0.13.0.md`, merge it, then re-pin the
 draft to the new commit and dispatch again:
 
 ```bash
@@ -270,14 +268,28 @@ overwritten by the next attempt. And the build number, derived from the
 workflow run number, increases on every new dispatch. That is deliberate:
 TestFlight and the Play Store both reject a reused build number.
 
+## Releasing 0.21.x
+
+The Elixir server's patch releases come from the `elixir` branch and its own
+`release.yml`, with the notes in `priv/changelog/` there. Pin the draft to a
+commit of that branch and dispatch it with `--ref elixir`:
+
+```bash
+gh workflow run release.yml --repo getmydia/mydia --ref elixir -f version=v0.21.1
+```
+
+Do this only while 0.21 is the newest stable release. The workflow also moves the
+documentation's `latest` and the hosted web player, and does not check whether a
+newer release is out before it does.
+
 ## Docker tags
 
-Every tag has a `-pg` counterpart built against PostgreSQL. The unsuffixed tag
-is the SQLite build.
+One image serves SQLite and PostgreSQL. Every tag has a `-pg` counterpart, which is
+the same image with `DATABASE_TYPE=postgres` as its default.
 
 | Tag | Points at |
 | --- | --- |
-| `master`, `master-pg` | Every commit on master. Built by `ci-docker.yml`, not the release workflow. |
+| `master`, `master-pg` | The newest commit on master whose Linux checks passed. Moved by `ci.yml`, not the release workflow. `next` is an alias of `master`. |
 | `latest`, `latest-pg` | The newest published stable release. |
 | `beta`, `beta-pg` | The newest published prerelease. |
 | `0.13.0`, `0.13.0-pg` | That exact release. Never moves. |
@@ -672,7 +684,7 @@ master iOS upload dispatched while a branch iOS build runs waits for it.
 
 ## Release notes
 
-Notes are authored into `priv/changelog/<version>.md` and tracked in the
+Notes are authored into `crates/features/system/priv/changelog/<version>.md` and tracked in the
 repository. The app compiles that file into the image, and the draft's
 GitHub notes are produced from it too. Nothing is generated from the commit
 range.
@@ -702,4 +714,4 @@ git push origin metadata-relay-v0.12.0
 ```
 
 The relay lives in this repository at `metadata-relay/` but deploys entirely
-separately, so its version is independent of mydia's.
+separately, so its version is independent of Mydia's.

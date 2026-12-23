@@ -4,6 +4,7 @@
 // traversal policy carries `FocusMemory.requestFocus`.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/sources/sources_providers.dart';
@@ -50,7 +51,7 @@ void _expectOnEpisode(int season, int n) {
   expectFocusIn(_episodeCard(season, n));
   var inMenu = false;
   FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
-    inMenu = e.widget is PopupMenuButton;
+    inMenu = e.widget is AppMenuButton;
     return !inMenu;
   });
   expect(

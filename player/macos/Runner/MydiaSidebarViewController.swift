@@ -232,6 +232,18 @@ final class MydiaSidebarViewController: NSViewController, NSOutlineViewDataSourc
     if let id = sender.representedObject as? String { perform(command: id) }
   }
 
+  /// Whether `id` is the server switcher row, whose pick opens a popover
+  /// that needs to know where the row is.
+  static func isServerHeader(_ id: String) -> Bool { id == serverHeaderId }
+
+  /// The scrolling list's row `id` as a rect in `view`'s coordinates, or nil
+  /// when no visible row has that id.
+  func frame(ofRow id: String, in view: NSView) -> NSRect? {
+    guard let item = itemsById[id], case let row = outlineView.row(forItem: item), row >= 0
+    else { return nil }
+    return outlineView.convert(outlineView.rect(ofRow: row), to: view)
+  }
+
   /// Highlights the row with `id`, or clears the highlight for nil.
   func select(_ id: String?) {
     selectedId = id

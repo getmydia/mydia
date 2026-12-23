@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'controls/app_menu.dart' show CardContextMenuCallback;
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/depth_tokens.dart';
 import '../../core/theme/palette.dart';
@@ -48,7 +49,7 @@ class MediaCard extends StatelessWidget {
 
   /// Called on long press and on secondary tap, with a context inside this
   /// card so the menu can anchor to it. Null means the card has no menu.
-  final void Function(BuildContext cardContext)? onContextMenu;
+  final CardContextMenuCallback? onContextMenu;
 
   /// Whether to show a persistent kebab that opens the same menu as
   /// [onContextMenu]. Ignored when there is no menu to open.
@@ -156,9 +157,9 @@ class MediaCard extends StatelessWidget {
           // Both reach the same menu, the way Infuse exposes the same actions
           // on iOS and on the Mac.
           onLongPress: contextMenu == null ? null : () => contextMenu(context),
-          onSecondaryTap: contextMenu == null
+          onSecondaryTapUp: contextMenu == null
               ? null
-              : () => contextMenu(context),
+              : (details) => contextMenu(context, at: details.globalPosition),
           child: SizedBox(
             width: cardWidth,
             child: Column(

@@ -1,0 +1,248 @@
+{#- ErrorTracker.Web.Live.Show (show.html.heex). The occurrence picker
+    navigates to `/errors/:id/:occurrence_id` (a script, as `phx-change`
+    was), and the status buttons are POSTs that answer 303 back here. -#}
+{% extends "errors_layout.html" %}
+{% block content %}
+<div class="my-6">
+  <a href="{{ back_href }}">
+    {% include "errors_icon_arrow_left.html" %} Back to the dashboard
+  </a>
+</div>
+
+<div id="header">
+  <p class="text-sm uppercase font-semibold text-gray-400">
+    Error #{{ error.id }} @ {{ occurred_at }}
+  </p>
+  <h1 class="my-1 text-2xl w-full font-semibold whitespace-nowrap text-ellipsis overflow-hidden">
+    ({{ error.kind }}) {{ error.title }}
+  </h1>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-4 md:space-x-3 mt-6 gap-2">
+  <div class="md:col-span-3 md:border-r md:border-gray-600 space-y-8 pr-5">
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Full message
+      </h2>
+      <pre class="overflow-auto p-4 rounded-lg bg-gray-300/10 border border-gray-900">{{ occurrence.reason }}</pre>
+    </div>
+
+    {% if error.has_source %}
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Source
+      </h2>
+      <pre class="overflow-auto text-sm p-4 rounded-lg bg-gray-300/10 border border-gray-900">
+        {{ error.source_function }}
+        {{ error.source_line }}</pre>
+    </div>
+    {% endif %}
+
+    {% if !occurrence.breadcrumbs.is_empty() %}
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Bread crumbs
+      </h2>
+      <div class="relative overflow-x-auto shadow-md sm:rounded-lg ring-1 ring-gray-900">
+        <table class="w-full text-sm text-gray-400 table-fixed">
+          {% for (number, breadcrumb) in occurrence.breadcrumbs %}
+          <tr class="border-b bg-gray-400/10 border-gray-900 last:border-b-0">
+            <td class="w-11 pl-2 py-4 font-medium text-white relative text-right">
+              {{ number }}.
+            </td>
+            <td class="px-2 py-4 font-medium text-white relative">{{ breadcrumb }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if !occurrence.lines.is_empty() %}
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Stacktrace
+      </h2>
+      <div class="p-4 bg-gray-300/10 border border-gray-900 rounded-lg">
+        <div class="w-full mb-4">
+          <label class="flex justify-end">
+            <input
+              type="checkbox"
+              id="show-app-frames"
+              class="ml-2 mr-2 mb-1 mt-1 inline-block text-sky-600 rounded focus:ring-sky-600 ring-offset-gray-800 focus:ring-2 bg-gray-700 border-gray-600"
+            />
+            <span class="text-md inline-block">
+              Show only app frames
+            </span>
+          </label>
+        </div>
+
+        <div class="overflow-auto">
+          <table class="w-100 text-sm" id="stacktrace">
+            <tbody>
+              {% for line in occurrence.lines %}
+              <tr data-app="{{ line.app }}">
+                <td class="px-2 align-top"><pre>({{ line.app }})</pre></td>
+                <td>
+                  <pre>{{ line.call }}
+                {{ line.location }}</pre>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Context
+      </h2>
+      <pre
+        id="context"
+        class="overflow-auto text-sm p-4 rounded-lg bg-gray-300/10 border border-gray-900"
+      >
+        {{ occurrence.context }}
+      </pre>
+    </div>
+  </div>
+
+  <div class="px-3 md:pl-0 space-y-8">
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Occurrence ({{ total_occurrences }} total)
+      </h2>
+      <form id="occurrence-navigation" data-base="{{ occurrence_base }}" data-query="{{ occurrence_query }}">
+        <select
+          name="occurrence_id"
+          class="w-full border text-sm rounded-lg block p-2.5 bg-gray-700 border-gray-600 placeholder-gray-400 text-white focus:ring-blue-500 focus:border-blue-500"
+        >
+          {% for option in occurrences %}
+          <option value="{{ option.id }}"{% if option.selected %} selected{% endif %}>
+            {{ option.at }}
+          </option>
+          {% endfor %}
+        </select>
+      </form>
+
+      <nav class="grid grid-cols-2 gap-2 mt-2">
+        <div class="text-left">
+          {% if let Some(href) = prev_href %}
+          <a id="prev-occurrence" href="{{ href }}">
+            {% include "errors_icon_arrow_left.html" %} Prev
+          </a>
+          {% endif %}
+        </div>
+        <div class="text-right">
+          {% if let Some(href) = next_href %}
+          <a id="next-occurrence" href="{{ href }}">
+            Next {% include "errors_icon_arrow_right.html" %}
+          </a>
+          {% endif %}
+        </div>
+      </nav>
+    </div>
+
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Error kind
+      </h2>
+      <pre>{{ error.kind }}</pre>
+    </div>
+
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        Last seen
+      </h2>
+      <pre>{{ error.last_seen }}</pre>
+    </div>
+
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400">
+        First seen
+      </h2>
+      <pre>{{ error.first_seen }}</pre>
+    </div>
+
+    <div>
+      <h2 class="text-sm font-semibold mb-2 uppercase text-gray-400 mb-3">
+        Status
+      </h2>
+      {% if error.resolved %}
+      <span id="status" class="text-sm font-medium me-2 py-1 px-2 rounded-lg ring-1 ring-inset bg-emerald-400/10 text-emerald-300 ring-emerald-400/20">Resolved</span>
+      {% else %}
+      <span id="status" class="text-sm font-medium me-2 py-1 px-2 rounded-lg ring-1 ring-inset bg-red-400/10 text-red-300 ring-red-400/20">Unresolved</span>
+      {% endif %}
+    </div>
+
+    <div>
+      <div class="flex flex-col gap-y-4">
+        {% if error.resolved %}
+        <form method="post" action="/errors/{{ error.id }}/unresolve" id="unresolve">
+          {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+          <button type="submit" class="phx-submit-loading:opacity-75 rounded-lg bg-sky-500 hover:bg-sky-700 py-2 px-4 text-sm text-white active:text-white/80">
+            Mark as unresolved
+          </button>
+        </form>
+        {% else %}
+        <form method="post" action="/errors/{{ error.id }}/resolve" id="resolve">
+          {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+          <button type="submit" class="phx-submit-loading:opacity-75 rounded-lg bg-sky-500 hover:bg-sky-700 py-2 px-4 text-sm text-white active:text-white/80">
+            Mark as resolved
+          </button>
+        </form>
+        {% endif %}
+
+        {% if error.muted %}
+        <form method="post" action="/errors/{{ error.id }}/unmute" id="unmute">
+          {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+          <button type="submit" class="phx-submit-loading:opacity-75 py-[11.5px] text-sm font-semibold text-sky-500 hover:text-white/80">
+            {% include "errors_icon_bell.html" %} Unmute
+          </button>
+        </form>
+        {% else %}
+        <form method="post" action="/errors/{{ error.id }}/mute" id="mute">
+          {% for (name, value) in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+          <button type="submit" class="phx-submit-loading:opacity-75 py-[11.5px] text-sm font-semibold text-sky-500 hover:text-white/80">
+            {% include "errors_icon_bell_slash.html" %} Mute
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    var form = document.getElementById("occurrence-navigation");
+    form.querySelector("select").addEventListener("change", function (event) {
+      window.location.assign(
+        "/" +
+          form.dataset.base.replace(/^\/+/, "") +
+          encodeURIComponent(event.target.value) +
+          form.dataset.query,
+      );
+    });
+
+    var toggle = document.getElementById("show-app-frames");
+    if (toggle) {
+      toggle.addEventListener("change", function () {
+        document.querySelectorAll("#stacktrace tr").forEach(function (row) {
+          if (row.dataset.app !== "metadata_relay") {
+            row.style.display = toggle.checked ? "none" : "";
+          }
+        });
+      });
+    }
+
+    var context = document.getElementById("context");
+    try {
+      context.textContent = JSON.stringify(JSON.parse(context.textContent.trim()), null, 2);
+    } catch (error) {
+      console.error("Error formatting JSON:", error);
+    }
+  })();
+</script>
+{% endblock %}

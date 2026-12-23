@@ -14,8 +14,17 @@ copy_tree() {
 copy_tree
 "$TMP/scripts/check-rust-lints.sh" >/dev/null || { echo "FAIL: clean tree rejected"; exit 1; }
 
+# Toolchains in a devenv or direnv profile vendor crates with their own
+# clippy.toml (rust-src ships cc and hashbrown), and the profile is a symlink
+# into the Nix store. They are not first-party and must not be flagged.
+mkdir -p "$TMP/.devenv/profile/vendor/cc" "$TMP/.direnv/vendor/cc"
+cp "$TMP/clippy.toml" "$TMP/.devenv/profile/vendor/cc/clippy.toml"
+cp "$TMP/clippy.toml" "$TMP/.direnv/vendor/cc/clippy.toml"
+"$TMP/scripts/check-rust-lints.sh" >/dev/null || { echo "FAIL: vendored clippy.toml in a dev profile rejected"; exit 1; }
+rm -rf "$TMP/.devenv" "$TMP/.direnv"
+
 # Dropping a canonical entry from one crate must fail.
-sed -i '/^unwrap_used = /d' "$TMP/native/mydia_subsync/Cargo.toml"
+sed -i '/^unwrap_used = /d' "$TMP/crates/shared/mydia_subsync/Cargo.toml"
 if "$TMP/scripts/check-rust-lints.sh" >/dev/null 2>&1; then echo "FAIL: missing entry accepted"; exit 1; fi
 copy_tree
 
@@ -24,13 +33,13 @@ sed -i 's/^unsafe_code = "deny"/unsafe_code = "warn"/' "$TMP/plugins/plex/Cargo.
 if "$TMP/scripts/check-rust-lints.sh" >/dev/null 2>&1; then echo "FAIL: weakened entry accepted"; exit 1; fi
 copy_tree
 
-# A server member without `[lints] workspace = true` must fail.
-sed -i '/^\[lints\]$/,/^workspace = true$/d' "$TMP/server/crates/db/Cargo.toml"
+# A workspace member without `[lints] workspace = true` must fail.
+sed -i '/^\[lints\]$/,/^workspace = true$/d' "$TMP/crates/kernel/db/Cargo.toml"
 if "$TMP/scripts/check-rust-lints.sh" >/dev/null 2>&1; then echo "FAIL: unlinked member accepted"; exit 1; fi
 copy_tree
 
 # A second clippy.toml must fail.
-cp "$TMP/clippy.toml" "$TMP/server/clippy.toml"
+cp "$TMP/clippy.toml" "$TMP/crates/server/clippy.toml"
 if "$TMP/scripts/check-rust-lints.sh" >/dev/null 2>&1; then echo "FAIL: nested clippy.toml accepted"; exit 1; fi
 copy_tree
 

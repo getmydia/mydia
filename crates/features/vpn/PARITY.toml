@@ -1,0 +1,189 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "446ce771c"
+
+[[entry]]
+id = "config:vpn.control_port"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings::tests::defaults_when_env_unset_and_out_of_range_ports_fall_back",
+    "mydia-vpn::integration::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+    "mydia-vpn::gate::tests::running_tunnel_with_passing_leak_check_sets_proxy_ready",
+]
+notes = "Default 47800, MYDIA_VPN_CONTROL_PORT, clamped to 1..=65535 on read; the manager writes it to the settings file and the gate uses it for the control URL."
+
+[[entry]]
+id = "config:vpn.enabled"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::manager::tests::disabled_vpn_writes_the_off_settings_file_and_does_not_start_a_gate",
+    "mydia-vpn::manager::tests::enabled_vpn_writes_settings_expected_hash_and_restart_key",
+    "mydia-vpn::integration::api::vpn_routes_handle_disabled_and_connected_states",
+    "mydia-net::integration::client::proxy_target_vpn_follows_gate_readiness_and_credentials",
+]
+notes = "Default false; any non-blank MYDIA_VPN_SERVICE_PROVIDER implies enabled = true, matching Elixir VpnEnv. The manager writes the settings file for the root-side gluetun loop, runs the gate while enabled and clears proxy readiness when off; proxy.target = vpn routes through the gate. SIMPLIFIED: off Linux the gate reports the port-only reason unsupported_platform and the manager writes no settings file (the built-in VPN exists only in the Linux container image)."
+unobservable = "Elixir ships only the Linux container; off Linux there is no Elixir behaviour to compare, and on Linux the gate is unchanged."
+
+[[entry]]
+id = "config:vpn.openvpn_password"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+]
+notes = "Secret setting (never returned in clear), MYDIA_VPN_OPENVPN_PASSWORD; written to the gluetun settings file only when its env var is unset and never accepted when it contains a line break. SIMPLIFIED: on Windows the settings file and its directory keep the default ACL (no mode bits); a full port sets an owner-only ACL."
+unobservable = "Elixir ships only the Linux container; on Unix the file is still 600 in a 700 directory, and the built-in VPN does not run off Linux."
+
+[[entry]]
+id = "config:vpn.openvpn_user"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+]
+notes = "Written to the gluetun settings file as OPENVPN_USER when its env var is unset; blank values are omitted."
+
+[[entry]]
+id = "config:vpn.port_forwarding"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
+    "mydia-vpn::integration::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+    "mydia-vpn::gate::tests::running_tunnel_with_passing_leak_check_sets_proxy_ready",
+]
+notes = "vpn.port_forwarding writes VPN_PORT_FORWARDING=on to the settings file, the status API reports it and the gate reads gluetun's forwarded port."
+
+[[entry]]
+id = "config:vpn.provider"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
+    "mydia-vpn::gate::tests::running_tunnel_with_passing_leak_check_sets_proxy_ready",
+    "mydia-vpn::validation::tests::an_unsupported_provider_is_refused_and_known_ones_normalised",
+    "mydia-vpn::validation::tests::the_type_must_be_offered_by_the_provider",
+    "mydia-vpn::validation::tests::changing_the_provider_is_blamed_on_a_type_it_cannot_serve",
+    "mydia-vpn::validation::tests::deleting_a_row_runs_the_same_validation",
+    "mydia-server::integration::settings_api::put_rejects_env_controlled_key_with_elixir_message",
+    "mydia-server::integration::settings_api::vpn_settings_store_trimmed_and_lowercased_values",
+    "mydia-server::integration::settings_api::vpn_deletes_run_the_same_validation",
+]
+notes = "Plain string, trimmed and lowercased on read (it reaches VPN_SERVICE_PROVIDER and the status). Saves store it trimmed and lowercased (`normalize_identifier`, as Elixir's form). Every write is validated against the gluetun provider table (Mydia.Vpn.Providers; mydia-vpn providers.rs/validation.rs through SettingDef::validate): unsupported provider, blank while on, a type or port forwarding the provider lacks, credentials when on. A delete of a stored row runs the same rule on the config without the row and refuses a combination it would break."
+
+[[entry]]
+id = "config:vpn.proxy_port"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+    "mydia-vpn::integration::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+    "mydia-net::integration::client::proxy_target_vpn_follows_gate_readiness_and_credentials",
+]
+notes = "Default 47801, MYDIA_VPN_PROXY_PORT, clamped to 1..=65535 on read; proxy.target = vpn routes through http://127.0.0.1:<proxy_port>."
+
+[[entry]]
+id = "config:vpn.server_cities"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+]
+notes = "Written to the gluetun settings file as SERVER_CITIES when its env var is unset."
+
+[[entry]]
+id = "config:vpn.server_countries"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+]
+notes = "Written to the gluetun settings file as SERVER_COUNTRIES when its env var is unset."
+
+[[entry]]
+id = "config:vpn.server_hostnames"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+]
+notes = "Written to the gluetun settings file as SERVER_HOSTNAMES when its env var is unset."
+
+[[entry]]
+id = "config:vpn.server_regions"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::config::tests::env_names_reserved_warnings_and_moved_keys",
+    "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
+]
+notes = "Written to the gluetun settings file as SERVER_REGIONS when its env var is unset; blank values are omitted."
+
+[[entry]]
+id = "config:vpn.type"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
+    "mydia-vpn::validation::tests::an_unsupported_provider_is_refused_and_known_ones_normalised",
+    "mydia-vpn::validation::tests::the_type_must_be_offered_by_the_provider",
+    "mydia-vpn::validation::tests::changing_the_provider_is_blamed_on_a_type_it_cannot_serve",
+    "mydia-vpn::validation::tests::deleting_a_row_runs_the_same_validation",
+    "mydia-server::integration::settings_api::put_rejects_env_controlled_key_with_elixir_message",
+    "mydia-server::integration::settings_api::vpn_settings_store_trimmed_and_lowercased_values",
+    "mydia-server::integration::settings_api::vpn_deletes_run_the_same_validation",
+]
+notes = "Plain string, trimmed and lowercased on read; picks the tunnel interface (wireguard -> wg0, otherwise tun0) and reaches VPN_TYPE. Saves store it trimmed and lowercased (`normalize_identifier`, as Elixir's form). Every write is checked against the provider's types (Mydia.Vpn.Providers; \"is not available for <label> (use openvpn or wireguard)\"). A delete of a stored row runs the same rule on the config without the row and refuses a combination it would break."
+
+[[entry]]
+id = "config:vpn.wireguard_addresses"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+]
+notes = "Written to the gluetun settings file as WIREGUARD_ADDRESSES when its env var is unset."
+
+[[entry]]
+id = "config:vpn.wireguard_private_key"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::config::tests::defaults_and_fields_match_elixir",
+    "mydia-vpn::settings_file::tests::render_writes_allowlisted_keys_and_handles_env_blank_and_off",
+    "mydia-vpn::settings_file::tests::render_orders_values_and_rejects_newlines_and_oversize",
+]
+notes = "Secret setting (never returned in clear), MYDIA_VPN_WIREGUARD_PRIVATE_KEY; written to the settings file only when its env var is unset."

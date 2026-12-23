@@ -12,6 +12,7 @@ import '../../../domain/sources/library.dart';
 import '../../../domain/sources/source_error.dart';
 import '../../../domain/navigation/all_servers_locations.dart';
 import '../../../l10n/l10n.dart';
+import '../../widgets/controls/app_menu.dart';
 import '../../widgets/media_context_menu.dart';
 import '../../widgets/source_artwork.dart';
 import '../../widgets/toast/toaster.dart';
@@ -55,7 +56,7 @@ class AllServersPoster extends ConsumerWidget {
 
   /// Shown before the server name, such as `Show · S1 · E2`.
   final String? caption;
-  final void Function(BuildContext posterContext)? onContextMenu;
+  final CardContextMenuCallback? onContextMenu;
 
   /// Null opens the item.
   final VoidCallback? onTap;
@@ -83,30 +84,30 @@ class AllServersPoster extends ConsumerWidget {
 Future<void> showAllServersContinueMenu(
   BuildContext c,
   WidgetRef ref,
-  ItemSummary item,
-) async {
+  ItemSummary item, {
+  Offset? at,
+}) async {
   final source = ref
       .read(allServersSourcesProvider)
       .where((s) => s.id == item.ref.sourceId)
       .firstOrNull;
   final cw = source?.as<ContinueWatching>();
   final removable = cw?.canRemoveFromContinueWatching(item) ?? false;
-  final position = popupPositionBelow(c);
-  if (position == null) return;
-  final choice = await showMenu<String>(
-    context: c,
-    position: position,
-    items: [
-      PopupMenuItem(
+  final choice = await showAppMenu<String>(
+    c,
+    anchor: cardMenuAnchor(c, at),
+    entries: [
+      AppMenuItem(
         key: const Key('all-continue-details'),
         value: 'details',
-        child: Text(c.l10n.commonDetails),
+        label: c.l10n.commonDetails,
       ),
       if (removable)
-        PopupMenuItem(
+        AppMenuItem(
           key: const Key('all-continue-remove'),
           value: 'remove',
-          child: Text(c.l10n.mediaMenuRemoveFromContinueWatching),
+          label: c.l10n.mediaMenuRemoveFromContinueWatching,
+          destructive: true,
         ),
     ],
   );

@@ -1,0 +1,24 @@
+{
+ "status": "success",
+ "data": {
+  "id": 349232,
+  "translations": {
+   "nameTranslations": [
+    {
+     "language": "deu",
+     "name": "Der Einstieg"
+    },
+    {
+     "language": "eng",
+     "name": "Pilot"
+    }
+   ],
+   "overviewTranslations": [
+    {
+     "language": "eng",
+     "overview": "Walter White, a chemistry teacher..."
+    }
+   ]
+  }
+ }
+}

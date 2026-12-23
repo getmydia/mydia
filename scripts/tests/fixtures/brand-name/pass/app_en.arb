@@ -1,0 +1,4 @@
+{
+  "greeting": "Welcome to Mydia",
+  "@greeting": {"description": "the mydia greeting"}
+}

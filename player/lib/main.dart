@@ -54,6 +54,8 @@ import 'core/startup/startup_gate.dart';
 import 'core/startup/startup_init.dart';
 import 'core/startup/startup_timeline.dart';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show ExternalLibraryLoaderConfig, loadExternalLibrary;
 import 'package:player/native/frb_generated.dart';
 
 /// Whether this web build ships the p2p wasm module under `web/pkg/`.
@@ -68,6 +70,34 @@ import 'package:player/native/frb_generated.dart';
 /// awaits its `load` event with no error path, so a module that is not there
 /// does not throw. It hangs, and `_startApp` would never reach `runApp`.
 const kWebP2pEnabled = bool.fromEnvironment('MYDIA_WEB_P2P');
+
+/// Directory of the p2p wasm module, relative to the page, with its slash.
+///
+/// `tool/build_web.sh` names it after the module's contents. The module is a
+/// script and a `.wasm` file that only work with their exact counterpart, and
+/// web.mydia.dev lets browsers keep scripts for hours but not `.wasm` files.
+/// At a fixed path, a browser that visited shortly before a deploy pairs the
+/// old script with the new wasm and startup dies with a `LinkError`.
+const _webP2pModuleDir = String.fromEnvironment(
+  'MYDIA_WEB_P2P_DIR',
+  defaultValue: 'pkg/',
+);
+
+Future<void> _initRust() async {
+  const defaults = RustLib.kDefaultExternalLibraryLoaderConfig;
+  await RustLib.init(
+    externalLibrary: kIsWeb
+        ? await loadExternalLibrary(
+            ExternalLibraryLoaderConfig(
+              stem: defaults.stem,
+              ioDirectory: defaults.ioDirectory,
+              webPrefix: _webP2pModuleDir,
+              wasmBindgenName: defaults.wasmBindgenName,
+            ),
+          )
+        : null,
+  );
+}
 
 /// Ceiling on `RustLib.init()`, so `_startApp` cannot stall forever.
 ///
@@ -257,7 +287,7 @@ Future<void> _startApp(CrashReporter crashReporter, LogSink? logSink) async {
       runStartup(
         StartupSteps(
           rustInit: (!kIsWeb || kWebP2pEnabled)
-              ? () => RustLib.init().timeout(_rustInitTimeout)
+              ? () => _initRust().timeout(_rustInitTimeout)
               : null,
           // Both are one-shot platform probes read synchronously in `build`
           // afterwards, so they share the step. Neither throws.

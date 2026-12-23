@@ -38,6 +38,47 @@ void main() {
     }
   });
 
+  group('on web', () {
+    String? goWeb(String location, {bool loading = false}) => appRedirect(
+      location: location,
+      sourcesLoading: loading,
+      sources: const [],
+      isWeb: true,
+    );
+
+    test('no sources: straight to the Mydia sign-in, which stays', () {
+      expect(goWeb('/'), '/sources/add/mydia');
+      expect(goWeb('/sources/add/mydia'), isNull);
+      expect(goWeb('/login'), isNull);
+    });
+
+    test('the kind picker and the other kinds go to the Mydia sign-in', () {
+      for (final l in [
+        '/sources/add',
+        for (final kind in [
+          'plex', 'jellyfin', 'stash', 'files', //
+          'folder', 'webdav', 'smb', 's3',
+        ])
+          '/sources/add/$kind',
+      ]) {
+        expect(goWeb(l), '/sources/add/mydia', reason: l);
+        expect(goWeb(l, loading: true), '/sources/add/mydia', reason: l);
+      }
+    });
+
+    test('with a server too', () {
+      expect(
+        appRedirect(
+          location: '/sources/add',
+          sourcesLoading: false,
+          sources: const [fakeSource],
+          isWeb: true,
+        ),
+        '/sources/add/mydia',
+      );
+    });
+  });
+
   test('sources still loading: no redirect', () {
     expect(
       appRedirect(location: '/', sourcesLoading: true, sources: const []),

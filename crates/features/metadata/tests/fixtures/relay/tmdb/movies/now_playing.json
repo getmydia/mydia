@@ -1,0 +1,24 @@
+{
+ "page": 1,
+ "total_pages": 1,
+ "results": [
+  {
+   "id": 8888,
+   "title": "In Cinemas",
+   "original_title": "In Cinemas",
+   "release_date": "2026-12-01",
+   "overview": "In Cinemas overview",
+   "poster_path": "/p8888.jpg",
+   "backdrop_path": "/b8888.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  }
+ ]
+}

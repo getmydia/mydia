@@ -9,7 +9,8 @@ copyright: >-
   This site sets no cookies. Visits are counted anonymously with
   <a href="https://plausible.io/data-policy">Plausible</a>.
 
-# Planning docs are not committed: specs and plans live in Linear (team MYD).
+# Planning docs are not committed: specs and plans live on Board
+# (board.mydia.dev, project MYD).
 # MkDocs builds every .md in docs_dir regardless of nav, so these excludes
 # keep a stray local copy under docs/ from being published.
 exclude_docs: |
@@ -18,6 +19,11 @@ exclude_docs: |
   research/
   solutions/
   superpowers/
+  # Development records of the Rust server, not user documentation.
+  plan/
+  decisions/
+  relay/
+  release.md
   # Theme overrides (custom_dir) sit inside docs_dir; without this their raw
   # templates are published as pages under /<version>/overrides/.
   overrides/
@@ -128,6 +134,7 @@ nav:
           - using/how-to/connect-other-servers.md
           - using/how-to/remote-access.md
           - using/how-to/beta-builds.md
+          - using/how-to/upgrade-to-rust.md
       - Reference:
           - using/reference/index.md
           - using/reference/environment-variables.md

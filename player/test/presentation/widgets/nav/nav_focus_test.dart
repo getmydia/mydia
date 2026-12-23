@@ -91,7 +91,7 @@ void main() {
     'a customisable row is a single focus stop when its overflow menu is '
     'hidden',
     (tester) async {
-      // PopupMenuButton wraps a Material IconButton, whose canRequestFocus is
+      // AppMenuButton is a Material IconButton, whose canRequestFocus is
       // onPressed != null regardless of Opacity or IgnorePointer. Without
       // ExcludeFocus around the hidden menu, this row would be a double focus
       // stop, and the second stop is invisible: on a television, showMenu is

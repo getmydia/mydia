@@ -1,0 +1,93 @@
+//! Per-token sliding-window rate limiter for debrid provider calls
+//! (`Mydia.Downloads.Client.Debrid.RateLimiter`).
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use super::Provider;
+
+type Key = (Provider, String);
+
+struct Limiter {
+    slots: HashMap<Key, VecDeque<Instant>>,
+}
+
+static LIMITER: LazyLock<Mutex<Limiter>> = LazyLock::new(|| {
+    Mutex::new(Limiter {
+        slots: HashMap::new(),
+    })
+});
+
+/// Takes a slot for `(provider, api_key)` against `budget`, or `false` when
+/// the window is full.
+pub(super) fn acquire(provider: Provider, api_key: &str, budget: (usize, Duration)) -> bool {
+    let (requests, window) = budget;
+    if requests == 0 || window.is_zero() {
+        return true;
+    }
+    let now = Instant::now();
+    let mut limiter = LIMITER.lock().unwrap_or_else(PoisonError::into_inner);
+    let slots = limiter
+        .slots
+        .entry((provider, api_key.to_owned()))
+        .or_default();
+    let cutoff = now.checked_sub(window).unwrap_or(now);
+    slots.retain(|slot| *slot >= cutoff);
+    if slots.len() >= requests {
+        return false;
+    }
+    slots.push_back(now);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unique_key(prefix: &str) -> String {
+        format!("{prefix}-{}", uuid::Uuid::new_v4())
+    }
+
+    #[test]
+    fn enforces_the_budget_per_provider_token_key() {
+        let first = unique_key("first");
+        let second = unique_key("second");
+        let budget = (2, Duration::from_mins(1));
+        assert!(acquire(Provider::Premiumize, &first, budget));
+        assert!(acquire(Provider::Premiumize, &first, budget));
+        assert!(!acquire(Provider::Premiumize, &first, budget));
+        assert!(acquire(Provider::Premiumize, &second, budget));
+        assert!(acquire(Provider::RealDebrid, &first, budget));
+    }
+
+    #[test]
+    fn frees_slots_after_the_window_passes() {
+        let key = unique_key("window");
+        let budget = (1, Duration::from_millis(20));
+        assert!(acquire(Provider::TorBox, &key, budget));
+        assert!(!acquire(Provider::TorBox, &key, budget));
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(acquire(Provider::TorBox, &key, budget));
+    }
+
+    #[test]
+    fn provider_budgets_match_elixir() {
+        assert_eq!(
+            Provider::RealDebrid.rate_limit_budget(),
+            (250, Duration::from_mins(1))
+        );
+        assert_eq!(
+            Provider::AllDebrid.rate_limit_budget(),
+            (600, Duration::from_mins(1))
+        );
+        assert_eq!(
+            Provider::Premiumize.rate_limit_budget(),
+            (30, Duration::from_mins(1))
+        );
+        assert_eq!(
+            Provider::TorBox.rate_limit_budget(),
+            (300, Duration::from_mins(1))
+        );
+    }
+}

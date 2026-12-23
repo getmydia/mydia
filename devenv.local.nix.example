@@ -1,25 +1,14 @@
-# Per-worktree port override (escape hatch for R9).
+# Per-worktree port override.
 #
-# Copy to devenv.local.nix (git-ignored) to pin ports explicitly — useful when
-# two worktrees happen to hash to the same base, or when you want a fixed,
-# memorable port instead of the hash-derived one:
+# Copy to devenv.local.nix (git-ignored) to choose the ports yourself, for
+# example when two worktrees land on the same ones:
 #
 #   cp devenv.local.nix.example devenv.local.nix
 #
-# devenv auto-merges devenv.local.nix over devenv.nix. The hash-derived ports in
-# devenv.nix use lib.mkDefault, so a plain assignment here wins. After editing,
-# re-enter the shell (direnv reloads automatically) to pick up the new ports.
+# devenv merges it over devenv.nix. Vite listens on PORT + 1 and PostgreSQL on
+# PORT + 2. Re-enter the shell to pick up the change.
 { ... }:
 
 {
-  env.PORT = "5000";
-  env.P2P_BIND_PORT = "5001";
-  env.DATABASE_PORT = "5002";
-  env.FLUTTER_DEV_PORT = "5003";
-  env.HTTPS_PORT = "5004";
-
-  # Only relevant under DATABASE_TYPE=postgres — keep in sync with DATABASE_PORT
-  # above (services.postgres.port is the Nix-side option, DATABASE_PORT is what
-  # the Elixir app reads):
-  # services.postgres.port = 5002;
+  env.PORT = "31330";
 }

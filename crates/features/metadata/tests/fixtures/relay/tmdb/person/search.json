@@ -1,0 +1,23 @@
+{
+ "page": 1,
+ "total_pages": 1,
+ "results": [
+  {
+   "id": 6384,
+   "name": "Keanu Reeves",
+   "profile_path": "/k.jpg",
+   "known_for_department": "Acting",
+   "known_for": [
+    {
+     "title": "The Matrix"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Skipped",
+   "adult": true,
+   "known_for": []
+  }
+ ]
+}

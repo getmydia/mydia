@@ -1,0 +1,589 @@
+name: Release / Server
+
+# Native release binaries for macOS (arm64) and Windows (x64): builds the SPA and
+# both server binaries, signs/notarizes the macOS binary, optionally signs the
+# Windows binary, smoke-tests the exact artifacts and uploads them as workflow
+# artifacts (docs/release.md).
+#
+# Dispatch only: `v*` tags are cut by release.yml, which does not call this
+# workflow yet. The tag path below (version from the tag, `publish`) needs a
+# `push: tags` trigger and must then agree with release.yml on who creates the
+# release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (bare semver, e.g. 0.1.0 or 0.1.0-rc.1; dispatch runs never publish)"
+        required: false
+        default: "0.0.0-dev"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Validates the tag or dispatch input and, for tags, requires the tagged
+  # commit to be an ancestor of origin/master, before any build starts.
+  meta:
+    name: Meta
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      commit: ${{ steps.meta.outputs.commit }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      is_release: ${{ steps.meta.outputs.is_release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Validate tag or version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          DISPATCH_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          SEMVER='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          IS_RELEASE=false
+          TAG=""
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+            case "$TAG" in
+              relay-*)
+                echo "::error::Tag '$TAG' starts with 'relay-' and belongs to relay-release.yml; refusing"
+                exit 1
+                ;;
+              v*)
+                ;;
+              *)
+                echo "::error::Release tag '$TAG' must start with 'v'"
+                exit 1
+                ;;
+            esac
+            IS_RELEASE=true
+            VERSION="${TAG#v}"
+          else
+            VERSION="${DISPATCH_VERSION:-0.0.0-dev}"
+          fi
+          if ! [[ "$VERSION" =~ $SEMVER ]]; then
+            echo "::error::Version '$VERSION' is not strict semver (major.minor.patch[-prerelease], no leading zeros, no build metadata)"
+            exit 1
+          fi
+          PRERELEASE=false
+          case "$VERSION" in
+            *-*) PRERELEASE=true ;;
+          esac
+          if [ "$PRERELEASE" = "true" ]; then
+            PRETAG="${VERSION#*-}"
+            IFS='.' read -ra PRE_IDS <<< "$PRETAG"
+            for ID in "${PRE_IDS[@]}"; do
+              if [[ "$ID" =~ ^[0-9]+$ ]] && [ "${#ID}" -gt 1 ] && [[ "$ID" == 0* ]]; then
+                echo "::error::Prerelease identifier '$ID' in '$VERSION' has a leading zero; strict semver forbids it"
+                exit 1
+              fi
+            done
+          fi
+          if [ "$IS_RELEASE" = "true" ]; then
+            git fetch --no-tags origin master
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+              echo "::error::Tag '$TAG' points at $GITHUB_SHA, which is not an ancestor of origin/master"
+              exit 1
+            fi
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "commit=$GITHUB_SHA"
+            echo "prerelease=$PRERELEASE"
+            echo "is_release=$IS_RELEASE"
+          } >> "$GITHUB_OUTPUT"
+          echo "tag='$TAG' version='$VERSION' commit='$GITHUB_SHA' prerelease=$PRERELEASE is_release=$IS_RELEASE"
+
+  # Builds the SPA once on Linux; both native jobs embed this exact dist.
+  web:
+    name: Web SPA
+    runs-on: ubuntu-latest
+    needs: meta
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: "12"
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # The suite on macOS, which ci.yml runs on Linux and Windows only: GitHub is
+  # short on macOS runners, so none starts on a push or a pull request.
+  macos-test:
+    name: macOS tests
+    runs-on: macos-latest
+    needs: meta
+    env:
+      MYDIA_REQUIRE_FFMPEG: "1"
+      MYDIA_REQUIRE_CARDIGANN: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: brew install ffmpeg
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
+      - name: Fetch the Cardigann engine
+        run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
+      - name: Test
+        run: cargo nextest run --workspace --exclude mydia-relay --profile ci
+
+  macos:
+    name: macOS arm64
+    runs-on: macos-latest
+    needs: [meta, web]
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_VERSION: ${{ needs.meta.outputs.version }}
+      BUILD_COMMIT: ${{ github.sha }}
+      IS_RELEASE: ${{ needs.meta.outputs.is_release }}
+    steps:
+      - name: Assert arm64 macOS runner
+        run: |
+          set -eo pipefail
+          if [ "$(uname -s)" != "Darwin" ]; then
+            echo "::error::Expected a macOS runner (Darwin), got $(uname -s)"
+            exit 1
+          fi
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "::error::Expected an arm64 runner, got $(uname -m)"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: web/dist
+      - name: Check embedded SPA
+        run: |
+          set -eo pipefail
+          if [ ! -f web/dist/index.html ]; then
+            echo "::error::web/dist/index.html is missing; refusing a release build without the SPA"
+            exit 1
+          fi
+          if [ -f web/dist/assets/placeholder.js ]; then
+            echo "::error::web/dist contains assets/placeholder.js (the debug placeholder); refusing a release build"
+            exit 1
+          fi
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release --locked -p mydia-server --bin mydia
+      - name: Stage binary
+        run: |
+          set -eo pipefail
+          mkdir -p dist
+          cp target/release/mydia dist/mydia-macos-arm64
+      - name: Check Apple signing secrets
+        id: signing
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -eo pipefail
+          MISSING=""
+          if [ -z "${APPLE_CERTIFICATE_P12:-}" ]; then MISSING="$MISSING APPLE_CERTIFICATE_P12"; fi
+          if [ -z "${APPLE_CERTIFICATE_PASSWORD:-}" ]; then MISSING="$MISSING APPLE_CERTIFICATE_PASSWORD"; fi
+          if [ -z "${APPLE_ID:-}" ]; then MISSING="$MISSING APPLE_ID"; fi
+          if [ -z "${APPLE_TEAM_ID:-}" ]; then MISSING="$MISSING APPLE_TEAM_ID"; fi
+          if [ -z "${APPLE_APP_PASSWORD:-}" ]; then MISSING="$MISSING APPLE_APP_PASSWORD"; fi
+          if [ -z "$MISSING" ]; then
+            echo "signing=true" >> "$GITHUB_OUTPUT"
+            echo "All Apple signing secrets are present; the macOS binary will be signed and notarized."
+          elif [ "$IS_RELEASE" = "true" ]; then
+            echo "::error::Release tag is missing required Apple signing secrets:$MISSING"
+            exit 1
+          else
+            echo "::notice::Dry run is missing Apple signing secrets:$MISSING; building unsigned and skipping notarization."
+            echo "signing=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Import Apple signing certificate
+        if: steps.signing.outputs.signing == 'true'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          set -eo pipefail
+          SIGNING_KEYCHAIN="$RUNNER_TEMP/mydia-signing.keychain-db"
+          SIGNING_CERT="$RUNNER_TEMP/mydia-cert.p12"
+          KC_PASSWORD="$(openssl rand -hex 32)"
+          # Remember the original user keychain search list so cleanup can
+          # restore it after the temporary keychain is deleted.
+          security list-keychains -d user \
+            | sed -e 's/^[[:space:]]*//' -e 's/"//g' \
+            > "$RUNNER_TEMP/original-keychains.txt"
+          security create-keychain -p "$KC_PASSWORD" "$SIGNING_KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$SIGNING_KEYCHAIN"
+          security unlock-keychain -p "$KC_PASSWORD" "$SIGNING_KEYCHAIN"
+          printf '%s' "$APPLE_CERTIFICATE_P12" | openssl base64 -d -A -out "$SIGNING_CERT"
+          security import "$SIGNING_CERT" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -t cert -f pkcs12 \
+            -k "$SIGNING_KEYCHAIN" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: -s \
+            -k "$KC_PASSWORD" "$SIGNING_KEYCHAIN" > /dev/null
+          ORIGINAL_KEYCHAINS=()
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then ORIGINAL_KEYCHAINS+=("$line"); fi
+          done < "$RUNNER_TEMP/original-keychains.txt"
+          security list-keychains -d user -s "$SIGNING_KEYCHAIN" "${ORIGINAL_KEYCHAINS[@]}"
+          IDENTITY="$(security find-identity -v -p codesigning "$SIGNING_KEYCHAIN" \
+            | awk -F'"' '!found && /Developer ID Application:/ {print $2; found=1}')"
+          if [ -z "$IDENTITY" ]; then
+            echo "::error::No 'Developer ID Application:' identity found in the imported certificate"
+            security find-identity -v -p codesigning "$SIGNING_KEYCHAIN" || true
+            exit 1
+          fi
+          echo "SIGNING_KEYCHAIN=$SIGNING_KEYCHAIN" >> "$GITHUB_ENV"
+          echo "SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          rm -f "$SIGNING_CERT"
+      - name: Sign and verify macOS binary
+        if: steps.signing.outputs.signing == 'true'
+        run: |
+          set -eo pipefail
+          if [ -z "${SIGNING_KEYCHAIN:-}" ] || [ -z "${SIGNING_IDENTITY:-}" ]; then
+            echo "::error::Apple signing keychain or identity is unavailable"
+            exit 1
+          fi
+          codesign --force --options runtime --timestamp \
+            --keychain "$SIGNING_KEYCHAIN" \
+            --sign "$SIGNING_IDENTITY" \
+            --identifier dev.mydia.server \
+            --entitlements .github/macos-entitlements.plist \
+            dist/mydia-macos-arm64
+          codesign --verify --strict --verbose=2 dist/mydia-macos-arm64
+          SIGNATURE_DETAILS="$(codesign -dv --verbose=4 dist/mydia-macos-arm64 2>&1 || true)"
+          printf '%s\n' "$SIGNATURE_DETAILS"
+          if ! printf '%s\n' "$SIGNATURE_DETAILS" | grep -E 'flags=.*runtime' > /dev/null; then
+            echo "::error::Hardened runtime flag is missing from the codesign flags"
+            exit 1
+          fi
+      - name: Notarize macOS binary
+        if: steps.signing.outputs.signing == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -eo pipefail
+          ZIP="$RUNNER_TEMP/mydia-notarize.zip"
+          ditto -c -k --keepParent dist/mydia-macos-arm64 "$ZIP"
+          STATUS=0
+          SUBMIT_OUTPUT="$(xcrun notarytool submit "$ZIP" \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" \
+            --wait --timeout 30m 2>&1)" || STATUS=$?
+          printf '%s\n' "$SUBMIT_OUTPUT"
+          if printf '%s\n' "$SUBMIT_OUTPUT" | grep -Ei 'status:[[:space:]]*accepted' > /dev/null; then
+            echo "Notarization status: Accepted (no stapler: bare Mach-O binaries cannot be stapled)"
+            exit 0
+          fi
+          echo "::error::Notarization was not accepted (notarytool exit status $STATUS)"
+          SUBMISSION_ID="$(printf '%s\n' "$SUBMIT_OUTPUT" | awk '/^[[:space:]]*id:[[:space:]]*/ { sub(/^[[:space:]]*id:[[:space:]]*/, ""); if (!found) { print; found = 1 } }')" || true
+          if [ -n "$SUBMISSION_ID" ]; then
+            echo "Fetching notarization log for submission $SUBMISSION_ID"
+            xcrun notarytool log "$SUBMISSION_ID" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" || true
+          fi
+          exit 1
+      - name: Smoke test macOS binary
+        run: |
+          set -eo pipefail
+          VERSION_OUTPUT="$(./dist/mydia-macos-arm64 --version)"
+          EXPECTED_VERSION="mydia ${BUILD_VERSION}*${GITHUB_SHA:0:7}"
+          echo "mydia --version: $VERSION_OUTPUT"
+          if [ "$VERSION_OUTPUT" != "$EXPECTED_VERSION" ]; then
+            echo "::error::mydia --version printed '$VERSION_OUTPUT', expected '$EXPECTED_VERSION'"
+            exit 1
+          fi
+          ./dist/mydia-macos-arm64 openapi > "$RUNNER_TEMP/openapi.json"
+          PYTHON_BIN="$(command -v python3 || command -v python || true)"
+          if [ -z "$PYTHON_BIN" ]; then
+            echo "::error::python is required to check the OpenAPI info.version"
+            exit 1
+          fi
+          OPENAPI_VERSION="$("$PYTHON_BIN" -c 'import json, sys; print(json.load(open(sys.argv[1])).get("info", {}).get("version", ""))' "$RUNNER_TEMP/openapi.json")"
+          echo "openapi info.version: $OPENAPI_VERSION"
+          if [ "$OPENAPI_VERSION" != "$BUILD_VERSION" ]; then
+            echo "::error::openapi info.version '$OPENAPI_VERSION' does not match BUILD_VERSION '$BUILD_VERSION'"
+            exit 1
+          fi
+      - name: Upload macOS binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-binary
+          path: dist/mydia-macos-arm64
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Clean up signing keychain and temporary files
+        if: always()
+        run: |
+          set +e
+          KEYCHAIN="$RUNNER_TEMP/mydia-signing.keychain-db"
+          if [ -f "$RUNNER_TEMP/original-keychains.txt" ]; then
+            ORIGINAL_KEYCHAINS=()
+            while IFS= read -r line; do
+              if [ -n "$line" ]; then ORIGINAL_KEYCHAINS+=("$line"); fi
+            done < "$RUNNER_TEMP/original-keychains.txt"
+            if [ "${#ORIGINAL_KEYCHAINS[@]}" -gt 0 ]; then
+              security list-keychains -d user -s "${ORIGINAL_KEYCHAINS[@]}"
+            fi
+          fi
+          if [ -f "$KEYCHAIN" ]; then
+            security delete-keychain "$KEYCHAIN"
+          fi
+          rm -f "$RUNNER_TEMP/mydia-cert.p12" \
+            "$RUNNER_TEMP/mydia-notarize.zip" \
+            "$RUNNER_TEMP/original-keychains.txt" \
+            "$RUNNER_TEMP/openapi.json"
+
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    needs: [meta, web]
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_VERSION: ${{ needs.meta.outputs.version }}
+      BUILD_COMMIT: ${{ github.sha }}
+      IS_RELEASE: ${{ needs.meta.outputs.is_release }}
+    steps:
+      - name: Assert Windows x64 runner
+        run: |
+          set -eo pipefail
+          if [ "${PROCESSOR_ARCHITECTURE:-}" != "AMD64" ]; then
+            echo "::error::Expected PROCESSOR_ARCHITECTURE=AMD64, got '${PROCESSOR_ARCHITECTURE:-}'"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: web/dist
+      - name: Check embedded SPA
+        run: |
+          set -eo pipefail
+          if [ ! -f web/dist/index.html ]; then
+            echo "::error::web/dist/index.html is missing; refusing a release build without the SPA"
+            exit 1
+          fi
+          if [ -f web/dist/assets/placeholder.js ]; then
+            echo "::error::web/dist contains assets/placeholder.js (the debug placeholder); refusing a release build"
+            exit 1
+          fi
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release --locked -p mydia-server --bin mydia
+      - name: Stage binary
+        run: |
+          set -eo pipefail
+          mkdir -p dist
+          cp target/release/mydia.exe dist/mydia-windows-x64.exe
+      - name: Check Windows signing secrets
+        id: signing
+        env:
+          WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -eo pipefail
+          PFX_SET=false
+          PASS_SET=false
+          if [ -n "${WINDOWS_CERTIFICATE_PFX:-}" ]; then PFX_SET=true; fi
+          if [ -n "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]; then PASS_SET=true; fi
+          if [ "$PFX_SET" = "false" ]; then
+            if [ "$PASS_SET" = "true" ]; then
+              echo "::warning::WINDOWS_CERTIFICATE_PASSWORD is set but WINDOWS_CERTIFICATE_PFX is empty; shipping unsigned"
+            fi
+            echo "::notice::WINDOWS_CERTIFICATE_PFX is not configured; building an unsigned Windows binary"
+            echo "signing=false" >> "$GITHUB_OUTPUT"
+          elif [ "$PASS_SET" = "false" ]; then
+            if [ "$IS_RELEASE" = "true" ]; then
+              echo "::error::WINDOWS_CERTIFICATE_PFX is configured but WINDOWS_CERTIFICATE_PASSWORD is empty on a release tag"
+              exit 1
+            fi
+            echo "::notice::WINDOWS_CERTIFICATE_PASSWORD is empty on a dry run; skipping Windows signing"
+            echo "signing=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "signing=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Decode Windows signing certificate
+        if: steps.signing.outputs.signing == 'true'
+        env:
+          WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+        run: |
+          set -eo pipefail
+          # Single quotes are deliberate: $env: is expanded by PowerShell, not bash.
+          # shellcheck disable=SC2016
+          powershell.exe -NoProfile -NonInteractive -Command 'if (-not $env:WINDOWS_CERTIFICATE_PFX) { exit 2 }; $bytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX); [IO.File]::WriteAllBytes((Join-Path $env:RUNNER_TEMP "mydia-cert.pfx"), $bytes)'
+          PFX_PATH="$RUNNER_TEMP/mydia-cert.pfx"
+          if [ ! -s "$PFX_PATH" ]; then
+            echo "::error::Failed to decode the Windows signing certificate to $PFX_PATH"
+            exit 1
+          fi
+          echo "WINDOWS_PFX_PATH=$PFX_PATH" >> "$GITHUB_ENV"
+      - name: Sign and verify Windows binary
+        if: steps.signing.outputs.signing == 'true'
+        env:
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -eo pipefail
+          if [ -z "${WINDOWS_PFX_PATH:-}" ]; then
+            echo "::error::Windows signing certificate path is unavailable"
+            exit 1
+          fi
+          SIGNTOOL="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -mindepth 3 -maxdepth 3 -type f -path '*/x64/signtool.exe' 2>/dev/null | sort -V | tail -n 1)" || true
+          if [ -z "$SIGNTOOL" ]; then
+            VSWHERE="$(command -v vswhere.exe || true)"
+            if [ -z "$VSWHERE" ] && [ -f "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" ]; then
+              VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            fi
+            if [ -n "$VSWHERE" ]; then
+              FOUND="$("$VSWHERE" -latest -prerelease -products '*' -find 'Windows Kits\10\bin\*\x64\signtool.exe' 2>/dev/null | sort -V | tail -n 1)" || true
+              if [ -n "$FOUND" ]; then
+                SIGNTOOL="$(cygpath -u "$FOUND")"
+              fi
+            fi
+          fi
+          if [ -z "$SIGNTOOL" ]; then
+            echo "::error::signtool.exe was not found in the Windows Kits installation"
+            exit 1
+          fi
+          echo "Using signtool: $SIGNTOOL"
+          "$SIGNTOOL" sign /fd SHA256 /f "$WINDOWS_PFX_PATH" /p "$WINDOWS_CERTIFICATE_PASSWORD" /tr http://timestamp.digicert.com /td SHA256 /d mydia dist/mydia-windows-x64.exe
+          "$SIGNTOOL" verify /pa /v dist/mydia-windows-x64.exe
+      - name: Smoke test Windows binary
+        run: |
+          set -eo pipefail
+          VERSION_OUTPUT="$(./dist/mydia-windows-x64.exe --version)"
+          VERSION_OUTPUT="${VERSION_OUTPUT%$'\r'}"
+          EXPECTED_VERSION="mydia ${BUILD_VERSION}*${GITHUB_SHA:0:7}"
+          echo "mydia --version: $VERSION_OUTPUT"
+          if [ "$VERSION_OUTPUT" != "$EXPECTED_VERSION" ]; then
+            echo "::error::mydia --version printed '$VERSION_OUTPUT', expected '$EXPECTED_VERSION'"
+            exit 1
+          fi
+          ./dist/mydia-windows-x64.exe openapi > "$RUNNER_TEMP/openapi.json"
+          PYTHON_BIN="$(command -v python3 || command -v python || true)"
+          if [ -z "$PYTHON_BIN" ]; then
+            echo "::error::python is required to check the OpenAPI info.version"
+            exit 1
+          fi
+          OPENAPI_VERSION="$("$PYTHON_BIN" -c 'import json, sys; print(json.load(open(sys.argv[1])).get("info", {}).get("version", ""))' "$RUNNER_TEMP/openapi.json")"
+          echo "openapi info.version: $OPENAPI_VERSION"
+          if [ "$OPENAPI_VERSION" != "$BUILD_VERSION" ]; then
+            echo "::error::openapi info.version '$OPENAPI_VERSION' does not match BUILD_VERSION '$BUILD_VERSION'"
+            exit 1
+          fi
+      - name: Upload Windows binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-binary
+          path: dist/mydia-windows-x64.exe
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Clean up temporary Windows signing certificate
+        if: always()
+        run: |
+          set +e
+          rm -f "$RUNNER_TEMP/mydia-cert.pfx" "$RUNNER_TEMP/openapi.json"
+
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [meta, macos-test, macos, windows]
+    if: needs.meta.outputs.is_release == 'true'
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-binary
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-binary
+          path: dist
+      - name: Verify assets and write checksums
+        run: |
+          set -euo pipefail
+          test -f dist/mydia-macos-arm64
+          test -f dist/mydia-windows-x64.exe
+          cd dist
+          sha256sum mydia-macos-arm64 mydia-windows-x64.exe > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create or reuse GitHub Release and upload assets
+        run: |
+          set -euo pipefail
+          if [ -z "${TAG:-}" ]; then
+            echo "::error::The meta job did not provide a release tag"
+            exit 1
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release for $TAG already exists; reusing it"
+          else
+            CREATE_ARGS=(release create "$TAG" --verify-tag --generate-notes)
+            if [ "$PRERELEASE" = "true" ]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            gh "${CREATE_ARGS[@]}"
+          fi
+          gh release upload "$TAG" \
+            dist/mydia-macos-arm64 \
+            dist/mydia-windows-x64.exe \
+            dist/SHA256SUMS \
+            --clobber
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/mydia-macos-arm64
+            dist/mydia-windows-x64.exe
