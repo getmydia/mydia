@@ -162,6 +162,9 @@ export function EngineSection({
     mutationFn: (engine: CardigannEngineKind) =>
       changeCardigannEngine(queryClient, () => chooseCardigannEngine(engine)),
     onMutate: starting,
+    // `starting` cannot do it: a choice made while another one is on its way
+    // starts before that one is refused.
+    onSuccess: () => setProblem(null),
     onError: (error) =>
       failed(error, (reason) => t("Could not switch engine: %{reason}", { reason })),
   });

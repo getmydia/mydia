@@ -1,7 +1,7 @@
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { useEventPayload } from "../../app/events";
+import { registerReconnectInvalidations, useEventPayload } from "../../app/events";
 import { check } from "../accounts/adminUi";
 
 export type IndexerListItem = components["schemas"]["IndexerListItem"];
@@ -178,6 +178,8 @@ export function cardigannEngineQuery() {
     refetchInterval: ({ state }) => (state.data?.transition ? ENGINE_POLL_MS : false),
   });
 }
+
+registerReconnectInvalidations([indexersKeys.engine()]);
 
 /**
  * Shows each event at once. Refetching on events would do so once a second at

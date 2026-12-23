@@ -116,7 +116,7 @@ const LANTERN = {
 
 /** A reply that is held back until `answer` is called. */
 function heldReply() {
-  let answer = (_status: Status) => {};
+  let answer = (_body: unknown) => {};
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       answer = (body) => {
@@ -127,7 +127,7 @@ function heldReply() {
   });
   return {
     reply: { stream, contentType: "application/json" },
-    answer: (body: Status) => settled(() => answer(body)),
+    answer: (body: unknown) => settled(() => answer(body)),
   };
 }
 
@@ -496,6 +496,39 @@ test("of_two_quick_choices_the_last_one_wins", async () => {
   ]);
   await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
   expect(card("Built-in")).toBeChecked();
+});
+
+test("a_choice_that_worked_takes_the_refusal_of_the_one_before_with_it", async () => {
+  const [first, second] = [heldReply(), heldReply()];
+  const refused = "Could not switch engine: Set elsewhere";
+  const { calls, section } = await openPage(status(), {
+    [`PUT ${ENGINE}`]: [{ ...first.reply, status: 409 }, second.reply],
+  });
+  change();
+  click(card(PROWLARR_NAME));
+  click(card("Built-in"));
+  await waitFor(() => expect(requests(calls, "PUT", ENGINE)).toHaveLength(1));
+  await first.answer(conflict("Set elsewhere").body);
+  expect(await section.findByText(refused)).toBeInTheDocument();
+  await second.answer(status());
+  await waitFor(() => expect(section.queryByText(refused)).not.toBeInTheDocument());
+  expect(requests(calls, "PUT", ENGINE)).toHaveLength(2);
+});
+
+/** A restart of the server drops the stream, and what happens meanwhile is not sent again. */
+test("the_engine_is_asked_for_again_when_the_stream_is_back", async () => {
+  const { calls } = await openPage(status(), {
+    [`GET ${ENGINE}`]: [
+      { body: status() },
+      { body: status({ desired: "prowlarr", active: "prowlarr" }) },
+    ],
+  });
+  await settled(() => FakeEventSource.last!.emit("open", null));
+  expect(requests(calls, "GET", ENGINE)).toHaveLength(1);
+  await settled(() => FakeEventSource.last!.emit("error", null));
+  await settled(() => FakeEventSource.last!.emit("open", null));
+  await waitFor(() => expect(requests(calls, "GET", ENGINE)).toHaveLength(2));
+  expect(document.getElementById("cardigann-engine-active")).toHaveTextContent(PROWLARR_NAME);
 });
 
 test("a_card_is_described_with_its_badges_and_drawbacks", async () => {
