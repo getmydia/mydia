@@ -60,11 +60,7 @@ mod tests {
     );
 
     #[test]
-    #[allow(
-        clippy::too_many_lines,
-        clippy::panic,
-        reason = "test: one table of every setting"
-    )]
+    #[expect(clippy::too_many_lines, reason = "test: one table of every setting")]
     fn registers_every_phase_1_setting() {
         let registry = crate::settings_registry(&features()).unwrap();
         let expected: &[Expected] = &[

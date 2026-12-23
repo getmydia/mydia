@@ -4,7 +4,6 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 use mydia_core::auth::{Principal, Role};
-use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcMicros, UtcSeconds};
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, DatabaseTransaction, EntityTrait as _,
@@ -1857,19 +1856,4 @@ fn snapshot_matches(state: &CollectionSnapshot, keys: &[&str], recorded: Option<
 
 fn json_normalize(value: &Value) -> Value {
     serde_json::from_str(&value.to_string()).unwrap_or_else(|_| value.clone())
-}
-
-/// Public helper for tests.
-pub fn surface_for_op(op: &str) -> Result<&'static str, PluginError> {
-    surface_of(op)
-}
-
-/// Keep `SearchHit` referenced when features change.
-pub fn _search_hit_unused() -> Option<SearchHit> {
-    None
-}
-
-/// Keep `Db` referenced.
-pub fn _db_unused() -> Option<Db> {
-    None
 }

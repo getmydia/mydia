@@ -89,7 +89,7 @@ fn to_ms(time: &str) -> Option<i64> {
     }
     // Bounded by `MAX_PART` and three parts, so the cast cannot truncate
     // beyond the stored range this value is checked against.
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "three parts of at most MAX_PART keep the value well inside i64"
     )]

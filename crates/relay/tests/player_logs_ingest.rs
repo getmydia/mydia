@@ -1317,7 +1317,7 @@ fn store_write_goes_through_tmp_and_rename() {
     let future = Utc::now().timestamp() + 60;
     let mut all = store.files_older_than(future);
     all.sort();
-    let mut expected = vec![path.clone(), report.clone()];
+    let mut expected = vec![path.clone(), report];
     expected.sort();
     assert_eq!(all, expected);
     assert!(store.files_older_than(0).is_empty());

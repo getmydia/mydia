@@ -98,6 +98,10 @@ mod tests {
     #[test]
     fn concurrent_callers_never_exceed_the_cap() {
         let throttle = Arc::new(Throttle::new(Duration::from_mins(1), 10));
+        #[expect(
+            clippy::needless_collect,
+            reason = "every thread must start before the first join"
+        )]
         let handles: Vec<_> = (0..50)
             .map(|_| {
                 let throttle = Arc::clone(&throttle);

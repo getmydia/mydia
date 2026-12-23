@@ -43,7 +43,7 @@ const CAST: usize = 8;
 /// (TMDB paths or full URLs); the client builds the URLs.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[schema(as = LibraryMediaDetail)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent facts about one item"
 )]

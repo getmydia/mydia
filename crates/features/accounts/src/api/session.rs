@@ -25,7 +25,7 @@ use crate::{AccountsError, LOCALES, NewUser};
 
 /// What the SPA needs before anyone signs in.
 #[derive(Serialize, ToSchema)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "a JSON flags object the SPA reads"
 )]

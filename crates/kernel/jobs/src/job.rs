@@ -194,15 +194,6 @@ impl NewJob {
         &self.args
     }
 
-    pub fn queue_name(&self) -> &str {
-        &self.queue
-    }
-
-    /// The unique options this insert will use.
-    pub fn unique_options(&self) -> Option<&Unique> {
-        self.unique.as_ref()
-    }
-
     pub(crate) fn scheduled_for(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
         match self.schedule {
             Schedule::Now => None,

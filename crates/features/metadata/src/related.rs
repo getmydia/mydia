@@ -347,13 +347,12 @@ async fn franchise_titles(
     current: &str,
     parts: Vec<SearchResult>,
 ) -> Result<Vec<DiscoverItem>, ApiError> {
-    let viewed: Vec<SearchResult> = parts
+    let viewed = parts
         .iter()
-        .filter(|part| part.provider_id == current)
-        .cloned()
-        .collect();
+        .find(|part| part.provider_id == current)
+        .cloned();
     let mut titles = enrich(state, metadata, p, MediaKind::Movie, parts).await?;
-    if let Some(viewed) = viewed.into_iter().next()
+    if let Some(viewed) = viewed
         && !titles.iter().any(|t| t.result.provider_id == current)
     {
         let ids: Vec<i64> = viewed.provider_id.parse().into_iter().collect();

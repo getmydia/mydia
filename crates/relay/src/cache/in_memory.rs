@@ -145,7 +145,7 @@ impl InMemory {
         self.misses.store(0, Ordering::Relaxed);
     }
 
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "sizes and counters far below 2^52"
     )]

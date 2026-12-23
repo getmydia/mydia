@@ -186,7 +186,7 @@ impl std::fmt::Debug for SubtitleSearch {
     }
 }
 
-#[allow(clippy::expect_used, reason = "static pattern, exercised by the tests")]
+#[expect(clippy::expect_used, reason = "static pattern, exercised by the tests")]
 static LANGUAGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\A[a-z]{2,3}(-[A-Z]{2})?\z").expect("static pattern"));
 

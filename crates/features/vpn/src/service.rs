@@ -146,14 +146,6 @@ impl VpnService {
         service
     }
 
-    /// Overrides the Gluetun directory the API key is read from.
-    pub fn set_gluetun_dir(&self, dir: Option<PathBuf>) {
-        *self
-            .gluetun_dir
-            .write()
-            .unwrap_or_else(PoisonError::into_inner) = dir;
-    }
-
     /// Overrides `<gluetun_dir>/apikey` (tests).
     pub fn set_api_key(&self, api_key: Option<String>) {
         *self

@@ -52,11 +52,6 @@ impl ClientType {
         }
     }
 
-    #[must_use]
-    pub const fn is_network(self) -> bool {
-        !matches!(self, Self::Blackhole | Self::Debrid)
-    }
-
     /// Types whose torrents carry a category/label Mydia can read back.
     #[must_use]
     pub const fn category_capable(self) -> bool {
@@ -223,12 +218,6 @@ impl ClientInfo {
     #[must_use]
     pub fn with_api_version(mut self, value: impl Into<String>) -> Self {
         self.api_version = Some(value.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_rpc_version(mut self, value: impl Into<String>) -> Self {
-        self.rpc_version = Some(value.into());
         self
     }
 }

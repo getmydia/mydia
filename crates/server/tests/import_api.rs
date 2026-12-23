@@ -57,7 +57,7 @@ impl App {
         let ctx = ProvideCtx {
             db: test_db.db().clone(),
             events: EventBus::new(16),
-            clock: clock.clone(),
+            clock,
             config,
         };
         let mut services = ServicesBuilder::default();
@@ -178,7 +178,7 @@ async fn insert_library_path(db: &mydia_db::Db, path: &str, kind: &str) -> Uuid 
     id
 }
 
-#[allow(clippy::too_many_arguments, reason = "test helper mirrors the row")]
+#[expect(clippy::too_many_arguments, reason = "test helper mirrors the row")]
 async fn insert_candidate(
     db: &mydia_db::Db,
     lp: Uuid,

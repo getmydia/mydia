@@ -613,14 +613,14 @@ impl HlsSession {
             }
             *last = Some(Instant::now());
         }
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "media times are far below 2^52 microseconds"
         )]
         let mut position = micros as f64 / 1_000_000.0;
         if self.playlist_mode == PlaylistMode::Window {
             // No -copyts: output time starts at the seek point.
-            #[allow(clippy::cast_precision_loss, reason = "seconds")]
+            #[expect(clippy::cast_precision_loss, reason = "seconds")]
             {
                 position += self.effective_start as f64;
             }

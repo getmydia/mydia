@@ -21,10 +21,6 @@ pub(crate) struct AddBase {
     pub actor_id: String,
 }
 
-#[allow(
-    clippy::similar_names,
-    reason = "TMDB and TVDB provider ids are distinct"
-)]
 fn attrs_from(resolved: &ResolvedAttrs, media_type: &str, base: &AddBase) -> AddMediaInput {
     let metadata_source = resolved.metadata_source.clone();
     AddMediaInput {
@@ -78,7 +74,7 @@ pub(crate) async fn resolve_movie(
 }
 
 /// `Add.from_provider/5` for a TV show, by TVDB id or TMDB id (TVDB wins).
-#[allow(
+#[expect(
     clippy::similar_names,
     reason = "TMDB and TVDB provider ids are distinct"
 )]

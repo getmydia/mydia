@@ -521,7 +521,7 @@ fn score_from_preference_list(value: &str, list: &[String]) -> f64 {
     score_from_preference_list_str(value, list)
 }
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "preference list lengths are small (tens of items)"
 )]

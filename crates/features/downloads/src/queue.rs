@@ -450,22 +450,6 @@ impl Downloads {
         }
     }
 
-    /// `ClientRemoval.import_consumes_source?/1`.
-    pub async fn import_consumes_source(
-        &self,
-        download: &downloads::Model,
-    ) -> Result<bool, DownloadsError> {
-        let Some(name) = download.download_client.as_deref() else {
-            return Ok(false);
-        };
-        Ok(self
-            .list_client_configs()
-            .await?
-            .into_iter()
-            .find(|config| config.name == name)
-            .is_some_and(|config| config.client_type.non_seeding()))
-    }
-
     /// `ClientRemoval.job_folder_client?/1`.
     pub async fn job_folder_client(
         &self,

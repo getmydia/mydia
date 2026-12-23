@@ -153,7 +153,7 @@ fn profile_limits_reject_releases_below_min_resolution() {
 fn identity_mismatches_are_removed_before_ranking() {
     let target = ReleaseIdentityTarget::from_parts(IdentityKind::Movie, Some(2031), &["Lantern"]);
     let mut opts = options(None, MediaType::Movie, "Lantern 2031");
-    opts.identity_target = Some(target.clone());
+    opts.identity_target = Some(target);
     let results = vec![
         release(
             "2031-05-12 Lantern Vale (Harbor Chapter 1 Arrival) 1080p",
@@ -425,7 +425,7 @@ fn season_pack_quality_scoring_uses_per_episode_size() {
         episode_count: None,
         ..opts.clone()
     };
-    assert!(rank_all(vec![pack.clone()], &without_count).is_empty());
+    assert!(rank_all(vec![pack], &without_count).is_empty());
 
     let single = release("Lantern.Vale.S01E01.720p.WEB-DL.x264", 40);
     let mut single = single;

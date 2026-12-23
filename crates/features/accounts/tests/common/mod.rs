@@ -496,7 +496,7 @@ impl SoftAuthenticator {
         payload
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "test helper exposing every ceremony override explicitly"
     )]

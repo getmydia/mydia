@@ -328,13 +328,6 @@ impl RequestsService {
         }
     }
 
-    /// Attaches an optional fulfillment hook (used when approving requests).
-    #[must_use]
-    pub fn with_fulfillment(mut self, hook: Arc<dyn RequestFulfillmentHook>) -> Self {
-        self.fulfillment = Some(hook);
-        self
-    }
-
     /// Attaches the metadata lookup used to enforce content restrictions on
     /// submission by a restricted principal, resolve approved titles and
     /// backfill missing request posters.
@@ -355,14 +348,6 @@ impl RequestsService {
     #[must_use]
     pub fn with_jobs(mut self, jobs: mydia_jobs::Jobs) -> Self {
         self.jobs = Some(jobs);
-        self
-    }
-
-    /// Attaches the library service that resolves `AddDefaults` for approvals
-    /// (the admin's add preferences and the instance's `media.*` settings).
-    #[must_use]
-    pub fn with_add_defaults(mut self, library: Library) -> Self {
-        self.add_defaults = Some(library);
         self
     }
 
@@ -533,7 +518,7 @@ impl RequestsService {
     /// `MediaRequests.authorize_request/3`: a restricted principal may not
     /// route around the write guard by filing a request. Resolves the title's
     /// provider metadata and rejects it when out of category/rating bounds.
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     async fn authorize_restricted_request(
         &self,
         principal: &Principal,
@@ -953,11 +938,11 @@ impl RequestsService {
 
     /// Automatically approves pending requests matching `media_type` and primary
     /// provider IDs (`tmdb_id` / `tvdb_id`), linking them to `media_item_id`.
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "mirrors Elixir auto_approve_matching_requests options cleanly"
     )]
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     pub async fn auto_approve_matching_requests(
         &self,
         media_type: RequestMediaType,
@@ -996,7 +981,7 @@ impl RequestsService {
         clippy::too_many_arguments,
         reason = "mirrors Elixir auto_approve_matching_requests options cleanly"
     )]
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     pub async fn auto_approve_matching_requests_in(
         &self,
         txn: &sea_orm::DatabaseTransaction,
@@ -1160,24 +1145,7 @@ impl RequestsService {
         })
     }
 
-    /// Returns statistics for a single user.
-    pub async fn user_stats(&self, user_id: Uuid) -> Result<UserRequestStats, RequestsError> {
-        let resp = self.stats(Some(user_id)).await?;
-        if let Some(stats) = resp.users.into_iter().next() {
-            return Ok(stats);
-        }
-        let user_map = self.load_users(&[user_id]).await?;
-        Ok(UserRequestStats {
-            user_id,
-            user: user_map.get(&user_id).cloned(),
-            pending: 0,
-            approved: 0,
-            rejected: 0,
-            total: 0,
-        })
-    }
-
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     async fn exists_in_library(
         &self,
         principal: Option<&Principal>,
@@ -1189,7 +1157,7 @@ impl RequestsService {
             .await
     }
 
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     async fn exists_in_library_on<C: ConnectionTrait>(
         &self,
         conn: &C,
@@ -1226,7 +1194,7 @@ impl RequestsService {
         Ok(found.map(|id| id.0))
     }
 
-    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    #[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
     async fn active_request_exists_on<C: ConnectionTrait>(
         &self,
         conn: &C,
@@ -1248,21 +1216,6 @@ impl RequestsService {
             .await?;
 
         Ok(count > 0)
-    }
-
-    /// `MediaRequests.update_poster_path/2`: stores a poster path for a
-    /// request, a bare presentation write with no duplicate checks or events.
-    pub async fn update_poster_path(
-        &self,
-        id: Uuid,
-        poster_path: &str,
-    ) -> Result<MediaRequestView, RequestsError> {
-        self.set_poster_path(id, poster_path).await?;
-        let row = media_requests::Entity::find_by_id(DbUuid(id))
-            .one(self.db.conn())
-            .await?
-            .ok_or(RequestsError::NotFound)?;
-        self.enrich_one(row).await
     }
 
     async fn set_poster_path(&self, id: Uuid, poster_path: &str) -> Result<(), RequestsError> {
@@ -1634,7 +1587,7 @@ impl RequestsService {
 /// provider ref (TMDB wins, else TVDB), resolved through the shared add
 /// resolution (so a TVDB-primary show gets TVDB's poster). `None` for an
 /// IMDb-only ref or a failed fetch.
-#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+#[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
 async fn fetch_request_poster(
     metadata: &dyn MetadataLookup,
     library: &Library,
@@ -1667,7 +1620,7 @@ async fn fetch_request_poster(
     resolved.poster_path()
 }
 
-#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+#[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
 fn provider_id_condition(tmdb_id: Option<i32>, tvdb_id: Option<i32>) -> Option<Condition> {
     let mut cond = Condition::any();
     let mut any = false;

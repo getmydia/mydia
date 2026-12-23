@@ -1,8 +1,6 @@
 //! Installed plugin configuration rows (`plugin_configs`,
 //! `Mydia.Settings.PluginConfig` and the `ServiceConfigs` plugin functions).
 
-use std::collections::BTreeMap;
-
 use chrono::{DateTime, Utc};
 use mydia_config::ConfigHandle;
 use mydia_db::Db;
@@ -413,23 +411,6 @@ pub fn host_meets_floor(floor: &str, host: &str) -> bool {
         }
         _ => true,
     }
-}
-
-/// Configured plugin settings `BTreeMap` variant for comparisons.
-pub fn sorted_caps(caps: &Map<String, Value>) -> BTreeMap<String, Vec<String>> {
-    caps.iter()
-        .map(|(k, v)| {
-            let values = match v {
-                Value::Array(items) => items
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect(),
-                _ => Vec::new(),
-            };
-            (k.clone(), values)
-        })
-        .collect()
 }
 
 /// Convenience: load settings config from a config handle (used by callers

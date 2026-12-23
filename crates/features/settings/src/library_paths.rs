@@ -109,10 +109,6 @@ impl DefaultKind {
 /// (JSON `null`) clears it. A blank `name` is stored as `NULL`.
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[schema(as = LibraryPathInput)]
-#[allow(
-    clippy::option_option,
-    reason = "a PATCH body tells an absent field from a null one"
-)]
 pub struct LibraryPathInput {
     pub path: Option<String>,
     #[serde(default, deserialize_with = "present")]
@@ -140,7 +136,7 @@ pub struct LibraryPathInput {
 }
 
 /// A present JSON field, `null` included: `Some(None)` for `null`.
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "a PATCH body tells an absent field from a null one"
 )]
@@ -155,7 +151,7 @@ where
 /// A library path as the admin page and library listings show it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = LibraryPath)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the flags are the `library_paths` table's columns"
 )]
@@ -527,7 +523,7 @@ enum Found {
 
 /// The values a save would store, built from the row (or Elixir's
 /// defaults) and the input.
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the flags are the `library_paths` table's columns"
 )]

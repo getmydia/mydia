@@ -1137,7 +1137,7 @@ impl RequestAutoApprover for PluginRequestAutoApprover {
             .map_err(|error| error.to_string())
     }
 
-    #[allow(
+    #[expect(
         clippy::similar_names,
         reason = "TMDB and TVDB provider ids are distinct"
     )]
@@ -3014,11 +3014,3 @@ pub fn provider_key(media_type: &str, provider: &str, provider_id: i32) -> Provi
         provider_id,
     }
 }
-
-/// Keep the `CollectionAttrs` import used in all cfgs.
-pub fn blank_collection_attrs() -> CollectionAttrs {
-    collection_attrs(&CollectionInput::default(), true)
-}
-
-/// Small helper for the `HashMap` type used by the host functions.
-pub type ProgressMap = HashMap<Uuid, ProgressSnapshot>;

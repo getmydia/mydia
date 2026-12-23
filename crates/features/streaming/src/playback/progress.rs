@@ -135,7 +135,7 @@ pub fn publish_started(events: &EventBus, user: Uuid, file: &PlayableFile) {
 
 /// `progress_bucket/1`: -1 without a row or a percentage.
 fn bucket(row: Option<&Model>) -> i64 {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "`trunc/1` of a percentage in 0..=100"
     )]
@@ -371,7 +371,7 @@ impl Playback {
     /// `save_progress/4` with `authoritative_watched: true`: writes the
     /// remote's watch flag as given (the 90 % auto-mark does not override
     /// it) and stamps `last_watched_at` with the remote's watch time.
-    #[allow(clippy::too_many_arguments, reason = "the save_progress fields")]
+    #[expect(clippy::too_many_arguments, reason = "the save_progress fields")]
     pub async fn save_authoritative(
         &self,
         user: Uuid,
@@ -411,7 +411,7 @@ impl Playback {
     }
 
     /// [`Playback::save_authoritative`] inside the caller's transaction.
-    #[allow(clippy::too_many_arguments, reason = "the save_progress fields")]
+    #[expect(clippy::too_many_arguments, reason = "the save_progress fields")]
     pub async fn save_authoritative_in(
         &self,
         txn: &DatabaseTransaction,
@@ -461,7 +461,7 @@ impl Playback {
         Ok(rows.and_then(|row| (row.duration_seconds > 0).then_some(row.duration_seconds)))
     }
 
-    #[allow(clippy::too_many_arguments, reason = "the save_progress fields")]
+    #[expect(clippy::too_many_arguments, reason = "the save_progress fields")]
     async fn write_on<C: ConnectionTrait>(
         &self,
         conn: &C,
@@ -475,7 +475,7 @@ impl Playback {
     ) -> Result<(Model, Option<&'static str>), PlaybackError> {
         let previous = find_progress(conn, user, key).await?;
         let (position, duration) = changeset(previous.as_ref(), position, duration)?;
-        #[allow(clippy::cast_precision_loss, reason = "seconds of media")]
+        #[expect(clippy::cast_precision_loss, reason = "seconds of media")]
         let pct = (position as f64 / duration as f64 * 100.0).min(100.0);
         let was_watched = previous.as_ref().and_then(|p| p.watched);
         let watched = match watched_override {

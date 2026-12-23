@@ -48,7 +48,7 @@ pub(crate) struct TargetFile {
     pub episode_id: Option<Uuid>,
 }
 
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "fields are Elixir MediaImport.Args' independent boolean options"
 )]
@@ -572,7 +572,6 @@ impl Library {
         }
     }
 
-    #[allow(clippy::too_many_lines, reason = "one finish_import port")]
     async fn finish_import_success(
         &self,
         importer: &dyn DownloadImporter,

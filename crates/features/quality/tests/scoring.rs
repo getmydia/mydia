@@ -323,7 +323,7 @@ fn scoring_and_upgrade_comparator_behave_like_elixir() {
     // Identical release has delta 0.0 and is rejected even when min_upgrade_margin is 0.
     let zero_margin_profile = ComparatorProfile {
         min_upgrade_margin: Some(0),
-        ..profile.clone()
+        ..profile
     };
     assert!(!clears_margin(0.0, &zero_margin_profile));
     assert!(clears_margin(0.1, &zero_margin_profile));

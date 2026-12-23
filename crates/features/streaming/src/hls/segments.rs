@@ -20,7 +20,7 @@ pub struct SegmentPlan {
 impl SegmentPlan {
     /// `SegmentPlan.build/1`: `None` for an unknown or non-positive
     /// duration (the session then falls back to the windowed playlist).
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "a positive duration in seconds over 4 fits u32"
@@ -38,7 +38,7 @@ impl SegmentPlan {
     }
 
     /// The segment containing `seconds`, clamped into the plan at both ends.
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "clamped to 0..count"

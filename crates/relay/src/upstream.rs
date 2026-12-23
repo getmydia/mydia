@@ -106,7 +106,7 @@ fn install_crypto_provider() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         // Err means another provider is already installed, which serves too.
-        #[allow(
+        #[expect(
             deprecated,
             reason = "the ring provider iroh's TLS uses; the post-quantum one needs aws-lc-rs"
         )]
@@ -125,7 +125,7 @@ struct Spec<'a> {
 impl Upstream {
     fn build(spec: &Spec<'_>) -> Upstream {
         install_crypto_provider();
-        #[allow(
+        #[expect(
             clippy::expect_used,
             reason = "fails only when TLS cannot initialise, and the ring provider is installed above"
         )]

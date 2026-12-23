@@ -672,7 +672,7 @@ impl CuratedLists for Lists {
     }
 }
 
-#[allow(
+#[expect(
     clippy::unnecessary_wraps,
     reason = "a page answer, as the hook returns it"
 )]

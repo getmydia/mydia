@@ -43,7 +43,7 @@ fn tokens(s: &str) -> HashSet<String> {
         .collect()
 }
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "token counts are tiny, well within f64 precision"
 )]
@@ -98,7 +98,6 @@ pub fn score(wanted: &Wanted, candidates: &[Candidate]) -> Option<Match> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "tests")]
 mod tests {
     use super::*;
 

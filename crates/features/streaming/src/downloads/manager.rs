@@ -200,13 +200,6 @@ impl TranscodeJobs {
         self
     }
 
-    /// Runs this many transcodes at once (default [`MAX_CONCURRENT`]).
-    #[must_use]
-    pub fn with_max_concurrent(mut self, max: usize) -> Self {
-        self.max = max.max(1);
-        self
-    }
-
     /// The output path of job `id`.
     pub fn output_path(&self, id: Uuid) -> PathBuf {
         self.dir.join(format!("{id}.mp4"))

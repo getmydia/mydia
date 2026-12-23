@@ -63,7 +63,7 @@ impl Library {
     /// TMDB ids of the collection's parts and `collection_name` is its name.
     /// Every failure here is swallowed into `None` by the caller, since an
     /// add must never fail because of this lookup.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "sibling queries, pointer backfill and majority vote port of FranchiseLibrary"
     )]

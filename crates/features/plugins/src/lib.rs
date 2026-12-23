@@ -104,19 +104,13 @@ use utoipa::OpenApi as _;
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PluginsFeature;
 
-fn build_service(
-    ctx: &ProvideCtx,
-    backend: Option<Arc<dyn GuestRuntime>>,
-    hooks: Option<Arc<dyn PlatformHooks>>,
-) -> Arc<PluginsService> {
-    let hooks = hooks.unwrap_or_else(|| {
-        Arc::new(hooks::DefaultHooks::new(
-            ctx.db.clone(),
-            ctx.clock.clone(),
-            ctx.events.clone(),
-            ctx.config.clone(),
-        ))
-    });
+fn build_service(ctx: &ProvideCtx, backend: Option<Arc<dyn GuestRuntime>>) -> Arc<PluginsService> {
+    let hooks: Arc<dyn PlatformHooks> = Arc::new(hooks::DefaultHooks::new(
+        ctx.db.clone(),
+        ctx.clock.clone(),
+        ctx.events.clone(),
+        ctx.config.clone(),
+    ));
     let backend = backend.unwrap_or_else(|| WasmtimeRuntime::new());
     let service = Arc::new(PluginsService::new(
         ctx.db.clone(),
@@ -159,7 +153,7 @@ impl Feature for PluginsFeature {
         services.insert::<dyn mydia_accounts::hooks::PluginUserData>(Arc::new(
             accounts_hooks::AccountsHooks::new(ctx.db.clone(), ctx.events.clone()),
         ))?;
-        let service = build_service(ctx, None, None);
+        let service = build_service(ctx, None);
         services.insert(service)
     }
 
@@ -196,12 +190,10 @@ impl Feature for PluginsFeature {
     }
 }
 
-/// A `plugins` feature with an injected guest runtime and/or platform hooks,
-/// for tests and future engine wiring. The server registers the default
+/// A `plugins` feature with an injected guest runtime, for tests. The server registers the default
 /// [`PluginsFeature`].
 pub struct ConfiguredPluginsFeature {
     runtime: Arc<dyn GuestRuntime>,
-    hooks: Option<Arc<dyn PlatformHooks>>,
 }
 
 impl std::fmt::Debug for ConfiguredPluginsFeature {
@@ -213,16 +205,7 @@ impl std::fmt::Debug for ConfiguredPluginsFeature {
 
 impl ConfiguredPluginsFeature {
     pub fn new(runtime: Arc<dyn GuestRuntime>) -> Self {
-        Self {
-            runtime,
-            hooks: None,
-        }
-    }
-
-    #[must_use]
-    pub fn with_hooks(mut self, hooks: Arc<dyn PlatformHooks>) -> Self {
-        self.hooks = Some(hooks);
-        self
+        Self { runtime }
     }
 }
 
@@ -255,7 +238,7 @@ impl Feature for ConfiguredPluginsFeature {
         services.insert::<dyn mydia_accounts::hooks::PluginUserData>(Arc::new(
             accounts_hooks::AccountsHooks::new(ctx.db.clone(), ctx.events.clone()),
         ))?;
-        let service = build_service(ctx, Some(self.runtime.clone()), self.hooks.clone());
+        let service = build_service(ctx, Some(self.runtime.clone()));
         services.insert(service)
     }
 

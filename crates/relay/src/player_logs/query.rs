@@ -30,7 +30,7 @@ pub const LEVEL_ERROR: &str = "level must be debug, info, warn or error";
 /// `DateTime.from_unix/2`'s range in milliseconds: years 0000 to 9999.
 const UNIX_MS_RANGE: std::ops::RangeInclusive<i64> = -62_167_219_200_000..=253_402_300_799_999;
 
-#[allow(clippy::expect_used, reason = "a static pattern")]
+#[expect(clippy::expect_used, reason = "a static pattern")]
 static DURATION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9]+)([smhd])$").expect("static pattern"));
 

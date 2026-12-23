@@ -243,7 +243,7 @@ fn require_password_length(password: &str) -> Result<(), CliFailure> {
 /// directory lock: it only resolves the data root and config file to absolute
 /// paths for the service it registers, creating a missing data root on
 /// `install`.
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "the CLI entry point takes LoadOptions by value, like run_user_command and run_plugin_command"
 )]

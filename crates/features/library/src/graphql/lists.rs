@@ -298,7 +298,7 @@ fn ordered<K>(
     known.into_iter().chain(unknown).map(|(_, r)| r).collect()
 }
 
-#[allow(
+#[expect(
     clippy::trivially_copy_pass_by_ref,
     reason = "the comparator signature of `ordered`"
 )]

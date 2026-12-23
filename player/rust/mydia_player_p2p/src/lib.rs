@@ -1,5 +1,9 @@
 // flutter_rust_bridge writes frb_generated.rs on every codegen run, so it is
 // exempt from the repo lint set rather than edited.
+#[expect(
+    clippy::allow_attributes,
+    reason = "which lints the generated code trips varies with the codegen version"
+)]
 #[allow(
     unsafe_code,
     unused_qualifications,

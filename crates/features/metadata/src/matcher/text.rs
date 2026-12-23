@@ -142,7 +142,7 @@ pub fn match_key(text: &str) -> String {
 }
 
 /// Standard Jaro string distance over Unicode scalar values (Elixir `String.jaro_distance/2`).
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "title lengths are tiny, well within f64 precision"
 )]
@@ -241,7 +241,7 @@ pub fn exact_title_match(result_title: &str, search_title: &str) -> bool {
 }
 
 /// `Mydia.Library.MatchScoring.title_derivative_penalty/2`.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "title character counts fit in f64 without precision loss"
 )]

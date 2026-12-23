@@ -64,7 +64,7 @@ impl QualityInfo {
     }
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static regex patterns, exercised by unit tests"
 )]

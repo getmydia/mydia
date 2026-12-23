@@ -4,7 +4,7 @@ name: CI / Server
 # Called by ci.yml when a change needs it. ci-platforms.yml runs the suite on
 # Windows.
 #
-#   lint               fmt and clippy
+#   lint               fmt, clippy, unused dependencies and unused pub items
 #   test-build         compiles the test binaries once, as a nextest archive
 #   test (n)           a third of the tests each, on SQLite and Postgres
 #   web                the SPA and its e2e, against a server it builds itself
@@ -48,6 +48,12 @@ jobs:
           cargo-cache: 'true'
       - name: Format
         run: cargo fmt --check
+      - name: No unused dependencies
+        run: cargo shear
+      - name: No unused pub items
+        run: |
+          scripts/test-check-rust-dead-pub.sh
+          scripts/check_rust_dead_pub.py
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # The browser build of the p2p core drops `host`, a cfg path no host

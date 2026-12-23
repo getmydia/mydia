@@ -255,7 +255,7 @@ async fn item_files_in_library(
         .collect())
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "destination path calculation from item, target and folder cache"
 )]
@@ -741,7 +741,7 @@ async fn finish_s3_folder(lib: &Library, folder: &Folder) -> FolderFinish {
                 reason = %error.message,
                 "Could not remove item folder"
             );
-            FolderFinish::KeptError(error.message.clone())
+            FolderFinish::KeptError(error.message)
         }
     }
 }

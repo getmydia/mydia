@@ -54,16 +54,6 @@ impl Default for UpgradeOptions {
     }
 }
 
-impl UpgradeOptions {
-    /// Options carrying an explicit reason list (default policy/languages).
-    pub fn with_reasons(reasons: Vec<UpgradeReason>) -> Self {
-        Self {
-            reasons,
-            ..Self::default()
-        }
-    }
-}
-
 /// Outcome of comparing a candidate release against an on-disk media file
 /// (`Comparator.upgrade?/6`).
 ///
@@ -284,7 +274,7 @@ fn reconcile_opt<T: Clone>(file_val: Option<&T>, cand_val: Option<&T>) -> Option
 }
 
 /// The first hard profile limit a search result breaks (`ProfileLimits.violation/2`).
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     reason = "file sizes in bytes/MB are well within f64 precision for display"

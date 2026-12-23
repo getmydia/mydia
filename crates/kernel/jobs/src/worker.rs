@@ -160,7 +160,7 @@ pub fn default_backoff_base(attempt: i32, max_attempts: i32) -> u64 {
     } else {
         // Elixir's `round/1` on a float: half away from zero.
         let scaled = f64::from(attempt) / f64::from(max_attempts) * f64::from(CLAMPED_MAX);
-        #[allow(clippy::cast_possible_truncation, reason = "scaled is in 0..=20")]
+        #[expect(clippy::cast_possible_truncation, reason = "scaled is in 0..=20")]
         let rounded = scaled.round() as i32;
         rounded
     };
@@ -177,7 +177,7 @@ pub fn default_backoff(attempt: i32, max_attempts: i32) -> u64 {
 
 /// `time + trunc(rand * 0.1 * time)` for `rand` in `0.0..1.0`.
 pub(crate) fn jitter_inc(time: u64, rand: f64) -> u64 {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -217,6 +217,6 @@ mod tests {
         assert_eq!(job.queue, "media");
         assert_eq!(job.max_attempts, 3);
         assert_eq!(job.unique, Some(Unique::new().period(30)));
-        assert_eq!(job.clone().no_unique().unique, None);
+        assert_eq!(job.no_unique().unique, None);
     }
 }

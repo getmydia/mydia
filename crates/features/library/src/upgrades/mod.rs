@@ -615,16 +615,12 @@ impl Library {
             .filter(media_items::Column::Monitored.eq(true))
             .filter(media_items::Column::Id.in_subquery(analyzed_movie_ids()));
         if !occupying.is_empty() {
-            query = query.filter(
-                media_items::Column::Id
-                    .is_not_in(occupying.into_iter().map(DbUuid).collect::<Vec<_>>()),
-            );
+            query =
+                query.filter(media_items::Column::Id.is_not_in(occupying.into_iter().map(DbUuid)));
         }
         if !backed_off.is_empty() {
-            query = query.filter(
-                media_items::Column::Id
-                    .is_not_in(backed_off.into_iter().map(DbUuid).collect::<Vec<_>>()),
-            );
+            query =
+                query.filter(media_items::Column::Id.is_not_in(backed_off.into_iter().map(DbUuid)));
         }
         let (null_rank, staleness) = Self::order_nulls_first(
             backend,
@@ -687,16 +683,11 @@ impl Library {
             .filter(episodes::Column::MediaItemId.in_subquery(monitored_items))
             .filter(episodes::Column::Id.in_subquery(analyzed_episode_ids()));
         if !occupying.is_empty() {
-            query = query.filter(
-                episodes::Column::Id
-                    .is_not_in(occupying.into_iter().map(DbUuid).collect::<Vec<_>>()),
-            );
+            query = query.filter(episodes::Column::Id.is_not_in(occupying.into_iter().map(DbUuid)));
         }
         if !backed_off.is_empty() {
-            query = query.filter(
-                episodes::Column::Id
-                    .is_not_in(backed_off.into_iter().map(DbUuid).collect::<Vec<_>>()),
-            );
+            query =
+                query.filter(episodes::Column::Id.is_not_in(backed_off.into_iter().map(DbUuid)));
         }
         let (null_rank, staleness) = Self::order_nulls_first(
             backend,
@@ -780,17 +771,13 @@ impl Library {
             query = query.filter(media_items::Column::Id.eq(DbUuid(id)));
         }
         if !occupying.is_empty() {
-            query = query.filter(
-                media_items::Column::Id
-                    .is_not_in(occupying.into_iter().map(DbUuid).collect::<Vec<_>>()),
-            );
+            query =
+                query.filter(media_items::Column::Id.is_not_in(occupying.into_iter().map(DbUuid)));
         }
         for excluded in [backed_off, given_up] {
             if !excluded.is_empty() {
-                query = query.filter(
-                    media_items::Column::Id
-                        .is_not_in(excluded.into_iter().map(DbUuid).collect::<Vec<_>>()),
-                );
+                query = query
+                    .filter(media_items::Column::Id.is_not_in(excluded.into_iter().map(DbUuid)));
             }
         }
         let (null_rank, staleness) = Self::order_nulls_first(
@@ -837,10 +824,6 @@ impl Library {
 
     /// `Upgrades.language_eligible_episodes/2`: episodes whose current file
     /// misses the preferred audio language. The result is not truncated.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one Elixir function with its query, active-pack filter, preloads and gap split"
-    )]
     pub async fn language_eligible_episodes(
         &self,
         limit: u64,
@@ -868,17 +851,12 @@ impl Library {
             query = query.filter(episodes::Column::MediaItemId.eq(DbUuid(id)));
         }
         if !occupying.is_empty() {
-            query = query.filter(
-                episodes::Column::Id
-                    .is_not_in(occupying.into_iter().map(DbUuid).collect::<Vec<_>>()),
-            );
+            query = query.filter(episodes::Column::Id.is_not_in(occupying.into_iter().map(DbUuid)));
         }
         for excluded in [backed_off, given_up] {
             if !excluded.is_empty() {
-                query = query.filter(
-                    episodes::Column::Id
-                        .is_not_in(excluded.into_iter().map(DbUuid).collect::<Vec<_>>()),
-                );
+                query =
+                    query.filter(episodes::Column::Id.is_not_in(excluded.into_iter().map(DbUuid)));
             }
         }
         let (null_rank, staleness) = Self::order_nulls_first(

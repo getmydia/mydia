@@ -669,7 +669,7 @@ async fn build_rejects_bad_registrations() {
         .cron([CronEntry::new("61 * * * *", OK)])
         .build();
     assert!(matches!(bad, Err(JobsError::Cron { .. })));
-    let unregistered = Engine::builder(e.jobs.clone())
+    let unregistered = Engine::builder(e.jobs)
         .cron([CronEntry::new("* * * * *", FAIL)])
         .build();
     assert!(matches!(unregistered, Err(JobsError::CronWorker { .. })));

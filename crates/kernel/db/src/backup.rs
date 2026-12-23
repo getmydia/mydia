@@ -214,7 +214,6 @@ pub async fn pending_migrations(db: &Db, migrations: &[Migration]) -> Result<boo
 }
 
 /// `backup_before_migrations/1`: decides whether a backup is due and takes it.
-#[allow(clippy::too_many_arguments, reason = "mirrors the Elixir entry point")]
 pub async fn backup_before_migrations<S: BuildHasher>(
     db: &Db,
     db_path: Option<&str>,
