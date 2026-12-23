@@ -260,7 +260,13 @@ export function Shell() {
         </div>
       </div>
 
-      <PairingModal open={pairing} onClose={closePairing} onNotice={pairingNotice} />
+      {/* Keyed by account: another tab can change who is signed in, and a claim pairs to its owner. */}
+      <PairingModal
+        key={me.data.id}
+        open={pairing}
+        onClose={closePairing}
+        onNotice={pairingNotice}
+      />
       <FlashGroup />
     </PairingContext>
   );

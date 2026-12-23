@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { meQuery } from "../../app/auth";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
 afterEach(() => {
@@ -135,6 +136,73 @@ test("code_expiring_after_the_dialog_closed_is_silent", async () => {
     vi.advanceTimersByTime(6_000);
   });
   expect(screen.queryByText("Pairing code expired")).not.toBeInTheDocument();
+});
+
+test("expired_code_offers_a_new_one", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  stubApi(
+    base("user", {
+      "POST /api/v1/remote-access/claims": [
+        { body: claim({ expires_at: new Date(Date.now() + 5_000).toISOString() }) },
+        { body: claim({ code: "XYZ789" }) },
+      ],
+    }),
+  );
+  renderApp("/calendar");
+  fireEvent.click(await sidebarPairButton());
+  const dialog = await screen.findByRole("dialog", { name: /Pair a player/ });
+  await within(dialog).findByText("ABC234");
+  await act(async () => {
+    vi.advanceTimersByTime(6_000);
+  });
+  expect(await within(dialog).findByText("Pairing code expired")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "New Code" }));
+  expect(await within(dialog).findByText("XYZ789")).toBeInTheDocument();
+});
+
+test("late_unavailable_status_does_not_pull_the_user_to_devices", async () => {
+  stubApi(base("user", { "GET /api/v1/remote-access/status": { status: 500, body: {} } }));
+  const { router, queryClient } = renderApp("/calendar");
+  const button = await sidebarPairButton();
+  let fail = (_: Error) => {};
+  const status = new Promise<never>((_, reject) => {
+    fail = reject;
+  });
+  vi.spyOn(queryClient, "fetchQuery").mockReturnValueOnce(status);
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeDisabled());
+  await act(() => router.navigate({ to: "/movies" }));
+  await act(async () => fail(new Error("late")));
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(router.state.location.pathname).toBe("/movies");
+});
+
+test("failed_status_is_not_reported_as_turned_off", async () => {
+  stubApi(base("admin", { "GET /api/v1/remote-access/status": { status: 500, body: {} } }));
+  const { router } = renderApp("/calendar");
+  fireEvent.click(await sidebarPairButton());
+  expect(await screen.findByText(/Could not check whether pairing/)).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/devices");
+  expect(screen.queryByRole("link", { name: "Turn it on" })).not.toBeInTheDocument();
+});
+
+test("another_account_never_sees_the_previous_code", async () => {
+  stubApi(
+    base("user", {
+      "POST /api/v1/remote-access/claims": [{ body: claim() }, { body: claim({ code: "XYZ789" }) }],
+    }),
+  );
+  const { queryClient } = renderApp("/calendar");
+  fireEvent.click(await sidebarPairButton());
+  await screen.findByText("ABC234");
+  act(() => {
+    queryClient.setQueryData(meQuery.queryKey, {
+      ...user("user"),
+      id: "00000000-0000-4000-8000-0000000000ff",
+    } as never);
+  });
+  expect(await screen.findByText("XYZ789")).toBeInTheDocument();
+  expect(screen.queryByText("ABC234")).not.toBeInTheDocument();
 });
 
 test("revoke_confirms_then_calls_api", async () => {

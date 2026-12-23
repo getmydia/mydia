@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { components } from "../../api/schema";
 import { statusQuery } from "./queries";
@@ -18,15 +18,25 @@ export const pairingAvailable = (status: Status | undefined) =>
 /**
  * Starts pairing from any page: opens the dialog, or goes to `/devices`, which
  * says why pairing is unavailable. The status is read on click, so the shell
- * does not poll it on every page.
+ * does not poll it on every page; a late answer never pulls the user off a
+ * page they have since moved to.
  */
 export function useStartPairing() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const router = useRouter();
   const open = useOpenPairing();
-  return useMutation({
-    mutationFn: () => queryClient.fetchQuery({ ...statusQuery, staleTime: 0 }),
-    onSuccess: (status) => (pairingAvailable(status) ? open() : navigate({ to: "/devices" })),
-    onError: () => navigate({ to: "/devices" }),
+  const explain = (from: string) => {
+    if (router.state.location.pathname === from) {
+      void router.navigate({ to: "/devices" });
+    }
+  };
+  const start = useMutation({
+    mutationFn: (_from: string) => queryClient.fetchQuery({ ...statusQuery, staleTime: 0 }),
+    onSuccess: (status, from) => (pairingAvailable(status) ? open() : explain(from)),
+    onError: (_, from) => explain(from),
   });
+  return {
+    start: () => start.mutate(router.state.location.pathname),
+    isPending: start.isPending,
+  };
 }

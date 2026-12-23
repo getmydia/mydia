@@ -4414,6 +4414,10 @@ msgstr ""
 msgid "Could not change the match: %{reason}"
 msgstr ""
 
+#: web/src/features/remote_access/DevicesPage.tsx
+msgid "Could not check whether pairing is available. Try again in a moment."
+msgstr ""
+
 #: web/src/features/remote_access/PairingModal.tsx
 msgid "Could not connect to the relay service. Check your connection and try again."
 msgstr ""

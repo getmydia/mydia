@@ -44,7 +44,7 @@ function PairButton() {
         id="sidebar-pair-button"
         className="btn btn-primary btn-block gap-2"
         disabled={pairing.isPending}
-        onClick={() => pairing.mutate()}
+        onClick={pairing.start}
       >
         <Hero name="qr-code" className="w-5 h-5" /> {t("Pair a player")}
       </button>

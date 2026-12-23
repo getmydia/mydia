@@ -252,7 +252,9 @@ function PairingCard() {
             <div className="flex-1">
               <div className="font-semibold">{t("Pairing is unavailable")}</div>
               <div className="text-xs text-base-content/50">
-                {status.isPending ? null : on ? (
+                {status.isPending ? null : !status.data ? (
+                  t("Could not check whether pairing is available. Try again in a moment.")
+                ) : on ? (
                   t("Connecting to the relay. Try again in a moment.")
                 ) : (
                   <>
