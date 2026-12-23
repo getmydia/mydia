@@ -19,6 +19,9 @@ tokio = { workspace = true, features = ["time"] }
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
 [dev-dependencies]
 serde.workspace = true
 sha2.workspace = true

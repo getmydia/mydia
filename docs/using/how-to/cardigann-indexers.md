@@ -136,8 +136,9 @@ The variable wins over the page and locks the choice there. Use `builtin` or
   idle, about 115 MB more during a search and about 180 MB more while two run at
   once. Mydia itself took about 130 to 160 MB. These figures are the server's
   resident memory, measured with the Docker image on Linux x86_64. Other
-  platforms can differ. If your data directory is mounted `noexec`, the engine
-  takes about 75 MB more for as long as it is loaded.
+  platforms can differ. If your data directory is mounted `noexec`, or other
+  accounts can write to the engine's file or its directory, the engine takes
+  about 75 MB more for as long as it is loaded.
 - **Speed.** One search takes about as long as with the built-in engine. The
   engine adds less than 0.1 seconds on a usual results page, and most of the time
   goes to waiting for the tracker.
@@ -180,12 +181,14 @@ CARDIGANN_ENGINE_PATH=/path/to/cardigann-<build>-<platform>.cwasm
 ```
 
 Mydia checks the file against the checksum built into your version and refuses
-any other file. It downloads nothing and never changes or deletes your file. Only
-the account Mydia runs as should be able to write to the directory the file is
-in: whoever can replace the file while Mydia runs can have their own code run
-with Mydia's rights. The
-variable does not choose the engine, so keep it chosen on the page or with
-`CARDIGANN_ENGINE`.
+any other file. It downloads nothing and never changes or deletes your file. Let
+only the account Mydia runs as, or root, write to the file and to the directory
+it is in. On Linux and macOS, Mydia otherwise copies the engine into memory
+before it checks it, so that nobody can change it afterwards, and that takes
+about 75 MB more. On Windows it does not look at who can write there, and whoever
+can replace the file while Mydia runs can have their own code run with Mydia's
+rights. The variable does not choose the engine, so keep it chosen on the page or
+with `CARDIGANN_ENGINE`.
 
 After a Mydia update the page can say that the file is not the one this version
 needs. The built-in engine serves your searches until you replace it. To see the

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use mydia_cardigann_engine::{Guest, LoadError};
+use mydia_cardigann_engine::{Guest, InMemory, LoadError};
 use mydia_config::ConfigHandle;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
@@ -91,10 +91,14 @@ impl ProwlarrSource {
             let _changed = changed;
             let guest = load(&path, &artifact.sha256);
             if let Ok(guest) = &guest {
-                if guest.in_memory() {
+                let why = guest.in_memory().map(|why| match why {
+                    InMemory::NotRunnable => "the system does not let its file run where it is",
+                    InMemory::WritableByOthers => "other accounts can write to its file",
+                });
+                if let Some(why) = why {
                     tracing::info!(
-                        "Cardigann engine: the system does not let its file run where it is, so \
-                         it was loaded into memory. That takes more memory than usual"
+                        "Cardigann engine: {why}, so it was loaded into memory. That takes more \
+                         memory than usual"
                     );
                 }
                 delivery.prune();
@@ -252,19 +256,43 @@ mod tests {
 
     /// The file the engine's own tests load, and its checksum.
     fn compiled_engine() -> Option<(PathBuf, Artifact)> {
-        let mut artifact = Artifact::pinned().unwrap();
         let given = std::env::var_os("MYDIA_CARDIGANN_CWASM").map(PathBuf::from);
-        let file = given.unwrap_or_else(|| {
+        let found = compiled_engine_of(Artifact::pinned(), given);
+        let required = std::env::var("MYDIA_REQUIRE_CARDIGANN");
+        assert!(
+            found.is_some() || required.as_deref() != Ok("1"),
+            "the compiled engine is required"
+        );
+        found
+    }
+
+    fn compiled_engine_of(
+        pinned: Result<Artifact, DeliveryError>,
+        given: Option<PathBuf>,
+    ) -> Option<(PathBuf, Artifact)> {
+        let file = given.or_else(|| {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-            root.join("target/cardigann").join(&artifact.file_name)
-        });
-        let Ok(bytes) = std::fs::read(&file) else {
-            let required = std::env::var("MYDIA_REQUIRE_CARDIGANN");
-            assert!(required.as_deref() != Ok("1"), "{file:?} is required");
-            return None;
+            Some(root.join("target/cardigann").join(pinned.ok()?.file_name))
+        })?;
+        let sha256 = hex(&Sha256::digest(std::fs::read(&file).ok()?));
+        // Where it is published plays no part in loading it.
+        let artifact = Artifact {
+            file_name: String::new(),
+            url: String::new(),
+            sha256,
         };
-        artifact.sha256 = hex(&Sha256::digest(bytes));
         Some((file, artifact))
+    }
+
+    /// These tests are skipped there, like on a machine without the file.
+    #[test]
+    fn a_platform_without_a_pin_has_no_compiled_engine() {
+        let unpinned = || Err(DeliveryError::UnsupportedPlatform("plan9-mips".to_owned()));
+        assert!(compiled_engine_of(unpinned(), None).is_none());
+        // One built by hand does without the pin.
+        let built = tempfile::NamedTempFile::new().unwrap();
+        let found = compiled_engine_of(unpinned(), Some(built.path().to_owned()));
+        assert_eq!(found.unwrap().0, built.path());
     }
 
     #[tokio::test]

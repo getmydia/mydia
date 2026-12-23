@@ -139,6 +139,15 @@ impl fmt::Debug for CallError {
     }
 }
 
+/// Why a guest was loaded into memory instead of being mapped from its file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InMemory {
+    /// The system does not let a mapped file run where this one is.
+    NotRunnable,
+    /// Other accounts can write to the file or replace it.
+    WritableByOthers,
+}
+
 /// The loaded guest. Clones share the compiled code.
 #[derive(Clone)]
 pub struct Guest {
@@ -146,7 +155,7 @@ pub struct Guest {
     /// Advances the engine's epoch. Dropping the last clone ends its thread.
     ticker: Arc<Ticker>,
     memory_limit: usize,
-    in_memory: bool,
+    in_memory: Option<InMemory>,
 }
 
 impl Guest {
@@ -158,9 +167,10 @@ impl Guest {
     /// loaded into memory instead ([`Self::in_memory`]).
     ///
     /// The checksum says what the file held when it was read, and the mapping
-    /// shows what it holds after that. So only the server's own account may be
-    /// able to write to the file's directory: whoever else can has their code
-    /// run with the server's rights.
+    /// shows what it holds after that: whoever can write to the file or its
+    /// directory could have their code run with the server's rights. So on Unix
+    /// the guest is loaded into memory when an account other than the server's
+    /// own and root can. Elsewhere the caller has to see to that.
     pub fn load(path: &Path, sha256: &str) -> Result<Self, LoadError> {
         let engine = Engine::new(&config(None)?).map_err(incompatible)?;
         #[allow(
@@ -200,10 +210,9 @@ impl Guest {
         })
     }
 
-    /// Whether the compiled code takes up memory of its own, because the system
-    /// did not let the mapped file run.
+    /// Why the compiled code takes up memory of its own, if it does.
     #[must_use]
-    pub fn in_memory(&self) -> bool {
+    pub fn in_memory(&self) -> Option<InMemory> {
         self.in_memory
     }
 
@@ -332,34 +341,82 @@ fn incompatible(error: impl Into<wasmtime::Error>) -> LoadError {
 }
 
 /// Checks the file and maps it. When the system does not let a mapped file run,
-/// reads it into memory and loads those bytes, once they have the checksum too.
-/// Returns whether it came to that.
+/// or other accounts can write to it, reads it into memory and loads those
+/// bytes, once they have the checksum too.
+/// Returns why, if it came to that.
 fn load_verified<T>(
     path: &Path,
     sha256: &str,
     map: impl FnOnce(&Path) -> wasmtime::Result<T>,
     copy: impl FnOnce(&[u8]) -> wasmtime::Result<T>,
-) -> Result<(T, bool), LoadError> {
+) -> Result<(T, Option<InMemory>), LoadError> {
     let verify = |found: &str| {
         let matches = found.eq_ignore_ascii_case(sha256);
         matches.then_some(()).ok_or(LoadError::ChecksumMismatch)
     };
-    verify(&sha256_hex(File::open(path)?)?)?;
-    let denied = match map(path) {
-        Ok(loaded) => return Ok((loaded, false)),
-        Err(error) if permission_denied(&error) => error.root_cause().to_string(),
-        Err(error) => return Err(incompatible(error)),
-    };
+    let mut denied = None;
+    if !exposed(path) {
+        verify(&sha256_hex(File::open(path)?)?)?;
+        match map(path) {
+            Ok(loaded) => return Ok((loaded, None)),
+            Err(error) if permission_denied(&error) => {
+                denied = Some(error.root_cause().to_string());
+            }
+            Err(error) => return Err(incompatible(error)),
+        }
+    }
     let bytes = std::fs::read(path)?;
-    // The file may have changed since.
+    // Also after the check above: the file may have changed since.
     verify(&sha256_hex(bytes.as_slice())?)?;
-    match copy(&bytes) {
-        Ok(loaded) => Ok((loaded, true)),
-        Err(error) => Err(LoadError::NotAllowed(format!(
+    match (copy(&bytes), denied) {
+        (Ok(loaded), Some(_)) => Ok((loaded, Some(InMemory::NotRunnable))),
+        (Ok(loaded), None) => Ok((loaded, Some(InMemory::WritableByOthers))),
+        (Err(error), Some(denied)) => Err(LoadError::NotAllowed(format!(
             "{denied}, and from memory: {}",
             error.root_cause()
         ))),
+        // The one way that was tried, so its failure is judged like a mapping's.
+        (Err(error), None) if permission_denied(&error) => {
+            Err(LoadError::NotAllowed(error.root_cause().to_string()))
+        }
+        (Err(error), None) => Err(incompatible(error)),
     }
+}
+
+/// Whether an account other than the server's own and root can change the file,
+/// or put another in its place. A link to it can be replaced as well. What
+/// cannot be told counts as a yes: loading from memory is always safe.
+#[cfg(unix)]
+fn exposed(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let account = rustix::process::geteuid().as_raw();
+    let writable = |path: &Path| {
+        std::fs::metadata(path).map_or(true, |found| {
+            others_can_write(found.uid(), found.mode(), account)
+        })
+    };
+    let dir_writable = |path: &Path| match path.parent() {
+        Some(dir) if dir.as_os_str().is_empty() => writable(Path::new(".")),
+        Some(dir) => writable(dir),
+        None => true,
+    };
+    writable(path)
+        || dir_writable(path)
+        || path.canonicalize().map_or(true, |file| dir_writable(&file))
+}
+
+/// There is no mode to go by elsewhere.
+#[cfg(not(unix))]
+fn exposed(_path: &Path) -> bool {
+    false
+}
+
+/// The write bits of the group and of everyone. An owner can write whatever the
+/// mode says, since they can change it.
+#[cfg(unix)]
+fn others_can_write(owner: u32, mode: u32, account: u32) -> bool {
+    mode & 0o022 != 0 || (owner != account && owner != 0)
 }
 
 /// Goes by the text: the error type is that of whichever version of a system
@@ -496,6 +553,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("guest.cwasm");
         std::fs::write(&path, b"compiled").unwrap();
+        #[cfg(unix)]
+        set_mode(&path, 0o600);
         let sha256 = sha256_hex(b"compiled".as_slice()).unwrap();
         (dir, path, sha256)
     }
@@ -504,7 +563,7 @@ mod tests {
     fn a_file_that_may_be_mapped_is_not_copied() {
         let (_dir, path, sha256) = engine_file();
         let loaded = load_verified(&path, &sha256, |_| Ok("mapped"), |_| Ok("copied"));
-        assert_eq!(loaded.unwrap(), ("mapped", false));
+        assert_eq!(loaded.unwrap(), ("mapped", None));
     }
 
     #[test]
@@ -513,7 +572,65 @@ mod tests {
             let (_dir, path, sha256) = engine_file();
             let denied = |_: &Path| Err(system_error(code));
             let loaded = load_verified(&path, &sha256, denied, |bytes| Ok(bytes.to_vec()));
-            assert_eq!(loaded.unwrap(), (b"compiled".to_vec(), true));
+            let expected = (b"compiled".to_vec(), Some(InMemory::NotRunnable));
+            assert_eq!(loaded.unwrap(), expected);
+        }
+    }
+
+    #[cfg(unix)]
+    fn set_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// A mapping shows whatever is written to the file after the check.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_others_can_write_is_not_mapped() {
+        let copied = Some(InMemory::WritableByOthers);
+        for (dir_mode, file_mode, expected) in [
+            (0o700, 0o600, None),
+            (0o755, 0o644, None),
+            (0o770, 0o600, copied),
+            (0o703, 0o600, copied),
+            (0o700, 0o620, copied),
+            (0o700, 0o602, copied),
+        ] {
+            let (dir, path, sha256) = engine_file();
+            // One link to it is safe, the other is not.
+            let elsewhere = tempfile::tempdir().unwrap();
+            let link = elsewhere.path().join("engine");
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            set_mode(&path, file_mode);
+            set_mode(dir.path(), dir_mode);
+            for path in [&path, &link] {
+                let loaded = load_verified(path, &sha256, |_| Ok(()), |_| Ok(()));
+                assert_eq!(loaded.unwrap().1, expected, "{dir_mode:o} {file_mode:o}");
+            }
+            let wrong: Result<((), _), _> =
+                load_verified(&path, &"0".repeat(64), |_| Ok(()), |_| Ok(()));
+            assert!(matches!(wrong, Err(LoadError::ChecksumMismatch)));
+            set_mode(elsewhere.path(), 0o777);
+            let loaded = load_verified(&link, &sha256, |_| Ok(()), |_| Ok(()));
+            assert_eq!(loaded.unwrap().1, copied);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_of_another_account_is_not_mapped() {
+        for (owner, mode, expected) in [
+            (1000, 0o755, false),
+            (0, 0o755, false),
+            (1001, 0o755, true),
+            (0, 0o775, true),
+            (1000, 0o757, true),
+        ] {
+            assert_eq!(
+                others_can_write(owner, mode, 1000),
+                expected,
+                "{owner} {mode:o}"
+            );
         }
     }
 
@@ -525,7 +642,7 @@ mod tests {
             std::fs::write(path, b"somebody else's").unwrap();
             Err(system_error(DENIED[0]))
         };
-        let loaded: Result<((), bool), _> =
+        let loaded: Result<((), _), _> =
             load_verified(&path, &sha256, swapped, |_| unreachable!("not verified"));
         assert!(
             matches!(loaded, Err(LoadError::ChecksumMismatch)),
@@ -537,7 +654,7 @@ mod tests {
     #[test]
     fn a_wrong_file_is_never_loaded() {
         let (_dir, path, _) = engine_file();
-        let loaded: Result<((), bool), _> = load_verified(
+        let loaded: Result<((), _), _> = load_verified(
             &path,
             &"0".repeat(64),
             |_| unreachable!("not verified"),
@@ -571,7 +688,7 @@ mod tests {
             system_error(2),
         ];
         for error in others {
-            let loaded: Result<((), bool), _> =
+            let loaded: Result<((), _), _> =
                 load_verified(&path, &sha256, |_| Err(error), |_| unreachable!("no use"));
             assert!(
                 matches!(loaded, Err(LoadError::Incompatible(_))),
