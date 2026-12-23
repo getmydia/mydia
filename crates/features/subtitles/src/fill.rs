@@ -119,24 +119,51 @@ enum Answer {
 }
 
 impl Fills {
-    /// Notes a request for `key`, and forgets fills nobody wants any more.
-    /// Whoever is told to start holds the running flag already, so of
-    /// concurrent requests one starts a task.
-    fn request(&self, key: Key, tuning: FillTuning) -> Answer {
+    /// The fills somebody still wants.
+    fn current(&self, keep: Duration) -> MutexGuard<'_, HashMap<Key, Arc<Fill>>> {
         let mut fills = lock(&self.0);
         fills.retain(|_, fill| {
             let progress = lock(&fill.0);
-            progress.running || progress.last_request.elapsed() < tuning.keep
+            progress.running || progress.last_request.elapsed() < keep
         });
-        let fill = fills.entry(key).or_insert_with(|| {
-            Arc::new(Fill(Mutex::new(Progress {
-                chunks: BTreeMap::new(),
-                last_request: Instant::now(),
-                running: false,
-                failed_at: None,
-            })))
-        });
-        let mut progress = lock(&fill.0);
+        fills
+    }
+
+    /// Notes a request for a fill there already is.
+    fn poll(&self, key: &Key, tuning: FillTuning) -> Option<Answer> {
+        let fills = self.current(tuning.keep);
+        fills.get(key).map(|fill| fill.request(tuning))
+    }
+
+    /// Notes a request for `key`, whose track must have been validated.
+    fn request(&self, key: Key, tuning: FillTuning) -> Answer {
+        let mut fills = self.current(tuning.keep);
+        fills
+            .entry(key)
+            .or_insert_with(|| {
+                Arc::new(Fill(Mutex::new(Progress {
+                    chunks: BTreeMap::new(),
+                    last_request: Instant::now(),
+                    running: false,
+                    failed_at: None,
+                })))
+            })
+            .request(tuning)
+    }
+
+    /// Forgets a fill whose file is written, before its running flag is
+    /// released: a request sees it running, or finds the file.
+    fn finish(&self, key: &Key, run: Run) {
+        lock(&self.0).remove(key);
+        drop(run);
+    }
+}
+
+impl Fill {
+    /// Whoever is told to start holds the running flag already, so of
+    /// concurrent requests one starts a task.
+    fn request(self: &Arc<Self>, tuning: FillTuning) -> Answer {
+        let mut progress = lock(&self.0);
         progress.last_request = Instant::now();
         if progress.running {
             return Answer::Running;
@@ -150,16 +177,9 @@ impl Fills {
         progress.failed_at = None;
         progress.running = true;
         Answer::Start(Run {
-            fill: Arc::clone(fill),
+            fill: Arc::clone(self),
             stopped: false,
         })
-    }
-
-    /// Forgets a fill whose file is written, before its running flag is
-    /// released: a request sees it running, or finds the file.
-    fn finish(&self, key: &Key, run: Run) {
-        lock(&self.0).remove(key);
-        drop(run);
     }
 }
 
@@ -278,45 +298,100 @@ enum Ended {
     Idle,
 }
 
+/// Runs `extract` for each chunk `run` still misses, resting before the next
+/// one as long as the last took. A chunk that fails is tried once more. False
+/// when it stopped because nobody asked for the fill in `idle`.
+async fn extract_missing<F>(
+    run: &mut Run,
+    plan: Plan,
+    idle: Duration,
+    extract: impl Fn(u32) -> F,
+) -> Result<bool, String>
+where
+    F: Future<Output = Result<Vec<Cue>, String>>,
+{
+    let mut rest = Duration::ZERO;
+    let mut retrying = false;
+    while let Some(chunk) = run.next_chunk(plan) {
+        tokio::time::sleep(rest).await;
+        if run.stop_if_idle(idle) {
+            return Ok(false);
+        }
+        let started = tokio::time::Instant::now();
+        match extract(chunk).await {
+            Ok(cues) => {
+                run.store(chunk, cues);
+                retrying = false;
+            }
+            Err(reason) if retrying => return Err(reason),
+            Err(reason) => {
+                tracing::debug!(chunk, %reason, "subtitle chunk failed, trying once more");
+                retrying = true;
+            }
+        }
+        rest = started.elapsed();
+    }
+    Ok(true)
+}
+
 /// The task that extracts what is missing and writes the file.
 struct Filler {
-    service: Subtitles,
-    file: PlayableFile,
-    key: Key,
+    source: Source,
     /// `None` when the duration is unknown: the track is extracted in one go.
     plan: Option<Plan>,
     idle: Duration,
     run: Run,
 }
 
+/// The track a [`Filler`] reads.
+struct Source {
+    service: Subtitles,
+    file: PlayableFile,
+    key: Key,
+}
+
 impl Filler {
     async fn run(mut self) {
         // A fill that ended since the request looked may have written it.
-        if self.written().await.is_ok_and(|written| written) {
-            FILLS.finish(&self.key, self.run);
+        if self.source.written().await.is_ok_and(|written| written) {
+            FILLS.finish(&self.source.key, self.run);
             return;
         }
         let started = Instant::now();
         let ended = match self.plan {
             Some(plan) => self.fill(plan).await,
-            None => self.extract_whole().await,
+            None => self.source.extract_whole().await,
         };
         if matches!(ended, Ok(Ended::Idle)) {
             return;
         }
         log_extraction(
-            self.key.file_id,
-            self.key.index,
+            self.source.key.file_id,
+            self.source.key.index,
             "fill",
             started.elapsed(),
-            self.key.size,
+            self.source.key.size,
             ended.as_ref().err(),
         );
         if ended.is_ok() {
-            FILLS.finish(&self.key, self.run);
+            FILLS.finish(&self.source.key, self.run);
         }
     }
 
+    async fn fill(&mut self, plan: Plan) -> Result<Ended, String> {
+        let source = &self.source;
+        let extract = |chunk| source.extract_chunk(plan, chunk);
+        if !extract_missing(&mut self.run, plan, self.idle, extract).await? {
+            return Ok(Ended::Idle);
+        }
+        let offset_ms = source.offset_ms().await?;
+        let path = source.key.cached(offset_ms);
+        write_cache(&path, &self.run.body(offset_ms)).await;
+        require_written(&path).await
+    }
+}
+
+impl Source {
     async fn offset_ms(&self) -> Result<i32, String> {
         self.service
             .offset_ms(self.key.file_id, &self.key.index.to_string())
@@ -327,31 +402,6 @@ impl Filler {
     /// Whether the file for the track's current offset is there.
     async fn written(&self) -> Result<bool, String> {
         Ok(exists(&self.key.cached(self.offset_ms().await?)).await)
-    }
-
-    async fn fill(&mut self, plan: Plan) -> Result<Ended, String> {
-        let mut rest = Duration::ZERO;
-        let mut retrying = false;
-        while let Some(chunk) = self.run.next_chunk(plan) {
-            tokio::time::sleep(rest).await;
-            if self.run.stop_if_idle(self.idle) {
-                return Ok(Ended::Idle);
-            }
-            let started = Instant::now();
-            match self.extract_chunk(plan, chunk).await {
-                Ok(cues) => {
-                    self.run.store(chunk, cues);
-                    retrying = false;
-                }
-                Err(reason) if retrying => return Err(reason),
-                Err(_) => retrying = true,
-            }
-            rest = started.elapsed();
-        }
-        let offset_ms = self.offset_ms().await?;
-        let path = self.key.cached(offset_ms);
-        write_cache(&path, &self.run.body(offset_ms)).await;
-        require_written(&path).await
     }
 
     /// The cues that start in `chunk`.
@@ -438,8 +488,15 @@ impl Subtitles {
         if exists(&cached).await {
             return Ok(FillState::Ready(cached));
         }
-        self.require_text_track(file, index).await?;
-        let run = match FILLS.request(key, tuning) {
+        let answer = if let Some(answer) = FILLS.poll(&key, tuning) {
+            // Validated when it was first asked for. Without a stored stream
+            // list that takes ffprobe, which may fail on a busy disk.
+            answer
+        } else {
+            self.require_text_track(file, index).await?;
+            FILLS.request(key, tuning)
+        };
+        let run = match answer {
             Answer::Start(run) => run,
             Answer::Running => return Ok(FillState::Pending),
             Answer::Failed => return Ok(FillState::Failed),
@@ -448,9 +505,11 @@ impl Subtitles {
             .unwrap_or(i64::MAX)
             .saturating_sub(i64::from(offset_ms));
         let filler = Filler {
-            service: self.clone(),
-            file: file.clone(),
-            key,
+            source: Source {
+                service: self.clone(),
+                file: file.clone(),
+                key,
+            },
             plan: Plan::new(file.duration, position_ms, tuning.chunk),
             idle: tuning.idle,
             run,
@@ -536,6 +595,60 @@ mod tests {
         };
         let again = start(&fills, key(1), now);
         assert_eq!(lock(&again.fill.0).chunks.len(), 1);
+    }
+
+    /// Runs `extract_missing` over three chunks: the seconds at which each try
+    /// started, with its chunk, and how the run ended. A try of chunk `n`
+    /// takes `n + 1` seconds and fails the first time when `flaky`.
+    async fn tries(flaky: bool) -> (Vec<(u64, u32)>, Result<bool, String>) {
+        let fills = Fills::default();
+        let mut run = start(&fills, key(1), FillTuning::default());
+        let plan = Plan::new(Some(60.0), 0, Duration::from_secs(20))
+            .unwrap_or_else(|| unreachable!("the duration is known"));
+        let began = tokio::time::Instant::now();
+        let tried = Mutex::new(Vec::new());
+        let ended = extract_missing(&mut run, plan, HOUR, |chunk| {
+            let first = lock(&tried).iter().all(|(_, tried)| *tried != chunk);
+            lock(&tried).push((began.elapsed().as_secs(), chunk));
+            async move {
+                tokio::time::sleep(Duration::from_secs(u64::from(chunk) + 1)).await;
+                if flaky && first {
+                    return Err("a passing fault".to_owned());
+                }
+                Ok(vec![])
+            }
+        })
+        .await;
+        assert_eq!(run.next_chunk(plan), None);
+        (tried.into_inner().unwrap_or_default(), ended)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_chunk_is_followed_by_a_rest_of_its_length() {
+        let (tried, ended) = tries(false).await;
+        assert_eq!(tried, [(0, 0), (2, 1), (6, 2)]);
+        assert_eq!(ended, Ok(true));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_chunk_may_fail_once() {
+        let (tried, ended) = tries(true).await;
+        assert_eq!(tried, [(0, 0), (2, 0), (4, 1), (8, 1), (12, 2), (18, 2)]);
+        assert_eq!(ended, Ok(true));
+    }
+
+    #[test]
+    fn a_poll_creates_nothing() {
+        let fills = Fills::default();
+        let tuning = FillTuning::default();
+        assert!(fills.poll(&key(1), tuning).is_none());
+        assert!(lock(&fills.0).is_empty());
+
+        // Two first calls may both find nothing; one of them starts.
+        let run = start(&fills, key(1), tuning);
+        assert!(matches!(fills.request(key(1), tuning), Answer::Running));
+        assert!(matches!(fills.poll(&key(1), tuning), Some(Answer::Running)));
+        drop(run);
     }
 
     #[test]

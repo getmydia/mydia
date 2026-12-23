@@ -42,7 +42,7 @@ mydia-media = { path = "../../kernel/media", features = ["test-support"] }
 tempfile.workspace = true
 tower.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "test-util"] }
 url.workspace = true
 uuid.workspace = true
 

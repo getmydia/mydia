@@ -25,11 +25,11 @@ use uuid::Uuid;
 /// A 300 s video with the cue `cue <t>` at every even second `t`, and one from
 /// 39.5 s to 41 s.
 pub fn fixture(dir: &Path) -> std::path::PathBuf {
-    fixture_with(dir, None)
+    fixture_with(dir, "mkv", None)
 }
 
-/// [`fixture`] with an audio track in the `audio` codec.
-pub fn fixture_with(dir: &Path, audio: Option<&str>) -> std::path::PathBuf {
+/// [`fixture`] in `container`, with an audio track in the `audio` codec.
+pub fn fixture_with(dir: &Path, container: &str, audio: Option<&str>) -> std::path::PathBuf {
     let mut srt = String::new();
     for t in (0..300).step_by(2) {
         let (m, s) = (t / 60, t % 60);
@@ -47,6 +47,7 @@ pub fn fixture_with(dir: &Path, audio: Option<&str>) -> std::path::PathBuf {
         seconds: 300,
         width: 160,
         height: 90,
+        container,
         audio,
         subtitle_srt: Some(&srt),
         ..Synth::default()
@@ -172,7 +173,7 @@ async fn window_matches_full_extraction_wherever_the_file_starts() {
     };
     let scratch = tempfile::tempdir().unwrap();
     // An encoder's delay puts the audio's first packet before zero.
-    let source = fixture_with(scratch.path(), Some("aac"));
+    let source = fixture_with(scratch.path(), "mkv", Some("aac"));
     // At zero, within the read margin of the concat list and far past it.
     for start in ["0", "5", "5000"] {
         let late = scratch.path().join(format!("late-{start}.mkv"));

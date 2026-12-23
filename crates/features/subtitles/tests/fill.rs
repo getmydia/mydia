@@ -16,7 +16,7 @@ use common::Env;
 use mydia_db::harness::backends;
 use mydia_library::PlayableFile;
 use mydia_media::synth::require_ffmpeg;
-use mydia_media::{Tool, Tools};
+use mydia_media::{Tool, ToolLookup, Tools, configure_tools, find_tool};
 use mydia_subtitles::cues::parse;
 use mydia_subtitles::delivery::extractions_started;
 use mydia_subtitles::fill::chunks_extracted;
@@ -96,14 +96,15 @@ async fn plain_extraction(tools: &Tools, source: &Path, index: u32, dir: &Path) 
     std::fs::read_to_string(out).unwrap()
 }
 
-#[tokio::test]
-async fn fill_equals_a_full_extraction() {
+/// Fills a file of `container` from playback position 0 and from 130 s, and
+/// compares each with the plain extraction, of `cues` cues.
+async fn assert_fill_equals_plain(container: &str, cues: usize) {
     let Some(tools) = require_ffmpeg() else {
         return;
     };
     let scratch = tempfile::tempdir().unwrap();
     // An encoder's delay puts the audio's first packet before zero.
-    let source = fixture_with(scratch.path(), Some("aac"));
+    let source = fixture_with(scratch.path(), container, Some("aac"));
     for (start, backend) in [0, 130].into_iter().zip(backends().into_iter().cycle()) {
         let env = Env::new(backend).await;
         let (file, index) = playable(&env, &source).await;
@@ -112,9 +113,49 @@ async fn fill_equals_a_full_extraction() {
         let ready = filled(&service, &file, index, start, tuning()).await;
         let filled = parse(&std::fs::read_to_string(&ready).unwrap());
         let plain = plain_extraction(&tools, &source, index, scratch.path()).await;
-        assert_eq!(filled.len(), 151);
         assert_eq!(filled, parse(&plain), "started at {start}");
+        assert_eq!(filled.len(), cues);
     }
+}
+
+#[tokio::test]
+async fn fill_equals_a_full_extraction() {
+    assert_fill_equals_plain("mkv", 151).await;
+}
+
+#[tokio::test]
+async fn fill_of_an_mp4_equals_a_full_extraction() {
+    assert_fill_equals_plain("mp4", 151).await;
+}
+
+#[tokio::test]
+async fn a_running_fill_is_polled_without_probing_the_file() {
+    let Some(_tools) = require_ffmpeg() else {
+        return;
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let source = fixture(scratch.path());
+    let env = Env::new(backends()[0]).await;
+    let (file, index) = playable(&env, &source).await;
+    assert_eq!(file.streams, None);
+    let service = Subtitles::from_state(&env.state);
+
+    let first = service.full_vtt_tuned(&file, index, 0, tuning()).await;
+    assert_eq!(first.unwrap(), FillState::Pending);
+    // From here every ffprobe run fails: ffmpeg does not take its arguments.
+    configure_tools(Some(ToolLookup {
+        tools_dir: scratch.path().to_owned(),
+        ffmpeg: None,
+        ffprobe: find_tool("ffmpeg"),
+        fpcalc: None,
+    }));
+    let unknown = service.full_vtt(&file, index + 1, 0).await;
+    assert!(
+        matches!(unknown, Err(SubtitlesError::SubtitleNotFound)),
+        "{unknown:?}"
+    );
+    let again = service.full_vtt_tuned(&file, index, 0, tuning()).await;
+    assert_eq!(again.unwrap(), FillState::Pending);
 }
 
 #[tokio::test]
