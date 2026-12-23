@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { AdminModal, AdminModalActions } from "./AdminList";
 import { type BuiltInConfirm, type BuiltInField, saveBuiltIn } from "./api";
 import type { Translate } from "./format";
@@ -137,7 +138,7 @@ function BuiltInSettingsForm({
         )}
       </legend>
       {body}
-      {errors[field] && <p className="mt-1.5 text-sm text-error">{t(errors[field])}</p>}
+      {errors[field] && <p className="mt-1.5 text-sm text-error">{serverText(errors[field])}</p>}
       {hint && (
         <p id={`built-in-hint-${field}`} className="label whitespace-normal">
           {hint}

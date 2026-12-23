@@ -8,4 +8,7 @@
 # every field). An exception that matches no difference is stale and fails the
 # run.
 
-# No exceptions yet.
+[[exception]]
+input = "Series Title Complete Series S01 S04 (1080p BluRay x265 HEVC 10bit AAC 5.1 Vyndros)"
+fields = ["title"]
+reason = "The port drops a \"Complete Series\" tail from the title (`series_pack`), so a whole-series pack matches its show; Elixir keeps it."

@@ -132,6 +132,9 @@ function base(extra: Record<string, unknown> = {}) {
     "GET /api/v1/media-servers/configs": { body: [server()] },
     "GET /api/v1/media-servers/health": { body: { [SERVER_ID]: healthy } },
     "GET /api/v1/media-servers/sync-runs": { body: [syncRun()] },
+    "GET /api/v1/plugins/media-servers": {
+      body: { plugins: [], instances: [], legacy_declarations: [] },
+    },
     ...extra,
   } as Parameters<typeof stubApi>[0];
 }

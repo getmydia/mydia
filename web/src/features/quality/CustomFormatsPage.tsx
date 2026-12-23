@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
 import { HeroIcon } from "../indexers/heroicon";
 import {
@@ -50,7 +50,7 @@ export function CustomFormatsPage() {
       void refresh();
     },
     onError: (e) => {
-      const msg = e instanceof ApiFailure && e.message ? e.message : t("An error occurred");
+      const msg = errorText(e, t("An error occurred"));
       setFlash({ kind: "error", text: msg });
     },
   });
@@ -63,7 +63,7 @@ export function CustomFormatsPage() {
       void refresh();
     },
     onError: (e) => {
-      const msg = e instanceof ApiFailure && e.message ? e.message : t("An error occurred");
+      const msg = errorText(e, t("An error occurred"));
       setFlash({ kind: "error", text: msg });
       setDeleting(null);
     },
@@ -233,7 +233,7 @@ function CustomFormatModal({
     },
     onSuccess: onSaved,
     onError: (e) => {
-      setErrorMsg(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+      setErrorMsg(errorText(e, t("An error occurred")));
     },
   });
 

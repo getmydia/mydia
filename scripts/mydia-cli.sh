@@ -33,7 +33,7 @@ Examples:
     mydia-cli user reset-password admin --password=newpass
     mydia-cli user set-role admin admin
     mydia-cli user reset-2fa admin
-    mydia-cli plugin install /config/assistant_openai.wasm /config/manifest.json
+    mydia-cli plugin install /config/assistant.wasm /config/manifest.json
 EOF
         ;;
     eval | rpc | remote)

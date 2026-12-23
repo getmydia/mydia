@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure, type Flash } from "../accounts/adminUi";
 import { EnvLockBadge } from "./adminChrome";
 import {
@@ -94,7 +95,8 @@ function refusal(t: Translate, error: unknown): string | null {
   }
   // A missing permission is answered without the usual envelope.
   const { message } = (error.cause ?? {}) as { message?: unknown };
-  return error.message || (typeof message === "string" && message) || t("Unknown error");
+  const said = error.message || (typeof message === "string" && message);
+  return said ? serverText(said) : t("Unknown error");
 }
 
 /**
@@ -254,7 +256,9 @@ export function EngineSection({
         {/* Apart from the panel, so the progress in it is not read out on every event. */}
         <p role="status" className="sr-only">
           {transition
-            ? [transitionTitle(t, transition), transition.error].filter(Boolean).join(". ")
+            ? [transitionTitle(t, transition), transition.error && serverText(transition.error)]
+                .filter(Boolean)
+                .join(". ")
             : `${t("Engine:")} ${engineName(t, shown)}`}
         </p>
       </div>
@@ -449,7 +453,7 @@ function TransitionPanel({
         <div className="grow min-w-0 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="grow min-w-0 [overflow-wrap:anywhere]">
             <p className="font-medium">{title}</p>
-            <p>{transition.error}</p>
+            <p>{transition.error && serverText(transition.error)}</p>
             <p className="text-xs opacity-80">{t("Searches keep using the built-in engine.")}</p>
             <p className="text-xs opacity-80">
               {transition.retry_at

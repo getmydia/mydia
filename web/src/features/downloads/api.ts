@@ -704,7 +704,9 @@ export function searchLibraryQuery(query: string) {
         (["movie", "tv_show"] as const).map(async (type) => {
           const { rows } = answered(
             await api.GET("/api/v1/library/items", {
-              params: { query: { type, q: query, limit: LIBRARY_MATCH_LIMIT } },
+              params: {
+                query: { type, q: query, limit: LIBRARY_MATCH_LIMIT, include_claimed: true },
+              },
             }),
           );
           return rows.map((row) => ({

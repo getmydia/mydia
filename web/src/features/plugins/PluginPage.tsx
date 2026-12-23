@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { HeroIcon } from "../../components/HeroIcon";
 import { useT } from "../../i18n";
 import { Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
@@ -31,10 +32,8 @@ function themeMessage(root: Element | null): { mydia: "theme"; theme: string } |
   return null;
 }
 
-// SIMPLIFIED(page:/plugins/:slug): a plugin page that is missing, disabled or not granted surfaces:page renders an in-page unavailable notice (Elixir redirects to `/`).
 export function PluginPage() {
   const t = useT();
-  const navigate = useNavigate();
   const { slug } = useParams({ strict: false }) as { slug: string };
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [pending, setPending] = useState<PluginPendingWrite[] | null>(null);
@@ -195,26 +194,9 @@ export function PluginPage() {
   }
 
   if (sessionQuery.isError || !session) {
-    const unavailable = pluginErrorCode(sessionQuery.error) === "not_found";
-    if (unavailable) {
-      return (
-        <div
-          id="plugin-page-unavailable"
-          className="rounded-lg border border-base-300 bg-base-200 p-8 text-center"
-        >
-          <h1 className="text-xl font-semibold">{t("This plugin page is not available.")}</h1>
-          <p className="mt-2 text-sm text-base-content/70">
-            {t("The plugin may be disabled, removed or not allowed to show a page.")}
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm mt-4"
-            onClick={() => void navigate({ to: "/" })}
-          >
-            {t("Home")}
-          </button>
-        </div>
-      );
+    // The plugin is missing, disabled or may not show a page.
+    if (pluginErrorCode(sessionQuery.error) === "not_found") {
+      return <Navigate to="/" replace />;
     }
     return (
       <div role="alert" className="alert alert-error">
@@ -271,8 +253,8 @@ export function PluginPage() {
               <ul className="mt-1 space-y-1">
                 {rows.map((row) => (
                   <li key={row.id} className="flex gap-2 text-sm">
-                    <Icon
-                      name="chevron-right"
+                    <HeroIcon
+                      name="arrow-right"
                       className="mt-0.5 h-4 w-4 shrink-0 text-base-content/50"
                     />
                     <span>{row.description}</span>

@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { AdminSection, AdminTable, RowAction } from "./AdminKit";
 import {
   addSource,
   listSources,
   type PluginSource,
-  pluginErrorMessage,
   pluginsKeys,
   previewSource,
   removeSource,
@@ -35,7 +34,7 @@ export function SourcesCard() {
     },
     onError: (err) => {
       setPreview(null);
-      setError(pluginErrorMessage(err, t("An error occurred")));
+      setError(errorText(err, t("An error occurred")));
     },
   });
 
@@ -49,7 +48,7 @@ export function SourcesCard() {
       void queryClient.invalidateQueries({ queryKey: pluginsKeys.sources });
     },
     onError: (err) => {
-      setError(pluginErrorMessage(err, t("An error occurred")));
+      setError(errorText(err, t("An error occurred")));
     },
   });
 

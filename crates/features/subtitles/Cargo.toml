@@ -33,7 +33,7 @@ tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
 tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { workspace = true, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 async-trait.workspace = true

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
-import { useT } from "../../i18n";
+import { type Msgid, msgid, useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { check, type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   AdminList,
@@ -41,24 +42,30 @@ const generalQuery = {
  * returns every registered setting; Elixir's page shows these, the language
  * keys in their own section and the proxy, VPN and Smart Space keys in theirs.
  */
-const PAGE_KEYS: Record<string, readonly string[]> = {
-  Authentication: [
-    "auth.local_enabled",
-    "auth.oidc_enabled",
-    "auth.oidc_link_by_email",
-    "auth.oidc_default_role",
+const PAGE_KEYS: [Msgid, readonly string[]][] = [
+  [
+    msgid("Authentication"),
+    [
+      "auth.local_enabled",
+      "auth.oidc_enabled",
+      "auth.oidc_link_by_email",
+      "auth.oidc_default_role",
+    ],
   ],
-  "Crash Reporting": ["crash_reporting.enabled"],
-  Database: ["database.path", "database.pool_size"],
-  Downloads: ["downloads.monitor_interval_minutes", "downloads.min_seeders"],
-  Feedback: ["feedback.enabled"],
-  Library: ["library.auto_repair_enabled", "library.auto_repair_threshold"],
-  Media: ["media.movies_path", "media.tv_path", "media.minimum_availability"],
-  Server: ["server.port", "server.host", "server.url_scheme", "server.url_host"],
-  Streaming: ["streaming.max_transcode_height"],
-  Tools: ["tools.auto_provision", "tools.ffmpeg_path", "tools.ffprobe_path", "tools.fpcalc_path"],
-  Updates: ["update_check.enabled"],
-};
+  [msgid("Crash Reporting"), ["crash_reporting.enabled"]],
+  [msgid("Database"), ["database.path", "database.pool_size"]],
+  [msgid("Downloads"), ["downloads.monitor_interval_minutes", "downloads.min_seeders"]],
+  [msgid("Feedback"), ["feedback.enabled"]],
+  [msgid("Library"), ["library.auto_repair_enabled", "library.auto_repair_threshold"]],
+  [msgid("Media"), ["media.movies_path", "media.tv_path", "media.minimum_availability"]],
+  [msgid("Server"), ["server.port", "server.host", "server.url_scheme", "server.url_host"]],
+  [msgid("Streaming"), ["streaming.max_transcode_height"]],
+  [
+    msgid("Tools"),
+    ["tools.auto_provision", "tools.ffmpeg_path", "tools.ffprobe_path", "tools.fpcalc_path"],
+  ],
+  [msgid("Updates"), ["update_check.enabled"]],
+];
 
 const CATEGORY_ICONS: Record<string, string> = {
   Server: "server",
@@ -130,12 +137,9 @@ export function SettingsPage() {
       byKey[row.key] = row;
     }
   }
-  const sections = Object.keys(PAGE_KEYS)
-    .map(
-      (name) =>
-        [name, PAGE_KEYS[name].map((key) => byKey[key]).filter((r): r is Row => !!r)] as const,
-    )
-    .filter(([, rows]) => rows.length > 0);
+  const sections = PAGE_KEYS.map(
+    ([name, keys]) => [name, keys.map((key) => byKey[key]).filter((r): r is Row => !!r)] as const,
+  ).filter(([, rows]) => rows.length > 0);
 
   return (
     <AdminPage page="settings">
@@ -204,7 +208,7 @@ export function SettingsPage() {
                 id={`setting-${row.key.replaceAll(".", "-")}`}
                 title={
                   <>
-                    {t(row.label)} <ConfigSourceBadge source={row.source} />
+                    {serverText(row.label)} <ConfigSourceBadge source={row.source} />
                   </>
                 }
                 descriptor={<span className="font-mono">{row.key}</span>}
@@ -341,26 +345,38 @@ function HwaccelRow({ hwaccel }: { hwaccel: components["schemas"]["HardwareTrans
 }
 
 /** `Labels.description/1`, by msgid. */
-const DESCRIPTIONS: Record<string, string> = {
-  "auth.oidc_default_role":
+const DESCRIPTIONS: Record<string, Msgid> = {
+  "auth.oidc_default_role": msgid(
     "Role given to an account created by its first SSO sign-in when the identity provider's roles or groups claims grant none. Existing accounts keep their role. Admin is not offered: it would make everyone at the identity provider an admin.",
-  "media.minimum_availability":
+  ),
+  "media.minimum_availability": msgid(
     "When automatic search may start looking for a movie. Announced searches as soon as it is added. In cinemas waits for its theatrical release date. Released waits for the earliest of its digital release, its physical release, and 90 days after its theatrical date. A movie with no dates waits while it is still unreleased. Releases offered before then are almost always fakes. Each movie can override this, and Search buttons you click ignore it.",
-  "downloads.min_seeders":
+  ),
+  "downloads.min_seeders": msgid(
     'Minimum seeders a result must report for automatic searches to consider it. This is a hard filter applied before ranking, so a torrent below it is removed rather than demoted. Manual searches have their own control, and Usenet results report no seeders at all and are exempt. 0, the default, filters nothing. Careful above 0: some indexers report 0 when they mean "unknown" rather than "dead", so a floor can silently empty their results.',
-  "streaming.max_transcode_height":
+  ),
+  "streaming.max_transcode_height": msgid(
     "Ceiling in pixels on the output height of any transcode, for example 720. Empty means no ceiling and a transcode keeps the source resolution, which a small server may not sustain in realtime for a 4K file. Never upscales, and never applies when the file is streamed without re-encoding.",
-  "update_check.enabled":
+  ),
+  "update_check.enabled": msgid(
     "Shortly after startup and once a week, ask the metadata relay whether a newer Mydia release exists, and show it on the System page. The check sends a random install ID, the Mydia version, the CPU architecture and the database type. That also lets the developers count active installs and decide which versions and platforms to prioritise. Nothing about your library, accounts or network is sent, and the relay does not store your address.",
-  "library.auto_repair_enabled":
+  ),
+  "library.auto_repair_enabled": msgid(
     "Automatically queue a library re-scan on startup when database issues (orphaned files) are detected",
-  "library.auto_repair_threshold": "Minimum number of issues required to trigger auto-repair",
-  "tools.auto_provision":
+  ),
+  "library.auto_repair_threshold": msgid(
+    "Minimum number of issues required to trigger auto-repair",
+  ),
+  "tools.auto_provision": msgid(
     "Download missing ffmpeg, ffprobe and fpcalc builds at startup from the pinned upstream releases. Turn off to stop automatic downloads; Retry on the Status page still runs one when you ask.",
-  "tools.ffmpeg_path":
+  ),
+  "tools.ffmpeg_path": msgid(
     "Full path to an ffmpeg executable to use instead of a provisioned copy or one found on PATH.",
-  "tools.ffprobe_path":
+  ),
+  "tools.ffprobe_path": msgid(
     "Full path to an ffprobe executable to use instead of a provisioned copy or one found on PATH.",
-  "tools.fpcalc_path":
+  ),
+  "tools.fpcalc_path": msgid(
     "Full path to an fpcalc executable to use instead of a provisioned copy or one found on PATH.",
+  ),
 };

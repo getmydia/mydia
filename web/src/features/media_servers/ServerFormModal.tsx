@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useT } from "../../i18n";
-import { ApiFailure } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { ApiFailure, errorText } from "../accounts/adminUi";
 import { labelledError } from "../accounts/messages";
 import { Hero } from "../small_admin/Hero";
 import { AdminModal, AdminModalActions, FormInput } from "../small_admin/kit";
@@ -52,8 +53,7 @@ export function ServerFormModal({
     onError: (err) => {
       setError(
         labelledError(
-          t,
-          err instanceof ApiFailure && err.message ? err.message : "An error occurred",
+          err instanceof ApiFailure && err.message ? err.message : t("An error occurred"),
           { name: t("Name"), url: t("Server URL"), token: t("API Token") },
         ),
       );
@@ -75,7 +75,7 @@ export function ServerFormModal({
         setTestResult({
           ok: false,
           text: t("Connection failed: %{reason}", {
-            reason: health.error ?? health.status,
+            reason: serverText(health.error ?? health.status),
           }),
         });
       }
@@ -84,7 +84,7 @@ export function ServerFormModal({
       setTestResult({
         ok: false,
         text: t("Connection failed: %{reason}", {
-          reason: err instanceof ApiFailure && err.message ? err.message : t("An error occurred"),
+          reason: errorText(err, t("An error occurred")),
         }),
       });
     },

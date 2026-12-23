@@ -144,3 +144,25 @@ async fn hashed_assets_are_immutable() {
         );
     }
 }
+
+/// Plugin pages link `/assets/css/app.css` (docs/plugins/how-to/pages.md).
+#[tokio::test]
+async fn plugin_pages_get_the_app_stylesheet_under_its_fixed_name() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let router = router(&db).await;
+        let index = body_string(get(&router, "/", Some("text/html")).await).await;
+        let response = get(&router, "/assets/css/app.css", Some("text/css,*/*;q=0.1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "text/css");
+        assert_eq!(cache_control(&response), "no-cache");
+        let css = body_string(response).await;
+        assert!(css.contains("--color-base-content"), "theme variables");
+        let linked = spa::embedded_paths()
+            .into_iter()
+            .find(|p| index.contains(&format!("href=\"/{p}\"")))
+            .expect("index.html links an embedded stylesheet");
+        let response = get(&router, &format!("/{linked}"), None).await;
+        assert_eq!(body_string(response).await, css);
+    }
+}

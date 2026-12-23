@@ -8,6 +8,7 @@
  * starts from the saved ones.
  */
 import type { components } from "../../api/schema";
+import { type Msgid, msgid } from "../../i18n";
 
 export type ListingKind = "movies" | "tv";
 export type SortKey = components["schemas"]["LibrarySortKey"];
@@ -80,36 +81,36 @@ const TV_SORTS: SortKey[] = [
 ];
 
 /** Elixir's sort `<option>` labels (msgids). */
-export const SORT_LABELS: Record<SortKey, string> = {
-  title_asc: "Title (A-Z)",
-  title_desc: "Title (Z-A)",
-  year_desc: "Year (Newest)",
-  year_asc: "Year (Oldest)",
-  added_desc: "Added (Newest)",
-  added_asc: "Added (Oldest)",
-  rating_desc: "Rating (High)",
-  rating_asc: "Rating (Low)",
-  size_desc: "Size (Largest)",
-  size_asc: "Size (Smallest)",
-  last_aired_desc: "Last Aired (Recent)",
-  last_aired_asc: "Last Aired (Oldest)",
-  next_aired_asc: "Next Airing (Soon)",
-  next_aired_desc: "Next Airing (Later)",
-  episode_count_desc: "Episodes (Most)",
-  episode_count_asc: "Episodes (Least)",
+export const SORT_LABELS: Record<SortKey, Msgid> = {
+  title_asc: msgid("Title (A-Z)"),
+  title_desc: msgid("Title (Z-A)"),
+  year_desc: msgid("Year (Newest)"),
+  year_asc: msgid("Year (Oldest)"),
+  added_desc: msgid("Added (Newest)"),
+  added_asc: msgid("Added (Oldest)"),
+  rating_desc: msgid("Rating (High)"),
+  rating_asc: msgid("Rating (Low)"),
+  size_desc: msgid("Size (Largest)"),
+  size_asc: msgid("Size (Smallest)"),
+  last_aired_desc: msgid("Last Aired (Recent)"),
+  last_aired_asc: msgid("Last Aired (Oldest)"),
+  next_aired_asc: msgid("Next Airing (Soon)"),
+  next_aired_desc: msgid("Next Airing (Later)"),
+  episode_count_desc: msgid("Episodes (Most)"),
+  episode_count_asc: msgid("Episodes (Least)"),
 };
 
 /** The sort select's groups: `General` everywhere, `TV Shows` only on `/tv`. */
 export function sortOptions(
   kind: ListingKind,
-): { label: string; options: { value: SortKey; label: string }[] }[] {
-  const group = (label: string, keys: SortKey[]) => ({
+): { label: Msgid; options: { value: SortKey; label: Msgid }[] }[] {
+  const group = (label: Msgid, keys: SortKey[]) => ({
     label,
     options: keys.map((value) => ({ value, label: SORT_LABELS[value] })),
   });
   return kind === "tv"
-    ? [group("General", GENERAL_SORTS), group("TV Shows", TV_SORTS)]
-    : [group("General", GENERAL_SORTS)];
+    ? [group(msgid("General"), GENERAL_SORTS), group(msgid("TV Shows"), TV_SORTS)]
+    : [group(msgid("General"), GENERAL_SORTS)];
 }
 
 const sortKeys = (kind: ListingKind): SortKey[] =>

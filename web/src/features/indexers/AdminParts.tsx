@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { errorText, Modal } from "../accounts/adminUi";
 import { AdminList, AdminRow, EnvLockBadge, RowAction, RowActions } from "./adminChrome";
 import {
   FLARESOLVERR_KEYS,
@@ -298,7 +299,7 @@ export function FlareSolverrRow({
                     {statusLabel(status)}
                   </span>
                   {status === "unhealthy" && fs.error && (
-                    <div className="tooltip tooltip-left" data-tip={fs.error}>
+                    <div className="tooltip tooltip-left" data-tip={serverText(fs.error)}>
                       <HeroIcon name="hero-information-circle" className="w-4 h-4 text-error" />
                     </div>
                   )}
@@ -378,7 +379,7 @@ export function FlareSolverrModal({
   const test = useMutation({
     mutationFn: () => testFlaresolverr(form?.["flaresolverr.url"] ?? ""),
     onSuccess: setTestResult,
-    onError: (e: Error) => setError(e.message),
+    onError: (e: Error) => setError(errorText(e, e.message)),
   });
   const save = useMutation({
     mutationFn: async () => {
@@ -396,7 +397,7 @@ export function FlareSolverrModal({
       await queryClient.invalidateQueries({ queryKey: indexersKeys.all });
       onSaved(t("FlareSolverr settings saved"));
     },
-    onError: (e: Error) => setError(e.message),
+    onError: (e: Error) => setError(errorText(e, e.message)),
   });
 
   /** `flaresolverr_changeset/2`: what stops the form from being saved. */
@@ -516,7 +517,9 @@ export function FlareSolverrModal({
           >
             {testResult.status === "healthy"
               ? `${t("Healthy")}${testResult.version ? ` (${testResult.version})` : ""}`
-              : (testResult.error ?? t("Unhealthy"))}
+              : testResult.error
+                ? serverText(testResult.error)
+                : t("Unhealthy")}
           </div>
         )}
         <div className="modal-action">

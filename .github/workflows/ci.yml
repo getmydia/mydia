@@ -14,15 +14,15 @@ name: CI
 #   Nix / Checks  the aggregator of plan, inputs and checks
 #   pins          master only: refresh the master-<name> pin of every output
 #   server        ci-server.yml: the server and the SPA, on Linux
-#   native        the server's clippy and tests on macOS and Windows
-#   release-build the server with the release profile
+#   native        the server's clippy and tests on Windows
+#   release-build the server as a release build (unoptimized on pull requests)
 #   Build / Android  outside the sandbox; runs when the plan finds no
 #                 ciAndroid.stamp for this run's Android inputs
-#   docker        push to next only: ci-docker.yml, in parallel with the checks,
-#                 publishes the smoke-tested image as :next-<sha>
-#   supersede     push to next only: cancels the runs this push made pointless
-#   publish-next  push to next only: moves :next to that image once every Linux
-#                 check passed
+#   docker        push to master only: ci-docker.yml, in parallel with the checks,
+#                 publishes the smoke-tested image as :master-<sha>
+#   supersede     push to master only: cancels the runs this push made pointless
+#   publish-master  push to master only: moves :master, :master-pg and :next to
+#                 that image once every Linux check passed
 #
 # A run where nothing changed what the flake checks read plans two empty
 # matrices and skips both build jobs. There is no path filter: the derivation
@@ -39,22 +39,18 @@ on:
   push:
     branches:
       - master
-      - next
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - "**"
   workflow_dispatch:
 
-# In-progress master runs are not cancelled, so a started run finishes and
-# refreshes the pins. GitHub still replaces a pending (queued) master run when
-# a newer one joins the group; the newer run then pins the newer closure.
-#
-# Every push to next is a group of its own, and the `supersede` job cancels the
+# Every push to master is a group of its own, and the `supersede` job cancels the
 # runs a newer push made pointless. A shared group would cancel them all, and
-# :next would not move while pushes arrive faster than a run finishes.
+# :master would not move while pushes arrive faster than a run finishes. The
+# newest run is never canceled, so the pins follow it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && format('-{0}', github.run_id) || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job reads the repository and nothing more. id-token: write (the niks3
@@ -334,60 +330,77 @@ jobs:
     permissions:
       contents: read
 
-  # Native macOS and Windows builds (spec: https://board.mydia.dev/NEXT/pages/172):
+  # Native Windows build (spec: https://board.mydia.dev/NEXT/pages/172):
   # clippy and the test suite on SQLite. No devenv (Linux only), so no
   # Postgres, Redis or Node; the relay ships as a Linux image only and is
   # excluded. Outside `server` because the Linux image does not wait for it: a
-  # failure reds the run (`Test`), and :next still moves.
+  # failure reds the run (`Test`), and :master still moves. macOS runs the same
+  # steps in release-server.yml only: GitHub is short on macOS runners.
+  #
+  # Clippy and the tests share no compiled code, so each has a runner: one after
+  # the other they were the longest job of a pull request.
   native:
-    name: Server / test-${{ matrix.os }}
+    name: Server / ${{ matrix.task }}-windows-latest
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            ffmpeg: brew install ffmpeg
-          - os: windows-latest
-            ffmpeg: choco install ffmpeg -y --no-progress
-    runs-on: ${{ matrix.os }}
+        task: [test, clippy]
     defaults:
       run:
         shell: bash
+    # rust-cache hashes the CARGO_* variables into its key, so they are set for
+    # the whole job. Linking about 80 test binaries dominates the build: lld is
+    # faster than link.exe, and without debug info it writes no PDBs (panics
+    # still name their file and line, backtraces do not).
     env:
       MYDIA_REQUIRE_FFMPEG: "1"
       MYDIA_REQUIRE_CARDIGANN: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
     steps:
       - uses: actions/checkout@v4
       # Installs the toolchain rust-toolchain.toml names.
       - run: rustup toolchain install
-      # About 1 GB each, so only `next` writes them; pull requests read them.
+      # Up to 1 GB each, so only `master` writes them; pull requests read them.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/next' }}
+          key: ${{ matrix.task }}
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      # Once the dependencies are complete, rust-cache may save them even when a
+      # test fails or a newer push cancels the job. Not earlier: an entry is
+      # never replaced, so an incomplete one would stay.
+      - name: Clippy
+        if: matrix.task == 'clippy'
+        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
       - uses: taiki-e/install-action@v2
+        if: matrix.task == 'test'
         with:
           tool: nextest
-      - run: ${{ matrix.ffmpeg }}
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
-      # From here on the dependencies are complete, so rust-cache saves them
-      # even when a test fails or a newer push cancels the job. Not earlier: an
-      # entry is never replaced, so an incomplete one would stay.
+      - run: choco install ffmpeg -y --no-progress
+        if: matrix.task == 'test'
       - name: Build the tests
+        if: matrix.task == 'test'
         run: |
           cargo nextest run --workspace --exclude mydia-relay --profile ci --no-run
           echo CACHE_ON_FAILURE=true >> "$GITHUB_ENV"
       - name: Fetch the Cardigann engine
+        if: matrix.task == 'test'
         run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
       - name: Test
+        if: matrix.task == 'test'
         run: cargo nextest run --workspace --exclude mydia-relay --profile ci
 
-  # The release profile (thin LTO, one codegen unit), which releases ship and
-  # the :next image does not. Like `native`, it reds the run without holding the
-  # image back. A release build embeds the SPA and refuses the placeholder.
+  # A release build embeds the SPA and refuses the placeholder. A push to master
+  # compiles the release profile (thin LTO, one codegen unit), which releases
+  # ship and the :master image does not. That takes over 20 minutes, so a pull
+  # request compiles the same code unoptimized (the `pr` profile, Cargo.toml).
+  # Like `native`, it reds the run without holding the image back.
   release-build:
     name: Server / release-build
     runs-on: ubuntu-latest
+    env:
+      SERVER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr' || 'release' }}
     defaults:
       run:
         shell: devenv shell -- bash -eo pipefail {0}
@@ -396,7 +409,7 @@ jobs:
       - uses: ./.github/actions/nix-shell
       - run: pnpm -C web install --frozen-lockfile
       - run: pnpm -C web build
-      - run: cargo build --release -p mydia-server
+      - run: cargo build --profile "$SERVER_PROFILE" -p mydia-server
 
   # mydia_smb's Samba integration tests need a root smbd, which the Nix
   # sandbox cannot provide: rust-mydia_smb-test runs the crate's tests with
@@ -632,11 +645,11 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e '[.[] | .result] | all(. == "success" or . == "skipped")' > /dev/null
 
-  # Keeps the oldest run that can still move :next, cancels the others before
+  # Keeps the oldest run that can still move :master, cancels the others before
   # this one (scripts/ci-supersede.sh).
   supersede:
     name: Cancel superseded runs
-    if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -651,32 +664,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci-supersede.sh "$GITHUB_RUN_ID"
 
-  # The image, built while the checks run and published as :next-<sha> only.
+  # The image, built while the checks run and published as :master-<sha> only.
   docker:
     name: Docker
-    if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     uses: ./.github/workflows/ci-docker.yml
     permissions:
       contents: read
       packages: write
 
-  # `:next` is what people run, so unlike master's :master tag it never points
-  # at a commit whose checks failed: this job moves it to the image `docker`
-  # published, and needs every check of what the image holds (`docker` includes
-  # the smoke test and the VPN kill switch). macOS, Windows, Android, the
-  # desktop players and the repo contracts (ci-nix.yml) are not in the image, so
-  # they do not hold it back.
+  # `:master` is what people run, so it never points at a commit whose checks
+  # failed: this job moves it to the image `docker` published, and
+  # needs every check of what the image holds (`docker` includes the smoke test
+  # and the VPN kill switch). macOS, Windows, Android, the desktop players and
+  # the repo contracts (ci-nix.yml) are not in the image, so they do not hold it
+  # back.
   #
   # always() keeps a newer run from canceling the job; the results are
   # therefore checked one by one, and a canceled check is not a success. Two
-  # runs can overlap and an old one can be re-run, so the job never moves :next
+  # runs can overlap and an old one can be re-run, so the job never moves :master
   # back to an ancestor of the commit it is at (the image's revision label).
-  publish-next:
-    name: Publish :next
+  #
+  # One image serves both databases. The -pg tag is that image with
+  # DATABASE_TYPE=postgres as its default, because the Elixir -pg images needed
+  # no such variable and an install without it would start on an empty SQLite
+  # database. :next is the tag the Rust server had before it replaced the Elixir
+  # one, kept for the installs that follow it.
+  publish-master:
+    name: Publish :master
     needs: [guards, nix-result, server, smb, docker]
     if: >-
       always()
-      && github.event_name == 'push' && github.ref == 'refs/heads/next'
+      && github.event_name == 'push' && github.ref == 'refs/heads/master'
       && needs.guards.result == 'success'
       && needs.nix-result.result == 'success'
       && needs.server.result == 'success'
@@ -685,7 +704,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: publish-next
+      group: publish-master
       cancel-in-progress: false
     permissions:
       contents: read
@@ -698,25 +717,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # --prefer-index=false copies the manifest as it is, so :next and
-      # :next-<sha> have one digest.
-      - name: Move the tag
+      # --prefer-index=false copies the manifest as it is, so :master and
+      # :master-<sha> have one digest.
+      - name: Move the tags
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           DIGEST: ${{ needs.docker.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           test -n "$DIGEST"
-          current="$(docker buildx imagetools inspect "$IMAGE:next" --format '{{json .Image}}' |
+          current="$(docker buildx imagetools inspect "$IMAGE:master" --format '{{json .Image}}' |
             jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' || true)"
           if [ -n "$current" ]; then
             order="$(gh api "repos/$GITHUB_REPOSITORY/compare/$current...$GITHUB_SHA" --jq .status)"
             if [ "$order" = behind ]; then
-              echo "::notice::$IMAGE:next is already at $current, which contains this commit"
+              echo "::notice::$IMAGE:master is already at $current, which contains this commit"
               exit 0
             fi
           fi
-          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:next" "$IMAGE@$DIGEST"
-          published="$(docker buildx imagetools inspect "$IMAGE:next" --format '{{.Manifest.Digest}}')"
+          printf 'FROM %s\nENV DATABASE_TYPE=postgres\n' "$IMAGE@$DIGEST" |
+            docker buildx build --platform linux/amd64 --provenance=false --push --tag "$IMAGE:master-pg" -
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$IMAGE:master" --tag "$IMAGE:next" "$IMAGE@$DIGEST"
+          published="$(docker buildx imagetools inspect "$IMAGE:master" --format '{{.Manifest.Digest}}')"
           test "$published" = "$DIGEST"
-          echo "\`$IMAGE:next\` is \`$DIGEST\` (\`next-${GITHUB_SHA::12}\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$IMAGE:master\` is \`$DIGEST\` (\`master-${GITHUB_SHA::12}\`)" >> "$GITHUB_STEP_SUMMARY"

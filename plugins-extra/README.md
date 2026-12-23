@@ -8,7 +8,7 @@ Their settings can also come from the environment, for example for the
 Assistant:
 
 ```bash
-PLUGIN_0_SLUG=assistant-openai
+PLUGIN_0_SLUG=assistant
 PLUGIN_0_SETTINGS='{"base_url":"https://api.openai.com/v1","api_key":"sk-...","model":"gpt-4.1-mini","shelf_model":"gpt-4.1-nano"}'
 ```
 

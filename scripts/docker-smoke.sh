@@ -68,6 +68,9 @@ if curl -sf "$http/assets/placeholder.js" -o /dev/null; then
   echo "FAIL the image embeds the placeholder SPA" >&2
   exit 1
 fi
+# Plugin pages link this name. Read to the end: a closed pipe would fail curl.
+themes_plugins() { curl -sf "$http/assets/css/app.css" | grep -e '--color-base-content' >/dev/null; }
+check "plugin pages get the app stylesheet" themes_plugins
 check "the CLI creates a user" in_container mydia-cli user add smoke@test.local smoke --password=smoke-password-123 --role=admin
 check "that user can sign in" sign_in
 check "the web player is served" page_has "$http/player/" 'flutter_bootstrap.js'

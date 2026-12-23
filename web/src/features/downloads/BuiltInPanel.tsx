@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import type { TimeDisplay } from "../../app/timeDisplay";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash } from "../accounts/adminUi";
+import { errorText, type Flash } from "../accounts/adminUi";
 import { vpnTile } from "../settings/vpnApi";
 import {
   type BuiltInPanelData,
@@ -152,10 +152,7 @@ export function BuiltInPanel({ onFlash }: { onFlash: (flash: Flash) => void }) {
     onError: (e) => {
       onFlash({
         kind: "error",
-        text:
-          e instanceof ApiFailure && e.message
-            ? t(e.message)
-            : t("The built-in torrent client is not running"),
+        text: errorText(e, t("The built-in torrent client is not running")),
       });
       refresh();
     },

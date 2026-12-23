@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import type { Flash } from "../accounts/adminUi";
 import { Modal } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
@@ -89,7 +90,10 @@ export function ImportMatchModal({
       onRefresh();
       return;
     }
-    onResult({ kind: "error", text: errorMessage(error) ?? t("An error occurred") });
+    onResult({
+      kind: "error",
+      text: serverText(errorMessage(error) ?? "") || t("An error occurred"),
+    });
   }
 
   return (

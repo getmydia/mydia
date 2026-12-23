@@ -38,10 +38,13 @@ jobs:
         run: |
           # .venv is created by `uv sync` two steps above and is full of
           # third-party package prose we neither own nor publish.
+          # The other exclusions mirror exclude_docs in mkdocs.yml.
           if grep -rn '—' docs/ --include='*.md' \
                --exclude-dir=plans --exclude-dir=brainstorms \
                --exclude-dir=research --exclude-dir=solutions \
-               --exclude-dir=superpowers --exclude-dir=.venv; then
+               --exclude-dir=superpowers --exclude-dir=.venv \
+               --exclude-dir=plan --exclude-dir=decisions \
+               --exclude-dir=relay --exclude=release.md; then
             echo "::error::Em dashes found in published documentation."
             echo "Use commas, colons, or parentheses instead."
             exit 1

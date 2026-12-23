@@ -5,7 +5,7 @@
 #   ./scripts/test-nix.sh          # run all checks
 #   ./scripts/test-nix.sh all      # run all checks
 #   ./scripts/test-nix.sh package  # build the package only
-#   ./scripts/test-nix.sh module   # run the NixOS VM test only
+#   ./scripts/test-nix.sh module   # run the NixOS module's tests only (needs KVM)
 
 set -euo pipefail
 
@@ -26,8 +26,8 @@ run_module() {
     echo "Error: NixOS module test requires Linux (current system: ${SYSTEM})"
     exit 1
   fi
-  echo "Running NixOS module VM test for ${SYSTEM}..."
-  nix build -L ".#checks.${SYSTEM}.nixos-module"
+  echo "Running the NixOS module tests for ${SYSTEM}..."
+  nix build -L --no-link ".#checks.${SYSTEM}".{nixos-examples,nixos-module,nixos-module-postgres}
 }
 
 case "${1:-all}" in

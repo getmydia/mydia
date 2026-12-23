@@ -10,7 +10,7 @@ Mydia provides separate Docker images for PostgreSQL users.
 | `latest-pg` | PostgreSQL |
 
 !!! important "Image Compatibility"
-    The database adapter is compiled into the image. SQLite and PostgreSQL images are **not interchangeable** at runtime.
+    Up to 0.21 the database adapter is compiled into the image, so the SQLite and PostgreSQL images are **not interchangeable** at runtime. Later images support both: the `-pg` tags only make `DATABASE_TYPE=postgres` the default.
 
 ## Quick Start
 

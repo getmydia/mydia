@@ -42,7 +42,8 @@ rebuilds `e2e-binaries` and `player-e2e`, and leaves the others cached.
 
 `nix/ci/player.nix` builds the player's Linux, web and VM checks in the
 sandbox. Android is not one of them (`.github/ci.md`, "Build / Android runs
-when its inputs change"), and Windows and macOS stay in `ci-player.yml`.
+when its inputs change"), Windows stays in `ci-player.yml`, and macOS builds
+only in the release and in `player-ondemand.yml`.
 
 - **Pub cache.** `player-pub-cache` is a `PUB_CACHE` holding every hosted
   package in `player/pubspec.lock`, read from `player/pubspec.lock.json`
@@ -101,6 +102,20 @@ when its inputs change"), and Windows and macOS stay in `ci-player.yml`.
 (`nix/ci/android.nix`; `.github/ci.md`, "Build / Android runs when its inputs
 change"). `Rust / SMB integration` runs `mydia_smb`'s Samba tests, which need a
 root smbd; `rust-mydia_smb-test` skips them.
+
+The `nixos-*` checks test the server's package (`nix/packages`) and the NixOS
+module (`nix/module.nix`): `nixos-module` and `nixos-module-postgres` boot it in
+VMs, and `nixos-examples` evaluates `examples/nixos/`. `ci-plan.sh` leaves them
+out, unevaluated, because each evaluates whole NixOS systems and the package
+compiles the server with the shipping profile. `.github/workflows/ci-nixos.yml`
+builds them when the packaging changes. A server change can break them without
+starting it, so dispatch it (or run `scripts/test-nix.sh module`, which needs
+KVM) after changing an environment variable the module sets, a default path or a
+tool the server runs.
+
+The package fetches the web UI's npm dependencies against a hash in
+`nix/packages/web-deps.json`, which `scripts/regenerate-derived.sh` updates when
+`web/pnpm-lock.yaml` changes.
 
 `player-e2e` is a VM test, and blocking (`Test / Player E2E` is
 required), so it is not `nixos-`-prefixed and builds in the `Nix / Checks`

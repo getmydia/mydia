@@ -139,7 +139,7 @@ Settings for installed plugins can be declared under `plugin_settings`:
 
 ```yaml
 plugin_settings:
-  - slug: assistant-openai
+  - slug: assistant
     settings:
       base_url: http://ollama.lan:11434/v1
       model: llama3.1

@@ -1,5 +1,3 @@
-# Dependabot reads this file from the default branch only, so this copy does
-# nothing until next replaces master.
 version: 2
 
 # Version updates arrive once a month, one pull request per area rather than
@@ -142,7 +140,7 @@ updates:
       - /plugins/plex
       - /plugins/simkl_sync
       - /plugins/webhook_notifier
-      - /plugins-extra/assistant_openai
+      - /plugins-extra/assistant
     multi-ecosystem-group: rust
     patterns: ["*"]
     ignore:

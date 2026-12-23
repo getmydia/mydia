@@ -1,9 +1,9 @@
 name: CI / Docker
 
 on:
-  # ci.yml calls this for a push to next, in parallel with the checks, to build
-  # the image and publish it as :next-<sha>. That tag says nothing about the
-  # checks; ci.yml's publish-next moves :next to it once they passed.
+  # ci.yml calls this for a push to master, in parallel with the checks, to build
+  # the image and publish it as :master-<sha>. That tag says nothing about the
+  # checks; ci.yml's publish-master moves :master to it once they passed.
   # release.yml rebuilds from ./Dockerfile rather than retagging, so a release
   # is an independent second net.
   workflow_call:
@@ -62,10 +62,10 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  # One image for both databases, amd64 only, tagged :next-<sha>.
+  # One image for both databases, amd64 only, tagged :master-<sha>.
   build:
     name: Build and smoke-test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
@@ -130,12 +130,12 @@ jobs:
           docker pull --quiet "$REGISTRY/$IMAGE_NAME@$DIGEST"
           scripts/docker-smoke.sh "$REGISTRY/$IMAGE_NAME@$DIGEST"
 
-      - name: Publish :next-<sha>
+      - name: Publish :master-<sha>
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           docker buildx imagetools create --prefer-index=false \
-            --tag "$REGISTRY/$IMAGE_NAME:next-${GITHUB_SHA::12}" "$REGISTRY/$IMAGE_NAME@$DIGEST"
+            --tag "$REGISTRY/$IMAGE_NAME:master-${GITHUB_SHA::12}" "$REGISTRY/$IMAGE_NAME@$DIGEST"
 
   # Not a required context, and named apart from the push matrix so it can
   # never collide with one. Needs no secrets: the layer cache is a tag on the
@@ -169,8 +169,11 @@ jobs:
           context: .
           target: ${{ matrix.stage }}
           platforms: linux/amd64
+          # Unoptimized: this only proves that the stage's COPY lines are
+          # complete and that the binary links on musl. Any Cargo.lock change
+          # rebuilds every dependency, 28 minutes with the `next` profile.
           build-args: |
-            SERVER_PROFILE=next
+            SERVER_PROFILE=pr
           push: false
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
 

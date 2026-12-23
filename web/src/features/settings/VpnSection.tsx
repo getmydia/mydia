@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import type { Flash } from "../accounts/adminUi";
 import {
   AdminList,
@@ -111,6 +112,7 @@ export function VpnSection({ onFlash }: { onFlash: (flash: Flash) => void }) {
   );
 }
 
+const COMPOSE_LINES: string = "cap_add: [NET_ADMIN, SYS_ADMIN]\ndevices: [/dev/net/tun]";
 const TYPE_LABELS: Record<string, string> = { wireguard: "WireGuard", openvpn: "OpenVPN" };
 const INPUT = "w-full input bg-base-200/50 transition-colors duration-150 focus:bg-base-100";
 
@@ -211,7 +213,7 @@ function VpnForm({
       {errors[name] && (
         <p className="mt-1.5 flex gap-2 items-center text-sm text-error">
           <HeroIcon name="exclamation-circle" className="size-5" />
-          {t(errors[name])}
+          {serverText(errors[name])}
         </p>
       )}
       {hint && (
@@ -485,7 +487,7 @@ function SetupCard({ missing }: { missing: string[] }) {
           ))}
         </ul>
         <pre className="text-xs bg-base-100 text-base-content rounded-box p-3 whitespace-pre-wrap break-all">
-          {"cap_add: [NET_ADMIN, SYS_ADMIN]\ndevices: [/dev/net/tun]"}
+          {COMPOSE_LINES}
         </pre>
       </div>
     </div>

@@ -10,7 +10,6 @@
       "**",
       "!!src/api/schema.d.ts",
       "!**/*.generated.ts",
-      "!src/i18n/locales",
       "!openapi.json",
       "!dist",
       "!test-results",

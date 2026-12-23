@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { ApiFailure, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import {
   type AdminUser,
   applyMapping,
@@ -30,11 +30,6 @@ import {
   watchSyncDirection,
   watchSyncEnabled,
 } from "./presentation";
-
-function errorText(err: unknown, fallback: string): string {
-  const message = err instanceof ApiFailure ? err.message : "";
-  return message || fallback;
-}
 
 const linkName = (link: UserLinkView): string =>
   link.remote_username || link.remote_user_id || link.id;
@@ -558,7 +553,7 @@ export function LinksModal({
                 <label className="form-control w-full">
                   <span className="label-text text-sm">{t("Mydia user")}</span>
                   <select
-                    aria-label={`${t("Mydia user")} for link`}
+                    aria-label={t("Mydia user for link")}
                     className="select select-bordered select-sm w-full"
                     value={form.userId}
                     onChange={(e) => setForm({ ...form, userId: e.target.value })}

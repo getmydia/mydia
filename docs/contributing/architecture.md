@@ -19,7 +19,7 @@ tables, API routes, jobs, events and settings. Slices call each other through
 their public service APIs or react to events, and never read each other's
 tables. Shared infrastructure is in `crates/kernel/`.
 
-[`AGENTS.md`](https://github.com/getmydia/mydia/blob/next/AGENTS.md) has the full
+[`AGENTS.md`](https://github.com/getmydia/mydia/blob/master/AGENTS.md) has the full
 rules and the directory map.
 
 ## API

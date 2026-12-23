@@ -10,45 +10,57 @@ here silently replaces the project's front page with this document. It did, from
 46cbdfdb0 until it was noticed. Any new doc in this directory needs a name other
 than `README.md`.
 
-## The `next` branch's workflows
+## The workflows
 
 | Workflow | What it does |
 |---|---|
-| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on macOS and Windows and its release build, and on pushes to `next` calls `ci-docker.yml` and then moves `:next`. |
+| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on Windows and its release build, and on pushes to `master` calls `ci-docker.yml` and then moves `:master`, `:master-pg` and `:next`. |
 | `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
-| `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:next-<commit>`. |
+| `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:master-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
-| `cardigann-guest.yml` | Builds the Cardigann guest, compiles it for every server platform and tests each file there, on pull requests that touch it. Dispatched with `publish=true`, it also releases the files. |
+| `cardigann-guest.yml` | Builds the Cardigann guest, compiles it for every server platform and tests each file there, on pull requests that touch it (macOS only when dispatched). Dispatched with `publish=true`, it also releases the files. |
 | `ci-player.yml` | What Nix does not cover for the player. |
+| `ci-nixos.yml` | The server's Nix package and the NixOS module's VM tests. Runs only when the packaging changes, or by hand. |
 | `ci-nix.yml`, `ci-security.yml` | Generated files and pins, dependency scans. |
 
-Production keeps running from `master`: nothing on `next` deploys the relay,
-moves `:latest`, `:beta` or `:master`, or publishes a server release
-(`release.yml` refuses anything but a dry run there).
+The metadata relay in production is still the Elixir one. It deploys from the
+`elixir` branch, which keeps `deploy-relay.yml`, as 0.21.x releases of the Elixir
+server do with that branch's `release.yml`. `relay-release.yml` here takes over at
+the cutover (`docs/relay/cutover.md`).
 
-### From a push to `next` to the `:next` tag
+### From a push to `master` to the `:master` tag
 
 Nothing waits for anything it does not need: lint, the test build, the web job,
-the Nix checks and the image all start at once. Only `Publish :next` waits, for
+the Nix checks and the image all start at once. Only `Publish :master` waits, for
 `Guards`, `Nix / Checks`, `Server`, `Rust / SMB integration` and `Docker`, and
-then points `:next` at the digest `Docker` already published.
+then points `:master` at the digest `Docker` already published.
 
-- **`:next` is verified, `:next-<commit>` is not.** The commit tag appears as soon
+- **`:master` is verified, `:master-<commit>` is not.** The commit tag appears as soon
   as the image is built and smoke-tested, whatever the checks of that commit say
   later. To know whether they passed, look at the commit's `CI` run.
-- **macOS, Windows and `Server / release-build` do not hold the image back.** They
+- **`:master-pg` and `:next` move with it.** `:next` is the same digest. `:master-pg`
+  is that image with `DATABASE_TYPE=postgres` as its default, because the Elixir
+  `-pg` images had the adapter compiled in and needed no variable.
+- **Windows and `Server / release-build` do not hold the image back.** They
   turn the run red through `Test`.
+- **No macOS runner starts on a push or a pull request.** GitHub is short on them.
+  The server's macOS tests run in `release-server.yml` and the macOS player builds
+  in the release (`player-macos.yml`). Dispatch `release-server.yml`, or
+  `player-ondemand.yml` with `build_macos`, to check a branch.
 - **The image is not a release build.** It uses the `next` Cargo profile
   (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
   units, because the last compile of the release profile alone takes over 20
   minutes. `release-build` keeps the release profile compiling.
+- **Pull requests build neither profile.** `release-build` and the Docker server
+  stage use the `pr` profile there: release without optimization, which still
+  catches what only a release build compiles, embeds or links. A failure specific
+  to LTO or optimization shows up in the push to `master`.
 - **A newer push cancels the runs before it, except the oldest that can still
-  publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:next`
+  publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:master`
   where it is for as long as pushes arrive faster than a run finishes. A run that
-  has published, or whose Linux checks failed, is canceled even if macOS or
-  Windows are still going. `Publish :next` itself is never canceled (its condition
+  has published, or whose Linux checks failed, is canceled even if
+  Windows is still going. `Publish :master` itself is never canceled (its condition
   starts with `always()`), and never moves the tag back to an older commit.
-  `master` runs are not canceled.
 - **Tests compile once.** `test-build` makes a `cargo nextest archive` and the
   `test (n)` jobs each run a slice of it, so another shard costs a runner but no
   compile time. Each uploads its own JUnit report, and `parity check` reads them
@@ -56,28 +68,28 @@ then points `:next` at the digest `Docker` already published.
 
 ### The pinned Cardigann engine
 
-`Server / test (n)` and `Server / test-macos-latest` and `-windows-latest` download
-the compiled Cardigann engine that `crates/shared/cardigann_guest/ARTIFACT.toml`
-pins (`scripts/fetch-cwasm.sh` in that directory) and set
-`MYDIA_REQUIRE_CARDIGANN=1`, so its tests cannot pass by being skipped. A pull
-request that moves wasmtime or the engine configuration fails
-`the_pin_matches_this_workspace` until it carries a new pin.
+`Server / test (n)`, `Server / test-windows-latest` and the `macOS tests` job of
+`release-server.yml` download the compiled Cardigann engine that
+`crates/shared/cardigann_guest/ARTIFACT.toml` pins (`scripts/fetch-cwasm.sh` in
+that directory) and set `MYDIA_REQUIRE_CARDIGANN=1`, so its tests cannot pass by
+being skipped. A pull request that moves wasmtime or the engine configuration
+fails `the_pin_matches_this_workspace` until it carries a new pin.
 
 The release is made from the branch, before the merge, so nothing has to run on a
-push to `next`. `crates/shared/cardigann_guest/README.md`, "Publishing a new
+push to `master`. `crates/shared/cardigann_guest/README.md`, "Publishing a new
 version", has the steps.
 
 ### The Actions cache budget
 
-The Actions cache is limited to 10 GB for the whole repository, `master`
-included, and evicts the least recently used entries first. Keep large things out
+The Actions cache is limited to 10 GB for the whole repository
+and evicts the least recently used entries first. Keep large things out
 of it:
 
 - The Nix store comes from cache.nixos.org, cache.mydia.dev and devenv's cache.
 - Docker layers are `buildcache*` tags on the GHCR packages (`type=registry`).
 - No workflow caches the Flutter SDK (about 2 GB per platform).
-- The Rust caches (one per compiling server job, macOS and Windows included) are
-  written by `next` only, hold third-party crates only, and are saved once per
+- The Rust caches (one per compiling server job, Windows included) are
+  written by `master` only, hold third-party crates only, and are saved once per
   `Cargo.lock`.
 
 Check it with `gh api repos/getmydia/mydia/actions/cache/usage`.
@@ -89,7 +101,8 @@ are flake checks under `nix/ci/`, planned by `scripts/ci-plan.sh`: a check whose
 result is in the binary cache is not built again. `nix/ci/README.md` describes
 them. Reproduce one with `nix build .#checks.x86_64-linux.<name> -L`.
 
-The server workspace is not a flake check, except as an input of `player-e2e`.
+The server workspace is not a flake check, except as an input of `player-e2e` and
+of the `nixos-*` checks, which only `ci-nixos.yml` builds.
 Its jobs run `cargo` in the devenv shell, with the compiled dependencies in the
 Actions cache (`cargo-cache` in `.github/actions/nix-shell`). They used kache
 until its cache turned out never to hit: every job shared one key, the smallest
@@ -138,9 +151,9 @@ validates.
 Weblate's translation PRs (author `app/hosted-weblate`, branch
 `weblate-mydia-default`) go through the same gate and merge the same way, with
 one extra condition: every changed file must be an ARB under
-`player/lib/l10n/` or a `.po` under `priv/gettext/`. Translations come from a
-public platform and merge unreviewed, which is accepted because they are display
-text whose keys and placeholders CI checks. A Weblate PR that also carries code
+`player/lib/l10n/` or a `web/i18n/<locale>/LC_MESSAGES/{default,errors}.po`.
+Translations come from a public platform and merge unreviewed, which is accepted
+because they are display text whose placeholders CI checks. A Weblate PR that also carries code
 (a maintainer's locale wiring, say) waits for a human. The file check fails
 closed: head, `changedFiles` and paths come from one query, the head must be
 the SHA that woke the gate, and the list must be complete (`files` caps at

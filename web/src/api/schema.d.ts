@@ -5749,6 +5749,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/media-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_media_servers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins/pages": {
         parameters: {
             query?: never;
@@ -6015,7 +6031,7 @@ export interface paths {
         get?: never;
         put: operations["plugins_update_endpoints"];
         post?: never;
-        delete?: never;
+        delete: operations["plugins_remove_endpoint"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6047,6 +6063,22 @@ export interface paths {
         get: operations["plugins_list_instance_links"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/instances/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_sync_instance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12726,6 +12758,7 @@ export interface components {
             priority: number;
             removable: boolean;
             role_ceilings: unknown;
+            /** @description Without the values of `secret` settings. */
             settings: unknown;
             settings_schema: unknown[];
             setup: boolean;
@@ -12757,6 +12790,14 @@ export interface components {
         };
         PluginEnabledInput: {
             enabled: boolean;
+        };
+        PluginEndpoint: {
+            host: string;
+            /** @description `scheme://host:port`. */
+            label: string;
+            /** Format: int32 */
+            port: number;
+            scheme: string;
         };
         PluginEndpointsInput: {
             endpoints: unknown[];
@@ -12799,10 +12840,23 @@ export interface components {
             runtime_key?: string | null;
             /** Format: int32 */
             schedule_failures: number;
+            /** @description Without the values of `secret` settings. */
             settings: unknown;
             source: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        PluginInstanceHealth: {
+            /** @description What the operator can do about it: `reconnect` or `confirm_endpoints`. */
+            action?: string | null;
+            /** Format: date-time */
+            checked_at?: string | null;
+            message?: string | null;
+            /**
+             * @description `ok`, `degraded`, `unauthorized`, `unreachable`, `unknown`, `disabled`
+             *     or `unsupported`.
+             */
+            status: string;
         };
         PluginInstanceInput: {
             approved_endpoints?: unknown[] | null;
@@ -12812,6 +12866,15 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** @description One Mydia user's link to an account on the server. */
+        PluginInstanceLink: {
+            /** Format: uuid */
+            id: string;
+            /** @description The account's name on the server, else its id there. */
+            name: string;
+            /** @description `active`, `error` or `disabled`. */
+            status: string;
         };
         PluginJournalEntry: {
             args: unknown;
@@ -12841,6 +12904,38 @@ export interface components {
             slug: string;
             source: string;
             test_run: boolean;
+        };
+        /** @description One instance of a media server plugin. Carries no settings and no tokens. */
+        PluginMediaServer: {
+            approved_endpoints: components["schemas"]["PluginEndpoint"][];
+            enabled: boolean;
+            health: components["schemas"]["PluginInstanceHealth"];
+            /** Format: uuid */
+            id: string;
+            last_run?: null | components["schemas"]["SyncRunView"];
+            links: components["schemas"]["PluginInstanceLink"][];
+            name: string;
+            plugin_name: string;
+            plugin_slug: string;
+            /** @description Declared in the environment or config file. */
+            read_only: boolean;
+            /** @description The plugin has setup screens (accounts, reconnect). */
+            setup: boolean;
+        };
+        PluginMediaServerOption: {
+            name: string;
+            slug: string;
+        };
+        /** @description The plugin part of the Media Servers page. */
+        PluginMediaServers: {
+            instances: components["schemas"]["PluginMediaServer"][];
+            /**
+             * @description Names of the Plex servers still declared the deprecated way
+             *     (`MEDIA_SERVER_<N>_*` or `media_servers:`).
+             */
+            legacy_declarations: string[];
+            /** @description Plugins the Add server menu offers: enabled, with a setup flow. */
+            plugins: components["schemas"]["PluginMediaServerOption"][];
         };
         PluginMessage: {
             message: string;
@@ -12900,9 +12995,84 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        PluginSetupEndpoint: {
+            /** @description `scheme://host:port`. */
+            label: string;
+            /** @description The host is a private or loopback address. */
+            private: boolean;
+        };
+        PluginSetupField: {
+            /** @description Never set for a `secret` field. */
+            default_value?: string | null;
+            /** @description `string`, `url`, `secret`, `enum` or `text`. */
+            field_type: string;
+            key: string;
+            label: string;
+            options: string[];
+            required: boolean;
+        };
+        PluginSetupOption: {
+            badge?: string | null;
+            detail?: string | null;
+            /** @description The addresses choosing this option approves. */
+            endpoints: components["schemas"]["PluginSetupEndpoint"][];
+            id: string;
+            label: string;
+        };
+        PluginSetupScreen: {
+            /** @enum {string} */
+            kind: "choice";
+            options: components["schemas"]["PluginSetupOption"][];
+            title: string;
+        } | {
+            fields: components["schemas"]["PluginSetupField"][];
+            /** @enum {string} */
+            kind: "form";
+            title: string;
+        } | {
+            /** @enum {string} */
+            kind: "external_auth";
+            message?: string | null;
+            /** Format: int64 */
+            poll_after_seconds: number;
+            url: string;
+        } | {
+            accounts: components["schemas"]["RemoteAccount"][];
+            /** @enum {string} */
+            kind: "mapping";
+            suggestions: components["schemas"]["PluginSetupSuggestion"][];
+            title: string;
+        } | {
+            /** @enum {string} */
+            kind: "done";
+            summary: string;
+        };
+        /** @description A setup walk as the admin sees it. */
+        PluginSetupSession: {
+            /** @description Shown above the screen. */
+            error?: string | null;
+            /** Format: uuid */
+            instance_id: string;
+            screen?: null | components["schemas"]["PluginSetupScreen"];
+            /** Format: uuid */
+            session_id: string;
+            slug: string;
+            status: components["schemas"]["PluginSetupStatus"];
+        };
         PluginSetupStartInput: {
+            /** @description Without it setup starts a new instance. */
             instance_id?: string | null;
             name?: string | null;
+            step?: components["schemas"]["SetupEntryStep"];
+        };
+        /**
+         * @description Where a setup walk stands.
+         * @enum {string}
+         */
+        PluginSetupStatus: "active" | "done";
+        PluginSetupSuggestion: {
+            remote_account_id: string;
+            user_id: string;
         };
         PluginShelf: {
             added: unknown[];
@@ -14029,6 +14199,12 @@ export interface components {
             code: string;
             message: string;
         };
+        /**
+         * @description The step a setup walk starts at: the beginning, the account mapping, or the
+         *     confirmation of rediscovered addresses.
+         * @enum {string}
+         */
+        SetupEntryStep: "start" | "accounts" | "confirm-endpoints";
         SetupRequest: {
             display_name?: string | null;
             email: string;
@@ -24487,8 +24663,16 @@ export interface operations {
             query: {
                 /** @description `movie` or `tv_show`. */
                 type: components["schemas"]["LibraryMediaKind"];
-                /** @description Search over title, original title and year, then the overview. */
+                /**
+                 * @description Search over title, original title, alternative titles and year, then
+                 *     the overview.
+                 */
                 q?: string;
+                /**
+                 * @description `true` also lists what the caller's sections keep out of the Movies
+                 *     and TV pages, for searches over the whole library.
+                 */
+                include_claimed?: boolean;
                 /**
                  * @description Library path id: items with files there, plus file-less items
                  *     targeting it.
@@ -28916,6 +29100,26 @@ export interface operations {
             };
         };
     };
+    plugins_list_media_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media server plugins */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMediaServers"];
+                };
+            };
+        };
+    };
     plugins_list_pages: {
         parameters: {
             query?: never;
@@ -29427,6 +29631,35 @@ export interface operations {
             };
         };
     };
+    plugins_remove_endpoint: {
+        parameters: {
+            query: {
+                scheme: string;
+                host: string;
+                port: number;
+            };
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Instance id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated instance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstance"];
+                };
+            };
+        };
+    };
     plugins_check_instance_health: {
         parameters: {
             query?: never;
@@ -29447,7 +29680,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PluginInstanceHealth"];
                 };
             };
         };
@@ -29473,6 +29706,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginAccountLink"][];
+                };
+            };
+        };
+    };
+    plugins_sync_instance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Instance id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
                 };
             };
         };
@@ -29814,7 +30072,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PluginSetupSession"];
                 };
             };
         };
@@ -29843,7 +30101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PluginSetupSession"];
                 };
             };
         };
@@ -29893,7 +30151,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PluginSetupSession"];
                 };
             };
         };

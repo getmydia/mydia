@@ -523,6 +523,7 @@ export function DiscoverDetailModal({
   error,
   actions,
   ignore,
+  extraActions,
   recommendations,
   onSelect,
   onOpenPerson,
@@ -534,6 +535,8 @@ export function DiscoverDetailModal({
   error: boolean;
   actions?: ItemActionsConfig;
   ignore?: IgnoreControls;
+  /** Buttons after the add and ignore ones, for the list the title was opened from. */
+  extraActions?: ReactNode;
   recommendations: Item[];
   /** Moves the dialog on to a recommended title. */
   onSelect: (item: Item) => void;
@@ -658,6 +661,7 @@ export function DiscoverDetailModal({
                       <HeroIcon name="eye-slash" className="h-4 w-4" /> {t("Ignore")}
                     </button>
                   )}
+                  {extraActions}
                 </div>
               </div>
             </div>

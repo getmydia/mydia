@@ -437,3 +437,33 @@ pub fn sorted_caps(caps: &Map<String, Value>) -> BTreeMap<String, Vec<String>> {
 pub fn plugin_settings(handle: &ConfigHandle) -> crate::runtime_config::PluginSettings {
     crate::runtime_config::PluginSettings::from_config(&handle.current())
 }
+
+/// `settings` without the values of `secret` fields, which the API never
+/// returns. Without a manifest nothing says which are secret, so none are
+/// shown.
+pub fn public_settings(
+    manifest: Option<&Value>,
+    settings: &Map<String, Value>,
+) -> Map<String, Value> {
+    let Some(manifest) = manifest else {
+        return Map::new();
+    };
+    let secret = secret_keys(manifest);
+    settings
+        .iter()
+        .filter(|(key, _)| !secret.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+/// The keys of a manifest's `secret` settings.
+pub fn secret_keys(manifest: &Value) -> Vec<&str> {
+    manifest
+        .get("settings_schema")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|field| field.get("type").and_then(Value::as_str) == Some("secret"))
+        .filter_map(|field| field.get("key").and_then(Value::as_str))
+        .collect()
+}

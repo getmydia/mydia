@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { AppLink, cx, navActive } from "../components/AppLink";
 import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
+import { roleLabel } from "../features/accounts/messages";
 import { sectionsQuery } from "../features/collections/api";
 import type { PluginPageLink } from "../features/plugins/api";
 import { HealthAlertBanner, useHealthAlerts } from "../features/system/healthAlerts";
@@ -254,7 +255,7 @@ function AccountMenu({
           </div>{" "}
           <div className="flex-1 min-w-0 text-left">
             <div className="text-sm font-medium truncate">{name}</div>{" "}
-            <div className="text-xs opacity-60 capitalize">{me.role}</div>
+            <div className="text-xs opacity-60 capitalize">{roleLabel(t, me.role)}</div>
           </div>{" "}
           <HeroIcon name="hero-chevron-up-down" className="w-4 h-4 opacity-60" />
         </div>
@@ -385,7 +386,7 @@ export function Sidebar({
 
       <HealthAlertBanner alerts={health.alerts} now={health.now} />
 
-      <nav aria-label="Sidebar" className="flex-1 min-h-0 overflow-y-auto">
+      <nav aria-label={t("Sidebar")} className="flex-1 min-h-0 overflow-y-auto">
         <ul className="menu w-full space-y-1 px-2 pt-4 pb-6">
           <NavItem id="nav-home" path="/" icon="hero-home" label={t("Home")} exact />
           <NavItem id="nav-discover" path="/discover" icon="hero-sparkles" label={t("Discover")} />

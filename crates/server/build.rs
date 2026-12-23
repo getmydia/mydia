@@ -28,7 +28,8 @@ fn main() {
         profile != "release" || (has_index && !is_placeholder),
         "web/dist is missing or is the debug placeholder: run `pnpm -C web build` before a release build"
     );
-    if has_index {
+    // A placeholder from before it had a stylesheet is written again.
+    if has_index && (!is_placeholder || dist.join("assets/placeholder.css").is_file()) {
         return;
     }
     // Only a missing dist, or one holding nothing but a previous placeholder,
@@ -36,11 +37,14 @@ fn main() {
     let is_placeholder_only = match std::fs::read_dir(&dist) {
         Err(_) => true,
         Ok(entries) => {
-            entries.flatten().all(|e| e.file_name() == "assets") && {
-                std::fs::read_dir(dist.join("assets")).map_or(true, |files| {
-                    files.flatten().all(|f| f.file_name() == "placeholder.js")
+            entries
+                .flatten()
+                .all(|e| e.file_name() == "assets" || (is_placeholder && has_index))
+                && std::fs::read_dir(dist.join("assets")).map_or(true, |files| {
+                    files.flatten().all(|f| {
+                        f.file_name() == "placeholder.js" || f.file_name() == "placeholder.css"
+                    })
                 })
-            }
         }
     };
     assert!(
@@ -50,7 +54,8 @@ fn main() {
     std::fs::create_dir_all(dist.join("assets")).expect("create web/dist/assets");
     std::fs::write(
         dist.join("index.html"),
-        "<!doctype html><html><head><title>mydia</title></head>\
+        "<!doctype html><html><head><title>mydia</title>\
+         <link rel=\"stylesheet\" crossorigin href=\"/assets/placeholder.css\"></head>\
          <body><div id=\"root\"></div>\
          <script type=\"module\" src=\"/assets/placeholder.js\"></script></body></html>\n",
     )
@@ -60,4 +65,9 @@ fn main() {
         "// placeholder: run the web build to replace web/dist\n",
     )
     .expect("write placeholder asset");
+    std::fs::write(
+        dist.join("assets/placeholder.css"),
+        ":root { --color-base-content: currentColor; }\n",
+    )
+    .expect("write placeholder stylesheet");
 }

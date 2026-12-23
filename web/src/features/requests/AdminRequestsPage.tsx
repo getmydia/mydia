@@ -5,7 +5,7 @@ import type { components } from "../../api/schema";
 import { useMe } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { ApiFailure, check, type Flash, FlashBanner } from "../accounts/adminUi";
+import { check, errorText, type Flash, FlashBanner } from "../accounts/adminUi";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
@@ -110,8 +110,7 @@ export function AdminRequestsPage() {
       void refresh();
     },
     onError: (err) => {
-      const msg =
-        err instanceof ApiFailure && err.message ? err.message : t("Failed to approve request");
+      const msg = errorText(err, t("Failed to approve request"));
       setFlash({ kind: "error", text: msg });
     },
   });
@@ -125,8 +124,7 @@ export function AdminRequestsPage() {
       void refresh();
     },
     onError: (err) => {
-      const msg =
-        err instanceof ApiFailure && err.message ? err.message : t("Failed to reject request");
+      const msg = errorText(err, t("Failed to reject request"));
       setFlash({ kind: "error", text: msg });
     },
   });

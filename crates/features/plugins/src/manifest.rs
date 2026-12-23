@@ -191,11 +191,10 @@ impl Manifest {
             .unwrap_or("handle")
             .to_owned();
         Ok(Self {
-            slug: map
-                .get("slug")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
+            slug: crate::renamed::current_slug(
+                map.get("slug").and_then(Value::as_str).unwrap_or_default(),
+            )
+            .to_owned(),
             name: map
                 .get("name")
                 .and_then(Value::as_str)

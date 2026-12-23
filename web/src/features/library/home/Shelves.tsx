@@ -66,6 +66,39 @@ export function useShelfFeedback(): (item: Item) => void {
   };
 }
 
+type Rating = "up" | "down";
+
+/** The thumbs on the popup of a title opened from a shelf, until it is added from there. */
+function ShelfDetailActions({ id, onRate }: { id: string; onRate: (rating: Rating) => void }) {
+  const t = useT();
+  // The rail behind the popup has loaded them.
+  const { data = [] } = useQuery({ ...shelvesQuery, refetchOnMount: false });
+  const item = data.flatMap((shelf) => shelf.items).find((shown) => shown.id === id);
+  if (!item || item.added) {
+    return null;
+  }
+  return (
+    <>
+      <button
+        id="detail-shelf-up"
+        type="button"
+        className="btn btn-sm bg-base-100/60 hover:bg-base-100 hover:text-success"
+        onClick={() => onRate("up")}
+      >
+        <HeroIcon name="hero-hand-thumb-up" className="h-4 w-4" /> {t("Seen it, liked it")}
+      </button>
+      <button
+        id="detail-shelf-down"
+        type="button"
+        className="btn btn-sm bg-base-100/60 hover:bg-base-100 hover:text-error"
+        onClick={() => onRate("down")}
+      >
+        <HeroIcon name="hero-hand-thumb-down" className="h-4 w-4" /> {t("Not for me")}
+      </button>
+    </>
+  );
+}
+
 /** `ShelfComponents.shelf_rail/1` per plugin shelf, with thumbs and an undo. */
 export function Shelves({ titles }: { titles: Titles }) {
   const t = useT();
@@ -74,7 +107,7 @@ export function Shelves({ titles }: { titles: Titles }) {
   const [last, setLast] = useState<{ item: Rated; message: string } | null>(null);
   const reload = () => queryClient.invalidateQueries({ queryKey: shelvesKey });
   const rate = useMutation({
-    mutationFn: async ({ id, rating }: { id: string; rating: "up" | "down" }) => {
+    mutationFn: async ({ id, rating }: { id: string; rating: Rating }) => {
       const { data: item } = await api.POST("/api/v1/plugins/shelves/items/{id}/rate", {
         params: { path: { id } },
         body: { rating },
@@ -140,7 +173,19 @@ export function Shelves({ titles }: { titles: Titles }) {
                     <TitleCard
                       item={titles.decorate(cardOf(item))}
                       actions={titles.actions}
-                      onSelect={titles.openTitle}
+                      onSelect={(selected) =>
+                        titles.openTitle(selected, (close) => (
+                          <ShelfDetailActions
+                            id={item.id}
+                            onRate={(rating) =>
+                              rate.mutate(
+                                { id: item.id, rating },
+                                { onSuccess: (rated) => rated && close() },
+                              )
+                            }
+                          />
+                        ))
+                      }
                       posterSize="w342"
                       scope={id}
                     />

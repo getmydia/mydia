@@ -7,10 +7,10 @@
 [![Translation status](https://hosted.weblate.org/widget/mydia/svg-badge.svg)](https://hosted.weblate.org/engage/mydia/)
 
 > [!NOTE]
-> This is the `next` branch: Mydia Server rewritten in Rust. It reads the same
-> database, configuration and volumes as the current release and is published as
-> `ghcr.io/getmydia/mydia:next`. See
-> [Switching to the next image](docs/using/how-to/try-next.md) before trying it.
+> Mydia Server has been rewritten in Rust. The latest release, 0.21, is the last
+> one of the Elixir server. The Rust server reads the same database, configuration
+> and volumes, and is published as `ghcr.io/getmydia/mydia:master` until the next
+> release. See [Upgrade to the Rust server](docs/using/how-to/upgrade-to-rust.md).
 
 Mydia is two open-source apps for movies and TV shows:
 

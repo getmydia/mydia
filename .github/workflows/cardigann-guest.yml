@@ -12,10 +12,10 @@ name: Cardigann guest
 #               platform, which is what proves that cross-compiled files load
 #   publish     only for a dispatch with publish=true
 #
-# Pull requests run everything but publish. To publish, dispatch it on the
-# branch that changes the guest, wasmtime or the engine configuration, and
-# commit the release's ARTIFACT.toml to that branch, so the change and its pin
-# merge together:
+# Pull requests run everything but publish and the macOS runner of verify. To
+# publish, dispatch it on the branch that changes the guest, wasmtime or the
+# engine configuration, and commit the release's ARTIFACT.toml to that branch,
+# so the change and its pin merge together:
 #
 #   gh workflow run cardigann-guest.yml --ref <branch> -f publish=true
 #
@@ -170,16 +170,20 @@ jobs:
     needs: precompile
     strategy:
       fail-fast: false
+      # A pull request leaves macOS out (.github/ci.md: macOS runners are
+      # scarce). A dispatch tests all four, so nothing is published untested.
       matrix:
-        include:
-          - platform: linux-x86_64
-            os: ubuntu-latest
-          - platform: linux-aarch64
-            os: ubuntu-24.04-arm
-          - platform: macos-aarch64
-            os: macos-latest
-          - platform: windows-x86_64
-            os: windows-latest
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            {"platform": "linux-x86_64", "os": "ubuntu-latest"},
+            {"platform": "linux-aarch64", "os": "ubuntu-24.04-arm"},
+            {"platform": "windows-x86_64", "os": "windows-latest"}
+          ]' || '[
+            {"platform": "linux-x86_64", "os": "ubuntu-latest"},
+            {"platform": "linux-aarch64", "os": "ubuntu-24.04-arm"},
+            {"platform": "macos-aarch64", "os": "macos-latest"},
+            {"platform": "windows-x86_64", "os": "windows-latest"}
+          ]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
@@ -334,7 +338,7 @@ jobs:
           # Re-read inside the concurrency group: two queued runs can build the
           # same version, and the first to publish wins. Its files are the ones
           # to pin, so the pin is always taken from the release, never from a
-          # run. master's workflow uses the same tag names for releases without
+          # run. The elixir branch uses the same tag names for releases without
           # an ARTIFACT.toml; one of those must not pass for ours.
           state="$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || true)"
           if [ "$state" = false ]; then

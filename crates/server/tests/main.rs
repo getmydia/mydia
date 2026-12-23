@@ -62,6 +62,9 @@ mod media_servers_api;
 #[path = "player_contract.rs"]
 mod player_contract;
 
+#[path = "plugin_media_servers_api.rs"]
+mod plugin_media_servers_api;
+
 #[path = "plugins_api.rs"]
 mod plugins_api;
 

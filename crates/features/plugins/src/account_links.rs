@@ -318,71 +318,87 @@ pub async fn replace_user_links(
     let Some(instance) = instances::get(db, instance_id).await? else {
         return Err(PluginError::not_found("plugin instance not found"));
     };
-    let existing = list(db, instance_id).await?;
-    let keep_user_ids: Vec<Uuid> = mappings.iter().map(|m| m.user_id).collect();
-    let mut removed = Vec::new();
-    for link in existing
-        .iter()
-        .filter(|l| l.role == "user")
-        .filter(|l| l.user_id.is_none_or(|id| !keep_user_ids.contains(&id)))
-    {
-        plugin_account_links::Entity::delete_by_id(DbUuid(link.id))
-            .exec(db.conn())
-            .await?;
-        removed.push(link.id);
-    }
     let now = UtcMicros::new(clock.now());
-    let mut links = Vec::new();
-    for mapping in mappings {
-        let existing_link = user_link(db, instance_id, mapping.user_id).await?;
-        let same_account = existing_link.as_ref().is_some_and(|l| {
-            l.external_user_id.as_deref() == Some(mapping.remote_account_id.as_str())
-        });
-        let saved = match existing_link {
-            Some(link) => {
-                let model = plugin_account_links::Entity::find_by_id(DbUuid(link.id))
-                    .one(db.conn())
-                    .await?
-                    .ok_or_else(|| PluginError::not_found("account link not found"))?;
-                let mut active: plugin_account_links::ActiveModel = model.into();
-                active.external_user_id = Set(Some(mapping.remote_account_id.clone()));
-                active.external_username = Set(mapping.remote_username.clone());
-                active.source = Set(source.to_owned());
-                active.status = Set("active".to_owned());
-                active.last_error = Set(None);
-                if !same_account {
-                    active.access_token = Set(None);
-                }
-                active.updated_at = Set(now);
-                active.update(db.conn()).await?
-            }
-            None => {
-                plugin_account_links::ActiveModel {
-                    id: Set(DbUuid(Uuid::new_v4())),
-                    instance_id: Set(DbUuid(instance.id)),
-                    plugin_slug: Set(instance.plugin_slug.clone()),
-                    user_id: Set(Some(DbUuid(mapping.user_id))),
-                    role: Set("user".to_owned()),
-                    source: Set(source.to_owned()),
-                    status: Set("active".to_owned()),
-                    access_token: Set(None),
-                    external_user_id: Set(Some(mapping.remote_account_id.clone())),
-                    external_username: Set(mapping.remote_username.clone()),
-                    last_error: Set(None),
-                    meta: Set(Some("{}".to_owned())),
-                    inserted_at: Set(now),
-                    updated_at: Set(now),
-                }
-                .insert(db.conn())
-                .await?
-            }
-        };
-        links.push(LinkRecord::from_model(saved));
-    }
+    let entries = mappings.to_vec();
+    let source = source.to_owned();
+    let (links, removed) = db
+        .write_txn(move |txn| {
+            Box::pin(async move { replace_in(txn, &instance, entries, &source, now).await })
+        })
+        .await?;
     for link_id in removed {
         let _ = crate::kv::delete_link_prefix(db, instance_id, link_id).await;
     }
     Ok(links)
+}
+
+/// The transaction of [`replace_user_links`]: the saved links and the ids of
+/// the removed ones. A user who stays on the same remote account keeps their
+/// token, status and last error, so a paused link stays paused.
+async fn replace_in(
+    txn: &sea_orm::DatabaseTransaction,
+    instance: &instances::InstanceRecord,
+    mappings: Vec<Mapping>,
+    source: &str,
+    now: UtcMicros,
+) -> Result<(Vec<LinkRecord>, Vec<Uuid>), mydia_db::DbError> {
+    let keep: Vec<Uuid> = mappings.iter().map(|m| m.user_id).collect();
+    let (mut kept, dropped): (Vec<_>, Vec<_>) = plugin_account_links::Entity::find()
+        .filter(plugin_account_links::Column::InstanceId.eq(DbUuid(instance.id)))
+        .filter(plugin_account_links::Column::Role.eq("user"))
+        .all(txn)
+        .await?
+        .into_iter()
+        .partition(|link| link.user_id.is_some_and(|id| keep.contains(&id.0)));
+    let removed: Vec<Uuid> = dropped.iter().map(|link| link.id.0).collect();
+    for link_id in &removed {
+        plugin_account_links::Entity::delete_by_id(DbUuid(*link_id))
+            .exec(txn)
+            .await?;
+    }
+    let mut links = Vec::with_capacity(mappings.len());
+    for mapping in mappings {
+        let existing = kept
+            .iter()
+            .position(|link| link.user_id.is_some_and(|id| id.0 == mapping.user_id))
+            .map(|index| kept.swap_remove(index));
+        let saved = if let Some(model) = existing {
+            let same_account =
+                model.external_user_id.as_deref() == Some(mapping.remote_account_id.as_str());
+            let mut active: plugin_account_links::ActiveModel = model.into();
+            active.external_user_id = Set(Some(mapping.remote_account_id));
+            active.external_username = Set(mapping.remote_username);
+            active.source = Set(source.to_owned());
+            if !same_account {
+                active.access_token = Set(None);
+                active.status = Set("active".to_owned());
+                active.last_error = Set(None);
+            }
+            active.updated_at = Set(now);
+            active.update(txn).await?
+        } else {
+            plugin_account_links::ActiveModel {
+                id: Set(DbUuid(Uuid::new_v4())),
+                instance_id: Set(DbUuid(instance.id)),
+                plugin_slug: Set(instance.plugin_slug.clone()),
+                user_id: Set(Some(DbUuid(mapping.user_id))),
+                role: Set("user".to_owned()),
+                source: Set(source.to_owned()),
+                status: Set("active".to_owned()),
+                access_token: Set(None),
+                external_user_id: Set(Some(mapping.remote_account_id)),
+                external_username: Set(mapping.remote_username),
+                last_error: Set(None),
+                meta: Set(Some("{}".to_owned())),
+                inserted_at: Set(now),
+                updated_at: Set(now),
+            }
+            .insert(txn)
+            .await?
+        };
+        links.push(LinkRecord::from_model(saved));
+    }
+    Ok((links, removed))
 }
 
 pub async fn set_token(db: &Db, link_id: Uuid, token: &str) -> Result<(), PluginError> {

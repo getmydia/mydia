@@ -5,6 +5,7 @@ import { canEditMedia, useMe } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { flash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { formatDate } from "../accounts/adminUi";
 import { HeroIcon } from "../library/HeroIcon";
 import { type IndexerSearchResult, type ManualSearchResult, searchableIndexersQuery } from "./api";
@@ -461,7 +462,9 @@ export function SearchPage() {
       {search.status === "error" && (
         <div role="alert" className="alert alert-error mb-6">
           <span>
-            {t("Search failed: %{reason}", { reason: search.error ?? t("Unknown error") })}
+            {t("Search failed: %{reason}", {
+              reason: search.error ? serverText(search.error) : t("Unknown error"),
+            })}
           </span>
           <button type="button" className="btn btn-sm" onClick={() => runSearch(q)}>
             {t("Retry")}

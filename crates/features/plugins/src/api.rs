@@ -25,11 +25,11 @@ use mydia_jobs::Jobs;
 use mydia_library::Library;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use utoipa::{OpenApi, ToSchema};
+use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::account_links;
-use crate::configs::{ConfigRecord, Origin};
+use crate::configs::{self, ConfigRecord, Origin};
 use crate::connections;
 use crate::device_flow::{self, Codes, DeviceFlowOptions, PollResult};
 use crate::error::PluginError;
@@ -39,9 +39,11 @@ use crate::index;
 use crate::instances::{self, InstanceChanges, InstanceRecord, RemoteAccount};
 use crate::journal;
 use crate::logs;
+use crate::media_servers::{InstanceHealthView, MediaServerInstanceView, MediaServersView};
 use crate::net_gate::Endpoint;
 use crate::page::{PendingRecord, UndoError};
 use crate::service::{Activation, PluginsService};
+use crate::setup::{SetupEntryStep, SetupScreenView, SetupSessionView};
 use crate::shelves::{self, ShelfItemRecord, ShelfView};
 use crate::sources::{self, SourceChanges, SourceRecord};
 
@@ -55,6 +57,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/install", post(install_entry))
         .route("/sideload", post(install_sideload))
         .route("/pages", get(list_pages))
+        .route("/media-servers", get(list_media_servers))
         .route("/connectable", get(list_connectable))
         .route("/grants", get(list_grants))
         .route("/grants/{id}", delete(revoke_grant))
@@ -83,7 +86,11 @@ pub(crate) fn routes() -> Router<AppState> {
             "/{slug}/instances/{id}",
             patch(update_instance).delete(delete_instance),
         )
-        .route("/{slug}/instances/{id}/endpoints", put(update_endpoints))
+        .route(
+            "/{slug}/instances/{id}/endpoints",
+            put(update_endpoints).delete(remove_endpoint),
+        )
+        .route("/{slug}/instances/{id}/sync", post(sync_instance))
         .route("/{slug}/instances/{id}/health", post(check_health))
         .route("/{slug}/instances/{id}/links", get(list_instance_links))
         .route("/{slug}/setup/start", post(setup_start))
@@ -144,6 +151,9 @@ pub(crate) fn routes() -> Router<AppState> {
         update_instance,
         delete_instance,
         update_endpoints,
+        remove_endpoint,
+        sync_instance,
+        list_media_servers,
         check_health,
         list_instance_links,
         setup_start,
@@ -177,7 +187,12 @@ pub(crate) fn routes() -> Router<AppState> {
         PluginJournalEntryView,
         PluginShelfView,
         PluginShelfItemView,
-        PluginMessageView
+        PluginMessageView,
+        MediaServersView,
+        MediaServerInstanceView,
+        InstanceHealthView,
+        SetupSessionView,
+        SetupScreenView
     )),
     tags((name = "plugins", description = "WASM plugins, instances, integrations, pages and shelves"))
 )]
@@ -219,6 +234,7 @@ pub struct PluginConfigView {
     pub shelf_failures: ShelfFailureView,
     pub network_hosts: Vec<String>,
     pub has_settings: bool,
+    /// Without the values of `secret` settings.
     pub settings: Value,
     pub role_ceilings: Value,
     pub settings_schema: Vec<Value>,
@@ -238,6 +254,7 @@ pub struct PluginInstanceView {
     pub plugin_slug: String,
     pub name: String,
     pub enabled: bool,
+    /// Without the values of `secret` settings.
     pub settings: Value,
     pub approved_endpoints: Vec<Value>,
     pub remote_accounts: Vec<RemoteAccount>,
@@ -250,13 +267,14 @@ pub struct PluginInstanceView {
 }
 
 impl PluginInstanceView {
-    fn from_record(record: &InstanceRecord) -> Self {
+    /// `manifest` is the plugin's, which names the settings to leave out.
+    fn from_record(record: &InstanceRecord, manifest: Option<&Value>) -> Self {
         Self {
             id: record.id.to_string(),
             plugin_slug: record.plugin_slug.clone(),
             name: record.name.clone(),
             enabled: record.enabled,
-            settings: Value::Object(record.settings.clone()),
+            settings: Value::Object(configs::public_settings(manifest, &record.settings)),
             approved_endpoints: record
                 .approved_endpoints
                 .iter()
@@ -628,6 +646,31 @@ fn service(state: &AppState) -> PluginsService {
     PluginsService::from_state(state)
 }
 
+async fn manifest_of(state: &AppState, slug: &str) -> Result<Option<Value>, PluginError> {
+    Ok(configs::get_by_slug(&state.db, slug)
+        .await?
+        .and_then(|config| config.manifest))
+}
+
+async fn instance_view(
+    state: &AppState,
+    record: &InstanceRecord,
+) -> Result<Json<PluginInstanceView>, ApiError> {
+    let manifest = manifest_of(state, &record.plugin_slug).await?;
+    Ok(Json(PluginInstanceView::from_record(
+        record,
+        manifest.as_ref(),
+    )))
+}
+
+fn parse_instance_id(id: &str) -> Result<Uuid, ApiError> {
+    Uuid::parse_str(id).map_err(|_| ApiError::not_found("instance not found"))
+}
+
+fn parse_session_id(id: &str) -> Result<Uuid, ApiError> {
+    Uuid::parse_str(id).map_err(|_| ApiError::not_found("setup session not found"))
+}
+
 async fn config_view(
     service: &PluginsService,
     config: &ConfigRecord,
@@ -670,7 +713,7 @@ async fn config_view(
         instances::list(&service.db, &config.slug)
             .await?
             .into_iter()
-            .map(|i| PluginInstanceView::from_record(&i))
+            .map(|i| PluginInstanceView::from_record(&i, manifest_map))
             .collect()
     } else {
         Vec::new()
@@ -723,7 +766,7 @@ async fn config_view(
         },
         network_hosts,
         has_settings,
-        settings: Value::Object(config.settings.clone()),
+        settings: Value::Object(configs::public_settings(manifest_map, &config.settings)),
         role_ceilings: Value::Object(config.role_ceilings.clone()),
         settings_schema,
         env_keys: service.declared_setting_keys(config).await,
@@ -1344,8 +1387,11 @@ async fn list_instances(
     Path(slug): Path<String>,
 ) -> Result<Json<Vec<PluginInstanceView>>, ApiError> {
     let rows = instances::list(&state.db, &slug).await?;
+    let manifest = manifest_of(&state, &slug).await?;
     Ok(Json(
-        rows.iter().map(PluginInstanceView::from_record).collect(),
+        rows.iter()
+            .map(|row| PluginInstanceView::from_record(row, manifest.as_ref()))
+            .collect(),
     ))
 }
 
@@ -1416,7 +1462,7 @@ async fn create_instance(
         },
     )
     .await?;
-    Ok(Json(PluginInstanceView::from_record(&record)))
+    instance_view(&state, &record).await
 }
 
 #[utoipa::path(
@@ -1437,10 +1483,26 @@ async fn update_instance(
     Path((slug, id)): Path<(String, String)>,
     Json(input): Json<InstanceInput>,
 ) -> Result<Json<PluginInstanceView>, ApiError> {
-    let id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("instance not found"))?;
-    let existing = instances::get_in_slug(&state.db, &slug, id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("instance not found"))?;
+    let existing = service(&state)
+        .editable_instance(&slug, parse_instance_id(&id)?)
+        .await?;
+    // The API never shows secret values, so a client that writes back what it
+    // read must not drop them.
+    let settings = match input.settings {
+        Some(mut settings) => {
+            if let Some(manifest) = manifest_of(&state, &slug).await? {
+                for key in configs::secret_keys(&manifest) {
+                    if let (false, Some(value)) =
+                        (settings.contains_key(key), existing.settings.get(key))
+                    {
+                        settings.insert(key.to_owned(), value.clone());
+                    }
+                }
+            }
+            Some(settings)
+        }
+        None => None,
+    };
     let endpoints = match &input.approved_endpoints {
         Some(values) => Some(parse_endpoint_inputs(values)?),
         None => None,
@@ -1451,14 +1513,14 @@ async fn update_instance(
         InstanceChanges {
             name: input.name,
             enabled: input.enabled,
-            settings: input.settings,
+            settings,
             approved_endpoints: endpoints,
             remote_accounts: input.remote_accounts,
             ..InstanceChanges::default()
         },
     )
     .await?;
-    Ok(Json(PluginInstanceView::from_record(&record)))
+    instance_view(&state, &record).await
 }
 
 #[utoipa::path(
@@ -1477,10 +1539,9 @@ async fn delete_instance(
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
 ) -> Result<Json<PluginMessageView>, ApiError> {
-    let id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("instance not found"))?;
-    let existing = instances::get_in_slug(&state.db, &slug, id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("instance not found"))?;
+    let existing = service(&state)
+        .editable_instance(&slug, parse_instance_id(&id)?)
+        .await?;
     instances::delete(&state.db, &existing).await?;
     Ok(Json(PluginMessageView {
         message: "deleted".into(),
@@ -1513,17 +1574,16 @@ async fn update_endpoints(
     Path((slug, id)): Path<(String, String)>,
     Json(input): Json<EndpointsInput>,
 ) -> Result<Json<PluginInstanceView>, ApiError> {
-    let id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("instance not found"))?;
-    let existing = instances::get_in_slug(&state.db, &slug, id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("instance not found"))?;
+    let existing = service(&state)
+        .editable_instance(&slug, parse_instance_id(&id)?)
+        .await?;
     let endpoints = parse_endpoint_inputs(&input.endpoints)?;
     let record = if input.replace {
         instances::replace_endpoints(&state.db, &existing, endpoints).await?
     } else {
         instances::approve_endpoints(&state.db, &existing, endpoints).await?
     };
-    Ok(Json(PluginInstanceView::from_record(&record)))
+    instance_view(&state, &record).await
 }
 
 #[utoipa::path(
@@ -1535,26 +1595,91 @@ async fn update_endpoints(
         ("slug" = String, Path, description = "Plugin slug"),
         ("id" = String, Path, description = "Instance id")
     ),
-    responses((status = 200, description = "Health", body = Value))
+    responses((status = 200, description = "Health", body = InstanceHealthView))
 )]
 async fn check_health(
     _admin: AdminUser,
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
-) -> Result<Json<Value>, ApiError> {
-    let id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("instance not found"))?;
-    let svc = service(&state);
-    let existing = instances::get_in_slug(&state.db, &slug, id)
+) -> Result<Json<InstanceHealthView>, ApiError> {
+    let id = parse_instance_id(&id)?;
+    instances::get_in_slug(&state.db, &slug, id)
         .await?
         .ok_or_else(|| ApiError::not_found("instance not found"))?;
-    let _ = existing;
-    let result = svc.check_instance_health(id, true).await?;
-    Ok(Json(json!({
-        "status": result.status,
-        "message": result.message,
-        "action": result.action,
-        "checked_at": result.checked_at,
-    })))
+    let result = service(&state).check_instance_health(id, true).await?;
+    Ok(Json(result.into()))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct EndpointQuery {
+    scheme: String,
+    host: String,
+    port: u16,
+}
+
+#[utoipa::path(
+    delete,
+    path = "/{slug}/instances/{id}/endpoints",
+    operation_id = "plugins_remove_endpoint",
+    tag = "plugins",
+    params(
+        ("slug" = String, Path, description = "Plugin slug"),
+        ("id" = String, Path, description = "Instance id"),
+        EndpointQuery
+    ),
+    responses((status = 200, description = "Updated instance", body = PluginInstanceView))
+)]
+async fn remove_endpoint(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path((slug, id)): Path<(String, String)>,
+    Query(query): Query<EndpointQuery>,
+) -> Result<Json<PluginInstanceView>, ApiError> {
+    let endpoint =
+        instances::normalize_endpoint_input(&query.scheme, &query.host, &json!(query.port))?;
+    let record = service(&state)
+        .remove_instance_endpoint(&slug, parse_instance_id(&id)?, &endpoint)
+        .await?;
+    instance_view(&state, &record).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/{slug}/instances/{id}/sync",
+    operation_id = "plugins_sync_instance",
+    tag = "plugins",
+    params(
+        ("slug" = String, Path, description = "Plugin slug"),
+        ("id" = String, Path, description = "Instance id")
+    ),
+    responses((status = 200, description = "Started", body = PluginMessageView))
+)]
+async fn sync_instance(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path((slug, id)): Path<(String, String)>,
+) -> Result<Json<PluginMessageView>, ApiError> {
+    service(&state)
+        .start_instance_sync(&slug, parse_instance_id(&id)?)
+        .await?;
+    Ok(Json(PluginMessageView {
+        message: "started".into(),
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/media-servers",
+    operation_id = "plugins_list_media_servers",
+    tag = "plugins",
+    responses((status = 200, description = "Media server plugins", body = MediaServersView))
+)]
+async fn list_media_servers(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<MediaServersView>, ApiError> {
+    Ok(Json(service(&state).media_servers().await?))
 }
 
 #[utoipa::path(
@@ -1586,10 +1711,13 @@ async fn list_instance_links(
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = PluginSetupStartInput)]
 struct SetupStartInput {
+    /// Without it setup starts a new instance.
     #[serde(default)]
     instance_id: Option<String>,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default)]
+    step: SetupEntryStep,
 }
 
 #[utoipa::path(
@@ -1599,22 +1727,21 @@ struct SetupStartInput {
     tag = "plugins",
     params(("slug" = String, Path, description = "Plugin slug")),
     request_body = SetupStartInput,
-    responses((status = 200, description = "Setup session", body = Value))
+    responses((status = 200, description = "Setup session", body = SetupSessionView))
 )]
 async fn setup_start(
     _admin: AdminUser,
     State(state): State<AppState>,
     Path(slug): Path<String>,
     Json(input): Json<SetupStartInput>,
-) -> Result<Json<Value>, ApiError> {
-    let instance_id = match input.instance_id.as_deref() {
-        Some(id) => {
-            Some(Uuid::parse_str(id).map_err(|_| ApiError::not_found("instance not found"))?)
-        }
-        None => None,
-    };
+) -> Result<Json<SetupSessionView>, ApiError> {
+    let instance_id = input
+        .instance_id
+        .as_deref()
+        .map(parse_instance_id)
+        .transpose()?;
     let session = service(&state)
-        .setup_start(&slug, instance_id, input.name)
+        .setup_start(&slug, instance_id, input.name, input.step)
         .await?;
     Ok(Json(session))
 }
@@ -1629,18 +1756,18 @@ async fn setup_start(
         ("session_id" = String, Path, description = "Setup session id")
     ),
     request_body = Value,
-    responses((status = 200, description = "Setup session", body = Value))
+    responses((status = 200, description = "Setup session", body = SetupSessionView))
 )]
 async fn setup_advance(
     _admin: AdminUser,
     State(state): State<AppState>,
-    Path((_slug, session_id)): Path<(String, String)>,
+    Path((slug, session_id)): Path<(String, String)>,
     Json(input): Json<Value>,
-) -> Result<Json<Value>, ApiError> {
-    let session_id =
-        Uuid::parse_str(&session_id).map_err(|_| ApiError::not_found("setup session not found"))?;
+) -> Result<Json<SetupSessionView>, ApiError> {
     let map = input.as_object().cloned().unwrap_or_default();
-    let session = service(&state).setup_advance(session_id, map).await?;
+    let session = service(&state)
+        .setup_advance(&slug, parse_session_id(&session_id)?, map)
+        .await?;
     Ok(Json(session))
 }
 
@@ -1653,16 +1780,16 @@ async fn setup_advance(
         ("slug" = String, Path, description = "Plugin slug"),
         ("session_id" = String, Path, description = "Setup session id")
     ),
-    responses((status = 200, description = "Setup session", body = Value))
+    responses((status = 200, description = "Setup session", body = SetupSessionView))
 )]
 async fn setup_poll(
     _admin: AdminUser,
     State(state): State<AppState>,
-    Path((_slug, session_id)): Path<(String, String)>,
-) -> Result<Json<Value>, ApiError> {
-    let session_id =
-        Uuid::parse_str(&session_id).map_err(|_| ApiError::not_found("setup session not found"))?;
-    let session = service(&state).setup_poll(session_id).await?;
+    Path((slug, session_id)): Path<(String, String)>,
+) -> Result<Json<SetupSessionView>, ApiError> {
+    let session = service(&state)
+        .setup_poll(&slug, parse_session_id(&session_id)?)
+        .await?;
     Ok(Json(session))
 }
 
@@ -1680,11 +1807,11 @@ async fn setup_poll(
 async fn setup_cancel(
     _admin: AdminUser,
     State(state): State<AppState>,
-    Path((_slug, session_id)): Path<(String, String)>,
+    Path((slug, session_id)): Path<(String, String)>,
 ) -> Result<Json<PluginMessageView>, ApiError> {
-    let session_id =
-        Uuid::parse_str(&session_id).map_err(|_| ApiError::not_found("setup session not found"))?;
-    service(&state).setup_cancel(session_id).await?;
+    service(&state)
+        .setup_cancel(&slug, parse_session_id(&session_id)?)
+        .await?;
     Ok(Json(PluginMessageView {
         message: "cancelled".into(),
     }))

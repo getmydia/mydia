@@ -56,10 +56,10 @@ check "the oldest is kept, the ones between are not" "6 7"
 jobs 5 "Server / test (1)=failure"
 check "a run whose checks failed cannot publish" "5 7"
 
-jobs 5 "Publish :next=success" "Server / test-windows-latest="
+jobs 5 "Publish :master=success" "Server / test-windows-latest="
 check "nor can one that already did" "5 7"
 
-jobs 5 "Server / test-macos-latest=failure" "Server / release-build=failure" "Nix / Pins=skipped"
+jobs 5 "Server / test-macos-latest=failure" "Server / test-windows-latest=failure" "Server / clippy-windows-latest=failure" "Server / release-build=failure" "Nix / Pins=skipped"
 check "jobs outside the gate do not count" "6 7"
 
 [ "$fail" -eq 0 ] && echo "ci-supersede-test.sh: ok"

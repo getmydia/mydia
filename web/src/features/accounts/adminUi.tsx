@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { formatDisplay, type TimeDisplay } from "../../app/timeDisplay";
 import { getLocale } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { AdminModal } from "./kit";
 import { errorMessage } from "./messages";
 
@@ -16,6 +17,11 @@ export function check(ok: boolean, error: unknown): asserts ok {
   if (!ok) {
     throw new ApiFailure(errorMessage(error), error);
   }
+}
+
+/** The server's message for a failed call, translated when it is a known one, else `fallback`. */
+export function errorText(e: unknown, fallback: string): string {
+  return e instanceof ApiFailure && e.message ? serverText(e.message) : fallback;
 }
 
 /**

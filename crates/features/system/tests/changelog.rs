@@ -69,6 +69,23 @@ See <a href="https://example.com/releases">the release notes</a> or <a href="htt
 Raw HTML stays escaped: &lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;bold&lt;/b&gt;</p>
 "#;
 
+/// The newest bundled version. Read, not written out, so release notes can be
+/// added without touching these tests.
+fn newest() -> &'static str {
+    changelog::latest().unwrap()
+}
+
+/// The entry of `version` and its position in the newest-first list.
+fn entry<'a>(body: &'a Value, version: &str) -> (usize, &'a Value) {
+    body["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .find(|(_, e)| e["version"] == version)
+        .unwrap()
+}
+
 fn attr(tag: &str, key: &str) -> Option<String> {
     let needle = format!("{key}=\"");
     let start = tag.find(&needle)? + needle.len();
@@ -238,18 +255,20 @@ async fn changelog_lists_bundled_entries_and_unseen_flag() {
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(body["latest"], "0.20.0");
+    assert_eq!(body["latest"], newest());
     let entries = body["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), 44);
-    assert_eq!(entries[0]["version"], "0.20.0");
+    assert_eq!(entries[0]["version"], newest());
     assert_eq!(entries[0]["unseen"], true);
-    assert_eq!(entries[1]["version"], "0.19.1");
-    assert_eq!(entries[1]["unseen"], true);
-    assert_eq!(entries[2]["version"], "0.19.0");
-    assert_eq!(entries[2]["unseen"], false);
+    let (at, notes) = entry(&body, "0.20.0");
+    assert_eq!(notes["unseen"], true);
+    assert_eq!(entries[at + 1]["version"], "0.19.1");
+    assert_eq!(entries[at + 1]["unseen"], true);
+    assert_eq!(entries[at + 2]["version"], "0.19.0");
+    assert_eq!(entries[at + 2]["unseen"], false);
+    assert_eq!(entries[at..].len(), 44);
     assert_eq!(entries.last().unwrap()["version"], "0.2.0");
 
-    let html = entries[0]["html"].as_str().unwrap();
+    let html = notes["html"].as_str().unwrap();
     assert!(
         html.contains("<h2>Built-in VPN and downloads</h2>"),
         "{html}"
@@ -323,12 +342,11 @@ async fn changelog_reads_and_updates_last_seen_version_through_hook() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(body["entries"][0]["version"], "0.20.0");
+    assert_eq!(body["entries"][0]["version"], newest());
     assert_eq!(body["entries"][0]["unseen"], true);
-    assert_eq!(body["entries"][1]["unseen"], true);
-    assert_eq!(body["entries"][2]["version"], "0.19.0");
-    assert_eq!(body["entries"][2]["unseen"], false);
-    assert_eq!(*hook.marked.lock().unwrap(), vec!["0.20.0".to_owned()]);
+    assert_eq!(entry(&body, "0.19.1").1["unseen"], true);
+    assert_eq!(entry(&body, "0.19.0").1["unseen"], false);
+    assert_eq!(*hook.marked.lock().unwrap(), vec![newest().to_owned()]);
 
     // The next read uses the stored version, so nothing is unseen and the
     // preference is not rewritten.
@@ -385,10 +403,12 @@ async fn changelog_notice_stays_until_the_notes_are_marked_seen() {
     let router = make_app_with_hook(&test_db, Some(hook.clone())).await;
 
     // Reading the notice does not dismiss it.
+    let all = serde_json::to_value(changelog::entries(None)).unwrap();
+    let older_count = entry(&all, "0.19.0").0 - 1;
     for _ in 0..2 {
         assert_eq!(
             notice_of(&router).await,
-            serde_json::json!({"version": "0.20.0", "older_count": 1})
+            serde_json::json!({"version": newest(), "older_count": older_count})
         );
     }
     assert!(hook.marked.lock().unwrap().is_empty());
@@ -417,5 +437,5 @@ async fn a_user_without_a_last_seen_version_adopts_the_newest_silently() {
     let router = make_app_with_hook(&test_db, Some(hook.clone())).await;
 
     assert_eq!(notice_of(&router).await, Value::Null);
-    assert_eq!(*hook.marked.lock().unwrap(), vec!["0.20.0".to_owned()]);
+    assert_eq!(*hook.marked.lock().unwrap(), vec![newest().to_owned()]);
 }

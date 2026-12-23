@@ -59,7 +59,8 @@ does not outdate itself.
 `.github/workflows/cardigann-guest.yml` builds the guest, compiles it for all four
 platforms on one Linux runner, runs the engine tests with the result on a runner
 of each platform, and only then publishes. Without `-f publish=true` it stops
-before publishing, which is also what pull requests get.
+before publishing. Pull requests get that too, without the test on macOS, whose
+runners are scarce.
 
 - Take the pin from the release, never from your own build or from the run's
   artifacts. Releases are immutable, so a second run for the same version

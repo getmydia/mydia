@@ -7,6 +7,8 @@ import { useShellFlags } from "../../app/navData";
 import type { CustomTheme } from "../../app/theme";
 import { useTimePrefs } from "../../app/timeDisplay";
 import { resolveLocale, setLocale, useT } from "../../i18n";
+import { LANGUAGES } from "../../i18n/languages";
+import { serverText } from "../../i18n/serverMessages";
 import { AddDefaultsCard } from "./AddDefaultsCard";
 import { AppLink, Field, HeroIcon, SelectField } from "./kit";
 import { authErrorMessage, errorMessage } from "./messages";
@@ -43,21 +45,6 @@ const DARK_THEMES = [
   ["mocha", "Catppuccin Mocha"],
   ["zinc-dark", "Zinc Dark"],
 ] as const;
-
-/**
- * `Mydia.Locale.available/0` native names with their translation completion, as
- * Elixir's `language_label/1` writes them ("Español · 86%"; English is plain).
- */
-// SIMPLIFIED(accounts): the completion percentages are those of the baseline
-// commit's gettext catalogs; the API does not report them, so they are fixed
-// here. A full port serves `Mydia.Locale.available/0` with its completion.
-export const LANGUAGES: [string, string][] = [
-  ["en", "English"],
-  ["es", "Español · 86%"],
-  ["pt_BR", "Português (Brasil) · 86%"],
-  ["sr", "Српски · 100%"],
-  ["cnr", "Crnogorski · 100%"],
-];
 
 const str = (v: unknown, fallback: string) => (typeof v === "string" && v !== "" ? v : fallback);
 
@@ -376,7 +363,7 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
     onFlash({ kind: "info", text });
   };
   const failed = (e: Error) =>
-    setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+    setError(e instanceof ApiFailure && e.message ? serverText(e.message) : t("An error occurred"));
   const update = useMutation({
     mutationFn: async (avatar: string) => {
       const user = await patchProfile({ display_name: displayName.trim(), avatar_url: avatar });
@@ -493,7 +480,9 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
       } else if (e.message.includes("does not match new password")) {
         setError(t("does not match new password"));
       } else {
-        setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
+        setError(
+          e instanceof ApiFailure && e.message ? serverText(e.message) : t("An error occurred"),
+        );
       }
     },
   });

@@ -812,3 +812,22 @@ async fn api_items_as_stored_keep_the_episode_order() {
         assert_eq!(numbers(sorted), [1, 2, 3], "{backend:?}");
     }
 }
+
+#[tokio::test]
+async fn search_finds_a_show_by_an_alternative_title() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(test_db.db());
+        fx.insert_show(
+            Item::new("Glass Harbor Kai")
+                .metadata(json!({"alternative_titles": ["Glass Harbor Z Kai", 7]})),
+        )
+        .await;
+        fx.insert_show(Item::new("Glass Harbor")).await;
+        let mut q = shows();
+        q.q = "harbor z kai".to_owned();
+        let page = lib(test_db.db()).listing(&user(), q).await.unwrap();
+        assert_eq!(titles(&page), ["Glass Harbor Kai"], "{backend:?}");
+        assert_eq!(page.description_match_start, None);
+    }
+}

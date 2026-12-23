@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { canEditMedia, useMe } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { serverText } from "../../i18n/serverMessages";
+import { ApiFailure, errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
   adoptExternalTorrent,
@@ -183,10 +184,6 @@ function sortRows(rows: DownloadView[], sortBy: string): DownloadView[] {
   }
 }
 
-function failureMessage(e: unknown, fallback: string): string {
-  return e instanceof ApiFailure && e.message ? e.message : fallback;
-}
-
 export function DownloadsPage() {
   const t = useT();
   const queryClient = useQueryClient();
@@ -269,10 +266,7 @@ export function DownloadsPage() {
       void refresh();
     },
     onError: (e) =>
-      actionError(
-        e,
-        t("Failed to pause download: %{reason}", { reason: failureMessage(e, "unknown") }),
-      ),
+      actionError(e, t("Failed to pause download: %{reason}", { reason: errorText(e, "unknown") })),
   });
 
   const resume = useMutation({
@@ -284,7 +278,7 @@ export function DownloadsPage() {
     onError: (e) =>
       actionError(
         e,
-        t("Failed to resume download: %{reason}", { reason: failureMessage(e, "unknown") }),
+        t("Failed to resume download: %{reason}", { reason: errorText(e, "unknown") }),
       ),
   });
 
@@ -323,7 +317,7 @@ export function DownloadsPage() {
       } else {
         dirtyFlash(
           "error",
-          t("Failed to retry download: %{reason}", { reason: failureMessage(e, "unknown") }),
+          t("Failed to retry download: %{reason}", { reason: errorText(e, "unknown") }),
         );
       }
       void refresh();
@@ -372,7 +366,10 @@ export function DownloadsPage() {
           t("A mapping for this path already exists. Edit it on the Path Mappings page."),
         );
       } else if (message) {
-        dirtyFlash("error", t("Couldn't add the mapping: %{reason}", { reason: message }));
+        dirtyFlash(
+          "error",
+          t("Couldn't add the mapping: %{reason}", { reason: serverText(message) }),
+        );
       } else {
         dirtyFlash("error", t("An error occurred"));
       }
@@ -449,7 +446,7 @@ export function DownloadsPage() {
       void refresh();
     },
     onError: (e) => {
-      dirtyFlash("error", failureMessage(e, t("An error occurred")));
+      dirtyFlash("error", errorText(e, t("An error occurred")));
       setClearOpen(false);
       setClearDeleteFiles(false);
       void refresh();
@@ -511,7 +508,7 @@ export function DownloadsPage() {
       queryClient.setQueryData(downloadsKeys.external(), data);
       dirtyFlash("info", t("Rescanned download clients"));
     },
-    onError: (e) => dirtyFlash("error", failureMessage(e, t("An error occurred"))),
+    onError: (e) => dirtyFlash("error", errorText(e, t("An error occurred"))),
   });
 
   const openMatchFiles = useMutation({
@@ -529,7 +526,7 @@ export function DownloadsPage() {
             "error",
             t("Mydia could not read this download's folder and has no recorded listing for it."),
           )
-        : actionError(e, failureMessage(e, t("An error occurred"))),
+        : actionError(e, errorText(e, t("An error occurred"))),
   });
 
   const wait = useMutation({
@@ -644,7 +641,7 @@ export function DownloadsPage() {
       );
       void refresh();
     },
-    onError: (e) => dirtyFlash("error", failureMessage(e, t("An error occurred"))),
+    onError: (e) => dirtyFlash("error", errorText(e, t("An error occurred"))),
   });
 
   const clearFilters = () => go({ q: null, client: null, status: null, kind: null });

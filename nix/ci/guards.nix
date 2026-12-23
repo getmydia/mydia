@@ -43,8 +43,8 @@
         (f: f.name == "Cargo.toml" || f.name == "clippy.toml" || f.name == ".clippy.toml")
         root;
 
-      # Elixir belongs to master. What a parity tool needs to drive master's
-      # code lives under parity/; a merge from master that brings anything else
+      # The Elixir server lives on the `elixir` branch. What a parity tool needs
+      # to drive its code lives under parity/; a merge that brings anything else
       # back lands here.
       elixirFiles = fs.intersection (fs.gitTracked root) (fs.fileFilter
         (f: f.hasExt "ex" || f.hasExt "exs" || f.hasExt "heex" || f.hasExt "eex" || f.hasExt "leex"

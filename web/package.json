@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "gen:api": "cargo run -q -p mydia-server -- openapi > openapi.json && openapi-typescript openapi.json -o src/api/schema.d.ts",
     "test": "vitest run",
-    "i18n:import": "node ../scripts/import-gettext.mjs",
+    "i18n:extract": "node i18n/extract.ts",
     "e2e": "playwright test",
     "lint": "biome ci --error-on-warnings .",
     "fix": "biome check --write ."

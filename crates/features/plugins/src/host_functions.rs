@@ -1050,14 +1050,7 @@ impl PluginsService {
             .get("message")
             .and_then(Value::as_str)
             .map(|message| message.chars().take(500).collect::<String>());
-        let servers = mydia_media_servers::MediaServers::new(
-            self.db.clone(),
-            self.config.clone(),
-            self.events.clone(),
-            self.clock.clone(),
-            Arc::new(self.jobs()),
-        );
-        servers
+        self.sync_history()
             .record_run(mydia_media_servers::RecordRunInput {
                 provider: format!("plugin:{}", plugin.slug),
                 provider_instance_id: instance.id.to_string(),

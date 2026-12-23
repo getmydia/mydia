@@ -28,6 +28,7 @@ pub mod quality_extractor;
 pub mod release_group;
 pub mod resolver;
 pub mod sample_detector;
+pub mod series_pack;
 pub mod target_context;
 pub mod text;
 pub mod title_assembler;
@@ -179,7 +180,15 @@ pub fn parse(filename: &str) -> ParsedFileInfo {
 pub fn parse_with_options<'a>(filename: &str, opts: &ParseOptions<'a>) -> ParsedFileInfo {
     let basename = path_parser::basename(filename);
     let result = strip_site_prefix(&basename);
-    let resolver_result = tokenize_classify_resolve(&result, opts.target);
+    let mut resolver_result = tokenize_classify_resolve(&result, opts.target);
+    // A target already fixes the type and the title.
+    if opts.target.is_none() && series_pack::is_complete_series(&result) {
+        resolver_result.r#type = MediaType::TvShow;
+        resolver_result.title = resolver_result
+            .title
+            .as_deref()
+            .map(series_pack::strip_complete_series);
+    }
     build_parsed_file_info(resolver_result, filename, opts.standardize)
 }
 
@@ -399,7 +408,11 @@ fn merge_tv_folder(
         base_confidence
     };
 
-    let episodes = normalize_episodes(filename_result.episodes.clone());
+    let episodes = normalize_episodes(filename_result.episodes.clone()).or_else(|| {
+        tv.season
+            .and_then(|_| series_pack::leading_episode(filename))
+            .map(|episode| vec![episode])
+    });
     let merged = ParsedFileInfo {
         r#type: MediaType::TvShow,
         title: Some(folder_title),

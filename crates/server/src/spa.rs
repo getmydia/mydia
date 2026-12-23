@@ -12,6 +12,10 @@ struct Dist;
 const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const NO_CACHE: &str = "no-cache";
 
+/// Where plugin pages load the app's stylesheet from. Published plugins link
+/// it, so it keeps this name whatever hash the build gives the real file.
+const PLUGIN_STYLESHEET: &str = "assets/css/app.css";
+
 fn file_response(path: &str, cache_control: &'static str, head: bool) -> Option<Response> {
     let file = Dist::get(path)?;
     let body = if head {
@@ -27,6 +31,15 @@ fn file_response(path: &str, cache_control: &'static str, head: bool) -> Option<
             .body(body)
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
     )
+}
+
+/// The embedded path of the stylesheet `index.html` links.
+fn stylesheet_path() -> Option<String> {
+    let index = Dist::get("index.html")?;
+    let html = std::str::from_utf8(&index.data).ok()?;
+    let (_, link) = html.split_once("<link rel=\"stylesheet\"")?;
+    let (_, href) = link.split_once("href=\"/")?;
+    href.split('"').next().map(str::to_owned)
 }
 
 /// Whether a path without a file of its own is a page of the app. A browser
@@ -56,6 +69,12 @@ pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path == "api" || path.starts_with("api/") {
         return StatusCode::NOT_FOUND.into_response();
+    }
+    if path == PLUGIN_STYLESHEET
+        && let Some(stylesheet) = stylesheet_path()
+        && let Some(response) = file_response(&stylesheet, NO_CACHE, head)
+    {
+        return response;
     }
     if !path.is_empty() {
         let cache = if path.starts_with("assets/") {

@@ -37,12 +37,12 @@ See [Browser Testing](e2e-testing.md).
 ## Comparing with the Elixir server
 
 `parity/` records how the Elixir server behaves. The scripts that run both
-servers side by side need a checkout of `master` and run locally, not in CI.
-[`AGENTS.md`](https://github.com/getmydia/mydia/blob/next/AGENTS.md) lists them.
+servers side by side need a checkout of the `elixir` branch and run locally, not in CI.
+[`AGENTS.md`](https://github.com/getmydia/mydia/blob/master/AGENTS.md) lists them.
 
 ## Continuous integration
 
 `ci.yml` runs on every push and pull request. Nix builds the checks for the
 player, the plugins and the sites, and `ci-server.yml` runs the server and web
 UI checks with Cargo and pnpm. `ci-docker.yml` builds the image, starts it, and
-publishes it as `next-<commit>`; `next` moves to it once the Linux checks pass.
+publishes it as `master-<commit>`; `master` moves to it once the Linux checks pass.
