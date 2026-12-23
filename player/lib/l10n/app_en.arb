@@ -1642,8 +1642,6 @@
   "@sourcesAddJellyfinSubtitle": {"description": "Subtitle under Jellyfin in the list of server kinds to add. Quick Connect is Jellyfin's feature for approving a sign-in from another device."},
   "sourcesAddStashSubtitle": "Connect with a server address",
   "@sourcesAddStashSubtitle": {"description": "Subtitle under Stash in the list of server kinds to add. Stash is a product name."},
-  "sourcesAddMydiaOnlyInApps": "Add more Mydia servers from the desktop or mobile app",
-  "@sourcesAddMydiaOnlyInApps": {"description": "Subtitle under Mydia, shown on the web player where a second Mydia server cannot be added."},
   "sourcesAddMydiaShared": "Add a friend's or family member's server",
   "@sourcesAddMydiaShared": {"description": "Subtitle under Mydia when the viewer already has a Mydia server and can add somebody else's."},
   "sourcesAddMydiaSignIn": "Sign in to a Mydia server",
