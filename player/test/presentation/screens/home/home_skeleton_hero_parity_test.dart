@@ -71,24 +71,26 @@ void main() {
     });
   }
 
-  testWidgets('the stacked poster is capped at 320 below the wide breakpoint', (
+  testWidgets('the stacked artwork is capped below the wide breakpoint', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(899, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
+    late double height;
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: _Skeleton())),
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            height = SourceHomeHero.narrowArtHeight(context);
+            return const SizedBox();
+          },
+        ),
       ),
     );
-    await tester.pump();
 
-    expect(
-      tester.getSize(find.byKey(HomeLoadingSkeleton.heroPosterKey)).width,
-      320,
-    );
+    expect(height, 360);
   });
 }
 

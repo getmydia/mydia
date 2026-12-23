@@ -51,10 +51,24 @@ class SourceHomeHero extends ConsumerWidget {
   /// The poster card's size when the hero is laid out wide.
   static const posterSize = Size(248, 360);
 
-  /// The stacked layout's poster width: 60% of the screen, capped so a
-  /// window just under the wide breakpoint does not get a giant poster.
-  static double narrowPosterWidth(BuildContext context) =>
-      math.min(MediaQuery.sizeOf(context).width * 0.6, 320);
+  /// How far the stacked layout's artwork runs below the hero's top edge.
+  ///
+  /// That layout has no poster card: posters and backdrops usually share their
+  /// key art, so the card read as a poster on top of itself. The height is
+  /// bounded by the screen's too, so a phone on its side is not all artwork.
+  static double narrowArtHeight(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return math
+        .min(size.width * 0.7, size.height * 0.5)
+        .clamp(
+          HomeHeroBackdropTokens.narrowMinArtHeight,
+          HomeHeroBackdropTokens.narrowMaxArtHeight,
+        );
+  }
+
+  /// Where the stacked layout's text starts: over the artwork's faded end.
+  static double narrowTextTop(BuildContext context) =>
+      narrowArtHeight(context) - HomeHeroBackdropTokens.narrowTextOverlap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,18 +105,6 @@ class SourceHomeHero extends ConsumerWidget {
     void open() => context.push(sourceItemLocation(item.ref));
     final isEpisode = item.showTitle != null;
     final chips = [?item.subtitle, if (item.year case final y?) '$y'];
-
-    final poster = ClipRRect(
-      key: const Key('source-home-hero-poster'),
-      borderRadius: BorderRadius.circular(AppTheme.radiusHeroPoster),
-      child: item.poster == null
-          ? const _HeroFallback()
-          : SourceArtworkImage(
-              sourceId: sourceId,
-              art: item.poster!,
-              fallback: const _HeroFallback(),
-            ),
-    );
 
     final glass = GlassStyle.of(context);
     final infoColumn = Column(
@@ -160,16 +162,9 @@ class SourceHomeHero extends ConsumerWidget {
 
     // UP from the first rail lands on the hero's buttons, which sit at its
     // bottom. On a television this reveals the whole hero, not just the button.
-    final topPad = MediaQuery.paddingOf(context).top + 24;
     final backdrop = request == null
         ? null
-        : _backdrop(
-            context,
-            request,
-            wide: wide,
-            padding: padding,
-            top: topPad,
-          );
+        : _backdrop(context, request, wide: wide, padding: padding);
     return FocusRevealSection(
       child: Stack(
         clipBehavior: Clip.none,
@@ -178,28 +173,33 @@ class SourceHomeHero extends ConsumerWidget {
         fit: StackFit.passthrough,
         children: [
           ?backdrop,
-          _content(
-            context,
-            wide: wide,
-            padding: padding,
-            top: topPad,
-            poster: poster,
-            info: info,
-          ),
+          if (wide)
+            _wideContent(context, padding: padding, info: info)
+          else
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                padding,
+                // Keyed on the item, not the resolved request, so the text
+                // does not move when the artwork arrives.
+                art == null ? 24 : narrowTextTop(context),
+                padding,
+                32,
+              ),
+              child: info,
+            ),
         ],
       ),
     );
   }
 
   /// The artwork layer, positioned relative to the hero's own box: under the
-  /// rail and up to the window top on wide layouts, behind the poster on
-  /// stacked ones.
+  /// rail and up to the window top on wide layouts, above the text and fading
+  /// out behind its first line on stacked ones.
   Widget _backdrop(
     BuildContext context,
     ArtworkRequest request, {
     required bool wide,
     required double padding,
-    required double top,
   }) {
     // The page is inset by the rail and the hero's own box starts at the
     // column; the wide backdrop reaches back left under the rail.
@@ -223,79 +223,64 @@ class SourceHomeHero extends ConsumerWidget {
         child: layer,
       );
     }
-    final posterHeight =
-        narrowPosterWidth(context) * posterSize.height / posterSize.width;
     return Positioned(
       left: 0,
       right: 0,
       top: -bleedTop,
-      height:
-          bleedTop +
-          top +
-          posterHeight +
-          HomeHeroBackdropTokens.narrowPosterGap,
+      height: bleedTop + narrowArtHeight(context),
       child: layer,
     );
   }
 
-  Widget _content(
+  Widget _wideContent(
     BuildContext context, {
-    required bool wide,
     required double padding,
-    required double top,
-    required Widget poster,
     required Widget info,
   }) {
+    final top = MediaQuery.paddingOf(context).top + 24;
     return Padding(
       padding: EdgeInsets.fromLTRB(padding, top, padding, 32),
-      child: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                DecoratedBox(
-                  decoration: const BoxDecoration(
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color(0x73000000),
-                        blurRadius: 60,
-                        offset: Offset(0, 30),
-                      ),
-                    ],
-                  ),
-                  child: SizedBox(
-                    width: posterSize.width,
-                    height: posterSize.height,
-                    child: poster,
-                  ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x73000000),
+                  blurRadius: 60,
+                  offset: Offset(0, 30),
                 ),
-                const SizedBox(width: _wideGap),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: _maxTextWidth,
-                      ),
-                      child: info,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : Column(
-              children: [
-                // 60% of the screen, not of the padded column.
-                SizedBox(
-                  width: narrowPosterWidth(context),
-                  child: AspectRatio(
-                    aspectRatio: posterSize.width / posterSize.height,
-                    child: poster,
-                  ),
-                ),
-                const SizedBox(height: HomeHeroBackdropTokens.narrowPosterGap),
-                info,
               ],
             ),
+            child: SizedBox(
+              width: posterSize.width,
+              height: posterSize.height,
+              child: ClipRRect(
+                key: const Key('source-home-hero-poster'),
+                borderRadius: BorderRadius.circular(AppTheme.radiusHeroPoster),
+                child: item.poster == null
+                    ? const _HeroFallback()
+                    : SourceArtworkImage(
+                        sourceId: sourceId,
+                        art: item.poster!,
+                        fallback: const _HeroFallback(),
+                      ),
+              ),
+            ),
+          ),
+          const SizedBox(width: _wideGap),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _maxTextWidth),
+                child: info,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

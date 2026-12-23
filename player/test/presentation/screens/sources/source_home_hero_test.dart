@@ -7,6 +7,7 @@ import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/presentation/screens/sources/source_home_hero.dart';
+import 'package:player/presentation/screens/sources/source_home_hero_backdrop.dart';
 import 'package:player/presentation/widgets/ambient_backdrop_provider.dart';
 import 'package:player/presentation/widgets/artwork_image.dart';
 import 'package:player/l10n/gen/app_localizations.dart';
@@ -205,14 +206,10 @@ void main() {
     expect(find.text('Saltmarsh'), findsOneWidget);
   });
 
-  testWidgets('narrow: a centred 60% poster over full-width buttons', (
-    tester,
-  ) async {
+  testWidgets('narrow: no poster card, and full-width buttons', (tester) async {
     await _pump(tester, const Size(400, 800));
 
-    final poster = find.byKey(posterKey);
-    expect(tester.getSize(poster).width, 240);
-    expect(tester.getCenter(poster).dx, 200);
+    expect(find.byKey(posterKey), findsNothing);
     final play = tester.getSize(find.byKey(playKey));
     final more = tester.getSize(find.byKey(moreKey));
     final left = tester.getTopLeft(find.byKey(playKey)).dx;
@@ -442,31 +439,74 @@ void main() {
       expect(image(tester).fadeInDuration, Duration.zero);
     });
 
-    testWidgets('narrow: behind the poster, title on the plain ground', (
+    testWidgets('narrow: one edge-to-edge image, text over its faded end', (
       tester,
     ) async {
       // No rail below the wide layout.
-      await pumpInShell(tester, const Size(400, 800), inset: 0);
+      await pumpInShell(tester, const Size(400, 800), inset: 0, bleedTop: 100);
 
-      final backdrop = tester.getRect(find.byKey(backdropKey));
-      final poster = tester.getRect(find.byKey(posterKey));
-      expect(backdrop.left, 0);
-      expect(backdrop.right, 400);
-      expect(backdrop.top, 0);
-      expect(backdrop.overlaps(poster), isTrue);
       expect(
-        backdrop.bottom,
-        poster.bottom + 20,
-        reason: 'it ends where the title block begins',
+        tester.getRect(find.byKey(backdropKey)),
+        const Rect.fromLTRB(0, -100, 400, 280),
       );
-      expect(
-        tester.getTopLeft(find.text('Night Ferry')).dy,
-        greaterThanOrEqualTo(backdrop.bottom),
-      );
+      expect(find.byType(ArtworkImage), findsOneWidget);
+      // The year chip leads the text block.
+      final chip = tester.getTopLeft(find.byType(GlassBadge).first).dy;
+      expect(chip, 280 - HomeHeroBackdropTokens.narrowTextOverlap);
+      expect(tester.getCenter(find.text('Night Ferry')).dx, 200);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('narrow: the backdrop paints under the poster', (tester) async {
+    testWidgets('narrow: without a backdrop the poster is the one image', (
+      tester,
+    ) async {
+      await pumpInShell(
+        tester,
+        const Size(400, 800),
+        inset: 0,
+        item: const ItemSummary(
+          ref: ItemRef(
+            sourceId: fakeSourceId,
+            kind: ItemKind.movie,
+            externalId: 'night-ferry',
+          ),
+          title: 'Night Ferry',
+          poster: ArtworkRef('/art/night-ferry'),
+        ),
+      );
+
+      expect(find.byType(ArtworkImage), findsOneWidget);
+      expect(image(tester).imageUrl, contains('/art/night-ferry'));
+    });
+
+    testWidgets('narrow: no art at all leaves no gap above the title', (
+      tester,
+    ) async {
+      await pumpInShell(
+        tester,
+        const Size(400, 800),
+        inset: 0,
+        item: const ItemSummary(
+          ref: ItemRef(
+            sourceId: fakeSourceId,
+            kind: ItemKind.movie,
+            externalId: 'night-ferry',
+          ),
+          title: 'Night Ferry',
+        ),
+      );
+
+      expect(find.byKey(backdropKey), findsNothing);
+      expect(tester.getTopLeft(find.text('Night Ferry')).dy, 24);
+    });
+
+    testWidgets('a phone on its side gets shorter artwork', (tester) async {
+      await pumpInShell(tester, const Size(800, 400), inset: 0);
+
+      expect(tester.getRect(find.byKey(backdropKey)).height, 220);
+    });
+
+    testWidgets('narrow: the backdrop paints under the text', (tester) async {
       await pumpInShell(tester, const Size(400, 800), inset: 0);
 
       final stack = tester.widget<Stack>(

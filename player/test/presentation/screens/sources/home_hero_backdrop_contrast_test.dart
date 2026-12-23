@@ -137,6 +137,36 @@ void main() {
     );
   });
 
+  test('stacked text clears 4.5:1 where it meets the fading art', () {
+    final (stops, alphas) = HomeHeroBackdropTokens.maskCurve;
+    // The shortest artwork is the worst: the overlap is a fixed length, so
+    // it reaches furthest up the fade there.
+    const height = HomeHeroBackdropTokens.narrowMinArtHeight;
+    const t = 1 - HomeHeroBackdropTokens.narrowTextOverlap / height;
+    final below = stops.indexWhere((s) => s >= t);
+    final f = (t - stops[below - 1]) / (stops[below] - stops[below - 1]);
+    final alpha = alphas[below - 1] + (alphas[below] - alphas[below - 1]) * f;
+    final palette = Palettes.projectionBooth;
+    final bg = compositeOver(
+      _white.withValues(alpha: alpha),
+      palette.background,
+    );
+
+    expect(
+      contrastRatio(palette.textPrimary, bg),
+      greaterThanOrEqualTo(_aa),
+      reason: 'title',
+    );
+    expect(
+      contrastRatio(
+        palette.textPrimary,
+        compositeOver(_white.withValues(alpha: 0.12), bg),
+      ),
+      greaterThanOrEqualTo(_aa),
+      reason: 'chips',
+    );
+  });
+
   test('the art is opaque until the fade starts and gone at the bottom', () {
     final (stops, alphas) = HomeHeroBackdropTokens.maskCurve;
     expect(stops.first, 0.0);

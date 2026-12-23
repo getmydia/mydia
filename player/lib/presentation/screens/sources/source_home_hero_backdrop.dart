@@ -15,8 +15,8 @@ import '../../widgets/artwork_image.dart';
 /// which composites the scrim over worst-case white artwork, so a stop cannot
 /// drift without the test noticing.
 ///
-/// The art is never covered with a colour. A neutral black scrim sits on it
-/// only where text does, and the artwork plus its scrim are then faded out
+/// The art is never covered with a colour. On the wide layout a neutral black
+/// scrim sits on it only where text does, and the artwork plus its scrim are then faded out
 /// together by an alpha mask, so what is left of the hero is whatever the
 /// shell paints behind it.
 abstract final class HomeHeroBackdropTokens {
@@ -42,9 +42,14 @@ abstract final class HomeHeroBackdropTokens {
   static const double fadeStart = 0.55;
   static const int _fadeSteps = 10;
 
-  /// Gap between the stacked poster and the title block (the hero's own
-  /// spacer). The stacked backdrop ends here, fully faded.
-  static const narrowPosterGap = 20.0;
+  /// Bounds of the stacked layout's artwork below the hero's top edge.
+  static const double narrowMinArtHeight = 220;
+  static const double narrowMaxArtHeight = 360;
+
+  /// How far the stacked layout's text reaches up into the artwork's fade.
+  /// No scrim sits there, so this has to stay where the mask has already
+  /// taken most of the art away.
+  static const double narrowTextOverlap = 32;
 
   /// The alpha mask: (stops, alphas) for a top-to-bottom gradient.
   static (List<double>, List<double>) get maskCurve {

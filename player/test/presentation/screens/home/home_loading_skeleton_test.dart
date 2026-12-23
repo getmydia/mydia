@@ -88,14 +88,26 @@ void main() {
       },
     );
 
-    testWidgets('narrow, the placeholder poster is 60% wide and centred', (
+    testWidgets('narrow, the artwork block fills the inset above the text', (
       tester,
     ) async {
-      await _pump(tester, const Size(400, 800));
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: HomeLoadingSkeleton(topInset: 100)),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
 
-      final poster = find.byKey(HomeLoadingSkeleton.heroPosterKey);
-      expect(tester.getSize(poster).width, 240);
-      expect(tester.getCenter(poster).dx, 200);
+      expect(find.byKey(HomeLoadingSkeleton.heroPosterKey), findsNothing);
+      // The artwork is 280 tall (70% of the width); the text reaches 32 up
+      // into it.
+      expect(
+        tester.getRect(find.byKey(HomeLoadingSkeleton.heroArtKey)),
+        const Rect.fromLTRB(0, 0, 400, 348),
+      );
     });
 
     testWidgets('the first rail draws 320-wide landscape cards', (
