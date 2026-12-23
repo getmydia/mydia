@@ -1,0 +1,610 @@
+//! The whole text track, extracted a chunk at a time behind playback.
+//!
+//! Extracting a track in one go reads the whole media file as fast as the disk
+//! allows, against the encoder of the same playback. A fill starts at the
+//! playhead and rests after each chunk as long as it took, so it has the disk
+//! half of the time at most. Players poll for the result, and a fill nobody
+//! polls for stops; its finished chunks stay for the next request.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+use mydia_library::files::PlayableFile;
+use uuid::Uuid;
+
+use crate::Subtitles;
+use crate::cues::{self, Cue};
+use crate::delivery::{EXTRACT_TIMEOUT, cache_path, failure_reason, log_extraction, write_cache};
+use crate::error::SubtitlesError;
+use crate::format::Fmt;
+use crate::offset;
+use crate::window::extract_range;
+
+/// Where the full text of a track stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FillState {
+    /// The `WebVTT` file of the whole track, offset applied.
+    Ready(PathBuf),
+    /// Being extracted; ask again soon, which also keeps it going.
+    Pending,
+    /// The extraction failed; a later request tries again.
+    Failed,
+}
+
+/// How a fill is paced. Tests shorten these.
+#[derive(Debug, Clone, Copy)]
+pub struct FillTuning {
+    /// Playback time per chunk, in whole seconds.
+    pub chunk: Duration,
+    /// A fill stops when nobody asked for it this long.
+    pub idle: Duration,
+    /// A stopped fill's chunks are dropped after this long without a request.
+    pub keep: Duration,
+    /// How long a failure is answered before a request starts over.
+    pub retry_after: Duration,
+}
+
+impl Default for FillTuning {
+    fn default() -> Self {
+        Self {
+            chunk: Duration::from_mins(2),
+            idle: Duration::from_mins(1),
+            keep: Duration::from_mins(10),
+            retry_after: Duration::from_mins(1),
+        }
+    }
+}
+
+static FILLS: LazyLock<Fills> = LazyLock::new(Fills::default);
+static CHUNKS_EXTRACTED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+/// The chunk indexes this process ran ffmpeg for, in order, a retry included.
+#[doc(hidden)]
+pub fn chunks_extracted() -> Vec<u32> {
+    lock(&CHUNKS_EXTRACTED).clone()
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One track of one version of a media file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Key {
+    file_id: Uuid,
+    index: u32,
+    mtime: Option<SystemTime>,
+    size: u64,
+}
+
+impl Key {
+    fn cached(&self, offset_ms: i32) -> PathBuf {
+        cache_path(
+            self.file_id,
+            self.index,
+            (self.mtime, self.size),
+            Fmt::Vtt,
+            offset_ms,
+        )
+    }
+}
+
+/// What is known of one track. Locked for moments only, never across an await.
+#[derive(Debug)]
+struct Progress {
+    /// Finished chunks by index, in the file's own time.
+    chunks: BTreeMap<u32, Vec<Cue>>,
+    last_request: Instant,
+    running: bool,
+    failed_at: Option<Instant>,
+}
+
+#[derive(Debug)]
+struct Fill(Mutex<Progress>);
+
+/// The fills under way, stopped or failed. This lock is taken before a fill's
+/// own, never after it.
+#[derive(Debug, Default)]
+struct Fills(Mutex<HashMap<Key, Arc<Fill>>>);
+
+/// What a request found.
+#[derive(Debug)]
+enum Answer {
+    /// Nothing was running: the caller must run this.
+    Start(Run),
+    Running,
+    Failed,
+}
+
+impl Fills {
+    /// Notes a request for `key`, and forgets fills nobody wants any more.
+    /// Whoever is told to start holds the running flag already, so of
+    /// concurrent requests one starts a task.
+    fn request(&self, key: Key, tuning: FillTuning) -> Answer {
+        let mut fills = lock(&self.0);
+        fills.retain(|_, fill| {
+            let progress = lock(&fill.0);
+            progress.running || progress.last_request.elapsed() < tuning.keep
+        });
+        let fill = fills.entry(key).or_insert_with(|| {
+            Arc::new(Fill(Mutex::new(Progress {
+                chunks: BTreeMap::new(),
+                last_request: Instant::now(),
+                running: false,
+                failed_at: None,
+            })))
+        });
+        let mut progress = lock(&fill.0);
+        progress.last_request = Instant::now();
+        if progress.running {
+            return Answer::Running;
+        }
+        if progress
+            .failed_at
+            .is_some_and(|at| at.elapsed() < tuning.retry_after)
+        {
+            return Answer::Failed;
+        }
+        progress.failed_at = None;
+        progress.running = true;
+        Answer::Start(Run {
+            fill: Arc::clone(fill),
+            stopped: false,
+        })
+    }
+
+    /// Forgets a fill whose file is written, before its running flag is
+    /// released: a request sees it running, or finds the file.
+    fn finish(&self, key: &Key, run: Run) {
+        lock(&self.0).remove(key);
+        drop(run);
+    }
+}
+
+/// The one running task of a fill. Dropping it without [`Run::stop_if_idle`]
+/// having stopped it marks the fill failed, so a panic does too.
+#[derive(Debug)]
+struct Run {
+    fill: Arc<Fill>,
+    stopped: bool,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        // Once stopped, the flag may be another task's.
+        if !self.stopped {
+            let mut progress = lock(&self.fill.0);
+            progress.running = false;
+            progress.failed_at = Some(Instant::now());
+        }
+    }
+}
+
+impl Run {
+    /// Stops when the last request is `idle` old. Decided and released under
+    /// one lock: a request comes before it and keeps the fill going, or after
+    /// it and starts a new task.
+    fn stop_if_idle(&mut self, idle: Duration) -> bool {
+        let mut progress = lock(&self.fill.0);
+        if progress.last_request.elapsed() < idle {
+            return false;
+        }
+        progress.running = false;
+        self.stopped = true;
+        true
+    }
+
+    fn next_chunk(&self, plan: Plan) -> Option<u32> {
+        plan.next(&lock(&self.fill.0).chunks)
+    }
+
+    fn store(&self, chunk: u32, cues: Vec<Cue>) {
+        lock(&self.fill.0).chunks.insert(chunk, cues);
+    }
+
+    fn body(&self, offset_ms: i32) -> String {
+        body(&lock(&self.fill.0).chunks, i64::from(offset_ms))
+    }
+}
+
+/// The track of all `chunks`, shifted by `offset_ms`.
+fn body(chunks: &BTreeMap<u32, Vec<Cue>>, offset_ms: i64) -> String {
+    let mut cues: Vec<Cue> = chunks
+        .values()
+        .flatten()
+        // Left to the shift, a dropped cue would orphan the text after a blank
+        // line in it.
+        .filter(|cue| cue.end_ms + offset_ms > 0)
+        .cloned()
+        .collect();
+    // Stable, so cues that start together keep the file's order.
+    cues.sort_by_key(|cue| cue.start_ms);
+    offset::shift(&cues::render(&cues), "vtt", offset_ms)
+}
+
+/// The chunks of a track and the one to begin with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Plan {
+    chunk_s: u64,
+    count: u32,
+    first: u32,
+}
+
+impl Plan {
+    /// `None` when the duration is unknown or makes no sense. `position_ms` is
+    /// in the file's own time.
+    fn new(duration_s: Option<f64>, position_ms: i64, chunk: Duration) -> Option<Self> {
+        let duration = Duration::try_from_secs_f64(duration_s?)
+            .ok()
+            .filter(|d| !d.is_zero())?;
+        let chunk_s = chunk.as_secs().max(1);
+        let count = duration
+            .as_millis()
+            .div_ceil(u128::from(chunk_s) * 1000)
+            .max(1);
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        let first = u64::try_from(position_ms).unwrap_or(0) / 1000 / chunk_s;
+        Some(Self {
+            chunk_s,
+            count,
+            first: u32::try_from(first).unwrap_or(u32::MAX).min(count - 1),
+        })
+    }
+
+    /// The first chunk not `done`, from the first one to the end, then from
+    /// the beginning.
+    fn next(self, done: &BTreeMap<u32, Vec<Cue>>) -> Option<u32> {
+        (self.first..self.count)
+            .chain(0..self.first)
+            .find(|chunk| !done.contains_key(chunk))
+    }
+
+    /// Where `chunk` starts and ends, in seconds. The last one has no end, so
+    /// a stored duration that is too short loses nothing.
+    fn range(self, chunk: u32) -> (u64, Option<u64>) {
+        let from = u64::from(chunk) * self.chunk_s;
+        (
+            from,
+            (chunk + 1 < self.count).then_some(from + self.chunk_s),
+        )
+    }
+}
+
+/// How a task ended other than by failing.
+enum Ended {
+    Written,
+    Idle,
+}
+
+/// The task that extracts what is missing and writes the file.
+struct Filler {
+    service: Subtitles,
+    file: PlayableFile,
+    key: Key,
+    /// `None` when the duration is unknown: the track is extracted in one go.
+    plan: Option<Plan>,
+    idle: Duration,
+    run: Run,
+}
+
+impl Filler {
+    async fn run(mut self) {
+        // A fill that ended since the request looked may have written it.
+        if self.written().await.is_ok_and(|written| written) {
+            FILLS.finish(&self.key, self.run);
+            return;
+        }
+        let started = Instant::now();
+        let ended = match self.plan {
+            Some(plan) => self.fill(plan).await,
+            None => self.extract_whole().await,
+        };
+        if matches!(ended, Ok(Ended::Idle)) {
+            return;
+        }
+        log_extraction(
+            self.key.file_id,
+            self.key.index,
+            "fill",
+            started.elapsed(),
+            self.key.size,
+            ended.as_ref().err(),
+        );
+        if ended.is_ok() {
+            FILLS.finish(&self.key, self.run);
+        }
+    }
+
+    async fn offset_ms(&self) -> Result<i32, String> {
+        self.service
+            .offset_ms(self.key.file_id, &self.key.index.to_string())
+            .await
+            .map_err(failure_reason)
+    }
+
+    /// Whether the file for the track's current offset is there.
+    async fn written(&self) -> Result<bool, String> {
+        Ok(exists(&self.key.cached(self.offset_ms().await?)).await)
+    }
+
+    async fn fill(&mut self, plan: Plan) -> Result<Ended, String> {
+        let mut rest = Duration::ZERO;
+        let mut retrying = false;
+        while let Some(chunk) = self.run.next_chunk(plan) {
+            tokio::time::sleep(rest).await;
+            if self.run.stop_if_idle(self.idle) {
+                return Ok(Ended::Idle);
+            }
+            let started = Instant::now();
+            match self.extract_chunk(plan, chunk).await {
+                Ok(cues) => {
+                    self.run.store(chunk, cues);
+                    retrying = false;
+                }
+                Err(reason) if retrying => return Err(reason),
+                Err(_) => retrying = true,
+            }
+            rest = started.elapsed();
+        }
+        let offset_ms = self.offset_ms().await?;
+        let path = self.key.cached(offset_ms);
+        write_cache(&path, &self.run.body(offset_ms)).await;
+        require_written(&path).await
+    }
+
+    /// The cues that start in `chunk`.
+    async fn extract_chunk(&self, plan: Plan, chunk: u32) -> Result<Vec<Cue>, String> {
+        // Asked again each time: a presigned URL expires.
+        let (input, mtime, size) = self
+            .service
+            .media_input(&self.file)
+            .await
+            .map_err(failure_reason)?;
+        if (mtime, size) != (self.key.mtime, self.key.size) {
+            return Err("the media file was replaced".to_owned());
+        }
+        lock(&CHUNKS_EXTRACTED).push(chunk);
+        let (from_s, to_s) = plan.range(chunk);
+        let mut cues = extract_range(&input, self.key.index, from_s, to_s, EXTRACT_TIMEOUT)
+            .await
+            .map_err(failure_reason)?;
+        cues.retain(|cue| {
+            let start_s = u64::try_from(cue.start_ms).unwrap_or(0) / 1000;
+            start_s >= from_s && to_s.is_none_or(|to| start_s < to)
+        });
+        Ok(cues)
+    }
+
+    async fn extract_whole(&self) -> Result<Ended, String> {
+        // Read first: a change meanwhile leaves the file of the old offset,
+        // and the next request extracts again for the new one.
+        let path = self.key.cached(self.offset_ms().await?);
+        self.service
+            .deliver(&self.file, &self.key.index.to_string(), Fmt::Vtt)
+            .await
+            .map_err(failure_reason)?;
+        require_written(&path).await
+    }
+}
+
+async fn exists(path: &Path) -> bool {
+    tokio::fs::try_exists(path).await.unwrap_or(false)
+}
+
+/// [`write_cache`] only logs a failure.
+async fn require_written(path: &Path) -> Result<Ended, String> {
+    if exists(path).await {
+        Ok(Ended::Written)
+    } else {
+        Err("the filled track could not be written".to_owned())
+    }
+}
+
+impl Subtitles {
+    /// The whole of embedded text track `index` as `WebVTT`, the track's offset
+    /// applied. Without a cached copy it is extracted in the background, from
+    /// playback position `start_at_s` onwards and then from the beginning.
+    /// Each call keeps that going, so callers poll.
+    pub async fn full_vtt(
+        &self,
+        file: &PlayableFile,
+        index: u32,
+        start_at_s: u64,
+    ) -> Result<FillState, SubtitlesError> {
+        self.full_vtt_tuned(file, index, start_at_s, FillTuning::default())
+            .await
+    }
+
+    /// [`Subtitles::full_vtt`] at a test's pace.
+    #[doc(hidden)]
+    pub async fn full_vtt_tuned(
+        &self,
+        file: &PlayableFile,
+        index: u32,
+        start_at_s: u64,
+        tuning: FillTuning,
+    ) -> Result<FillState, SubtitlesError> {
+        let offset_ms = self.offset_ms(file.id, &index.to_string()).await?;
+        let (_, mtime, size) = self.media_input(file).await?;
+        let key = Key {
+            file_id: file.id,
+            index,
+            mtime,
+            size,
+        };
+        let cached = key.cached(offset_ms);
+        if exists(&cached).await {
+            return Ok(FillState::Ready(cached));
+        }
+        self.require_text_track(file, index).await?;
+        let run = match FILLS.request(key, tuning) {
+            Answer::Start(run) => run,
+            Answer::Running => return Ok(FillState::Pending),
+            Answer::Failed => return Ok(FillState::Failed),
+        };
+        let position_ms = i64::try_from(start_at_s.saturating_mul(1000))
+            .unwrap_or(i64::MAX)
+            .saturating_sub(i64::from(offset_ms));
+        let filler = Filler {
+            service: self.clone(),
+            file: file.clone(),
+            key,
+            plan: Plan::new(file.duration, position_ms, tuning.chunk),
+            idle: tuning.idle,
+            run,
+        };
+        tokio::spawn(filler.run());
+        Ok(FillState::Pending)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOUR: Duration = Duration::from_hours(1);
+
+    fn key(index: u32) -> Key {
+        Key {
+            file_id: Uuid::nil(),
+            index,
+            mtime: None,
+            size: 1,
+        }
+    }
+
+    fn start(fills: &Fills, key: Key, tuning: FillTuning) -> Run {
+        match fills.request(key, tuning) {
+            Answer::Start(run) => run,
+            other => unreachable!("expected a start, got {other:?}"),
+        }
+    }
+
+    fn cue(start_ms: i64, text: &str) -> Cue {
+        let line = offset::shift("WEBVTT\n\n00:00.000 --> 00:00.500\n", "vtt", start_ms);
+        let mut cue = cues::parse(&line).remove(0);
+        cue.block = format!("{}\n{text}", cue.block);
+        cue
+    }
+
+    #[test]
+    fn one_of_many_requests_starts() {
+        let fills = Fills::default();
+        let run = start(&fills, key(1), FillTuning::default());
+        for _ in 0..2 {
+            let answer = fills.request(key(1), FillTuning::default());
+            assert!(matches!(answer, Answer::Running), "{answer:?}");
+        }
+        drop(run);
+    }
+
+    #[test]
+    fn a_request_as_the_task_stops_is_never_lost() {
+        let fills = Fills::default();
+        let tuning = FillTuning::default();
+        let mut stopping = start(&fills, key(1), tuning);
+        // Before the decision: the task sees it and goes on.
+        assert!(!stopping.stop_if_idle(HOUR));
+        stopping.store(3, vec![]);
+        // After it: a new task starts, and the old one's end does not take the
+        // running flag from it.
+        assert!(stopping.stop_if_idle(Duration::ZERO));
+        let next = start(&fills, key(1), tuning);
+        drop(stopping);
+        assert!(matches!(fills.request(key(1), tuning), Answer::Running));
+        assert_eq!(lock(&next.fill.0).chunks.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_panicked_task_leaves_a_failure_that_can_be_retried() {
+        let fills = Fills::default();
+        let tuning = FillTuning::default();
+        let run = start(&fills, key(1), tuning);
+        run.store(3, vec![]);
+        let task = tokio::spawn(async move {
+            let _run = run;
+            panic!("boom");
+        });
+        assert!(task.await.is_err_and(|e| e.is_panic()));
+
+        assert!(matches!(fills.request(key(1), tuning), Answer::Failed));
+        let now = FillTuning {
+            retry_after: Duration::ZERO,
+            ..tuning
+        };
+        let again = start(&fills, key(1), now);
+        assert_eq!(lock(&again.fill.0).chunks.len(), 1);
+    }
+
+    #[test]
+    fn eviction_spares_a_running_fill() {
+        let fills = Fills::default();
+        let forget = FillTuning {
+            keep: Duration::ZERO,
+            ..FillTuning::default()
+        };
+        let running = start(&fills, key(1), forget);
+        let mut stopped = start(&fills, key(2), forget);
+        assert!(stopped.stop_if_idle(Duration::ZERO));
+
+        let other = start(&fills, key(3), forget);
+        let kept = lock(&fills.0);
+        assert!(kept.contains_key(&key(1)));
+        assert!(!kept.contains_key(&key(2)));
+        drop(kept);
+        drop((running, other));
+    }
+
+    #[test]
+    fn a_finished_fill_is_forgotten() {
+        let fills = Fills::default();
+        let run = start(&fills, key(1), FillTuning::default());
+        fills.finish(&key(1), run);
+        assert!(lock(&fills.0).is_empty());
+    }
+
+    #[test]
+    fn a_plan_covers_the_duration_from_the_position() {
+        let chunk = Duration::from_secs(20);
+        let first = |ms| Plan::new(Some(300.0), ms, chunk).map(|p| (p.count, p.first));
+        assert_eq!(first(0), Some((15, 0)));
+        assert_eq!(first(130_000), Some((15, 6)));
+        assert_eq!(first(-5_000), Some((15, 0)));
+        assert_eq!(first(i64::MAX), Some((15, 14)));
+
+        let longer = Plan::new(Some(300.5), 0, chunk).map(|p| p.count);
+        assert_eq!(longer, Some(16));
+        for unknown in [None, Some(0.0), Some(-1.0), Some(f64::NAN)] {
+            assert_eq!(Plan::new(unknown, 0, chunk), None, "{unknown:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_last_chunk_is_open_ended() {
+        let plan = Plan::new(Some(50.0), 0, Duration::from_secs(20));
+        let ranges = plan.map(|p| [0, 1, 2].map(|chunk| p.range(chunk)));
+        assert_eq!(ranges, Some([(0, Some(20)), (20, Some(40)), (40, None)]));
+    }
+
+    #[test]
+    fn the_body_is_in_start_order_and_keeps_ties() {
+        let chunks = BTreeMap::from([
+            (1, vec![cue(9_000, "c"), cue(8_000, "a"), cue(8_000, "b")]),
+            (0, vec![cue(0, "gone\n\nwith it"), cue(5_000, "first")]),
+        ]);
+        let texts = |offset_ms| {
+            let cues = cues::parse(&body(&chunks, offset_ms));
+            let shown = |c: &Cue| (c.start_ms, c.block.lines().skip(1).collect::<String>());
+            cues.iter().map(shown).collect::<Vec<_>>()
+        };
+        let all = |offset: i64| {
+            [(5_000, "first"), (8_000, "a"), (8_000, "b"), (9_000, "c")]
+                .map(|(ms, text)| (ms + offset, text.to_owned()))
+        };
+        assert_eq!(texts(0)[1..], all(0));
+        assert_eq!(texts(-1_000), all(-1_000));
+        assert!(!body(&chunks, -1_000).contains("with it"));
+    }
+}

@@ -22,13 +22,14 @@ use mydia_subtitles::format::Fmt;
 use mydia_subtitles::{Subtitles, SubtitlesError, TrackId};
 use uuid::Uuid;
 
-/// A 300 s video with the cue `cue <t>` at every even second `t`.
-fn fixture(dir: &Path) -> std::path::PathBuf {
+/// A 300 s video with the cue `cue <t>` at every even second `t`, and one from
+/// 39.5 s to 41 s.
+pub fn fixture(dir: &Path) -> std::path::PathBuf {
     fixture_with(dir, None)
 }
 
 /// [`fixture`] with an audio track in the `audio` codec.
-fn fixture_with(dir: &Path, audio: Option<&str>) -> std::path::PathBuf {
+pub fn fixture_with(dir: &Path, audio: Option<&str>) -> std::path::PathBuf {
     let mut srt = String::new();
     for t in (0..300).step_by(2) {
         let (m, s) = (t / 60, t % 60);
@@ -38,6 +39,9 @@ fn fixture_with(dir: &Path, audio: Option<&str>) -> std::path::PathBuf {
             t / 2 + 1
         )
         .unwrap();
+        if t == 38 {
+            srt.push_str("0\n00:00:39,500 --> 00:00:41,000\nacross\n\n");
+        }
     }
     let synth = Synth {
         seconds: 300,
@@ -66,7 +70,7 @@ fn sparse_fixture(dir: &Path) -> std::path::PathBuf {
 }
 
 /// `source` stored as a movie file, and its subtitle stream's index.
-async fn stored(env: &Env, source: &Path) -> (Uuid, PlayableFile, u32) {
+pub async fn stored(env: &Env, source: &Path) -> (Uuid, PlayableFile, u32) {
     let ann = env.user(None).await;
     let movie = env.movie("movie").await;
     let bytes = std::fs::read(source).unwrap();

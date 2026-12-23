@@ -33,7 +33,7 @@ use crate::offset;
 use crate::tracks::TrackId;
 
 const CACHE_ROOT: &str = "mydia-subtitles";
-const EXTRACT_TIMEOUT: Duration = Duration::from_mins(10);
+pub(crate) const EXTRACT_TIMEOUT: Duration = Duration::from_mins(10);
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 /// Full extractions started in this process (tests count them to check the
@@ -327,7 +327,7 @@ impl Drop for RemoveOnDrop {
 }
 
 /// Writes a temporary file and renames it, so no reader sees a partial body.
-async fn write_cache(path: &Path, body: &str) {
+pub(crate) async fn write_cache(path: &Path, body: &str) {
     let Some(dir) = path.parent() else { return };
     let tmp = PathBuf::from(format!(
         "{}.tmp-{}-{}",
