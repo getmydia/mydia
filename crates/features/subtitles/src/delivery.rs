@@ -6,8 +6,8 @@
 //! serves a stale body).
 //!
 //! An extraction reads the whole media file, so it runs in its own task:
-//! callers of one cache path share it, and it finishes and is cached even when
-//! every caller has hung up.
+//! callers of one cache path share its result, success or failure, and it
+//! finishes and is cached even when every caller has hung up.
 
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsString;
@@ -25,7 +25,7 @@ use uuid::Uuid;
 use crate::Subtitles;
 use crate::entities::{subtitle_track_settings, subtitles};
 use crate::error::SubtitlesError;
-use crate::flight::gate;
+use crate::flight;
 use crate::format::{self, Fmt};
 use crate::offset;
 use crate::tracks::TrackId;
@@ -144,10 +144,10 @@ impl Subtitles {
             source_bytes: size,
             cached,
         };
-        // Its own task: dropping this handle leaves the extraction running.
-        tokio::spawn(extraction.run())
+        // Shared and detached: callers of this cache path get one outcome.
+        flight::share(&extraction.cached.clone(), extraction.run())
             .await
-            .map_err(|e| SubtitlesError::Extraction(e.to_string()))?
+            .map_err(SubtitlesError::Extraction)
     }
 }
 
@@ -163,16 +163,20 @@ struct FullExtraction {
 }
 
 impl FullExtraction {
-    async fn run(self) -> Result<String, SubtitlesError> {
-        let gate = gate(&self.cached);
-        let _held = gate.lock().await;
-        // Whoever held the gate may have written it.
+    async fn run(self) -> Result<String, String> {
+        // A run that ended since the caller looked may have written it.
         if let Ok(body) = tokio::fs::read_to_string(&self.cached).await {
             return Ok(body);
         }
         EXTRACTIONS_STARTED.fetch_add(1, Ordering::Relaxed);
         let started = Instant::now();
-        let extracted = extract(&self.input, self.index, self.format).await;
+        let extracted = extract(&self.input, self.index, self.format)
+            .await
+            .map_err(|error| match error {
+                // Its message hides ffmpeg's own.
+                SubtitlesError::Extraction(reason) => reason,
+                other => other.to_string(),
+            });
         self.log(started.elapsed(), extracted.as_ref().err());
         let shifted = offset::shift(&extracted?, self.format.as_str(), i64::from(self.offset_ms));
         write_cache(&self.cached, &shifted).await;
@@ -180,9 +184,9 @@ impl FullExtraction {
     }
 
     /// Logged here because no caller may be left to hear of it.
-    fn log(&self, elapsed: Duration, failure: Option<&SubtitlesError>) {
+    fn log(&self, elapsed: Duration, failure: Option<&String>) {
         let elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
-        let Some(error) = failure else {
+        let Some(reason) = failure else {
             tracing::info!(
                 file_id = %self.file_id,
                 track = self.index,
@@ -192,11 +196,6 @@ impl FullExtraction {
                 "subtitle extracted"
             );
             return;
-        };
-        // `Extraction`'s message hides ffmpeg's own.
-        let reason = match error {
-            SubtitlesError::Extraction(reason) => reason.clone(),
-            other => other.to_string(),
         };
         tracing::warn!(
             file_id = %self.file_id,
