@@ -33,6 +33,7 @@ use super::prowlarr::{
 };
 use super::scope;
 use super::session::{SessionManager, parse_config};
+use super::support::EngineSupport;
 use crate::adapters::SearchOptions;
 use crate::adapters::cardigann::{
     CardigannConfig, SearchOutcome, search_defined, search_defined_with_session,
@@ -590,6 +591,7 @@ impl CardigannEngines {
             active: state.active(),
             cache_bytes: state.cache_bytes,
             transition: state.transition.clone(),
+            verified_on: EngineSupport::bundled().verified_on,
         }
     }
 

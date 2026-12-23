@@ -694,6 +694,7 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
         assert_eq!(def["id"], definition_id.to_string());
         assert_eq!(def["indexer_id"], "api-fake");
         assert_eq!(def["in_library"], false);
+        assert_eq!(def["verified_engines"], json!([]));
 
         // The configure dialog gets the settings the definition declares.
         let settings_path =

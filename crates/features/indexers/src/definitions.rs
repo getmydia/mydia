@@ -23,7 +23,8 @@ use uuid::Uuid;
 use crate::admin::{CardigannHealth, tracker_rollup};
 use crate::cardigann;
 use crate::cardigann::engine::{BuiltinEngine, CALL_TIMEOUT, CardigannEngines};
-use crate::cardigann::prowlarr::EngineRequest;
+use crate::cardigann::prowlarr::{EngineKind, EngineRequest};
+use crate::cardigann::support::EngineSupport;
 use crate::entities::{cardigann_definitions, cardigann_search_sessions};
 use crate::error::IndexerError;
 use crate::health::RuntimeState;
@@ -88,12 +89,18 @@ pub struct DefinitionView {
     pub last_synced_at: Option<DateTime<Utc>>,
     pub inserted_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// The engines whose results matched Prowlarr's on this tracker. Empty
+    /// when neither was verified, which does not mean that it is broken.
+    pub verified_engines: Vec<EngineKind>,
 }
 
 impl From<cardigann_definitions::Model> for DefinitionView {
     fn from(m: cardigann_definitions::Model) -> Self {
         let parse = |raw: &str| serde_json::from_str::<Value>(raw).unwrap_or(Value::Null);
         Self {
+            verified_engines: EngineSupport::bundled()
+                .verified_engines(&m.indexer_id)
+                .to_vec(),
             id: m.id.0.to_string(),
             indexer_id: m.indexer_id,
             name: m.name,

@@ -37,6 +37,7 @@ use mydia_indexers::cardigann::prowlarr::{
     Artifact, DeliveryError, EngineKind, EngineRequest, EngineRun, GrabFailure, LoadedEngine,
     ProwlarrSource,
 };
+use mydia_indexers::cardigann::support::EngineSupport;
 use mydia_indexers::configs::TrackerRuleInput;
 use mydia_indexers::download::{CardigannDownloadResolution, ResolvedDownload};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
@@ -484,6 +485,7 @@ fn idle(desired: EngineKind, active: EngineKind) -> CardigannEngineStatus {
         active,
         cache_bytes: None,
         transition: None,
+        verified_on: EngineSupport::bundled().verified_on,
     }
 }
 

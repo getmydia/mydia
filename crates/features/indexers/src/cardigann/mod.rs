@@ -17,6 +17,7 @@ pub mod result;
 pub mod scope;
 pub mod selector;
 pub mod session;
+pub mod support;
 pub mod template;
 
 use std::collections::{BTreeMap, BTreeSet};

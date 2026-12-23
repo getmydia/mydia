@@ -23,6 +23,7 @@ use mydia_http::{AppState, Feature, api_router};
 use mydia_indexers::IndexersFeature;
 use mydia_indexers::cardigann::engine::CardigannEngineChanged;
 use mydia_indexers::cardigann::prowlarr::{DeliveryError, EngineKind};
+use mydia_indexers::cardigann::support::EngineSupport;
 use mydia_indexers::settings::CARDIGANN_ENGINE;
 use mydia_settings::Settings;
 use serde_json::{Value, json};
@@ -145,6 +146,7 @@ async fn engine_status_has_the_documented_shape() {
             "active": "builtin",
             "cache_bytes": null,
             "transition": null,
+            "verified_on": EngineSupport::bundled().verified_on,
         })
     );
 
@@ -168,6 +170,7 @@ async fn engine_status_has_the_documented_shape() {
                 "error": null,
                 "retry_at": null,
             },
+            "verified_on": EngineSupport::bundled().verified_on,
         })
     );
 
@@ -257,6 +260,7 @@ async fn no_engine_is_fetched_while_cardigann_is_disabled() {
         "active": "builtin",
         "cache_bytes": null,
         "transition": null,
+        "verified_on": EngineSupport::bundled().verified_on,
     });
 
     let (status, body) = api.choose("prowlarr").await;
