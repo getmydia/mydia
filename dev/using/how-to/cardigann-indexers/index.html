@@ -1022,6 +1022,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Supported Indexers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#verified-trackers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verified trackers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#regression-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Regression tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3904,6 +3932,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Supported Indexers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#verified-trackers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verified trackers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#regression-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Regression tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4249,8 +4305,8 @@ is a separate indexer manager Mydia connects to.</p>
 </tr>
 <tr>
 <td><strong>Matches Prowlarr's results</strong></td>
-<td>Can differ on some trackers</td>
-<td>Runs Prowlarr's own code</td>
+<td>On 19 of 38 public trackers (<a href="#verified-trackers">checked on 2026-12-23</a>)</td>
+<td>On 35 of the same 38; runs Prowlarr's own code</td>
 <td>It is Prowlarr</td>
 </tr>
 <tr>
@@ -4447,9 +4503,43 @@ file. Mydia ignores it and logs a warning.</p>
 <h2 id="supported-indexers">Supported Indexers</h2>
 <p>Mydia syncs the full upstream definition catalogue. Coverage is strongest for
 public trackers.</p>
-<p><strong>Covered by regression tests:</strong></p>
+<h3 id="verified-trackers">Verified trackers</h3>
+<p>On the Indexers page, <strong>Verified</strong> means that searches on that tracker gave the
+same results as a real Prowlarr with the engine you use. <strong>Verified on
+Prowlarr-based</strong> or <strong>Verified on Built-in</strong> means that only the other engine
+did, and the engine cards under <strong>Change</strong> name the trackers that only they are
+verified on. Point at the badge to see when it was checked.</p>
+<p>The badges come from a comparison we run now and then, and each Mydia version
+carries the results of the latest one. On 2026-12-23 it covered 78 public
+trackers, with two searches on each. Prowlarr found something on 38 of them:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Same results as Prowlarr</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prowlarr-based engine</td>
+<td>35 of 38</td>
+</tr>
+<tr>
+<td>Built-in engine</td>
+<td>19 of 38</td>
+</tr>
+</tbody>
+</table>
+<p>"The same" allows for 5% of the releases to differ, since a tracker's list can
+change between two searches. On eight of its other 19 trackers, the built-in engine
+does not recognise the category of most releases. Automatic searches skip those
+releases.</p>
+<p>No badge does not mean that a tracker is broken. It was not compared (private
+trackers need an account), Prowlarr could not reach it either, or the results
+were not the same.</p>
+<h3 id="regression-tests">Regression tests</h3>
 <p>These indexers have captured responses in the test suite, so their parsing is
-verified on every build.</p>
+checked on every build.</p>
 <ul>
 <li>1337x</li>
 <li>blueroms</li>
