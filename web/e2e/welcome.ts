@@ -1,8 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 
-/** A new account's first sign-in opens the guided setup; leave it for Home. */
+/**
+ * After a sign-in: a new account gets the guided setup, which this leaves for
+ * Home. An account an earlier attempt made has been through it already.
+ */
 export async function skipWelcome(page: Page) {
-  await expect(page).toHaveURL(/\/welcome/);
-  await page.getByRole("button", { name: "Skip setup" }).click();
+  const skip = page.getByRole("button", { name: "Skip setup" });
+  await expect(skip.or(page.getByRole("heading", { name: "Welcome to Mydia" }))).toBeVisible();
+  if (await skip.isVisible()) {
+    await skip.click();
+  }
   await expect(page).toHaveURL(/\/$/);
 }

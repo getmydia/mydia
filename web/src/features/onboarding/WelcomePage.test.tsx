@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { meQuery } from "../../app/auth";
 import { renderApp, type stubApi, UNAUTHORIZED, user } from "../../test/app";
 import { openWelcome, savedPrefs, sent, stubServer } from "./testing";
 
@@ -231,4 +232,65 @@ test("setup_leads_into_the_flow", async () => {
   click("Continue to Mydia");
   await look();
   expect(router.state.location.pathname).toBe("/welcome");
+});
+
+/** A preferences reply that stays unread until `finish` is called. */
+function slowReply(body: unknown) {
+  let finish = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      finish = () => {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+        controller.close();
+      };
+    },
+  });
+  return { reply: { stream }, finish };
+}
+
+test("a_late_save_does_not_move_someone_who_left_the_step", async () => {
+  const slow = slowReply({ onboarding: "pending" });
+  const calls = stubServer({
+    role: "user",
+    extra: { "PATCH /api/v1/accounts/me/preferences": slow.reply },
+  });
+  const { router } = openWelcome("home");
+  await home();
+  fireEvent.change(screen.getByLabelText("Country"), { target: { value: "CA" } });
+  click("Continue");
+  await waitFor(() => expect(savedPrefs(calls)).toHaveLength(1));
+  click("Back");
+  await look();
+  await act(async () => {
+    slow.finish();
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  expect(router.state.location.search).toEqual({ step: "look" });
+});
+
+test("a_late_save_does_not_undo_a_newer_one", async () => {
+  const slow = slowReply({ onboarding: "pending", theme: "dark" });
+  const calls = stubServer({
+    role: "user",
+    extra: {
+      "PATCH /api/v1/accounts/me/preferences": [
+        slow.reply,
+        { body: { onboarding: "done", theme: "dark" } },
+      ],
+    },
+  });
+  const { queryClient } = openWelcome();
+  await look();
+  click("Dark");
+  click("Continue");
+  await waitFor(() => expect(savedPrefs(calls)).toHaveLength(1));
+  click("Skip setup");
+  const cached = () =>
+    queryClient.getQueryData<{ preferences: object }>(meQuery.queryKey)?.preferences;
+  await waitFor(() => expect(cached()).toMatchObject({ onboarding: "done" }));
+  await act(async () => {
+    slow.finish();
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  expect(cached()).toMatchObject({ onboarding: "done", theme: "dark" });
 });

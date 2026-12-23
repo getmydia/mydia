@@ -117,3 +117,14 @@ test("watching_in_this_browser_finishes_first", async () => {
   await waitFor(() => expect(assign).toHaveBeenCalledWith("/player"));
   expect(savedPrefs(calls)).toEqual([{ onboarding: "done" }]);
 });
+
+test("opening_the_browser_player_in_a_new_tab_leaves_the_step_open", async () => {
+  const calls = stubServer();
+  openWelcome("player");
+  await player();
+  const link = screen.getByText("Play in this browser");
+  // `true`: the browser's own handling of the link was not prevented.
+  expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+  expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+  expect(savedPrefs(calls)).toEqual([]);
+});

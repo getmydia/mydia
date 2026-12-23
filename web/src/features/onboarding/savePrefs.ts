@@ -12,7 +12,11 @@ export async function savePrefs(queryClient: QueryClient, delta: Prefs): Promise
   }
   // A read already on its way would put the old preferences back.
   await queryClient.cancelQueries({ queryKey: meQuery.queryKey });
+  // Only what this call saved: its reply can arrive after a newer save's.
+  const saved = Object.fromEntries(
+    Object.keys(delta).map((key) => [key, (data as Prefs)[key] ?? delta[key]]),
+  );
   queryClient.setQueryData<User | null>(meQuery.queryKey, (user) =>
-    user ? { ...user, preferences: data as Prefs } : user,
+    user ? { ...user, preferences: { ...user.preferences, ...saved } } : user,
   );
 }

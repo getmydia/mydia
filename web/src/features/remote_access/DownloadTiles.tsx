@@ -71,6 +71,10 @@ export function DownloadTiles({ onWeb }: { onWeb?: () => void }) {
         onClick={
           onWeb &&
           ((e) => {
+            // A click meant for a new tab or window stays the browser's.
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+              return;
+            }
             e.preventDefault();
             onWeb();
           })

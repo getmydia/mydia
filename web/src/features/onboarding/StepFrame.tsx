@@ -43,12 +43,21 @@ export function StepFrame({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
+  // A save can outlast the step: once the person has gone elsewhere, it must not move them.
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setFailed(false);
     try {
-      if ((await onContinue?.()) !== false) {
+      if ((await onContinue?.()) !== false && open.current) {
         nav.next();
       }
     } catch {

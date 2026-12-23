@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -26,6 +26,10 @@ export function LibraryStep({ nav }: StepProps) {
     return { movies: row("movies"), series: row("series") };
   });
   const [general, setGeneral] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: (body: { path: string; type: Type }) =>
+      api.POST("/api/v1/settings/library-paths", { body }),
+  });
   const update = (type: Type, row: Partial<Row>) =>
     setRows((r) => ({ ...r, [type]: { ...r[type], ...row } }));
 
@@ -34,9 +38,7 @@ export function LibraryStep({ nav }: StepProps) {
     if (rows[type].added || path === "") {
       return true;
     }
-    const { data, error } = await api.POST("/api/v1/settings/library-paths", {
-      body: { path, type },
-    });
+    const { data, error } = await create.mutateAsync({ path, type });
     if (!data) {
       const failure = classifyLibraryError(t, new Error(errorMessage(error) ?? ""));
       if (failure.fields.path) {
