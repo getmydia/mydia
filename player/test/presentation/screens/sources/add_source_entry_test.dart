@@ -58,7 +58,6 @@ void main() {
   Future<void> pumpAdd(
     WidgetTester tester, {
     required bool mydia,
-    bool isWeb = false,
     bool? remote,
   }) => tester.pumpWidget(
     ProviderScope(
@@ -66,7 +65,7 @@ void main() {
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: AddSourceScreen(isWeb: isWeb, directionalPrimary: remote),
+        home: AddSourceScreen(directionalPrimary: remote),
       ),
     ),
   );
@@ -85,15 +84,6 @@ void main() {
       await pumpAdd(tester, mydia: false, remote: true);
       await tester.pump();
       expect(focusedRow(), const Key('add-source-mydia'));
-    });
-
-    testWidgets('on a television with Mydia dimmed, Plex takes focus', (
-      tester,
-    ) async {
-      await pumpAdd(tester, mydia: true, isWeb: true, remote: true);
-      await tester.pump();
-      expect(rowEnabled(tester, 'add-source-mydia'), isFalse);
-      expect(focusedRow(), const Key('add-source-plex'));
     });
 
     testWidgets('with a pointer or touch, no row takes focus', (tester) async {
@@ -116,7 +106,7 @@ void main() {
       .map((s) => s.label!)
       .toList();
 
-  testWidgets('natively, the rows are grouped Mydia, servers, files, backup', (
+  testWidgets('the rows are grouped Mydia, servers, files, backup', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(900, 1600));
@@ -127,7 +117,7 @@ void main() {
         child: const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: AddSourceScreen(isWeb: false, foldersSupported: true),
+          home: AddSourceScreen(foldersSupported: true),
         ),
       ),
     );
@@ -166,21 +156,12 @@ void main() {
     }
   });
 
-  testWidgets('on web, only Mydia and the media servers show', (tester) async {
-    await pumpAdd(tester, mydia: false, isWeb: true);
-    expect(sectionLabels(tester), ['Media servers']);
-    expect(find.byKey(const Key('add-source-mydia')), findsOneWidget);
-  });
-
-  testWidgets('Restore from backup is offered natively and opens the screen', (
+  testWidgets('Restore from backup is offered and opens the screen', (
     tester,
   ) async {
     final router = GoRouter(
       routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, _) => const AddSourceScreen(isWeb: false),
-        ),
+        GoRoute(path: '/', builder: (_, _) => const AddSourceScreen()),
         GoRoute(
           path: '/backup/restore',
           builder: (_, _) => const SizedBox(key: Key('restore-marker')),
@@ -207,20 +188,6 @@ void main() {
     expect(find.byKey(const Key('restore-marker')), findsOneWidget);
   });
 
-  testWidgets('Restore from backup is not offered on web', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [hasMydiaProvider.overrideWithValue(false)],
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: AddSourceScreen(isWeb: true),
-        ),
-      ),
-    );
-    expect(find.byKey(const Key('add-source-restore')), findsNothing);
-  });
-
   testWidgets('only the files and storage rows are marked experimental', (
     tester,
   ) async {
@@ -232,7 +199,7 @@ void main() {
         child: const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: AddSourceScreen(isWeb: false, foldersSupported: true),
+          home: AddSourceScreen(foldersSupported: true),
         ),
       ),
     );
@@ -302,50 +269,10 @@ void main() {
     expect(find.byKey(const Key('guest-marker')), findsOneWidget);
   });
 
-  testWidgets('on web with a Mydia account, the tile is disabled with a hint', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [hasMydiaProvider.overrideWithValue(true)],
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: AddSourceScreen(isWeb: true),
-        ),
-      ),
-    );
-    expect(rowEnabled(tester, 'add-source-mydia'), isFalse);
-    expect(
-      find.text('Add more Mydia servers from the desktop or mobile app'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('on web without a Mydia account, the tile still signs in', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [hasMydiaProvider.overrideWithValue(false)],
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: AddSourceScreen(isWeb: true),
-        ),
-      ),
-    );
-    expect(rowEnabled(tester, 'add-source-mydia'), isTrue);
-    expect(find.text('Sign in to a Mydia server'), findsOneWidget);
-  });
-
-  testWidgets('SMB is offered off web and opens its form', (tester) async {
+  testWidgets('SMB is offered and opens its form', (tester) async {
     final router = GoRouter(
       routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, _) => const AddSourceScreen(isWeb: false),
-        ),
+        GoRoute(path: '/', builder: (_, _) => const AddSourceScreen()),
         GoRoute(
           path: '/sources/add/smb',
           builder: (_, _) => const SizedBox(key: Key('smb-marker')),
@@ -375,27 +302,10 @@ void main() {
     expect(find.byKey(const Key('smb-marker')), findsOneWidget);
   });
 
-  testWidgets('SMB is hidden on web', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [hasMydiaProvider.overrideWithValue(false)],
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: AddSourceScreen(isWeb: true),
-        ),
-      ),
-    );
-    expect(find.byKey(const Key('add-source-smb')), findsNothing);
-  });
-
-  testWidgets('S3 is offered off web and opens its form', (tester) async {
+  testWidgets('S3 is offered and opens its form', (tester) async {
     final router = GoRouter(
       routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, _) => const AddSourceScreen(isWeb: false),
-        ),
+        GoRoute(path: '/', builder: (_, _) => const AddSourceScreen()),
         GoRoute(
           path: '/sources/add/s3',
           builder: (_, _) => const SizedBox(key: Key('s3-marker')),
@@ -425,20 +335,6 @@ void main() {
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('s3-marker')), findsOneWidget);
-  });
-
-  testWidgets('S3 is hidden on web', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [hasMydiaProvider.overrideWithValue(false)],
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: AddSourceScreen(isWeb: true),
-        ),
-      ),
-    );
-    expect(find.byKey(const Key('add-source-s3')), findsNothing);
   });
 
   test('the add Mydia route redirects home on an instance-hosted web only', () {

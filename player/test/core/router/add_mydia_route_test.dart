@@ -20,12 +20,17 @@ import '../../test_utils/mock_auth_storage.dart';
 import '../../test_utils/no_downloads.dart';
 
 /// Mounts the app router at [location], with no server stored.
-Future<GoRouter> _pump(WidgetTester tester, String location) async {
+Future<GoRouter> _pump(
+  WidgetTester tester,
+  String location, {
+  bool isWeb = false,
+}) async {
   await tester.binding.setSurfaceSize(const Size(900, 1400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final container = ProviderContainer(
     overrides: [
       noProgressFlushOverride,
+      isWebProvider.overrideWithValue(isWeb),
       sourceStoreProvider.overrideWith((ref) async => InMemorySourceStore()),
       sourceSecretsProvider.overrideWithValue(SourceSecrets(MockAuthStorage())),
       authServiceProvider.overrideWithValue(
@@ -105,6 +110,16 @@ void main() {
 
     expect(router.state.uri.toString(), '/sources/add/mydia?x=1');
     expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('on web, Add a server is the Mydia sign-in', (tester) async {
+    for (final location in ['/', '/sources/add', '/backup/restore']) {
+      final router = await _pump(tester, location, isWeb: true);
+      expect(router.state.uri.toString(), '/sources/add/mydia');
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(AddSourceScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   group('addMydiaRouteRedirect on an instance-hosted web build', () {
