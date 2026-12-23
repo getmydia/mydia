@@ -717,6 +717,11 @@
             fi
           done
 
+          # The deploy versions the bundle's script URLs with this. It edits
+          # files Flutter generates and fails when their format changes, so a
+          # Flutter upgrade finds out here instead of at the deploy.
+          bash tool/version_web_assets.sh build/web
+
           cp -r build/web $out/web
         '';
       }).overrideAttrs { dontFixup = true; };
