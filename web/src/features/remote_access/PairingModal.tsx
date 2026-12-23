@@ -69,7 +69,8 @@ function errorText(t: ReturnType<typeof useT>, status: number): string {
 }
 
 /**
- * The pairing card's modal (`PairingComponents.pairing_card/1`). The claim
+ * The pairing dialog (`PairingComponents.pairing_card/1`), mounted once by the
+ * shell and opened through `PairingContext`. The claim
  * outlives closing the modal, as in Elixir, until it expires or is consumed.
  */
 export function PairingModal({
@@ -96,8 +97,8 @@ export function PairingModal({
       }
       return data;
     },
+    onMutate: () => setError(null),
     onSuccess: (c) => {
-      setError(null);
       setNow(Date.now());
       setClaim(c);
     },
@@ -131,9 +132,11 @@ export function PairingModal({
   useEffect(() => {
     if (claim && remaining <= 0) {
       setClaim(null);
-      onNotice(t("Pairing code expired"));
+      // Shown in the dialog only: the shell keeps this mounted on every page,
+      // and a code nobody is looking at expires silently.
+      setError(t("Pairing code expired"));
     }
-  }, [claim, remaining, onNotice, t]);
+  }, [claim, remaining, t]);
 
   // The event carries the owner, not the code: this user's one open claim is the one used.
   useEventPayload("remote_access.claim_consumed", (payload) => {
@@ -160,7 +163,7 @@ export function PairingModal({
             <Hero name="device-phone-mobile" className="w-5 h-5 text-primary" />
           </span>
           <span>
-            <span className="block text-lg font-semibold">{t("Pair a new device")}</span>
+            <span className="block text-lg font-semibold">{t("Pair a player")}</span>
             <span className="block text-sm font-normal text-base-content/50">
               {t("Open the Mydia app to connect")}
             </span>
@@ -270,10 +273,19 @@ export function PairingModal({
       ) : (
         <div className="space-y-4 py-8 text-center">
           {error ? (
-            <div id="pairing-error" role="alert" className="alert alert-error text-left text-sm">
-              <Hero name="exclamation-circle" className="w-4 h-4" />
-              <span>{error}</span>
-            </div>
+            <>
+              <div id="pairing-error" role="alert" className="alert alert-error text-left text-sm">
+                <Hero name="exclamation-circle" className="w-4 h-4" />
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => generate.mutate()}
+              >
+                {t("New Code")}
+              </button>
+            </>
           ) : (
             <>
               <div className="flex justify-center">
