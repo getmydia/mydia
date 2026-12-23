@@ -334,6 +334,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// `None` only if rustls rejects its own default protocol versions, in which
 /// case `http(s)` grants answer 502.
 fn http_client() -> Option<reqwest::Client> {
+    // rustls deprecates ring only because it has no post-quantum key exchange.
+    // Its replacement is aws-lc-rs, a second TLS stack next to iroh's ring on
+    // every platform the player builds for.
+    #[expect(deprecated, reason = "ring is the TLS stack iroh already uses")]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let builder = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
