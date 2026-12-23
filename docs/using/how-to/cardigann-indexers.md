@@ -122,8 +122,13 @@ The variable wins over the page and locks the choice there. Use `builtin` or
   another domain, use a Prowlarr or Jackett server. When a release's download
   link leads to another site, the built-in code fetches it, without your session.
 - **It cannot reach trackers on your local network.** The engine refuses private
-  addresses. Use the built-in engine for those trackers. It logs in only over
-  `https://`.
+  addresses. Use the built-in engine for those trackers.
+- **Logins over plain `http://`.** When a tracker's definition lists an
+  `http://` address, the engine logs in there too, and your password travels
+  unencrypted. The built-in engine refuses to.
+- **It can show fewer results.** Prowlarr's code leaves out releases in a
+  category that the tracker's definition does not map. The built-in engine shows
+  them.
 - **Memory.** Expect Mydia to use about 20 to 55 MB more while the engine is
   idle, about 115 MB more during a search and about 180 MB more while two run at
   once. Mydia itself took about 130 to 160 MB. These figures are the server's
@@ -171,7 +176,10 @@ CARDIGANN_ENGINE_PATH=/path/to/cardigann-<build>-<platform>.cwasm
 ```
 
 Mydia checks the file against the checksum built into your version and refuses
-any other file. It downloads nothing and never changes or deletes your file. The
+any other file. It downloads nothing and never changes or deletes your file. Only
+the account Mydia runs as should be able to write to the directory the file is
+in: whoever can replace the file while Mydia runs can have their own code run
+with Mydia's rights. The
 variable does not choose the engine, so keep it chosen on the page or with
 `CARDIGANN_ENGINE`.
 
