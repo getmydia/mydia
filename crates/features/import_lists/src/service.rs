@@ -73,10 +73,6 @@ pub struct ImportListItemCounts {
 
 /// API / service view of an `import_lists` row.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "matches import_lists table boolean columns"
-)]
 pub struct ImportListView {
     pub id: Uuid,
     pub name: String,
@@ -154,7 +150,7 @@ pub struct CreateImportListInput {
     pub target_collection_id: Option<Uuid>,
 }
 
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "tri-state field: omitted, null, value"
 )]
@@ -347,13 +343,6 @@ impl ImportListsService {
         self
     }
 
-    /// Attaches an optional [`ImportListAddHook`] for creating library items from TMDB.
-    #[must_use]
-    pub fn with_add_hook(mut self, hook: Arc<dyn ImportListAddHook>) -> Self {
-        self.add_hook = Some(hook);
-        self
-    }
-
     /// Builds [`ImportListsService`] from [`AppState`], wiring registered service hooks.
     pub fn from_state(state: &AppState) -> Self {
         let mut svc = state.services.get::<Self>().map_or_else(
@@ -425,31 +414,7 @@ impl ImportListsService {
         views.pop().ok_or(ImportListsError::NotFound)
     }
 
-    /// Finds an import list by `(type, media_type)`.
-    pub async fn get_import_list_by_type(
-        &self,
-        list_type: &str,
-        media_type: ImportListMediaType,
-    ) -> Result<Option<ImportListView>, ImportListsError> {
-        let row = import_lists::Entity::find()
-            .filter(import_lists::Column::Type.eq(list_type))
-            .filter(import_lists::Column::MediaType.eq(media_type.as_str()))
-            .one(self.db.conn())
-            .await?;
-        match row {
-            Some(row) => {
-                let mut views = self.build_list_views(vec![row]).await?;
-                Ok(views.pop())
-            }
-            None => Ok(None),
-        }
-    }
-
     /// Creates an import list after validating fields, compatibility, URL, and references.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one transactional port of the create flow"
-    )]
     pub async fn create_import_list(
         &self,
         input: CreateImportListInput,
@@ -543,7 +508,7 @@ impl ImportListsService {
 
     /// Updates an existing import list, preserving stored `config["list_url"]`
     /// when `list_url` is omitted and neither `type` nor `config` replaces it.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one transactional port of the update flow"
     )]
@@ -800,35 +765,6 @@ impl ImportListsService {
 
         let mut list_media_types = HashMap::new();
         list_media_types.insert(list.id.0, list.media_type);
-        let views = self.enrich_items(rows, &list_media_types).await?;
-        Ok(filter_and_paginate_items(views, filter, limit, offset))
-    }
-
-    /// Lists items across all import lists (optionally filtered to one `import_list_id`).
-    pub async fn list_all_items(
-        &self,
-        import_list_id: Option<Uuid>,
-        filter: ItemStatusFilter,
-        limit: Option<usize>,
-        offset: usize,
-    ) -> Result<Vec<ImportListItemView>, ImportListsError> {
-        let mut query = import_list_items::Entity::find();
-        if let Some(lid) = import_list_id {
-            query = query.filter(import_list_items::Column::ImportListId.eq(DbUuid(lid)));
-        }
-        let rows = query
-            .order_by_desc(import_list_items::Column::DiscoveredAt)
-            .order_by_desc(import_list_items::Column::Id)
-            .all(self.db.conn())
-            .await?;
-
-        let list_ids: Vec<DbUuid> = rows
-            .iter()
-            .map(|r| r.import_list_id)
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        let list_media_types = self.load_list_media_types(&list_ids).await?;
         let views = self.enrich_items(rows, &list_media_types).await?;
         Ok(filter_and_paginate_items(views, filter, limit, offset))
     }

@@ -395,7 +395,7 @@ fn parse_json_int_id(val: Option<&Value>) -> Option<i64> {
 /// empty result came back), persists the recovered id in the column its
 /// provider owns (`tvdb_id` for a TV show's TVDB match, `tmdb_id`
 /// otherwise) and returns the resolved pair.
-#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+#[expect(clippy::similar_names, reason = "TMDB and TVDB ids")]
 async fn recover_provider_id_by_title(
     metadata: &Metadata,
     library: &Library,
@@ -893,7 +893,7 @@ impl MetadataRefreshWorker {
         self
     }
 
-    #[allow(
+    #[expect(
         clippy::similar_names,
         clippy::too_many_lines,
         reason = "refresh resolution, persistence and episode pass port of Refresh.run/2"
@@ -1492,7 +1492,7 @@ impl Worker for ContentRatingFetchWorker {
         300 * u64::try_from(job.attempt.max(1)).unwrap_or(1)
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one batch pass port of ContentRatingFetch.walk/3"
     )]
@@ -1833,7 +1833,7 @@ impl Worker for EpisodeFetchWorker {
         &EPISODE_FETCH
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one fetch, persist, monitoring, search and event port of EpisodeFetch.perform/1"
     )]

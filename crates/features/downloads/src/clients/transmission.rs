@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use base64::Engine as _;
-use mydia_net::{Method, RawRequest};
+use mydia_net::RawRequest;
 use serde_json::{Value, json};
 
 use super::helpers::{self, parse_non_negative_i64, parse_timestamp_unix};
@@ -451,6 +451,3 @@ impl DownloadClient for Transmission {
         }
     }
 }
-
-// Keep the method import explicit for future PUT/PATCH RPC use.
-const _: Method = Method::Post;

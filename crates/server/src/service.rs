@@ -618,7 +618,7 @@ mod platform {
         dispatcher::start(handler)
     }
 
-    #[allow(
+    #[expect(
         unsafe_code,
         reason = "windows-service's define_windows_service! macro expands to an unsafe block \
                   that parses the arguments the Service Control Manager passes"

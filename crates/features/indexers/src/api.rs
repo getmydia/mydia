@@ -17,7 +17,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use chrono::{DateTime, Utc};
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
@@ -1469,6 +1468,3 @@ pub(crate) async fn list_prowlarr_indexers(
 ) -> Result<Json<Vec<ProwlarrIndexer>>, ApiError> {
     Ok(Json(service(&state).list_prowlarr_indexers(&id).await?))
 }
-
-#[allow(dead_code, reason = "DateTime/Utc used in schema docs")]
-fn _time(_: DateTime<Utc>) {}

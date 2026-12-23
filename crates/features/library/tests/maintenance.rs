@@ -194,7 +194,7 @@ async fn make_state_with(
         db: tdb.db().clone(),
         config,
         clock: clock.clone(),
-        events: events.clone(),
+        events,
         services: builder.build(),
         settings: Arc::new(SettingsRegistry::default()),
     };

@@ -28,7 +28,7 @@ use mydia_db::harness::{TestDb, backends};
 use mydia_http::AppState;
 use mydia_http::services::ServicesBuilder;
 use mydia_jobs::{Job, JobState, Outcome, Worker};
-use mydia_plugins::error::{PluginError, PluginErrorType};
+use mydia_plugins::error::PluginError;
 use mydia_plugins::hooks::DefaultHooks;
 use mydia_plugins::instances::{self, InstanceChanges};
 use mydia_plugins::jobs;
@@ -552,7 +552,5 @@ async fn notifier_delivery_worker_delivers_and_cancels() {
                 .await,
             Outcome::Cancel(_)
         ));
-        let _ = PluginErrorType::Internal;
-        let _ = f.clock;
     }
 }

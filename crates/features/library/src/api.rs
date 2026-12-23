@@ -318,7 +318,7 @@ pub(crate) fn parse_id(id: &str) -> Result<Uuid, LibraryError> {
 }
 
 /// Item fields to change; absent ones stay.
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "tri-state fields: omitted, null, value"
 )]
@@ -351,7 +351,7 @@ pub(crate) struct ItemPatch {
 }
 
 /// A field that is present, `null` included, as `Some`.
-#[allow(
+#[expect(
     clippy::option_option,
     reason = "tri-state field: omitted, null, value"
 )]

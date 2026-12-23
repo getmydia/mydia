@@ -167,11 +167,6 @@ fn not_removed_download(error: UserError) -> RemoveDownloadPayload {
 pub struct Mutation;
 
 // Root mutation fields.
-#[allow(
-    clippy::unused_async,
-    clippy::too_many_lines,
-    reason = "async-graphql resolvers are async; the add mutations mirror one Elixir resolver"
-)]
 #[Object(name = "RootMutationType")]
 impl Mutation {
     /// Turn monitoring on or off for a movie or show

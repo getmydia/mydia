@@ -264,7 +264,7 @@ pub(crate) mod imp {
         .await
     }
 
-    #[allow(
+    #[expect(
         clippy::unused_async,
         reason = "keeps the signature the FFI wrapper and the wasm stub share"
     )]

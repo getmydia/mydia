@@ -177,14 +177,6 @@ pub fn cardigann_enabled(config: &ConfigHandle) -> bool {
         .is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"))
 }
 
-pub fn configured_cardigann_engine(config: &ConfigHandle) -> String {
-    config
-        .current()
-        .typed(&crate::settings::CARDIGANN_ENGINE)
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "builtin".to_owned())
-}
-
 #[derive(Clone)]
 pub struct Definitions {
     db: Db,
@@ -282,16 +274,6 @@ impl Definitions {
     ) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
         Ok(cardigann_definitions::Entity::find()
             .filter(cardigann_definitions::Column::IndexerId.eq(indexer_id))
-            .one(self.db.conn())
-            .await?)
-    }
-
-    pub async fn get_by_name(
-        &self,
-        name: &str,
-    ) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
-        Ok(cardigann_definitions::Entity::find()
-            .filter(cardigann_definitions::Column::Name.eq(name))
             .one(self.db.conn())
             .await?)
     }
@@ -864,7 +846,7 @@ fn recent_success_since_last_check(
 
 /// Fetch and upsert definitions from a GitHub-compatible contents API.
 /// `api_base` defaults to GitHub; tests point it at an in-process server.
-#[allow(
+#[expect(
     clippy::case_sensitive_file_extension_comparisons,
     reason = "Elixir matches the literal `.yml` suffix; keep the same case rule"
 )]

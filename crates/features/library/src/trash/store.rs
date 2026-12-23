@@ -13,7 +13,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use crate::maintenance::dirs::basename;
-use crate::storage::{self, Storage, StorageError, StorageErrorKind, TRASH_DIR_NAME, join};
+use crate::storage::{self, Storage, StorageError, TRASH_DIR_NAME, join};
 
 /// Where a trashed row's bytes are, as recorded on the row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -516,11 +516,6 @@ pub async fn sweep(entries: &[AuditEntry], now: chrono::DateTime<chrono::Utc>) -
         }
     }
     result
-}
-
-/// `true` when `e` says the file is simply absent.
-pub fn is_missing(e: &StoreError) -> bool {
-    matches!(e, StoreError::Storage(s) if s.kind == StorageErrorKind::NotFound)
 }
 
 #[cfg(test)]

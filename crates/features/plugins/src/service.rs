@@ -22,7 +22,7 @@ use crate::configs::{self, ConfigChanges, ConfigRecord, Origin};
 use crate::endpoints;
 use crate::error::{PluginError, PluginErrorType};
 use crate::event_selection;
-use crate::hooks::{DefaultHooks, ExternalIds, PlatformHooks};
+use crate::hooks::{DefaultHooks, PlatformHooks};
 use crate::index::{self, BrowseResult, CatalogOrigin, Entry, FetchOptions, Source};
 use crate::instances::{self, InstanceChanges, InstanceRecord};
 use crate::manifest::{self, Manifest};
@@ -301,7 +301,7 @@ impl PluginsService {
         }
     }
 
-    #[allow(clippy::too_many_arguments, reason = "mirrors persist_install")]
+    #[expect(clippy::too_many_arguments, reason = "mirrors persist_install")]
     async fn persist_install(
         &self,
         entry: &Entry,
@@ -1062,13 +1062,7 @@ impl PluginsService {
         for decl in self.declared().plugin_instances {
             let _ = decl;
         }
-        for slug in self
-            .list_configs()
-            .await?
-            .into_iter()
-            .map(|c| c.slug)
-            .collect::<Vec<_>>()
-        {
+        for slug in self.list_configs().await?.into_iter().map(|c| c.slug) {
             for instance in instances::list(&self.db, &slug).await? {
                 let Some(runtime_key) = instance.runtime_key.as_deref() else {
                     continue;
@@ -1640,27 +1634,6 @@ impl PluginsService {
             });
         }
     }
-
-    /// Dispatches an event directly (used by tests and `after_start` hooks).
-    pub async fn dispatch_event(&self, event: &PluginEvent) {
-        if !manifest::EVENT_CATALOG.contains(&event.event_type.as_str()) {
-            return;
-        }
-        let _ = shelves::mark_stale(&self.db, &self.registry, event, self.clock.now()).await;
-        let plugins = self.registry.list();
-        for plugin in plugins {
-            if !plugin.enabled {
-                continue;
-            }
-            if is_suppressed(event.origin.as_deref(), &plugin.slug) {
-                continue;
-            }
-            if !plugin.events.iter().any(|e| e == &event.event_type) {
-                continue;
-            }
-            let _ = self.invoke_plugin(&plugin, event).await;
-        }
-    }
 }
 
 fn config_for_fill(instance: Option<&InstanceRecord>, config: &ConfigRecord) -> Map<String, Value> {
@@ -2049,6 +2022,3 @@ fn origin_matches(origin: &Origin, entry_origin: &CatalogOrigin) -> bool {
         _ => false,
     }
 }
-
-/// Event matcher type alias hook (see `hooks.rs` for external IDs).
-pub type MatcherExternalIds = ExternalIds;

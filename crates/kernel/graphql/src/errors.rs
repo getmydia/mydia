@@ -42,7 +42,7 @@ pub fn unauthorized() -> Error {
 /// level of the error object, next to `message` (see [`to_json`]).
 pub fn message_with(msg: impl Into<String>, details: serde_json::Value) -> Error {
     let details = Value::from_json(details).unwrap_or(Value::Null);
-    Error::new(msg).extend_with(move |_, e| e.set("details", details.clone()))
+    Error::new(msg).extend_with(move |_, e| e.set("details", details))
 }
 
 /// Makes a response read as Absinthe's:

@@ -129,7 +129,7 @@ impl ItemRow {
 }
 
 /// A library error as a field error.
-#[allow(clippy::needless_pass_by_value, reason = "a `map_err` adapter")]
+#[expect(clippy::needless_pass_by_value, reason = "a `map_err` adapter")]
 pub(crate) fn gql_err(e: LibraryError) -> async_graphql::Error {
     async_graphql::Error::new(e.to_string())
 }

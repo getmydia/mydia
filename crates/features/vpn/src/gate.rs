@@ -24,7 +24,6 @@ use crate::config::VpnConfig;
 use crate::gluetun::{GluetunClient, GluetunError};
 use crate::leak_check::{self, LeakOptions, LeakReport, Side};
 use crate::preflight::{self, PreflightError, PreflightReason};
-use crate::settings_file;
 use crate::status::{
     self, LeakResult, LeakStatus, NetnsId, PortState, Reason, StatusSnapshot, VpnState,
 };
@@ -745,20 +744,6 @@ fn strip_timestamp(line: &str) -> String {
     match regex {
         Ok(regex) => regex.replace(trimmed, "").into_owned(),
         Err(_) => trimmed.to_owned(),
-    }
-}
-
-/// Gluetun's preflight/status settings names for tests.
-pub fn settings_hash_for(content: &str) -> String {
-    settings_file::hash(content)
-}
-
-/// Convenience for tests: the leak-check sides implied by a config.
-pub fn sides_for(config: &VpnConfig) -> Vec<Side> {
-    if config.tunnel_torrents {
-        vec![Side::Torrent, Side::Proxy]
-    } else {
-        vec![Side::Proxy]
     }
 }
 

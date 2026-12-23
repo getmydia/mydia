@@ -68,7 +68,7 @@ fn install_crypto_provider() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         // Err means another provider is already installed, which serves too.
-        #[allow(deprecated, reason = "the ring provider the rest of the binary uses")]
+        #[expect(deprecated, reason = "the ring provider the rest of the binary uses")]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }

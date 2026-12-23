@@ -130,7 +130,7 @@ impl Drop for WasmtimeRuntime {
 
 impl WasmtimeRuntime {
     /// Builds the component host with its locked-down defaults.
-    #[allow(
+    #[expect(
         clippy::expect_used,
         reason = "static wasmtime configuration, WASI bindings and host imports are valid"
     )]

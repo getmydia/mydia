@@ -849,7 +849,7 @@ where
 }
 
 /// Build the template context (`TemplateContext.build/2`).
-#[allow(clippy::too_many_arguments, reason = "matches Elixir's search opts")]
+#[expect(clippy::too_many_arguments, reason = "matches Elixir's search opts")]
 pub fn build_context(
     definition: &ParsedDefinition,
     query: &str,

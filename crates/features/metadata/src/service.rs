@@ -147,11 +147,6 @@ impl Metadata {
         self
     }
 
-    /// Drops every cached answer (`Cache.clear/0`).
-    pub fn clear_cache(&self) {
-        self.cache.clear();
-    }
-
     /// Drops one cached season (`build_season_cache_key/4`), e.g. after a
     /// refresh found new episodes. `language` defaults to the configured
     /// one.

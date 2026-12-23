@@ -204,7 +204,7 @@ pub async fn run(
 /// reset, then the queues), router, bind. Serves until `shutdown` resolves,
 /// then stops the job engine ([`JOBS_SHUTDOWN_GRACE`]) and runs each
 /// feature's `stop` (in reverse order) before the handle completes.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "the boot sequence in order, as Application.start"
 )]
@@ -473,11 +473,11 @@ async fn watch_tool_config_reloads(
     }
 }
 
-#[allow(deprecated, reason = "ring is the TLS provider this build ships")]
+#[expect(deprecated, reason = "ring is the TLS provider this build ships")]
 fn tls_acceptor(info: &mydia_remote_access::CertificateInfo) -> Result<TlsAcceptor, BootError> {
     // The ring provider is already installed by mydia-net in normal runs;
     // installing it again is a no-op.
-    #[allow(
+    #[expect(
         deprecated,
         reason = "the ring provider iroh's TLS uses; the post-quantum one needs aws-lc-rs"
     )]

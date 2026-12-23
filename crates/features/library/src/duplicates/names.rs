@@ -150,34 +150,9 @@ pub fn unbound(relative_path: &str, target: &Target) -> bool {
 /// disagrees with the row. A missing number is no evidence.
 ///
 /// The parser's target context does not change the parsed season or
-/// episodes (it locks title, year and type), so this compatible signature
-/// passes it through [`wrong_episode_for_target`] when the caller has one.
+/// episodes (it locks title, year and type), so none is passed.
 pub fn wrong_episode(relative_path: &str, season: i32, episode: i32) -> bool {
-    wrong_episode_parsed(relative_path, season, episode, None)
-}
-
-/// `Misfile.wrong_episode?/3` with its `TargetContext`.
-pub fn wrong_episode_for_target(
-    relative_path: &str,
-    season: i32,
-    episode: i32,
-    target: &Target,
-) -> bool {
-    let context = target.context();
-    wrong_episode_parsed(relative_path, season, episode, Some(&context))
-}
-
-fn wrong_episode_parsed(
-    relative_path: &str,
-    season: i32,
-    episode: i32,
-    target: Option<&TargetContext>,
-) -> bool {
-    let options = ParseOptions {
-        standardize: false,
-        target,
-    };
-    let parsed = mydia_release_parser::parse_with_path_options(relative_path, &options);
+    let parsed = mydia_release_parser::parse_with_path(relative_path);
     let season_disagrees = parsed.season.is_some_and(|s| s != season);
     let episode_disagrees = parsed
         .episodes

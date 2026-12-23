@@ -110,20 +110,6 @@ impl IndexerError {
         self.to_string()
     }
 
-    pub fn is_deliberate_skip(&self) -> bool {
-        matches!(
-            self,
-            Self::RateLimited {
-                origin: Some(
-                    RateLimitSource::Cooldown
-                        | RateLimitSource::LocalLimit
-                        | RateLimitSource::DailyCap
-                ),
-                ..
-            }
-        )
-    }
-
     pub fn outcome(&self) -> &'static str {
         match self {
             Self::RateLimited { origin, .. } => match origin {

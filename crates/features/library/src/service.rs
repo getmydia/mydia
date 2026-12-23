@@ -356,14 +356,6 @@ impl Library {
         self
     }
 
-    /// Uses `sections` for what exclusive sections claim away from the
-    /// built-in listings and counts. Without one, nothing is claimed.
-    #[must_use]
-    pub fn with_section_exclusions(mut self, sections: Arc<dyn SectionExclusions>) -> Self {
-        self.sections = Some(sections);
-        self
-    }
-
     /// Uses `prefs` for a user's per-field add preferences
     /// (`Media.AddDefaults.resolve/3`'s user layer). Without one, adds skip
     /// that layer.
@@ -534,7 +526,7 @@ impl Library {
     /// Approves pending media requests matching a newly added item
     /// (`MediaRequests.auto_approve_matching_requests/2`); a failure is
     /// logged and never affects the caller.
-    #[allow(
+    #[expect(
         clippy::similar_names,
         reason = "TMDB and TVDB provider ids are distinct"
     )]
@@ -569,7 +561,7 @@ impl Library {
 
     /// [`auto_approve_matching_requests`](Self::auto_approve_matching_requests)
     /// inside the caller's transaction.
-    #[allow(
+    #[expect(
         clippy::similar_names,
         reason = "TMDB and TVDB provider ids are distinct"
     )]

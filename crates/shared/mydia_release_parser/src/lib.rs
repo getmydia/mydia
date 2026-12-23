@@ -431,7 +431,7 @@ fn merge_tv_folder(
         detection_method: None,
         detected_folder: None,
         field_confidence: filename_result.field_confidence.clone(),
-        engine_flags: filename_result.engine_flags.clone(),
+        engine_flags: filename_result.engine_flags,
     };
     sample_detector::apply_detection(merged, file_path)
 }
@@ -461,7 +461,7 @@ fn merge_movie_folder(
         detection_method: None,
         detected_folder: None,
         field_confidence: filename_result.field_confidence.clone(),
-        engine_flags: filename_result.engine_flags.clone(),
+        engine_flags: filename_result.engine_flags,
     };
     sample_detector::apply_detection(merged, file_path)
 }

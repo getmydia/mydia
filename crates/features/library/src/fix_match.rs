@@ -900,9 +900,8 @@ impl Library {
     /// and resetting `season_order`), recreates the episodes with their
     /// previous season monitoring, verifies every expected episode landed,
     /// and stamps `seasons_refreshed_at`.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
-        clippy::similar_names,
         reason = "one port of ProviderSwitch.adopt_provider_switch/5; TMDB and TVDB ids"
     )]
     async fn adopt_provider_switch(
@@ -996,7 +995,7 @@ impl Library {
             .write_txn(move |txn| {
                 let abort = abort_for_txn.clone();
                 let request = request.clone_for_txn();
-                let lib = lib.clone();
+                let lib = lib;
                 Box::pin(async move { run_provider_switch_txn(&lib, txn, &request, &abort).await })
             })
             .await;
@@ -1025,11 +1024,6 @@ impl ProviderSwitchRequest {
     }
 }
 
-#[allow(
-    clippy::too_many_lines,
-    clippy::similar_names,
-    reason = "one transaction port of ProviderSwitch.adopt_provider_switch/5"
-)]
 async fn run_provider_switch_txn(
     lib: &Library,
     txn: &sea_orm::DatabaseTransaction,

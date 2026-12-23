@@ -22,17 +22,17 @@ use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_jobs::{Engine, Jobs};
+use mydia_library::Library;
 use mydia_library::hooks::{
     CandidateMatchOutcome, CandidateMatchResult, LibraryPathData, LibraryPathDirectory,
     MetadataFetchError, MetadataLookup, ProviderEpisode, ProviderMetadata, RequestAutoApprover,
     ScanRecord,
 };
-use mydia_library::imports::ingest::{IngestPolicy, PromotionError};
+use mydia_library::imports::ingest::PromotionError;
 use mydia_library::imports::jobs::{ApplyImportCandidatesWorker, ImportRunWorker};
 use mydia_library::imports::review::{BulkSelection, CandidateStatus, QueueApplyResult};
-use mydia_library::imports::runs::{ImportMode, ImportPhaseOutcome, ImportStatus};
+use mydia_library::imports::runs::{ImportMode, ImportPhaseOutcome};
 use mydia_library::scan::OutstandingCandidate;
-use mydia_library::{Library, LibraryFeature};
 use sea_orm::{ConnectionTrait as _, Statement};
 use serde_json::json;
 use uuid::Uuid;
@@ -92,7 +92,7 @@ impl LibraryPathDirectory for Dir {
     }
 }
 
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "test fake toggles independent matching guards"
 )]
@@ -589,7 +589,7 @@ impl Env {
     }
 }
 
-#[allow(clippy::too_many_arguments, reason = "test helper mirrors the row")]
+#[expect(clippy::too_many_arguments, reason = "test helper mirrors the row")]
 async fn insert_candidate(
     db: &Db,
     lp_id: Uuid,
@@ -1534,7 +1534,4 @@ fn promotion_error_messages_match_queue_errors() {
         PromotionError::UnresolvedEpisode.queue_message(),
         "Couldn't tell which episode this file is. Check that its name has a season and episode number."
     );
-    let _ = IngestPolicy::Review;
-    let _ = ImportStatus::Done;
-    let _ = LibraryFeature;
 }

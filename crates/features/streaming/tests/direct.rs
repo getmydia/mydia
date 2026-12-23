@@ -99,7 +99,7 @@ impl Authenticator for Fake {
             Principal::new(
                 p.user_id,
                 p.role,
-                p.restrictions.clone(),
+                p.restrictions,
                 None,
                 AuthMethod::StreamLink,
             )

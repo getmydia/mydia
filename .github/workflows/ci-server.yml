@@ -4,7 +4,7 @@ name: CI / Server
 # Called by ci.yml, whose aggregators carry the required checks, and which runs
 # the suite on macOS and Windows itself (`native`).
 #
-#   lint               fmt and clippy
+#   lint               fmt, clippy, unused dependencies and unused pub items
 #   test-build         compiles the test binaries once, as a nextest archive
 #   test (n)           a third of the tests each, on SQLite and Postgres
 #   web                the SPA and its e2e, against a server it builds itself
@@ -37,6 +37,12 @@ jobs:
           cargo-cache: 'true'
       - name: Format
         run: cargo fmt --check
+      - name: No unused dependencies
+        run: cargo shear
+      - name: No unused pub items
+        run: |
+          scripts/test-check-rust-dead-pub.sh
+          scripts/check_rust_dead_pub.py
       - name: The parity tools' player documents are the player's
         run: diff -r --exclude=schema.graphql --exclude='*.dart' --exclude=README.md player/lib/graphql parity/graphql/player
       - name: Clippy

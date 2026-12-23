@@ -6,7 +6,7 @@
 
 use mydia_quality::sources;
 use mydia_quality::standards::VALID_RESOLUTIONS;
-use mydia_quality::{ParsedQuality, QualityStandards, effective_resolution, parse_release_quality};
+use mydia_quality::{ParsedQuality, QualityStandards, effective_resolution};
 
 use crate::model::SearchResult;
 use crate::ranking::RankingOptions;
@@ -157,7 +157,7 @@ fn size_limit(result: &SearchResult, opts: &RankingOptions) -> Option<String> {
     if min_mb.is_none() && max_mb.is_none() {
         return None;
     }
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "byte sizes of media releases are well within f64 precision"
     )]
@@ -184,14 +184,4 @@ fn size_limit(result: &SearchResult, opts: &RankingOptions) -> Option<String> {
         ));
     }
     None
-}
-
-/// `ProfileLimits.source_limit` when the caller passes a title-only result
-/// with no parsed quality: the same fallback the Elixir `result_source` uses.
-#[allow(dead_code, reason = "kept with the module's public limit helpers")]
-pub fn detect_source(result: &SearchResult) -> Option<String> {
-    match &result.quality {
-        Some(quality) => quality.source.clone(),
-        None => parse_release_quality(&result.title).source,
-    }
 }

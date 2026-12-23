@@ -583,9 +583,7 @@ impl Downloads {
                 downloads::Column::ContentCheckedAt,
                 sea_orm::sea_query::Expr::value(now),
             )
-            .filter(
-                downloads::Column::Id.is_in(ids.iter().map(|id| DbUuid(*id)).collect::<Vec<_>>()),
-            )
+            .filter(downloads::Column::Id.is_in(ids.iter().map(|id| DbUuid(*id))))
             .exec(self.db.conn())
             .await?;
         Ok(result.rows_affected)
@@ -693,31 +691,6 @@ impl Downloads {
                 })
             })
             .collect())
-    }
-
-    /// `History.count_by_state/0`.
-    pub async fn count_by_state(&self) -> Result<(u64, u64, u64), DownloadsError> {
-        let rows = self.list_downloads().await?;
-        let occupying = |row: &downloads::Model| -> bool {
-            row.imported_at.is_none()
-                && row.error_message.is_none()
-                && (row.import_failed_at.is_none() || row.import_next_retry_at.is_some())
-        };
-        let failed = |row: &downloads::Model| -> bool {
-            row.imported_at.is_none()
-                && (row.error_message.is_some()
-                    || (row.import_failed_at.is_some() && row.import_next_retry_at.is_none()))
-        };
-        let active = rows
-            .iter()
-            .filter(|row| occupying(row) && row.completed_at.is_none())
-            .count() as u64;
-        let awaiting = rows
-            .iter()
-            .filter(|row| occupying(row) && row.completed_at.is_some())
-            .count() as u64;
-        let failed = rows.iter().filter(|row| failed(row)).count() as u64;
-        Ok((active, awaiting, failed))
     }
 
     async fn poll_clients(

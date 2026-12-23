@@ -93,7 +93,6 @@ struct Cooldown {
 
 const COOLDOWN_LADDER_SECONDS: [i64; 7] = [60, 300, 900, 1800, 3600, 10_800, 21_600];
 const MAX_RETRY_AFTER_SECONDS: i64 = 24 * 3600;
-const RETRY_HINT_MAX_AGE_SECONDS: i64 = 5 * 60;
 const COOLDOWN_IDLE_SECONDS: i64 = 24 * 3600;
 
 /// Background indexer health checks run every 3 minutes
@@ -150,7 +149,6 @@ struct RateInner {
     /// (tracker key, timestamp) daily query slots.
     query_slots: HashMap<String, Vec<i64>>,
     cooldowns: HashMap<String, Cooldown>,
-    retry_hints: HashMap<String, (i64, DateTime<Utc>)>,
     last_success: HashMap<String, DateTime<Utc>>,
 }
 
@@ -338,37 +336,6 @@ impl RuntimeState {
         (cooldown.until > self.now()).then_some(cooldown.until)
     }
 
-    /// `RateLimiter.note_retry_after/2`.
-    pub fn note_retry_after(&self, id: &str, ms: i64) {
-        if ms < 0 {
-            return;
-        }
-        let now = self.now();
-        let mut inner = self
-            .rate
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let new_end = now + Duration::milliseconds(ms);
-        match inner.retry_hints.get(id).copied() {
-            Some((old_ms, old_noted)) => {
-                let old_end = old_noted + Duration::milliseconds(old_ms);
-                if now - old_noted <= Duration::seconds(RETRY_HINT_MAX_AGE_SECONDS)
-                    && old_end > new_end
-                {
-                    let noted = old_noted.max(now);
-                    inner
-                        .retry_hints
-                        .insert(id.to_owned(), ((old_end - noted).num_milliseconds(), noted));
-                } else {
-                    inner.retry_hints.insert(id.to_owned(), (ms, now));
-                }
-            }
-            None => {
-                inner.retry_hints.insert(id.to_owned(), (ms, now));
-            }
-        }
-    }
-
     /// `RateLimiter.record_rate_limited/2`.
     pub fn record_rate_limited(&self, id: &str, retry_after_ms: Option<u64>) -> DateTime<Utc> {
         let now = self.now();
@@ -376,12 +343,8 @@ impl RuntimeState {
             .rate
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let hint = inner.retry_hints.remove(id).and_then(|(ms, noted)| {
-            (now - noted <= Duration::seconds(RETRY_HINT_MAX_AGE_SECONDS)).then_some(ms)
-        });
         let retry_ms = retry_after_ms
             .map(|v| i64::try_from(v).unwrap_or(i64::MAX))
-            .or(hint)
             .unwrap_or(0)
             .min(MAX_RETRY_AFTER_SECONDS * 1000);
         let (level, previous_until) = match inner.cooldowns.get(id).cloned() {
@@ -417,7 +380,6 @@ impl RuntimeState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.cooldowns.remove(id);
-        inner.retry_hints.remove(id);
         inner.last_success.insert(id.to_owned(), self.now());
     }
 

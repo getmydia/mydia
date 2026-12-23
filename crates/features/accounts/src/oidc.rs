@@ -39,8 +39,6 @@ pub const STATE_TTL: TimeDelta = TimeDelta::seconds(600);
 /// How long a discovery document or JWKS is cached.
 const CACHE_TTL_SECS: i64 = 300;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
-/// `OidcRedirectUri.callback_path/0` suffix.
-pub const CALLBACK_PATH: &str = "/auth/oidc/callback";
 
 /// The OIDC settings resolved from the current configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -822,7 +820,7 @@ impl OidcService {
 
     /// Exchanges the code, verifies the ID token and fetches userinfo
     /// (`UeberauthOidcc.Callback.handle_callback/2`).
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "mirrors the callback's validation sequence"
     )]
@@ -967,7 +965,7 @@ impl OidcService {
         })
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "JWT key selection and claim validation mirror oidcc"
     )]
@@ -1712,11 +1710,6 @@ impl Accounts {
             .map(to_user)
             .ok_or(OidcError::NotFound)
     }
-}
-
-/// `User.oidc_user?/1` style check on a stored row.
-pub fn oidc_linked(row: &users::Model) -> bool {
-    row.oidc_sub.is_some()
 }
 
 #[cfg(test)]

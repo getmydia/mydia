@@ -13,7 +13,6 @@ test-support = ["dep:sysinfo"]
 [dependencies]
 axum.workspace = true
 mydia-core = { path = "../core" }
-serde.workspace = true
 serde_json.workspace = true
 sysinfo = { workspace = true, optional = true }
 thiserror.workspace = true

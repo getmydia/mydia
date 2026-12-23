@@ -194,7 +194,7 @@ pub fn consensus(matches: &[Span], attempted: usize) -> Option<Consensus> {
     if attempted == 0 || agreeing.len() < MIN_AGREEING {
         return None;
     }
-    #[allow(clippy::cast_precision_loss, reason = "partner counts are tiny")]
+    #[expect(clippy::cast_precision_loss, reason = "partner counts are tiny")]
     let confidence = agreeing.len() as f64 / attempted as f64;
     Some(Consensus {
         start_ms: median(agreeing.iter().map(|m| m.start_ms).collect()),
@@ -225,11 +225,11 @@ pub fn partners<T: PartialEq + Clone>(files: &[T], target: &T, count: usize) -> 
     if others.len() <= count {
         return others;
     }
-    #[allow(clippy::cast_precision_loss, reason = "season sizes are small")]
+    #[expect(clippy::cast_precision_loss, reason = "season sizes are small")]
     let step = others.len() as f64 / count as f64;
     let mut picked: Vec<T> = Vec::new();
     for i in 0..count {
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -641,7 +641,7 @@ impl SegmentDetector {
                 continue;
             };
             if let Some(m) = correlator::best_match(&target.hashes, &other.hashes, min_frames) {
-                #[allow(clippy::cast_precision_loss, reason = "frame indices are small")]
+                #[expect(clippy::cast_precision_loss, reason = "frame indices are small")]
                 let at = |frame: usize| {
                     target.window_start_ms + chapters::round(frame as f64 * target.frame_ms)
                 };

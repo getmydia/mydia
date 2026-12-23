@@ -18,7 +18,7 @@ use crate::api::{library, parse_id};
 
 /// Room for a file just over the limit, which then gets the picker's own
 /// error rather than a bare 413.
-#[allow(clippy::cast_possible_truncation, reason = "a constant 20 MB")]
+#[expect(clippy::cast_possible_truncation, reason = "a constant 20 MB")]
 const UPLOAD_LIMIT: usize = MAX_POSTER_BYTES as usize * 2;
 
 pub(crate) fn routes() -> Router<AppState> {

@@ -505,7 +505,7 @@ impl Backup {
         Ok(new_seq)
     }
 
-    #[allow(clippy::too_many_arguments, reason = "put_slot/6 plus the transaction")]
+    #[expect(clippy::too_many_arguments, reason = "put_slot/6 plus the transaction")]
     async fn write_slot(
         &self,
         txn: &DatabaseTransaction,

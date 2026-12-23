@@ -30,7 +30,7 @@ impl LibraryRequestAutoApprover {
 
 #[async_trait]
 impl RequestAutoApprover for LibraryRequestAutoApprover {
-    #[allow(
+    #[expect(
         clippy::similar_names,
         reason = "TMDB and TVDB provider ids are distinct"
     )]
@@ -76,7 +76,7 @@ impl RequestAutoApprover for LibraryRequestAutoApprover {
             .map_err(|error| error.to_string())
     }
 
-    #[allow(
+    #[expect(
         clippy::similar_names,
         reason = "TMDB and TVDB provider ids are distinct"
     )]

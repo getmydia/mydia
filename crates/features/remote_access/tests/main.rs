@@ -9,11 +9,6 @@
 //! (mydia-server) fails otherwise.
 
 // Helpers shared by the test files, compiled once.
-#[allow(
-    clippy::expect_used,
-    clippy::panic,
-    reason = "test helpers: a setup failure must fail the test"
-)]
 mod common;
 
 #[path = "claims.rs"]

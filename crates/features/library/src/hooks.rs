@@ -204,7 +204,7 @@ pub trait MediaPreferences: Send + Sync {
 
 /// One subtitle track of a media file (`SubtitleTrack`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the flags are `SubtitleTrack`'s Boolean fields"
 )]
@@ -331,7 +331,7 @@ pub trait FavoriteState: Send + Sync {
 
 /// A library path (`LibraryPath`), stored or declared in the environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the flags are the `library_paths` table's columns"
 )]
@@ -510,7 +510,7 @@ pub trait SectionExclusions: Send + Sync {
 /// Match verdict returned by [`MetadataLookup::match_candidates`]
 /// (`Mydia.Library.Structs.MatchResult`).
 #[derive(Debug, Clone, PartialEq)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "fields mirror Elixir MatchResult + ParsedFileInfo flags"
 )]
@@ -940,7 +940,6 @@ pub trait RequestAutoApprover: Send + Sync {
     /// [`auto_approve`](Self::auto_approve) inside the caller's transaction.
     /// The default calls the non-transactional method, for hooks that do not
     /// touch the database.
-    #[allow(clippy::too_many_arguments, reason = "mirrors auto_approve")]
     async fn auto_approve_in(
         &self,
         _txn: &sea_orm::DatabaseTransaction,

@@ -905,13 +905,13 @@ async fn starting_point(
 ) -> (u32, Option<Seek>, u64) {
     let start = opts.start_position;
     if let Some(segments) = segment_plan {
-        #[allow(clippy::cast_precision_loss, reason = "seconds")]
+        #[expect(clippy::cast_precision_loss, reason = "seconds")]
         let first = segments.index_for_time(start as f64);
         let at = u64::from(first) * u64::from(SEGMENT_SECONDS);
         return (first, (at > 0).then_some(Seek::Position(at)), at);
     }
     if let Some(keyframe) = pinned_keyframe(tools, file, input, plan, start).await {
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "a non-negative media time in seconds"
@@ -936,7 +936,7 @@ async fn pinned_keyframe(
     if start == 0 || plan.encode_video || !PINNABLE_CONTAINERS.contains(&container) {
         return None;
     }
-    #[allow(clippy::cast_precision_loss, reason = "seconds")]
+    #[expect(clippy::cast_precision_loss, reason = "seconds")]
     let target = start as f64;
     mydia_media::keyframe_before(tools, Path::new(input), target)
         .await

@@ -73,7 +73,7 @@ fn dimensions_height(text: &str) -> Option<i64> {
 /// `estimate_file_size/3`: size scales with the square of the height ratio.
 pub fn estimate_size(source_size: i64, source_height: i64, target_height: i64) -> i64 {
     if source_height > 0 && target_height > 0 {
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             reason = "an estimate: file sizes are far below 2^52 bytes"

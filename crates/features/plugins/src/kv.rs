@@ -11,7 +11,6 @@ use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     QuerySelect as _, Set,
 };
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::configs;
@@ -333,14 +332,4 @@ fn decode_cursor(cursor: Option<&str>) -> Result<Option<String>, PluginError> {
     let key = String::from_utf8(bytes)
         .map_err(|_| PluginError::invalid_request("malformed kv-list cursor"))?;
     Ok(Some(key))
-}
-
-/// Read the effective store quotas from a config handle.
-pub fn quotas(settings: &PluginSettings) -> (i64, i64) {
-    (settings.store_max_keys, settings.store_max_bytes)
-}
-
-/// Keep Value import used by helpers.
-pub fn json_value(key: &str, value: &str) -> Value {
-    serde_json::json!({"key": key, "value": value})
 }

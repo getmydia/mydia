@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "static patterns, exercised by the tests"
 )]

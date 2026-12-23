@@ -70,7 +70,7 @@ impl TmdbImportListAddHook {
 
 #[async_trait]
 impl ImportListAddHook for TmdbImportListAddHook {
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one transactional add flow: metadata, episodes, media item and collection"
     )]

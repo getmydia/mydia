@@ -81,7 +81,7 @@ fn series(
 }
 
 /// `Presets.list/0`, in display order.
-#[allow(clippy::too_many_lines, reason = "the catalog is data")]
+#[expect(clippy::too_many_lines, reason = "the catalog is data")]
 pub fn list() -> Vec<Preset> {
     vec![
         decade(

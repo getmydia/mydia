@@ -70,7 +70,7 @@ impl App {
         let ctx = ProvideCtx {
             db: test_db.db().clone(),
             events: EventBus::new(16),
-            clock: clock.clone(),
+            clock,
             config,
         };
         let mut services = ServicesBuilder::default();
@@ -163,7 +163,7 @@ impl App {
 // ---- Fake HTTP server ----
 
 #[derive(Clone)]
-#[allow(dead_code, reason = "fake server records all request parts")]
+#[expect(dead_code, reason = "fake server records all request parts")]
 struct RequestRecord {
     method: String,
     path: String,

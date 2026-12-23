@@ -23,7 +23,7 @@ pub const MEDIA_TTL: TimeDelta = TimeDelta::hours(24);
 pub const ALL_PERMISSIONS: [&str; 3] = ["stream", "download", "thumbnails"];
 
 impl Accounts {
-    #[allow(
+    #[expect(
         clippy::expect_used,
         reason = "only the Accounts in Services signs tokens; it always has the issuer"
     )]

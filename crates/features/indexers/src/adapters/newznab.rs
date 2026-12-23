@@ -1,7 +1,5 @@
 //! Newznab protocol adapter (`Mydia.Indexers.Adapter.Newznab`).
 
-use std::collections::HashMap;
-
 use mydia_net::{Client, RawRequest};
 
 use super::xml::{
@@ -288,12 +286,4 @@ fn map_net_error(error: mydia_net::NetError) -> IndexerError {
             }
         }
     }
-}
-
-#[allow(dead_code, reason = "used by tests and shared with other adapters")]
-fn attrs_map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect()
 }

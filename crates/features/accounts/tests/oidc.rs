@@ -108,7 +108,7 @@ impl FakeIdp {
         format!("{}/.well-known/openid-configuration", self.issuer)
     }
 
-    #[allow(
+    #[expect(
         clippy::needless_pass_by_value,
         reason = "test helper takes json! literals"
     )]
@@ -149,10 +149,6 @@ impl FakeIdp {
         self.state.lock().unwrap().token_status = status;
     }
 
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "test helper takes json! literals"
-    )]
     fn set_token_error(&self, body: Value) {
         self.state.lock().unwrap().token_error_body = Some(body);
     }

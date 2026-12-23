@@ -670,7 +670,7 @@ async fn oidc_callback_post(
     handle_oidc_callback(&state, &auth, &provider, jar, params).await
 }
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "mirrors AuthController.callback/2's branching"
 )]

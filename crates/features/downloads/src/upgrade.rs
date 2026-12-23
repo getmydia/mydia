@@ -192,7 +192,7 @@ impl UpgradeDownloads for DownloadsUpgradeHooks {
         };
         let metadata = download_metadata(&row);
         Ok(Some(UpgradeDownloadInfo {
-            title: Some(row.title.clone()),
+            title: Some(row.title),
             season_pack: metadata.get("season_pack").and_then(Value::as_bool) == Some(true),
         }))
     }

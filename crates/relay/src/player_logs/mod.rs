@@ -226,7 +226,7 @@ impl PlayerLogs {
         let total = self.total_bytes().await?;
         if total > max {
             // trunc(max * 0.9)
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 clippy::cast_possible_truncation,
                 reason = "trunc(max * 0.9) as Elixir computes it"

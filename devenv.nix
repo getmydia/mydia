@@ -54,6 +54,7 @@ in
   packages = [
     rustToolchain
     pkgs.cargo-nextest
+    pkgs.cargo-shear # unused dependencies (CI's lint job)
     pkgs.pkg-config
     pkgs.mold # the linker, set by the CARGO_TARGET_*_RUSTFLAGS below
 
@@ -264,6 +265,13 @@ in
       name = "rust lint tables match rust-lints.toml";
       entry = "scripts/check-rust-lints.sh";
       files = "(^|/)(Cargo\\.toml|clippy\\.toml|rust-lints\\.toml)$|^scripts/(test-)?check[-_]rust[-_]lints";
+      pass_filenames = false;
+    };
+    rust-dead-pub = {
+      enable = true;
+      name = "no unused pub items (server crates)";
+      entry = "scripts/check_rust_dead_pub.py";
+      files = "\\.rs$|^scripts/check_rust_dead_pub\\.py$";
       pass_filenames = false;
     };
     dart-format = {
