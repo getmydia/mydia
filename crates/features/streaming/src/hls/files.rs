@@ -3,6 +3,7 @@
 //! headers and the subtitle file names.
 
 use std::path::{Component, Path, PathBuf};
+use std::str::FromStr;
 
 use uuid::Uuid;
 
@@ -102,11 +103,39 @@ pub fn text_subtitle_track(name: &str) -> Option<&str> {
 
 /// The stream index of a bitmap subtitle file name, `subs_<index>.mks`.
 pub fn image_subtitle_index(name: &str) -> Option<u32> {
-    let id = name.strip_prefix("subs_")?.strip_suffix(".mks")?;
-    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    id.parse().ok()
+    decimal(name.strip_prefix("subs_")?.strip_suffix(".mks")?)
+}
+
+/// The stream index and the playback position in seconds of a subtitle window
+/// file name, `subs_<index>.at_<seconds>.vtt`.
+pub fn window_subtitle(name: &str) -> Option<(u32, u64)> {
+    let (index, at_s) = name
+        .strip_prefix("subs_")?
+        .strip_suffix(".vtt")?
+        .split_once(".at_")?;
+    Some((decimal(index)?, decimal(at_s)?))
+}
+
+/// The stream index of a whole text track's file name,
+/// `subs_<index>.full.vtt`.
+pub fn full_subtitle(name: &str) -> Option<u32> {
+    decimal(name.strip_prefix("subs_")?.strip_suffix(".full.vtt")?)
+}
+
+/// Whether `path` is named like a window or a whole track. Those are answered
+/// by name only: a window on disk may be older than the track's offset.
+pub fn is_live_subtitle(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| window_subtitle(name).is_some() || full_subtitle(name).is_some())
+}
+
+/// A number of digits only: `parse` alone takes a leading `+`.
+fn decimal<T: FromStr>(text: &str) -> Option<T> {
+    text.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| text.parse().ok())
+        .flatten()
 }
 
 #[cfg(test)]
@@ -141,6 +170,40 @@ mod tests {
         assert_eq!(text_subtitle_track("subs_.vtt"), None);
         assert_eq!(image_subtitle_index("subs_4.mks"), Some(4));
         assert_eq!(image_subtitle_index("subs_x.mks"), None);
+    }
+
+    #[test]
+    fn subtitle_window_and_full_names() {
+        assert_eq!(window_subtitle("subs_7.at_764.vtt"), Some((7, 764)));
+        for name in [
+            "subs_7.at_.vtt",
+            "subs_7.at_-1.vtt",
+            "subs_7.at_+1.vtt",
+            "subs_7.at_1.5.vtt",
+            "subs_7.at_99999999999999999999.vtt",
+            "subs_.at_1.vtt",
+            "subs_x.at_1.vtt",
+            "subs_+7.at_1.vtt",
+            "subs_7.at_1.vtt.exe",
+            "subs_7.at_../1.vtt",
+            "subs_7.vtt",
+            "subs_7.full.vtt",
+        ] {
+            assert_eq!(window_subtitle(name), None, "{name}");
+        }
+        assert_eq!(full_subtitle("subs_7.full.vtt"), Some(7));
+        for name in [
+            "subs_x.full.vtt",
+            "subs_.full.vtt",
+            "subs_+7.full.vtt",
+            "subs_7.full.vtt.exe",
+            "subs_7.vtt",
+            "subs_7.at_764.vtt",
+        ] {
+            assert_eq!(full_subtitle(name), None, "{name}");
+        }
+        assert_eq!(text_subtitle_track("subs_7.full.vtt"), None);
+        assert_eq!(text_subtitle_track("subs_7.at_764.vtt"), None);
     }
 
     #[test]

@@ -1,34 +1,18 @@
 //! Subtitle files inside an HLS session directory
 //! (`Mydia.Streaming.SessionSubtitles`): `subs_<track>.vtt`, written lazily.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 
 use mydia_library::files::PlayableFile;
 
 use crate::Subtitles;
 use crate::error::SubtitlesError;
+use crate::flight::gate;
 use crate::format::Fmt;
 use crate::tracks::TrackId;
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
-type Gate = tokio::sync::Mutex<()>;
-static GATES: LazyLock<Mutex<HashMap<PathBuf, Weak<Gate>>>> = LazyLock::new(Mutex::default);
-
-/// One gate per target path: concurrent callers wait and then find the file
-/// (`SingleFlight.run(.., :wait, ..)`).
-fn gate(path: &Path) -> Arc<Gate> {
-    let mut gates = GATES.lock().unwrap_or_else(PoisonError::into_inner);
-    gates.retain(|_, weak| weak.strong_count() > 0);
-    if let Some(existing) = gates.get(path).and_then(Weak::upgrade) {
-        return existing;
-    }
-    let fresh = Arc::new(Gate::new(()));
-    gates.insert(path.to_owned(), Arc::downgrade(&fresh));
-    fresh
-}
 
 impl Subtitles {
     /// Makes sure `dir/subs_<track>.vtt` exists and returns its path. A text

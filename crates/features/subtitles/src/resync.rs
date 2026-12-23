@@ -21,6 +21,7 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use uuid::Uuid;
 
 use crate::Subtitles;
+use crate::delivery::without_urls;
 use crate::entities::subtitle_track_settings as settings;
 use crate::error::SubtitlesError;
 use crate::format::Fmt;
@@ -204,6 +205,7 @@ impl Subtitles {
                 return (Outcome::Failed(":ffmpeg_not_found".into()), None);
             }
             Err(error) => {
+                let error = without_urls(error);
                 tracing::warn!(%error, file_id = %file.id, "Subtitle re-sync could not read input");
                 return (Outcome::Skipped(Skip::NoAudio), None);
             }

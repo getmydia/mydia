@@ -15,7 +15,7 @@
 //! reports are dropped. Waiters wake through a `watch` counter bumped on
 //! every window change.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -222,7 +222,7 @@ pub(crate) struct HlsSession {
     pub(crate) dir: PathBuf,
     pub(crate) job_id: Uuid,
     pub(crate) started_at: DateTime<Utc>,
-    library: Library,
+    pub(crate) library: Library,
     tools: Tools,
     params: PlanParams,
     poll: Duration,
@@ -230,6 +230,8 @@ pub(crate) struct HlsSession {
     db: Db,
     clock: Arc<dyn Clock>,
     last_activity: Mutex<Instant>,
+    /// Where playback last asked for a window of each text track, in seconds.
+    subtitle_at: Mutex<HashMap<u32, u64>>,
     last_progress: Mutex<Option<Instant>>,
     window: Mutex<Window>,
     changed: watch::Sender<u64>,
@@ -273,6 +275,7 @@ impl HlsSession {
             db: parts.db,
             clock: parts.clock,
             last_activity: Mutex::new(Instant::now()),
+            subtitle_at: Mutex::new(HashMap::new()),
             last_progress: Mutex::new(None),
             window: Mutex::new(Window::new(parts.start_number)),
             changed: watch::channel(0).0,
@@ -306,6 +309,16 @@ impl HlsSession {
     /// A heartbeat: playlist and segment requests keep the session alive.
     pub(crate) fn touch(&self) {
         *lock(&self.last_activity) = Instant::now();
+    }
+
+    /// Notes that text track `index` is being watched at `at_s`.
+    pub(crate) fn set_subtitle_at(&self, index: u32, at_s: u64) {
+        lock(&self.subtitle_at).insert(index, at_s);
+    }
+
+    /// Where text track `index` was last watched, `0` when it was not.
+    pub(crate) fn subtitle_at(&self, index: u32) -> u64 {
+        lock(&self.subtitle_at).get(&index).copied().unwrap_or(0)
     }
 
     pub(crate) fn idle_for(&self) -> Duration {

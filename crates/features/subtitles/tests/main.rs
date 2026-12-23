@@ -20,6 +20,9 @@ mod delivery;
 #[path = "entities.rs"]
 mod entities;
 
+#[path = "fill.rs"]
+mod fill;
+
 #[path = "format.rs"]
 mod format;
 
@@ -43,3 +46,6 @@ mod search;
 
 #[path = "sidecars.rs"]
 mod sidecars;
+
+#[path = "window.rs"]
+mod window;

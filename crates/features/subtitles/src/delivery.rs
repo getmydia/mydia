@@ -4,31 +4,47 @@
 //! extracted with ffmpeg and cached under the system temp directory, keyed
 //! by file mtime, size and the track's offset (so changing an offset never
 //! serves a stale body).
+//!
+//! An extraction reads the whole media file, so it runs in its own task:
+//! callers of one cache path share its result, success or failure, and it
+//! finishes and is cached even when every caller has hung up.
 
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsString;
 use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use mydia_db::types::DbUuid;
 use mydia_library::files::PlayableFile;
-use mydia_media::{Tool, Tools};
+use mydia_media::{MediaError, Tool, Tools};
+use regex::Regex;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use uuid::Uuid;
 
 use crate::Subtitles;
 use crate::entities::{subtitle_track_settings, subtitles};
 use crate::error::SubtitlesError;
+use crate::flight;
 use crate::format::{self, Fmt};
 use crate::offset;
 use crate::tracks::TrackId;
 
 const CACHE_ROOT: &str = "mydia-subtitles";
-const EXTRACT_TIMEOUT: Duration = Duration::from_mins(1);
+pub(crate) const EXTRACT_TIMEOUT: Duration = Duration::from_mins(10);
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+/// Full extractions started in this process (tests count them to check the
+/// single flight).
+static EXTRACTIONS_STARTED: AtomicUsize = AtomicUsize::new(0);
+
+/// The number of full extractions started by this process so far.
+#[doc(hidden)]
+pub fn extractions_started() -> usize {
+    EXTRACTIONS_STARTED.load(Ordering::Relaxed)
+}
 
 /// The root of the extracted-subtitle cache.
 pub fn cache_dir() -> PathBuf {
@@ -113,6 +129,28 @@ impl Subtitles {
         if let Ok(body) = tokio::fs::read_to_string(&cached).await {
             return Ok(body);
         }
+        self.require_text_track(file, index).await?;
+        let extraction = FullExtraction {
+            file_id: file.id,
+            index,
+            format,
+            offset_ms: offset,
+            input,
+            source_bytes: size,
+            cached,
+        };
+        // Shared and detached: callers of this cache path get one outcome.
+        flight::share(&extraction.cached.clone(), extraction.run())
+            .await
+            .map_err(SubtitlesError::Extraction)
+    }
+
+    /// Fails unless `index` is an embedded text track of `file`.
+    pub(crate) async fn require_text_track(
+        &self,
+        file: &PlayableFile,
+        index: u32,
+    ) -> Result<(), SubtitlesError> {
         let tracks = self.try_tracks(file).await?;
         let track = tracks
             .iter()
@@ -121,15 +159,123 @@ impl Subtitles {
         if !track.deliverable {
             return Err(SubtitlesError::ImageSubtitle);
         }
-        let text = extract(&input, index, format).await?;
-        let shifted = offset::shift(&text, format.as_str(), i64::from(offset));
-        write_cache(&cached, &shifted).await;
+        Ok(())
+    }
+}
+
+/// One whole-file extraction of an embedded track into the cache.
+struct FullExtraction {
+    file_id: Uuid,
+    index: u32,
+    format: Fmt,
+    offset_ms: i32,
+    input: String,
+    source_bytes: u64,
+    cached: PathBuf,
+}
+
+impl FullExtraction {
+    async fn run(self) -> Result<String, String> {
+        // A run that ended since the caller looked may have written it.
+        if let Ok(body) = tokio::fs::read_to_string(&self.cached).await {
+            return Ok(body);
+        }
+        EXTRACTIONS_STARTED.fetch_add(1, Ordering::Relaxed);
+        let started = Instant::now();
+        let extracted = extract(&self.input, self.index, self.format)
+            .await
+            .map_err(failure_reason);
+        log_extraction(
+            self.file_id,
+            self.index,
+            "full",
+            started.elapsed(),
+            self.source_bytes,
+            extracted.as_ref().err(),
+        );
+        let shifted = offset::shift(&extracted?, self.format.as_str(), i64::from(self.offset_ms));
+        write_cache(&self.cached, &shifted).await;
         Ok(shifted)
     }
 }
 
-/// `ffmpeg -v error -y -i IN -map 0:<idx> -f <srt|ass|webvtt> <tmp>`.
+/// What to log of a failed extraction.
+pub(crate) fn failure_reason(error: SubtitlesError) -> String {
+    match error {
+        // Its message hides ffmpeg's own.
+        SubtitlesError::Extraction(reason) => reason,
+        other => other.to_string(),
+    }
+}
+
+/// Logged by whoever ran ffmpeg, since no caller may be left to hear of it.
+pub(crate) fn log_extraction(
+    file_id: Uuid,
+    track: u32,
+    kind: &str,
+    elapsed: Duration,
+    source_bytes: u64,
+    failure: Option<&String>,
+) {
+    let elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+    let Some(reason) = failure else {
+        tracing::info!(
+            %file_id,
+            track,
+            kind,
+            elapsed_ms,
+            source_bytes,
+            "subtitle extracted"
+        );
+        return;
+    };
+    tracing::warn!(
+        %file_id,
+        track,
+        kind,
+        elapsed_ms,
+        source_bytes,
+        %reason,
+        "subtitle extraction failed"
+    );
+}
+
+/// The whole of track `index`.
 async fn extract(input: &str, index: u32, format: Fmt) -> Result<String, SubtitlesError> {
+    run_ffmpeg(input, index, &[], &[], format, EXTRACT_TIMEOUT).await
+}
+
+/// `-v error -y <before> -i IN -map 0:<idx> <after> -f <srt|ass|webvtt> <out>`.
+pub(crate) fn ffmpeg_args(
+    input: &str,
+    index: u32,
+    before_input: &[OsString],
+    after_map: &[OsString],
+    format: Fmt,
+    out: &Path,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-y".into()];
+    args.extend_from_slice(before_input);
+    args.extend([
+        "-i".into(),
+        OsString::from(input),
+        "-map".into(),
+        format!("0:{index}").into(),
+    ]);
+    args.extend_from_slice(after_map);
+    args.extend(["-f".into(), format.muxer().into(), out.into()]);
+    args
+}
+
+/// One ffmpeg run of [`ffmpeg_args`] into a temporary file, and its body.
+pub(crate) async fn run_ffmpeg(
+    input: &str,
+    index: u32,
+    before_input: &[OsString],
+    after_map: &[OsString],
+    format: Fmt,
+    timeout: Duration,
+) -> Result<String, SubtitlesError> {
     let tools = Tools::from_env()?;
     let out = std::env::temp_dir().join(format!(
         "mydia-subextract-{}-{}.{}",
@@ -137,24 +283,38 @@ async fn extract(input: &str, index: u32, format: Fmt) -> Result<String, Subtitl
         TEMP_SEQ.fetch_add(1, Ordering::Relaxed),
         format.as_str()
     ));
-    let args: Vec<OsString> = vec![
-        "-v".into(),
-        "error".into(),
-        "-y".into(),
-        "-i".into(),
-        OsString::from(input),
-        "-map".into(),
-        format!("0:{index}").into(),
-        "-f".into(),
-        format.muxer().into(),
-        out.clone().into(),
-    ];
-    // Removed however this ends, a caller hanging up mid-extraction
-    // included (ffmpeg is killed with its future).
+    let args = ffmpeg_args(input, index, before_input, after_map, format, &out);
+    // Removed however this ends, the future being dropped mid-extraction
+    // included (ffmpeg is killed with it).
     let _remove = RemoveOnDrop(out.clone());
-    tools.run(Tool::Ffmpeg, &args, EXTRACT_TIMEOUT).await?;
+    tools
+        .run(Tool::Ffmpeg, &args, timeout)
+        .await
+        .map_err(without_urls)?;
     let bytes = tokio::fs::read(&out).await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// ffmpeg names its input when it fails. A URL there is presigned, and a
+/// `data:` list holds one, so neither may reach a log or an error.
+pub(crate) fn without_urls(error: MediaError) -> MediaError {
+    static URL: LazyLock<Regex> = LazyLock::new(|| {
+        #[expect(clippy::expect_used, reason = "constant pattern")]
+        Regex::new(r"(?:https?://|data:text/plain)\S*").expect("static regex")
+    });
+    match error {
+        MediaError::Failed {
+            exit_code,
+            stderr_tail,
+        } => MediaError::Failed {
+            exit_code,
+            stderr_tail: stderr_tail
+                .iter()
+                .map(|line| URL.replace_all(line, "<input>").into_owned())
+                .collect(),
+        },
+        other => other,
+    }
 }
 
 /// Deletes a temporary file when dropped.
@@ -166,11 +326,20 @@ impl Drop for RemoveOnDrop {
     }
 }
 
-async fn write_cache(path: &Path, body: &str) {
+/// Writes a temporary file and renames it, so no reader sees a partial body.
+pub(crate) async fn write_cache(path: &Path, body: &str) {
     let Some(dir) = path.parent() else { return };
+    let tmp = PathBuf::from(format!(
+        "{}.tmp-{}-{}",
+        path.display(),
+        std::process::id(),
+        TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _remove = RemoveOnDrop(tmp.clone());
     let written = async {
         tokio::fs::create_dir_all(dir).await?;
-        tokio::fs::write(path, body).await
+        tokio::fs::write(&tmp, body).await?;
+        tokio::fs::rename(&tmp, path).await
     }
     .await;
     if let Err(error) = written {
@@ -181,6 +350,24 @@ async fn write_cache(path: &Path, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_names_no_url_and_no_list() {
+        let failed = without_urls(MediaError::Failed {
+            exit_code: 1,
+            stderr_tail: vec![
+                "[concat @ 0x1] Impossible to open 'https://store.invalid/a.mkv?sig=abc'".into(),
+                "data:text/plain;base64,ZmZjb25jYXQ=: Invalid data found".into(),
+            ],
+        })
+        .to_string();
+        assert!(
+            failed.ends_with(
+                "[concat @ 0x1] Impossible to open '<input> | <input> Invalid data found"
+            ),
+            "{failed}"
+        );
+    }
 
     #[tokio::test]
     async fn temp_output_is_removed_when_the_caller_hangs_up() {

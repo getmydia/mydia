@@ -21,7 +21,7 @@ use mydia_library::files::PlayableFile;
 use mydia_media::{Tool, Tools};
 
 use crate::Subtitles;
-use crate::delivery::cache_dir;
+use crate::delivery::{cache_dir, without_urls};
 use crate::format::is_image_format;
 use crate::tracks::TrackId;
 
@@ -180,7 +180,7 @@ async fn run_copy(source: &str, index: u32, copy: &Path) -> Result<(), String> {
         tools
             .run(Tool::Ffmpeg, &args, COPY_TIMEOUT)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| without_urls(e).to_string())?;
         tokio::fs::rename(&tmp, copy)
             .await
             .map_err(|e| e.to_string())

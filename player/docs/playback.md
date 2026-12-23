@@ -551,6 +551,37 @@ It has to be mpv's property. media_kit's `stream.track` records a `sub-add`ed
 track exactly as the app handed it over, with no codec, and never hears about
 a default track mpv selects on its own when a file opens.
 
+### An embedded text track shows before it is whole
+
+Reading a whole text track out of a large file takes the server tens of
+seconds. So while streaming, a picked embedded text track first shows a
+window: the cues from 10 s before the position to 120 s after it, which the
+HLS session serves as `subs_<index>.at_<seconds>.vtt` in a second or two.
+`windowed_subtitle.dart` then fetches another window when the position nears
+the end of this one or leaves it, and polls `subs_<index>.full.vtt` until the
+whole track is ready. That one replaces the window and is cached for the rest
+of the file. A preference applied at the start takes the same path as a pick.
+
+- **The swap.** It is the same track to the viewer: no toast, the unsaved
+  delay stays, and no preference is written. On native, each swap waits for
+  the cue on screen to end (`subtitle_gap.dart`), because media_kit clears its
+  text on a track change and mpv does not report the same text again. The wait
+  has no limit, so a paused player keeps its window until playback goes on.
+  The first window never waits, and in the browser no swap does.
+- **Time.** A window's cues are in the file's own time with the stored offset
+  applied, like the `subtitleContent` body, and go to the player unchanged.
+  The position asked for is the real one (`_timeline.toReal`). That offset is
+  read just before each request and kept with the body
+  (`_bakedSubtitleOffsets`), so a delay saved while a body is on its way or
+  waits for a cue to end is still added by mpv.
+- **What ends it.** Another pick, "Off", a source switch, another file or
+  leaving the player. After a source switch the restored choice starts again
+  against the new session, unless the whole track was already cached.
+- **The fallback.** When the session has no window (404 from an older server,
+  or any other failure) or the player refuses it, the whole body is fetched
+  with `subtitleContent` as before, and nothing polls. Direct play has no
+  session and never asks for a window.
+
 ### On web, the browser draws them
 
 None of the above applies in the browser, where there is no mpv and

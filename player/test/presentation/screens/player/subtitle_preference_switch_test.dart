@@ -356,6 +356,13 @@ Future<void> _switchToOriginal(
 }
 
 void main() {
+  // A server without subtitle windows, so a stream loads each body whole. The
+  // mocked HTTP below would answer a window request with the playlist.
+  setUp(() {
+    PlayerScreen.debugSubtitleGet = (_, _) async => (status: 404, body: '');
+  });
+  tearDown(() => PlayerScreen.debugSubtitleGet = null);
+
   testWidgets(
     'a preference applied from the server in direct play is shown again '
     'after a fallback to transcode',

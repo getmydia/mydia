@@ -26,6 +26,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:player/presentation/screens/player/player_screen.dart';
 import 'package:player/presentation/widgets/toast/toaster.dart';
 
+import '../../../test_utils/probed_player.dart';
 import '../../../test_utils/probed_tracks.dart';
 import '../../../test_utils/scripted_mydia_transport.dart';
 import 'player_screen_test_harness.dart';
@@ -40,105 +41,7 @@ int _subtitleContentRequests(ScriptedMydiaTransport server) =>
 /// cannot be satisfied by the preference matching mpv's own track instead of
 /// the server's deliverable one -- which is the track a remembered choice
 /// names, since only that one survives to the next episode.
-const _mpvSubtitleTrack = SubtitleTrack('1', 'Japanese', 'jpn');
-
-/// A media_kit player with no decoder behind it, carrying mpv's own track
-/// list and recording what it was asked to show.
-///
-/// Modelled on `player_screen_source_switch_test.dart`'s `_Decoder`, which
-/// replaces only what a widget test cannot provide: mpv/FFI, and the native
-/// video output. Everything else is media_kit's real `Player`.
-class _ProbedPlayer extends PlatformPlayer {
-  _ProbedPlayer() : super(configuration: const PlayerConfiguration());
-
-  /// VideoController waits on a native output this test never renders.
-  /// Leaving the handle unresolved keeps texture/FFI calls out of the test.
-  final _handle = Completer<int>();
-
-  @override
-  Future<int> get handle => _handle.future;
-
-  /// Every subtitle track the screen handed to the player, in order.
-  ///
-  /// A second apply of the *same* track cannot be seen in
-  /// `_subtitleContentRequests`: `_mediaKitSubtitleTrackMap` caches the body
-  /// per track id, so the second fetch is a cache hit rather than a request.
-  /// This is what a test that needs to see whether the preference applied
-  /// again has to read.
-  final selectedSubtitleTracks = <SubtitleTrack>[];
-
-  /// Whether the screen has opened a source on this player yet, so a test can
-  /// wait for the load to reach the point its own detection pass follows.
-  bool opened = false;
-
-  /// When set, [setSubtitleTrack] records its track and then waits for this,
-  /// so a test can land a track-list revision *while* a selection is still in
-  /// flight. That window is what `_preferenceAppliedForPlayback`'s placement
-  /// before the await exists for.
-  Completer<void>? holdSubtitleTrack;
-
-  @override
-  Future<void> open(Playable playable, {bool play = true}) async {
-    opened = true;
-    state = state.copyWith(
-      duration: const Duration(seconds: 90),
-      position: Duration.zero,
-      playing: false,
-    );
-    durationController.add(state.duration);
-    positionController.add(state.position);
-    playingController.add(false);
-    // What mpv publishes as soon as it has probed the file: a real
-    // video/audio track too, not just the subtitle one, or `awaitRealTracks`
-    // (see `tracks_ready.dart`) never sees a real track and every open waits
-    // out its full timeout.
-    state = state.copyWith(
-      tracks: probedTracks(subtitle: const [_mpvSubtitleTrack]),
-    );
-    tracksController.add(state.tracks);
-  }
-
-  /// Stands in for media_kit revising the track list, which it does several
-  /// times per playback as mpv's probe progresses.
-  void publishSubtitleTracks(List<SubtitleTrack> tracks) {
-    state = state.copyWith(tracks: Tracks(subtitle: tracks));
-    tracksController.add(state.tracks);
-  }
-
-  /// What mpv reports once a frame has decoded: `player.stream.width` is the
-  /// screen's first-frame signal, and the embedded preference's backstop is
-  /// timed from it.
-  void emitFirstFrame() => widthController.add(1920);
-
-  @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async {
-    selectedSubtitleTracks.add(track);
-    await holdSubtitleTrack?.future;
-  }
-
-  @override
-  Future<void> play() async {
-    state = state.copyWith(playing: true);
-    playingController.add(true);
-  }
-
-  @override
-  Future<void> pause() async {
-    state = state.copyWith(playing: false);
-    playingController.add(false);
-  }
-
-  @override
-  Future<void> seek(Duration position) async {
-    state = state.copyWith(position: position);
-    positionController.add(position);
-  }
-
-  @override
-  Future<void> dispose() async {
-    await super.dispose();
-  }
-}
+const _mpvSubtitleTrack = ProbedPlayer.defaultSubtitle;
 
 /// A player whose `open` publishes an empty track list first, as mpv does
 /// before its probe has read the container, and publishes the probed list
@@ -148,7 +51,7 @@ class _ProbedPlayer extends PlatformPlayer {
 /// with nothing from mpv yet, `resolveSubtitleTracks` falls back to the
 /// server's list, and a preference applied then fetches from the server a
 /// track mpv is about to show on its own.
-class _SlowProbePlayer extends _ProbedPlayer {
+class _SlowProbePlayer extends ProbedPlayer {
   _SlowProbePlayer({required this.mpvSubtitles});
 
   final List<SubtitleTrack> mpvSubtitles;
@@ -189,7 +92,7 @@ Map<String, dynamic> _embeddedEnglishFile() => mediaFileWithSubtitle(
 Future<void> _mount(
   WidgetTester tester,
   ScriptedMydiaTransport link,
-  _ProbedPlayer player,
+  ProbedPlayer player,
 ) async {
   final container = buildPlayerScreenContainer(
     server: link,
@@ -310,7 +213,7 @@ _GateableTransport _link({
 Future<void> _pump(
   WidgetTester tester,
   ScriptedMydiaTransport link,
-  _ProbedPlayer player, {
+  ProbedPlayer player, {
   bool Function()? settled,
 }) async {
   final container = buildPlayerScreenContainer(
@@ -365,7 +268,7 @@ void main() {
     await _pump(
       tester,
       link,
-      _ProbedPlayer(),
+      ProbedPlayer(),
       settled: () => _subtitleContentRequests(link) > 0,
     );
 
@@ -379,7 +282,7 @@ void main() {
   });
 
   testWidgets('a remembered Off leaves every track alone', (tester) async {
-    final player = _ProbedPlayer();
+    final player = ProbedPlayer();
     final link = _link(preferredSubtitle: preferredSubtitleObject(mode: 'OFF'));
 
     await _pump(
@@ -410,7 +313,7 @@ void main() {
   });
 
   testWidgets('no preference leaves every track alone', (tester) async {
-    final player = _ProbedPlayer();
+    final player = ProbedPlayer();
     final link = _link();
 
     await _pump(tester, link, player);
@@ -428,7 +331,7 @@ void main() {
   testWidgets('a republished track list does not fetch a second time', (
     tester,
   ) async {
-    final player = _ProbedPlayer();
+    final player = ProbedPlayer();
     final link = _link(
       preferredSubtitle: preferredSubtitleObject(
         mode: 'TRACK',
@@ -501,7 +404,7 @@ void main() {
       );
       final hold = Completer<void>();
       link.holdSubtitleContent = hold;
-      final player = _ProbedPlayer();
+      final player = ProbedPlayer();
 
       // The body fetch is held open, so the preferred track's apply is still
       // resolving when the revision below lands. That is the window a spent flag
@@ -547,7 +450,7 @@ void main() {
     'once',
     (tester) async {
       final hold = Completer<void>();
-      final player = _ProbedPlayer()..holdSubtitleTrack = hold;
+      final player = ProbedPlayer()..holdSubtitleTrack = hold;
       final link = _link(
         preferredSubtitle: preferredSubtitleObject(mode: 'OFF'),
       );
@@ -607,7 +510,7 @@ void main() {
     );
     final hold = Completer<void>();
     link.holdSubtitleContent = hold;
-    final player = _ProbedPlayer();
+    final player = ProbedPlayer();
 
     await _pump(tester, link, player, settled: () => link.subtitleContentHeld);
 
@@ -650,7 +553,7 @@ void main() {
       // the player used to look like a discard -- and the retry sent the same
       // selection to the player a second time.
       final hold = Completer<void>();
-      final player = _ProbedPlayer()..holdSubtitleTrack = hold;
+      final player = ProbedPlayer()..holdSubtitleTrack = hold;
       final link = _link(
         preferredSubtitle: preferredSubtitleObject(
           mode: 'TRACK',

@@ -25,6 +25,7 @@ import '../../../core/player/hls_engine.dart';
 import '../../../core/player/media_start.dart';
 import '../../../core/player/mpv_log_forwarder.dart';
 import '../../../core/player/subtitle_cues.dart';
+import '../../../core/player/subtitle_gap.dart';
 import '../../../core/player/subtitle_size.dart';
 import '../../../core/player/player_presentation_lease_controller.dart';
 import '../../../core/player/progress_reporter.dart';
@@ -34,6 +35,7 @@ import '../../../core/player/image_subtitle_sidecar.dart';
 import '../../../core/player/subtitle_delay.dart';
 import '../../../core/player/hdr_tonemap.dart';
 import '../../../core/player/subtitle_render.dart';
+import '../../../core/player/windowed_subtitle.dart';
 import '../../../core/player/video_output_config.dart';
 import '../../../core/player/video_output.dart';
 import '../../../core/player/surface_eligibility.dart';
@@ -325,6 +327,11 @@ class PlayerScreen extends ConsumerStatefulWidget {
   /// Null in production, and a test that sets it must clear it.
   @visibleForTesting
   static FullscreenBackendFactory? debugFullscreenBackendFactory;
+
+  /// Answers the requests for subtitle session files in place of HTTP. Null
+  /// outside tests.
+  @visibleForTesting
+  static SubtitleGet? debugSubtitleGet;
 
   /// Whether this build should install the playback key handler.
   ///
@@ -1087,6 +1094,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // Mapping from app model track IDs to media_kit track objects
   Map<String, AudioTrack> _mediaKitAudioTrackMap = {};
   final Map<String, SubtitleTrack> _mediaKitSubtitleTrackMap = {};
+
+  /// The server track each subtitle window handed to the player stands for.
+  /// A window is only a stretch of its track, so it never enters
+  /// [_mediaKitSubtitleTrackMap], which would keep it from being replaced;
+  /// this is how [_syncSelectedSubtitleTrack] still recognises it.
+  final Map<SubtitleTrack, String> _windowSubtitleTracks = {};
+
+  /// The offset the server had shifted each fetched text body by, windows
+  /// included, or null where it was not known. A body keeps its own when the
+  /// viewer saves another delay, so [_subtitleDelay] is told it whenever the
+  /// player gets the body.
+  final Map<SubtitleTrack, int?> _bakedSubtitleOffsets = {};
+
+  /// The selection whose whole track the player refused in place of its
+  /// window. What shows now is unknown, so [_showSubtitleSelector] lets the
+  /// same track be picked again.
+  int? _failedSwapGeneration;
 
   /// The subtitle files `sub-add`ed to the file now loaded, oldest first, so
   /// mpv's entries for them are listed as the server tracks they copy; see
@@ -1894,6 +1918,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _osdDetail = null;
     _totalDuration = null;
     _serverSubtitleTracks = [];
+    // Keyed by the server's stream index, which the next file uses for a
+    // track of its own. mpv's half stays: [_applySubtitleTracks] refills it
+    // only when the list it derives changes.
+    _mediaKitSubtitleTrackMap.removeWhere(
+      (id, _) => !isMpvNativeSubtitleTrackId(id),
+    );
+    _windowSubtitleTracks.clear();
+    _bakedSubtitleOffsets.clear();
     _serverAudioStreams = null;
     _pendingInitialAudio = null;
     _webStartSettled = false;
@@ -4394,7 +4426,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (currentMkSubtitle != SubtitleTrack.auto() &&
         currentMkSubtitle != SubtitleTrack.no()) {
       bool showing(app_models.SubtitleTrack t) =>
-          _mediaKitSubtitleTrackMap[t.id] == currentMkSubtitle;
+          _mediaKitSubtitleTrackMap[t.id] == currentMkSubtitle ||
+          _windowSubtitleTracks[currentMkSubtitle] == t.id;
       // The server's tracks first, including one this list no longer offers:
       // in direct play an embedded server track fetched before mpv listed its
       // own is still the one `sub-add`ed and showing once mpv's list replaces
@@ -4439,7 +4472,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // a no-op too -- it must be, or a benign track-list revision mid-stream
     // would silently wipe out a nudge the viewer already made.
     if (_selectedSubtitleTrack?.id != previousSubtitleId) {
-      unawaited(_subtitleDelay.onTrackChanged());
+      unawaited(
+        _subtitleDelay.onTrackChanged(
+          bakedMs: _bakedSubtitleOffsets[_player?.state.track.subtitle],
+        ),
+      );
     }
 
     debugPrint(
@@ -5250,7 +5287,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     if (!shouldStartSubtitleSelection(
       requested: requested,
-      pending: _pendingSubtitleSelection,
+      pending: _failedSwapGeneration == _subtitleSelectionGeneration
+          ? null
+          : _pendingSubtitleSelection,
       mounted: mounted,
     )) {
       return;
@@ -5313,6 +5352,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// [SubtitleNotice.notCarried]: the viewer never picked that track at this
   /// quality, so "try again" offers them nothing to retry.
   ///
+  /// [windowed] false skips the quick window and loads the whole track; the
+  /// retry after a window that could not be applied sets it.
+  ///
   /// The returned generation equals [_subtitleSelectionGeneration] afterwards
   /// exactly when nothing superseded this call, which is how
   /// [_restoreSubtitleIntent] tells a finished restore from a cancelled one.
@@ -5320,6 +5362,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     app_models.SubtitleTrack? selected, {
     bool keepNudge = false,
     SubtitleNotice loadFailedNotice = SubtitleNotice.loadFailed,
+    bool windowed = true,
   }) async {
     // Recorded before anything else below, including the no-player bailout
     // right after: this is what makes a tap whose target matches an
@@ -5430,8 +5473,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final resolved = await _resolveMediaKitSubtitleTrack(
         selected,
         generation: generation,
+        windowed: windowed,
       );
       final mkTrack = resolved.track;
+      final loader = resolved.loader;
       // Unconditional: `ToastHandle.close` does not use this screen's
       // context (the layer lives above the route). Gating on `mounted` was
       // leftover from `SnackBar.close` and left the indicator up after the
@@ -5486,23 +5531,49 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // _restartLocalPlayback landing during *this specific* call is exactly
       // as possible as during the fetch above, and `setState` after unmount
       // throws just as surely as calling into a disposed `Player` does.
-      if (!await _setSubtitleTrack(
-            generation,
-            mkTrack,
-            serverId: isMpvNativeSubtitleTrackId(selected.id)
-                ? null
-                : selected.id,
-          ) ||
-          !_canApplySubtitleSelection(generation)) {
+      final bool applied;
+      try {
+        applied = await _setSubtitleTrack(
+          generation,
+          mkTrack,
+          serverId: isMpvNativeSubtitleTrackId(selected.id)
+              ? null
+              : selected.id,
+        );
+      } catch (e) {
+        // A window that did not take is no start for the rest of the track,
+        // so the whole of it is loaded instead.
+        if (loader == null || loader.cancelled()) rethrow;
+        debugPrint(
+          '[PlayerScreen] Subtitle window not applied: ${e.runtimeType}',
+        );
+        return await _applySubtitleSelection(
+          selected,
+          keepNudge: keepNudge,
+          loadFailedNotice: loadFailedNotice,
+          windowed: false,
+        );
+      }
+      if (!applied || !_canApplySubtitleSelection(generation)) {
         _resetPendingSubtitleSelection(generation);
         return generation;
       }
       setState(() => _selectedSubtitleTrack = selected);
       _showSubtitleCues(enabled: true);
-      await _subtitleDelay.onTrackChanged(keepNudge: keepNudge);
+      await _subtitleDelay.onTrackChanged(
+        keepNudge: keepNudge,
+        bakedMs: _bakedSubtitleOffsets[mkTrack],
+      );
       debugPrint(
         '[PlayerScreen] Set subtitle track: ${selected.title ?? selected.language}',
       );
+      // Only a window comes with its loader: the rest of the track is still
+      // to come.
+      if (loader != null) {
+        unawaited(
+          _followSubtitleWindow(loader, selected, generation: generation),
+        );
+      }
     } finally {
       _resetPendingSubtitleSelection(generation);
     }
@@ -5623,8 +5694,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// direct play) are already in [_mediaKitSubtitleTrackMap] once
   /// [_detectTracks] runs, at no fetch cost. Everything else has nothing to
   /// load until this fetches it: a bitmap track on a streamed source as a
-  /// sidecar file ([_fetchImageSubtitleTrack]), and every other track as a
-  /// text body ([_fetchTextSubtitleTrack]). That fetch happens here, at
+  /// sidecar file ([_fetchImageSubtitleTrack]), an embedded text track on one
+  /// as the cues around the position ([_fetchSubtitleWindow]), and every
+  /// other track, or one whose server has no windows, as a text body
+  /// ([_fetchTextSubtitleTrack]). That fetch happens here, at
   /// selection time, rather than eagerly in [_detectTracks] for every
   /// selectable track: most tracks a file offers are never selected in a
   /// given playback, and each one costs the server an ffmpeg run.
@@ -5632,19 +5705,166 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// The result is cached in [_mediaKitSubtitleTrackMap] so re-selecting the
   /// same track later in the same session (or the sync in
   /// [_showSubtitleSelector] finding it already selected) does not refetch.
+  /// A window is not the track, so it is not cached there.
   Future<_ResolvedSubtitle> _resolveMediaKitSubtitleTrack(
     app_models.SubtitleTrack track, {
     required int generation,
+    required bool windowed,
   }) async {
     final cached = _mediaKitSubtitleTrackMap[track.id];
-    if (cached != null) return (track: cached, failure: null);
+    if (cached != null) return (track: cached, failure: null, loader: null);
 
     if (isImageSubtitleTrack(track)) {
       return _fetchImageSubtitleTrack(track, generation: generation);
     }
 
+    if (windowed && !_isDirectPlay && isWindowedSubtitleCandidate(track)) {
+      final window = await _fetchSubtitleWindow(track, generation: generation);
+      if (window != null) return window;
+    }
+
+    final session = _session;
     final fetched = await _fetchTextSubtitleTrack(track);
-    return (track: fetched, failure: SubtitleNotice.loadFailed);
+    return (
+      track: fetched,
+      // Nothing to report about a file the viewer has left.
+      failure: identical(session, _session) ? SubtitleNotice.loadFailed : null,
+      loader: null,
+    );
+  }
+
+  /// Fetches the cues of [track] around the position from the HLS session,
+  /// with the loader that goes on from there. Null when the session has no
+  /// windows, as on an older server; see `windowed_subtitle.dart`.
+  ///
+  /// A window's cues are in the file's own time, like the body
+  /// [_fetchSubtitleBody] gets, and are handed to the player the same way.
+  Future<_ResolvedSubtitle?> _fetchSubtitleWindow(
+    app_models.SubtitleTrack track, {
+    required int generation,
+  }) async {
+    final player = _player;
+    if (player == null) return null;
+    final loader = WindowedSubtitleLoader(
+      trackId: track.id,
+      // Read on every request: the session can change under a pick.
+      sessionFile: (name) => _playback?.sessionFile(name),
+      position: () => _timeline.toReal(player.state.position),
+      // The player too: another file gets a player of its own and leaves the
+      // generation alone.
+      cancelled: () =>
+          !_canApplySubtitleSelection(generation) ||
+          !identical(_player, player),
+      storedOffset: () => _subtitleDelay.storedOffset(track.id),
+      offsetRevision: () => _subtitleDelay.offsetRevision,
+      get: PlayerScreen.debugSubtitleGet,
+    );
+    switch (await loader.first()) {
+      case WindowReady(:final body):
+        return (
+          track: _windowSubtitleTrack(track, body),
+          failure: null,
+          loader: loader,
+        );
+      case WindowCancelled():
+        return (track: null, failure: null, loader: null);
+      case WindowUnavailable():
+        return null;
+    }
+  }
+
+  /// [body], a window of [track], for media_kit. Recorded in
+  /// [_windowSubtitleTracks] before the player gets it, so a track-list
+  /// revision landing meanwhile knows it.
+  SubtitleTrack _windowSubtitleTrack(
+    app_models.SubtitleTrack track,
+    SubtitleBody body,
+  ) {
+    final mkTrack = _subtitleDataTrack(track, body);
+    _windowSubtitleTracks[mkTrack] = track.id;
+    return mkTrack;
+  }
+
+  /// Keeps the window of [selected] now showing around the position until the
+  /// whole track is there, then swaps that in and caches it.
+  ///
+  /// Not a selection: the viewer already has this track, so nothing is
+  /// announced and the pending selection stays as it is. Never throws, since
+  /// nothing awaits it.
+  Future<void> _followSubtitleWindow(
+    WindowedSubtitleLoader loader,
+    app_models.SubtitleTrack selected, {
+    required int generation,
+  }) async {
+    Future<bool> swap(SubtitleTrack track) => _swapSubtitleTrack(
+      track,
+      selected,
+      generation: generation,
+      cancelled: loader.cancelled,
+    );
+
+    try {
+      final full = await loader.follow(
+        onWindow: (body) => swap(_windowSubtitleTrack(selected, body)),
+      );
+      if (full == null || loader.cancelled()) return;
+      final track = _subtitleDataTrack(selected, full);
+      _mediaKitSubtitleTrackMap[selected.id] = track;
+      try {
+        if (await swap(track)) {
+          debugPrint(
+            '[PlayerScreen] Whole subtitle track shown: ${selected.id}',
+          );
+        }
+      } catch (_) {
+        if (!loader.cancelled()) _failedSwapGeneration = generation;
+        rethrow;
+      }
+    } catch (e) {
+      // media_kit throws when the player is disposed during a call.
+      debugPrint(
+        '[PlayerScreen] Subtitle track not replaced: ${e.runtimeType}',
+      );
+    }
+  }
+
+  /// Replaces the body of the already selected [selected] with [track], and
+  /// returns whether it did: false once [cancelled].
+  ///
+  /// On native this waits for the cue on screen to end, because the
+  /// replacement would blank it (see [waitForSubtitleGap]). In the browser a
+  /// swap costs a frame at most.
+  Future<bool> _swapSubtitleTrack(
+    SubtitleTrack track,
+    app_models.SubtitleTrack selected, {
+    required int generation,
+    required bool Function() cancelled,
+  }) async {
+    final player = _player;
+    if (player == null || cancelled()) return false;
+    if (!kIsWeb) {
+      // Again when a source switch began during the wait: it can fail and
+      // leave this file playing, with another cue on screen by then.
+      do {
+        await _switchGate.untilOpen();
+        if (!await waitForSubtitleGap(
+          onScreen: () => player.state.subtitle,
+          cancelled: cancelled,
+        )) {
+          return false;
+        }
+      } while (_switchGate.closed);
+    }
+    if (!await _setSubtitleTrack(generation, track, serverId: selected.id) ||
+        cancelled()) {
+      return false;
+    }
+    _showSubtitleCues(enabled: true);
+    await _subtitleDelay.onTrackChanged(
+      keepNudge: true,
+      bakedMs: _bakedSubtitleOffsets[track],
+    );
+    return true;
   }
 
   /// Fetches bitmap [track] as the sidecar the server copies out of the
@@ -5660,13 +5880,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }) async {
     final source = _playback?.sessionFile(imageSidecarName(track.id));
     if (source == null) {
-      return (track: null, failure: SubtitleNotice.imageOnlyAtOriginal);
+      return (
+        track: null,
+        failure: SubtitleNotice.imageOnlyAtOriginal,
+        loader: null,
+      );
     }
 
+    final session = _session;
     final fetch = await fetchImageSidecar(
       url: Uri.parse(source.url),
       headers: source.probeHeaders ?? source.headers,
-      cancelled: () => !_canApplySubtitleSelection(generation),
+      cancelled: () =>
+          !_canApplySubtitleSelection(generation) ||
+          !identical(session, _session),
     );
 
     switch (fetch) {
@@ -5678,14 +5905,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           language: track.language,
         );
         _mediaKitSubtitleTrackMap[track.id] = mkTrack;
-        return (track: mkTrack, failure: null);
+        return (track: mkTrack, failure: null, loader: null);
       case SidecarCancelled():
-        return (track: null, failure: null);
+        return (track: null, failure: null, loader: null);
       case SidecarUnsupported() || SidecarFailed():
         debugPrint(
           '[PlayerScreen] Bitmap subtitle ${track.id} unavailable: $fetch',
         );
-        return (track: null, failure: imageSidecarFailureNotice(fetch));
+        return (
+          track: null,
+          failure: imageSidecarFailureNotice(fetch),
+          loader: null,
+        );
     }
   }
 
@@ -5703,19 +5934,36 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   /// Fetches [track]'s body over GraphQL and caches it in
-  /// [_mediaKitSubtitleTrackMap]. Null on any failure, never throws. Called
+  /// [_mediaKitSubtitleTrackMap]. Null on any failure, and when the screen has
+  /// moved to another file meanwhile. Never throws. Called
   /// only from [_resolveMediaKitSubtitleTrack].
   Future<SubtitleTrack?> _fetchSubtitleBody(
     app_models.SubtitleTrack track,
   ) async {
-    final content = await _session.subtitleContent(track.id);
-    if (content == null) return null;
+    final session = _session;
+    final offsetMs = _subtitleDelay.storedOffset(track.id);
+    final content = await session.subtitleContent(track.id);
+    if (content == null || !identical(session, _session)) return null;
+    final mkTrack = _subtitleDataTrack(track, (
+      text: content,
+      offsetMs: offsetMs,
+    ));
+    _mediaKitSubtitleTrackMap[track.id] = mkTrack;
+    return mkTrack;
+  }
+
+  /// [body], text of [track], as media_kit takes it, with its offset recorded
+  /// in [_bakedSubtitleOffsets].
+  SubtitleTrack _subtitleDataTrack(
+    app_models.SubtitleTrack track,
+    SubtitleBody body,
+  ) {
     final mkTrack = SubtitleTrack.data(
-      content,
+      body.text,
       title: track.title,
       language: track.language,
     );
-    _mediaKitSubtitleTrackMap[track.id] = mkTrack;
+    _bakedSubtitleOffsets[mkTrack] = body.offsetMs;
     return mkTrack;
   }
 
@@ -7463,8 +7711,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 }
 
 /// A picked subtitle track made loadable, or null with the line to show the
-/// viewer instead. See `_resolveMediaKitSubtitleTrack`.
-typedef _ResolvedSubtitle = ({SubtitleTrack? track, SubtitleNotice? failure});
+/// viewer instead. [loader] comes with a track that is only a window, and
+/// loads the rest of it. See `_resolveMediaKitSubtitleTrack`.
+typedef _ResolvedSubtitle = ({
+  SubtitleTrack? track,
+  SubtitleNotice? failure,
+  WindowedSubtitleLoader? loader,
+});
 
 /// A viewer pick waiting in [_PlayerScreenState._subtitlePreferenceWrite] to
 /// be written back, together with everything that identifies the choice it

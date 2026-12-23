@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/domain/models/subtitle_track.dart' as app_models;
 import 'package:player/presentation/screens/player/session/playback_session_types.dart';
@@ -17,6 +19,7 @@ class _Harness {
       applyDelay: (ms) async => applied.add(ms),
       saveOffset: ({required trackRef, required offsetMs}) async {
         saved.add((trackRef, offsetMs));
+        revisionsDuringSave.add(controller.offsetRevision);
         return outcome;
       },
       canPersist: () => persist,
@@ -32,6 +35,7 @@ class _Harness {
   app_models.SubtitleTrack? selected = _server;
   final applied = <int>[];
   final saved = <(String, int)>[];
+  final revisionsDuringSave = <int?>[];
   final toasts = <(SubtitleDelayNotice, ToastKind)>[];
   var changes = 0;
 }
@@ -68,6 +72,44 @@ void main() {
     expect(h.controller.display.value, 300);
   });
 
+  test('the offset revision is unknown during a save and new after', () async {
+    for (final outcome in [WriteOutcome.done, WriteOutcome.failed]) {
+      final h = _Harness(outcome: outcome);
+      h.controller.setOffsets({});
+      await h.controller.nudge(250);
+      final before = h.controller.offsetRevision;
+      expect(before, isNotNull);
+
+      await h.controller.save();
+      expect(h.revisionsDuringSave, [null]);
+      expect(h.controller.offsetRevision, isNot(anyOf(isNull, before)));
+    }
+  });
+
+  test('the offset revision stays unknown until every save is done', () async {
+    final answers = [Completer<WriteOutcome>(), Completer<WriteOutcome>()];
+    var calls = 0;
+    final controller = SubtitleDelayController(
+      selectedTrack: () => _server,
+      applyDelay: (_) async {},
+      saveOffset: ({required trackRef, required offsetMs}) =>
+          answers[calls++].future,
+      canPersist: () => true,
+      toast: (message, {kind = ToastKind.info}) {},
+      mounted: () => true,
+      onChanged: () {},
+    )..setOffsets({});
+
+    final first = controller.save();
+    final second = controller.save();
+    answers[0].complete(WriteOutcome.done);
+    await first;
+    expect(controller.offsetRevision, isNull);
+    answers[1].complete(WriteOutcome.done);
+    await second;
+    expect(controller.offsetRevision, 2);
+  });
+
   test('nudge applies immediately and shows the total', () async {
     final h = _Harness();
     h.controller.setOffsets({'track-1': 300});
@@ -76,6 +118,26 @@ void main() {
     expect(h.applied.last, -100);
     expect(h.controller.display.value, 200);
     expect(h.toasts, hasLength(1));
+  });
+
+  test('a body asked for before a save keeps the saved delay live', () async {
+    final h = _Harness();
+    expect(h.controller.storedOffset('track-1'), isNull);
+    h.controller.setOffsets({'track-1': 300});
+    expect(h.controller.storedOffset('track-1'), 300);
+    expect(h.controller.storedOffset('track-2'), 0);
+    await h.controller.onTrackChanged();
+    await h.controller.nudge(250);
+    await h.controller.save();
+
+    await h.controller.onTrackChanged(keepNudge: true, bakedMs: 300);
+    expect(h.applied.last, 250);
+    expect(h.controller.display.value, 550);
+
+    // Off: a body no longer showing carries nothing.
+    h.selected = null;
+    await h.controller.onTrackChanged(bakedMs: 300);
+    expect(h.applied.last, 0);
   });
 
   test('save keeps the effective delay constant', () async {

@@ -8,10 +8,9 @@ use axum::{
 };
 use serde::Serialize;
 use serde_json::json;
-use tower_http::trace::TraceLayer;
 use utoipa::ToSchema;
 
-use crate::{ApiError, AppState, Feature, merged_openapi};
+use crate::{ApiError, AppState, Feature, merged_openapi, trace_layer};
 
 /// `BUILD_VERSION` at compile time.
 const BUILD_VERSION: Option<&str> = option_env!("BUILD_VERSION");
@@ -137,7 +136,7 @@ pub fn api_router(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
         .route("/api/", any(api_not_found))
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
-        .layer(TraceLayer::new_for_http())
+        .layer(trace_layer())
         .with_state(state)
 }
 

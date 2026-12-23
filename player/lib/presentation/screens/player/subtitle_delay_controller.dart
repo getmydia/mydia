@@ -112,6 +112,20 @@ class SubtitleDelayController {
     }
   }
 
+  /// The offset the server has stored for [trackId] as far as this player
+  /// knows, or null while the offsets are not loaded.
+  int? storedOffset(String trackId) =>
+      _offsetsLoaded ? _offsets[trackId] ?? 0 : null;
+
+  int _savesUnderWay = 0;
+  int _saves = 0;
+
+  /// Changes with every save, and is null while any is under way: until its
+  /// answer arrives the server may already shift bodies by the new offset. A
+  /// body is known to carry [storedOffset] when this was the same number
+  /// before and after its request.
+  int? get offsetRevision => _savesUnderWay > 0 ? null : _saves;
+
   /// Resets the live nudge and recomputes the baked offset for whichever
   /// track is now selected, then applies the result to mpv and the sheet's
   /// delay display.
@@ -126,10 +140,16 @@ class SubtitleDelayController {
   /// not change tracks, so a delay they nudged survives, while the baked
   /// offset is still recomputed for whichever track id the restore landed
   /// on (the server's copy of a stream and mpv's own differ there).
-  Future<void> onTrackChanged({bool keepNudge = false}) async {
+  ///
+  /// [bakedMs] is the offset known to be in the body now showing: the one
+  /// stored when that body was asked for, which a save since then does not
+  /// change. Without it the body is taken to carry the offset stored now.
+  Future<void> onTrackChanged({bool keepNudge = false, int? bakedMs}) async {
     final track = selectedTrack();
     if (!keepNudge) _nudgeMs = 0;
-    _bakedMs = bakedSubtitleOffsetMs(track: track, offsets: _offsets);
+    _bakedMs = track != null && bakedMs != null
+        ? bakedMs
+        : bakedSubtitleOffsetMs(track: track, offsets: _offsets);
     await sync();
   }
 
@@ -179,10 +199,10 @@ class SubtitleDelayController {
     await sync();
 
     // applySubtitleDelay is a genuine no-op on web -- there is no mpv
-    // sub-delay to set, and the body a web viewer sees always comes
-    // pre-baked from the SubtitleContent query. The nudge is still tracked
-    // and still contributes to what Save persists, but the OSD must not
-    // claim a visible change that has not happened yet.
+    // sub-delay to set, and a web viewer sees the body as the server sent it,
+    // with the stored offset baked in. The nudge is still tracked and still
+    // contributes to what Save persists, but the OSD must not claim a visible
+    // change that has not happened yet.
     toast(
       subtitleDelayNudgeNotice(totalMs: total, appliesImmediately: !kIsWeb),
     );
@@ -215,11 +235,12 @@ class SubtitleDelayController {
   /// this method already takes.
   ///
   /// On web this only ever persists the offset and updates local state; it
-  /// never evicts or refetches the `SubtitleContent` body already cached in
-  /// the screen's media_kit track map for the track, so what the viewer sees
-  /// does not actually change until the track loads again. See
-  /// [subtitleDelaySavedNotice]'s dartdoc for why that gap is closed with
-  /// an honest message rather than a reload.
+  /// never evicts or refetches a whole body already cached in the screen's
+  /// media_kit track map for the track, so what the viewer sees does not
+  /// change until the track loads again. While windows are still loading, the
+  /// saved delay shows sooner: at the next window or at the swap to the full
+  /// track. See [subtitleDelaySavedNotice]'s dartdoc for why the message
+  /// does not promise an immediate change.
   Future<void> save() async {
     final track = selectedTrack();
     if (track == null || !_offsetsLoaded) return;
@@ -228,7 +249,14 @@ class SubtitleDelayController {
 
     final total = (_offsets[track.id] ?? 0) + _nudgeMs;
 
-    final outcome = await saveOffset(trackRef: track.id, offsetMs: total);
+    final WriteOutcome outcome;
+    _savesUnderWay++;
+    try {
+      outcome = await saveOffset(trackRef: track.id, offsetMs: total);
+    } finally {
+      _savesUnderWay--;
+      _saves++;
+    }
     switch (outcome) {
       case WriteOutcome.unavailable:
         return;
@@ -260,11 +288,11 @@ class SubtitleDelayController {
         await sync();
       }
 
-      // On web this save never touches the SubtitleContent body already
-      // cached in the screen's media_kit track map for this track -- it still
-      // has the old offset baked in, so nothing the viewer sees actually
-      // moves yet. See subtitleDelaySavedNotice's dartdoc for why a refetch
-      // was not built to close that gap.
+      // On web this save does not reload the body on screen, which still has
+      // the old offset baked in, so nothing the viewer sees moves yet. A whole
+      // body stays so until the track loads again; while windows are loading,
+      // the next window or the full track carries the saved delay. See
+      // subtitleDelaySavedNotice's dartdoc for why a refetch was not built.
       toast(
         subtitleDelaySavedNotice(appliesImmediately: !kIsWeb),
         kind: ToastKind.success,
