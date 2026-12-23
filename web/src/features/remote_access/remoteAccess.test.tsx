@@ -64,6 +64,79 @@ class FakeEventSource {
   }
 }
 
+/** The Devices page's own button; the sidebar has one of the same name. */
+function devicesPairButton(): HTMLElement {
+  const button = document.getElementById("pair-device-button");
+  expect(button).not.toBeNull();
+  return button!;
+}
+
+const sidebarPairButton = () =>
+  waitFor(() => {
+    const button = document.getElementById("sidebar-pair-button");
+    expect(button).not.toBeNull();
+    return button!;
+  });
+
+test("sidebar_button_pairs_from_any_page", async () => {
+  const calls = stubApi(base("user", { "POST /api/v1/remote-access/claims": { body: claim() } }));
+  const { router } = renderApp("/calendar");
+  const button = await sidebarPairButton();
+  expect(button).toHaveTextContent("Pair a player");
+  // On a phone the button is in the open drawer, which must not stay over the page.
+  const drawer = document.getElementById("main-drawer") as HTMLInputElement;
+  drawer.checked = true;
+
+  fireEvent.click(button);
+  const dialog = await screen.findByRole("dialog", { name: /Pair a player/ });
+  expect(await within(dialog).findByText("ABC234")).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/calendar");
+  expect(drawer.checked).toBe(false);
+  expect(calls.filter((c) => c.path === "/api/v1/remote-access/claims")).toHaveLength(1);
+});
+
+test("sidebar_button_explains_on_devices_when_pairing_is_unavailable", async () => {
+  const calls = stubApi(
+    base("user", {
+      "GET /api/v1/remote-access/status": {
+        body: {
+          enabled: false,
+          remote_access_enabled: false,
+          connected_peers: 0,
+          relay_connected: false,
+        },
+      },
+    }),
+  );
+  const { router } = renderApp("/calendar");
+  fireEvent.click(await sidebarPairButton());
+  expect(await screen.findByText("Pairing is unavailable")).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/devices");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(calls.some((c) => c.path === "/api/v1/remote-access/claims")).toBe(false);
+});
+
+test("code_expiring_after_the_dialog_closed_is_silent", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  stubApi(
+    base("user", {
+      "POST /api/v1/remote-access/claims": {
+        body: claim({ expires_at: new Date(Date.now() + 5_000).toISOString() }),
+      },
+    }),
+  );
+  renderApp("/calendar");
+  fireEvent.click(await sidebarPairButton());
+  const dialog = await screen.findByRole("dialog", { name: /Pair a player/ });
+  await within(dialog).findByText("ABC234");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await act(async () => {
+    vi.advanceTimersByTime(6_000);
+  });
+  expect(screen.queryByText("Pairing code expired")).not.toBeInTheDocument();
+});
+
 test("revoke_confirms_then_calls_api", async () => {
   const calls = stubApi(
     base("user", {
@@ -120,9 +193,9 @@ test("pairing_modal_counts_down_and_closes_on_event", async () => {
   vi.stubGlobal("EventSource", FakeEventSource);
   stubApi(base("user", { "POST /api/v1/remote-access/claims": { body: claim() } }));
   renderApp("/devices");
-  fireEvent.click(await screen.findByRole("button", { name: /Pair a new device/ }));
+  fireEvent.click(await waitFor(devicesPairButton));
 
-  const dialog = await screen.findByRole("dialog", { name: /Pair a new device/ });
+  const dialog = await screen.findByRole("dialog", { name: /Pair a player/ });
   expect(await within(dialog).findByText("ABC234")).toBeInTheDocument();
   const qr = await within(dialog).findByTestId("pairing-qr");
   expect(JSON.parse(qr.dataset.content!)).toEqual({
@@ -146,7 +219,7 @@ test("pairing_modal_counts_down_and_closes_on_event", async () => {
       payload: { user_id: "00000000-0000-4000-8000-0000000000ff" },
     }),
   );
-  expect(screen.getByRole("dialog", { name: /Pair a new device/ })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: /Pair a player/ })).toBeInTheDocument();
   act(() =>
     FakeEventSource.last!.emit("remote_access.claim_consumed", {
       payload: { user_id: user("user").id },
@@ -163,8 +236,8 @@ test("unregistered_relay_warns_and_hides_the_code", async () => {
     }),
   );
   renderApp("/devices");
-  fireEvent.click(await screen.findByRole("button", { name: /Pair a new device/ }));
-  const dialog = await screen.findByRole("dialog", { name: /Pair a new device/ });
+  fireEvent.click(await waitFor(devicesPairButton));
+  const dialog = await screen.findByRole("dialog", { name: /Pair a player/ });
   expect(await within(dialog).findByText("Typed code unavailable")).toBeInTheDocument();
   expect(within(dialog).queryByText("ABC234")).not.toBeInTheDocument();
   expect(await within(dialog).findByTestId("pairing-qr")).toBeInTheDocument();
@@ -190,7 +263,7 @@ test("pairing_is_unavailable_while_remote_access_is_off", async () => {
     "href",
     "/admin/remote-access",
   );
-  expect(screen.queryByRole("button", { name: /Pair a new device/ })).not.toBeInTheDocument();
+  expect(document.getElementById("pair-device-button")).toBeNull();
 });
 
 test("pairing_waits_for_the_relay_connection", async () => {
@@ -211,7 +284,7 @@ test("pairing_waits_for_the_relay_connection", async () => {
   expect(
     await screen.findByText("Connecting to the relay. Try again in a moment."),
   ).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Pair a new device/ })).not.toBeInTheDocument();
+  expect(document.getElementById("pair-device-button")).toBeNull();
 });
 
 test("devices_show_platform_icons_and_web_player_tile", async () => {

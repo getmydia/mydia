@@ -7,6 +7,8 @@ import { Wordmark } from "../components/Wordmark";
 import { roleLabel } from "../features/accounts/messages";
 import { sectionsQuery } from "../features/collections/api";
 import type { PluginPageLink } from "../features/plugins/api";
+import { useStartPairing } from "../features/remote_access/pairing";
+import { Hero } from "../features/small_admin/Hero";
 import { HealthAlertBanner, useHealthAlerts } from "../features/system/healthAlerts";
 import { useT } from "../i18n";
 import { ADMIN_HUBS, hubLabel, hubLandingPath, pageForPath } from "./adminNav";
@@ -29,6 +31,25 @@ export function useSidebarPluginPages(): PluginPageLink[] {
 
 function useCurrentPath(): string {
   return useRouterState({ select: (s) => s.location.pathname });
+}
+
+/** Pairs a player from any page; pinned under the navigation so it never scrolls away. */
+function PairButton() {
+  const t = useT();
+  const pairing = useStartPairing();
+  return (
+    <div className="px-3 py-2">
+      <button
+        type="button"
+        id="sidebar-pair-button"
+        className="btn btn-primary btn-block gap-2"
+        disabled={pairing.isPending}
+        onClick={() => pairing.mutate()}
+      >
+        <Hero name="qr-code" className="w-5 h-5" /> {t("Pair a player")}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -374,7 +395,7 @@ export function Sidebar({
             <a
               id="sidebar-player-link"
               href="/player"
-              className="btn btn-primary btn-sm gap-1.5 rounded-full shadow-sm hover:shadow-md transition-shadow"
+              className="btn btn-soft btn-primary btn-sm gap-1.5 rounded-full"
               title={t("Open Player")}
             >
               <HeroIcon name="hero-play-solid" className="w-4 h-4" />{" "}
@@ -489,6 +510,8 @@ export function Sidebar({
       </nav>
 
       {admin && <RunningJobs jobs={counts.jobs} />}
+
+      {flags.player_enabled && <PairButton />}
 
       <AccountMenu me={me} flags={flags} unreadNotes={unreadNotes} />
     </aside>

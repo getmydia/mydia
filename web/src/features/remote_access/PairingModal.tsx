@@ -69,7 +69,8 @@ function errorText(t: ReturnType<typeof useT>, status: number): string {
 }
 
 /**
- * The pairing card's modal (`PairingComponents.pairing_card/1`). The claim
+ * The pairing dialog (`PairingComponents.pairing_card/1`), mounted once by the
+ * shell and opened through `PairingContext`. The claim
  * outlives closing the modal, as in Elixir, until it expires or is consumed.
  */
 export function PairingModal({
@@ -131,9 +132,12 @@ export function PairingModal({
   useEffect(() => {
     if (claim && remaining <= 0) {
       setClaim(null);
-      onNotice(t("Pairing code expired"));
+      // The shell keeps this mounted on every page: a code nobody is looking at expires silently.
+      if (open) {
+        onNotice(t("Pairing code expired"));
+      }
     }
-  }, [claim, remaining, onNotice, t]);
+  }, [claim, remaining, open, onNotice, t]);
 
   // The event carries the owner, not the code: this user's one open claim is the one used.
   useEventPayload("remote_access.claim_consumed", (payload) => {
@@ -160,7 +164,7 @@ export function PairingModal({
             <Hero name="device-phone-mobile" className="w-5 h-5 text-primary" />
           </span>
           <span>
-            <span className="block text-lg font-semibold">{t("Pair a new device")}</span>
+            <span className="block text-lg font-semibold">{t("Pair a player")}</span>
             <span className="block text-sm font-normal text-base-content/50">
               {t("Open the Mydia app to connect")}
             </span>

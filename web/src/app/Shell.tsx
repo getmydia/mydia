@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppLink, cx, navActive } from "../components/AppLink";
-import { FlashGroup } from "../components/Flash";
+import { FlashGroup, flash } from "../components/Flash";
 import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
+import { PairingModal } from "../features/remote_access/PairingModal";
+import { PairingContext } from "../features/remote_access/pairing";
 import { useT } from "../i18n";
 import { type User, useMe } from "./auth";
 import { ChangelogBanner, useChangelogNotice } from "./changelogNotice";
@@ -177,6 +179,18 @@ export function Shell() {
     [router],
   );
 
+  // The dialog lives here because the drawer and the page can both go away
+  // under it.
+  const [pairing, setPairing] = useState(false);
+  const openPairing = useCallback(() => {
+    if (drawer.current) {
+      drawer.current.checked = false;
+    }
+    setPairing(true);
+  }, []);
+  const closePairing = useCallback(() => setPairing(false), []);
+  const pairingNotice = useCallback((text: string) => flash("info", text), []);
+
   // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
   // once, with the page the user was on (the location changes while the
   // navigation is pending).
@@ -198,7 +212,7 @@ export function Shell() {
     return me.isError ? <LoadError retry={() => void me.refetch()} busy={me.isFetching} /> : null;
   }
   return (
-    <>
+    <PairingContext value={openPairing}>
       <div className="drawer lg:drawer-open">
         <input id="main-drawer" ref={drawer} type="checkbox" className="drawer-toggle" />
 
@@ -246,7 +260,8 @@ export function Shell() {
         </div>
       </div>
 
+      <PairingModal open={pairing} onClose={closePairing} onNotice={pairingNotice} />
       <FlashGroup />
-    </>
+    </PairingContext>
   );
 }
