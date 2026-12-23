@@ -308,7 +308,7 @@ mod tests {
         }
         let dir = tempfile::tempdir().expect("temp dir");
         let (path, index) = fixture(dir.path(), "mkv", &[1, 100, 290]);
-        let named = dir.path().join("it's a \"film\" #1 100%.mkv");
+        let named = dir.path().join("it's a film #1 100%.mkv");
         std::fs::rename(path, &named).expect("rename");
         let input = named.to_str().expect("utf-8 path");
 

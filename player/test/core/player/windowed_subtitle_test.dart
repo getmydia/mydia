@@ -237,15 +237,16 @@ void main() {
       expect(rig.applied, ['subs_7.at_2000.vtt']);
     });
 
-    test('a 404 stops the poll', () async {
+    test('a 404 for the full track polls again after 60 s while windows '
+        'continue', () async {
       final rig = _Rig()
-        ..limit = const Duration(seconds: 130)
+        ..limit = const Duration(seconds: 61)
         ..onFull = () => _missing;
       await rig.loader.first();
       rig.at(10000, () => rig.position = const Duration(seconds: 2000));
 
       expect(await rig.follow(), isNull);
-      expect(rig.fullTimes, [0]);
+      expect(rig.fullTimes, [0, 60000]);
       expect(rig.applied, ['subs_7.at_2000.vtt']);
     });
 

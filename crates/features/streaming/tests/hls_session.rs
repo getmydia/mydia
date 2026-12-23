@@ -373,13 +373,19 @@ impl Env {
     /// 1 s to 3 s, and whose stored streams also name a bitmap track 3. On
     /// the S3 library when there is one.
     async fn subtitled_movie_file(&self, seconds: u32) -> Uuid {
+        self.movie_file_listing_subtitles(seconds, true).await
+    }
+
+    /// [`Env::subtitled_movie_file`]; without `muxed` the stored streams
+    /// still name the tracks but the file holds none.
+    async fn movie_file_listing_subtitles(&self, seconds: u32, muxed: bool) -> Uuid {
         let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
         let srt = format!("1\n00:00:01,000 --> 00:00:03,000\n{CUE}\n");
         let synth = Synth {
             seconds,
             width: 160,
             height: 90,
-            subtitle_srt: Some(&srt),
+            subtitle_srt: muxed.then_some(srt.as_str()),
             ..Synth::default()
         };
         let folder = self.dir.path().join(file.to_string());
@@ -1391,14 +1397,10 @@ async fn subtitle_extraction_failures_are_415() {
     for backend in backends() {
         let env = Env::new(backend, Timeouts::default()).await;
         let p = env.user().await;
-        let file_id = env.subtitled_movie_file(12).await;
+        // ffmpeg cannot map a listed track that the file does not hold.
+        let file_id = env.movie_file_listing_subtitles(12, false).await;
         let file = env.playable(&p, file_id).await;
         let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
-        // Once it has a segment the encoder keeps the file it opened.
-        env.segment(&p, sid, 0).await;
-        let path = file.local_path.as_ref().unwrap();
-        std::fs::remove_file(path).unwrap();
-        std::fs::write(path, b"not a video").unwrap();
         for name in ["subs_2.at_0.vtt", "subs_2.full.vtt"] {
             let res = env
                 .poll(&format!("/api/v1/hls/{sid}/{name}"), &p, FILL_WAIT)

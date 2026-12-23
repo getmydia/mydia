@@ -32,7 +32,8 @@ const _tick = Duration(milliseconds: 500);
 const _windowRetry = Duration(seconds: 5);
 const _fullPoll = Duration(seconds: 2);
 
-/// A 415 says the server could not read the track. It may try again later.
+/// A 415 says the server could not read the track, and a 404 after a window
+/// is a passing server fault or a dead session. Either may work later.
 const _fullPollAfterFailure = Duration(seconds: 60);
 
 const _requestTimeout = Duration(seconds: 25);
@@ -152,7 +153,7 @@ class WindowedSubtitleLoader {
 
     SubtitleBody? full;
     var fullBusy = false;
-    Duration? fullDue = Duration.zero;
+    var fullDue = Duration.zero;
 
     var windowBusy = false;
     var applying = false;
@@ -166,9 +167,7 @@ class WindowedSubtitleLoader {
       switch (answer?.status) {
         case 200:
           full = (text: answer!.body, offsetMs: offsetMs);
-        case 404:
-          fullDue = null;
-        case 415:
+        case 404 || 415:
           fullDue = elapsed + _fullPollAfterFailure;
         default:
           fullDue = elapsed + _fullPoll;
@@ -204,8 +203,7 @@ class WindowedSubtitleLoader {
         if (full != null) {
           if (!applying) return full;
         } else {
-          final due = fullDue;
-          if (!fullBusy && due != null && elapsed >= due) {
+          if (!fullBusy && elapsed >= fullDue) {
             final source = sessionFile(subtitleFullName(trackId));
             if (source != null) unawaited(pollFull(source));
           }

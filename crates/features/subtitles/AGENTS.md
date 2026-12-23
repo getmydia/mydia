@@ -13,7 +13,7 @@ Feature slice `subtitles` (package `mydia-subtitles`), mounted at `/api/v1/subti
 
 ## Background fill (`src/fill.rs`)
 
-`full_vtt` extracts a missing track in 120 s chunks (`window::extract_range`), from the playback position to the end and then from the beginning, one task per track and file version. After each chunk the task rests as long as the chunk took, so the encoder of the same playback gets the disk at least half of the time. A chunk holds the cues that start in it; the last one has no end, so a stored duration that is too short loses nothing.
+`full_vtt` extracts a missing track in 120 s chunks (`window::extract_range`), from the playback position to the end and then from the beginning, one task per track and file version. After each chunk the task rests as long as the chunk took, so one fill reads the disk at most half of the time. That holds per fill: several tracks can fill at once and together leave the encoder of the same playback less than half. A chunk holds the cues that start in it; the last one has no end, so a stored duration that is too short loses nothing.
 
 - The HLS session serves `window_vtt` as `subs_<index>.at_<seconds>.vtt` and `full_vtt` as `subs_<index>.full.vtt` (streaming's `HlsManager`), starting the fill at the last window's position.
 - Callers poll: each call answers `Ready`, `Pending` or `Failed` at once and keeps the fill going. After 60 s without one the task stops; its chunks stay in memory for 10 minutes and the next call goes on from its own position. A later position does not reorder a running fill.

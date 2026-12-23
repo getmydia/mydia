@@ -2,9 +2,10 @@
 //!
 //! Extracting a track in one go reads the whole media file as fast as the disk
 //! allows, against the encoder of the same playback. A fill starts at the
-//! playhead and rests after each chunk as long as it took, so it has the disk
-//! half of the time at most. Players poll for the result, and a fill nobody
-//! polls for stops; its finished chunks stay for the next request.
+//! playhead and rests after each chunk as long as it took, so one fill has the
+//! disk half of the time at most. Fills of several tracks can run at once, and
+//! the bound does not cover them together. Players poll for the result, and a
+//! fill nobody polls for stops; its finished chunks stay for the next request.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
