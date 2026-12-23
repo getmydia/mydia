@@ -300,7 +300,7 @@ impl App {
             .accounts()
             .create_user(NewUser {
                 username: username.to_owned(),
-                email: format!("{username}@example.com"),
+                email: Some(format!("{username}@example.com")),
                 display_name: None,
                 role,
                 password: Some("password1".to_owned()),
@@ -650,6 +650,23 @@ async fn player_documents_execute_on_fixture_library() {
             )
             .await;
             assert_eq!(data["tvShow"]["title"], "Breaking Bad", "{tag}");
+
+            // The fixture has no TMDB ids, so nothing is looked up or listed.
+            for (op, field, id) in [
+                ("SimilarMovies", "movie", MATRIX),
+                ("SimilarShows", "tvShow", BREAKING_BAD),
+            ] {
+                let data = run(
+                    &app,
+                    "queries/similar.graphql",
+                    op,
+                    json!({"id": id}),
+                    token,
+                    &tag,
+                )
+                .await;
+                assert_eq!(data[field], json!({"id": id, "similar": []}), "{tag}");
+            }
 
             let data = run(
                 &app,

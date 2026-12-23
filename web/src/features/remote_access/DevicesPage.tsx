@@ -7,7 +7,8 @@ import { useT } from "../../i18n";
 import { check, type Flash, FlashBanner } from "../accounts/adminUi";
 import { Hero, type HeroName } from "../small_admin/Hero";
 import { AppLink, Dialog } from "../small_admin/kit";
-import { PairingModal } from "./PairingModal";
+import { DownloadTiles } from "./DownloadTiles";
+import { pairingAvailable, useOpenPairing } from "./pairing";
 import { type Device, devicesKey, devicesQuery, statusQuery } from "./queries";
 
 type T = ReturnType<typeof useT>;
@@ -125,39 +126,6 @@ function DeviceRow({ device, onAction }: { device: Device; onAction: (c: Confirm
   );
 }
 
-const DOWNLOADS: {
-  id: "android" | "ios" | "macos" | "windows" | "flatpak" | "linux";
-  icon: HeroName;
-}[] = [
-  { id: "android", icon: "device-phone-mobile" },
-  { id: "ios", icon: "device-phone-mobile" },
-  { id: "macos", icon: "computer-desktop" },
-  { id: "windows", icon: "computer-desktop" },
-  { id: "flatpak", icon: "computer-desktop" },
-  { id: "linux", icon: "archive-box" },
-];
-const downloadName = (t: T, id: (typeof DOWNLOADS)[number]["id"]) =>
-  ({
-    android: "Android",
-    ios: "iOS",
-    macos: "macOS",
-    windows: "Windows",
-    flatpak: "Linux",
-    linux: t("Linux tarball"),
-  })[id];
-const downloadLabel = (t: T, id: (typeof DOWNLOADS)[number]["id"]) =>
-  ({
-    android: t("Download APK"),
-    ios: t("Join the TestFlight beta"),
-    macos: t("Download .dmg"),
-    windows: t("Download installer"),
-    flatpak: t("Get the Flatpak repo"),
-    linux: t("Download .tar.gz"),
-  })[id];
-
-const TILE =
-  "flex items-center gap-3 p-4 rounded-box border border-base-300 hover:border-primary/40 hover:shadow-md transition-all";
-
 function DownloadCard() {
   const t = useT();
   return (
@@ -170,43 +138,7 @@ function DownloadCard() {
           {t("Install the Mydia player, then connect it with a pairing code above.")}
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {DOWNLOADS.map(({ id, icon }) => (
-            <a
-              key={id}
-              id={`download-${id}`}
-              href={`https://mydia.dev/download/${id}`}
-              target="_blank"
-              rel="noopener"
-              className={TILE}
-            >
-              <div className="w-10 h-10 rounded-lg bg-base-200 flex items-center justify-center shrink-0">
-                <Hero name={icon} className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold truncate">{downloadName(t, id)}</div>
-                <div className="text-xs text-base-content/50 truncate">{downloadLabel(t, id)}</div>
-              </div>
-              <Hero
-                name="arrow-top-right-on-square"
-                className="w-4 h-4 text-base-content/30 shrink-0"
-              />
-            </a>
-          ))}
-
-          <a id="download-web" href="/player" className={TILE}>
-            <div className="w-10 h-10 rounded-lg bg-base-200 flex items-center justify-center shrink-0">
-              <Hero name="globe-alt" className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-semibold truncate">{t("Web")}</div>
-              <div className="text-xs text-base-content/50 truncate">
-                {t("Play in this browser")}
-              </div>
-            </div>
-            <Hero name="chevron-right" className="w-4 h-4 text-base-content/30 shrink-0" />
-          </a>
-        </div>
+        <DownloadTiles />
 
         <p className="text-xs text-base-content/50 mt-4">
           {t("Downloads are served from mydia.dev, so this device needs internet access.")}
@@ -216,14 +148,13 @@ function DownloadCard() {
   );
 }
 
-function PairingCard({ onOpen }: { onOpen: () => void }) {
+function PairingCard() {
   const t = useT();
+  const openPairing = useOpenPairing();
   const me = useMe();
   const status = useQuery(statusQuery);
   const on = status.data?.remote_access_enabled ?? false;
-  const running = status.data?.enabled ?? false;
-  const relay = status.data?.relay_connected ?? false;
-  const available = on && running && relay;
+  const available = pairingAvailable(status.data);
   return (
     <div id="pairing-card" className="card bg-base-100 shadow-sm">
       <div className="card-body">
@@ -231,30 +162,16 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
           <Hero name="qr-code" className="w-5 h-5" /> {t("Connect a player")}
         </h2>
         <p className="text-base-content/70 mb-4">
-          {t("Open the Mydia app on your device and enter a pairing code.")}
+          {t("Open the Mydia app on your device, then scan a QR code or type a short code.")}
         </p>
         {available ? (
           <button
             type="button"
             id="pair-device-button"
-            className="group flex w-full items-center gap-3 p-4 text-left bg-gradient-to-br from-primary/5 via-base-200 to-secondary/5 rounded-box border border-primary/20 cursor-pointer hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5 transition-all"
-            onClick={onOpen}
+            className="btn btn-primary btn-lg w-full sm:w-auto sm:self-start gap-2"
+            onClick={openPairing}
           >
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-              <Hero name="qr-code" className="w-5 h-5 text-primary-content" />
-            </div>
-            <div className="flex-1">
-              <div className="font-semibold group-hover:text-primary transition-colors">
-                {t("Pair a new device")}
-              </div>
-              <div className="text-xs text-base-content/50">
-                {t("Scan a QR code or type a short code")}
-              </div>
-            </div>
-            <Hero
-              name="chevron-right"
-              className="w-5 h-5 text-base-content/30 group-hover:text-primary group-hover:translate-x-0.5 transition-all"
-            />
+            <Hero name="qr-code" className="w-6 h-6" /> {t("Pair a player")}
           </button>
         ) : (
           <div
@@ -267,7 +184,9 @@ function PairingCard({ onOpen }: { onOpen: () => void }) {
             <div className="flex-1">
               <div className="font-semibold">{t("Pairing is unavailable")}</div>
               <div className="text-xs text-base-content/50">
-                {status.isPending ? null : on ? (
+                {status.isPending ? null : !status.data ? (
+                  t("Could not check whether pairing is available. Try again in a moment.")
+                ) : on ? (
                   t("Connecting to the relay. Try again in a moment.")
                 ) : (
                   <>
@@ -384,7 +303,6 @@ export function DevicesPage() {
   const devices = useQuery(devicesQuery);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const [pairing, setPairing] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
@@ -457,12 +375,7 @@ export function DevicesPage() {
       <FlashBanner flash={flash} />
 
       <div className="space-y-6">
-        <PairingCard onOpen={() => setPairing(true)} />
-        <PairingModal
-          open={pairing}
-          onClose={() => setPairing(false)}
-          onNotice={(text) => setFlash({ kind: "info", text })}
-        />
+        <PairingCard />
 
         <div id="device-list" className="card bg-base-100 shadow-sm">
           <div className="card-body">

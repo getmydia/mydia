@@ -187,6 +187,12 @@ verified there can take over the matching Mydia account.
 Without either, an SSO sign-in whose email matches a local account is refused
 with a message pointing the user to the Profile page.
 
+!!! note "Local accounts usually have no email"
+    Mydia does not ask for an email when an account is created, so there is
+    nothing for `OIDC_LINK_BY_EMAIL` to match on those accounts. Signing in with
+    SSO then creates a second, separate account. To keep the existing one, sign
+    in with its password first and use **Link SSO account** from Profile.
+
 ## Scopes
 
 Default scopes:

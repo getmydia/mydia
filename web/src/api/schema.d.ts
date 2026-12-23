@@ -8778,7 +8778,7 @@ export interface components {
         };
         CreateUserRequest: {
             display_name?: string | null;
-            email: string;
+            email?: string | null;
             /** @description Required in `manual` mode. */
             password?: string | null;
             /** @description Required in `manual` mode; must equal `password`. */
@@ -14207,7 +14207,7 @@ export interface components {
         SetupEntryStep: "start" | "accounts" | "confirm-endpoints";
         SetupRequest: {
             display_name?: string | null;
-            email: string;
+            email?: string | null;
             /** @description Required in `custom` mode; ignored in `random` mode. */
             password?: string | null;
             password_mode: components["schemas"]["PasswordMode"];

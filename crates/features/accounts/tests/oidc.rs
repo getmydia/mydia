@@ -19,7 +19,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::{App, b64, backends_or_sqlite, fx};
 use mydia_accounts::crypto::jwt::Issuer;
-use mydia_accounts::entities::users;
+use mydia_accounts::entities::{user_preferences, users};
 use mydia_accounts::oidc::{
     OidcConfig, OidcHttpError, OidcTransport, OidcUnlinkBlocker, OidcUserAttrs,
 };
@@ -31,7 +31,7 @@ use mydia_events::EventBus;
 use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{SigningKey, VerifyingKey};
 use p256::elliptic_curve::Generate as _;
-use sea_orm::EntityTrait as _;
+use sea_orm::{EntityTrait as _, PaginatorTrait as _};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use std::sync::Arc as StdArc;
@@ -948,7 +948,7 @@ async fn callback_links_by_verified_email_only() {
     let local = accounts
         .create_user(NewUser {
             username: "rowan".to_owned(),
-            email: "Rowan@example.test".to_owned(),
+            email: Some("Rowan@example.test".to_owned()),
             display_name: None,
             role: Role::Readonly,
             password: Some("password1".to_owned()),
@@ -999,6 +999,59 @@ async fn callback_links_by_verified_email_only() {
 }
 
 #[tokio::test]
+async fn first_sso_sign_in_starts_onboarding() {
+    for backend in backends_or_sqlite() {
+        let idp = FakeIdp::new("https://idp.example.test");
+        let app = oidc_app(backend, idp.clone(), &[]).await;
+        let accounts = app.accounts();
+        let sign_in = async |claims: Value| {
+            let started = start_oidc(&app).await;
+            idp.prepare(
+                &started.params["nonce"],
+                app.clock.now().timestamp(),
+                claims,
+            );
+            callback(&app, &started, None, "code")
+                .await
+                .location()
+                .to_owned()
+        };
+
+        let claims = json!({"sub": "sub-new", "email": "fresh@example.test"});
+        assert_eq!(sign_in(claims.clone()).await, "/");
+        let user = accounts
+            .get_user_by_oidc("sub-new", "oidc")
+            .await
+            .unwrap()
+            .unwrap();
+        let prefs = accounts.preferences(user.id).await.unwrap();
+        assert_eq!(prefs["onboarding"], "pending");
+
+        // Later sign-ins leave the answer alone.
+        accounts
+            .update_preferences(
+                user.id,
+                Map::from_iter([("onboarding".to_owned(), json!("done"))]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(sign_in(claims).await, "/");
+        let prefs = accounts.preferences(user.id).await.unwrap();
+        assert_eq!(prefs["onboarding"], "done");
+
+        // A refused account leaves no rows behind.
+        let taken = json!({"sub": "sub-other", "email": "fresh@example.test"});
+        assert_eq!(sign_in(taken).await, "/auth/login?error=oidc_email_taken");
+        assert_eq!(accounts.user_count().await.unwrap(), 1);
+        let rows = user_preferences::Entity::find()
+            .count(app.state.db.conn())
+            .await
+            .unwrap();
+        assert_eq!(rows, 1);
+    }
+}
+
+#[tokio::test]
 async fn callback_email_collision_and_failures_redirect() {
     let idp = FakeIdp::new("https://idp.example.test");
     let app = oidc_app(mydia_db::Backend::Sqlite, idp.clone(), &[]).await;
@@ -1006,7 +1059,7 @@ async fn callback_email_collision_and_failures_redirect() {
     let pat = accounts
         .create_user(NewUser {
             username: "pat".to_owned(),
-            email: "pat@example.test".to_owned(),
+            email: Some("pat@example.test".to_owned()),
             display_name: None,
             role: Role::User,
             password: Some("password1".to_owned()),
@@ -1514,7 +1567,7 @@ async fn unlink_refused_while_local_auth_disabled() {
     let user = accounts
         .create_user(NewUser {
             username: "alice".to_owned(),
-            email: "alice@example.test".to_owned(),
+            email: Some("alice@example.test".to_owned()),
             display_name: None,
             role: Role::User,
             password: Some("password1".to_owned()),
@@ -1590,7 +1643,7 @@ async fn upsert_link_and_unlink_service_rules_on_every_backend() {
         let local = accounts
             .create_user(NewUser {
                 username: "Tonix".to_owned(),
-                email: "local@example.test".to_owned(),
+                email: Some("local@example.test".to_owned()),
                 display_name: None,
                 role: Role::User,
                 password: Some("password1".to_owned()),
@@ -1634,7 +1687,7 @@ async fn upsert_link_and_unlink_service_rules_on_every_backend() {
         let target = accounts
             .create_user(NewUser {
                 username: "pat".to_owned(),
-                email: "Pat@example.test".to_owned(),
+                email: Some("Pat@example.test".to_owned()),
                 display_name: None,
                 role: Role::Readonly,
                 password: Some("password1".to_owned()),

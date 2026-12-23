@@ -18,7 +18,6 @@ export function SetupPage() {
   const queryClient = useQueryClient();
   const bootstrap = useBootstrap();
   const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [mode, setMode] = useState<Mode>("custom");
   const [password, setPassword] = useState("");
@@ -34,7 +33,6 @@ export function SetupPage() {
       const { data, error } = await api.POST("/api/v1/accounts/setup", {
         body: {
           username,
-          email,
           display_name: displayName.trim() || null,
           password_mode: mode,
           ...(mode === "custom" ? { password } : {}),
@@ -161,19 +159,6 @@ export function SetupPage() {
             />
           </div>
           <div className="form-control mt-4">
-            <label className="label" htmlFor="user_email">
-              <span className="label-text">{t("Email")}</span>
-            </label>
-            <Field
-              id="user_email"
-              name="user[email]"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-          <div className="form-control mt-4">
             <label className="label" htmlFor="user_display_name">
               <span className="label-text">{t("Display Name (Optional)")}</span>
             </label>
@@ -193,7 +178,7 @@ export function SetupPage() {
             <label id="password-mode-label" className="label cursor-pointer">
               <span className="label-text">{t("Choose how to set your password")}</span>
             </label>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
               {(
                 [
                   ["custom", t("Set my own password")],

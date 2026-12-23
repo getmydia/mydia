@@ -21,7 +21,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     # Mirrors the COPY lines of the Dockerfile's flutter-builder stage, one
     # entry per source; keep the two in step. player/lib and player/web are
-    # copied too but stay out: Build / Web builds them and they change on
+    # copied too but stay out: the player-web check builds them and they change on
     # nearly every player PR.
     paths:
       - 'Dockerfile'

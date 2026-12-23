@@ -18,6 +18,7 @@ import { indexersRoutes } from "./features/indexers/routes";
 import { libraryRoutes } from "./features/library/routes";
 import { mediaServersRoutes } from "./features/media_servers/routes";
 import { metadataRoutes } from "./features/metadata/routes";
+import { onboardingRoutes } from "./features/onboarding/routes";
 import { pluginsRoutes } from "./features/plugins/routes";
 import { qualityRoutes } from "./features/quality/routes";
 import { remoteAccessRoutes } from "./features/remote_access/routes";
@@ -33,8 +34,8 @@ export type RouterContext = { queryClient: QueryClient };
  * Feature routes live in src/features/<slice>/routes.tsx; register them here.
  * Pages that need a signed-in user go under `authed` (the `Shell` layout,
  * guarded by `requireAuth()`); `/admin/*` routes also add
- * `beforeLoad: requireAuth("admin")`. Only `/auth/*` and `/setup` sit
- * outside it.
+ * `beforeLoad: requireAuth("admin")`. Only `/auth/*`, `/setup`, `/welcome` and
+ * the full-screen trailer player sit outside it.
  */
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
   const rootRoute = createRootRouteWithContext<RouterContext>()({
@@ -50,6 +51,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   });
   const routeTree = rootRoute.addChildren([
     ...accountsRoutes(rootRoute),
+    ...onboardingRoutes(rootRoute),
     ...streamingPlayRoutes(rootRoute),
     authed.addChildren([
       ...accountsAuthedRoutes(authed),

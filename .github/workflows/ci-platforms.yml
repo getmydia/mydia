@@ -1,0 +1,402 @@
+name: CI / Platforms
+
+# The builds that take longest and break least often: Android, Windows, the
+# Flatpak and the server's release profile. They run after merge, on every push to
+# `master`, and on a pull request only when it touches what is specific to one of
+# them (scripts/ci-changes.sh). Dispatch this workflow on a branch to check it
+# before merging.
+#
+# Nothing here is required and :master does not wait for it. A failure shows on
+# the commit and is reported to whoever pushed it (.github/ci.md, "Platform builds
+# run after merge").
+#
+# No macOS job: GitHub is short on macOS runners and the queue holds up everything
+# else. The releases build macOS; to build a branch, dispatch player-ondemand.yml
+# with build_macos.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    # Equal to `scripts/ci-changes.sh platform-globs`; its test compares them.
+    paths:
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/features/downloads/src/built_in/config.rs'
+      - 'crates/features/downloads/src/built_in/process.rs'
+      - 'crates/features/downloads/src/built_in/watchdog.rs'
+      - 'crates/features/downloads/src/path_mapping.rs'
+      - 'crates/features/indexers/src/cardigann/prowlarr/delivery.rs'
+      - 'crates/features/library/Cargo.toml'
+      - 'crates/features/library/src/entities/media_files.rs'
+      - 'crates/features/library/src/files.rs'
+      - 'crates/features/library/src/fs_identity.rs'
+      - 'crates/features/library/src/posix.rs'
+      - 'crates/features/library/src/trash/**'
+      - 'crates/features/remote_access/src/certificates.rs'
+      - 'crates/features/streaming/src/hls/args.rs'
+      - 'crates/features/system/src/tools/**'
+      - 'crates/features/vpn/src/gate.rs'
+      - 'crates/features/vpn/src/settings_file.rs'
+      - 'crates/kernel/config/src/database.rs'
+      - 'crates/kernel/config/src/data_root.rs'
+      - 'crates/kernel/core/src/paths.rs'
+      - 'crates/kernel/media/src/tools.rs'
+      - 'crates/server/Cargo.toml'
+      - 'crates/server/src/admin_channel.rs'
+      - 'crates/server/src/cli.rs'
+      - 'crates/server/src/main.rs'
+      - 'crates/server/src/service.rs'
+      - 'crates/shared/cardigann_engine/src/lib.rs'
+      - 'crates/shared/mydia_media_names/**'
+      - 'crates/shared/mydia_p2p_core/**'
+      - 'flake.lock'
+      - '.github/actions/flatpak-tools/**'
+      - '.github/actions/nix-ci/**'
+      - '.github/workflows/ci-platforms.yml'
+      - 'nix/ci/android.nix'
+      - 'nix/devShells/flake-module.nix'
+      - 'player/android/**'
+      - 'player/flatpak/**'
+      - 'player/.fvmrc'
+      - 'player/linux/**'
+      - 'player/pubspec.lock'
+      - 'player/rust/**'
+      - 'player/rust_builder/**'
+      - 'player/windows/**'
+      - 'rust-toolchain.toml'
+      - 'scripts/check-apk-abis.sh'
+      - 'scripts/ci-android-shell-push.sh'
+      - 'scripts/ci-android-stamp.sh'
+  workflow_dispatch:
+
+# Pushes to master do not cancel each other: one run finishes while only the
+# newest push waits, so a burst is tested together and still gets an answer.
+concurrency:
+  group: ci-platforms-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_HTTP_MULTIPLEXING: "false"
+  CARGO_NET_RETRY: "10"
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.changes.outputs.android }}
+      windows_app: ${{ steps.changes.outputs.windows_app }}
+      flatpak: ${{ steps.changes.outputs.flatpak }}
+      windows_server: ${{ steps.changes.outputs.windows_server }}
+      release_build: ${{ steps.changes.outputs.release_build }}
+    steps:
+      # fetch-depth: 0 so the diff can reach the merge base.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide what this change needs
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            scripts/ci-changes.sh diff "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/changes"
+          else
+            scripts/ci-changes.sh all > "$RUNNER_TEMP/changes"
+          fi
+          cat "$RUNNER_TEMP/changes" >> "$GITHUB_OUTPUT"
+          grep '=true$' "$RUNNER_TEMP/changes" || echo "Nothing this workflow decides."
+
+  # The release APK, unless one already built from these inputs: the player app,
+  # player/android, the p2p crate and its path deps, the GraphQL schema, the ABI
+  # check script, this workflow, and the .#android shell's derivation, so a
+  # flake.lock or toolchain change reruns it too (nix/ci/android.nix). The job
+  # pushes a stamp for them only after the APK built and passed its ABI check, and
+  # scripts/ci-android-stamp.sh looks for it. It cannot be a derivation: Gradle
+  # has no dependency lockfile for nixpkgs' mitmCache to fetch from, and Flutter's
+  # Android engine artifacts in the sandbox are unproven.
+  #
+  # The toolchain is the .#android dev shell `./dev player android build`
+  # uses (Flutter from player/.fvmrc, the Android SDK and NDK, JDK 17, Rust
+  # with the Android targets). The job pushes every input of that shell
+  # except the Android SDK composition, which is unfree and stays out of the
+  # public cache (scripts/ci-android-shell-push.sh), so the SDK and NDK are
+  # still unpacked on each run. No pub or Gradle cache: both fetch each run.
+  #
+  # The Build APK step drives cargokit, which cross-compiles
+  # player/rust/mydia_player_p2p (and crates/shared/mydia_p2p_core under it) against
+  # the NDK, so this is what keeps the Rust/Dart FFI boundary under
+  # coverage on Android. `flutter pub run`, not `dart run`: a bare `dart run`
+  # re-checks the resolution without Flutter's SDK and fails.
+  android:
+    name: Build / Android
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Keeps free-disk: the Android SDK and NDK closure is about 8 GB.
+      - name: Set up Nix
+        uses: ./.github/actions/nix-ci
+
+      - name: Look for an APK built from these inputs
+        id: stamp
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          apk="$(scripts/ci-android-stamp.sh)"
+          # Whoever dispatches this wants the APK, and an earlier one expires.
+          if [ "$EVENT" = workflow_dispatch ]; then apk=needed; fi
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      # Before the APK build, so a failing build still seeds the toolchain.
+      - name: Push the dev shell's free inputs
+        if: steps.stamp.outputs.apk == 'needed'
+        run: |
+          shell="$(nix build --no-link --print-out-paths .#ciAndroid.shell)"
+          scripts/ci-android-shell-push.sh "$shell"
+
+      # --enforce-lockfile fails the job when pubspec.lock does not resolve on
+      # the .fvmrc SDK, instead of quietly testing a re-resolved tree.
+      # The APK build never regenerates the Rust/Dart bindings, so the dev
+      # shell's flutter_rust_bridge_codegen install is skipped.
+      - name: Build APK
+        if: steps.stamp.outputs.apk == 'needed'
+        env:
+          MYDIA_SKIP_FRB_CODEGEN_INSTALL: "1"
+        run: |
+          nix develop .#android --command bash -c '
+            set -euo pipefail
+            cd player
+            flutter pub get --enforce-lockfile
+            flutter pub run build_runner build
+            flutter build apk --release --target-platform android-arm,android-arm64
+          '
+
+      - name: Check APK ABIs
+        if: steps.stamp.outputs.apk == 'needed'
+        run: ./scripts/check-apk-abis.sh player/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload artifact
+        if: steps.stamp.outputs.apk == 'needed'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mydia-player-android-apk
+          path: player/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
+      - name: Record the passing inputs
+        if: steps.stamp.outputs.apk == 'needed'
+        run: |
+          stamp="$(nix build --no-link --print-out-paths .#ciAndroid.stamp)"
+          "$NIX_CI_PUSH" "$stamp"
+
+  # Windows only. No macOS job runs on a push or a pull request: GitHub is short
+  # on macOS runners and the queue holds up everything else. The release builds
+  # the macOS app (player-macos.yml); to build a branch, dispatch
+  # player-ondemand.yml with build_macos.
+  windows-app:
+    name: Build / Windows
+    needs: changes
+    if: needs.changes.outputs.windows_app == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # windows-latest dropped unzip (December 2026), and flutter-action's
+      # setup.sh unpacks the SDK with it: "unzip: command not found", exit
+      # 127. Upstream: subosito/flutter-action#408. Skipped once the image
+      # ships it again.
+      - name: Install unzip
+        run: command -v unzip || choco install unzip -y --no-progress
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: player/.fvmrc
+          channel: 'stable'
+
+      - name: Cache pub dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.pub-cache
+            player/.dart_tool
+          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
+
+      # --enforce-lockfile fails the job when pubspec.lock does not resolve on
+      # the .fvmrc SDK, instead of quietly re-resolving and building a
+      # different tree. Every CI, release and E2E `pub get` carries the flag.
+      - name: Install dependencies
+        working-directory: player
+        run: flutter pub get --enforce-lockfile
+
+      - name: Run code generation
+        working-directory: player
+        # --delete-conflicting-outputs was removed in build_runner 2.15 and is
+        # now warned about and ignored on every run.
+        run: flutter pub run build_runner build
+
+      - name: Build Windows
+        working-directory: player
+        run: flutter build windows --release
+
+      # A release build links against the VC++ runtime, which a clean Windows
+      # install does not ship, so the app dies on launch with "msvcp140.dll was
+      # not found". This runner already has the runtime, which is exactly why
+      # nothing here catches it. The script copies the DLLs into the Release
+      # directory that both this artifact and the installer are built from, and
+      # fails the job if they are missing afterwards.
+      - name: Bundle VC++ runtime
+        shell: pwsh
+        run: pwsh player/tool/bundle_windows_runtime.ps1
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mydia-player-windows-release
+          path: player/build/windows/x64/runner/Release/
+          retention-days: 7
+
+  flatpak:
+    name: Flatpak / Build
+    needs: changes
+    if: needs.changes.outputs.flatpak == 'true'
+    runs-on: ubuntu-latest
+    # mpv, libplacebo and libass account for roughly a third of this; the
+    # Flutter build and its Rust cdylib account for the rest.
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Flatpak tools
+        uses: ./.github/actions/flatpak-tools
+
+      - name: Add Flathub and install the runtime
+        run: |
+          flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub \
+            org.gnome.Platform//50 org.gnome.Sdk//50 \
+            org.freedesktop.Sdk.Extension.llvm21//25.08
+
+      - name: Build
+        run: |
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --repo=staged-repo --default-branch=stable \
+            build-dir player/flatpak/dev.mydia.player.yml
+
+      - name: Install and smoke test
+        run: |
+          flatpak remote-add --user --no-gpg-verify --if-not-exists \
+            staged "$PWD/staged-repo"
+          flatpak install --user -y --reinstall staged dev.mydia.player
+          ./player/flatpak/smoke-test.sh stable
+
+  # Native Windows build of the server (spec: https://board.mydia.dev/NEXT/pages/172):
+  # clippy and the test suite on SQLite. No devenv (Linux only), so no
+  # Postgres, Redis or Node; the relay ships as a Linux image only and is
+  # excluded. macOS runs the same steps in release-server.yml only: GitHub is
+  # short on macOS runners.
+  #
+  # Clippy and the tests share no compiled code, so each has a runner.
+  native:
+    name: Server / ${{ matrix.task }}-windows-latest
+    needs: changes
+    if: needs.changes.outputs.windows_server == 'true'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [test, clippy]
+    defaults:
+      run:
+        shell: bash
+    # rust-cache hashes the CARGO_* variables into its key, so they are set for
+    # the whole job. Linking about 80 test binaries dominates the build: lld is
+    # faster than link.exe, and without debug info it writes no PDBs (panics
+    # still name their file and line, backtraces do not).
+    env:
+      MYDIA_REQUIRE_FFMPEG: "1"
+      MYDIA_REQUIRE_CARDIGANN: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      # Installs the toolchain rust-toolchain.toml names.
+      - run: rustup toolchain install
+      # Up to 1 GB each, so only `master` writes them; pull requests read them.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.task }}
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      # Once the dependencies are complete, rust-cache may save them even when a
+      # test fails or a newer push cancels the job. Not earlier: an entry is
+      # never replaced, so an incomplete one would stay.
+      - name: Clippy
+        if: matrix.task == 'clippy'
+        run: cargo clippy --workspace --all-targets --exclude mydia-relay -- -D warnings
+      - uses: taiki-e/install-action@v2
+        if: matrix.task == 'test'
+        with:
+          tool: nextest
+      - run: choco install ffmpeg -y --no-progress
+        if: matrix.task == 'test'
+      - name: Build the tests
+        if: matrix.task == 'test'
+        run: |
+          cargo nextest run --workspace --exclude mydia-relay --profile ci --no-run
+          echo CACHE_ON_FAILURE=true >> "$GITHUB_ENV"
+      - name: Fetch the Cardigann engine
+        if: matrix.task == 'test'
+        run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
+      - name: Test
+        if: matrix.task == 'test'
+        run: cargo nextest run --workspace --exclude mydia-relay --profile ci
+
+  # A release build embeds the SPA and refuses the placeholder. A push to master
+  # compiles the release profile (thin LTO, one codegen unit), which releases
+  # ship and the :master image does not. That takes over 20 minutes, so a pull
+  # request compiles the same code unoptimized (the `pr` profile, Cargo.toml).
+  release-build:
+    name: Server / release-build
+    needs: changes
+    if: needs.changes.outputs.release_build == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SERVER_PROFILE: ${{ github.event_name == 'pull_request' && 'pr' || 'release' }}
+    defaults:
+      run:
+        shell: devenv shell -- bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-shell
+      - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web build
+      - run: cargo build --profile "$SERVER_PROFILE" -p mydia-server

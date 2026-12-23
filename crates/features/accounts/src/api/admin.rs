@@ -152,7 +152,8 @@ fn choice(
 #[derive(Deserialize, ToSchema)]
 pub(crate) struct CreateUserRequest {
     username: String,
-    email: String,
+    #[serde(default)]
+    email: Option<String>,
     display_name: Option<String>,
     role: RoleBody,
     password_mode: PasswordModeBody,

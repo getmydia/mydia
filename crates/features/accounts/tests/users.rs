@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use chrono::{TimeDelta, TimeZone as _, Utc};
-use mydia_accounts::entities::users;
+use mydia_accounts::entities::{user_preferences, users};
 use mydia_accounts::hooks::{PluginUserData, UserPluginCleanup};
 use mydia_accounts::{
     Accounts, AccountsError, AuthType, NewUser, ProfileUpdate, RestrictionsChanged, User,
@@ -65,7 +65,7 @@ fn service(db: &Db) -> (Accounts, Arc<FixedClock>, EventBus) {
 fn new_user(username: &str, role: Role, password: Option<&str>) -> NewUser {
     NewUser {
         username: username.to_owned(),
-        email: format!("{username}@example.com"),
+        email: Some(format!("{username}@example.com")),
         display_name: None,
         role,
         password: password.map(str::to_owned),
@@ -124,7 +124,7 @@ async fn create_user_validates_like_elixir() {
             "has already been taken",
         );
         let mut same_email = new_user("alice2", Role::User, None);
-        same_email.email = "alice@example.com".to_owned();
+        same_email.email = Some("alice@example.com".to_owned());
         assert_invalid(
             accounts.create_user(same_email).await,
             "email",
@@ -137,7 +137,7 @@ async fn create_user_validates_like_elixir() {
             .unwrap();
 
         let mut bad_email = new_user("bob", Role::User, None);
-        bad_email.email = "not an email".to_owned();
+        bad_email.email = Some("not an email".to_owned());
         assert_invalid(
             accounts.create_user(bad_email).await,
             "email",
@@ -167,6 +167,34 @@ async fn create_user_validates_like_elixir() {
             .await
             .unwrap();
         assert_eq!(accounts.user_count().await.unwrap(), 3);
+    }
+}
+
+#[tokio::test]
+async fn accounts_without_an_email_coexist() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let with_email = |username: &str, email: Option<&str>| NewUser {
+            email: email.map(str::to_owned),
+            ..new_user(username, Role::User, None)
+        };
+
+        let ada = accounts.create_user(with_email("ada", None)).await.unwrap();
+        assert_eq!(ada.email, None);
+        // Emails are unique, so a blank one must not be stored as text.
+        for (username, blank) in [("bob", ""), ("cleo", "  ")] {
+            let user = accounts
+                .create_user(with_email(username, Some(blank)))
+                .await
+                .unwrap();
+            assert_eq!(user.email, None);
+        }
+        assert_invalid(
+            accounts.create_user(with_email("dora", Some("nope"))).await,
+            "email",
+            "must be a valid email",
+        );
     }
 }
 
@@ -442,6 +470,12 @@ async fn preferences_defaults_and_merge_keep_unknown_keys() {
             .create_user(new_user("alice", Role::User, None))
             .await
             .unwrap();
+        // Without a row, as for an account from before onboarding existed, the
+        // first read creates it.
+        user_preferences::Entity::delete_many()
+            .exec(test_db.db().conn())
+            .await
+            .unwrap();
         let defaults = map(json!({
             "metadata_language": "en",
             "interface_language": "auto",
@@ -513,6 +547,73 @@ async fn preferences_defaults_and_merge_keep_unknown_keys() {
         let merged = accounts.preferences(user.id).await.unwrap();
         // A failed update stores nothing.
         assert_eq!(accounts.preferences(user.id).await.unwrap(), merged);
+    }
+}
+
+#[tokio::test]
+async fn new_accounts_start_onboarding() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let admin = accounts
+            .create_first_admin(new_user("admin", Role::Admin, Some("password1")))
+            .await
+            .unwrap();
+        let guest = accounts
+            .create_user(new_user("guest", Role::Guest, None))
+            .await
+            .unwrap();
+        for id in [admin.id, guest.id] {
+            let prefs = accounts.preferences(id).await.unwrap();
+            assert_eq!(prefs["onboarding"], "pending");
+            // The row still holds the usual defaults.
+            assert_eq!(prefs["theme"], "system");
+        }
+    }
+}
+
+#[tokio::test]
+async fn onboarding_is_absent_for_older_accounts() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let user = accounts
+            .create_user(new_user("alice", Role::User, None))
+            .await
+            .unwrap();
+        // An account from before the preference existed.
+        user_preferences::Entity::delete_many()
+            .exec(test_db.db().conn())
+            .await
+            .unwrap();
+
+        let prefs = accounts.preferences(user.id).await.unwrap();
+        assert!(!prefs.contains_key("onboarding"), "{prefs:?}");
+        assert!(!prefs.contains_key("setup_checklist_dismissed"));
+
+        assert_invalid(
+            accounts
+                .update_preferences(user.id, map(json!({"onboarding": "later"})))
+                .await,
+            "preferences",
+            "invalid value for onboarding: \"later\"",
+        );
+        assert_invalid(
+            accounts
+                .update_preferences(user.id, map(json!({"setup_checklist_dismissed": "yes"})))
+                .await,
+            "preferences",
+            "invalid value for setup_checklist_dismissed: \"yes\"",
+        );
+        let merged = accounts
+            .update_preferences(
+                user.id,
+                map(json!({"onboarding": "done", "setup_checklist_dismissed": true})),
+            )
+            .await
+            .unwrap();
+        assert_eq!(merged["onboarding"], "done");
+        assert_eq!(merged["setup_checklist_dismissed"], true);
     }
 }
 

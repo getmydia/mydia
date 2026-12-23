@@ -174,7 +174,7 @@ pbxproj, and the other files matter only for keeping Pods consistent.
 
 Verified against the SDK pinned by `player/.fvmrc` on 2026-08-07 while fixing
 ITMS-90068 (PR #367). No PR-level iOS build exists to catch a mistake here:
-`ci-player.yml` covers Windows, `ci.yml` covers Linux and Android, and macOS and
+`ci-platforms.yml` covers Windows and Android, `ci.yml` covers Linux, and macOS and
 iOS build only in `release.yml` and `player-ondemand.yml`.
 
 ## Beta and dev builds are branded by `tool/apply-channel.sh`

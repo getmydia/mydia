@@ -14,26 +14,74 @@ than `README.md`.
 
 | Workflow | What it does |
 |---|---|
-| `ci.yml` | The entry point for every push and pull request. Plans and builds the Nix checks, calls `ci-server.yml`, runs the server's tests on Windows and its release build, and on pushes to `master` calls `ci-docker.yml` and then moves `:master`, `:master-pg` and `:next`. |
+| `ci.yml` | The entry point for every push and pull request, and the only workflow with a required check, `CI`. Decides what a change needs, runs the repository checks and the Nix checks, calls `ci-server.yml`, and on pushes to `master` calls `ci-docker.yml` and then moves `:master`, `:master-pg` and `:next`. |
 | `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
+| `ci-platforms.yml` | Android, Windows (server and player), the Flatpak and the server's release build. Every push to `master`, and pull requests that touch a platform's own inputs. |
 | `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:master-<commit>`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
 | `cardigann-guest.yml` | Builds the Cardigann guest, compiles it for every server platform and tests each file there, on pull requests that touch it (macOS only when dispatched). Dispatched with `publish=true`, it also releases the files. |
-| `ci-player.yml` | What Nix does not cover for the player. |
+| `ci-player.yml` | The player's native tests on macOS, iOS and Windows, by dispatch only. |
 | `ci-nixos.yml` | The server's Nix package and the NixOS module's VM tests. Runs only when the packaging changes, or by hand. |
-| `ci-nix.yml`, `ci-security.yml` | Generated files and pins, dependency scans. |
+| `ci-security.yml` | Dependency scans. |
 
 The metadata relay in production is still the Elixir one. It deploys from the
 `elixir` branch, which keeps `deploy-relay.yml`, as 0.21.x releases of the Elixir
 server do with that branch's `release.yml`. `relay-release.yml` here takes over at
 the cutover (`docs/relay/cutover.md`).
 
+### What a pull request runs
+
+`Changes` runs `scripts/ci-changes.sh` on the files changed since the merge base,
+and the other jobs read its answer:
+
+- **The server jobs are skipped only when every changed file is on a short list**
+  (`player/`, `docs/`, `site/`, `infra/` and the like). A new directory gets the
+  full server run until someone adds it to the list.
+- **`Repo checks` always runs**: contract scripts, pins, generated files. The docs,
+  the site, the Fastfiles, the appcast and the packaging metadata are steps of it
+  that run when their files changed.
+- **The Nix checks need no filter.** `Nix / Plan` asks the cache what is missing and
+  puts it in at most four jobs: `player-test`, `player-e2e`, `player` (the other
+  player checks) and `rust` (everything else). A failing check does not stop the
+  rest of its job, and what passed is pushed to the cache, so a retry builds only
+  the failure.
+- **CI's own files run everything** in `ci.yml`.
+
+`CI` is the last job and the one the Master ruleset requires.
+`scripts/ci-verdict.sh` fails it when a job failed, was canceled, or was skipped
+although `Changes` or `Nix / Plan` said it was needed. Adding a job to `ci.yml`
+means adding it to `CI`'s `needs` and to that script. A guard in `Changes` fails
+when `needs` misses a job, and the script fails on a job it does not know.
+
+### Platform builds run after merge
+
+The Android, Windows, Flatpak and release builds take 10 to 20 minutes each and
+rarely fail, and with several pull requests open they kept everything else waiting
+for a runner. They run on every push to `master`, and on a pull request only when
+it touches what is specific to a platform: its directory, the native crates, the
+code gated on Windows, or a lock file. The lists are in `scripts/ci-changes.sh`,
+and `ci-changes-test.sh` compares them with the workflow's `paths`.
+
+So a change to shared code can break a platform on `master`. The `CI / Platforms`
+run on that commit goes red, and GitHub notifies whoever pushed it. To check a
+branch first:
+
+```bash
+gh workflow run ci-platforms.yml -R getmydia/mydia --ref <branch>
+```
+
+Pushes to `master` do not cancel each other's platform runs. One finishes while the
+newest push waits, and the pushes in between are covered by it.
+
+`Build / Android` looks for `ciAndroid.stamp` in the cache first
+(`nix/ci/android.nix`) and stops there when an APK already built from the same
+inputs, except in a run started by hand, which always builds and uploads one.
+
 ### From a push to `master` to the `:master` tag
 
 Nothing waits for anything it does not need: lint, the test build, the web job,
 the Nix checks and the image all start at once. Only `Publish :master` waits, for
-`Guards`, `Nix / Checks`, `Server`, `Rust / SMB integration` and `Docker`, and
-then points `:master` at the digest `Docker` already published.
+the Nix checks, `Server`, `Rust / SMB integration` and `Docker`, and then points `:master` at the digest `Docker` already published.
 
 - **`:master` is verified, `:master-<commit>` is not.** The commit tag appears as soon
   as the image is built and smoke-tested, whatever the checks of that commit say
@@ -41,8 +89,8 @@ then points `:master` at the digest `Docker` already published.
 - **`:master-pg` and `:next` move with it.** `:next` is the same digest. `:master-pg`
   is that image, for both architectures, with `DATABASE_TYPE=postgres` as its
   default, because the Elixir `-pg` images had the adapter compiled in and needed no variable.
-- **Windows and `Server / release-build` do not hold the image back.** They
-  turn the run red through `Test`.
+- **The platform builds and `Repo checks` do not hold the image back.** Nothing
+  they test is in the image.
 - **No macOS runner starts on a push or a pull request.** GitHub is short on them.
   The server's macOS tests run in `release-server.yml` and the macOS player builds
   in the release (`player-macos.yml`). Dispatch `release-server.yml`, or
@@ -51,15 +99,14 @@ then points `:master` at the digest `Docker` already published.
   (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen
   units, because the last compile of the release profile alone takes over 20
   minutes. `release-build` keeps the release profile compiling.
-- **Pull requests build neither profile.** `release-build` and the Docker server
-  stage use the `pr` profile there: release without optimization, which still
+- **Pull requests build neither profile.** When one runs `release-build` or the
+  Docker server stage, they use the `pr` profile: release without optimization, which still
   catches what only a release build compiles, embeds or links. A failure specific
   to LTO or optimization shows up in the push to `master`.
 - **A newer push cancels the runs before it, except the oldest that can still
   publish** (`scripts/ci-supersede.sh`). Canceling them all would leave `:master`
   where it is for as long as pushes arrive faster than a run finishes. A run that
-  has published, or whose Linux checks failed, is canceled even if
-  Windows is still going. `Publish :master` itself is never canceled (its condition
+  has published, or whose Linux checks failed, is canceled. `Publish :master` itself is never canceled (its condition
   starts with `always()`), and never moves the tag back to an older commit.
 - **Tests compile once.** `test-build` makes a `cargo nextest archive` and the
   `test (n)` jobs each run a slice of it, so another shard costs a runner but no
@@ -356,22 +403,11 @@ re-running the two `PRIVATE_KEY` lines.
 
 ## Dependabot: a stale base blocks a green PR forever
 
-The Master ruleset requires `Load lanes (ios)`, `Load lanes (android)`,
-`Site build`, `Test`, `Test / PostgreSQL`, `Test / E2E Browser`, `Build / Web`
-and `Test / Player` (both since 2026-08-31), and `Test / Player E2E` (since
-2026-09-16). Several of those workflows were
-originally `paths:`-filtered, and `20f0db5e2` (2026-08-26) removed the filters
-precisely so they report on every PR. `ci-player.yml` got the same treatment
-differently: its filter moved into a `changes` job, so its jobs always report.
-Since phase 2 of Nix CI, `Test / Player`, `Test / Player E2E` and
-`Build / Web` are aggregators in `ci.yml` and `ci-player.yml` holds no
-required context, so it is `paths:`-filtered again.
-
-A PR branched from a master older than that commit still carries the
-path-filtered workflow files, so those jobs never run and the required contexts
-never report. The PR shows every check green and sits at
-`mergeStateStatus: BLOCKED` with nothing red to explain it. Seen on #582, which
-was all-green and unmergeable for three days.
+The Master ruleset requires one context, `CI` (nine before the workflows were
+consolidated). A PR whose last run predates a change to that list never reported
+the new name. It shows every check green and sits at `mergeStateStatus: BLOCKED`
+with nothing red to explain it. Seen on #582, which was all-green and unmergeable
+for three days after a required workflow lost its path filter.
 
 Diagnose by comparing the required contexts against what actually reported:
 
@@ -380,8 +416,9 @@ gh api repos/getmydia/mydia/rulesets/9740184 --jq '.rules[]|select(.type=="requi
 gh pr view <n> --json statusCheckRollup --jq '[.statusCheckRollup[]|(.name//.context)]|sort|.[]'
 ```
 
-A context in the first list and absent from the second is the blocker. The fix is
-a rebase, not a re-run.
+A context in the first list and absent from the second is the blocker. The
+fix is a new run on an updated merge with `master` (push, update the branch, or
+close and reopen), not a re-run, which repeats the old workflow files.
 
 ## @dependabot rebase on a group PR usually supersedes it
 
@@ -428,13 +465,13 @@ shell entry whenever the lock changes, so the restore was itself the trigger.
 Two checks now hold the line:
 
 - `environment.flutter` must read `>=MAJOR.MINOR.0 <MAJOR.NEXT_MINOR.0` for the
-  `.fvmrc` minor, enforced by `Check / Flutter Pin`. Pub enforces only the lower
+  `.fvmrc` minor, enforced by `Repo checks`. Pub enforces only the lower
   bound of that range (flutter/flutter#95472), so the upper bound constrains
   Dependabot alone, and only that check notices when a `.fvmrc` bump leaves it
   behind. The floor is `.0` rather than the `.fvmrc` patch because patches of one
   minor pin the same packages.
 - Every CI and release `flutter pub get` passes `--enforce-lockfile`. A lock
-  that does not resolve on the pinned SDK fails `Test / Player`, and the gate
+  that does not resolve on the pinned SDK fails the player checks, and the gate
   reports `BLOCKED`. The player E2E runs no `pub get` of its own: its client
   works on a copy of `player-codegen`, like the other player checks.
 
@@ -454,13 +491,12 @@ browser (`player-test-web`) and television-tier runs still use plain
 
 ## The player E2E is a blocking VM test
 
-`Test / Player E2E` is the aggregator over the `player-e2e` check
+`Nix / player-e2e` runs the `player-e2e` check
 (`nix/tests/player-e2e.nix`): a `nixosTest` with a relay VM and a
 server VM, both running the Rust binaries (`ciInternal.e2e-binaries`), and a client VM
 that runs `integration_test/all_tests.dart` under Xvfb through
-`scripts/e2e/run-tests.sh`. It builds in the blocking `Nix / Checks` matrix, whose
-job enables KVM for it, and a red run reds every aggregator, not only
-`Test / Player E2E`. It has no retry: as with every check, a pass is cached
+`scripts/e2e/run-tests.sh`. Its job enables KVM for it, and a red
+run fails `CI`. It has no retry: as with every check, a pass is cached
 and a failure reruns on the next push. Run it locally with
 `nix build .#checks.x86_64-linux.player-e2e -L` (or `./dev player e2e`); it
 needs KVM. `nix/ci/README.md` covers the client's environment.
@@ -504,7 +540,7 @@ dependency the `flutter-builder` stage did not copy and broke every release
 build after merge. The guard now lives in `ci-docker.yml`. On a pull request
 that touches the `Dockerfile`, the workflow itself, or anything that stage
 copies (its path filter mirrors the stage's COPY lines, minus `player/lib`
-and `player/web`, which `Build / Web` covers), `Docker / flutter-builder (PR)`
+and `player/web`, which the `player-web` check covers), `Docker / flutter-builder (PR)`
 builds that stage alone,
 with `push: false` and the `:buildcache-sqlite` registry cache read-only (no
 login, so fork PRs build too, and no cache export). It is not required.
@@ -530,7 +566,7 @@ the run refuses until you re-pin or pass `-f accept_drift=true`.
 
 The release workflow is independent of branch CI. `release.yml` runs its own
 Docker and player builds, so do not gate the dispatch on master's `CI`
-or `CI / Nix` runs finishing. They are a separate signal and
+or `CI / Platforms` runs finishing. They are a separate signal and
 waiting on them just stalls the release.
 
 Prerelease versus stable is inferred from the tag (`-beta`, `-rc`, `-alpha`).

@@ -79,6 +79,7 @@ test("player_off_hides_player_entry_points", async () => {
     expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument(),
   );
   expect(screen.queryByRole("link", { name: "Devices" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pair a player" })).not.toBeInTheDocument();
   expect(within(nav).queryByRole("link", { name: "Import Lists" })).not.toBeInTheDocument();
 });
 

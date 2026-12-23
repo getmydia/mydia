@@ -393,7 +393,7 @@ function UserCell({ user }: { user: AdminUser }) {
         <div className="font-bold" id={`user-name-${user.id}`}>
           {name}
         </div>
-        <div className="text-sm text-base-content/70">{user.email}</div>
+        {user.email && <div className="text-sm text-base-content/70">{user.email}</div>}
         {user.display_name && user.display_name !== name && (
           <div className="text-xs text-base-content/50">{user.display_name}</div>
         )}
@@ -543,7 +543,6 @@ function CreateUserModal({
 }) {
   const t = useT();
   const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("guest");
   const [mode, setMode] = useState<PasswordMode>("auto");
   const [password, setPassword] = useState("");
@@ -557,7 +556,6 @@ function CreateUserModal({
       const { data, error, response } = await api.POST("/api/v1/accounts/users", {
         body: {
           username: username.trim(),
-          email: email.trim(),
           role,
           password_mode: mode,
           ...(mode === "manual" ? { password, password_confirmation: confirm } : {}),
@@ -582,7 +580,6 @@ function CreateUserModal({
       setError(
         labelledError(e.message || t("Failed to create user"), {
           username: t("Username"),
-          email: t("Email"),
           password: t("Password"),
         }),
       ),
@@ -617,16 +614,6 @@ function CreateUserModal({
               value={username}
               placeholder="john_doe"
               onChange={(e) => setUsername(e.target.value)}
-            />
-          </label>
-          <label className="form-control mt-4 w-full">
-            <span className="label-text mb-1 block">{t("Email")}</span>
-            <input
-              type="email"
-              className="input input-bordered w-full"
-              value={email}
-              placeholder="john@example.com"
-              onChange={(e) => setEmail(e.target.value)}
             />
           </label>
           <label className="form-control mt-4 w-full">

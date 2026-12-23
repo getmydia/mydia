@@ -183,7 +183,7 @@
           ${enterPlayer}
           flutter pub get --offline --enforce-lockfile
           flutter gen-l10n
-          # `flutter pub run`, as ci-player.yml runs it: a bare `dart run`
+          # `flutter pub run`, as ci-platforms.yml runs it: a bare `dart run`
           # re-checks the resolution without Flutter's SDK and fails.
           flutter pub run build_runner build --delete-conflicting-outputs
           runHook postBuild
@@ -285,7 +285,7 @@
         done
       '';
 
-      # Build / Linux: `flutter build linux --release`, with the bundle as
+      # `flutter build linux --release`, with the bundle as
       # $out/bundle and the log as $out/log.
       #
       # The p2p library is ciInternal.player-p2p-so, built by crane
@@ -439,7 +439,7 @@
       # Analyze / Player: zero issues, infos included. The pre-commit hook
       # enforces the same bar, but it only runs inside devenv.
       #
-      # `find` stands in for ci-player.yml's `git ls-files`: the sandbox has
+      # `find` stands in for `git ls-files`: the sandbox has
       # no .git.
       playerAnalyze = mkPlayerCheck {
         name = "player-analyze";
@@ -485,7 +485,7 @@
         '';
       };
 
-      # Test / Player: the VM suite, the television tier and the S3 tests.
+      # The VM suite, the television tier and the S3 tests.
       #
       # The S3 server s3_integration_test.dart runs against is rustfs,
       # the same RustFS build as the backend test shards and devenv. It listens
@@ -495,7 +495,7 @@
       # very_good_cli is not used. It is a global tool with some sixty
       # transitive packages that are not in player/pubspec.lock, so running
       # it would mean a second pinned pub cache and a second resolution, to
-      # drive one feature: ci-player.yml pinned 1.5.0, and the part of it
+      # drive one feature: CI once pinned 1.5.0, and the part of it
       # this suite relies on is the test optimizer, a mason template that
       # writes test/.test_optimizer.dart. The script below reproduces that
       # template (very_good_cli 1.5.0, lib/src/cli/templates, and its
@@ -662,7 +662,7 @@
         '';
       };
 
-      # Build / Web: nothing compiled the player for the web until this
+      # Nothing compiled the player for the web until this
       # existed. The platform builds cover Windows, macOS, Linux and Android,
       # and `icons` only diffs the generated SVG set, so 183 commits landed on
       # player/ between the public web player merging and its first deploy

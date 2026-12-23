@@ -245,7 +245,7 @@
           frbVersion="$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"$/\1/p' \
             player/rust/mydia_player_p2p/Cargo.toml)"
           # MYDIA_SKIP_FRB_CODEGEN_INSTALL=1 skips this for builds that never
-          # regenerate bindings (ci.yml's Build / Android), sparing them a
+          # regenerate bindings (ci-platforms.yml's Build / Android), sparing them a
           # cargo install from crates.io on every fresh runner.
           if [ -n "''${MYDIA_SKIP_FRB_CODEGEN_INSTALL:-}" ]; then
             :

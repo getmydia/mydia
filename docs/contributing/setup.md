@@ -74,7 +74,7 @@ without arguments for the full list.
 ./dev logs mydia     # recent server output
 ./dev down           # stop
 ./dev check          # format, lint and test the server and web UI
-./dev user add you@example.com you --role admin
+./dev user add you --role admin
 ```
 
 ## Git hooks
