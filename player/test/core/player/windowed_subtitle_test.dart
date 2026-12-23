@@ -27,6 +27,7 @@ class _Rig {
       position: () => position,
       cancelled: () => cancelled,
       storedOffset: () => offset,
+      offsetRevision: () => revision,
       get: (url, headers) async {
         final name = url.pathSegments.last;
         requests.add((name: name, at: clock));
@@ -50,6 +51,7 @@ class _Rig {
 
   /// The offset stored for the track.
   int? offset;
+  int? revision = 0;
 
   /// Ends a `follow` that would otherwise run forever.
   Duration limit = const Duration(seconds: 10);
@@ -250,6 +252,24 @@ void main() {
       expect(rig.applied, ['subs_7.at_2000.vtt']);
     });
 
+    test('a full track asked for across a save is asked for again', () async {
+      final rig = _Rig()..offset = 0;
+      await rig.loader.first();
+      var calls = 0;
+      rig.onFull = () {
+        if (++calls == 1) rig.revision = null;
+        return (status: 200, body: 'whole $calls');
+      };
+      rig.at(3000, () {
+        rig
+          ..offset = 250
+          ..revision = 1;
+      });
+
+      expect(await rig.follow(), (text: 'whole 3', offsetMs: 250));
+      expect(rig.fullTimes, [0, 2000, 4000]);
+    });
+
     test('one request at a time, however slow', () async {
       final rig = _Rig();
       final slow = Completer<_Answer>();
@@ -305,6 +325,17 @@ void main() {
       rig.at(1000, () => rig.position = const Duration(seconds: 89));
       await rig.follow();
       expect(rig.applied, ['subs_7.at_89.vtt']);
+    });
+
+    test('a window asked for across a save is asked for again', () async {
+      final rig = _Rig();
+      var calls = 0;
+      rig.onWindowRequest = (name) {
+        if (++calls == 1) rig.revision = 1;
+        return (status: 200, body: 'window $calls');
+      };
+      await rig.follow();
+      expect(rig.applied, ['window 2']);
     });
 
     test('a failed refresh waits 5 s before trying again', () async {

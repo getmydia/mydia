@@ -98,6 +98,7 @@ class WindowedSubtitleLoader {
     required this.position,
     required this.cancelled,
     this.storedOffset,
+    this.offsetRevision,
     SubtitleGet? get,
     Future<void> Function(Duration)? wait,
   }) : _injectedGet = get,
@@ -112,6 +113,11 @@ class WindowedSubtitleLoader {
 
   /// The track's stored offset, read right before each request.
   final int? Function()? storedOffset;
+
+  /// Changes when [storedOffset] does, and is null while it is being changed.
+  /// [follow] asks again for a body whose request spans a change, since the
+  /// server may have shifted it by either offset.
+  final int? Function()? offsetRevision;
   final SubtitleGet? _injectedGet;
   final Future<void> Function(Duration) _wait;
 
@@ -162,9 +168,12 @@ class WindowedSubtitleLoader {
     Future<void> pollFull(ResolvedSource source) async {
       fullBusy = true;
       final offsetMs = storedOffset?.call();
+      final revision = offsetRevision?.call();
       final answer = await _fetch(source);
       fullBusy = false;
       switch (answer?.status) {
+        case 200 when _offsetChangedSince(revision):
+          fullDue = elapsed + _fullPoll;
         case 200:
           full = (text: answer!.body, offsetMs: offsetMs);
         case 404 || 415:
@@ -177,10 +186,13 @@ class WindowedSubtitleLoader {
     Future<void> refreshWindow(ResolvedSource source, int second) async {
       windowBusy = true;
       final offsetMs = storedOffset?.call();
+      final revision = offsetRevision?.call();
       final answer = await _fetch(source);
       if (ended || cancelled() || full != null) return;
       if (answer == null || answer.status != 200) {
         windowDue = elapsed + _windowRetry;
+      } else if (_offsetChangedSince(revision)) {
+        windowDue = elapsed + _tick;
       } else {
         applying = true;
         try {
@@ -222,6 +234,12 @@ class WindowedSubtitleLoader {
         client.close();
       }
     }
+  }
+
+  /// Whether the stored offset may have changed since [revision] was read.
+  bool _offsetChangedSince(int? revision) {
+    final read = offsetRevision;
+    return read != null && (revision == null || read() != revision);
   }
 
   int _positionSecond() {

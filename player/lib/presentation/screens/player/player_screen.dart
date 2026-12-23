@@ -5756,6 +5756,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           !_canApplySubtitleSelection(generation) ||
           !identical(_player, player),
       storedOffset: () => _subtitleDelay.storedOffset(track.id),
+      offsetRevision: () => _subtitleDelay.offsetRevision,
       get: PlayerScreen.debugSubtitleGet,
     );
     switch (await loader.first()) {

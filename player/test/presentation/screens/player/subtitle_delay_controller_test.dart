@@ -17,6 +17,7 @@ class _Harness {
       applyDelay: (ms) async => applied.add(ms),
       saveOffset: ({required trackRef, required offsetMs}) async {
         saved.add((trackRef, offsetMs));
+        revisionsDuringSave.add(controller.offsetRevision);
         return outcome;
       },
       canPersist: () => persist,
@@ -32,6 +33,7 @@ class _Harness {
   app_models.SubtitleTrack? selected = _server;
   final applied = <int>[];
   final saved = <(String, int)>[];
+  final revisionsDuringSave = <int?>[];
   final toasts = <(SubtitleDelayNotice, ToastKind)>[];
   var changes = 0;
 }
@@ -66,6 +68,20 @@ void main() {
     await h.controller.sync();
     expect(h.applied.last, 300);
     expect(h.controller.display.value, 300);
+  });
+
+  test('the offset revision is unknown during a save and new after', () async {
+    for (final outcome in [WriteOutcome.done, WriteOutcome.failed]) {
+      final h = _Harness(outcome: outcome);
+      h.controller.setOffsets({});
+      await h.controller.nudge(250);
+      final before = h.controller.offsetRevision;
+      expect(before, isNotNull);
+
+      await h.controller.save();
+      expect(h.revisionsDuringSave, [null]);
+      expect(h.controller.offsetRevision, isNot(anyOf(isNull, before)));
+    }
   });
 
   test('nudge applies immediately and shows the total', () async {
