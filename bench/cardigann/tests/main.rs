@@ -6,9 +6,17 @@
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
+mod common;
+
+#[path = "corpus.rs"]
+mod corpus;
 #[path = "matcher.rs"]
 mod matcher;
 #[path = "metrics.rs"]
 mod metrics;
+#[path = "oracle.rs"]
+mod oracle;
+#[path = "redact.rs"]
+mod redact;
 #[path = "release.rs"]
 mod release;
