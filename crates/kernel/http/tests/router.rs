@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Body;
@@ -43,6 +43,10 @@ async fn boom() -> Result<&'static str, ApiError> {
     Err(Secret.into())
 }
 
+async fn not_ready() -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
 #[derive(OpenApi)]
 #[openapi(paths(ping))]
 struct DemoDoc;
@@ -66,6 +70,7 @@ impl Feature for Demo {
         Router::new()
             .route("/ping", get(ping))
             .route("/boom", get(boom))
+            .route("/not-ready", get(not_ready))
     }
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         DemoDoc::openapi()
@@ -187,6 +192,65 @@ async fn internal_errors_hide_details() {
     let (status, _, body) = get_json("/api/v1/demo/boom").await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(body["error"]["message"], "internal error");
+}
+
+#[derive(Clone, Default)]
+struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Buffer {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(data);
+        Ok(data.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The status of a `GET` and the log lines of a failed response, at any level.
+/// The subscriber is thread-local: use a current-thread runtime.
+async fn failure_logs(uri: &str) -> (StatusCode, Vec<String>) {
+    let (router, _db) = app().await;
+    let buffer = Buffer::default();
+    let writer = buffer.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    let req = Request::get(uri).body(Body::empty()).unwrap();
+    let status = router.oneshot(req).await.unwrap().status();
+    drop(guard);
+    let text = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+    let lines = text
+        .lines()
+        .filter(|line| line.contains("response failed"))
+        .map(str::to_owned)
+        .collect();
+    (status, lines)
+}
+
+/// A 503 tells the caller to ask again, and a player does every few seconds.
+#[tokio::test(flavor = "current_thread")]
+async fn only_a_503_is_not_logged_as_an_error() {
+    for (uri, status, level) in [
+        ("/api/v1/demo/not-ready", 503, "DEBUG"),
+        ("/api/v1/demo/boom", 500, "ERROR"),
+    ] {
+        let (got, lines) = failure_logs(uri).await;
+        assert_eq!(got.as_u16(), status);
+        let [line] = lines.as_slice() else {
+            unreachable!("one line for {uri}: {lines:?}")
+        };
+        assert!(line.contains(&format!(" {level} ")), "{line}");
+        assert!(line.contains("tower_http::trace::on_failure"), "{line}");
+        assert!(
+            line.contains(&format!("classification=Status code: {status}")),
+            "{line}"
+        );
+        assert!(line.contains("latency="), "{line}");
+    }
 }
 
 #[tokio::test]

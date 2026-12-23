@@ -28,7 +28,6 @@ use mydia_streaming::graphql::{StreamingMutation, StreamingQuery};
 use mydia_subtitles::graphql::{SubtitlesMutation, SubtitlesQuery};
 use mydia_system::graphql::{SystemMutation, SystemQuery};
 use serde_json::json;
-use tower_http::trace::TraceLayer;
 
 // Every slice's root query fields. (A doc comment would become a
 // description, which Absinthe's root types do not have.)
@@ -143,7 +142,7 @@ where
     #[cfg(debug_assertions)]
     let router = router.route("/api/graphiql", get(graphiql));
     router
-        .layer(TraceLayer::new_for_http())
+        .layer(mydia_http::trace_layer())
         .with_state(GraphqlState {
             app: state,
             executor,

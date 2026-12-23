@@ -13,6 +13,7 @@ pub mod services;
 mod settings;
 mod sse;
 mod state;
+mod trace;
 
 pub use csrf::CSRF_HEADER;
 pub use error::{ApiError, InternalErrorDetail};
@@ -22,3 +23,4 @@ pub use origin::{ClientIp, public_origin, request_origin};
 pub use router::{api_router, build_commit, build_version, server_version};
 pub use settings::kernel_settings;
 pub use state::AppState;
+pub use trace::trace_layer;
