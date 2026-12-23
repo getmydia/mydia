@@ -17,8 +17,6 @@ function Pair() {
     onPaired: () => setPaired(true),
     onNotice: setNotice,
   });
-  const { claim, error, generating } = pairing;
-  const stopped = !paired && !claim && !generating && (error !== null || notice !== null);
 
   return (
     <section className="rounded-box border border-base-300 p-4">
@@ -26,7 +24,7 @@ function Pair() {
       <p className="mt-1 text-sm text-base-content/70">
         {t("Open the Mydia app on your device, then scan this or type the code.")}
       </p>
-      {!paired && (!stopped || error) && <PairingPanel pairing={pairing} />}
+      {!paired && <PairingPanel pairing={pairing} />}
       {notice && (
         <p
           role="status"
@@ -35,20 +33,6 @@ function Pair() {
           {paired && <HeroIcon name="check-circle" className="size-5" />}
           {notice}
         </p>
-      )}
-      {stopped && (
-        <div className="mt-3 text-center">
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => {
-              setNotice(null);
-              pairing.generate();
-            }}
-          >
-            {t("New Code")}
-          </button>
-        </div>
       )}
     </section>
   );

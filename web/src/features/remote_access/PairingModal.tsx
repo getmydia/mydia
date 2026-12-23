@@ -4,7 +4,8 @@ import { Dialog } from "../small_admin/kit";
 import { PairingPanel, usePairing } from "./PairingPanel";
 
 /**
- * The pairing card's modal (`PairingComponents.pairing_card/1`). The claim
+ * The pairing dialog (`PairingComponents.pairing_card/1`), mounted once by the
+ * shell and opened through `PairingContext`. The claim
  * outlives closing the modal, as in Elixir, until it expires or is consumed.
  */
 export function PairingModal({
@@ -31,7 +32,7 @@ export function PairingModal({
             <Hero name="device-phone-mobile" className="w-5 h-5 text-primary" />
           </span>
           <span>
-            <span className="block text-lg font-semibold">{t("Pair a new device")}</span>
+            <span className="block text-lg font-semibold">{t("Pair a player")}</span>
             <span className="block text-sm font-normal text-base-content/50">
               {t("Open the Mydia app to connect")}
             </span>
