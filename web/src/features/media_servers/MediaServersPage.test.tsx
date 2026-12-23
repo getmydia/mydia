@@ -303,7 +303,7 @@ test("edits_server_tests_connection_and_preserves_settings", async () => {
   });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
-  expect(await within(dialog).findByText("Connection successful!")).toBeInTheDocument();
+  expect(await screen.findByText("Connection successful!")).toBeInTheDocument();
   const testCall = calls.find(
     (c) => c.method === "POST" && c.path === "/api/v1/media-servers/configs/test",
   );
@@ -458,7 +458,7 @@ test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", asyn
   fireEvent.click(within(dialog).getByRole("button", { name: "Save links" }));
 
   expect(
-    await within(dialog).findByText("Linked 2 accounts on Living Room. Watched sync queued."),
+    await screen.findByText("Linked 2 accounts on Living Room. Watched sync queued."),
   ).toBeInTheDocument();
   const put = calls.find((c) => c.method === "PUT");
   expect(put?.body).toEqual({ mapping: { "remote-1": ALICE.id, "remote-2": BOB.id } });
@@ -478,9 +478,7 @@ test("accounts_modal_maps_remote_accounts_and_toggles_triggers_watch_sync", asyn
   });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Trigger watched sync" }));
-  expect(
-    await within(dialog).findByText("Watched sync queued for Living Room"),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Watched sync queued for Living Room")).toBeInTheDocument();
   expect(calls.some((c) => c.path.endsWith("/watch-sync/trigger") && c.method === "POST")).toBe(
     true,
   );

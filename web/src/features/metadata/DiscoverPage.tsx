@@ -12,6 +12,7 @@ import type { components } from "../../api/schema";
 import { meQuery, type User, useMe } from "../../app/auth";
 import { useGridDensity } from "../../app/GridDensityToggle";
 import { gridColumnsClass } from "../../app/gridDensity";
+import { flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { SegmentedControl } from "../collections/SegmentedControl";
@@ -176,7 +177,6 @@ export function DiscoverPage() {
   const [query, setQuery] = useState(search.q ?? "");
   const [toast, setToast] = useState<{ title: string; key: Ignored } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
     document.title = `${t("Discover")} · Mydia`;
   }, [t]);
@@ -509,7 +509,7 @@ export function DiscoverPage() {
         discover_streaming_services: country ? picked : [],
       });
     } catch {
-      setFlash(t("Could not save your country settings"));
+      flash("error", t("Could not save your country settings"));
       return;
     }
     setSettingsOpen(false);
@@ -522,14 +522,6 @@ export function DiscoverPage() {
 
   return (
     <div id="discover-page" className="space-y-5 md:space-y-6">
-      {flash && (
-        <div role="alert" className="alert alert-error">
-          <span>{flash}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFlash(null)}>
-            {t("close")}
-          </button>
-        </div>
-      )}
       <div>
         <h1 className="text-3xl font-bold">{t("Discover")}</h1>
         <p className="mt-1 text-base-content/70">{subtitle(t, shownType)}</p>

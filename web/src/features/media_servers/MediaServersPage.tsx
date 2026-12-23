@@ -2,9 +2,10 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useEffect, useState } from "react";
 import { registerEventInvalidations } from "../../app/events";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import { listMediaServers, type PluginSetupStep, pluginsKeys } from "../plugins/api";
 import { PluginSetupModal } from "../plugins/PluginSetupModal";
 import { AdminPage } from "../small_admin/AdminPage";
@@ -71,7 +72,6 @@ type Dialog =
 export function MediaServersPage() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
   const configs = useQuery({
@@ -105,12 +105,12 @@ export function MediaServersPage() {
     mutationFn: (server: MediaServerConfigView) => testConfig(server.id),
     onSuccess: (result, server) => {
       if (result.status === "healthy") {
-        setFlash({
+        showFlash({
           kind: "info",
           text: t("Connection to %{name} successful!", { name: server.name }),
         });
       } else {
-        setFlash({
+        showFlash({
           kind: "error",
           text: t("Connection failed: %{reason}", {
             reason: serverText(result.error ?? result.status),
@@ -120,7 +120,7 @@ export function MediaServersPage() {
       void queryClient.invalidateQueries({ queryKey: mediaServersKeys.health });
     },
     onError: (err) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Connection failed: %{reason}", {
           reason: errorText(err, t("That media server no longer exists")),
@@ -132,11 +132,14 @@ export function MediaServersPage() {
   const syncMutation = useMutation({
     mutationFn: (server: MediaServerConfigView) => syncNow(server.id),
     onSuccess: (_result, server) => {
-      setFlash({ kind: "info", text: t("Watched sync queued for %{name}", { name: server.name }) });
+      showFlash({
+        kind: "info",
+        text: t("Watched sync queued for %{name}", { name: server.name }),
+      });
       void queryClient.invalidateQueries({ queryKey: mediaServersKeys.runs });
     },
     onError: (err, server) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: errorText(err, t("Failed to start watched sync for %{name}", { name: server.name })),
       });
@@ -146,11 +149,11 @@ export function MediaServersPage() {
   const deleteMutation = useMutation({
     mutationFn: (server: MediaServerConfigView) => deleteConfig(server.id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Media server deleted successfully") });
+      showFlash({ kind: "info", text: t("Media server deleted successfully") });
       refreshAll();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -224,7 +227,6 @@ export function MediaServersPage() {
         </div>
       }
     >
-      <FlashBanner flash={flash} />
       <PlexDeprecationBanner names={plugins.data?.legacy_declarations ?? []} />
 
       {(configs.isPending || plugins.isPending) && (
@@ -421,7 +423,7 @@ export function MediaServersPage() {
       {pluginInstances.length > 0 && (
         <PluginServersSection
           instances={pluginInstances}
-          onFlash={setFlash}
+          onFlash={showFlash}
           onSetup={(instance, step) =>
             setDialog({
               kind: "setup",
@@ -441,7 +443,7 @@ export function MediaServersPage() {
           onClose={(status) => {
             setDialog(null);
             if (status === "done") {
-              setFlash({ kind: "info", text: t("Server saved") });
+              showFlash({ kind: "info", text: t("Server saved") });
             }
             void queryClient.invalidateQueries({ queryKey: pluginsKeys.mediaServers });
           }}
@@ -453,7 +455,7 @@ export function MediaServersPage() {
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
-            setFlash({ kind: "info", text: t("Media server saved successfully") });
+            showFlash({ kind: "info", text: t("Media server saved successfully") });
             refreshAll();
           }}
         />
@@ -464,7 +466,7 @@ export function MediaServersPage() {
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
-            setFlash({ kind: "info", text: t("Media server saved successfully") });
+            showFlash({ kind: "info", text: t("Media server saved successfully") });
             refreshAll();
           }}
         />

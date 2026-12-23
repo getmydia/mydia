@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { errorText, Modal } from "../accounts/adminUi";
@@ -8,7 +9,6 @@ import { AdminList, AdminRow, EnvLockBadge, RowAction, RowActions } from "./admi
 import {
   FLARESOLVERR_KEYS,
   type FlareSolverrSummary,
-  type FlareSolverrTestResult,
   flaresolverrSettingsQuery,
   indexersKeys,
   type SearchStatsSummary,
@@ -17,6 +17,7 @@ import {
   testFlaresolverr,
 } from "./api";
 import { HeroIcon } from "./heroicon";
+import { flaresolverrTestFlash } from "./presentation";
 
 /** `SearchStatsComponents.window_toggle/1`. */
 export function StatsWindowToggle({
@@ -361,7 +362,6 @@ export function FlareSolverrModal({
   const settings = useQuery(flaresolverrSettingsQuery());
   const rows = settings.data;
   const [form, setForm] = useState<Record<string, string> | null>(null);
-  const [testResult, setTestResult] = useState<FlareSolverrTestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<Partial<Record<FlareSolverrKey, string>>>({});
 
@@ -377,9 +377,18 @@ export function FlareSolverrModal({
   }, [rows, form]);
 
   const test = useMutation({
-    mutationFn: () => testFlaresolverr(form?.["flaresolverr.url"] ?? ""),
-    onSuccess: setTestResult,
-    onError: (e: Error) => setError(errorText(e, e.message)),
+    mutationFn: async () => {
+      const url = (form?.["flaresolverr.url"] ?? "").trim();
+      return url ? await testFlaresolverr(url) : null;
+    },
+    onSuccess: (result) =>
+      showFlash(
+        result
+          ? flaresolverrTestFlash(t, result)
+          : { kind: "error", text: t("Enter a FlareSolverr URL to test.") },
+      ),
+    onError: (e: Error) =>
+      showFlash(flaresolverrTestFlash(t, { status: "unhealthy", error: errorText(e, e.message) })),
   });
   const save = useMutation({
     mutationFn: async () => {
@@ -510,18 +519,6 @@ export function FlareSolverrModal({
         {field("flaresolverr.url", t("URL"), "text", "http://flaresolverr:8191")}
         {field("flaresolverr.timeout", t("Timeout (ms)"), "number")}
         {field("flaresolverr.max_timeout", t("Max Timeout (ms)"), "number")}
-        {testResult && (
-          <div
-            role="status"
-            className={`alert ${testResult.status === "healthy" ? "alert-success" : "alert-error"} mt-2`}
-          >
-            {testResult.status === "healthy"
-              ? `${t("Healthy")}${testResult.version ? ` (${testResult.version})` : ""}`
-              : testResult.error
-                ? serverText(testResult.error)
-                : t("Unhealthy")}
-          </div>
-        )}
         <div className="modal-action">
           <button
             id="flaresolverr-modal-test"
@@ -530,7 +527,6 @@ export function FlareSolverrModal({
             disabled={test.isPending}
             onClick={() => {
               setError(null);
-              setTestResult(null);
               test.mutate();
             }}
           >

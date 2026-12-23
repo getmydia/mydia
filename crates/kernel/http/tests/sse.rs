@@ -158,6 +158,8 @@ async fn streams_only_requested_topics() {
         res.headers().get(header::CONTENT_TYPE).unwrap(),
         "text/event-stream"
     );
+    // nginx buffers a proxied response unless it says otherwise.
+    assert_eq!(res.headers().get("x-accel-buffering").unwrap(), "no");
     h.bus.publish(a(1, Audience::Everyone));
     h.bus.publish(B(Ev {
         n: 2,

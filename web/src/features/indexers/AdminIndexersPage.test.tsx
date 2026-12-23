@@ -251,7 +251,9 @@ test("admin_indexers_edits_flaresolverr_and_tests_the_form_url", async () => {
   fireEvent.change(within(dialog).getByLabelText("URL"), { target: { value: "http://fs:8191" } });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
-  expect(await within(dialog).findByText("Healthy (3.3.21)")).toBeInTheDocument();
+  expect(
+    await screen.findByText("FlareSolverr connection successful! Version: 3.3.21"),
+  ).toBeInTheDocument();
   expect(callsTo(calls, "POST", "/api/v1/indexers/flaresolverr/test")[0]!.body).toEqual({
     url: "http://fs:8191",
   });
@@ -406,9 +408,7 @@ test("admin_indexers_tests_unsaved_config_before_saving", async () => {
     target: { value: "http://unsaved:9696" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
-  expect(
-    await within(dialog).findByText("Connection successful! Version: 9.9.9"),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Connection successful! Version: 9.9.9")).toBeInTheDocument();
   const testCalls = callsTo(calls, "POST", "/api/v1/indexers/test");
   expect(testCalls).toHaveLength(1);
   expect(testCalls[0]!.body).toMatchObject({
@@ -861,4 +861,41 @@ test("admin_indexers_logs_in_to_a_tracker_that_asks_for_a_captcha", async () => 
   await waitFor(() =>
     expect(screen.queryByRole("button", { name: "Log in" })).not.toBeInTheDocument(),
   );
+});
+
+test("admin_indexers_reports_the_flaresolverr_row_test", async () => {
+  const summary = { enabled: false, configured: true, env: false, status: "disabled" };
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/indexers/flaresolverr": { body: { ...summary, url: "http://fs:8191" } },
+      "POST /api/v1/indexers/flaresolverr/test": [
+        { body: { status: "healthy", version: "3.3.21", error: null } },
+        { body: { status: "unhealthy", version: null, error: "connection refused" } },
+      ],
+    }),
+  );
+  renderApp("/admin/indexers");
+  await screen.findByText("http://fs:8191");
+  const button = () => document.getElementById("flaresolverr-row-test")!;
+  fireEvent.click(button());
+  expect(
+    await screen.findByText("FlareSolverr connection successful! Version: 3.3.21"),
+  ).toBeInTheDocument();
+  expect(callsTo(calls, "POST", "/api/v1/indexers/flaresolverr/test")[0]!.body).toEqual({
+    url: "http://fs:8191",
+  });
+  fireEvent.click(button());
+  const failure = await screen.findByText("FlareSolverr test failed: connection refused");
+  expect(failure.closest("#flash-group")).toBeInTheDocument();
+});
+
+test("admin_indexers_asks_for_a_flaresolverr_url_before_testing", async () => {
+  const calls = stubApi(baseRoutes());
+  renderApp("/admin/indexers");
+  await waitFor(() => expect(document.getElementById("flaresolverr-row-test")).not.toBeNull());
+  fireEvent.click(document.getElementById("flaresolverr-row-test")!);
+  expect(
+    await screen.findByText("No FlareSolverr URL configured. Click Edit to set one."),
+  ).toBeInTheDocument();
+  expect(callsTo(calls, "POST", "/api/v1/indexers/flaresolverr/test")).toHaveLength(0);
 });

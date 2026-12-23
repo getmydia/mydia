@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { registerEventInvalidations } from "../../app/events";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import type { Flash } from "../accounts/adminUi";
 import { errorText } from "../accounts/adminUi";
 import {
   checkInstance,

@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { ApiFailure, check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { ApiFailure, check, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "./adminChrome";
 import { HeroIcon } from "./HeroIcon";
 
@@ -91,7 +92,6 @@ export function AdminStorageBackendsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const backends = useQuery(storageBackendsQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<Backend | "new" | null>(null);
   const [deleting, setDeleting] = useState<Backend | null>(null);
   const [testing, setTesting] = useState<Set<string>>(new Set());
@@ -111,7 +111,7 @@ export function AdminStorageBackendsPage() {
       check(response.ok, error);
     },
     onSuccess: (_, b) => {
-      setFlash({ kind: "info", text: t("Storage backend %{name} deleted", { name: b.name }) });
+      showFlash({ kind: "info", text: t("Storage backend %{name} deleted", { name: b.name }) });
       setDeleting(null);
       void refresh();
     },
@@ -125,7 +125,7 @@ export function AdminStorageBackendsPage() {
               name: b.name,
               reason: sentence(t, message),
             });
-      setFlash({ kind: "error", text });
+      showFlash({ kind: "error", text });
       setDeleting(null);
       void refresh();
     },
@@ -139,17 +139,17 @@ export function AdminStorageBackendsPage() {
         idParam(b.id),
       );
       if (error || !data) {
-        setFlash({ kind: "error", text: t("That storage backend no longer exists") });
+        showFlash({ kind: "error", text: t("That storage backend no longer exists") });
       } else if (data.ok) {
-        setFlash({ kind: "info", text: t("%{name}: connected", { name: data.name }) });
+        showFlash({ kind: "info", text: t("%{name}: connected", { name: data.name }) });
       } else {
-        setFlash({
+        showFlash({
           kind: "error",
           text: t("%{name}: %{message}", { name: data.name, message: data.error ?? "" }),
         });
       }
     } catch {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("%{name}: the connection test crashed", { name: b.name }),
       });
@@ -178,7 +178,6 @@ export function AdminStorageBackendsPage() {
 
   return (
     <AdminPage page="storage_backends" count={backends.data?.length ?? null} actions={addButton}>
-      <FlashBanner flash={flash} />
       {backends.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -255,7 +254,7 @@ export function AdminStorageBackendsPage() {
           onClose={() => setEditing(null)}
           onSaved={(b) => {
             setEditing(null);
-            setFlash({ kind: "info", text: t("Storage backend %{name} saved", { name: b.name }) });
+            showFlash({ kind: "info", text: t("Storage backend %{name} saved", { name: b.name }) });
             void refresh();
           }}
         />

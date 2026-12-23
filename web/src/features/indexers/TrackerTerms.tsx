@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
   AdminList,

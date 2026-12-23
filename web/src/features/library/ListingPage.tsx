@@ -13,9 +13,9 @@ import { canEditMedia, meQuery, type User, useMe } from "../../app/auth";
 import { registerEventInvalidations, useEventPayload } from "../../app/events";
 import { GridDensityToggle, useGridDensity } from "../../app/GridDensityToggle";
 import { gridColumnsClass } from "../../app/gridDensity";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
-import { useFlash } from "../collections/flash";
 import { HeroIcon } from "../collections/heroIcons";
 import { batchAutoSearchFlash } from "./autoSearch";
 import {
@@ -229,7 +229,6 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const canEdit = canEditMedia(me.data?.role);
   const fields = resolvePosterFields(prefs.poster_fields);
   // A flash carried over a navigation (removing a section lands here).
-  const [flash, setFlash] = useFlash(!section);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [density, setDensity] = useGridDensity();
   const [selecting, setSelecting] = useState(false);
@@ -331,7 +330,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
 
   const saveListing = usePreferenceSaver(() => undefined);
   const savePosterFields = usePreferenceSaver(() =>
-    setFlash({ kind: "error", text: t("Could not save poster display settings") }),
+    showFlash({ kind: "error", text: t("Could not save poster display settings") }),
   );
 
   /** Patches the URL (replacing history, like Elixir's `push_patch(replace: true)`). */
@@ -475,13 +474,13 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return monitored;
     },
     onSuccess: (monitored) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: monitored ? t("Monitoring enabled") : t("Monitoring disabled"),
       });
       void refresh();
     },
-    onError: () => setFlash({ kind: "error", text: t("Failed to update monitoring status") }),
+    onError: () => showFlash({ kind: "error", text: t("Failed to update monitoring status") }),
   });
   const batchMonitored = useMutation({
     mutationFn: async (monitored: boolean) => {
@@ -494,7 +493,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return { count: data.updated, monitored };
     },
     onSuccess: ({ count, monitored }) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: monitored
           ? t.nt("%{count} item set to monitored", "%{count} items set to monitored", count)
@@ -504,7 +503,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       setSelected(new Set());
       void refresh();
     },
-    onError: () => setFlash({ kind: "error", text: t("Failed to update items") }),
+    onError: () => showFlash({ kind: "error", text: t("Failed to update items") }),
   });
   const batchEdit = useMutation({
     mutationFn: async (change: {
@@ -527,7 +526,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return data.updated;
     },
     onSuccess: (count) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: t.nt(
           "%{count} item updated successfully",
@@ -541,7 +540,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       void refresh();
     },
     onError: () => {
-      setFlash({ kind: "error", text: t("Failed to update items") });
+      showFlash({ kind: "error", text: t("Failed to update items") });
       setBatchEditOpen(false);
     },
   });
@@ -556,12 +555,12 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return data;
     },
     onSuccess: (summary) => {
-      setFlash({ kind: "info", text: reclassifyFlash(t, summary) });
+      showFlash({ kind: "info", text: reclassifyFlash(t, summary) });
       setSelecting(false);
       setSelected(new Set());
       void refresh();
     },
-    onError: () => setFlash({ kind: "error", text: t("Failed to update items") }),
+    onError: () => showFlash({ kind: "error", text: t("Failed to update items") }),
   });
   const batchAutoSearch = useMutation({
     mutationFn: async (ids: string[]) => {
@@ -574,7 +573,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return data;
     },
     onSuccess: (result) => {
-      setFlash({ kind: "info", text: batchAutoSearchFlash(t, result) });
+      showFlash({ kind: "info", text: batchAutoSearchFlash(t, result) });
       setAutoSearchConfirmOpen(false);
       setSelecting(false);
       setSelected(new Set());
@@ -582,7 +581,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     },
     onError: () => {
       setAutoSearchConfirmOpen(false);
-      setFlash({ kind: "error", text: t("Failed to queue searches") });
+      showFlash({ kind: "error", text: t("Failed to queue searches") });
     },
   });
   const batchDelete = useMutation({
@@ -613,15 +612,15 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       setSelecting(false);
       setSelected(new Set());
       if (failed > 0) {
-        setFlash({ kind: "error", text: t("Failed to delete items") });
+        showFlash({ kind: "error", text: t("Failed to delete items") });
       } else {
-        setFlash(itemsDeletedFlash(t, count, deleteFiles, removal));
+        showFlash(itemsDeletedFlash(t, count, deleteFiles, removal));
       }
       void refresh();
     },
     onError: () => {
       setBatchDeleteOpen(false);
-      setFlash({ kind: "error", text: t("Failed to delete items") });
+      showFlash({ kind: "error", text: t("Failed to delete items") });
     },
   });
 
@@ -652,7 +651,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return ids;
     },
     onSuccess: (ids) => setSelected(new Set(ids)),
-    onError: () => setFlash({ kind: "error", text: t("Something went wrong") }),
+    onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),
   });
   const selectAll = () => selectAllIds.mutate();
   const endSelection = () => {
@@ -697,20 +696,20 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       // (`MediaLive.Index.LibraryActions.start_scan/1`). Do not switch into a
       // scanning state no broadcast will clear.
       if (data.conflict) {
-        setFlash({ kind: "info", text: t("A library scan is already queued") });
+        showFlash({ kind: "info", text: t("A library scan is already queued") });
         return;
       }
       setScanning(true);
-      setFlash({ kind: "info", text: t("Library scan started...") });
+      showFlash({ kind: "info", text: t("Library scan started...") });
     },
-    onError: () => setFlash({ kind: "error", text: t("Failed to start library scan") }),
+    onError: () => showFlash({ kind: "error", text: t("Failed to start library scan") }),
   });
   const matchesScan = (payload: unknown) =>
     (payload as { type?: string } | undefined)?.type === scanType;
   useEventPayload("library.scan_started", (p) => matchesScan(p) && setScanning(true));
   useEventPayload("library.scan_failed", (p) => {
     setScanning(false);
-    setFlash({
+    showFlash({
       kind: "error",
       text: t("Library scan failed: %{error}", { error: (p as { error?: string }).error ?? "" }),
     });
@@ -734,7 +733,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         : []),
     ];
     setScanning(false);
-    setFlash({
+    showFlash({
       kind: "info",
       text:
         parts.length === 0
@@ -867,23 +866,6 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           </div>
         </div>
       </div>
-
-      {flash && (
-        <div
-          role={flash.kind === "error" ? "alert" : "status"}
-          className={`alert mb-4 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
-        >
-          <span>{flash.text}</span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs"
-            aria-label={t("Close")}
-            onClick={() => setFlash(null)}
-          >
-            <Icon name="x-mark" className="h-4 w-4" />
-          </button>
-        </div>
-      )}
 
       <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:gap-4">
         <div className="flex-1">
@@ -1211,12 +1193,12 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           ids={[...selected]}
           onClose={() => setAddingToCollection(false)}
           onDone={(text) => {
-            setFlash({ kind: "info", text });
+            showFlash({ kind: "info", text });
             setAddingToCollection(false);
             endSelection();
           }}
           onError={(text) => {
-            setFlash({ kind: "error", text });
+            showFlash({ kind: "error", text });
             setAddingToCollection(false);
           }}
         />

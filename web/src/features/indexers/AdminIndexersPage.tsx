@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import {
   CooldownBadge,
   FlareSolverrModal,
@@ -38,6 +39,7 @@ import {
   setDefinitionFlaresolverr,
   syncDefinitions,
   testDefinition,
+  testFlaresolverr,
   testIndexer,
   trackersQuery,
   useCardigannEngineEvents,
@@ -48,9 +50,11 @@ import { EngineSection } from "./EngineSection";
 import { HeroIcon } from "./heroicon";
 import { IndexerModal } from "./IndexerModal";
 import {
+  flaresolverrTestFlash,
   healthStatusBadgeClass,
   healthStatusLabel,
   healthVersion,
+  libraryTestFlash,
   libraryTypeBadgeClass,
   libraryTypeLabel,
   needsLibraryConfig,
@@ -58,7 +62,6 @@ import {
   pausedSummary,
   retestFlash,
   shownEngine,
-  type Translate,
 } from "./presentation";
 import { TrackerTermsSection } from "./TrackerTerms";
 import { ConfirmDialog } from "./ui";
@@ -73,47 +76,10 @@ function isRuntimeIndexer(id: string) {
   return id.startsWith("runtime::");
 }
 
-function libraryTestFlash(
-  t: Translate,
-  result: {
-    success: boolean;
-    status: string;
-    message: string;
-    response_time_ms?: number | null;
-    error?: string | null;
-  },
-) {
-  if (result.success && result.status === "degraded") {
-    return {
-      kind: "error" as const,
-      text: t("%{message} (%{ms}ms)", {
-        message: result.message,
-        ms: result.response_time_ms ?? 0,
-      }),
-    };
-  }
-  if (result.success) {
-    return {
-      kind: "info" as const,
-      text: t("%{message} (%{ms}ms)", {
-        message: result.message,
-        ms: result.response_time_ms ?? 0,
-      }),
-    };
-  }
-  return {
-    kind: "error" as const,
-    text: t("%{message}: %{error}", {
-      message: result.message,
-      error: result.error ? serverText(result.error) : t("Unknown error"),
-    }),
-  };
-}
-
 export function AdminIndexersPage() {
   const t = useT();
+  const showFlash = useFlash();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [indexerModal, setIndexerModal] = useState<{ id: string | null } | null>(null);
   const [deletingIndexer, setDeletingIndexer] = useState<IndexerListItem | null>(null);
   const [browserOpen, setBrowserOpen] = useState(false);
@@ -144,12 +110,12 @@ export function AdminIndexersPage() {
     onSuccess: (health) => {
       if (health?.status === "healthy") {
         const version = healthVersion(health) ?? t("unknown");
-        setFlash({
+        showFlash({
           kind: "info",
           text: t("Indexer connection successful! Version: %{version}", { version }),
         });
       } else {
-        setFlash({
+        showFlash({
           kind: "error",
           text: t("Indexer connection failed: %{error}", {
             error: health?.error ? serverText(health.error) : t("Unknown error"),
@@ -158,7 +124,7 @@ export function AdminIndexersPage() {
       }
     },
     onError: (err) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Indexer connection failed: %{error}", {
           error: errorText(err, t("Unknown error")),
@@ -173,9 +139,9 @@ export function AdminIndexersPage() {
   const retestPaused = useMutation({
     mutationFn: (id: string) => retestPausedIndexers(id),
     onMutate: (id) => setRetesting((ids) => [...ids, id]),
-    onSuccess: (result) => setFlash(retestFlash(t, result)),
+    onSuccess: (result) => showFlash(retestFlash(t, result)),
     onError: (err) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Retest failed: %{reason}", { reason: errorText(err, t("Unknown error")) }),
       }),
@@ -189,12 +155,12 @@ export function AdminIndexersPage() {
     mutationFn: (id: string) => deleteIndexer(id),
     onSuccess: () => {
       setDeletingIndexer(null);
-      setFlash({ kind: "info", text: t("Indexer deleted successfully") });
+      showFlash({ kind: "info", text: t("Indexer deleted successfully") });
       void refreshList();
     },
     onError: (err) => {
       setDeletingIndexer(null);
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -202,7 +168,7 @@ export function AdminIndexersPage() {
     mutationFn: (definition: IndexerCardigannDefinition) =>
       definition.enabled ? disableDefinition(definition.id) : enableDefinition(definition.id),
     onSuccess: (updated) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: updated.enabled
           ? t("%{name} enabled", { name: updated.name })
@@ -210,30 +176,30 @@ export function AdminIndexersPage() {
       });
       void refreshDefinitions();
     },
-    onError: (err) => setFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
+    onError: (err) => showFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
   });
 
   const removeLibrary = useMutation({
     mutationFn: (id: string) => removeDefinition(id),
     onSuccess: (updated) => {
       setDeletingLibrary(null);
-      setFlash({ kind: "info", text: t("%{name} removed", { name: updated.name }) });
+      showFlash({ kind: "info", text: t("%{name} removed", { name: updated.name }) });
       void refreshDefinitions();
     },
     onError: (err) => {
       setDeletingLibrary(null);
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
   const testLibrary = useMutation({
     mutationFn: (id: string) => testDefinition(id),
     onSuccess: (result) => {
-      setFlash(libraryTestFlash(t, result));
+      showFlash(libraryTestFlash(t, result));
       void refreshDefinitions();
     },
     onError: (err) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Failed to test connection: %{reason}", {
           reason: errorText(err, t("Unknown error")),
@@ -242,11 +208,32 @@ export function AdminIndexersPage() {
     },
   });
 
+  // Like Elixir's, it probes the saved URL whether or not FlareSolverr is enabled.
+  const testSolver = useMutation({
+    mutationFn: async () => {
+      const url = flaresolverr.data?.url;
+      return url ? await testFlaresolverr(url) : null;
+    },
+    onSuccess: (result) => {
+      showFlash(
+        result
+          ? flaresolverrTestFlash(t, result)
+          : {
+              kind: "error",
+              text: t("No FlareSolverr URL configured. Click Edit to set one."),
+            },
+      );
+      void flaresolverr.refetch();
+    },
+    onError: (err) =>
+      showFlash(flaresolverrTestFlash(t, { status: "unhealthy", error: errorText(err, "") })),
+  });
+
   const toggleFlaresolverr = useMutation({
     mutationFn: (definition: IndexerCardigannDefinition) =>
       setDefinitionFlaresolverr(definition.id, { enabled: !definition.flaresolverr_enabled }),
     onSuccess: (updated) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: updated.flaresolverr_enabled
           ? t("FlareSolverr enabled for %{name}", { name: updated.name })
@@ -254,7 +241,7 @@ export function AdminIndexersPage() {
       });
       void refreshDefinitions();
     },
-    onError: (err) => setFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
+    onError: (err) => showFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
   });
 
   const toggleBrowserDefinition = useMutation({
@@ -263,13 +250,13 @@ export function AdminIndexersPage() {
     onSuccess: () => {
       void refreshDefinitions();
     },
-    onError: (err) => setFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
+    onError: (err) => showFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
   });
 
   const sync = useMutation({
     mutationFn: () => syncDefinitions(),
     onSuccess: (stats) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: t("Sync completed: %{created} created, %{updated} updated, %{failed} failed", {
           created: stats.created,
@@ -280,7 +267,7 @@ export function AdminIndexersPage() {
       void refreshDefinitions();
     },
     onError: (err) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Sync failed: %{reason}", {
           reason: errorText(err, t("Unknown error")),
@@ -289,7 +276,7 @@ export function AdminIndexersPage() {
   });
 
   const login = useDefinitionLogin({
-    onFlash: setFlash,
+    onFlash: showFlash,
     onLoggedIn: () => void refreshDefinitions(),
   });
 
@@ -389,8 +376,6 @@ export function AdminIndexersPage() {
         </div>
       }
     >
-      <FlashBanner flash={flash} />
-
       {(indexers.isError || definitions.isError) && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -400,8 +385,8 @@ export function AdminIndexersPage() {
       {fs && (
         <FlareSolverrRow
           flaresolverr={fs}
-          loading={flaresolverr.isFetching}
-          onTest={() => void flaresolverr.refetch()}
+          loading={flaresolverr.isFetching || testSolver.isPending}
+          onTest={() => testSolver.mutate()}
           onEdit={() => setFlaresolverrOpen(true)}
         />
       )}
@@ -576,7 +561,7 @@ export function AdminIndexersPage() {
             <EngineSection
               status={engineStatus}
               definitions={libraryDefinitions}
-              onFlash={setFlash}
+              onFlash={showFlash}
             />
           )}
           {libraryVisible && (
@@ -745,7 +730,7 @@ export function AdminIndexersPage() {
         rows={trackers.data}
         loading={trackers.isPending}
         error={trackers.error}
-        onFlash={setFlash}
+        onFlash={showFlash}
       />
 
       {indexerModal && (
@@ -754,7 +739,7 @@ export function AdminIndexersPage() {
           onClose={() => setIndexerModal(null)}
           onSaved={() => {
             setIndexerModal(null);
-            setFlash({ kind: "info", text: t("Indexer saved successfully") });
+            showFlash({ kind: "info", text: t("Indexer saved successfully") });
             void refreshList();
           }}
         />
@@ -764,7 +749,7 @@ export function AdminIndexersPage() {
           onClose={() => setFlaresolverrOpen(false)}
           onSaved={(text) => {
             setFlaresolverrOpen(false);
-            setFlash({ kind: "info", text });
+            showFlash({ kind: "info", text });
           }}
         />
       )}
@@ -797,7 +782,7 @@ export function AdminIndexersPage() {
           onClose={() => setConfigDefinition(null)}
           onSaved={(updated) => {
             setConfigDefinition(null);
-            setFlash({
+            showFlash({
               kind: "info",
               text: t("Configuration saved for %{name}", { name: updated.name }),
             });

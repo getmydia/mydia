@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { meQuery, type User } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { formatDate } from "./adminUi";
@@ -19,7 +20,6 @@ import {
   passkeysSupported,
 } from "./passkey";
 
-export type Flash = { kind: "info" | "error"; text: string };
 type Passkey = components["schemas"]["Passkey"];
 
 class ApiFailure extends Error {

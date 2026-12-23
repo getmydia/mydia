@@ -789,6 +789,7 @@ pub async fn manual_search_stream(
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/x-ndjson")
         .header(header::CACHE_CONTROL, "no-cache")
+        .header(mydia_http::UNBUFFERED.0, mydia_http::UNBUFFERED.1)
         .body(Body::from_stream(ReceiverStream::new(rx)))
         .map_err(|error| {
             crate::error::IndexerError::Internal(format!("Could not build search stream: {error}"))

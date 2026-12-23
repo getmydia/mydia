@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { posterUrl } from "../../app/media";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
   type AddPendingStats,

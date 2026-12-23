@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { ConfigSourceBadge } from "../accounts/kit";
 import { type PluginConfig, pluginsKeys, putCeilings, updateSettings } from "./api";
 import { asMap, asStringList, eventTypeTitle, isMap } from "./presentation";

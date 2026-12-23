@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
+import { type Flash, useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { errorText } from "../accounts/adminUi";
 import { HeroIcon } from "../library/HeroIcon";
@@ -22,7 +23,6 @@ import {
 import { COMMON_SUBTITLE_LANGUAGES, SUBTITLE_LANGUAGES, subtitleLanguageName } from "./languages";
 
 type T = ReturnType<typeof useT>;
-type Flash = { kind: "info" | "error"; text: string };
 
 /** `TrackSetting.@max_offset_ms`: ten minutes either way. */
 const MAX_OFFSET_MS = 600_000;
@@ -231,24 +231,24 @@ function SubtitleManager({
   onClose: () => void;
 }) {
   const t = useT();
+  const showFlash = useFlash();
   const queryClient = useQueryClient();
   const tracksQuery = useQuery(subtitleTracksQuery(file.id));
   const tracks = tracksQuery.data ?? [];
   const [mode, setMode] = useState<Mode>("manage");
-  const [flash, setFlash] = useState<Flash | null>(null);
 
   const refreshTracks = () =>
     queryClient.invalidateQueries({ queryKey: subtitleKeys.tracks(file.id) });
 
   const remove = useMutation({
     mutationFn: (trackRef: string) => deleteSubtitle(trackRef),
-    onMutate: () => setFlash(null),
+    onMutate: () => showFlash(null),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Subtitle deleted successfully") });
+      showFlash({ kind: "info", text: t("Subtitle deleted successfully") });
       void refreshTracks();
     },
     onError: (e) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Failed to delete subtitle: %{reason}", {
           reason: errorText(e, t("unknown error")),
@@ -260,9 +260,9 @@ function SubtitleManager({
 
   const rescan = useMutation({
     mutationFn: () => rescanSubtitles(file.id),
-    onMutate: () => setFlash({ kind: "info", text: t("Checking for subtitle files on disk...") }),
+    onMutate: () => showFlash({ kind: "info", text: t("Checking for subtitle files on disk...") }),
     onSuccess: (tally) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: t("Rescan complete: %{adopted} adopted, %{removed} removed", {
           adopted: tally.adopted,
@@ -272,7 +272,7 @@ function SubtitleManager({
       void refreshTracks();
     },
     onError: (e) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: errorText(e, t("Subtitle rescan failed unexpectedly")),
       });
@@ -282,12 +282,12 @@ function SubtitleManager({
   const resync = useMutation({
     mutationFn: (trackRef: string) =>
       resyncSubtitle({ media_file_id: file.id, track_ref: trackRef }),
-    onMutate: () => setFlash(null),
+    onMutate: () => showFlash(null),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Re-syncing this subtitle in the background.") });
+      showFlash({ kind: "info", text: t("Re-syncing this subtitle in the background.") });
       void refreshTracks();
     },
-    onError: () => setFlash({ kind: "error", text: t("Could not start the re-sync.") }),
+    onError: () => showFlash({ kind: "error", text: t("Could not start the re-sync.") }),
   });
 
   if (mode === "search") {
@@ -295,12 +295,12 @@ function SubtitleManager({
       <SubtitleSearchModal
         file={file}
         onClose={() => {
-          setFlash(null);
+          showFlash(null);
           setMode("manage");
         }}
         onDownloaded={() => {
           setMode("manage");
-          setFlash({ kind: "info", text: t("Subtitle downloaded successfully") });
+          showFlash({ kind: "info", text: t("Subtitle downloaded successfully") });
           void refreshTracks();
         }}
       />
@@ -312,12 +312,12 @@ function SubtitleManager({
       <SubtitleUploadModal
         file={file}
         onClose={() => {
-          setFlash(null);
+          showFlash(null);
           setMode("manage");
         }}
         onUploaded={() => {
           setMode("manage");
-          setFlash({ kind: "info", text: t("Subtitle uploaded") });
+          showFlash({ kind: "info", text: t("Subtitle uploaded") });
           void refreshTracks();
         }}
       />
@@ -355,22 +355,6 @@ function SubtitleManager({
         </div>
 
         <div id="subtitle-manage-body" className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {flash && (
-            <div
-              role={flash.kind === "error" ? "alert" : "status"}
-              className={`alert alert-soft mb-4 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
-            >
-              <span>{flash.text}</span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                aria-label={t("Dismiss")}
-                onClick={() => setFlash(null)}
-              >
-                <HeroIcon name="hero-x-mark" className="size-4" />
-              </button>
-            </div>
-          )}
           {tracksQuery.isPending ? (
             <span className="loading loading-spinner loading-md" role="status" />
           ) : tracks.length === 0 ? (
@@ -392,7 +376,7 @@ function SubtitleManager({
                     }
                   }}
                   onResync={(trackRef) => resync.mutate(trackRef)}
-                  onFlash={setFlash}
+                  onFlash={showFlash}
                 />
               ))}
             </div>
@@ -409,7 +393,7 @@ function SubtitleManager({
               type="button"
               className="btn btn-primary btn-sm btn-block sm:w-auto sm:flex-1"
               onClick={() => {
-                setFlash(null);
+                showFlash(null);
                 setMode("search");
               }}
             >
@@ -421,7 +405,7 @@ function SubtitleManager({
               type="button"
               className="btn btn-sm btn-block sm:w-auto sm:flex-1"
               onClick={() => {
-                setFlash(null);
+                showFlash(null);
                 setMode("upload");
               }}
             >

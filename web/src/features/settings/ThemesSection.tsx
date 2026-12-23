@@ -3,9 +3,10 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { bootstrapQuery } from "../../app/auth";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { check, errorText, type Flash } from "../accounts/adminUi";
+import { check, errorText } from "../accounts/adminUi";
 import {
   AdminList,
   AdminModal,

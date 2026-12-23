@@ -2,10 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { api } from "../../api/client";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { FlashBanner } from "../accounts/adminUi";
 import { checkedData, collectionsKey, refreshAll, StatusFailure } from "./api";
-import { useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
 import { sectionPresetDescription, sectionPresetName } from "./labels";
 
@@ -14,7 +13,6 @@ export function NewSectionPage() {
   const t = useT();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useFlash();
 
   useEffect(() => {
     document.title = `${t("Add a section")} · Mydia`;
@@ -42,7 +40,7 @@ export function NewSectionPage() {
       void navigate({ to: "/sections/$id", params: { id: section.id } });
     },
     onError: (e) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text:
           e instanceof StatusFailure && e.status === 422 && e.message === "unknown preset"
@@ -59,11 +57,6 @@ export function NewSectionPage() {
           "A section is a saved filter pinned to your sidebar. It is yours alone; nobody else's sidebar changes.",
         )}
       </p>
-      {flash && (
-        <div className="mb-4">
-          <FlashBanner flash={flash} />
-        </div>
-      )}
       <ul className="space-y-3">
         {(presets.data ?? []).map((preset) => (
           <li key={preset.key}>

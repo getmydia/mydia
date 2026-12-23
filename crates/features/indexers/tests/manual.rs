@@ -255,6 +255,9 @@ impl TestApp {
             .get(header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             == Some("application/x-ndjson");
+        if is_stream {
+            assert_eq!(res.headers().get("x-accel-buffering").unwrap(), "no");
+        }
         let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .unwrap();

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useMe } from "../../app/auth";
+import { showFlash } from "../../components/Flash";
 import { t as globalT, useT } from "../../i18n";
-import { errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { AppLink } from "./AdminKit";
 import {
   connectPoll,
@@ -55,7 +56,6 @@ export function IntegrationsPage() {
   const t = useT();
   const me = useMe();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [connect, setConnect] = useState<ConnectState | null>(null);
   const [pollToken, setPollToken] = useState(0);
   const [disconnectTarget, setDisconnectTarget] = useState<PluginConnectable | null>(null);
@@ -100,12 +100,12 @@ export function IntegrationsPage() {
     onSuccess: () => {
       setDisconnectTarget(null);
       setConnect(null);
-      setFlash({ kind: "info", text: t("Disconnected.") });
+      showFlash({ kind: "info", text: t("Disconnected.") });
       void invalidateConnectable();
     },
     onError: (err) => {
       setDisconnectTarget(null);
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -115,7 +115,7 @@ export function IntegrationsPage() {
       void queryClient.invalidateQueries({ queryKey: pluginsKeys.grants });
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -147,7 +147,7 @@ export function IntegrationsPage() {
         switch (outcome.status) {
           case "connected":
             setConnect(null);
-            setFlash({ kind: "info", text: globalT("%{name} connected.", { name: state.name }) });
+            showFlash({ kind: "info", text: globalT("%{name} connected.", { name: state.name }) });
             void queryClient.invalidateQueries({ queryKey: pluginsKeys.connectable });
             break;
           case "slow_down":
@@ -199,8 +199,6 @@ export function IntegrationsPage() {
           </p>
         </div>
       </div>
-
-      <FlashBanner flash={flash} />
 
       <div className="card bg-base-100 shadow-sm">
         <div className="card-body">

@@ -1,6 +1,6 @@
 # Putting Mydia Behind a Reverse Proxy
 
-This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS, WebSocket, and origin-checking settings a reverse proxy needs.
+This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS, live-update, and origin-checking settings a reverse proxy needs.
 
 ## Reverse Proxy Configuration
 
@@ -65,13 +65,16 @@ PHX_HOST=mydia.example.com
     and break. The one place this is fatal rather than cosmetic is OIDC login: see
     [SSO / OIDC](sso-oidc.md#redirect-uri) for the workaround.
 
-## WebSocket Configuration
+## Live Updates
 
-For LiveView real-time features to work through a reverse proxy, ensure WebSocket connections are properly proxied:
+The web UI receives download progress, scan results and other live updates as
+Server-Sent Events, one long-lived response from `/api/v1/events`. Traefik and
+Caddy pass it on as it is, and Mydia asks Nginx not to buffer it
+(`X-Accel-Buffering: no`), so the configurations above need nothing more.
 
-- Nginx: Include `proxy_set_header Upgrade` and `Connection "upgrade"`
-- Traefik: Automatic WebSocket support
-- Caddy: Automatic WebSocket support
+If the UI only updates after a page reload, check that your proxy does not
+override this: in Nginx, remove `proxy_ignore_headers X-Accel-Buffering` or set
+`proxy_buffering off`.
 
 ## Origin Checking
 

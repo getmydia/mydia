@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   listJournal,
   type PluginJournalEntry,
@@ -38,7 +38,6 @@ export function PluginActivityPage() {
   const display = useTimeDisplay();
   const { slug } = useParams({ strict: false }) as { slug: string };
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useState<Flash | null>(null);
 
   useEffect(() => {
     document.title = `${t("Activity")} · Mydia`;
@@ -54,21 +53,21 @@ export function PluginActivityPage() {
   const undoEntry = useMutation({
     mutationFn: (id: string) => undoJournalEntry(slug, id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Undone.") });
+      showFlash({ kind: "info", text: t("Undone.") });
     },
     onError: (err) => {
       switch (pluginErrorCode(err)) {
         case "conflict":
-          setFlash({ kind: "error", text: t("That changed since, so it was left as it is.") });
+          showFlash({ kind: "error", text: t("That changed since, so it was left as it is.") });
           break;
         case "irreversible":
-          setFlash({ kind: "error", text: t("That change can no longer be undone.") });
+          showFlash({ kind: "error", text: t("That change can no longer be undone.") });
           break;
         case "already_undone":
-          setFlash({ kind: "info", text: t("That was already undone.") });
+          showFlash({ kind: "info", text: t("That was already undone.") });
           break;
         default:
-          setFlash({ kind: "error", text: t("Could not undo that change.") });
+          showFlash({ kind: "error", text: t("Could not undo that change.") });
       }
     },
     onSettled: () => {
@@ -80,16 +79,16 @@ export function PluginActivityPage() {
     mutationFn: (batchId: string) => undoJournalBatch(slug, batchId),
     onSuccess: (entries) => {
       if (entries.every((entry) => entry.status === "undone")) {
-        setFlash({ kind: "info", text: t("Undone.") });
+        showFlash({ kind: "info", text: t("Undone.") });
       } else {
-        setFlash({
+        showFlash({
           kind: "error",
           text: t("Some changes could not be undone, and were left as they are."),
         });
       }
     },
     onError: () => {
-      setFlash({ kind: "error", text: t("Could not undo that change.") });
+      showFlash({ kind: "error", text: t("Could not undo that change.") });
     },
     onSettled: () => {
       void refresh();
@@ -110,7 +109,6 @@ export function PluginActivityPage() {
         <HeroIcon name="arrow-left" className="h-4 w-4" /> {t("Back")}
       </Link>
       <h1 className="text-xl font-semibold">{t("Activity")}</h1>
-      <FlashBanner flash={flash} />
 
       {journal.isPending && (
         // biome-ignore lint/a11y/useAriaPropsSupportedByRole: mirrors Elixir markup (UI parity)

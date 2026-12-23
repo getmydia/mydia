@@ -5,11 +5,11 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { meQuery, type User } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { formatDate } from "./adminUi";
 import { Field, HeroIcon } from "./kit";
-import type { Flash } from "./ProfilePasskeys";
 
 /** A refused request: the server's sentence, an Elixir msgid. */
 class ApiFailure extends Error {

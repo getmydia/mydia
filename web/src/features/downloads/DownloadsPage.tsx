@@ -3,9 +3,10 @@ import { useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { canEditMedia, useMe } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import { type Flash, showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { ApiFailure, errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { ApiFailure, errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import {
   adoptExternalTorrent,
@@ -232,7 +233,6 @@ export function DownloadsPage() {
     listing: MatchFiles;
   } | null>(null);
   const [searchOpenFor, setSearchOpenFor] = useState<string | null>(null);
-  const [flash, setFlash] = useState<Flash | null>(null);
 
   useEffect(() => {
     document.title = `${t("Downloads")} · Mydia`;
@@ -244,7 +244,7 @@ export function DownloadsPage() {
   const allRows = query.data ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.lists() });
 
-  const dirtyFlash = (kind: Flash["kind"], text: string) => setFlash({ kind, text });
+  const dirtyFlash = (kind: Flash["kind"], text: string) => showFlash({ kind, text });
 
   const actionError = (e: unknown, fallback: string) => {
     const message = e instanceof ApiFailure ? e.message : "";
@@ -903,8 +903,6 @@ export function DownloadsPage() {
           />
         </div>
       </div>
-
-      <FlashBanner flash={flash} />
 
       <StatsBar summary={summary} />
 

@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner } from "../accounts/adminUi";
+import { check } from "../accounts/adminUi";
 import { Hero, type HeroName } from "../small_admin/Hero";
 import { AppLink, Dialog } from "../small_admin/kit";
 import { DownloadTiles } from "./DownloadTiles";
@@ -301,7 +302,6 @@ export function DevicesPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const devices = useQuery(devicesQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -333,7 +333,7 @@ export function DevicesPage() {
     },
     onSuccess: (deleted, c) => {
       setConfirm(null);
-      setFlash({
+      showFlash({
         kind: "info",
         text:
           c.action === "revoke"
@@ -349,7 +349,7 @@ export function DevicesPage() {
     },
     onError: (_, c) => {
       setConfirm(null);
-      setFlash({
+      showFlash({
         kind: "error",
         text: c.action === "revoke" ? t("Failed to revoke device") : t("Failed to remove device"),
       });
@@ -372,7 +372,6 @@ export function DevicesPage() {
           </p>
         </div>
       </div>
-      <FlashBanner flash={flash} />
 
       <div className="space-y-6">
         <PairingCard />

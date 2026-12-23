@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import { labelledError } from "../accounts/messages";
 import { useDebouncedValue } from "../library/useDebouncedValue";
 import { AdminList, AdminModal, AdminRow, EnvLockBadge, RowAction, RowActions } from "./AdminList";
@@ -24,7 +25,6 @@ export function AdminPathMappingsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const mappings = useQuery(pathMappingsQuery());
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [modal, setModal] = useState<PathMappingView | "new" | null>(null);
 
   useEffect(() => {
@@ -36,11 +36,11 @@ export function AdminPathMappingsPage() {
   const remove = useMutation({
     mutationFn: (mapping: PathMappingView) => deletePathMapping(mapping.id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Path mapping deleted") });
+      showFlash({ kind: "info", text: t("Path mapping deleted") });
       void refresh();
     },
     onError: (e) => {
-      setFlash({ kind: "error", text: errorText(e, t("Failed to delete path mapping")) });
+      showFlash({ kind: "error", text: errorText(e, t("Failed to delete path mapping")) });
       void refresh();
     },
   });
@@ -62,8 +62,6 @@ export function AdminPathMappingsPage() {
         </button>
       }
     >
-      <FlashBanner flash={flash} />
-
       <p className="text-sm text-base-content/70">
         {t("Translate paths reported by download clients into paths Mydia can see.")}{" "}
         {t("The longest matching prefix wins.")}
@@ -140,7 +138,7 @@ export function AdminPathMappingsPage() {
           onClose={() => setModal(null)}
           onSaved={() => {
             setModal(null);
-            setFlash({ kind: "info", text: t("Path mapping saved") });
+            showFlash({ kind: "info", text: t("Path mapping saved") });
             void refresh();
           }}
         />

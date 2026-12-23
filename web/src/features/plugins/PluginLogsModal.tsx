@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useEventPayload } from "../../app/events";
 import { formatDisplay, formatFull, useTimeDisplay } from "../../app/timeDisplay";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { ApiFailure, type Flash, Modal } from "../accounts/adminUi";
+import { ApiFailure, Modal } from "../accounts/adminUi";
 import {
   listLogs,
   listRequests,

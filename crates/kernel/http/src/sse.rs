@@ -4,6 +4,8 @@ use std::convert::Infallible;
 use std::time::Duration;
 
 use axum::extract::{Query, State};
+use axum::http::{HeaderName, HeaderValue};
+use axum::response::IntoResponse;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use mydia_core::auth::Principal;
 use mydia_events::{Audience, Envelope};
@@ -16,6 +18,13 @@ use crate::AppState;
 use crate::auth::CurrentUser;
 
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
+
+/// Tells nginx, which buffers proxied responses by default, to pass a streamed
+/// one on as it is written. Without it the browser gets events late or never.
+pub const UNBUFFERED: (HeaderName, HeaderValue) = (
+    HeaderName::from_static("x-accel-buffering"),
+    HeaderValue::from_static("no"),
+);
 
 #[derive(Deserialize)]
 pub(crate) struct EventsQuery {
@@ -87,7 +96,7 @@ pub(crate) async fn events(
     State(state): State<AppState>,
     CurrentUser(principal): CurrentUser,
     Query(query): Query<EventsQuery>,
-) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
+) -> impl IntoResponse {
     let topics = query.topics.map(|raw| {
         raw.split(',')
             .map(str::trim)
@@ -95,6 +104,9 @@ pub(crate) async fn events(
             .map(str::to_owned)
             .collect::<Vec<_>>()
     });
-    Sse::new(event_stream(&state, principal, topics))
-        .keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
+    (
+        [UNBUFFERED],
+        Sse::new(event_stream(&state, principal, topics))
+            .keep_alive(KeepAlive::new().interval(KEEP_ALIVE)),
+    )
 }

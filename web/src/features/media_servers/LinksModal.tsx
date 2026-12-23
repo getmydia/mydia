@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { errorText, Modal } from "../accounts/adminUi";
 import {
@@ -103,7 +104,6 @@ export function LinksModal({
   const queryClient = useQueryClient();
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [form, setForm] = useState<LinkFormState | null>(null);
-  const [flash, setFlash] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
   const links = useQuery({
     queryKey: mediaServersKeys.links(server.id),
@@ -153,12 +153,12 @@ export function LinksModal({
     },
     onSuccess: (saved) => {
       if (saved.length === 0) {
-        setFlash({
+        showFlash({
           kind: "info",
           text: t("No accounts are linked to %{name}.", { name: server.name }),
         });
       } else {
-        setFlash({
+        showFlash({
           kind: "info",
           text: t.npt(
             "",
@@ -172,7 +172,7 @@ export function LinksModal({
       refresh();
     },
     onError: (err) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: errorText(err, t("Could not save account links for %{name}.", { name: server.name })),
       });
@@ -200,22 +200,22 @@ export function LinksModal({
     },
     onSuccess: () => {
       setForm(null);
-      setFlash({ kind: "info", text: t("User link saved") });
+      showFlash({ kind: "info", text: t("User link saved") });
       refresh();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("Could not save the user link.")) });
+      showFlash({ kind: "error", text: errorText(err, t("Could not save the user link.")) });
     },
   });
 
   const removeLink = useMutation({
     mutationFn: (link: UserLinkView) => deleteLink(server.id, link.id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("User link deleted") });
+      showFlash({ kind: "info", text: t("User link deleted") });
       refresh();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("Could not delete the user link.")) });
+      showFlash({ kind: "error", text: errorText(err, t("Could not delete the user link.")) });
     },
   });
 
@@ -239,21 +239,24 @@ export function LinksModal({
       void queryClient.invalidateQueries({ queryKey: mediaServersKeys.configs });
       void queryClient.invalidateQueries({ queryKey: mediaServersKeys.watchSync(server.id) });
       void queryClient.invalidateQueries({ queryKey: mediaServersKeys.health });
-      setFlash({ kind: "info", text: t("Media server saved successfully") });
+      showFlash({ kind: "info", text: t("Media server saved successfully") });
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
   const trigger = useMutation({
     mutationFn: () => triggerWatchSync(server.id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Watched sync queued for %{name}", { name: server.name }) });
+      showFlash({
+        kind: "info",
+        text: t("Watched sync queued for %{name}", { name: server.name }),
+      });
       refresh();
     },
     onError: (err) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: errorText(err, t("Failed to start watched sync for %{name}", { name: server.name })),
       });
@@ -278,7 +281,7 @@ export function LinksModal({
       return;
     }
     if (!form.editing && !form.userId) {
-      setFlash({ kind: "error", text: t("Choose a Mydia user for this link.") });
+      showFlash({ kind: "error", text: t("Choose a Mydia user for this link.") });
       return;
     }
     saveLink.mutate(form);
@@ -306,15 +309,6 @@ export function LinksModal({
       onClose={onClose}
     >
       <div className="mt-4 space-y-5">
-        {flash && (
-          <div
-            role={flash.kind === "error" ? "alert" : "status"}
-            className={`alert ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
-          >
-            <span>{flash.text}</span>
-          </div>
-        )}
-
         <section aria-label={t("Watch sync")} className="space-y-2 rounded-lg bg-base-200 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-semibold">{t("Watch sync")}</h4>

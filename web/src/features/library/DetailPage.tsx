@@ -13,10 +13,9 @@ import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl } from "../../app/media";
 import { NotFound } from "../../app/NotFound";
 import { useTimeZone } from "../../app/timeDisplay";
-import { flash as toastFlash } from "../../components/Flash";
+import { showFlash, flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { flashNext } from "../collections/flash";
 import { ManualSearchModal, type ManualSearchTarget } from "../indexers/ManualSearchModal";
 import { useTitles } from "../metadata/titles";
 import { nextUpQuery } from "../streaming/queries";
@@ -492,7 +491,7 @@ function useDeletes(item: Detail) {
     },
     onSuccess: (removal, deleteFiles) => {
       setItemDeleteOpen(false);
-      flashNext(itemDeletedFlash(t, item.title, deleteFiles, removal));
+      showFlash(itemDeletedFlash(t, item.title, deleteFiles, removal));
       void refresh(queryClient);
       void navigate({ to: item.type === "tv_show" ? "/tv" : "/movies" });
     },

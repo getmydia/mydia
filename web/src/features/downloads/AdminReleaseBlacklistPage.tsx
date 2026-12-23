@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import { AdminTable, RowAction } from "./AdminList";
 import { AdminPage } from "./AdminPage";
 import {
@@ -23,7 +24,6 @@ export function AdminReleaseBlacklistPage() {
   const queryClient = useQueryClient();
   const [failureReason, setFailureReason] = useState("");
   const [page, setPage] = useState(1);
-  const [flash, setFlash] = useState<Flash | null>(null);
 
   useEffect(() => {
     document.title = `${t("Release Blacklist")} · Mydia`;
@@ -41,11 +41,11 @@ export function AdminReleaseBlacklistPage() {
   const blockForever = useMutation({
     mutationFn: (row: ReleaseBlacklistView) => blockBlacklistForever(row.id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Release will be blocked forever.") });
+      showFlash({ kind: "info", text: t("Release will be blocked forever.") });
       void refresh();
     },
     onError: (e) => {
-      setFlash({ kind: "error", text: errorText(e, t("Failed to update blacklist row.")) });
+      showFlash({ kind: "error", text: errorText(e, t("Failed to update blacklist row.")) });
       void refresh();
     },
   });
@@ -53,11 +53,11 @@ export function AdminReleaseBlacklistPage() {
   const remove = useMutation({
     mutationFn: (row: ReleaseBlacklistView) => deleteBlacklist(row.id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Release removed from blacklist.") });
+      showFlash({ kind: "info", text: t("Release removed from blacklist.") });
       void refresh();
     },
     onError: (e) => {
-      setFlash({ kind: "error", text: errorText(e, t("Blacklist row not found.")) });
+      showFlash({ kind: "error", text: errorText(e, t("Blacklist row not found.")) });
       void refresh();
     },
   });
@@ -79,8 +79,6 @@ export function AdminReleaseBlacklistPage() {
 
   return (
     <AdminPage page="release_blacklist" count={data ? total : null}>
-      <FlashBanner flash={flash} />
-
       <p id="blacklist-ttl-note" className="text-sm text-base-content/70">
         {t(
           "Releases that failed to download are temporarily blocked so the next search avoids them.",

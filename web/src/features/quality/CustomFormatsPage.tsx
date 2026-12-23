@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
 import { HeroIcon } from "../indexers/heroicon";
 import {
@@ -33,7 +34,6 @@ export function CustomFormatsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const formats = useQuery(customFormatsQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<CustomFormat | "new" | null>(null);
   const [deleting, setDeleting] = useState<CustomFormat | null>(null);
 
@@ -46,25 +46,25 @@ export function CustomFormatsPage() {
   const resetMutation = useMutation({
     mutationFn: (slug: string) => deleteCustomFormat(slug),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Format reset to the shipped definition") });
+      showFlash({ kind: "info", text: t("Format reset to the shipped definition") });
       void refresh();
     },
     onError: (e) => {
       const msg = errorText(e, t("An error occurred"));
-      setFlash({ kind: "error", text: msg });
+      showFlash({ kind: "error", text: msg });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (format: CustomFormat) => deleteCustomFormat(format.id ?? format.slug),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Format deleted") });
+      showFlash({ kind: "info", text: t("Format deleted") });
       setDeleting(null);
       void refresh();
     },
     onError: (e) => {
       const msg = errorText(e, t("An error occurred"));
-      setFlash({ kind: "error", text: msg });
+      showFlash({ kind: "error", text: msg });
       setDeleting(null);
     },
   });
@@ -84,8 +84,6 @@ export function CustomFormatsPage() {
         </button>
       }
     >
-      <FlashBanner flash={flash} />
-
       {formats.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -155,7 +153,7 @@ export function CustomFormatsPage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setFlash({ kind: "info", text: t("Format saved") });
+            showFlash({ kind: "info", text: t("Format saved") });
             void refresh();
           }}
         />

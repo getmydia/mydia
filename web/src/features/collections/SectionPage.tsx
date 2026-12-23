@@ -2,12 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { api } from "../../api/client";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { FlashBanner } from "../accounts/adminUi";
 import { ListingPage } from "../library/ListingPage";
 import { type Collection, checkStatus, refreshAll, ruleFieldsQuery, sectionQuery } from "./api";
 import { Dialog } from "./CollectionDialog";
-import { flashNext, useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
 
 /**
@@ -18,7 +17,6 @@ import { HeroIcon } from "./heroIcons";
 export function SectionPage() {
   const t = useT();
   const { id } = useParams({ strict: false }) as { id: string };
-  const [flash, setFlash] = useFlash();
   const [settings, setSettings] = useState(false);
   const query = useQuery(sectionQuery(id));
   const page = query.data;
@@ -42,11 +40,6 @@ export function SectionPage() {
 
   return (
     <>
-      {flash && (
-        <div className="mb-4">
-          <FlashBanner flash={flash} />
-        </div>
-      )}
       <ListingPage
         key={section.id}
         kind="movies"
@@ -83,7 +76,7 @@ export function SectionPage() {
         }}
       />
       {settings && (
-        <SectionSettings section={section} onClose={() => setSettings(false)} onFlash={setFlash} />
+        <SectionSettings section={section} onClose={() => setSettings(false)} onFlash={showFlash} />
       )}
     </>
   );
@@ -136,7 +129,7 @@ function SectionSettings({
     },
     onSuccess: () => {
       refreshAll(queryClient);
-      flashNext({ kind: "info", text: t("Section removed from the sidebar") });
+      showFlash({ kind: "info", text: t("Section removed from the sidebar") });
       void navigate({ to: "/tv" });
     },
     onError: () => onFlash({ kind: "error", text: t("Could not remove the section") }),

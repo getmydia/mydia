@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { TimeDisplay } from "../../app/timeDisplay";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import { vpnTile } from "../settings/vpnApi";
 import {
   type BuiltInPanelData,

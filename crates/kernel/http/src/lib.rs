@@ -21,4 +21,5 @@ pub use openapi::merged_openapi;
 pub use origin::{ClientIp, public_origin, request_origin};
 pub use router::{api_router, build_commit, build_version, server_version};
 pub use settings::kernel_settings;
+pub use sse::UNBUFFERED;
 pub use state::AppState;

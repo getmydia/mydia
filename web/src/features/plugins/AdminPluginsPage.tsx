@@ -1,8 +1,9 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AdminPage } from "../../components/AdminPage";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { errorText, Modal } from "../accounts/adminUi";
 import { AdminList, AdminRow, RowAction, RowActions } from "./AdminKit";
 import {
   approvePlugin,
@@ -41,7 +42,6 @@ import { SourcesCard } from "./SourcesCard";
 export function AdminPluginsPage() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [storeOpen, setStoreOpen] = useState(false);
   const [approval, setApproval] = useState<Approval | null>(null);
   const [detailSlug, setDetailSlug] = useState<string | null>(null);
@@ -63,11 +63,11 @@ export function AdminPluginsPage() {
   const toggleMutation = useMutation({
     mutationFn: (plugin: PluginConfig) => setEnabled(plugin.slug, !plugin.enabled),
     onSuccess: (_result, plugin) => {
-      setFlash({ kind: "info", text: t("Updated %{slug}.", { slug: plugin.slug }) });
+      showFlash({ kind: "info", text: t("Updated %{slug}.", { slug: plugin.slug }) });
       void refreshInstalled();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -76,11 +76,11 @@ export function AdminPluginsPage() {
     onSuccess: (_result, plugin) => {
       setRemoveTarget(null);
       setDetailSlug(null);
-      setFlash({ kind: "info", text: t("Removed %{slug}.", { slug: plugin.slug }) });
+      showFlash({ kind: "info", text: t("Removed %{slug}.", { slug: plugin.slug }) });
       void refreshInstalled();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -104,7 +104,7 @@ export function AdminPluginsPage() {
     },
     onSuccess: (_result, next) => {
       const reapproved = Object.keys(next.ungranted).length > 0;
-      setFlash({
+      showFlash({
         kind: "info",
         text: reapproved
           ? t("%{name} re-approved. Its newly requested capabilities are now granted.", {
@@ -117,7 +117,7 @@ export function AdminPluginsPage() {
       void refreshInstalled();
     },
     onError: (err) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Could not activate: %{reason}", {
           reason: errorText(err, t("An error occurred")),
@@ -131,11 +131,11 @@ export function AdminPluginsPage() {
     onSuccess: (_result, plugin) => {
       setRevokeTarget(null);
       setDetailSlug(null);
-      setFlash({ kind: "info", text: t("Revoked %{slug}.", { slug: plugin.slug }) });
+      showFlash({ kind: "info", text: t("Revoked %{slug}.", { slug: plugin.slug }) });
       void refreshInstalled();
     },
     onError: (err) => {
-      setFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
+      showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
     },
   });
 
@@ -183,8 +183,6 @@ export function AdminPluginsPage() {
       count={installed.data ? pluginList.length : null}
       actions={browseStoreButton}
     >
-      <FlashBanner flash={flash} />
-
       <p className="text-sm text-base-content/70">
         {t("Each plugin runs with only the capabilities you approve.")}
       </p>
@@ -411,14 +409,18 @@ export function AdminPluginsPage() {
       )}
 
       {logsPlugin && (
-        <PluginLogsModal plugin={logsPlugin} onClose={() => setLogsSlug(null)} onFlash={setFlash} />
+        <PluginLogsModal
+          plugin={logsPlugin}
+          onClose={() => setLogsSlug(null)}
+          onFlash={showFlash}
+        />
       )}
 
       {settingsPlugin && (
         <PluginSettingsModal
           plugin={settingsPlugin}
           onClose={() => setSettingsSlug(null)}
-          onFlash={setFlash}
+          onFlash={showFlash}
         />
       )}
 
@@ -427,7 +429,7 @@ export function AdminPluginsPage() {
           onClose={() => setSideloadOpen(false)}
           onSideloaded={(activation) => {
             setSideloadOpen(false);
-            setFlash({
+            showFlash({
               kind: "info",
               text: activation.slug
                 ? t("Sideloaded %{slug}.", { slug: activation.slug })

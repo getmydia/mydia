@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useMemo, useState } from "react";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { serverText } from "../../i18n/serverMessages";
 import { errorText, Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import { RowAction } from "./adminChrome";
@@ -10,13 +10,13 @@ import {
   configureDefinition,
   definitionSettingsQuery,
   type IndexerCardigannDefinition,
-  type IndexerCardigannTestResult,
   type IndexerDefinitionSetting,
   testDefinition,
 } from "./api";
 import {
   healthStatusBadgeClass,
   healthStatusLabel,
+  libraryTestFlash,
   libraryTypeBadgeClass,
   libraryTypeLabel,
   needsLibraryConfig,
@@ -407,7 +407,6 @@ export function DefinitionConfigModal({
   const declared = useQuery(definitionSettingsQuery(definition.id));
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<IndexerCardigannTestResult | null>(null);
 
   const generic = declared.data?.length === 0;
   const settings = generic
@@ -447,7 +446,7 @@ export function DefinitionConfigModal({
       return testDefinition(updated.id);
     },
     onSuccess: (result) => {
-      setTestResult(result);
+      showFlash(libraryTestFlash(t, result));
       void queryClient.invalidateQueries({ queryKey: ["indexers", "definitions"] });
     },
     onError: (err) => setFailure(errorText(err, t("An error occurred"))),
@@ -504,29 +503,6 @@ export function DefinitionConfigModal({
             />
           ))}
         </div>
-        {testResult && (
-          <div
-            role="status"
-            className={`alert mt-4 ${testResult.success ? "alert-success" : "alert-error"}`}
-          >
-            <Icon
-              name={testResult.success ? "check-circle" : "x-circle"}
-              className="h-5 w-5 shrink-0"
-            />
-            <div>
-              <div className="font-medium">{serverText(testResult.message)}</div>
-              {testResult.response_time_ms !== null &&
-                testResult.response_time_ms !== undefined && (
-                  <div className="text-sm opacity-80">
-                    {t("Response time: %{ms}ms", { ms: testResult.response_time_ms })}
-                  </div>
-                )}
-              {testResult.error && (
-                <div className="text-sm opacity-80">{serverText(testResult.error)}</div>
-              )}
-            </div>
-          </div>
-        )}
         <div className="modal-action">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
@@ -537,7 +513,6 @@ export function DefinitionConfigModal({
             disabled={!declared.data || configure.isPending || test.isPending}
             onClick={() => {
               setFailure(null);
-              setTestResult(null);
               test.mutate();
             }}
           >

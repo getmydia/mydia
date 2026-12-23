@@ -247,8 +247,10 @@ test("custom_formats_page_creates_tests_patterns_and_overrides_builtin", async (
   fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]!);
   const editDialog = screen.getByRole("dialog");
   expect(within(editDialog).getByLabelText("Name")).toBeDisabled();
+  // The first save's toast is still up, so wait for the dialog to close.
   fireEvent.click(within(editDialog).getByRole("button", { name: "Save Changes" }));
-  expect(await screen.findByText("Format saved")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByText("Format saved")).toBeInTheDocument();
 });
 
 test("quality_profiles_import_from_presets_and_from_a_url", async () => {
