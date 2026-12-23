@@ -114,7 +114,8 @@ async fn concat_list(input: &str, to_s: u64) -> Option<ConcatList> {
         return None;
     }
     let (scheme, protocols) = if input.starts_with("http://") || input.starts_with("https://") {
-        ("", "file,data,http,https,tcp,tls,crypto")
+        // `httpproxy` is how ffmpeg reaches https through `http_proxy`.
+        ("", "file,data,http,https,httpproxy,tcp,tls,crypto")
     } else if Path::new(input).is_absolute() {
         ("file:", "file,data")
     } else {
@@ -375,7 +376,14 @@ mod tests {
         let size = std::fs::metadata(&path).expect("metadata").len();
         let url = serve(path).await;
 
-        assert!(is_list(&range_input(&url, 0, Some(130)).await));
+        let range = range_input(&url, 0, Some(130)).await;
+        assert!(is_list(&range));
+        assert!(
+            range
+                .before
+                .iter()
+                .any(|a| a == "file,data,http,https,httpproxy,tcp,tls,crypto")
+        );
         let cues = extract_range(&url, index, 0, Some(130), LIMIT)
             .await
             .expect("extract");
