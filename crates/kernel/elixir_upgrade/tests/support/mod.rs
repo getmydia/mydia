@@ -5,6 +5,8 @@
     reason = "test helpers: a setup failure must fail the test"
 )]
 
+pub mod dump;
+
 use mydia_db::Db;
 use sea_orm::{ConnectionTrait, Statement, TryGetable};
 

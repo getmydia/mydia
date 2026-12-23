@@ -15,8 +15,14 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 mydia-db = { path = "../db", features = ["harness"] }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+toml.workspace = true
 
 [lints]
 workspace = true

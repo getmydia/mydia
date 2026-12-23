@@ -4118,12 +4118,18 @@ name = "mydia-elixir-upgrade"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "flate2",
  "futures-core",
  "mydia-core",
  "mydia-db",
+ "regex",
  "sea-orm",
+ "serde",
+ "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
  "tracing",
 ]
 

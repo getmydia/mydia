@@ -1,0 +1,8 @@
+# Where the Rust upgrade of a release fixture is meant to differ from Elixir's.
+# An entry that matches no difference fails its test.
+#
+# [[exception]]
+# release = "0.14.0"
+# backend = "sqlite" # or "postgres"
+# path = "rows/users/<id>/username" # as the failing test prints it
+# reason = "..."

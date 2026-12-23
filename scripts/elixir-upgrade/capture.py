@@ -77,9 +77,9 @@ AT_REPLAY = {
     ],
 }
 
-def docker(*args, check=True):
-    """Runs a docker command and returns its stdout."""
-    done = subprocess.run(["docker", *args], capture_output=True, text=True)
+def docker(*args, check=True, stdin=None):
+    """Runs a docker command, feeding it `stdin`, and returns its stdout."""
+    done = subprocess.run(["docker", *args], capture_output=True, text=True, input=stdin)
     if check and done.returncode != 0:
         sys.exit(f"docker {' '.join(args)} failed:\n{done.stdout}{done.stderr}")
     return done.stdout
@@ -90,10 +90,10 @@ def unique_name(kind):
 
 
 @contextlib.contextmanager
-def network():
+def network(*options):
     """A private docker network, removed on exit."""
     name = unique_name("net")
-    docker("network", "create", name)
+    docker("network", "create", *options, name)
     try:
         yield name
     finally:
@@ -154,7 +154,8 @@ def run_elixir(release, backend, config, env, net=None):
     """Runs upgrade.exs in a release image, with `config` mounted at /config."""
     shutil.copy(UPGRADE_EXS, config)
     # As the caller, so nothing root-owned is left in `config`.
-    args = ["run", "--rm", "--name", unique_name("run"), "--entrypoint", "/app/bin/mydia"]
+    name = unique_name("run")
+    args = ["run", "--name", name, "--entrypoint", "/app/bin/mydia"]
     args += ["--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{config}:/config"]
     args += ["-e", "RELEASE_TMP=/tmp"]
     if net:
@@ -162,7 +163,10 @@ def run_elixir(release, backend, config, env, net=None):
     for key, value in env.items():
         args += ["-e", f"{key}={value}"]
     args += [release_image(release, backend)]
-    docker(*args, "eval", 'Code.eval_file("/config/upgrade.exs")')
+    try:
+        docker(*args, "eval", 'Code.eval_file("/config/upgrade.exs")')
+    finally:
+        docker("rm", "-f", "-v", name, check=False)
 
 
 def capture_statements(backend):
