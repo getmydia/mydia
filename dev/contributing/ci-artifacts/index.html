@@ -3495,21 +3495,20 @@
 
 
 <h1 id="using-ci-builds">Using CI builds</h1>
-<p>Every push to <code>master</code> or <code>main</code>, and every pull request, that touches <code>player/</code>,
-<code>native/</code>, <code>parity/graphql/schema.graphql</code>, <code>rust-toolchain.toml</code> or
-<code>.github/workflows/ci-player.yml</code> produces a downloadable Windows player
-build from the <code>ci-player.yml</code> workflow. A change that only edits translations
-(<code>player/lib/l10n/app_*.arb</code> other than <code>app_en.arb</code>) does not trigger it, and
-neither does anything outside those paths, so there is nothing to download for
-them. The Android APK comes from the main <code>ci.yml</code> workflow, which builds it
-on every push and pull request. These builds are the fastest way to try a change
-before it reaches a release.</p>
+<p>The <code>CI / Platforms</code> workflow builds a downloadable Windows player and an Android
+APK. It runs on every push to <code>master</code>, and on a pull request only when it touches
+a platform's own files: <code>player/windows/</code>, <code>player/android/</code>, the player's Rust
+crates or a lock file. For any other branch, start it by hand:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>ci-platforms.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>--ref<span class="w"> </span>&lt;branch&gt;
+</code></pre></div>
+<p>An automatic run skips the APK when one was already built from the same inputs. A
+run you start by hand always builds it. These builds are the fastest way to try a
+change before it reaches a release.</p>
 <p>CI builds are not release builds. The Windows build is unsigned and the APK
 carries a debug key.</p>
 <p>Artifacts are kept for 7 days.</p>
 <h2 id="finding-a-run">Finding a run</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="o">=</span>ci-player.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span><span class="w">   </span><span class="c1"># Windows</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="o">=</span>ci.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span><span class="w">          </span><span class="c1"># Android</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="o">=</span>ci-platforms.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span>
 </code></pre></div>
 <p>Take the run ID from the leftmost column of the row you want.</p>
 <h2 id="macos">macOS</h2>
@@ -3517,9 +3516,9 @@ carries a debug key.</p>
 runners are scarce. To try a change on a Mac, build it from your checkout with
 <code>./dev player macos build</code>, or use the DMG from a release. Maintainers can build
 a signed DMG of a branch with the <code>Player / On-Demand Build</code> workflow:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--ref<span class="w"> </span>&lt;branch&gt;<span class="w"> </span>-f<span class="w"> </span><span class="nv">ref</span><span class="o">=</span>&lt;branch&gt;<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>-f<span class="w"> </span><span class="nv">build_macos</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_ios</span><span class="o">=</span><span class="nb">false</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_android</span><span class="o">=</span><span class="nb">false</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>player-ondemand.yml<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--ref<span class="w"> </span>&lt;branch&gt;<span class="w"> </span>-f<span class="w"> </span><span class="nv">ref</span><span class="o">=</span>&lt;branch&gt;<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>-f<span class="w"> </span><span class="nv">build_macos</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_ios</span><span class="o">=</span><span class="nb">false</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">build_android</span><span class="o">=</span><span class="nb">false</span>
 </code></pre></div>
 <p>Name the branch in both places: <code>--ref</code> picks the workflow file, and <code>ref</code> picks
 the commit to build, which is <code>master</code> when left out. iOS and Android are on by
@@ -3530,13 +3529,13 @@ change, but in a Nix build whose libraries live in the Nix store, so the result
 runs nowhere else. To try a change on Linux, build it from your checkout, or
 use the tarball, AppImage or Flatpak from a release.</p>
 <h2 id="windows">Windows</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh<span class="w"> </span>run<span class="w"> </span>download<span class="w"> </span>&lt;run-id&gt;<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>-n<span class="w"> </span>mydia-player-windows-release<span class="w"> </span>-D<span class="w"> </span>mydia-player
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>gh<span class="w"> </span>run<span class="w"> </span>download<span class="w"> </span>&lt;run-id&gt;<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>-n<span class="w"> </span>mydia-player-windows-release<span class="w"> </span>-D<span class="w"> </span>mydia-player
 </code></pre></div>
 <p>Run <code>mydia-player\mydia-player.exe</code> from the extracted directory. The build is
 unsigned, so SmartScreen shows a warning; choose "More info" then "Run anyway".</p>
 <h2 id="android">Android</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>gh<span class="w"> </span>run<span class="w"> </span>download<span class="w"> </span>&lt;run-id&gt;<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>-n<span class="w"> </span>mydia-player-android-apk
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>adb<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>app-release.apk
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>gh<span class="w"> </span>run<span class="w"> </span>download<span class="w"> </span>&lt;run-id&gt;<span class="w"> </span>-R<span class="w"> </span>getmydia/mydia<span class="w"> </span>-n<span class="w"> </span>mydia-player-android-apk
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>adb<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>app-release.apk
 </code></pre></div>
 <p>The APK is signed with a debug key, so it will not upgrade over a Play Store or
 release install. Uninstall the release build first if <code>adb install</code> reports a
