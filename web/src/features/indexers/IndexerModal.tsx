@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { errorText, Modal } from "../accounts/adminUi";
@@ -135,7 +136,6 @@ function IndexerForm({
     existing?.indexer_ids ?? [],
   );
   const [failure, setFailure] = useState<string | null>(null);
-  const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const isNewznab = type === "newznab";
   const isProwlarr = type === "prowlarr";
@@ -195,20 +195,20 @@ function IndexerForm({
       if (health?.status === "healthy") {
         const details = (health.details ?? {}) as Record<string, unknown>;
         const version = typeof details.version === "string" ? details.version : "unknown";
-        setTestMessage({
-          ok: true,
+        showFlash({
+          kind: "info",
           text: t("Connection successful! Version: %{version}", { version }),
         });
       } else {
-        setTestMessage({
-          ok: false,
+        showFlash({
+          kind: "error",
           text: t("Connection failed: %{error}", {
             error: serverText(health?.error || health?.status || "") || t("Unknown error"),
           }),
         });
       }
     },
-    onError: (err) => setTestMessage({ ok: false, text: errorText(err, t("An error occurred")) }),
+    onError: (err) => showFlash({ kind: "error", text: errorText(err, t("An error occurred")) }),
   });
 
   const submit = (event: FormEvent) => {
@@ -505,12 +505,6 @@ function IndexerForm({
             )}
           </div>
         </>
-      )}
-
-      {testMessage && (
-        <div role="alert" className={`alert ${testMessage.ok ? "alert-success" : "alert-error"}`}>
-          <span>{testMessage.text}</span>
-        </div>
       )}
 
       <div className="modal-action">

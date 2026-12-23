@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { ApiFailure, check, errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { ApiFailure, check, errorText, Modal } from "../accounts/adminUi";
 import {
   AdminList,
   AdminPage,
@@ -173,7 +174,6 @@ export function AdminTrashPage() {
   const [filter, setFilter] = useState<Reason>(null);
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<Selection>({ kind: "ids", ids: new Set() });
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [audit, setAudit] = useState<Audit | null>(null);
 
@@ -199,7 +199,7 @@ export function AdminTrashPage() {
 
   useEventPayload("library.trash_action_done", (payload) => {
     const p = payload as BulkResult & { action: string };
-    setFlash({ kind: "info", text: doneMessage(t, p.action, p) });
+    showFlash({ kind: "info", text: doneMessage(t, p.action, p) });
     void refresh();
   });
 
@@ -232,7 +232,7 @@ export function AdminTrashPage() {
       return checkData(response.ok, data, error);
     },
     onSuccess: (r) => {
-      setFlash(
+      showFlash(
         r.status === "restored"
           ? { kind: "info", text: t("Restored %{name}.", { name: r.label }) }
           : {
@@ -247,7 +247,7 @@ export function AdminTrashPage() {
     },
     onError: (e) => {
       const message = e instanceof ApiFailure ? e.message : "";
-      setFlash({
+      showFlash({
         kind: "error",
         text:
           message === "That file is no longer in the trash."
@@ -265,12 +265,12 @@ export function AdminTrashPage() {
       return f;
     },
     onSuccess: (f) => {
-      setFlash({ kind: "info", text: t("Deleted %{name} permanently.", { name: label(f) }) });
+      showFlash({ kind: "info", text: t("Deleted %{name} permanently.", { name: label(f) }) });
       void refresh();
     },
     onError: (e) => {
       const message = e instanceof ApiFailure ? e.message : "";
-      setFlash({
+      showFlash({
         kind: "error",
         text:
           message === "That file is no longer in the trash."
@@ -289,7 +289,7 @@ export function AdminTrashPage() {
     onSuccess: (count) => {
       setConfirmEmpty(false);
       setPage(0);
-      setFlash({
+      showFlash({
         kind: "info",
         text: t.nt(
           "Purged %{count} file from the trash.",
@@ -315,10 +315,10 @@ export function AdminTrashPage() {
     },
     onSuccess: () => {
       clearSelection();
-      setFlash({ kind: "info", text: t("Working through the selected files in the background.") });
+      showFlash({ kind: "info", text: t("Working through the selected files in the background.") });
     },
     onError: (e) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Could not start that: %{reason}", { reason: reason(e) }),
       }),
@@ -331,7 +331,7 @@ export function AdminTrashPage() {
     },
     onSuccess: setAudit,
     onError: (e) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Could not read the trash directory: %{reason}", { reason: reason(e) }),
       }),
@@ -345,9 +345,9 @@ export function AdminTrashPage() {
       return checkData(response.ok, data, error);
     },
     onMutate: () => setAudit(null),
-    onSuccess: (r) => setFlash({ kind: "info", text: sweepMessage(t, r) }),
+    onSuccess: (r) => showFlash({ kind: "info", text: sweepMessage(t, r) }),
     onError: (e) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Could not sweep the trash directory: %{reason}", { reason: reason(e) }),
       }),
@@ -397,7 +397,6 @@ export function AdminTrashPage() {
   return (
     <AdminPage page="trash" count={data?.summary.count ?? null} actions={headerActions}>
       <div id="trash-content" className="space-y-4">
-        <FlashBanner flash={flash} />
         {trash.isError && (
           <div role="alert" className="alert alert-error">
             <span>{t("An error occurred")}</span>

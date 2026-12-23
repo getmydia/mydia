@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
+import { type Flash, showFlash } from "../../components/Flash";
 import { type Msgid, msgid, useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { check, type Flash, FlashBanner } from "../accounts/adminUi";
+import { check } from "../accounts/adminUi";
 import {
   AdminList,
   AdminPage,
@@ -87,7 +88,6 @@ export function SettingsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const general = useQuery(generalQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
 
   useEffect(() => {
     document.title = `${t("Configuration - Settings")} · Mydia`;
@@ -104,11 +104,11 @@ export function SettingsPage() {
       check(response.ok, error);
     },
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Setting updated successfully") });
+      showFlash({ kind: "info", text: t("Setting updated successfully") });
       void refresh();
     },
     onError: () => {
-      setFlash({ kind: "error", text: t("Invalid setting value") });
+      showFlash({ kind: "error", text: t("Invalid setting value") });
       void refresh();
     },
   });
@@ -121,11 +121,11 @@ export function SettingsPage() {
       check(response.ok, error);
     },
     onSuccess: (_, { key }) => {
-      setFlash({ kind: "info", text: t("Removed %{key}", { key }) });
+      showFlash({ kind: "info", text: t("Removed %{key}", { key }) });
       void refresh();
     },
     onError: (_, { key }) => {
-      setFlash({ kind: "error", text: t("Failed to remove %{key}", { key }) });
+      showFlash({ kind: "error", text: t("Failed to remove %{key}", { key }) });
       void refresh();
     },
   });
@@ -143,7 +143,6 @@ export function SettingsPage() {
 
   return (
     <AdminPage page="settings">
-      <FlashBanner flash={flash} />
       {general.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -185,10 +184,10 @@ export function SettingsPage() {
 
       {general.data && <LanguageSection rows={byKey} onSave={onSave} />}
 
-      <ThemesSection onFlash={setFlash} />
+      <ThemesSection onFlash={showFlash} />
 
-      <ProxySection onFlash={setFlash} />
-      <VpnSection onFlash={setFlash} />
+      <ProxySection onFlash={showFlash} />
+      <VpnSection onFlash={showFlash} />
 
       {sections.map(([name, rows]) => (
         <AdminSection
@@ -220,7 +219,7 @@ export function SettingsPage() {
               <HwaccelRow hwaccel={general.data.hwaccel} />
             )}
           </AdminList>
-          {name === "Crash Reporting" && <CrashReportFigures onFlash={setFlash} />}
+          {name === "Crash Reporting" && <CrashReportFigures onFlash={showFlash} />}
           {name === "Media" && <SmartSpaceCard rows={byKey} onSave={onSave} />}
         </AdminSection>
       ))}

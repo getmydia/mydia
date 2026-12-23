@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure, errorText } from "../accounts/adminUi";
@@ -42,7 +43,6 @@ export function ServerFormModal({
   );
   const [direction, setDirection] = useState(watchSyncDirection(server?.connection_settings));
   const [error, setError] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const save = useMutation({
     mutationFn: (input: MediaServerConfigInput) =>
@@ -70,10 +70,10 @@ export function ServerFormModal({
       }),
     onSuccess: (health) => {
       if (health.status === "healthy") {
-        setTestResult({ ok: true, text: t("Connection successful!") });
+        showFlash({ kind: "info", text: t("Connection successful!") });
       } else {
-        setTestResult({
-          ok: false,
+        showFlash({
+          kind: "error",
           text: t("Connection failed: %{reason}", {
             reason: serverText(health.error ?? health.status),
           }),
@@ -81,8 +81,8 @@ export function ServerFormModal({
       }
     },
     onError: (err) => {
-      setTestResult({
-        ok: false,
+      showFlash({
+        kind: "error",
         text: t("Connection failed: %{reason}", {
           reason: errorText(err, t("An error occurred")),
         }),
@@ -140,14 +140,6 @@ export function ServerFormModal({
         {error && (
           <div role="alert" className="alert alert-error mb-4">
             <span>{error}</span>
-          </div>
-        )}
-        {testResult && (
-          <div
-            role={testResult.ok ? "status" : "alert"}
-            className={`alert mb-4 ${testResult.ok ? "alert-success" : "alert-error"}`}
-          >
-            <span>{testResult.text}</span>
           </div>
         )}
         <div className="space-y-5">

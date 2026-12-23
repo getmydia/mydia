@@ -1212,6 +1212,13 @@ test("discover_detail_modal_adds_as_editor_and_refreshes", async () => {
   );
   const dialog = await screen.findByRole("dialog", { name: "The Matrix" });
   await within(dialog).findByText("A hacker learns the truth.");
+  const actions = document.getElementById("trending-detail-modal-actions")!;
+  expect(within(actions).getByText("Add to Library")).toBeInTheDocument();
+  // Beside the title block, not under its badges.
+  expect(actions.previousElementSibling).toContainElement(
+    within(dialog).getByRole("heading", { level: 2, name: "The Matrix" }),
+  );
+  expect(document.getElementById("trending-detail-genres")).toHaveTextContent("Action");
   fireEvent.click(within(dialog).getByRole("button", { name: "Add to Library" }));
   expect(await screen.findByText("The Matrix has been added to your library")).toBeInTheDocument();
   expect(await within(dialog).findByRole("link", { name: "Go to Movie" })).toBeInTheDocument();

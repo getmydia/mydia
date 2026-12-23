@@ -4,9 +4,10 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { useTimePrefs } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { check, type Flash, FlashBanner, formatDateTime, Modal } from "../accounts/adminUi";
+import { check, formatDateTime, Modal } from "../accounts/adminUi";
 import {
   AdminList,
   AdminPage,
@@ -132,7 +133,6 @@ export function LibraryPathsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const paths = useQuery(libraryPathsQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<LibraryPath | "new" | null>(null);
   const [deleting, setDeleting] = useState<LibraryPath | null>(null);
 
@@ -151,12 +151,12 @@ export function LibraryPathsPage() {
       check(response.ok, error);
     },
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Library path deleted successfully") });
+      showFlash({ kind: "info", text: t("Library path deleted successfully") });
       setDeleting(null);
       void refresh();
     },
     onError: (e) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: classifyLibraryError(t, e).general ?? t("An error occurred"),
       });
@@ -165,7 +165,7 @@ export function LibraryPathsPage() {
     },
   });
 
-  const maintenance = useLibraryMaintenance(setFlash);
+  const maintenance = useLibraryMaintenance(showFlash);
 
   return (
     <AdminPage
@@ -220,7 +220,6 @@ export function LibraryPathsPage() {
         </div>
       }
     >
-      <FlashBanner flash={flash} />
       {paths.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -251,7 +250,7 @@ export function LibraryPathsPage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setFlash({ kind: "info", text: t("Library path saved successfully") });
+            showFlash({ kind: "info", text: t("Library path saved successfully") });
             void refresh();
           }}
         />

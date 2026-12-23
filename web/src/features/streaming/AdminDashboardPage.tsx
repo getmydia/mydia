@@ -4,8 +4,8 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { registerEventInvalidations } from "../../app/events";
 import { posterUrl } from "../../app/media";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "../system/admin/AdminPage";
 import { Hero, type HeroName } from "../system/admin/Hero";
 import {
@@ -519,7 +519,6 @@ export function AdminDashboardPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const [range, setRange] = useState<number>(DEFAULT_RANGE);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const dashboard = useQuery(dashboardQuery);
   const stats = useQuery({
     ...statsQuery(Math.max(range, STAT_WINDOW)),
@@ -542,9 +541,9 @@ export function AdminDashboardPage() {
         throw new Error("failed");
       }
     },
-    onSuccess: () => setFlash({ kind: "info", text: t("Transcode job cancelled") }),
+    onSuccess: () => showFlash({ kind: "info", text: t("Transcode job cancelled") }),
     onError: (e) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: e.message === "not found" ? t("Transcode job not found") : t("An error occurred"),
       }),
@@ -568,7 +567,6 @@ export function AdminDashboardPage() {
 
   return (
     <AdminPage page="dashboard">
-      <FlashBanner flash={flash} />
       {dashboard.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>

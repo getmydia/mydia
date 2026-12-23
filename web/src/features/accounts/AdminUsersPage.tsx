@@ -6,16 +6,9 @@ import type { components } from "../../api/schema";
 import { type Role, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import { type Flash, showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import {
-  check,
-  errorText,
-  type Flash,
-  FlashBanner,
-  failureText,
-  formatDate,
-  Modal,
-} from "./adminUi";
+import { check, errorText, failureText, formatDate, Modal } from "./adminUi";
 import { AdminPage, AdminTable, HeroIcon, RowAction } from "./kit";
 import { labelledError, roleLabel } from "./messages";
 
@@ -76,7 +69,6 @@ export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [q, setQ] = useState(search.q ?? "");
   /** The `q` this component last pushed to the URL; a different URL `q` came from elsewhere (back/forward). */
@@ -128,16 +120,16 @@ export function AdminUsersPage() {
       replace: true,
     });
   const notify = (text: string) => {
-    setFlash({ kind: "info", text });
+    showFlash({ kind: "info", text });
     void refresh();
   };
   const done = (text: string) => {
-    setFlash({ kind: "info", text });
+    showFlash({ kind: "info", text });
     setDialog(null);
     void refresh();
   };
   const fail = (text: string) => {
-    setFlash({ kind: "error", text });
+    showFlash({ kind: "error", text });
     setDialog(null);
   };
 
@@ -166,8 +158,6 @@ export function AdminUsersPage() {
         </button>
       }
     >
-      <FlashBanner flash={flash} />
-
       <div className="alert alert-info">
         <HeroIcon name="information-circle" className="w-6 h-6" />
         <div>
@@ -323,7 +313,7 @@ export function AdminUsersPage() {
         <CreateUserModal
           onClose={() => setDialog(null)}
           onChanged={() => void refresh()}
-          onFlash={setFlash}
+          onFlash={showFlash}
         />
       )}
       {dialog?.kind === "role" && (

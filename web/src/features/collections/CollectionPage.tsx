@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { FlashBanner } from "../accounts/adminUi";
 import {
   type Collection,
   checkedData,
@@ -18,7 +18,6 @@ import {
 } from "./api";
 import { CollectionDialog, Dialog } from "./CollectionDialog";
 import { TypeBadge } from "./CollectionsPage";
-import { flashNext, useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
 import { serverMessage } from "./labels";
 import { PosterFigure } from "./PosterFigure";
@@ -41,7 +40,6 @@ export function CollectionPage() {
   const search = useSearch({ strict: false }) as { edit?: boolean };
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useFlash();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -52,7 +50,7 @@ export function CollectionPage() {
   // An unknown or hidden collection: back to the list with Elixir's flash.
   useEffect(() => {
     if (query.isSuccess && collection === null) {
-      flashNext({ kind: "error", text: t("Collection not found") });
+      showFlash({ kind: "error", text: t("Collection not found") });
       void navigate({ to: "/collections", replace: true });
     }
   }, [query.isSuccess, collection, navigate, t]);
@@ -124,11 +122,11 @@ export function CollectionPage() {
       checkStatus(response, error);
     },
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Item removed from collection") });
+      showFlash({ kind: "info", text: t("Item removed from collection") });
       refresh();
     },
     onError: (e) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text:
           e instanceof StatusFailure && e.status === 403
@@ -149,15 +147,15 @@ export function CollectionPage() {
     onSuccess: (updated: Collection) => {
       refresh();
       if (updated.pinned) {
-        flashNext({ kind: "info", text: t("Pinned to sidebar") });
+        showFlash({ kind: "info", text: t("Pinned to sidebar") });
         void navigate({ to: "/sections/$id", params: { id: updated.id } });
       } else {
-        setFlash({ kind: "info", text: t("Removed from sidebar") });
+        showFlash({ kind: "info", text: t("Removed from sidebar") });
       }
     },
     onError: (e) => {
       const status = e instanceof StatusFailure ? e.status : 0;
-      setFlash({
+      showFlash({
         kind: "error",
         text:
           status === 403
@@ -185,13 +183,13 @@ export function CollectionPage() {
       checkStatus(response, error);
     },
     onSuccess: () => {
-      flashNext({ kind: "info", text: t("Collection deleted") });
+      showFlash({ kind: "info", text: t("Collection deleted") });
       refresh();
       void navigate({ to: "/collections" });
     },
     onError: () => {
       setDeleting(false);
-      setFlash({
+      showFlash({
         kind: "error",
         text: collection?.is_system
           ? t("System collections cannot be deleted")
@@ -211,10 +209,10 @@ export function CollectionPage() {
       if (url) {
         window.location.assign(url);
       } else {
-        setFlash({ kind: "error", text: t("No playable items in this collection") });
+        showFlash({ kind: "error", text: t("No playable items in this collection") });
       }
     } catch {
-      setFlash({ kind: "error", text: t("No playable items in this collection") });
+      showFlash({ kind: "error", text: t("No playable items in this collection") });
     }
   };
   return (
@@ -327,12 +325,6 @@ export function CollectionPage() {
         </div>
       </div>
 
-      {flash && (
-        <div className="mb-4">
-          <FlashBanner flash={flash} />
-        </div>
-      )}
-
       <div
         id="collection-items"
         className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 xl:grid-cols-6"
@@ -392,7 +384,7 @@ export function CollectionPage() {
         <CollectionDialog
           collection={collection}
           onClose={() => setEditing(false)}
-          onFlash={setFlash}
+          onFlash={showFlash}
           onSaved={() => setEditing(false)}
         />
       )}
@@ -430,7 +422,7 @@ export function CollectionPage() {
       )}
 
       {adding && (
-        <AddItemsDialog collectionId={id} onClose={() => setAdding(false)} onFlash={setFlash} />
+        <AddItemsDialog collectionId={id} onClose={() => setAdding(false)} onFlash={showFlash} />
       )}
     </div>
   );

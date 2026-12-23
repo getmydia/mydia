@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { ApiFailure, errorText, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { ApiFailure, errorText, Modal } from "../accounts/adminUi";
 import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "../indexers/adminChrome";
 import { HeroIcon } from "../indexers/heroicon";
 import {
@@ -94,7 +95,6 @@ export function QualityProfilesPage() {
   const queryClient = useQueryClient();
   const profiles = useQuery(qualityProfilesQuery);
   const formats = useQuery(customFormatsQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<QualityProfile | "new" | null>(null);
   const [importing, setImporting] = useState<"preset" | "url" | null>(null);
   const [deleting, setDeleting] = useState<QualityProfile | null>(null);
@@ -110,10 +110,11 @@ export function QualityProfilesPage() {
   const defaultMutation = useMutation({
     mutationFn: (profileId: string | null) => setDefaultQualityProfile(profileId),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Default quality profile updated") });
+      showFlash({ kind: "info", text: t("Default quality profile updated") });
       void refresh();
     },
-    onError: () => setFlash({ kind: "error", text: t("Failed to update default quality profile") }),
+    onError: () =>
+      showFlash({ kind: "error", text: t("Failed to update default quality profile") }),
   });
 
   const duplicateMutation = useMutation({
@@ -133,19 +134,19 @@ export function QualityProfilesPage() {
       return cloned;
     },
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Quality profile cloned successfully") });
+      showFlash({ kind: "info", text: t("Quality profile cloned successfully") });
       void refresh();
     },
     onError: (e) => {
       const msg = errorText(e, t("An error occurred"));
-      setFlash({ kind: "error", text: msg });
+      showFlash({ kind: "error", text: msg });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: ({ id, force }: { id: string; force: boolean }) => deleteQualityProfile(id, force),
     onSuccess: (_, vars) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: vars.force
           ? t("Quality profile deleted and unassigned from media items")
@@ -162,7 +163,7 @@ export function QualityProfilesPage() {
         return;
       }
       const msg = errorText(e, t("An error occurred"));
-      setFlash({ kind: "error", text: msg });
+      showFlash({ kind: "error", text: msg });
       setDeleting(null);
       setForceDelete(false);
     },
@@ -203,8 +204,6 @@ export function QualityProfilesPage() {
         </>
       }
     >
-      <FlashBanner flash={flash} />
-
       <div className="space-y-4" id="quality-profiles-section">
         <div className="bg-base-200 rounded-box p-4">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -374,7 +373,7 @@ export function QualityProfilesPage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setFlash({ kind: "info", text: t("Quality profile saved successfully") });
+            showFlash({ kind: "info", text: t("Quality profile saved successfully") });
             void refresh();
           }}
         />
@@ -385,7 +384,10 @@ export function QualityProfilesPage() {
           onClose={() => setImporting(null)}
           onImported={(name) => {
             setImporting(null);
-            setFlash({ kind: "info", text: t('Preset "%{name}" imported successfully', { name }) });
+            showFlash({
+              kind: "info",
+              text: t('Preset "%{name}" imported successfully', { name }),
+            });
             void refresh();
           }}
         />
@@ -395,7 +397,7 @@ export function QualityProfilesPage() {
           onClose={() => setImporting(null)}
           onImported={() => {
             setImporting(null);
-            setFlash({ kind: "info", text: t("Profile imported successfully from URL") });
+            showFlash({ kind: "info", text: t("Profile imported successfully from URL") });
             void refresh();
           }}
         />

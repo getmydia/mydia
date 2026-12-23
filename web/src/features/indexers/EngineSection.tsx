@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { ApiFailure, type Flash } from "../accounts/adminUi";
+import { ApiFailure } from "../accounts/adminUi";
 import { EnvLockBadge } from "./adminChrome";
 import {
   type CardigannEngineKind,

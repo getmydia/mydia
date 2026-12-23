@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { formatFileSize } from "../system/StatusPage";
 import { AdministrationPage } from "./AdminHubChrome";
 import { checkedData, checkStatus, collectionsKey } from "./api";
@@ -31,7 +31,6 @@ export function SmartSpacePage() {
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false }) as { tab?: string };
   const tab = search.tab === "kept" ? "kept" : "upcoming";
-  const [flash, setFlash] = useState<Flash | null>(null);
 
   useEffect(() => {
     document.title = `${t("Administration - Smart Space")} · Mydia`;
@@ -59,7 +58,7 @@ export function SmartSpacePage() {
       checkStatus(response, error);
     },
     onSuccess: refresh,
-    onError: () => setFlash({ kind: "error", text: t("Could not keep that.") }),
+    onError: () => showFlash({ kind: "error", text: t("Could not keep that.") }),
   });
   const unkeep = useMutation({
     mutationFn: async (id: string) => {
@@ -97,8 +96,6 @@ export function SmartSpacePage() {
       page="smart_space"
       description={t("Watched shows that will move to the trash, and the ones you keep")}
     >
-      <FlashBanner flash={flash} />
-
       <div
         id="smart-space-summary"
         className="stats stats-vertical mb-6 bg-base-200 sm:stats-horizontal"

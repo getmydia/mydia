@@ -33,22 +33,6 @@ export function failureText(e: unknown, known: Record<string, string>, fallback:
   return known[message] ?? fallback;
 }
 
-export type Flash = { kind: "info" | "error"; text: string };
-
-export function FlashBanner({ flash }: { flash: Flash | null }) {
-  if (!flash) {
-    return null;
-  }
-  return (
-    <div
-      role={flash.kind === "error" ? "alert" : "status"}
-      className={`alert ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
-    >
-      <span>{flash.text}</span>
-    </div>
-  );
-}
-
 /** A dialog; with an `icon` it is Elixir's `admin_modal/1` ([`AdminModal`]). */
 export function Modal({
   id,

@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { ApiFailure, check, type Flash, FlashBanner } from "../accounts/adminUi";
+import { ApiFailure, check } from "../accounts/adminUi";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
 import {
@@ -99,7 +100,6 @@ export function SubtitleProvidersPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const providers = useQuery(providersQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<Provider | "new" | null>(null);
 
   useEffect(() => {
@@ -118,7 +118,7 @@ export function SubtitleProvidersPage() {
     },
     onSuccess: () => void refresh(),
     onError: (e) => {
-      setFlash({ kind: "error", text: failure(t, e, t("Failed to update provider")).join(" ") });
+      showFlash({ kind: "error", text: failure(t, e, t("Failed to update provider")).join(" ") });
       void refresh();
     },
   });
@@ -134,13 +134,13 @@ export function SubtitleProvidersPage() {
     },
     onSuccess: (result) => {
       if (result?.valid) {
-        setFlash({ kind: "info", text: t("Provider configuration is valid") });
+        showFlash({ kind: "info", text: t("Provider configuration is valid") });
       } else {
-        setFlash({ kind: "error", text: errorText(t, result?.message ?? "") });
+        showFlash({ kind: "error", text: errorText(t, result?.message ?? "") });
       }
     },
     onError: (e) =>
-      setFlash({ kind: "error", text: failure(t, e, t("An error occurred")).join(" ") }),
+      showFlash({ kind: "error", text: failure(t, e, t("An error occurred")).join(" ") }),
   });
 
   const remove = useMutation({
@@ -152,11 +152,11 @@ export function SubtitleProvidersPage() {
       check(response.ok, error);
     },
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Subtitle provider deleted") });
+      showFlash({ kind: "info", text: t("Subtitle provider deleted") });
       void refresh();
     },
     onError: (e) => {
-      setFlash({ kind: "error", text: failure(t, e, t("Failed to delete provider")).join(" ") });
+      showFlash({ kind: "error", text: failure(t, e, t("Failed to delete provider")).join(" ") });
       void refresh();
     },
   });
@@ -182,7 +182,6 @@ export function SubtitleProvidersPage() {
         </button>
       }
     >
-      <FlashBanner flash={flash} />
       {providers.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -205,7 +204,7 @@ export function SubtitleProvidersPage() {
               onEdit={() => {
                 // `edit_subtitle_provider` for a registry row: the form opens prefilled and saving creates the row.
                 if (p.source === "registry") {
-                  setFlash({
+                  showFlash({
                     kind: "info",
                     text: t(
                       "Saving will create a database-managed configuration for this provider",
@@ -226,7 +225,7 @@ export function SubtitleProvidersPage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setFlash({ kind: "info", text: t("Subtitle provider saved successfully") });
+            showFlash({ kind: "info", text: t("Subtitle provider saved successfully") });
             void refresh();
           }}
         />

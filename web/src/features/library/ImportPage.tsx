@@ -3,9 +3,10 @@ import { useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { registerEventInvalidations, useEventPayload } from "../../app/events";
+import { type Flash, showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { type Flash, Modal } from "../accounts/adminUi";
+import { Modal } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
 import { ImportMatchModal } from "./ImportMatchModal";
 import { GroupMembers } from "./ImportMembers";
@@ -143,7 +144,6 @@ export function ImportPage() {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const prevPageKeys = useRef<Set<string>>(new Set());
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [matchTarget, setMatchTarget] = useState<Group | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm | null>(null);
   const [autoImport, setAutoImport] = useState(readAutoImport);
@@ -313,7 +313,7 @@ export function ImportPage() {
   }
 
   function flashError(error: unknown) {
-    setFlash({
+    showFlash({
       kind: "error",
       text: serverText(errorMessage(error) ?? "") || t("An error occurred"),
     });
@@ -383,7 +383,7 @@ export function ImportPage() {
       },
     });
     if (response.ok && data) {
-      setFlash(null);
+      showFlash(null);
       setScanCompleteRunId(null);
       queryClient.setQueryData<ImportRun[]>(activeRunsKey, (old) => {
         const rest = (old ?? []).filter((r) => r.library_path_id !== data.library_path_id);
@@ -393,11 +393,11 @@ export function ImportPage() {
       return;
     }
     if (response.status === 409) {
-      setFlash({ kind: "error", text: t("That library is already being imported.") });
+      showFlash({ kind: "error", text: t("That library is already being imported.") });
       return;
     }
     if (response.status === 422) {
-      setFlash({ kind: "error", text: t("Only movie, TV and mixed libraries can be imported.") });
+      showFlash({ kind: "error", text: t("Only movie, TV and mixed libraries can be imported.") });
       return;
     }
     flashError(error);
@@ -439,7 +439,7 @@ export function ImportPage() {
       { body: { library_path_id: selectedId } },
     );
     if (response.ok && data) {
-      setFlash({ kind: "info", text: queueMessage(t, data.queued, data.skipped) });
+      showFlash({ kind: "info", text: queueMessage(t, data.queued, data.skipped) });
       setSelection(emptySelection());
       refreshAll();
       return;
@@ -464,7 +464,7 @@ export function ImportPage() {
       body: { library_path_id: selectedId },
     });
     if (response.ok && data) {
-      setFlash({ kind: "info", text: clearedMessage(t, data.candidates) });
+      showFlash({ kind: "info", text: clearedMessage(t, data.candidates) });
       setScanCompleteRunId(null);
       setSelection(emptySelection());
       resetExpansion();
@@ -474,7 +474,7 @@ export function ImportPage() {
       return;
     }
     if (response.status === 409) {
-      setFlash({ kind: "error", text: t("Stop this library's scan before clearing results.") });
+      showFlash({ kind: "error", text: t("Stop this library's scan before clearing results.") });
       return;
     }
     flashError(error);
@@ -499,7 +499,7 @@ export function ImportPage() {
         body: payload,
       });
       if (response.ok && data) {
-        setFlash({ kind: "info", text: queueMessage(t, data.queued, data.skipped) });
+        showFlash({ kind: "info", text: queueMessage(t, data.queued, data.skipped) });
         done();
       } else {
         flashError(error);
@@ -512,7 +512,7 @@ export function ImportPage() {
         { body: payload },
       );
       if (response.ok && data) {
-        setFlash({
+        showFlash({
           kind: "info",
           text: t.nt("Dismissed %{count} group.", "Dismissed %{count} groups.", data.updated),
         });
@@ -528,7 +528,7 @@ export function ImportPage() {
         { body: payload },
       );
       if (response.ok && data) {
-        setFlash({
+        showFlash({
           kind: "info",
           text: t.nt(
             "Restored %{count} group to pending.",
@@ -548,7 +548,7 @@ export function ImportPage() {
         { body: payload },
       );
       if (response.ok && data) {
-        setFlash({
+        showFlash({
           kind: "info",
           text: t.nt(
             "Queued %{count} group for re-matching.",
@@ -566,7 +566,7 @@ export function ImportPage() {
       body: payload,
     });
     if (response.ok && data) {
-      setFlash({
+      showFlash({
         kind: "info",
         text: t.nt(
           "Returned %{count} group to review.",
@@ -600,7 +600,7 @@ export function ImportPage() {
     }
     if (data.files === 0) {
       setDeleteConfirm(null);
-      setFlash({ kind: "info", text: t("Nothing in the selection can be deleted.") });
+      showFlash({ kind: "info", text: t("Nothing in the selection can be deleted.") });
       return;
     }
     setDeleteConfirm({
@@ -631,7 +631,7 @@ export function ImportPage() {
     });
     if (response.ok && data) {
       setDeleteConfirm(null);
-      setFlash({
+      showFlash({
         kind: "info",
         text: t.nt(
           "Deleting %{count} file in the background.",
@@ -656,14 +656,14 @@ export function ImportPage() {
       if (recount.response.ok && recount.data) {
         if (recount.data.files === 0) {
           setDeleteConfirm(null);
-          setFlash({ kind: "info", text: t("Nothing in the selection can be deleted.") });
+          showFlash({ kind: "info", text: t("Nothing in the selection can be deleted.") });
         } else {
           setDeleteConfirm({
             ...confirm,
             files: recount.data.files,
             groups: selectionCount(confirm.selection, groups),
           });
-          setFlash({
+          showFlash({
             kind: "error",
             text: t(
               "The selection changed since you confirmed. Check the new count before deleting.",
@@ -678,7 +678,7 @@ export function ImportPage() {
     }
     setDeleteConfirm(null);
     const reason = serverText(errorMessage(error) ?? String(response.status));
-    setFlash({ kind: "error", text: t("Could not queue the delete: %{reason}", { reason }) });
+    showFlash({ kind: "error", text: t("Could not queue the delete: %{reason}", { reason }) });
   }
 
   async function restoreGroup(group: Group) {
@@ -698,7 +698,7 @@ export function ImportPage() {
       body: payload,
     });
     if (response.ok && data) {
-      setFlash({
+      showFlash({
         kind: "info",
         text: data.updated > 0 ? t("Restored to pending.") : t("That group is no longer ignored."),
       });
@@ -741,16 +741,16 @@ export function ImportPage() {
               { title, linked, remaining },
             )
           : t("Created %{title} from the folder name.", { title });
-      setFlash({ kind: "info", text });
+      showFlash({ kind: "info", text });
       refreshAll();
       return;
     }
     if (response.status === 409) {
-      setFlash({ kind: "info", text: t("That show was already created from this folder.") });
+      showFlash({ kind: "info", text: t("That show was already created from this folder.") });
       return;
     }
     const reason = serverText(errorMessage(error) ?? String(response.status));
-    setFlash({ kind: "error", text: t("Could not create the show: %{reason}", { reason }) });
+    showFlash({ kind: "error", text: t("Could not create the show: %{reason}", { reason }) });
   }
 
   const q = debouncedSearch;
@@ -769,16 +769,6 @@ export function ImportPage() {
           </p>
         </div>
       </div>
-
-      {flash && (
-        <div
-          id={`flash-${flash.kind}`}
-          role={flash.kind === "error" ? "alert" : "status"}
-          className={`alert ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
-        >
-          <span>{flash.text}</span>
-        </div>
-      )}
 
       {librariesQuery.isError || activeRunsQuery.isError ? (
         <div role="alert" className="alert alert-error">
@@ -1267,7 +1257,7 @@ export function ImportPage() {
                         onExpand={() => toggleExpand(group.anchor_key)}
                         onMatch={() => setMatchTarget(group)}
                         onLocalShow={() => void createLocalShow(group)}
-                        onFlash={setFlash}
+                        onFlash={showFlash}
                         onChanged={refreshAll}
                       />
                     ),
@@ -1305,7 +1295,7 @@ export function ImportPage() {
               libraryType={selectedLibrary.library_type}
               group={matchTarget}
               onClose={() => setMatchTarget(null)}
-              onResult={setFlash}
+              onResult={showFlash}
               onRefresh={refreshAll}
             />
           )}

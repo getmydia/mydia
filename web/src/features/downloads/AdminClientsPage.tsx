@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
+import { type Flash, showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import {
   AdminList,
   AdminModal,
@@ -189,7 +190,6 @@ export function AdminClientsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const clients = useQuery(clientsQuery());
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [deleting, setDeleting] = useState<ClientSummary | null>(null);
 
@@ -202,21 +202,11 @@ export function AdminClientsPage() {
   const test = useMutation({
     mutationFn: (client: ClientSummary) => testClient(client.id),
     onSuccess: (health) => {
-      if (health.status === "healthy") {
-        const details = healthDetails(health);
-        setFlash({ kind: "info", text: connectionSuccessMessage(t, details) });
-      } else {
-        setFlash({
-          kind: "error",
-          text: t("Connection failed: %{error}", {
-            error: health.error ? serverText(health.error) : healthLabel(t, health),
-          }),
-        });
-      }
+      showFlash(connectionTestFlash(t, health));
       void refresh();
     },
     onError: (e, client) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Failed to test download client: %{reason}", {
           reason: errorText(e, client.name),
@@ -228,12 +218,12 @@ export function AdminClientsPage() {
   const remove = useMutation({
     mutationFn: (client: ClientSummary) => deleteClient(client.id),
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Download client deleted successfully") });
+      showFlash({ kind: "info", text: t("Download client deleted successfully") });
       setDeleting(null);
       void refresh();
     },
     onError: (e, client) => {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Failed to delete download client: %{reason}", {
           reason: errorText(e, client.name),
@@ -261,9 +251,7 @@ export function AdminClientsPage() {
         </button>
       }
     >
-      <FlashBanner flash={flash} />
-
-      <BuiltInPanel onFlash={setFlash} />
+      <BuiltInPanel onFlash={showFlash} />
 
       {clients.isError && (
         <div role="alert" className="alert alert-error">
@@ -423,7 +411,7 @@ export function AdminClientsPage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setFlash({ kind: "info", text: t("Download client saved successfully") });
+            showFlash({ kind: "info", text: t("Download client saved successfully") });
             void refresh();
           }}
         />
@@ -486,25 +474,16 @@ function connectionSuccessMessage(t: Translate, details: Record<string, unknown>
   return t("Connection successful! Connected");
 }
 
-/** The outcome of the form's own Test Connection button. */
-function TestResult({ health, error }: { health: HealthResult | null; error: Error | null }) {
-  const t = useT();
-  const healthy = health?.status === "healthy";
-  return (
-    <div role="status" className={`alert ${healthy ? "alert-success" : "alert-error"}`}>
-      <span>
-        {health && healthy
-          ? connectionSuccessMessage(t, healthDetails(health))
-          : t("Connection failed: %{error}", {
-              error: health
-                ? health.error
-                  ? serverText(health.error)
-                  : healthLabel(t, health)
-                : errorText(error, t("An error occurred")),
-            })}
-      </span>
-    </div>
-  );
+/** What a connection test found. */
+function connectionTestFlash(t: Translate, health: HealthResult): Flash {
+  return health.status === "healthy"
+    ? { kind: "info", text: connectionSuccessMessage(t, healthDetails(health)) }
+    : {
+        kind: "error",
+        text: t("Connection failed: %{error}", {
+          error: health.error ? serverText(health.error) : healthLabel(t, health),
+        }),
+      };
 }
 
 function ClientModal({
@@ -688,6 +667,12 @@ function ClientForm({
 
   const test = useMutation({
     mutationFn: () => testClientInput(existing?.id ?? null, input()),
+    onSuccess: (health) => showFlash(connectionTestFlash(t, health)),
+    onError: (e) =>
+      showFlash({
+        kind: "error",
+        text: t("Connection failed: %{error}", { error: errorText(e, t("An error occurred")) }),
+      }),
   });
   const grace = Number.parseInt(graceMinutes, 10) > 0 ? Number.parseInt(graceMinutes, 10) : 60;
 
@@ -1176,9 +1161,6 @@ function ClientForm({
             onChange={(e) => setRemoveCompleted(e.target.checked)}
           />
         </label>
-        {(test.isSuccess || test.isError) && (
-          <TestResult health={test.data ?? null} error={test.error} />
-        )}
 
         <AdminModalActions>
           <button type="button" className="btn btn-ghost" onClick={onClose}>

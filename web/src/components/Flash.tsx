@@ -26,6 +26,19 @@ export function flash(kind: FlashKind, message: string, title?: string) {
   emit();
 }
 
+/** What a page or a mutation reports once it is done. */
+export type Flash = { kind: FlashKind; text: string };
+
+/** `flash` for a message built elsewhere; null takes the toasts down. */
+export function showFlash(message: Flash | null) {
+  if (message) {
+    flash(message.kind, message.text);
+  } else {
+    entries = [];
+    emit();
+  }
+}
+
 export function clearFlash(kind: FlashKind) {
   entries = entries.filter((e) => e.kind !== kind);
   emit();

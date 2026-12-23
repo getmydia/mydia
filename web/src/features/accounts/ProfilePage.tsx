@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { meQuery, type User, useBootstrap, useMe } from "../../app/auth";
 import { useShellFlags } from "../../app/navData";
 import { useTimePrefs } from "../../app/timeDisplay";
+import { type Flash, showFlash } from "../../components/Flash";
 import { resolveLocale, setLocale, useT } from "../../i18n";
 import { LANGUAGES } from "../../i18n/languages";
 import { serverText } from "../../i18n/serverMessages";
@@ -23,7 +24,6 @@ class ApiFailure extends Error {
   }
 }
 
-type Flash = { kind: "info" | "error"; text: string };
 type Prefs = Record<string, unknown>;
 
 const str = (v: unknown, fallback: string) => (typeof v === "string" && v !== "" ? v : fallback);
@@ -444,9 +444,11 @@ export function ProfilePage() {
   // `?error=<code>` is the OIDC link/unlink routes' flash.
   const { error: errorParam } = useSearch({ strict: false }) as { error?: string };
   const redirectError = authErrorMessage(t, errorParam, "profile");
-  const [flash, setFlash] = useState<Flash | null>(
-    redirectError ? { kind: "error", text: redirectError } : null,
-  );
+  useEffect(() => {
+    if (redirectError) {
+      showFlash({ kind: "error", text: redirectError });
+    }
+  }, [redirectError]);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const savePrefs = useMutation({
@@ -479,7 +481,7 @@ export function ProfilePage() {
         );
         after?.(merged);
       },
-      onError: () => setFlash({ kind: "error", text: failure }),
+      onError: () => showFlash({ kind: "error", text: failure }),
     });
   };
 
@@ -512,23 +514,6 @@ export function ProfilePage() {
           </p>
         </div>
       </div>
-
-      {flash && (
-        <div
-          role={flash.kind === "error" ? "alert" : "status"}
-          className={`alert mb-6 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}
-        >
-          <span>{flash.text}</span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs"
-            aria-label={t("Close")}
-            onClick={() => setFlash(null)}
-          >
-            ×
-          </button>
-        </div>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-1 min-w-0">
@@ -585,7 +570,7 @@ export function ProfilePage() {
           <ProfileForm
             key={`${user.display_name}|${user.avatar_url}`}
             me={user}
-            onFlash={setFlash}
+            onFlash={showFlash}
           />
 
           <Card title={t("Appearance")} icon="paint-brush">
@@ -796,7 +781,7 @@ export function ProfilePage() {
                 >
                   <HeroIcon name="key" className="w-4 h-4" /> {t("Change Password")}
                 </button>
-                <TwoFactorSection user={user} onFlash={setFlash} />
+                <TwoFactorSection user={user} onFlash={showFlash} />
                 <PasskeysSection hasPassword={hasPassword} />
               </>
             ) : (
@@ -813,7 +798,7 @@ export function ProfilePage() {
               user={user}
               oidcEnabled={bootstrap.data?.oidc_enabled === true}
               localEnabled={bootstrap.data?.local_enabled !== false}
-              onFlash={setFlash}
+              onFlash={showFlash}
             />
           </Card>
 
@@ -853,7 +838,7 @@ export function ProfilePage() {
           onClose={() => setPasswordOpen(false)}
           onDone={() => {
             setPasswordOpen(false);
-            setFlash({ kind: "info", text: t("Password changed successfully") });
+            showFlash({ kind: "info", text: t("Password changed successfully") });
           }}
         />
       )}

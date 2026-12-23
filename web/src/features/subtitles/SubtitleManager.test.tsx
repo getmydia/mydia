@@ -174,14 +174,12 @@ test("subtitle_badges_and_manage_modal_adjust_tracks", async () => {
     }),
   );
   expect(
-    await within(modal).findByText("Re-syncing this subtitle in the background."),
+    await screen.findByText("Re-syncing this subtitle in the background."),
   ).toBeInTheDocument();
 
   fireEvent.click(document.getElementById("subtitle-manage-rescan")!);
   await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/subtitles/rescan")).toBe(true));
-  expect(
-    await within(modal).findByText("Rescan complete: 1 adopted, 2 removed"),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Rescan complete: 1 adopted, 2 removed")).toBeInTheDocument();
 
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(del);
@@ -191,7 +189,7 @@ test("subtitle_badges_and_manage_modal_adjust_tracks", async () => {
       calls.some((c) => c.method === "DELETE" && c.path === `/api/v1/subtitles/${EXTERNAL_ID}`),
     ).toBe(true),
   );
-  expect(await within(modal).findByText("Subtitle deleted successfully")).toBeInTheDocument();
+  expect(await screen.findByText("Subtitle deleted successfully")).toBeInTheDocument();
   confirm.mockRestore();
 });
 
@@ -261,8 +259,8 @@ test("subtitle_search_selects_languages_and_downloads_a_result", async () => {
       token: "tok-1",
     }),
   );
-  const manage = await screen.findByRole("dialog", { name: "Subtitles" });
-  expect(within(manage).getByText("Subtitle downloaded successfully")).toBeInTheDocument();
+  expect(await screen.findByRole("dialog", { name: "Subtitles" })).toBeInTheDocument();
+  expect(screen.getByText("Subtitle downloaded successfully")).toBeInTheDocument();
   expect(screen.queryByRole("dialog", { name: "Search Subtitles" })).toBeNull();
 });
 
@@ -341,8 +339,8 @@ test("subtitle_upload_encodes_the_file_and_returns_to_manage", async () => {
   });
   const encoded = (uploadBody as { content_base64: string }).content_base64;
   expect(atob(encoded)).toContain("Hello");
-  const manage = await screen.findByRole("dialog", { name: "Subtitles" });
-  expect(within(manage).getByText("Subtitle uploaded")).toBeInTheDocument();
+  expect(await screen.findByRole("dialog", { name: "Subtitles" })).toBeInTheDocument();
+  expect(screen.getByText("Subtitle uploaded")).toBeInTheDocument();
 });
 
 test("subtitle_manage_is_read_only_for_a_readonly_role", async () => {

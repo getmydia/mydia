@@ -230,7 +230,7 @@ test("rename_shows_its_preview_then_its_progress", async () => {
   expect(screen.getByText("Renamed 2 files, 2 conflicts, 0 errors")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Rename files" })).toBeInTheDocument();
   emit("library.rename_completed", { renamed: 0, conflicts: 0, errors: 0, error: "busy" });
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(document.getElementById("flash-error")).toHaveTextContent(
     "Rename skipped: a cleanup is running on this library",
   );
 });
@@ -299,6 +299,6 @@ test("a_refused_or_failed_job_stops_the_spinner", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Re-classify All" }));
   expect(await screen.findByText("Reclassifying...")).toBeInTheDocument();
   emit("library.reclassify_completed", { updated: 0, skipped: 0, error: "gone" });
-  expect(screen.getByRole("alert")).toHaveTextContent("An error occurred");
+  expect(document.getElementById("flash-error")).toHaveTextContent("An error occurred");
   expect(screen.queryByText("Reclassifying...")).not.toBeInTheDocument();
 });

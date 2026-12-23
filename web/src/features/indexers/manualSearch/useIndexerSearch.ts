@@ -194,5 +194,15 @@ export function useIndexerSearch() {
     );
   };
 
-  return { state, start, retry };
+  /** Adds a download this dialog started to those that block another grab. */
+  const addBlocking = (download: BlockingDownload) =>
+    setState((previous) => ({
+      ...previous,
+      blockingDownloads: [
+        ...previous.blockingDownloads.filter((other) => other.id !== download.id),
+        download,
+      ],
+    }));
+
+  return { state, start, retry, addBlocking };
 }

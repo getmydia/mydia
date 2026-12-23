@@ -3,8 +3,9 @@ import { type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
+import type { Flash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { ApiFailure, check, type Flash, Modal } from "../accounts/adminUi";
+import { ApiFailure, check, Modal } from "../accounts/adminUi";
 import { HeroIcon } from "../accounts/kit";
 import { formatFileSize } from "../downloads/format";
 

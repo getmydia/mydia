@@ -1,5 +1,7 @@
 import type { components } from "../../api/schema";
+import type { Flash } from "../../components/Flash";
 import type { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import type { CardigannEngineKind, CardigannEngineStatus } from "./api";
 
 export type Translate = ReturnType<typeof useT>;
@@ -9,6 +11,7 @@ export type TrackerTerms = components["schemas"]["TrackerTerms"];
 export type TrackerRule = components["schemas"]["TrackerRuleConfig"];
 export type CardigannDefinition = components["schemas"]["IndexerCardigannDefinition"];
 export type PausedIndexer = components["schemas"]["IndexerPausedIndexer"];
+type FlareSolverrTestResult = components["schemas"]["FlareSolverrTestResult"];
 type PausedIndexerRetest = components["schemas"]["IndexerPausedIndexerRetest"];
 export type IndexerHealth = components["schemas"]["IndexerHealth"];
 
@@ -502,4 +505,59 @@ export function shownEngine({
   desired,
 }: CardigannEngineStatus): CardigannEngineKind {
   return enabled ? active : desired;
+}
+
+export function libraryTestFlash(
+  t: Translate,
+  result: {
+    success: boolean;
+    status: string;
+    message: string;
+    response_time_ms?: number | null;
+    error?: string | null;
+  },
+) {
+  if (result.success && result.status === "degraded") {
+    return {
+      kind: "error" as const,
+      text: t("%{message} (%{ms}ms)", {
+        message: result.message,
+        ms: result.response_time_ms ?? 0,
+      }),
+    };
+  }
+  if (result.success) {
+    return {
+      kind: "info" as const,
+      text: t("%{message} (%{ms}ms)", {
+        message: result.message,
+        ms: result.response_time_ms ?? 0,
+      }),
+    };
+  }
+  return {
+    kind: "error" as const,
+    text: t("%{message}: %{error}", {
+      message: result.message,
+      error: result.error ? serverText(result.error) : t("Unknown error"),
+    }),
+  };
+}
+
+/** `FlareSolverrMessages.test_flash/1`: what the row's and the modal's Test buttons report. */
+export function flaresolverrTestFlash(t: Translate, result: FlareSolverrTestResult): Flash {
+  if (result.status === "healthy") {
+    return {
+      kind: "info",
+      text: t("FlareSolverr connection successful! Version: %{version}", {
+        version: result.version ?? t("unknown"),
+      }),
+    };
+  }
+  return {
+    kind: "error",
+    text: t("FlareSolverr test failed: %{reason}", {
+      reason: result.error ? serverText(result.error) : t("Unknown error"),
+    }),
+  };
 }

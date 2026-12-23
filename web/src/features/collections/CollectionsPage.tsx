@@ -3,8 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
+import { type Flash, showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner } from "../accounts/adminUi";
 import {
   type Collection,
   checkedData,
@@ -16,7 +16,6 @@ import {
   StatusFailure,
 } from "./api";
 import { CollectionDialog, Dialog } from "./CollectionDialog";
-import { flashNext, useFlash } from "./flash";
 import { HeroIcon } from "./heroIcons";
 import {
   presetDescription,
@@ -49,7 +48,6 @@ export function CollectionsPage() {
   const [q, setQ] = useState("");
   const [type, setType] = useState<string | null>(null);
   const [visibility, setVisibility] = useState<string | null>(null);
-  const [flash, setFlash] = useFlash();
   const [creating, setCreating] = useState(false);
   const [gallery, setGallery] = useState(false);
 
@@ -75,10 +73,10 @@ export function CollectionsPage() {
       if (url) {
         window.location.assign(url);
       } else {
-        setFlash({ kind: "error", text: t("No playable items in this collection") });
+        showFlash({ kind: "error", text: t("No playable items in this collection") });
       }
     } catch (e) {
-      setFlash({
+      showFlash({
         kind: "error",
         text:
           e instanceof StatusFailure && e.status === 404
@@ -119,12 +117,6 @@ export function CollectionsPage() {
           </button>
         </div>
       </div>
-
-      {flash && (
-        <div className="mb-4">
-          <FlashBanner flash={flash} />
-        </div>
-      )}
 
       <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:gap-4">
         <div className="flex-1">
@@ -212,14 +204,14 @@ export function CollectionsPage() {
       {creating && (
         <CollectionDialog
           onClose={() => setCreating(false)}
-          onFlash={(f) => (f.kind === "info" ? flashNext(f) : setFlash(f))}
+          onFlash={showFlash}
           onSaved={(saved) => {
             setCreating(false);
             void navigate({ to: "/collections/$id", params: { id: saved.id } });
           }}
         />
       )}
-      {gallery && <PresetGallery onClose={() => setGallery(false)} onFlash={setFlash} />}
+      {gallery && <PresetGallery onClose={() => setGallery(false)} onFlash={showFlash} />}
     </div>
   );
 }

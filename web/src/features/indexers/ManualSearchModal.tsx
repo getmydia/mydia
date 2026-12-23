@@ -1,25 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import { meQuery, useMe } from "../../app/auth";
-import { useEventPayload } from "../../app/events";
 import { flash as toastFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { ApiFailure } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
-import { type GrabEventTopic, grabEventPayload } from "../downloads/api";
+import type { GrabEventTopic } from "../downloads/api";
 import { HeroIcon } from "../library/HeroIcon";
 import { formatFileSize } from "../library/PosterCard";
-import {
-  type BlockingDownload,
-  type ExistingFilesSummary,
-  type FileChoice,
-  type ManualGrabRequest,
-  type ManualSearchRequest,
-  type ManualSearchResult,
-  manualGrab,
+import type {
+  BlockingDownload,
+  ExistingFilesSummary,
+  FileChoice,
+  ManualGrabRequest,
+  ManualSearchRequest,
+  ManualSearchResult,
 } from "./api";
 import { FileChoiceDialog } from "./manualSearch/FileChoiceDialog";
 import { FilterDrawer, SortMenu } from "./manualSearch/FilterControls";
@@ -35,6 +33,7 @@ import { IndexerSearchStatus } from "./manualSearch/IndexerSearchStatus";
 import { ResultsList, type RowState } from "./manualSearch/Results";
 import { useIndexerSearch } from "./manualSearch/useIndexerSearch";
 import type { SearchResult } from "./presentation";
+import { useGrabs } from "./useGrabs";
 
 /** Which media item / season / episode the manual search dialog targets. */
 export type ManualSearchTarget =
@@ -227,13 +226,7 @@ export function ManualSearchModal({
   const [sortBy, setSortBy] = useState<SortBy>("quality");
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
-  // Download id => the download URL of the row this dialog grabbed (Elixir's
-  // `:grab_rows`): grab events carry only the id. Kept across re-searches.
-  const grabRows = useRef(new Map<string, string>());
-  // Grab events that arrived before their POST answered (the background task
-  // can finish before the response is read), applied once the id is known.
-  const earlyGrabEvents = useRef(new Map<string, RowState>());
-  const { state: searchState, start: startSearch, retry } = useIndexerSearch();
+  const { state: searchState, start: startSearch, retry, addBlocking } = useIndexerSearch();
   /** The release whose files the "Choose files…" dialog lists. */
   const [choosing, setChoosing] = useState<ManualSearchResult | null>(null);
   const storedClose = me.data?.preferences?.close_manual_search_after_grab === true;
@@ -243,9 +236,20 @@ export function ManualSearchModal({
     setCloseAfterGrab(storedClose);
   }, [storedClose]);
 
+  // `SearchEvents.handle_grab_completed/failed/duplicate`.
+  const startGrab = useGrabs<string>(({ of: url, download }, { topic, reason }) => {
+    setRowStates((states) => ({ ...states, [url]: rowStateForGrabEvent(topic, reason) }));
+    // A show's grab blocks only the same release.
+    if (topic === "download.grab_completed" && target.kind !== "show") {
+      addBlocking({ ...download, status: "downloading" });
+    }
+  });
   const grab = useMutation({
     mutationFn: ({ row, choice }: { row: ManualSearchResult; choice?: FileChoice }) =>
-      manualGrab({ ...grabRequest(target, row.result), ...(choice && { file_choice: choice }) }),
+      startGrab(
+        { ...grabRequest(target, row.result), ...(choice && { file_choice: choice }) },
+        row.result.download_url,
+      ),
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one search when the dialog opens for this target
@@ -283,33 +287,6 @@ export function ManualSearchModal({
     closeMutation.mutate(next);
   };
 
-  // `SearchEvents.handle_grab_completed/failed/duplicate`: a grab another
-  // page started has no row here.
-  const onGrabEvent = (topic: GrabEventTopic, payload: unknown) => {
-    const event = grabEventPayload(payload);
-    if (!event) {
-      return;
-    }
-    const next = rowStateForGrabEvent(topic, event.reason);
-    const url = grabRows.current.get(event.download_id);
-    if (url === undefined) {
-      if (grab.isPending) {
-        earlyGrabEvents.current.set(event.download_id, next);
-      }
-      return;
-    }
-    setRowStates((states) => ({ ...states, [url]: next }));
-  };
-  useEventPayload("download.grab_completed", (payload) =>
-    onGrabEvent("download.grab_completed", payload),
-  );
-  useEventPayload("download.grab_failed", (payload) =>
-    onGrabEvent("download.grab_failed", payload),
-  );
-  useEventPayload("download.grab_duplicate", (payload) =>
-    onGrabEvent("download.grab_duplicate", payload),
-  );
-
   const grabRow = (row: ManualSearchResult, choice?: FileChoice) => {
     const key = row.result.download_url;
     setChoosing(null);
@@ -318,13 +295,8 @@ export function ManualSearchModal({
     grab.mutate(
       { row, choice },
       {
-        onSuccess: (outcome) => {
-          const id = outcome.download.id;
-          grabRows.current.set(id, key);
-          const early = earlyGrabEvents.current.get(id);
-          earlyGrabEvents.current.clear();
-          // The optimistic row is in flight until its `download.grab_*` event.
-          setRowStates((states) => ({ ...states, [key]: early ?? { kind: "grabbing" } }));
+        // The row stays "grabbing" until the grab's outcome arrives.
+        onSuccess: () => {
           void queryClient.invalidateQueries({ queryKey: ["downloads"] });
           void queryClient.invalidateQueries({ queryKey: ["library"] });
           void queryClient.invalidateQueries({ queryKey: ["nav", "downloads-active"] });

@@ -49,6 +49,7 @@ export function ItemActions({
   onUnignore,
   unignoreId,
   className = "mt-2 w-full",
+  large = false,
 }: {
   item: Item;
   actions?: ItemActionsConfig;
@@ -56,14 +57,17 @@ export function ItemActions({
   onUnignore?: () => void;
   unignoreId?: string;
   className?: string;
+  /** Full-size buttons with the whole label, for the detail popup's header. */
+  large?: boolean;
 }) {
   const t = useT();
+  const size = large ? "" : "btn-sm";
   if (ignored) {
     return (
       <button
         id={unignoreId}
         type="button"
-        className={`btn btn-sm ${className}`}
+        className={`btn ${size} ${className}`}
         onClick={onUnignore}
       >
         <HeroIcon name="eye" className="h-4 w-4" /> {t("Unignore")}
@@ -76,7 +80,7 @@ export function ItemActions({
       <Link
         to={item.media_type === "movie" ? "/movies/$id" : "/tv/$id"}
         params={{ id: owned }}
-        className={`btn btn-ghost btn-sm ${className}`}
+        className={`btn btn-ghost ${size} ${className}`}
       >
         <HeroIcon name="arrow-right" className="h-4 w-4" />
         {item.media_type === "movie" ? t("Go to Movie") : t("Go to Show")}
@@ -93,7 +97,7 @@ export function ItemActions({
       <button
         type="button"
         disabled={requested || requesting}
-        className={`btn btn-primary btn-sm ${className}`}
+        className={`btn btn-primary ${size} ${className}`}
         onClick={() => actions.onRequest(item)}
       >
         {requesting ? (
@@ -124,7 +128,7 @@ export function ItemActions({
         disabled={adding}
         aria-label={t("Add to Library")}
         title={t("Add to Library")}
-        className="btn btn-primary btn-sm join-item flex-1"
+        className={`btn btn-primary ${size} join-item flex-1`}
         onClick={() => actions.onAdd(item)}
       >
         {adding ? (
@@ -133,7 +137,9 @@ export function ItemActions({
           </>
         ) : (
           <>
-            <HeroIcon name="plus" className="h-4 w-4" /> {t.pt("add to library", "Add")}
+            <HeroIcon name="plus" className="h-4 w-4" />{" "}
+            <span className={large ? "sm:hidden" : undefined}>{t.pt("add to library", "Add")}</span>
+            {large && <span className="hidden sm:inline">{t("Add to Library")}</span>}
           </>
         )}
       </button>
@@ -142,7 +148,7 @@ export function ItemActions({
         data-test="add-config-caret"
         aria-label={t("Configure before adding")}
         title={t("Configure before adding")}
-        className="btn btn-primary btn-sm join-item px-2"
+        className={`btn btn-primary ${size} join-item px-2`}
         disabled={adding}
         onClick={() => actions.onAddConfig(item)}
       >
@@ -633,36 +639,44 @@ export function DiscoverDetailModal({
                       {t.nt("%{count} season", "%{count} seasons", seasons)}
                     </span>
                   )}
-                  {genres.map((genre) => (
-                    <span key={genre} className="badge badge-outline">
-                      {genre}
-                    </span>
-                  ))}
                 </div>
-                <div
-                  id="trending-detail-modal-actions"
-                  className="mt-3 flex flex-wrap items-center gap-2"
-                >
-                  <ItemActions
-                    item={item}
-                    actions={actions}
-                    ignored={ignored}
-                    onUnignore={() => ignore?.onUnignore(item)}
-                    unignoreId="detail-unignore"
-                    className=""
-                  />
-                  {ignore && !item.library_item_id && !ignored && (
-                    <button
-                      id="detail-ignore"
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => ignore.onIgnore(item)}
-                    >
-                      <HeroIcon name="eye-slash" className="h-4 w-4" /> {t("Ignore")}
-                    </button>
-                  )}
-                  {extraActions}
-                </div>
+                {genres.length > 0 && (
+                  <div
+                    id="trending-detail-genres"
+                    className="mt-2 flex flex-wrap items-center gap-2"
+                  >
+                    {genres.map((genre) => (
+                      <span key={genre} className="badge badge-outline">
+                        {genre}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div
+                id="trending-detail-modal-actions"
+                className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto"
+              >
+                <ItemActions
+                  item={item}
+                  actions={actions}
+                  ignored={ignored}
+                  onUnignore={() => ignore?.onUnignore(item)}
+                  unignoreId="detail-unignore"
+                  className=""
+                  large
+                />
+                {ignore && !item.library_item_id && !ignored && (
+                  <button
+                    id="detail-ignore"
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => ignore.onIgnore(item)}
+                  >
+                    <HeroIcon name="eye-slash" className="h-4 w-4" /> {t("Ignore")}
+                  </button>
+                )}
+                {extraActions}
               </div>
             </div>
           </div>

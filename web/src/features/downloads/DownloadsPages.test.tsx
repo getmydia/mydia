@@ -1843,9 +1843,7 @@ test("client_form_keeps_the_legacy_category_tests_and_saves_the_seedbox", async 
   ).toBeInTheDocument();
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
-  expect(
-    await within(dialog).findByText("Connection successful! Version: 5.0"),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Connection successful! Version: 5.0")).toBeInTheDocument();
 
   fireEvent.click(
     within(dialog).getByLabelText("Pull completed torrents from this client's host over SFTP"),
@@ -1856,7 +1854,7 @@ test("client_form_keeps_the_legacy_category_tests_and_saves_the_seedbox", async 
   fireEvent.change(within(dialog).getByLabelText("SFTP Username"), { target: { value: "me" } });
   fireEvent.change(within(dialog).getByLabelText("SFTP Password"), { target: { value: "pw" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Test SFTP Connection" }));
-  expect(await within(dialog).findByText("SFTP connection failed: no route")).toBeInTheDocument();
+  expect(await screen.findByText("SFTP connection failed: no route")).toBeInTheDocument();
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));

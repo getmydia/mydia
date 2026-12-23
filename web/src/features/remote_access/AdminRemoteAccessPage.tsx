@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner } from "../accounts/adminUi";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
 import {
@@ -168,7 +168,6 @@ export function AdminRemoteAccessPage() {
   const queryClient = useQueryClient();
   const config = useQuery(configQuery);
   const status = useQuery(statusQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
@@ -198,12 +197,12 @@ export function AdminRemoteAccessPage() {
     update.mutate(body, {
       onSuccess: () => {
         after?.();
-        setFlash({ kind: "info", text: ok });
+        showFlash({ kind: "info", text: ok });
       },
       onError: (e) => {
         after?.();
         const f = e instanceof UpdateFailure ? e : null;
-        setFlash({
+        showFlash({
           kind: "error",
           text: f?.badUrl
             ? t("%{url} is not an https URL.", { url: f.badUrl })
@@ -228,7 +227,6 @@ export function AdminRemoteAccessPage() {
 
   return (
     <AdminPage page="remote_access">
-      <FlashBanner flash={flash} />
       {config.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -339,7 +337,7 @@ export function AdminRemoteAccessPage() {
                         title={t("Copy Node ID: %{id}", { id: c.node_id })}
                         onClick={() => {
                           void navigator.clipboard?.writeText(c.node_id ?? "");
-                          setFlash({ kind: "info", text: t("Node ID copied to clipboard") });
+                          showFlash({ kind: "info", text: t("Node ID copied to clipboard") });
                         }}
                       >
                         <code className="font-mono">{c.node_id.slice(0, 8)}</code>
@@ -353,7 +351,7 @@ export function AdminRemoteAccessPage() {
                       title={t("Refresh")}
                       onClick={() => {
                         void Promise.all([config.refetch(), status.refetch()]).then(() =>
-                          setFlash({ kind: "info", text: t("Status refreshed") }),
+                          showFlash({ kind: "info", text: t("Status refreshed") }),
                         );
                       }}
                     >

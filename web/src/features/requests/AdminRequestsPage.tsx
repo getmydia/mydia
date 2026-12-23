@@ -4,8 +4,9 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useMe } from "../../app/auth";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { check, errorText, type Flash, FlashBanner } from "../accounts/adminUi";
+import { check, errorText } from "../accounts/adminUi";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
@@ -87,7 +88,6 @@ export function AdminRequestsPage() {
   const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [detailRequest, setDetailRequest] = useState<MediaRequestView | null>(null);
   const [approving, setApproving] = useState<MediaRequestView | null>(null);
   const [rejecting, setRejecting] = useState<MediaRequestView | null>(null);
@@ -101,7 +101,7 @@ export function AdminRequestsPage() {
       approveRequest(id, input),
     onSuccess: (updated) => {
       setApproving(null);
-      setFlash({
+      showFlash({
         kind: "info",
         text: t("Request approved! %{title} has been added to the library.", {
           title: updated.title,
@@ -111,7 +111,7 @@ export function AdminRequestsPage() {
     },
     onError: (err) => {
       const msg = errorText(err, t("Failed to approve request"));
-      setFlash({ kind: "error", text: msg });
+      showFlash({ kind: "error", text: msg });
     },
   });
 
@@ -120,12 +120,12 @@ export function AdminRequestsPage() {
       rejectRequest(id, input),
     onSuccess: () => {
       setRejecting(null);
-      setFlash({ kind: "info", text: t("Request rejected successfully.") });
+      showFlash({ kind: "info", text: t("Request rejected successfully.") });
       void refresh();
     },
     onError: (err) => {
       const msg = errorText(err, t("Failed to reject request"));
-      setFlash({ kind: "error", text: msg });
+      showFlash({ kind: "error", text: msg });
     },
   });
 
@@ -133,8 +133,6 @@ export function AdminRequestsPage() {
 
   return (
     <AdminPage page="requests" count={requests.data ? items.length : undefined}>
-      <FlashBanner flash={flash} />
-
       <SegmentedControl<StatusFilter>
         id="requests-status-filter"
         value={statusFilter}

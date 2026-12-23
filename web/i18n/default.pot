@@ -846,11 +846,11 @@ msgstr ""
 msgid "%{mbps} Mbps"
 msgstr ""
 
-#: web/src/features/indexers/AdminIndexersPage.tsx
+#: web/src/features/indexers/presentation.ts
 msgid "%{message} (%{ms}ms)"
 msgstr ""
 
-#: web/src/features/indexers/AdminIndexersPage.tsx
+#: web/src/features/indexers/presentation.ts
 msgid "%{message}: %{error}"
 msgstr ""
 
@@ -3864,7 +3864,6 @@ msgstr ""
 #: web/src/features/indexers/ManualSearchModal.tsx
 #: web/src/features/indexers/ReleaseDownload.tsx
 #: web/src/features/library/CalendarPage.tsx
-#: web/src/features/library/ListingPage.tsx
 #: web/src/features/library/detail/DetailModal.tsx
 #: web/src/features/library/detail/FindFileModal.tsx
 #: web/src/features/library/detail/Overview.tsx
@@ -5532,7 +5531,6 @@ msgstr ""
 #: web/src/features/library/detail/DownloadBanner.tsx
 #: web/src/features/onboarding/InviteCard.tsx
 #: web/src/features/onboarding/SetupChecklist.tsx
-#: web/src/features/subtitles/SubtitleManager.tsx
 msgid "Dismiss"
 msgstr ""
 
@@ -6172,6 +6170,10 @@ msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Engine:"
+msgstr ""
+
+#: web/src/features/indexers/AdminParts.tsx
+msgid "Enter a FlareSolverr URL to test."
 msgstr ""
 
 #: web/src/features/indexers/SearchPage.tsx
@@ -7225,6 +7227,10 @@ msgstr ""
 msgid "Flagged as stalled after %{grace} without progress. If it still hasn't moved %{escalation} later (%{total} total), Mydia removes it and searches for a different release."
 msgstr ""
 
+#: web/src/features/indexers/presentation.ts
+msgid "FlareSolverr connection successful! Version: %{version}"
+msgstr ""
+
 #: web/src/features/indexers/AdminIndexersPage.tsx
 msgid "FlareSolverr disabled for %{name}"
 msgstr ""
@@ -7243,6 +7249,10 @@ msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
 msgid "FlareSolverr settings saved"
+msgstr ""
+
+#: web/src/features/indexers/presentation.ts
+msgid "FlareSolverr test failed: %{reason}"
 msgstr ""
 
 #: web/src/features/library/HomePage.tsx
@@ -9876,6 +9886,10 @@ msgstr ""
 
 #: web/src/features/library/detail/RenameModal.tsx
 msgid "No Files to Rename"
+msgstr ""
+
+#: web/src/features/indexers/AdminIndexersPage.tsx
+msgid "No FlareSolverr URL configured. Click Edit to set one."
 msgstr ""
 
 #: web/src/features/library/detail/PosterPicker.tsx
@@ -13050,10 +13064,6 @@ msgstr ""
 
 #: web/src/features/system/AdminErrorsPage.tsx
 msgid "Resolved"
-msgstr ""
-
-#: web/src/features/indexers/CardigannLibrary.tsx
-msgid "Response time: %{ms}ms"
 msgstr ""
 
 #: web/src/features/downloads/BuiltInPanel.tsx
@@ -17006,6 +17016,7 @@ msgstr ""
 #: web/src/features/indexers/IndexerModal.tsx
 #: web/src/features/indexers/ReleaseDownload.tsx
 #: web/src/features/indexers/SearchPage.tsx
+#: web/src/features/indexers/presentation.ts
 msgid "Unknown error"
 msgstr ""
 
@@ -18126,7 +18137,6 @@ msgstr ""
 #: web/src/components/Flash.tsx
 #: web/src/features/collections/CollectionDialog.tsx
 #: web/src/features/downloads/DetailDrawer.tsx
-#: web/src/features/metadata/DiscoverPage.tsx
 #: web/src/features/small_admin/kit.tsx
 msgid "close"
 msgstr ""
@@ -19015,6 +19025,7 @@ msgid "under a minute"
 msgstr ""
 
 #: web/src/features/indexers/AdminIndexersPage.tsx
+#: web/src/features/indexers/presentation.ts
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
 msgid "unknown"
 msgstr ""

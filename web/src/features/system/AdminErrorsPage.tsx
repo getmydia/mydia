@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { formatFull, useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { check, Modal } from "../accounts/adminUi";
 
 type ErrorRow = components["schemas"]["ErrorSummary"];
 type ErrorDetail = components["schemas"]["ErrorDetailView"];
@@ -16,7 +17,6 @@ export function AdminErrorsPage() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState("unresolved");
   const [search, setSearch] = useState("");
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [detail, setDetail] = useState<ErrorRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ErrorRow | null>(null);
 
@@ -88,13 +88,13 @@ export function AdminErrorsPage() {
               : kind === "mute"
                 ? t("Error muted.")
                 : t("Error unmuted.");
-      setFlash({ kind: "info", text });
+      showFlash({ kind: "info", text });
       setDetail(null);
       setConfirmDelete(null);
       void refresh();
     },
     onError: () => {
-      setFlash({ kind: "error", text: t("An error occurred") });
+      showFlash({ kind: "error", text: t("An error occurred") });
       void refresh();
     },
   });
@@ -109,7 +109,6 @@ export function AdminErrorsPage() {
           {t("Error Tracker")}
         </h1>
       </div>
-      <FlashBanner flash={flash} />
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <input

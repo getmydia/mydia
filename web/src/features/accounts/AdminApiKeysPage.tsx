@@ -3,8 +3,9 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useTimeDisplay } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner, formatDate } from "./adminUi";
+import { check, formatDate } from "./adminUi";
 import {
   AdminList,
   AdminModal,
@@ -38,7 +39,6 @@ export function AdminApiKeysPage() {
   const display = useTimeDisplay();
   const queryClient = useQueryClient();
   const keys = useQuery(keysQuery);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [creating, setCreating] = useState(false);
   const [plainKey, setPlainKey] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -61,12 +61,12 @@ export function AdminApiKeysPage() {
       }
     },
     onSuccess: (_, { action }) => {
-      setFlash({ kind: "info", text: action === "revoke" ? t("Key revoked") : t("Key deleted") });
+      showFlash({ kind: "info", text: action === "revoke" ? t("Key revoked") : t("Key deleted") });
       setConfirm(null);
       void refresh();
     },
     onError: () => {
-      setFlash({ kind: "error", text: t("Could not update the key") });
+      showFlash({ kind: "error", text: t("Could not update the key") });
       setConfirm(null);
       void refresh();
     },
@@ -91,7 +91,6 @@ export function AdminApiKeysPage() {
         </button>
       }
     >
-      <FlashBanner flash={flash} />
       <p className="text-sm text-base-content/70">
         {t(
           "Keys for the Library API at %{path}, sent as the %{header} header. Each key acts as you.",
@@ -180,7 +179,7 @@ export function AdminApiKeysPage() {
           onCreated={(plain) => {
             setCreating(false);
             setPlainKey(plain);
-            setFlash(null);
+            showFlash(null);
             void refresh();
           }}
         />

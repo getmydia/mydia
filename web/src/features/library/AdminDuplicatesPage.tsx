@@ -2,8 +2,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { type Flash, showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { Modal } from "../accounts/adminUi";
 import {
   AdminList,
   AdminPage,
@@ -131,7 +132,6 @@ export function AdminDuplicatesPage() {
   // Losers set to Keep; everything else a plan proposes is marked for trash.
   const [kept, setKept] = useState<Set<string>>(new Set());
   const [lastRun, setLastRun] = useState<Run | null>(null);
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [reviewOverrides, setReviewOverrides] = useState<Record<string, ReviewDisposition>>({});
   const [confirmingReview, setConfirmingReview] = useState(false);
@@ -259,7 +259,7 @@ export function AdminDuplicatesPage() {
   };
 
   const report = (outcome: Outcome, label: (count: number, size: string) => string) => {
-    setFlash(problemsFlash(t, outcome));
+    showFlash(problemsFlash(t, outcome));
     setLastRun(
       outcome.trashed.length > 0
         ? {
@@ -287,7 +287,7 @@ export function AdminDuplicatesPage() {
     },
     onSuccess: (outcome, { label }) => report(outcome, label),
     onError: (_, { ids }) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t.nt("%{count} could not be moved.", "%{count} could not be moved.", ids.length),
       }),
@@ -340,7 +340,7 @@ export function AdminDuplicatesPage() {
           s.add(f.id);
         }
       });
-      setFlash(
+      showFlash(
         outcome.failed.length > 0
           ? {
               kind: "error",
@@ -354,7 +354,7 @@ export function AdminDuplicatesPage() {
       );
     },
     onError: (_, ids) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t.nt(
           "%{count} file could not be restored.",
@@ -379,14 +379,14 @@ export function AdminDuplicatesPage() {
       return checkData(response.ok, data, error);
     },
     onSuccess: (outcome, { label, onDone }) => {
-      setFlash(problemsFlash(t, outcome));
+      showFlash(problemsFlash(t, outcome));
       if (outcome.returned.length > 0) {
         setLastRun({ kind: "review", label: label(outcome.returned.length) });
       }
       onDone?.(outcome);
     },
     onError: (_, { ids }) =>
-      setFlash({
+      showFlash({
         kind: "error",
         text: t.nt("%{count} could not be moved.", "%{count} could not be moved.", ids.length),
       }),
@@ -468,8 +468,6 @@ export function AdminDuplicatesPage() {
 
   return (
     <AdminPage page="duplicates" count={decisions.length} actions={headerActions}>
-      <FlashBanner flash={flash} />
-
       <p className="text-sm text-base-content/60">
         {t("Items holding more than one file, where every copy is proven to be the same content.")}{" "}
         {t(

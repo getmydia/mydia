@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { components } from "../../api/schema";
 import { useEventPayload } from "../../app/events";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
-import { errorText, type Flash, FlashBanner } from "../accounts/adminUi";
+import { errorText } from "../accounts/adminUi";
 import { collectionsQuery } from "../collections/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { Hero } from "../small_admin/Hero";
@@ -68,7 +69,6 @@ function syncEventPayload(
 export function AdminImportListsPage() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [form, setForm] = useState<{ list: ImportList | null } | null>(null);
   const [pendingPreset, setPendingPreset] = useState<Preset | null>(null);
@@ -93,7 +93,7 @@ export function AdminImportListsPage() {
     }
     setSyncingId(null);
     if (event.ok) {
-      setFlash({
+      showFlash({
         kind: "info",
         text: t("Sync completed: %{new} new, %{total} total items", {
           new: event.newItems,
@@ -101,7 +101,7 @@ export function AdminImportListsPage() {
         }),
       });
     } else {
-      setFlash({
+      showFlash({
         kind: "error",
         text: t("Sync failed: %{reason}", { reason: serverText(event.error) }),
       });
@@ -111,7 +111,7 @@ export function AdminImportListsPage() {
   const toggle = useMutation({
     mutationFn: (list: ImportList) => toggleImportList(list.id),
     onSuccess: (updated, list) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: updated.enabled
           ? t("%{name} enabled", { name: list.name })
@@ -119,55 +119,55 @@ export function AdminImportListsPage() {
       });
       void refresh();
     },
-    onError: () => setFlash({ kind: "error", text: t("Failed to toggle list") }),
+    onError: () => showFlash({ kind: "error", text: t("Failed to toggle list") }),
   });
 
   const sync = useMutation({
     mutationFn: (list: ImportList) => syncImportList(list.id),
     onSuccess: (_, list) => {
       setSyncingId(list.id);
-      setFlash({ kind: "info", text: t("Sync started for %{name}", { name: list.name }) });
+      showFlash({ kind: "info", text: t("Sync started for %{name}", { name: list.name }) });
     },
     onError: (e) => {
       const reason = errorText(e, t("Unknown error"));
-      setFlash({ kind: "error", text: t("Failed to start sync: %{reason}", { reason }) });
+      showFlash({ kind: "error", text: t("Failed to start sync: %{reason}", { reason }) });
     },
   });
 
   const syncAll = useMutation({
     mutationFn: syncAllImportLists,
     onSuccess: (count) => {
-      setFlash({
+      showFlash({
         kind: "info",
         text: t.nt("Sync started for %{count} list", "Sync started for %{count} lists", count),
       });
     },
     onError: (e) => {
       const message = errorText(e, t("An error occurred"));
-      setFlash({ kind: "error", text: message });
+      showFlash({ kind: "error", text: message });
     },
   });
 
   const addPending = useMutation({
     mutationFn: addAllPendingImportListItems,
     onSuccess: (stats) => {
-      setFlash(addAllPendingMessage(t, stats));
+      showFlash(addAllPendingMessage(t, stats));
       void refresh();
     },
     onError: (e) => {
       const message = errorText(e, t("An error occurred"));
-      setFlash({ kind: "error", text: message });
+      showFlash({ kind: "error", text: message });
     },
   });
 
   const remove = useMutation({
     mutationFn: (list: ImportList) => deleteImportList(list.id),
     onSuccess: (_, list) => {
-      setFlash({ kind: "info", text: t("%{name} deleted", { name: list.name }) });
+      showFlash({ kind: "info", text: t("%{name} deleted", { name: list.name }) });
       void refresh();
     },
     onError: () => {
-      setFlash({ kind: "error", text: t("Failed to delete list") });
+      showFlash({ kind: "error", text: t("Failed to delete list") });
       void refresh();
     },
   });
@@ -177,7 +177,7 @@ export function AdminImportListsPage() {
       createImportListFromPreset(preset.id, autoAdd),
     onSuccess: (created, { autoAdd }) => {
       setPendingPreset(null);
-      setFlash({
+      showFlash({
         kind: "info",
         text: autoAdd
           ? t("%{name} enabled with auto-add and syncing", { name: created.name })
@@ -190,11 +190,11 @@ export function AdminImportListsPage() {
     onError: (e) => {
       setPendingPreset(null);
       if (e instanceof StatusFailure && e.status === 404) {
-        setFlash({ kind: "error", text: t("Preset not found") });
+        showFlash({ kind: "error", text: t("Preset not found") });
         return;
       }
       const reason = errorText(e, t("Unknown error"));
-      setFlash({ kind: "error", text: t("Failed to enable: %{reason}", { reason }) });
+      showFlash({ kind: "error", text: t("Failed to enable: %{reason}", { reason }) });
     },
   });
 
@@ -256,7 +256,6 @@ export function AdminImportListsPage() {
   return (
     <div className="py-4 sm:p-6">
       {header}
-      <FlashBanner flash={flash} />
 
       {lists.isError && !disabled && (
         <div role="alert" className="alert alert-error">
@@ -439,7 +438,7 @@ export function AdminImportListsPage() {
           onClose={() => setForm(null)}
           onSaved={(mode) => {
             setForm(null);
-            setFlash({
+            showFlash({
               kind: "info",
               text: mode === "created" ? t("Import list created") : t("Import list updated"),
             });
@@ -507,7 +506,7 @@ export function AdminImportListsPage() {
         <ImportListItemsModal
           list={itemsList}
           onClose={() => setItemsList(null)}
-          onFlash={setFlash}
+          onFlash={showFlash}
           onSync={(list) => sync.mutate(list)}
         />
       )}

@@ -10,8 +10,9 @@ import {
   type TimeDisplay,
   useTimeDisplay,
 } from "../../app/timeDisplay";
+import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { check, type Flash, FlashBanner } from "../accounts/adminUi";
+import { check } from "../accounts/adminUi";
 import { AdminPage } from "./admin/AdminPage";
 import { Hero } from "./admin/Hero";
 import { AdminModal, AdminSection, AppLink, RowAction, RowActions } from "./admin/kit";
@@ -353,7 +354,6 @@ export function AdminJobsPage() {
   const display = useTimeDisplay();
   const [workerFilter, setWorkerFilter] = useState("");
   const [stateFilter, setStateFilter] = useState("");
-  const [flash, setFlash] = useState<Flash | null>(null);
   const [selectedJob, setSelectedJob] = useState<JobView | null>(null);
   const [triggerWorker, setTriggerWorker] = useState<string | null>(null);
 
@@ -410,10 +410,10 @@ export function AdminJobsPage() {
       check(response.ok, error);
     },
     onSuccess: () => {
-      setFlash({ kind: "info", text: t("Job cancelled") });
+      showFlash({ kind: "info", text: t("Job cancelled") });
       void refreshAll();
     },
-    onError: () => setFlash({ kind: "error", text: t("An error occurred") }),
+    onError: () => showFlash({ kind: "error", text: t("An error occurred") }),
   });
 
   const trigger = useMutation({
@@ -425,18 +425,18 @@ export function AdminJobsPage() {
     },
     onSuccess: () => {
       setTriggerWorker(null);
-      setFlash({ kind: "info", text: t("Job triggered successfully and added to queue") });
+      showFlash({ kind: "info", text: t("Job triggered successfully and added to queue") });
       void refreshAll();
     },
     onError: () => {
       setTriggerWorker(null);
-      setFlash({ kind: "error", text: t("Failed to trigger job") });
+      showFlash({ kind: "error", text: t("Failed to trigger job") });
     },
   });
 
   const refresh = async () => {
     await refreshAll();
-    setFlash({ kind: "info", text: t("Refreshed") });
+    showFlash({ kind: "info", text: t("Refreshed") });
   };
 
   const cronJobs: readonly ScheduledJob[] = schedule.data ?? [];
@@ -457,7 +457,6 @@ export function AdminJobsPage() {
         </button>
       }
     >
-      <FlashBanner flash={flash} />
       {(schedule.isError || history.isError) && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>

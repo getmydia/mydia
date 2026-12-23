@@ -1,15 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { useEventPayload } from "../../app/events";
 import { posterUrl } from "../../app/media";
 import { flash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { errorText } from "../accounts/adminUi";
-import { type GrabEventTopic, grabEventPayload } from "../downloads/api";
+import type { GrabEventTopic } from "../downloads/api";
 import { HeroIcon } from "../library/HeroIcon";
 import { AddConfigFields, useAddConfig, useCandidateLibraries } from "../metadata/AddConfigFields";
 import {
@@ -18,13 +17,9 @@ import {
   addMedia,
   type DiscoverMediaType,
 } from "../metadata/libraryApi";
-import {
-  categoriesQuery,
-  type IndexerSearchResult,
-  type ManualSearchResult,
-  manualGrab,
-} from "./api";
+import { categoriesQuery, type IndexerSearchResult, type ManualSearchResult } from "./api";
 import { formatSize, type Translate } from "./presentation";
+import { useGrabs } from "./useGrabs";
 
 type MetadataMatch = components["schemas"]["ReleaseMatch"]["matches"][number];
 
@@ -57,43 +52,15 @@ export function useReleaseDownload() {
   const [step, setStep] = useState<Step | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
-  // The grabs this page started, by download id: the grab answers before the
-  // client does, and its outcome arrives as an event naming only the id. An
-  // event that beats the answer waits in `early`.
-  const titles = useRef(new Map<string, string>());
-  const early = useRef(new Map<string, () => void>());
+  const startGrab = useGrabs<string>(({ of: title }, { topic, reason }) =>
+    flash(...grabFlash(t, topic, title, reason)),
+  );
 
   const finish = () => {
     setStep(null);
     setPending(null);
     setSelecting(null);
   };
-
-  const onGrabEvent = (topic: GrabEventTopic, payload: unknown) => {
-    const event = grabEventPayload(payload);
-    if (!event) {
-      return;
-    }
-    const report = () => {
-      const title = titles.current.get(event.download_id) ?? "";
-      titles.current.delete(event.download_id);
-      flash(...grabFlash(t, topic, title, event.reason));
-    };
-    if (titles.current.has(event.download_id)) {
-      report();
-    } else if (pending) {
-      early.current.set(event.download_id, report);
-    }
-  };
-  useEventPayload("download.grab_completed", (payload) =>
-    onGrabEvent("download.grab_completed", payload),
-  );
-  useEventPayload("download.grab_failed", (payload) =>
-    onGrabEvent("download.grab_failed", payload),
-  );
-  useEventPayload("download.grab_duplicate", (payload) =>
-    onGrabEvent("download.grab_duplicate", payload),
-  );
 
   /** Adds the title, or finds it in the library, then grabs the release for it. */
   const add = async (item: AddableItem, { result, config }: Pending) => {
@@ -106,19 +73,19 @@ export function useReleaseDownload() {
       return { kind: "error", code: "generic", message: t("Unknown") } as const;
     }
     void queryClient.invalidateQueries({ queryKey: ["library"] });
-    early.current.clear();
     try {
-      const { download } = await manualGrab({
-        result,
-        media_item_id: media.id,
-        // A new title downloads into the library picked for it; one that was
-        // there already keeps its own.
-        ...(added.kind === "created" && config.libraryPathId
-          ? { library_path_id: config.libraryPathId }
-          : {}),
-      });
-      titles.current.set(download.id, media.title);
-      early.current.get(download.id)?.();
+      await startGrab(
+        {
+          result,
+          media_item_id: media.id,
+          // A new title downloads into the library picked for it; one that was
+          // there already keeps its own.
+          ...(added.kind === "created" && config.libraryPathId
+            ? { library_path_id: config.libraryPathId }
+            : {}),
+        },
+        media.title,
+      );
     } catch (error) {
       const reason = errorText(error, t("Unknown error"));
       flash(...grabFlash(t, "download.grab_failed", media.title, reason));

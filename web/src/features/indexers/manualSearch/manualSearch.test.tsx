@@ -1,13 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { clearFlash } from "../../../components/Flash";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../../test/app";
+import { FakeEventSource } from "../../../test/events";
 import { formatSeeders } from "./Results";
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  clearFlash("info");
-  clearFlash("error");
 });
 
 const MOVIE = "00000000-0000-4000-8000-00000000e001";
@@ -482,3 +480,50 @@ test("seeder_counts_are_cut_off_never_rounded_up", () => {
     "12M",
   ]);
 });
+
+const DOWNLOAD = "00000000-0000-4000-8000-0000000000d1";
+const SHOW_DOWNLOAD = `GET /api/v1/downloads/${DOWNLOAD}`;
+const grabbedDownload = { download: { id: DOWNLOAD, title: "Harbor.Lights.2031" } };
+
+/** Grabs the only release of the dialog, without closing it. */
+async function grabRelease(extra: Parameters<typeof stubApi>[0]) {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const opened = await openDialog({
+    [SEARCH]: searchAnswer([release("Pack", 0)]),
+    [GRAB]: { body: grabbedDownload },
+    ...extra,
+  });
+  await waitFor(() => expect(titles()).toHaveLength(1));
+  fireEvent.click(element("manual-download-0"));
+  await screen.findByTitle("Grabbing…");
+  await waitFor(() =>
+    expect(opened.calls.some((call) => call.path === "/api/v1/indexers/grab")).toBe(true),
+  );
+  return opened;
+}
+
+test("a_finished_grab_marks_its_row_and_names_the_download_in_the_dialog", async () => {
+  await grabRelease({ [SHOW_DOWNLOAD]: { body: { data: { id: DOWNLOAD } } } });
+  act(() => FakeEventSource.last!.emit("download.grab_completed", { download_id: DOWNLOAD }));
+  expect(await screen.findByTitle("Grabbed")).toBeInTheDocument();
+  expect(element("manual-search-blocking")).toHaveTextContent(
+    "“Harbor.Lights.2031” is already downloading.",
+  );
+});
+
+test("a_grab_whose_event_is_lost_is_settled_from_its_download", async () => {
+  await grabRelease({
+    [SHOW_DOWNLOAD]: [
+      { body: { data: { id: DOWNLOAD, download_client: null } } },
+      { body: { data: { id: DOWNLOAD, download_client: "qBittorrent" } } },
+    ],
+  });
+  expect(await screen.findByTitle("Grabbed", {}, { timeout: 9000 })).toBeInTheDocument();
+}, 15_000);
+
+test("a_failed_grab_whose_event_is_lost_shows_why", async () => {
+  await grabRelease({
+    [SHOW_DOWNLOAD]: { body: { data: { id: DOWNLOAD, error_message: "Client is offline" } } },
+  });
+  expect(await screen.findByText("Client is offline", {}, { timeout: 6000 })).toBeInTheDocument();
+}, 15_000);
