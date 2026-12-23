@@ -133,7 +133,8 @@ The variable wins over the page and locks the choice there. Use `builtin` or
   `https://` works.
   For one that does not, a search ends with "Refused to send a login or form to
   ..., which is not reached over https". Trackers that need neither a login nor
-  a form are searched over `http://` as usual.
+  a form are searched over `http://` as usual. The way to your own FlareSolverr
+  is [up to you](#what-flaresolverr-gets-to-see).
 - **It can show fewer results.** Prowlarr's code leaves out releases in a
   category that the tracker's definition does not map. The built-in engine shows
   them.
@@ -387,6 +388,10 @@ address, which can contain a key, and the fields of a form. With the
 Prowlarr-based engine it can be the login form with your username and password,
 but never your session cookies. The built-in engine sends logins to the tracker
 only. So use a FlareSolverr that you run yourself.
+
+A form travels to FlareSolverr the way its address says. With an `http://`
+address it is not encrypted, so keep FlareSolverr on a private network then, such
+as the Docker network it shares with Mydia.
 
 FlareSolverr opens the page in a browser of its own, which follows redirects
 without asking Mydia. The Prowlarr-based engine drops a page that ended on a

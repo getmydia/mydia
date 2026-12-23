@@ -535,14 +535,20 @@ async fn a_live_proxy_carries_the_request_and_can_refuse_it() {
     assert!(message.ends_with(" requires authentication"), "{message}");
 }
 
-/// The clearance a `FlareSolverr` would have earned on `url`.
+/// Caches the clearance a `FlareSolverr` would have earned on `url` just now.
 fn cleared(url: &str) {
     let cookie = SolvedCookie {
         name: "cf_clearance".to_owned(),
         value: "earned".to_owned(),
-        ..SolvedCookie::default()
+        domain: Url::parse(url).unwrap().host_str().unwrap().to_owned(),
+        expires: None,
     };
-    clearance_put(url, &[cookie], Some("Chrome/Solver"), 0);
+    let now = chrono::Utc::now().timestamp();
+    clearance_put(url, &[cookie], Some("Chrome/Solver"), now);
+    // One the cache dropped or takes for expired would prove nothing.
+    let kept = clearance_lookup(url, now).unwrap();
+    let earned = ("cf_clearance".to_owned(), "earned".to_owned());
+    assert_eq!(kept.cookies, [earned]);
 }
 
 /// The definition's own site, but anyone on the way can read along. A public
