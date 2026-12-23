@@ -133,7 +133,8 @@ The variable wins over the page and locks the choice there. Use `builtin` or
   idle, about 115 MB more during a search and about 180 MB more while two run at
   once. Mydia itself took about 130 to 160 MB. These figures are the server's
   resident memory, measured with the Docker image on Linux x86_64. Other
-  platforms can differ.
+  platforms can differ. If your data directory is mounted `noexec`, the engine
+  takes about 75 MB more for as long as it is loaded.
 - **Speed.** One search takes about as long as with the built-in engine. The
   engine adds less than 0.1 seconds on a usual results page, and most of the time
   goes to waiting for the tracker.
