@@ -9,8 +9,8 @@ on:
   workflow_call:
     outputs:
       digest:
-        description: The digest of the smoke-tested image.
-        value: ${{ jobs.build.outputs.digest }}
+        description: The digest of the multi-arch index of the smoke-tested images.
+        value: ${{ jobs.publish.outputs.digest }}
   # Pull requests build the flutter-builder and server stages and run the VPN
   # netns e2e (vpn-netns-e2e), and only when one of their inputs changes. The
   # full image is not built per PR (it cost 25 minutes); nothing else builds
@@ -62,17 +62,35 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  # One image for both databases, amd64 only, tagged :master-<sha>.
+  # One image for both databases, each architecture built and smoke-tested on a
+  # runner of its own kind; `publish` joins them. Emulating arm64 would take the
+  # server's compile from minutes to hours.
   build:
-    name: Build and smoke-test
+    name: Build and smoke-test (${{ matrix.arch }})
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     permissions:
       contents: read
       packages: write
+    strategy:
+      # One failing still lets the other export its cached layers.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            cache: buildcache-next
+          # A cache tag of its own: an export replaces the whole tag, so sharing
+          # one would leave each architecture with the other's layers.
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            cache: buildcache-next-arm64
+    # One output per architecture: matrix jobs that set the same one overwrite
+    # each other.
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
+      digest_amd64: ${{ steps.digest.outputs.amd64 }}
+      digest_arm64: ${{ steps.digest.outputs.arm64 }}
 
     steps:
       - name: Checkout
@@ -100,11 +118,11 @@ jobs:
         with:
           context: .
           target: layer-cache
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           build-args: |
             SERVER_PROFILE=next
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }}
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
 
       # Pushed by digest, with no tag: nobody can pull it by name before the
       # smoke test passes, and layers that did not change keep their digests,
@@ -114,14 +132,14 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           provenance: false
           labels: org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
             SERVER_PROFILE=next
             BUILD_COMMIT=${{ github.sha }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-next
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }}
 
       - name: Smoke test
         env:
@@ -130,12 +148,47 @@ jobs:
           docker pull --quiet "$REGISTRY/$IMAGE_NAME@$DIGEST"
           scripts/docker-smoke.sh "$REGISTRY/$IMAGE_NAME@$DIGEST"
 
-      - name: Publish :master-<sha>
+      - name: Hand the digest to the publish job
+        id: digest
         env:
+          ARCH: ${{ matrix.arch }}
           DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  # Joins the two into the image people pull. It needs both, so :master never
+  # moves for one architecture only.
+  publish:
+    name: Publish :master-<sha>
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - name: Login to registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create the multi-arch index
+        id: index
+        env:
+          AMD64: ${{ needs.build.outputs.digest_amd64 }}
+          ARM64: ${{ needs.build.outputs.digest_arm64 }}
         run: |
-          docker buildx imagetools create --prefer-index=false \
-            --tag "$REGISTRY/$IMAGE_NAME:master-${GITHUB_SHA::12}" "$REGISTRY/$IMAGE_NAME@$DIGEST"
+          test -n "$AMD64"
+          test -n "$ARM64"
+          image="$REGISTRY/$IMAGE_NAME"
+          tag="$image:master-${GITHUB_SHA::12}"
+          docker buildx imagetools create --tag "$tag" "$image@$AMD64" "$image@$ARM64"
+          digest="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+          test -n "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   # Not a required context, and named apart from the push matrix so it can
   # never collide with one. Needs no secrets: the layer cache is a tag on the

@@ -31,9 +31,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #
 # The SDK comes from the tagged git checkout rather than the published
 # flutter_linux_*.tar.xz archive because Flutter publishes those for x64 Linux
-# only, while release.yml builds this image natively on arm64 runners too. A git
-# checkout carries no prebuilt Dart SDK, so update_dart_sdk.sh fetches the one
-# matching whichever architecture is building.
+# only, while ci-docker.yml and release.yml build this image natively on arm64
+# runners too. A git checkout carries no prebuilt Dart SDK, so
+# update_dart_sdk.sh fetches the one matching whichever architecture is building.
 #
 # safe.directory is required because that checkout is owned by root while Flutter
 # shells out to git against it. precache --web warms the web artifacts inside
@@ -266,7 +266,7 @@ LABEL org.opencontainers.image.title="Mydia" \
 # be smaller, but on that order.
 # Alpine builds intel-media-driver for x86_64 only, and apk fails the whole
 # install on a missing package, so it is added on amd64 alone. PR CI builds
-# only amd64; the arm64 image is first built by release.yml.
+# only amd64; the arm64 image is first built by the push to master.
 ARG TARGETARCH
 RUN apk add --no-cache \
     sqlite \
