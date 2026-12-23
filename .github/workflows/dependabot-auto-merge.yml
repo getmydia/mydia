@@ -49,16 +49,11 @@ on:
       - Cardigann guest
       - Cardigann precompiled guest
       - CI
-      - CI / Appcast
       - CI / Docker
-      - CI / Documentation
-      - CI / Fastlane
-      - CI / Nix
+      - CI / Platforms
       - CI / Player AppImage
-      - CI / Player Desktop
       - CI / Relay
       - CI / Security
-      - CI / Site
       # Regenerates derived files on Dependabot branches. Listed so a fixup
       # that fails, which is then the last workflow to finish, still wakes
       # the gate.

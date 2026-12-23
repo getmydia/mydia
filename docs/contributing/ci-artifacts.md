@@ -1,14 +1,17 @@
 # Using CI builds
 
-Every push to `master` or `main`, and every pull request, that touches `player/`,
-`native/`, `parity/graphql/schema.graphql`, `rust-toolchain.toml` or
-`.github/workflows/ci-player.yml` produces a downloadable Windows player
-build from the `ci-player.yml` workflow. A change that only edits translations
-(`player/lib/l10n/app_*.arb` other than `app_en.arb`) does not trigger it, and
-neither does anything outside those paths, so there is nothing to download for
-them. The Android APK comes from the main `ci.yml` workflow, which builds it
-on every push and pull request. These builds are the fastest way to try a change
-before it reaches a release.
+The `CI / Platforms` workflow builds a downloadable Windows player and an Android
+APK. It runs on every push to `master`, and on a pull request only when it touches
+a platform's own files: `player/windows/`, `player/android/`, the player's Rust
+crates or a lock file. For any other branch, start it by hand:
+
+```bash
+gh workflow run ci-platforms.yml -R getmydia/mydia --ref <branch>
+```
+
+An automatic run skips the APK when one was already built from the same inputs. A
+run you start by hand always builds it. These builds are the fastest way to try a
+change before it reaches a release.
 
 CI builds are not release builds. The Windows build is unsigned and the APK
 carries a debug key.
@@ -18,8 +21,7 @@ Artifacts are kept for 7 days.
 ## Finding a run
 
 ```bash
-gh run list --workflow=ci-player.yml -R getmydia/mydia --limit 10   # Windows
-gh run list --workflow=ci.yml -R getmydia/mydia --limit 10          # Android
+gh run list --workflow=ci-platforms.yml -R getmydia/mydia --limit 10
 ```
 
 Take the run ID from the leftmost column of the row you want.

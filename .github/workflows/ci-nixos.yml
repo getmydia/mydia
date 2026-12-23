@@ -67,19 +67,19 @@ jobs:
 
       # First, because it takes a minute and compiles nothing.
       - name: Evaluate the examples
-        run: ./scripts/ci-nix-build.sh checks.x86_64-linux.nixos-examples "$RUNNER_TEMP/examples"
+        run: ./scripts/ci-nix-build.sh "$RUNNER_TEMP/examples" checks.x86_64-linux.nixos-examples
 
       # Pushed before the server itself builds, so a server that does not compile
       # keeps its compiled dependencies.
       - name: Build and push the server's dependencies
         run: |
-          ./scripts/ci-nix-build.sh mydia.server.cargoArtifacts "$RUNNER_TEMP/deps"
+          ./scripts/ci-nix-build.sh "$RUNNER_TEMP/deps" mydia.server.cargoArtifacts
           mapfile -t paths < "$RUNNER_TEMP/deps"
           NIKS3_PIN="" "$NIX_CI_PUSH" "${paths[@]}"
 
       - name: Build and push the package
         run: |
-          ./scripts/ci-nix-build.sh mydia "$RUNNER_TEMP/package"
+          ./scripts/ci-nix-build.sh "$RUNNER_TEMP/package" mydia
           mapfile -t paths < "$RUNNER_TEMP/package"
           "$NIX_CI_PUSH" "${paths[@]}"
 
@@ -90,8 +90,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Test the module on SQLite
-        run: ./scripts/ci-nix-build.sh checks.x86_64-linux.nixos-module "$RUNNER_TEMP/sqlite"
+        run: ./scripts/ci-nix-build.sh "$RUNNER_TEMP/sqlite" checks.x86_64-linux.nixos-module
 
       - name: Test the module on PostgreSQL
         if: ${{ !cancelled() }}
-        run: ./scripts/ci-nix-build.sh checks.x86_64-linux.nixos-module-postgres "$RUNNER_TEMP/postgres"
+        run: ./scripts/ci-nix-build.sh "$RUNNER_TEMP/postgres" checks.x86_64-linux.nixos-module-postgres

@@ -41,8 +41,8 @@ rebuilds `e2e-binaries` and `player-e2e`, and leaves the others cached.
 ## The player checks
 
 `nix/ci/player.nix` builds the player's Linux, web and VM checks in the
-sandbox. Android is not one of them (`.github/ci.md`, "Build / Android runs
-when its inputs change"), Windows stays in `ci-player.yml`, and macOS builds
+sandbox. Android is not one of them (`.github/ci.md`, "Platform builds
+run after merge"), nor is Windows (`ci-platforms.yml`), and macOS builds
 only in the release and in `player-ondemand.yml`.
 
 - **Pub cache.** `player-pub-cache` is a `PUB_CACHE` holding every hosted
@@ -99,8 +99,8 @@ only in the release and in `player-ondemand.yml`.
 ## Outside the sandbox
 
 `Build / Android` runs in `devShells.android`, gated by `ciAndroid.stamp`
-(`nix/ci/android.nix`; `.github/ci.md`, "Build / Android runs when its inputs
-change"). `Rust / SMB integration` runs `mydia_smb`'s Samba tests, which need a
+(`nix/ci/android.nix`; `.github/ci.md`, "Platform builds run after
+merge"). `Rust / SMB integration` runs `mydia_smb`'s Samba tests, which need a
 root smbd; `rust-mydia_smb-test` skips them.
 
 The `nixos-*` checks test the server's package (`nix/packages`) and the NixOS
@@ -117,9 +117,9 @@ The package fetches the web UI's npm dependencies against a hash in
 `nix/packages/web-deps.json`, which `scripts/regenerate-derived.sh` updates when
 `web/pnpm-lock.yaml` changes.
 
-`player-e2e` is a VM test, and blocking (`Test / Player E2E` is
-required), so it is not `nixos-`-prefixed and builds in the `Nix / Checks`
-matrix, whose job enables KVM for it. Its client runs the Linux build
+`player-e2e` is a VM test, and blocking (`CI` needs
+it), so it is not `nixos-`-prefixed and has a job of its own in `ci.yml`, which
+enables KVM for it. Its client runs the Linux build
 outside the sandbox, so it sources an environment captured from a
 derivation with `player-linux`'s inputs plus `curl`, `jq`, `xvfb-run`,
 `ffmpeg` (the playback clips), `openbox` (the window manager the fullscreen
@@ -140,8 +140,10 @@ and the client's log are in `$out` (`./dev player e2e` links it as
 ## ciInternal and the CI planner
 
 `scripts/ci-plan.sh` (run by the `Nix / Plan` job in `.github/workflows/ci.yml`) builds
-a `ciInternal` derivation in its own job, before the checks, when two or
-more uncached checks still need it. Anything else a check needs is built
+a `ciInternal` derivation in its own job, before the checks, when the uncached
+checks of two or more jobs still need it. It puts the checks in at most four jobs:
+`player-test`, `player-e2e`, `player` (the other player checks) and `rust`
+(everything else). Anything else a check needs is built
 inside that check's job and is never pushed unless it is in the check's
 output closure, which build-time inputs are not. So an expensive build-time
 input that several checks share belongs in `ciInternal`; exposing an
@@ -162,8 +164,8 @@ ci-plan.sh's `all` list (every check and `ciInternal` attribute with its
 output path), fetches those outputs with one `nix-store --realise
 --keep-going` and pushes each with the pin `master-<name>`
 (`scripts/ci-nix-pin.sh`). niks3 skips NARs it already has, so this mostly
-records the pins. It only warns, never fails the run, and is not part of
-`Nix / Checks`. PR runs never pin.
+records the pins. It only warns, never fails the run, and `CI` does not wait
+for it. PR runs never pin.
 
 ## Who can write to the cache
 

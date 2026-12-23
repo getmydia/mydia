@@ -579,7 +579,7 @@ case "$COMMAND" in
                     exit 1
                 fi
 
-                # Codegen mirrors CI (ci-player.yml) — desktop builds need the
+                # Codegen mirrors CI (ci-platforms.yml) — desktop builds need the
                 # build_runner output. --skip-codegen reuses it for fast iteration;
                 # everything else passes through to flutter.
                 run_codegen=true
