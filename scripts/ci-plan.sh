@@ -55,10 +55,11 @@
 #   without a drvPath is ignored rather than allowed to break the map.
 #
 # also: what a group compiles for itself alone, built and pushed before its
-#   checks. player-e2e's names the server's compiled dependencies and the
-#   client's warm start: only player-e2e needs them, so no input job builds them,
-#   and a passing check pushes only its own closure. Without this every server
-#   edit recompiled both (12 minutes).
+#   checks: every `ciInternal` derivation that only this group still needs (the
+#   Rust crates' compiled dependencies). player-e2e's is fixed and names the server's compiled dependencies and the
+#   client's warm start: no input job builds what one group needs, and
+#   a passing check pushes only its own closure, so without this nothing would
+#   push them and every server edit recompiled both (12 minutes).
 #
 # An evaluation error on any attribute fails the plan with a ::error::
 # annotation naming it.
@@ -117,14 +118,15 @@ jq -c -n --arg system "$system" \
           | .neededBuilds // [] | unique | map(select($nameOf[.] != null) | {drv: ., group: $group}))
       | add // []
       | unique
-      | group_by(.drv)
-      | map(select(length >= 2) | $nameOf[.[0].drv])
-      | sort) as $inputs
+      | group_by(.drv)) as $needed
+  | ($needed | map(select(length >= 2) | $nameOf[.[0].drv]) | sort) as $inputs
+  | ($needed | map(select(length == 1) | .[0] | {name: $nameOf[.drv], group: .group})) as $own
   | {
       inputs: ($inputs | map({name: ., attr: "ciInternal.\(.)"})),
       checks: ($uncached | map(.attr) | sort | group_by(group)
         | map((.[0] | group) as $name
-            | {name: $name, attrs: (map("checks.\($system).\(.)") | join(" ")), also: ($also[$name] // "")})),
+            | {name: $name, attrs: (map("checks.\($system).\(.)") | join(" ")), also: ($also[$name] //
+                ($own | map(select(.group == $name) | "ciInternal.\(.name)") | sort | join(" ")))})),
       all: ($checks + $internal + [$stamp | .attr = "android-stamp"]
               | map({name: .attr, out: out_path} | select(.out))
               | sort_by(.name))

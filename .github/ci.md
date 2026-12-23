@@ -49,8 +49,8 @@ and the other jobs read its answer:
 `CI` is the last job and the one the Master ruleset requires.
 `scripts/ci-verdict.sh` fails it when a job failed, was canceled, or was skipped
 although `Changes` or `Nix / Plan` said it was needed. Adding a job to `ci.yml`
-means adding it to `CI`'s `needs`, to the guard in `Changes` and to that script,
-and each of them fails when the others disagree.
+means adding it to `CI`'s `needs` and to that script. A guard in `Changes` fails
+when `needs` misses a job, and the script fails on a job it does not know.
 
 ### Platform builds run after merge
 

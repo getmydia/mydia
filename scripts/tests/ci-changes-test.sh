@@ -46,11 +46,13 @@ expect "mixed" "server site" site/src/a.astro web/src/b.tsx
 expect "pub bump" "android flatpak windows_app" player/pubspec.lock
 expect "cargo bump" "release_build server windows_server" Cargo.lock
 expect "smb" "android smb windows_app" player/rust/mydia_smb/src/lib.rs
+expect "the dev shells hold the Android SDK and smb's tools" "android server smb" nix/devShells/flake-module.nix
+expect "toolchain" "android dev_env release_build server smb windows_app windows_server" rust-toolchain.toml
 expect "fastlane is per platform" "android fastlane_android" player/android/fastlane/Fastfile
 expect "ledger" "inventory server" parity/slices.toml
 expect "platform workflow" "$(printf '%s\n' server $PLATFORMS | sort | paste -sd' ')" .github/workflows/ci-platforms.yml
 expect "CI's own workflow" "$REPO_AREAS" .github/workflows/ci.yml
-expect "a composite action" "$REPO_AREAS" .github/actions/nix-ci/push.sh
+expect "the Nix action" "android $REPO_AREAS" .github/actions/nix-ci/push.sh
 
 # all, and every way of not knowing what changed.
 label="all"
@@ -83,6 +85,17 @@ git init -q -b master "$tmp/repo"
 label="rename out of crates/"
 got="$(cd "$tmp/repo" && areas "$("$root/scripts/ci-changes.sh" diff master feature)")"
 [ "$got" = "docs server" ] || note_failure "$label: got '$got', wanted 'docs server'"
+
+label="a name git would quote"
+got="$(
+  cd "$tmp/repo"
+  git switch -qc accents master
+  mkdir -p docs
+  echo x > docs/é.md
+  git add . && git commit -qm accents
+  areas "$("$root/scripts/ci-changes.sh" diff master accents)"
+)"
+[ "$got" = "docs" ] || note_failure "$label: got '$got', wanted 'docs'"
 
 # GitHub starts ci-platforms.yml from its own `paths`; one this script knows and
 # the workflow does not would never run.

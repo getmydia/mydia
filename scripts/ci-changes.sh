@@ -33,7 +33,9 @@ dev_env=(
   'scripts/agent-env' 'scripts/devenv-exports' 'scripts/seed-target'
   'scripts/test-postgres-url' 'scripts/test-dev-env.sh'
 )
-smb=('player/rust/mydia_smb/**' 'flake.lock')
+smb=(
+  'player/rust/mydia_smb/**' 'flake.lock' 'rust-toolchain.toml' 'nix/devShells/flake-module.nix'
+)
 docs=('docs/**' 'mkdocs.yml')
 site=('site/**')
 fastlane_ios=(
@@ -56,7 +58,12 @@ player_native=(
   'crates/shared/mydia_p2p_core/**' 'crates/shared/mydia_media_names/**'
   'player/pubspec.lock' 'player/.fvmrc' 'rust-toolchain.toml'
 )
-android=("${player_native[@]}" 'player/android/**' 'flake.lock')
+# The dev shells file holds the Android SDK, NDK and build tools versions.
+android=(
+  "${player_native[@]}" 'player/android/**' 'flake.lock'
+  'nix/devShells/flake-module.nix' 'nix/ci/android.nix' '.github/actions/nix-ci/**'
+  'scripts/ci-android-stamp.sh' 'scripts/ci-android-shell-push.sh' 'scripts/check-apk-abis.sh'
+)
 windows_app=("${player_native[@]}" 'player/windows/**')
 flatpak=(
   'player/flatpak/**' 'player/linux/**' 'player/pubspec.lock' 'player/.fvmrc'
@@ -141,8 +148,9 @@ case "${1:-}" in
   diff)
     [ $# -eq 3 ] || usage
     # Three dots: from the merge base, so what landed on the base since does not
-    # count. --no-renames lists a moved file under both of its names.
-    files="$(git diff --no-renames --name-only "$2...$3" || true)"
+    # count. --no-renames lists a moved file under both of its names, and
+    # quotePath would wrap a name with an accent in quotes.
+    files="$(git -c core.quotePath=false diff --no-renames --name-only "$2...$3" || true)"
     ;;
   files)
     [ $# -eq 2 ] || usage

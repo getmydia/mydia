@@ -108,9 +108,12 @@ jobs:
           got="$(yq -r '[.jobs[] | select(.name == "CI")] | length' .github/workflows/ci.yml)"
           cond="$(yq -r '.jobs.ci.if' .github/workflows/ci.yml)"
           needs="$(yq -r '.jobs.ci.needs | sort | join(" ")' .github/workflows/ci.yml)"
+          # Every job but `CI` itself, the cache upkeep and what runs only on master.
+          jobs="$(yq -r '.jobs | keys | .[]' .github/workflows/ci.yml |
+            grep -vxE 'ci|pins|supersede|docker|publish-master' | sort | paste -sd' ')"
           if [ "$got" != 1 ] || [ "$cond" != "always()" ] ||
-            [ "$needs" != "changes checks inputs plan repo-checks server smb" ]; then
-            echo "::error::'CI' must be one job with if: always() that needs every other check (found $got job(s), if: $cond, needs: $needs)"
+            [ "$needs" != "$jobs" ]; then
+            echo "::error::'CI' must be one job with if: always() that needs every other check (found $got job(s), if: $cond, needs: $needs, jobs: $jobs)"
             exit 1
           fi
 
@@ -369,6 +372,9 @@ jobs:
       - name: Load lanes (ios)
         if: ${{ !cancelled() && needs.changes.outputs.fastlane_ios == 'true' }}
         working-directory: player/ios
+        # Listing lanes otherwise posts anonymous analytics on every run.
+        env:
+          FASTLANE_OPT_OUT_USAGE: '1'
         run: bundle exec fastlane lanes
 
       - name: Set up Ruby (android)
@@ -381,6 +387,8 @@ jobs:
       - name: Load lanes (android)
         if: ${{ !cancelled() && needs.changes.outputs.fastlane_android == 'true' }}
         working-directory: player/android
+        env:
+          FASTLANE_OPT_OUT_USAGE: '1'
         run: bundle exec fastlane lanes
 
       - name: Appcast / Setup Node
@@ -613,6 +621,7 @@ jobs:
         if: matrix.also
         env:
           ALSO: ${{ matrix.also }}
+          CI_NIX_MAX_JOBS: ${{ matrix.name == 'player' && '2' || '' }}
         run: |
           read -ra also <<< "$ALSO"
           ./scripts/ci-nix-build.sh "$RUNNER_TEMP/also-paths" "${also[@]}"
@@ -621,7 +630,9 @@ jobs:
 
       # Two at a time for the player: six Flutter builds at once would exhaust
       # the runner's 16 GB.
+      # Also when an input failed: the checks that do not need it still run.
       - name: Build
+        if: ${{ !cancelled() }}
         env:
           ATTRS: ${{ matrix.attrs }}
           CI_NIX_MAX_JOBS: ${{ matrix.name == 'player' && '2' || '' }}

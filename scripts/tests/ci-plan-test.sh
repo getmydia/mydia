@@ -106,8 +106,8 @@ grep -q -- '--force-recurse' "$STUB_LOG" || note_failure "--force-recurse not pa
 
 # 2. Groups, and shared inputs. A ciInternal derivation that the uncached checks
 #    of two or more groups still need is an input, named by its first alias. One
-#    that only checks of a single group need (cargoDeps-mydia_smb) is not: that
-#    job builds it once anyway. Nor is a shared derivation outside ciInternal.
+#    that only checks of a single group need (cargoDeps-mydia_smb) is not: it
+#    goes in that group's `also`, which pushes it. Nor is a shared derivation outside ciInternal.
 #    "local" is not "cached", and a name no rule knows goes to `rust`.
 {
   job player-web notBuilt player-web player-codegen some-shared-tool
@@ -137,7 +137,7 @@ expect_json "groups and shared inputs" '{
     {"name":"player-e2e","attrs":"checks.x86_64-linux.player-e2e",
      "also":"ciInternal.e2e-binaries-deps ciInternal.player-e2e-bundle"},
     {"name":"player-test","attrs":"checks.x86_64-linux.player-test","also":""},
-    {"name":"rust","also":"",
+    {"name":"rust","also":"ciInternal.cargoDeps-mydia_smb",
      "attrs":"checks.x86_64-linux.ci-crate-list checks.x86_64-linux.guards checks.x86_64-linux.rust-mydia_smb-clippy checks.x86_64-linux.rust-mydia_smb-test checks.x86_64-linux.zz-unknown"}
   ]
 }' "$(matrices "$out")"

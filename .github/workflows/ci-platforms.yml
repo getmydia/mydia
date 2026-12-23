@@ -36,7 +36,10 @@ on:
       - 'crates/shared/mydia_p2p_core/**'
       - 'flake.lock'
       - '.github/actions/flatpak-tools/**'
+      - '.github/actions/nix-ci/**'
       - '.github/workflows/ci-platforms.yml'
+      - 'nix/ci/android.nix'
+      - 'nix/devShells/flake-module.nix'
       - 'player/android/**'
       - 'player/flatpak/**'
       - 'player/.fvmrc'
@@ -46,6 +49,9 @@ on:
       - 'player/rust_builder/**'
       - 'player/windows/**'
       - 'rust-toolchain.toml'
+      - 'scripts/check-apk-abis.sh'
+      - 'scripts/ci-android-shell-push.sh'
+      - 'scripts/ci-android-stamp.sh'
   workflow_dispatch:
 
 # Pushes to master do not cancel each other: one run finishes while only the
