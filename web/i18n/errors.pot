@@ -221,6 +221,10 @@ msgid "Mydia already has a subtitle with identical content for this file"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Mydia was busy with other searches and did not ask the tracker. Try again."
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "No URL configured"
 msgstr ""
 
@@ -250,6 +254,10 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Not found: %{reason}"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Not tested"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
@@ -468,10 +476,6 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "Timed out"
-msgstr ""
-
-#: web/src/i18n/serverMessageList.ts
-msgid "Timed out waiting for other Cardigann calls. The tracker was not asked"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts

@@ -1078,15 +1078,15 @@ async fn an_engine_failure_is_told_apart_from_a_tracker_failure() {
 }
 
 #[tokio::test]
-async fn a_third_call_waits_for_a_slot() {
+async fn a_third_search_waits_for_a_slot() {
     let Some(guest) = guest() else { return };
     let server = always(200, LANTERN_ROWS).await;
     let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
     let yaml = linked(LANTERN, &[&server.base]);
     let model = bench.insert(&yaml, json!({})).await;
     let far = Instant::now() + Duration::from_mins(1);
-    let first = bench.slots.acquire(far).await.unwrap();
-    let _second = bench.slots.acquire(far).await.unwrap();
+    let first = bench.slots.search(far).await.unwrap();
+    let _second = bench.slots.search(far).await.unwrap();
 
     let short = Duration::from_millis(300);
     let began = Instant::now();
@@ -1094,6 +1094,7 @@ async fn a_third_call_waits_for_a_slot() {
         .search_with(&model, &SearchOptions::default(), short)
         .await;
     assert_eq!(run.result, Err(IndexerError::Timeout("Timed out".into())));
+    assert!(run.never_started);
     assert!(began.elapsed() >= short, "it waited for a slot");
     assert_eq!(run.http_requests, Some(0));
     assert_eq!(count(&server), 0);
@@ -1104,16 +1105,50 @@ async fn a_third_call_waits_for_a_slot() {
     };
     let (run, ()) = tokio::join!(bench.search(&model), release);
     assert_eq!(titles(&run).len(), 2);
+    assert!(!run.never_started);
+}
+
+/// One search over many indexers fills both search slots and a long queue.
+#[tokio::test]
+async fn a_grab_does_not_wait_behind_searches() {
+    let Some(guest) = guest() else { return };
+    let server = serve(|_| (200, Vec::new(), TORRENT.to_vec())).await;
+    let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
+    let yaml = linked(LANTERN, &[&server.base]);
+    let model = bench.insert(&yaml, json!({})).await;
+    let far = Instant::now() + Duration::from_mins(1);
+    let first = bench.slots.search(far).await.unwrap();
+    let second = bench.slots.search(far).await.unwrap();
+    let mut queued = tokio::task::JoinSet::new();
+    for _ in 0..14 {
+        let slots = bench.slots.clone();
+        queued.spawn(async move { slots.search(far).await.is_some() });
+    }
+    tokio::task::yield_now().await;
+
+    let parsed = parse_definition(&model.definition).unwrap();
+    let url = format!("{}/dl/1.torrent", server.base);
+    let soon = request(&model, &parsed, Duration::from_secs(20));
+    let grab = bench.adapter.download(soon, &url).await;
+    assert!(matches!(grab, Ok(ResolvedDownload::Torrent(_))), "{grab:?}");
+    assert!(queued.try_join_next().is_none(), "the searches still wait");
+
+    // The slots stay apart: the searches get theirs in turn.
+    drop((first, second));
+    while let Some(got) = queued.join_next().await {
+        assert!(got.unwrap());
+    }
 }
 
 /// The only test that takes the server's own slots.
 #[tokio::test]
 async fn the_servers_slots_are_shared_by_the_whole_process() {
     let soon = Instant::now() + Duration::from_millis(50);
-    let _first = Slots::process_wide().acquire(soon).await.unwrap();
-    let _second = Slots::process_wide().acquire(soon).await.unwrap();
-    let third = Slots::process_wide().acquire(soon).await;
-    assert!(matches!(third, Err(IndexerError::Timeout(_))));
+    let _first = Slots::process_wide().search(soon).await.unwrap();
+    let _second = Slots::process_wide().search(soon).await.unwrap();
+    assert!(Slots::process_wide().search(soon).await.is_none());
+    let _grab = Slots::process_wide().grab(soon).await.unwrap();
+    assert!(Slots::process_wide().grab(soon).await.is_none());
 }
 
 /// Searched with a session the tracker accepts, or accepted until now.
@@ -2210,19 +2245,7 @@ async fn only_links_on_the_definitions_own_sites_are_grabbed_by_the_engine() {
     bench.download(&model, &link).await.unwrap();
     assert!(!requested(&foreign).headers.contains_key("cookie"));
 
-    let (db, config) = (bench.env.db.db().clone(), bench.env.config.clone());
-    let clock = bench.env.clock.clone();
-    let engines = CardigannEngines::new(
-        Arc::new(Ready(Arc::new(bench.adapter))),
-        BuiltinEngine::new(db, config.clone()),
-        config,
-        EventBus::new(16),
-        clock,
-    );
-    engines.reconcile();
-    while engines.active() != EngineKind::Prowlarr {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let (_env, engines) = engines_of(bench).await;
     let resolved = engines.resolve_download(&model.name, &link).await;
     assert_eq!(
         resolved.unwrap(),
@@ -2243,30 +2266,72 @@ async fn only_links_on_the_definitions_own_sites_are_grabbed_by_the_engine() {
     assert_eq!(mirror.credentials()[0][0].as_deref(), Some("sid=abc123"));
 }
 
-/// Neither case sends the tracker anything, and the text says so.
+/// `bench` with its adapter loaded and active.
+async fn engines_of(bench: Bench) -> (Env, CardigannEngines) {
+    let env = bench.env;
+    let engines = CardigannEngines::new(
+        Arc::new(Ready(Arc::new(bench.adapter))),
+        BuiltinEngine::new(env.db.db().clone(), env.config.clone()),
+        env.config.clone(),
+        EventBus::new(16),
+        env.clock.clone(),
+    );
+    engines.reconcile();
+    while engines.active() != EngineKind::Prowlarr {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    (env, engines)
+}
+
+/// Nothing was sent to the tracker, so the built-in code's request is the first
+/// one and not a second attempt.
 #[tokio::test]
-async fn a_grab_that_never_reached_the_tracker_says_why() {
+async fn a_grab_without_a_slot_is_left_to_the_builtin_code() {
+    let Some(guest) = guest() else { return };
+    let page = "<html><body><a class=\"torrent\" href=\"/dl/1\">get</a></body></html>";
+    let tracker = always(200, page).await;
+    let vars = [("CARDIGANN_ENGINE", "prowlarr")];
+    let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+    let block = "download:\n  selectors:\n    - selector: a.torrent\n      attribute: href\n";
+    let yaml = format!("{}\n{block}", linked(LANTERN, &[&tracker.base]));
+    let model = bench.insert(&yaml, json!({})).await;
+    let parsed = parse_definition(&model.definition).unwrap();
+    let url = format!("{}/t/101", tracker.base);
+    let far = Instant::now() + Duration::from_mins(10);
+    let slots = bench.slots.clone();
+    let _grabbing = slots.grab(far).await.unwrap();
+
+    let short = request(&model, &parsed, Duration::from_millis(50));
+    let waited = bench.adapter.download(short, &url).await;
+    assert!(matches!(waited, Err(GrabFailure::Engine(_))), "{waited:?}");
+    assert_eq!(count(&tracker), 0);
+
+    let (_env, engines) = engines_of(bench).await;
+    let grab = tokio::spawn({
+        let (name, url) = (model.name.clone(), url.clone());
+        async move { engines.resolve_download(&name, &url).await }
+    });
+    // Long enough to reach the wait for a slot, whose two minutes then pass.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!grab.is_finished());
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_mins(2)).await;
+    tokio::time::resume();
+    let resolved = grab.await.unwrap().unwrap();
+    let link = ResolvedDownload::Link(format!("{}/dl/1", tracker.base));
+    assert_eq!(resolved, CardigannDownloadResolution::Resolved(link));
+    assert_eq!(paths(&tracker, "GET"), ["/t/101"]);
+}
+
+/// It sends the tracker nothing, and the text says so.
+#[tokio::test]
+async fn a_grab_without_its_session_says_why() {
     let Some(guest) = guest() else { return };
     let server = always(200, "no").await;
     let bench = Bench::new(&guest, Backend::Sqlite, &[]).await;
     let yaml = linked(QUILL, &[&server.base]);
     let model = bench.insert(&yaml, credentials()).await;
-    let parsed = parse_definition(&model.definition).unwrap();
     let url = format!("{}/dl/1", server.base);
-    let far = Instant::now() + Duration::from_mins(1);
-    let first = bench.slots.acquire(far).await.unwrap();
-    let second = bench.slots.acquire(far).await.unwrap();
-    let short = request(&model, &parsed, Duration::from_millis(50));
-    let waited = bench.adapter.download(short, &url).await;
-    let Err(GrabFailure::Tracker(IndexerError::Timeout(text))) = &waited else {
-        panic!("{waited:?}");
-    };
-    assert_eq!(
-        text,
-        "Timed out waiting for other Cardigann calls. The tracker was not asked"
-    );
-    drop((first, second));
-
     let conn = bench.env.db.db().conn();
     sea_orm::ConnectionTrait::execute_unprepared(conn, "DROP TABLE cardigann_search_sessions")
         .await

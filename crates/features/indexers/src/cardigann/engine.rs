@@ -186,6 +186,7 @@ fn builtin_run(outcome: Result<SearchOutcome, IndexerError>) -> EngineRun<Vec<Se
         http_requests: Some(1),
         network_ms: None,
         retry_after_ms: None,
+        never_started: false,
     }
 }
 
@@ -612,6 +613,7 @@ impl CardigannEngines {
             http_requests: None,
             network_ms: None,
             retry_after_ms: None,
+            never_started: false,
         })
     }
 
@@ -627,7 +629,7 @@ impl CardigannEngines {
 
     /// Resolves the link of the release that `name` listed, with the engine
     /// that is active now. The built-in engine takes over when the other one
-    /// breaks, but not when the tracker refuses.
+    /// breaks or is busy for too long, but not when the tracker refuses.
     ///
     /// An error means that nobody found out what the link leads to.
     pub async fn resolve_download(

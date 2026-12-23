@@ -68,6 +68,9 @@ pub struct EngineRun<T> {
     pub network_ms: Option<i64>,
     /// The longest wait a 429 asked for, at most a day.
     pub retry_after_ms: Option<i64>,
+    /// Other calls held the engine until there was no time left. The tracker
+    /// was not asked, so the error says nothing about it.
+    pub never_started: bool,
 }
 
 pub struct EngineRequest<'a> {
@@ -78,7 +81,8 @@ pub struct EngineRequest<'a> {
 
 #[derive(Debug)]
 pub enum GrabFailure {
-    /// The engine broke, so another one may still get the file.
+    /// The engine broke, or was busy with other grabs until there was no time
+    /// left. Another one may still get the file.
     Engine(String),
     /// The tracker refused or did not answer, so asking again would only send
     /// another request to it. Or Mydia could not ask it at all, which another
@@ -160,7 +164,8 @@ impl ProwlarrAdapter {
         tally: &mut Tally,
     ) -> Result<Answer, IndexerError> {
         check_login(req)?;
-        let _slot = self.slots.acquire(req.deadline).await?;
+        let slot = self.slots.search(req.deadline).await;
+        let _slot = slot.ok_or_else(codec::timed_out)?;
         let net = self.net();
         let sessions = SessionManager::new(&self.db, &net, self.clock.now());
         let model = req.model;
@@ -303,12 +308,12 @@ impl ProwlarrAdapter {
         url: &str,
     ) -> Result<ResolvedDownload, GrabFailure> {
         check_login(req).map_err(GrabFailure::Tracker)?;
-        let slot = self.slots.acquire(req.deadline).await;
-        let _slot = slot.map_err(|_| {
-            GrabFailure::Tracker(IndexerError::Timeout(
-                "Timed out waiting for other Cardigann calls. The tracker was not asked".to_owned(),
-            ))
-        })?;
+        // One that gets its turn too late to finish could reach the tracker and
+        // still fail, and then nothing else may ask it.
+        let latest = req.deadline.checked_sub(MIN_ATTEMPT);
+        let slot = self.slots.grab(latest.unwrap_or(req.deadline)).await;
+        let _slot =
+            slot.ok_or_else(|| GrabFailure::Engine("other grabs held it for too long".to_owned()))?;
         let net = self.net();
         let sessions = SessionManager::new(&self.db, &net, self.clock.now());
         let stored = stored_session(&sessions, req.model).await;
@@ -382,6 +387,7 @@ impl LoadedEngine for ProwlarrAdapter {
         let answer = self
             .run_search(&req, &codec::query(query, opts), &mut tally)
             .await;
+        let timed_out = matches!(answer, Err(IndexerError::Timeout(_)));
         let (result, promoted_link, flaresolverr_required) = match answer {
             Ok(answer) => {
                 let name = &req.model.name;
@@ -407,6 +413,7 @@ impl LoadedEngine for ProwlarrAdapter {
             http_requests: Some(tally.requests),
             network_ms: Some(i64::try_from(tally.network.as_millis()).unwrap_or(i64::MAX)),
             retry_after_ms: tally.retry_after_ms,
+            never_started: tally.calls == 0 && timed_out,
         }
     }
 
@@ -434,6 +441,7 @@ struct Answer {
 /// The host reports of a run's calls, added up.
 #[derive(Default)]
 struct Tally {
+    calls: u32,
     requests: u32,
     network: Duration,
     challenged: bool,
@@ -446,6 +454,7 @@ impl Tally {
     fn add(&mut self, mut report: HostReport) -> HostReport {
         let cap = MAX_RETRY_AFTER_SECONDS * 1000;
         report.retry_after_ms = report.retry_after_ms.map(|wait| wait.min(cap));
+        self.calls = self.calls.saturating_add(1);
         self.requests = self.requests.saturating_add(report.requests);
         self.network = self.network.saturating_add(report.network);
         self.challenged |= report.challenged;

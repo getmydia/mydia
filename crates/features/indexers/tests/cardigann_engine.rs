@@ -279,6 +279,7 @@ fn run(result: Result<Vec<SearchResult>, IndexerError>) -> EngineRun<Vec<SearchR
         http_requests: Some(3),
         network_ms: Some(420),
         retry_after_ms: None,
+        never_started: false,
     }
 }
 
@@ -1371,6 +1372,37 @@ async fn a_rate_limited_probe_starts_the_cooldown() {
     bench.env.clock.advance(TimeDelta::seconds(2));
     search(&service).await;
     assert_eq!(calls(), 2);
+}
+
+/// Other searches held the engine for the whole two minutes. That is no failure
+/// of the tracker's, and the person who pressed Test is told so.
+#[tokio::test]
+async fn a_probe_that_never_started_leaves_the_health_alone() {
+    for backend in backends() {
+        let engine = FakeEngine::new(|| EngineRun {
+            http_requests: Some(0),
+            never_started: true,
+            ..run(Err(IndexerError::Timeout("Timed out".to_owned())))
+        });
+        let bench = Bench::active(backend, engine).await;
+        let model = bench.insert("http://127.0.0.1:9").await;
+        let mut sick: cardigann_definitions::ActiveModel = model.clone().into();
+        sick.health_status = Set(Some("degraded".to_owned()));
+        sick.consecutive_failures = Set(Some(2));
+        let before = sick.update(bench.env.db.db().conn()).await.unwrap();
+        let id = model.id.0.to_string();
+        let service = bench.service();
+        let health = service.test_cardigann_definition(&id).await.unwrap();
+        assert!(!health.success);
+        assert_eq!(health.status, "degraded");
+        assert_eq!(health.message, "Not tested");
+        assert_eq!(
+            health.error.as_deref(),
+            Some("Mydia was busy with other searches and did not ask the tracker. Try again.")
+        );
+        service.check_all_cardigann_definitions().await.unwrap();
+        assert_eq!(bench.reload(&model).await, before);
+    }
 }
 
 #[tokio::test]

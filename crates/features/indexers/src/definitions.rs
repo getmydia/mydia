@@ -477,6 +477,7 @@ impl Definitions {
     }
 
     /// Run a health check and persist its result (`execute_health_check/2`).
+    /// One that never got to ask the tracker leaves the health as it is.
     pub async fn check_definition(
         &self,
         net: &Client,
@@ -486,6 +487,21 @@ impl Definitions {
         now: DateTime<Utc>,
     ) -> Result<CardigannTestResult, IndexerError> {
         let model = self.get_model(id).await?;
+        let checked = self.probe_definition(net, config, runtime, &model, now);
+        Ok(checked.await?.unwrap_or_else(|| not_tested_result(&model)))
+    }
+
+    /// [`Self::check_definition`], or `None` when other calls held the engine
+    /// for too long to ask the tracker.
+    async fn probe_definition(
+        &self,
+        net: &Client,
+        config: &ConfigHandle,
+        runtime: &RuntimeState,
+        model: &cardigann_definitions::Model,
+        now: DateTime<Utc>,
+    ) -> Result<Option<CardigannTestResult>, IndexerError> {
+        let id = &*model.id.0.to_string();
         let start = Instant::now();
         let failures = model.consecutive_failures.unwrap_or(0);
         let parsed = match cardigann::parse_definition(&model.definition) {
@@ -500,8 +516,8 @@ impl Definitions {
                     network_ms: None,
                     rate_limited: None,
                 };
-                self.record_health(&model, &result, now).await?;
-                return Ok(result);
+                self.record_health(model, &result, now).await?;
+                return Ok(Some(result));
             }
         };
         let probe_query = if cardigann::has_mode(&parsed, &["movie-search", "moviesearch"]) {
@@ -512,7 +528,7 @@ impl Definitions {
             "ubuntu"
         };
         let request = EngineRequest {
-            model: &model,
+            model,
             parsed: &parsed,
             deadline: tokio::time::Instant::now() + CALL_TIMEOUT,
         };
@@ -524,6 +540,9 @@ impl Definitions {
                     .await
             }
         };
+        if run.never_started {
+            return Ok(None);
+        }
         let elapsed = start.elapsed().as_millis() as u64;
         // The built-in engine does not measure it apart.
         let network_ms = Some(run.network_ms.map_or(elapsed, |ms| ms.max(0) as u64));
@@ -531,7 +550,7 @@ impl Definitions {
             runtime.note_retry_after(id, wait);
         }
         if run.flaresolverr_required {
-            let _ = self.mark_flaresolverr_required(&model, now).await;
+            let _ = self.mark_flaresolverr_required(model, now).await;
         }
         if let Some(promoted) = run.promoted_link {
             let _ = self.update_active_link(model.id, Some(promoted), now).await;
@@ -582,7 +601,7 @@ impl Definitions {
                 }
             }
             // Already parked, so there is nothing to record.
-            Err(IndexerError::LoginRequired(_)) => return Ok(needs_login_result()),
+            Err(IndexerError::LoginRequired(_)) => return Ok(Some(needs_login_result())),
             Err(error @ IndexerError::AuthenticationFailed(_)) => CardigannTestResult {
                 success: false,
                 status: determine_health_status(false, 0, failures).to_owned(),
@@ -616,8 +635,8 @@ impl Definitions {
                 }
             }
         };
-        self.record_health(&model, &result, now).await?;
-        Ok(result)
+        self.record_health(model, &result, now).await?;
+        Ok(Some(result))
     }
 
     async fn record_health(
@@ -745,10 +764,15 @@ impl Definitions {
                 );
                 continue;
             }
-            match self.check_definition(net, config, runtime, &id, now).await {
-                Ok(result) => {
+            let checked = self.probe_definition(net, config, runtime, &definition, now);
+            match checked.await {
+                Ok(Some(result)) => {
                     out.insert(id, result);
                 }
+                Ok(None) => tracing::info!(
+                    "[CardigannHealthCheck] {} skipped: the engine was busy with other searches",
+                    definition.name
+                ),
                 Err(error) => {
                     out.insert(
                         id,
@@ -821,6 +845,22 @@ fn needs_login_result() -> CardigannTestResult {
         message: "Needs login".to_owned(),
         response_time_ms: None,
         error: None,
+        network_ms: None,
+        rate_limited: None,
+    }
+}
+
+/// For a tracker that was not asked, so nothing is recorded either.
+fn not_tested_result(model: &cardigann_definitions::Model) -> CardigannTestResult {
+    let status = model.health_status.as_deref().unwrap_or("unknown");
+    CardigannTestResult {
+        success: false,
+        status: status.to_owned(),
+        message: "Not tested".to_owned(),
+        response_time_ms: None,
+        error: Some(
+            "Mydia was busy with other searches and did not ask the tracker. Try again.".to_owned(),
+        ),
         network_ms: None,
         rate_limited: None,
     }

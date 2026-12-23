@@ -132,8 +132,10 @@ The variable wins over the page and locks the choice there. Use `builtin` or
 - **Speed.** One search takes about as long as with the built-in engine. The
   engine adds less than 0.1 seconds on a usual results page, and most of the time
   goes to waiting for the tracker.
-- **Two at a time.** Two searches or grabs run at a time and the others wait
-  their turn, so a search over many indexers takes longer to finish.
+- **Two at a time.** Two searches run at a time and the others wait their turn,
+  so a search over many indexers takes longer to finish. The indexers at the
+  back of the queue can time out before Mydia asks them. A grab does not wait
+  for searches, and takes about as much extra memory as one while it runs.
 - **Dead links.** When a tracker's address is down or blocked, a search moves on
   to the next one its definition lists, three at most, and remembers the one
   that worked.
