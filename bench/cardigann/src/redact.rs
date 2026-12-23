@@ -1,6 +1,7 @@
 //! Keeps passwords and keys out of everything the benchmark writes.
 
 use std::io::{self, Write};
+use std::panic::PanicHookInfo;
 
 use crate::metrics::Failure;
 
@@ -44,6 +45,12 @@ impl Redactor {
             }
         }
         out
+    }
+
+    /// What a panic hook may print.
+    #[must_use]
+    pub fn panic(&self, info: &PanicHookInfo<'_>) -> String {
+        self.clean(&info.to_string())
     }
 
     /// The failure with its detail cleaned, and only then cut.

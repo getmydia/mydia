@@ -43,6 +43,8 @@ async fn main() -> ExitCode {
         Err(error) => return fail(&error, &Redactor::default()),
     };
     let redactor = secrets.redactor();
+    let panics = redactor.clone();
+    std::panic::set_hook(Box::new(move |info| eprintln!("{}", panics.panic(info))));
     let log = redactor.clone();
     tracing_subscriber::fmt()
         .with_env_filter(

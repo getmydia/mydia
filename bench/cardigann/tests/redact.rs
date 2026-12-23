@@ -52,3 +52,22 @@ fn log_lines_are_cleaned_on_their_way_out() {
     assert_eq!(written, line.len());
     assert_eq!(out, b"WARN url=/?p=[removed]\n");
 }
+
+#[test]
+#[allow(clippy::panic, reason = "test: the panic is what is under test")]
+fn a_panic_is_told_without_its_secret() {
+    let note = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let seen = std::sync::Arc::clone(&note);
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        *seen.lock().unwrap() = redactor().panic(info);
+    }));
+    let _ = std::panic::catch_unwind(|| panic!("bad url https://t.invalid/?p=p%40ss end"));
+    std::panic::set_hook(before);
+    let note = note.lock().unwrap();
+    assert!(
+        note.contains("bad url https://t.invalid/?p=[removed] end"),
+        "{note}"
+    );
+    assert!(note.contains("redact.rs"), "{note}");
+}
