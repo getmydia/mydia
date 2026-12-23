@@ -12,13 +12,11 @@
 use std::collections::{HashMap, HashSet};
 
 use mydia_core::auth::Principal;
-use sea_orm::{
-    ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QuerySelect as _,
-    QueryTrait as _,
-};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 use uuid::Uuid;
 
-use crate::entities::{episodes, media_files, media_items};
+use crate::browse::owns_a_file;
+use crate::entities::media_items;
 use crate::hooks::{CuratedListKind, CuratedLists, ItemKey};
 use crate::watch::{self, EpisodeRef};
 use crate::{Library, LibraryError, scope};
@@ -109,29 +107,10 @@ impl Library {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        let owners = media_files::Entity::find()
-            .select_only()
-            .column(media_files::Column::MediaItemId)
-            .filter(media_files::Column::MediaItemId.is_not_null())
-            .into_query();
-        let file_episodes = media_files::Entity::find()
-            .select_only()
-            .column(media_files::Column::EpisodeId)
-            .filter(media_files::Column::EpisodeId.is_not_null())
-            .into_query();
-        let shows = episodes::Entity::find()
-            .select_only()
-            .column(episodes::Column::MediaItemId)
-            .filter(episodes::Column::Id.in_subquery(file_episodes))
-            .into_query();
         let items = scope::restrict(media_items::Entity::find(), p)
             .filter(media_items::Column::Type.eq(kind))
             .filter(media_items::Column::TmdbId.is_in(ids))
-            .filter(
-                Condition::any()
-                    .add(media_items::Column::Id.in_subquery(owners))
-                    .add(media_items::Column::Id.in_subquery(shows)),
-            )
+            .filter(owns_a_file())
             .all(self.db.conn())
             .await?;
         if items.is_empty() {

@@ -8,7 +8,8 @@
 //! - `subtitles` implements [`SubtitleTracks`].
 //! - `collections` implements [`FavoriteState`], [`SearchExtras`],
 //!   [`SectionExclusions`] and [`EpisodeKeeps`].
-//! - `metadata` implements [`CuratedLists`] and [`MetadataLookup`].
+//! - `metadata` implements [`CuratedLists`], [`Recommendations`] and
+//!   [`MetadataLookup`].
 //! - `settings`, which owns `library_paths`, implements
 //!   [`LibraryPathDirectory`].
 //!
@@ -485,6 +486,16 @@ pub trait CuratedLists: Send + Sync {
         kind: &str,
         page: u32,
     ) -> Result<CuratedPage, String>;
+}
+
+/// TMDB's live recommendations for one title, provided by `metadata`, for the
+/// player's `similar`. Without a hook `similar` reads the recommendations
+/// stored with the item, which a show fetched from TVDB never has.
+#[async_trait]
+pub trait Recommendations: Send + Sync {
+    /// The TMDB ids recommended for `tmdb_id` of `kind` (`movie` or
+    /// `tv_show`), best first. An id may repeat.
+    async fn tmdb_ids(&self, tmdb_id: i64, kind: &str) -> Result<Vec<i64>, String>;
 }
 
 /// What a viewer's exclusive sidebar sections claim away from the built-in

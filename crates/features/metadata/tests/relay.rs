@@ -742,6 +742,30 @@ async fn curated_hook_reads_trending_pages() {
 }
 
 #[tokio::test]
+async fn recommendations_hook_lists_recommended_then_similar_ids() {
+    use mydia_library::hooks::Recommendations as _;
+
+    let (_db, relay, metadata) = setup(&[]).await;
+    let pools = metadata
+        .fetch_recommendations(603, MediaKind::Movie, None)
+        .await
+        .unwrap();
+    let expected: Vec<i64> = pools
+        .recommendations
+        .iter()
+        .chain(&pools.similar)
+        .map(|r| r.provider_id.parse().unwrap())
+        .collect();
+    let ids = metadata.tmdb_ids(603, "movie").await.unwrap();
+    assert_eq!(ids, expected);
+    assert_eq!(ids.last(), Some(&1858));
+    assert!(metadata.tmdb_ids(603, "episode").await.is_err());
+
+    relay.fail("/tmdb/movies/604", 503);
+    assert!(metadata.tmdb_ids(604, "movie").await.is_err());
+}
+
+#[tokio::test]
 async fn people_search_popular_and_person_credits_parse_and_cache() {
     let (_db, relay, metadata) = setup(&[]).await;
 

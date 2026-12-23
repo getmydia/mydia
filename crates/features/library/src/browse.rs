@@ -490,26 +490,7 @@ impl Library {
         kind: Option<&str>,
         category: Option<&str>,
     ) -> Result<Vec<media_items::Model>, LibraryError> {
-        let owners = media_files::Entity::find()
-            .select_only()
-            .column(media_files::Column::MediaItemId)
-            .filter(media_files::Column::MediaItemId.is_not_null())
-            .into_query();
-        let file_episodes = media_files::Entity::find()
-            .select_only()
-            .column(media_files::Column::EpisodeId)
-            .filter(media_files::Column::EpisodeId.is_not_null())
-            .into_query();
-        let shows = episodes::Entity::find()
-            .select_only()
-            .column(episodes::Column::MediaItemId)
-            .filter(episodes::Column::Id.in_subquery(file_episodes))
-            .into_query();
-        let mut select = scope::restrict(media_items::Entity::find(), p).filter(
-            Condition::any()
-                .add(media_items::Column::Id.in_subquery(owners))
-                .add(media_items::Column::Id.in_subquery(shows)),
-        );
+        let mut select = scope::restrict(media_items::Entity::find(), p).filter(owns_a_file());
         if let Some(kind) = kind {
             select = select.filter(media_items::Column::Type.eq(kind));
         }
@@ -532,7 +513,9 @@ impl Library {
     }
 
     /// `MediaResolver.resolve_similar/3`: the recommended TMDB ids that are
-    /// items of the same type `p` may see, in recommendation order.
+    /// items of the same type `p` may see, in recommendation order, each
+    /// once. Unlike Elixir, only items that own a file: the player lists no
+    /// others.
     pub async fn similar(
         &self,
         p: &Principal,
@@ -549,15 +532,37 @@ impl Library {
         let rows = scope::restrict(media_items::Entity::find(), p)
             .filter(media_items::Column::Type.eq(kind))
             .filter(media_items::Column::TmdbId.is_in(ids.clone()))
+            .filter(owns_a_file())
             .all(self.db.conn())
             .await?;
-        let by_tmdb: HashMap<i32, media_items::Model> = rows
+        let mut by_tmdb: HashMap<i32, media_items::Model> = rows
             .into_iter()
             .filter_map(|m| Some((m.tmdb_id?, m)))
             .collect();
-        Ok(ids
-            .iter()
-            .filter_map(|id| by_tmdb.get(id).cloned())
-            .collect())
+        Ok(ids.iter().filter_map(|id| by_tmdb.remove(id)).collect())
     }
+}
+
+/// `filter_by_has_files/1` on `media_items`: a movie by
+/// `media_files.media_item_id`, a show through an episode's
+/// `media_files.episode_id`. A trashed file still counts.
+pub(crate) fn owns_a_file() -> Condition {
+    let owners = media_files::Entity::find()
+        .select_only()
+        .column(media_files::Column::MediaItemId)
+        .filter(media_files::Column::MediaItemId.is_not_null())
+        .into_query();
+    let file_episodes = media_files::Entity::find()
+        .select_only()
+        .column(media_files::Column::EpisodeId)
+        .filter(media_files::Column::EpisodeId.is_not_null())
+        .into_query();
+    let shows = episodes::Entity::find()
+        .select_only()
+        .column(episodes::Column::MediaItemId)
+        .filter(episodes::Column::Id.in_subquery(file_episodes))
+        .into_query();
+    Condition::any()
+        .add(media_items::Column::Id.in_subquery(owners))
+        .add(media_items::Column::Id.in_subquery(shows))
 }
