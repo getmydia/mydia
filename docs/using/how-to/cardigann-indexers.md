@@ -123,9 +123,12 @@ The variable wins over the page and locks the choice there. Use `builtin` or
   link leads to another site, the built-in code fetches it, without your session.
 - **It cannot reach trackers on your local network.** The engine refuses private
   addresses. Use the built-in engine for those trackers.
-- **Logins over plain `http://`.** When a tracker's definition lists an
-  `http://` address, the engine logs in there too, and your password travels
-  unencrypted. The built-in engine refuses to.
+- **No logins over plain `http://`.** Anyone on the way could read them, so the
+  engine sends no session, keys or forms to an `http://` address. The built-in
+  engine refuses these logins too. A tracker that redirects to `https://` works.
+  For one that does not, a search ends with "Refused to send a login or form to
+  ..., which is not reached over https". Trackers that need neither a login nor
+  a form are searched over `http://` as usual.
 - **It can show fewer results.** Prowlarr's code leaves out releases in a
   category that the tracker's definition does not map. The built-in engine shows
   them.

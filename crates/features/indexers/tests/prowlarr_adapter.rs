@@ -2247,34 +2247,195 @@ async fn a_refused_form_names_the_site_in_a_grab_and_a_logged_out_search() {
 /// Seen from a proxy, since the ports are the default ones: a form that may go
 /// to the https site is on its way there once the proxy is asked for it.
 #[tokio::test]
-async fn a_listed_http_site_keeps_its_credentials_on_https_but_not_the_reverse() {
+async fn a_listed_http_site_gets_its_form_over_https_only() {
     let Some(guest) = guest() else { return };
-    for (listed, target, sent) in [
-        ("http://8.8.8.8", "https://8.8.8.8/search", true),
-        ("http://8.8.8.8", "https://8.8.4.4/search", false),
-        ("http://8.8.8.8", "https://8.8.8.8:8443/search", false),
-        ("http://8.8.8.8:8080", "https://8.8.8.8/search", false),
+    for (listed, target, refusal) in [
+        ("http://8.8.8.8", "https://8.8.8.8/takelogin.php", None),
+        (
+            "http://8.8.8.8",
+            "https://8.8.4.4/takelogin.php",
+            Some("8.8.4.4, which is not one of this indexer's hosts"),
+        ),
+        (
+            "http://8.8.8.8",
+            "https://8.8.8.8:8443/takelogin.php",
+            Some("8.8.8.8:8443, which is not one of this indexer's hosts"),
+        ),
+        (
+            "http://8.8.8.8:8080",
+            "https://8.8.8.8/takelogin.php",
+            Some("8.8.8.8, which is not one of this indexer's hosts"),
+        ),
+        (
+            "http://8.8.8.8",
+            "http://8.8.8.8/takelogin.php",
+            Some("8.8.8.8, which is not reached over https"),
+        ),
     ] {
-        let proxy = serve(move |seen| {
-            if seen.method == "CONNECT" {
-                return FakeServer::text(502, "no");
-            }
-            let (_, headers, body) = redirect(target);
-            (307, headers, body)
+        let form = fixture!("quill-login-page.html").replace("takelogin.php", target);
+        let proxy = serve(move |seen| match seen.method.as_str() {
+            "CONNECT" => FakeServer::text(502, "no"),
+            _ => quill_page(&seen.path, "", &form),
         })
         .await;
         let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
         let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
-        let search = "    - path: search\n";
-        let post = format!("{search}      method: post\n      followredirect: true\n");
-        let yaml = linked(QUILL, &[listed]).replace(search, &post);
+        let model = bench.insert(&linked(QUILL, &[listed]), credentials()).await;
+        let run = bench.search(&model).await;
+        let Err(IndexerError::ConnectionFailed(text)) = &run.result else {
+            panic!("{listed} {target}: {run:?}");
+        };
+        match refusal {
+            Some(refusal) => assert!(text.ends_with(refusal), "{listed} {target}: {text}"),
+            None => assert!(text.ends_with(" refused the tunnel"), "{text}"),
+        }
+        let tunnels = paths(&proxy, "CONNECT").len();
+        assert_eq!(tunnels > 0, refusal.is_none(), "{listed} {target}");
+        assert!(paths(&proxy, "POST").is_empty());
+    }
+}
+
+/// What a person sees when nothing secret could be sent to `http://8.8.8.8`.
+fn not_over_https() -> IndexerError {
+    IndexerError::ConnectionFailed(
+        "Refused to send a login or form to 8.8.8.8, which is not reached over https".to_owned(),
+    )
+}
+
+/// A person could not log in there either, so this never asks for one.
+#[tokio::test]
+async fn a_login_over_plain_http_is_refused_and_says_so() {
+    let Some(guest) = guest() else { return };
+    let method = "path: login.php\n  method: form\n  form: form#login";
+    let by_cookie = QUILL.replace(method, "method: cookie").replace(
+        "    username: \"{{ .Config.username }}\"\n    password: \"{{ .Config.password }}\"\n",
+        "    cookie: \"{{ .Config.cookie }}\"\n",
+    );
+    for (case, yaml, page) in [
+        ("form", QUILL.to_owned(), fixture!("quill-login-page.html")),
+        (
+            "captcha",
+            QUILL_CAPTCHA.to_owned(),
+            fixture!("quill-captcha-page.html"),
+        ),
+        ("2fa", quill_2fa(), fixture!("quill-login-page.html")),
+        ("post", quill_post(), ""),
+        ("get", quill_get("account"), ""),
+        ("get", quill_get("search"), ""),
+        ("cookie", by_cookie, ""),
+    ] {
+        for backend in backends() {
+            let proxy = serve(move |seen| match seen.path.as_str() {
+                "/search" => FakeServer::text(200, LOGGED_OUT),
+                path => quill_page(path, "", page),
+            })
+            .await;
+            let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+            let bench = Bench::new(&guest, backend, &vars).await;
+            let yaml = linked(&yaml, &["http://8.8.8.8"]);
+            let mut config = credentials();
+            config["cookie"] = json!("sid=abc123");
+            let model = bench.insert(&yaml, config).await;
+            for stored in [false, true] {
+                if stored {
+                    store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+                }
+                let run = bench.search(&model).await;
+                assert_eq!(run.result, Err(not_over_https()), "{case} {stored}");
+                let after = bench.reload(&model).await;
+                assert_ne!(after.health_status.as_deref(), Some("needs_login"));
+                assert_eq!(bench.sessions().await.len(), usize::from(stored), "{case}");
+            }
+            for seen in proxy.requests.lock().unwrap().iter() {
+                assert_eq!(seen.method, "GET", "{case}");
+                assert_eq!(seen.headers.get("cookie"), None, "{case}");
+                let query = seen.raw_query.as_deref().unwrap_or_default();
+                assert!(!query.contains("password"), "{case}: {query}");
+            }
+        }
+    }
+}
+
+/// A failure of the tracker itself is the better reason, and another link that
+/// is reached safely takes over.
+#[tokio::test]
+async fn a_link_over_plain_http_does_not_hide_an_outage_or_a_better_link() {
+    let Some(guest) = guest() else { return };
+    let limited = || IndexerError::rate_limited("Rate limit exceeded", None, None, None);
+    let down = || IndexerError::search_failed_status("Server error: HTTP 503", 503);
+    for (status, expected) in [(429, limited()), (503, down())] {
+        let proxy = always(status, "no").await;
+        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+        let yaml = linked(QUILL, &["http://8.8.8.8"]);
         let model = bench.insert(&yaml, credentials()).await;
         store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
-        let run = bench.search(&model).await;
-        assert!(run.result.is_err(), "{listed} {target}: {run:?}");
-        let tunnels = proxy.requests.lock().unwrap();
-        let tunnels = tunnels.iter().filter(|seen| seen.method == "CONNECT");
-        assert_eq!(tunnels.count() > 0, sent, "{listed} {target}: {run:?}");
+        assert_eq!(bench.search(&model).await.result, Err(expected));
+    }
+
+    // Nobody was there to refuse a login to.
+    let proxy_url = format!("http://{}", closed_port().await);
+    let vars = [("MYDIA_PROXY_URL", proxy_url.as_str())];
+    let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+    let yaml = linked(QUILL, &["http://8.8.8.8"]);
+    let model = bench.insert(&yaml, credentials()).await;
+    store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+    let run = bench.search(&model).await;
+    let Err(IndexerError::ConnectionFailed(text)) = &run.result else {
+        panic!("{run:?}");
+    };
+    assert!(text.starts_with("connection through proxy"), "{text}");
+
+    let proxy = serve(quill).await;
+    let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+    let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+    let safe = serve(quill).await;
+    let yaml = linked(QUILL, &["http://8.8.8.8", &safe.base]);
+    let model = bench.insert(&yaml, credentials()).await;
+    let run = bench.search(&model).await;
+    assert!(!titles(&run).is_empty());
+    assert_eq!(run.promoted_link.as_ref(), Some(&safe.base));
+    assert_eq!(bench.cookies().await, ["sid=abc123"]);
+}
+
+/// A tracker without a login has nothing to miss.
+#[tokio::test]
+async fn a_public_tracker_over_plain_http_is_searched() {
+    let Some(guest) = guest() else { return };
+    let with_cookie = |body| (200, vec![("set-cookie".to_owned(), "v=1".to_owned())], body);
+    for (page, found) in [(LANTERN_ROWS, true), (NO_MENU, false)] {
+        let proxy = serve(move |_| with_cookie(page.as_bytes().to_vec())).await;
+        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+        let yaml = linked(LANTERN, &["http://8.8.8.8"]);
+        let run = bench.search(&bench.insert(&yaml, json!({})).await).await;
+        assert_eq!(!titles(&run).is_empty(), found);
+    }
+}
+
+/// The tracker answers a grab without its cookies with a page to log in on.
+#[tokio::test]
+async fn a_grab_over_plain_http_says_what_was_missing() {
+    let Some(guest) = guest() else { return };
+    let picks = "  selectors:\n    - {selector: a.torrent, attribute: href}\n";
+    let thanks = "  before:\n    path: thanks.php\n    method: post\n    inputs: {id: \"201\"}\n";
+    for (case, status) in [("", 200), ("", 403), (picks, 200), (thanks, 200)] {
+        let proxy = always(status, LOGGED_OUT).await;
+        let vars = [("MYDIA_PROXY_URL", proxy.base.as_str())];
+        let bench = Bench::new(&guest, Backend::Sqlite, &vars).await;
+        let yaml = quill_with_keys(&["http://8.8.8.8"], case);
+        let model = bench.insert(&yaml, credentials()).await;
+        store_session(bench.env.db.db(), &model, &["sid=abc123"], start()).await;
+        let got = bench.download(&model, "http://8.8.8.8/dl/201").await;
+        let Err(GrabFailure::Tracker(error)) = got else {
+            panic!("{case:?} {status}: {got:?}");
+        };
+        assert_eq!(error, not_over_https(), "{case:?} {status}");
+        for seen in proxy.requests.lock().unwrap().iter() {
+            assert_eq!(seen.method, "GET");
+            assert_eq!(seen.headers.get("cookie"), None);
+            assert_eq!(seen.headers.get("x-download-key"), None);
+        }
     }
 }
 

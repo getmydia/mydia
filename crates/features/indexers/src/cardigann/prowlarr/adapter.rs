@@ -154,6 +154,7 @@ impl ProwlarrAdapter {
             trusted_origins: scope::guest_origins(req.parsed, &parse_config(req.model)),
             login_urls: login_urls(req),
             login_by_get: login_by_get(req),
+            has_login: req.parsed.login.is_some(),
         })
     }
 
@@ -242,7 +243,9 @@ impl ProwlarrAdapter {
                 Ok(out) => out,
                 // The interface has this case, but the guest never uses it
                 // today: a search swallows the captcha into an empty page.
-                Err(CallError::Guest(EngineError::CaptchaRequired(_))) => {
+                Err(CallError::Guest(EngineError::CaptchaRequired(_)))
+                    if report.insecure_site.is_none() =>
+                {
                     if failure.is_some() {
                         continue;
                     }
@@ -259,6 +262,18 @@ impl ProwlarrAdapter {
             // anonymous cookie included.
             let worth_storing = report.login == LoginStage::Accepted || !out.request_failed;
             if out.releases.is_empty() {
+                // The tracker was not given what it asks a visitor for, so its
+                // answer says nothing about the login or the search. A person
+                // could not log in on this link either.
+                if report.insecure_site.is_some() {
+                    tracing::info!(
+                        indexer = %req.model.indexer_id,
+                        "A Cardigann mirror is not reached over https"
+                    );
+                    let error = codec::tracker_failure(out.failed_status, &report);
+                    failure = Some(reported(failure, error));
+                    continue;
+                }
                 let stopped = login_stopped(req.parsed, &report);
                 let refused = !out.request_failed && login_refused(&report);
                 if failure.is_some() && (stopped || refused) {
@@ -347,14 +362,16 @@ impl ProwlarrAdapter {
                 if let Some(reason) = engine_failure(&error) {
                     return Err(GrabFailure::Engine(reason));
                 }
+                let report = Tally::default().add(host.report());
                 // Never used by the guest today: a login stopped in a download
                 // would be a refused login.
-                if matches!(error, CallError::Guest(EngineError::CaptchaRequired(_))) {
+                if matches!(error, CallError::Guest(EngineError::CaptchaRequired(_)))
+                    && report.insecure_site.is_none()
+                {
                     return Err(GrabFailure::Tracker(
                         park(&sessions, req.model, &stored).await,
                     ));
                 }
-                let report = Tally::default().add(host.report());
                 return Err(GrabFailure::Tracker(codec::call_failure(&error, &report)));
             }
         };

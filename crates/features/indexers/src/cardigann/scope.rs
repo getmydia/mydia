@@ -103,8 +103,8 @@ pub(crate) fn trusted_origins(parsed: &ParsedDefinition, config: &Value) -> Hash
 
 /// [`trusted_origins`] for Prowlarr's engine, which follows a site's redirect
 /// to https itself: a link listed as `http://host/` covers `https://host/` too.
-/// Never the reverse, which would send credentials in the clear. The built-in
-/// engine sends none to an http site in the first place.
+/// Never the reverse. Neither engine sends credentials to an http site; the
+/// guest only asks it for its pages.
 pub(crate) fn guest_origins(parsed: &ParsedDefinition, config: &Value) -> HashSet<String> {
     let mut origins = trusted_origins(parsed, config);
     let links = parsed.links.iter();

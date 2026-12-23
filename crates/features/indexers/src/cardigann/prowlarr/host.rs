@@ -21,6 +21,11 @@
 //! link here. So a request to a site that is not the definition's own keeps
 //! only the headers in [`PLAIN_HEADERS`], and one with a body is refused.
 //!
+//! The same goes for the definition's own sites over plain http, where anyone
+//! on the way can read along. The page itself is still asked for, because many
+//! sites answer with a redirect to https, and there the credentials are sent.
+//! FlareSolverr's clearance is a credential too.
+//!
 //! The host also keeps the definition's `requestDelay` and solves Cloudflare
 //! challenges.
 //!
@@ -56,7 +61,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(100);
 /// The largest response body, compressed or not.
 const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
 
-/// The request headers any site may get. The others can carry credentials:
+/// The request headers any site may get, over plain http too. The others can carry credentials:
 /// definitions put API keys in headers of their choice, and a `Referer` can be
 /// a tracker URL with a passkey. `Content-Length` is the host's own.
 const PLAIN_HEADERS: [&str; 6] = [
@@ -87,6 +92,8 @@ pub struct HostOptions {
     /// guest does not follow a redirect it is answered with: that is the last
     /// answer of such a login.
     pub login_by_get: bool,
+    /// The definition has a login, of any kind.
+    pub has_login: bool,
 }
 
 /// What the guest did about logging in, which it does on its own when an answer
@@ -198,6 +205,12 @@ pub struct HostReport {
     /// the definition's own sites. A later answer does not undo it, but an
     /// address refused later does: the last refusal is the one to report.
     pub refused_site: Option<String>,
+    /// The `host` or `host:port` of the definition's own that was not sent
+    /// credentials or a body, because it is not reached over https. Undone
+    /// by a later request to one of its sites that may get them, as many send a
+    /// visitor on from http to https, and by one that got no answer, which is
+    /// the better reason.
+    pub insecure_site: Option<String>,
     /// The tracker's last answer. `None` when the last exchange got none.
     pub last_status: Option<u16>,
     /// From a 429.
@@ -248,21 +261,25 @@ impl GuestHost {
         flaresolverr::clearance_delete(url);
         let solved = self.solve(solve).await?;
         self.check_final_url(&solved).await?;
-        flaresolverr::clearance_put(
-            url,
-            &solved.cookies,
-            solved.user_agent.as_deref(),
-            now_seconds(),
-        );
         self.update(|report| report.challenged = challenged_before);
 
-        let repeated = self.send(request).await?;
-        if !is_challenge(&repeated) {
-            return Ok(repeated);
+        // Without its clearance, repeating the request would meet the challenge
+        // again.
+        if !scope::cleartext(url) {
+            flaresolverr::clearance_put(
+                url,
+                &solved.cookies,
+                solved.user_agent.as_deref(),
+                now_seconds(),
+            );
+            let repeated = self.send(request).await?;
+            if !is_challenge(&repeated) {
+                return Ok(repeated);
+            }
+            // The clearance did not carry over to a plain HTTP client. Caching
+            // it would only cost every later request a doomed attempt.
+            flaresolverr::clearance_delete(url);
         }
-        // The clearance did not carry over to a plain HTTP client. Caching it
-        // would only cost every later request a doomed attempt.
-        flaresolverr::clearance_delete(url);
         let mut rendered = rendered_response(&solved);
         // They describe the tracker's answer, not the page Chrome rendered.
         drop_encoding_headers(&mut rendered);
@@ -327,15 +344,20 @@ impl GuestHost {
     }
 
     /// The guest's headers, without what only the definition's own sites may
-    /// see, plus the clearance cached for the host. Its user agent replaces the
-    /// guest's, because Cloudflare binds one to the other. A clearance belongs
-    /// to the host it was earned from, so it is added on any site.
+    /// see and only over https, plus the clearance cached for the host. Its user
+    /// agent replaces the guest's, because Cloudflare binds one to the other. A
+    /// clearance belongs to the host it was earned from, so it is added on any
+    /// site.
     fn headers(&self, request: &Request) -> Result<Vec<(String, String)>, HttpError> {
         let mut headers = request.headers.clone();
-        if !scope::allows(&self.options.trusted_origins, request.url.as_str()) {
+        let cleartext = scope::cleartext(request.url.as_str());
+        if !self.trusts(&request.url) {
             self.withhold_credentials(request, &mut headers)?;
+        } else if cleartext {
+            self.withhold_from_cleartext(request, &mut headers)?;
         }
         if self.solves()
+            && !cleartext
             && let Some(clearance) =
                 flaresolverr::clearance_lookup(request.url.as_str(), now_seconds())
         {
@@ -360,6 +382,10 @@ impl GuestHost {
         Ok(headers)
     }
 
+    fn trusts(&self, url: &Url) -> bool {
+        scope::allows(&self.options.trusted_origins, url.as_str())
+    }
+
     fn withhold_credentials(
         &self,
         request: &Request,
@@ -368,20 +394,51 @@ impl GuestHost {
         let definition = &self.options.definition_id;
         let origin = scope::origin_of(request.url.as_str()).unwrap_or_default();
         // A login form, or a search with a key in it.
-        if request.body.as_ref().is_some_and(|body| !body.is_empty()) {
+        if request.has_body() {
             tracing::debug!(%definition, origin, "Refused to send a Cardigann form to another site");
-            self.update(|report| report.refused_site = Some(request.site()));
+            self.update(|report| {
+                report.refused_site = Some(request.site());
+                report.insecure_site = None;
+            });
             return Err(HttpError::Blocked(
                 "a request with a body may only go to the tracker's own sites".to_owned(),
             ));
         }
-        let given = headers.len();
-        headers.retain(|(name, _)| {
-            let mut plain = PLAIN_HEADERS.iter();
-            plain.any(|plain| name.eq_ignore_ascii_case(plain))
-        });
-        if headers.len() < given {
+        if keep_plain(headers) {
             tracing::debug!(%definition, origin, "Cardigann credentials withheld from another site");
+        }
+        Ok(())
+    }
+
+    /// For one of the definition's own sites. What the tracker answers without
+    /// its credentials looks like a refused login or an empty search, so the
+    /// report names the site that was not given them.
+    fn withhold_from_cleartext(
+        &self,
+        request: &Request,
+        headers: &mut Vec<(String, String)>,
+    ) -> Result<(), HttpError> {
+        let options = &self.options;
+        // A `get` login has the credentials in its address. Without known login
+        // addresses any request could be one.
+        let get_login = options.login_by_get && (request.to_login || options.login_urls.is_empty());
+        let refused = request.has_body() || get_login;
+        let withheld = keep_plain(headers);
+        if refused || (options.has_login && (withheld || request.to_login)) {
+            tracing::debug!(
+                definition = %options.definition_id,
+                origin = scope::origin_of(request.url.as_str()).unwrap_or_default(),
+                "Cardigann credentials withheld from a site over plain http"
+            );
+            self.update(|report| {
+                report.insecure_site = Some(request.site());
+                report.refused_site = None;
+            });
+        }
+        if refused {
+            return Err(HttpError::Blocked(
+                "credentials and bodies are only sent over https".to_owned(),
+            ));
         }
         Ok(())
     }
@@ -449,6 +506,7 @@ impl GuestHost {
             GateError::InvalidUrl(message) | GateError::Blocked(message) => {
                 self.update(|report| {
                     report.refused_site = None;
+                    report.insecure_site = None;
                     report.refused_address = true;
                 });
                 HttpError::Blocked(message)
@@ -490,8 +548,6 @@ impl Host for GuestHost {
         });
         let definition = &self.options.definition_id;
         let request = Request::new(req, self)?;
-        let mut logins = self.options.login_urls.iter();
-        let to_login = logins.any(|login| is_login(login, &request.url));
         throttle_definition(definition, self.options.request_delay_ms).await;
 
         let timer = NetworkTimer {
@@ -503,13 +559,19 @@ impl Host for GuestHost {
         let status = result.as_ref().ok().map(|reply| reply.status);
         let step = Step {
             before,
-            to_login,
+            to_login: request.to_login,
             submits: self.options.login_by_get || matches!(request.method, Method::Post),
             status,
             redirects: !self.options.login_by_get && result.as_ref().is_ok_and(redirects),
         };
         self.update(|report| {
             report.last_status = status;
+            let unanswered =
+                matches!(&result, Err(error) if !matches!(error, HttpError::Blocked(_)));
+            let sent = !scope::cleartext(request.url.as_str());
+            if self.trusts(&request.url) && (sent || unanswered) {
+                report.insecure_site = None;
+            }
             report.login = report.login.next(&step);
         });
 
@@ -576,6 +638,8 @@ struct Request {
     method: Method,
     method_name: &'static str,
     url: Url,
+    /// For one of the definition's login addresses.
+    to_login: bool,
     headers: Vec<(String, String)>,
     body: Option<Vec<u8>>,
 }
@@ -612,13 +676,19 @@ impl Request {
         {
             headers.push(("Content-Length".to_owned(), "0".to_owned()));
         }
+        let mut logins = host.options.login_urls.iter();
         Ok(Self {
             method,
             method_name,
+            to_login: logins.any(|login| is_login(login, &url)),
             url,
             headers,
             body: req.body,
         })
+    }
+
+    fn has_body(&self) -> bool {
+        self.body.as_ref().is_some_and(|body| !body.is_empty())
     }
 
     /// Where it goes, without the path and query, which carry passkeys.
@@ -642,6 +712,16 @@ impl Request {
             _ => None,
         }
     }
+}
+
+/// Drops all but [`PLAIN_HEADERS`], and says whether there were others.
+fn keep_plain(headers: &mut Vec<(String, String)>) -> bool {
+    let given = headers.len();
+    headers.retain(|(name, _)| {
+        let mut plain = PLAIN_HEADERS.iter();
+        plain.any(|plain| name.eq_ignore_ascii_case(plain))
+    });
+    headers.len() < given
 }
 
 /// Adds a header, joining it to one of the same name if there is one.

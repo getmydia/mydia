@@ -20,7 +20,9 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use mydia_cardigann_engine::{Header, Host as _, HttpError, HttpReq, HttpResp, LogLevel};
 use mydia_indexers::adapters::cardigann::FlareSolverrOptions;
-use mydia_indexers::cardigann::flaresolverr::{FlareSolverrSettings, clearance_lookup};
+use mydia_indexers::cardigann::flaresolverr::{
+    FlareSolverrSettings, SolvedCookie, clearance_lookup, clearance_put,
+};
 use mydia_indexers::cardigann::prowlarr::{GuestHost, HostOptions, LoginStage};
 use mydia_net::gate::AddressPolicy;
 use mydia_net::{Client, Egress, vpn};
@@ -116,6 +118,7 @@ fn options(definition_id: &str) -> HostOptions {
         trusted_origins: HashSet::new(),
         login_urls: Vec::new(),
         login_by_get: false,
+        has_login: false,
     }
 }
 
@@ -530,6 +533,158 @@ async fn a_live_proxy_carries_the_request_and_can_refuse_it() {
     assert!(matches!(result, Err(HttpError::Other(_))), "{result:?}");
     let message = host.report().proxy_error.unwrap();
     assert!(message.ends_with(" requires authentication"), "{message}");
+}
+
+/// The clearance a `FlareSolverr` would have earned on `url`.
+fn cleared(url: &str) {
+    let cookie = SolvedCookie {
+        name: "cf_clearance".to_owned(),
+        value: "earned".to_owned(),
+        ..SolvedCookie::default()
+    };
+    clearance_put(url, &[cookie], Some("Chrome/Solver"), 0);
+}
+
+/// The definition's own site, but anyone on the way can read along. A public
+/// address, so a local stand-in for a proxy can play the tracker.
+#[tokio::test]
+async fn credentials_do_not_travel_over_plain_http() {
+    let proxy = Server::start(|_| respond(200, &[], "rows")).await;
+    let site = "http://8.8.8.8:8080";
+    let solver = flaresolverr("earned", "rendered").await;
+    let net = proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await;
+    let host = |has_login| {
+        GuestHost::new(HostOptions {
+            net: net.clone(),
+            flaresolverr: solving(&solver),
+            trusted_origins: trusting(&[site]),
+            has_login,
+            ..options("lantern-plain-http")
+        })
+    };
+    let headers = [
+        ("Cookie", "sid=c00kie"),
+        ("X-Api-Key", "p4sskey"),
+        ("Referer", "https://8.8.8.8/browse?passkey=p4sskey"),
+        ("User-Agent", "Lantern/1"),
+    ];
+    let search = format!("{site}/search");
+    cleared(&search);
+    for has_login in [true, false] {
+        let host = host(has_login);
+        let page = host.http_request(request("GET", &search, &headers, None));
+        assert_eq!(page.await.unwrap().body, b"rows");
+        let seen = proxy.seen().pop().unwrap();
+        for name in ["cookie", "x-api-key", "referer"] {
+            assert!(seen.all(name).is_empty(), "{name}");
+        }
+        assert_eq!(seen.all("user-agent"), ["Lantern/1"]);
+        // Without a login there was nothing to miss.
+        let missed = has_login.then(|| "8.8.8.8:8080".to_owned());
+        assert_eq!(host.report().insecure_site, missed);
+    }
+
+    let asked = proxy.seen().len();
+    for has_login in [true, false] {
+        let host = host(has_login);
+        let form = request("POST", &search, &headers, Some(b"password=hunter2"));
+        let result = host.http_request(form).await;
+        assert!(matches!(result, Err(HttpError::Blocked(_))), "{result:?}");
+        let report = host.report();
+        assert_eq!(report.insecure_site.as_deref(), Some("8.8.8.8:8080"));
+        assert_eq!(report.refused_site, None);
+        assert_eq!(report.requests, 0);
+        let empty = request("POST", &search, &headers, Some(b""));
+        host.http_request(empty).await.unwrap();
+    }
+    assert_eq!(proxy.seen().len(), asked + 2);
+}
+
+/// A site that sends its visitors on to https is asked over http first.
+#[tokio::test]
+async fn a_request_over_https_clears_what_http_was_not_sent() {
+    let proxy = Server::start(|_| respond(200, &[], "login")).await;
+    // Loopback counts as reached safely.
+    let safe = Server::start(|_| respond(200, &[], "rows")).await;
+    let other = Server::start(|_| respond(200, &[], "ad")).await;
+    let closed = format!("http://{}", closed_port().await);
+    let site = "http://8.8.8.8:8080";
+    let host = GuestHost::new(HostOptions {
+        net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+        trusted_origins: trusting(&[site, &safe.base, &closed]),
+        login_urls: vec![Url::parse(&format!("{site}/login.php")).unwrap()],
+        has_login: true,
+        ..options("lantern-upgrade")
+    });
+    // The page with the form is a login over http, whatever it was sent.
+    let login = format!("{site}/login.php");
+    host.http_request(get(&login)).await.unwrap();
+    assert!(host.report().insecure_site.is_some());
+    host.http_request(get(&other.base)).await.unwrap();
+    assert!(host.report().insecure_site.is_some());
+    let cookie = [("Cookie", "sid=c00kie")];
+    host.http_request(request("GET", &safe.base, &cookie, None))
+        .await
+        .unwrap();
+    assert_eq!(host.report().insecure_site, None);
+
+    // It was sent them, even if nothing comes back.
+    host.http_request(get(&login)).await.unwrap();
+    assert!(host.report().insecure_site.is_some());
+    host.http_request(get(&closed)).await.unwrap_err();
+    assert_eq!(host.report().insecure_site, None);
+    assert_eq!(safe.seen()[0].all("cookie"), ["sid=c00kie"]);
+}
+
+/// Its credentials are in the address.
+#[tokio::test]
+async fn a_get_login_is_not_asked_for_over_plain_http() {
+    let proxy = Server::start(|_| respond(200, &[], "rows")).await;
+    let site = "http://8.8.8.8:8080";
+    let login = Url::parse(&format!("{site}/login")).unwrap();
+    // When the login shares its page with a search, either could be one.
+    for (login_urls, asked) in [(vec![login], 1), (Vec::new(), 0)] {
+        let host = GuestHost::new(HostOptions {
+            net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+            trusted_origins: trusting(&[site]),
+            login_urls,
+            login_by_get: true,
+            has_login: true,
+            ..options("lantern-plain-get-login")
+        });
+        let before = proxy.seen().len();
+        let _ = host.http_request(get(&format!("{site}/search"))).await;
+        let result = host
+            .http_request(get(&format!("{site}/login?key=p4sskey")))
+            .await;
+        assert!(matches!(result, Err(HttpError::Blocked(_))), "{result:?}");
+        assert_eq!(proxy.seen().len(), before + asked);
+        let report = host.report();
+        assert_eq!(report.insecure_site.as_deref(), Some("8.8.8.8:8080"));
+    }
+}
+
+/// The clearance is a cookie too, so the page Chrome rendered has to do.
+#[tokio::test]
+async fn a_clearance_is_neither_used_nor_kept_over_plain_http() {
+    let proxy = Server::start(|_| respond(403, &[], CHALLENGE)).await;
+    let solver = flaresolverr("earned", "rendered").await;
+    let host = GuestHost::new(HostOptions {
+        net: proxied_client(&[("MYDIA_PROXY_URL", &proxy.base)]).await,
+        flaresolverr: solving(&solver),
+        ..options("lantern-plain-clearance")
+    });
+    let url = "http://8.8.4.4:8080/search";
+    cleared(url);
+    for _ in 0..2 {
+        let response = host.http_request(get(url)).await.unwrap();
+        assert_eq!(response.body, b"rendered");
+        assert!(clearance_lookup(url, 0).is_none());
+    }
+    let seen = proxy.seen();
+    assert_eq!(seen.len(), 2);
+    assert!(seen.iter().all(|seen| seen.all("cookie").is_empty()));
+    assert!(!host.report().challenged);
 }
 
 #[tokio::test]
