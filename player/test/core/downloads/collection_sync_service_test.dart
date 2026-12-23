@@ -92,6 +92,47 @@ class _RecordingService extends Fake implements DownloadService {
 }
 
 void main() {
+  group('collectionDownloadProbe', () {
+    const show = ItemSummary(
+      ref: ItemRef(
+        sourceId: fakeSourceId,
+        kind: ItemKind.show,
+        externalId: 's1',
+      ),
+      title: 'Invented Series',
+    );
+    const empty = ItemSummary(
+      ref: ItemRef(
+        sourceId: fakeSourceId,
+        kind: ItemKind.show,
+        externalId: 's0',
+      ),
+      title: 'Invented Pilot',
+    );
+
+    test('is the first movie when there is one', () async {
+      final source = _SeasonedSource();
+      final ref = await collectionDownloadProbe(source, [show, fakeMovie(1)]);
+      expect(ref, fakeMovie(1).ref);
+      expect(source.childCalls, isEmpty);
+    });
+
+    test('is an episode for a collection of shows', () async {
+      // A Plex show has no file of its own, so asking about the show would
+      // answer that nothing can be downloaded.
+      final ref = await collectionDownloadProbe(_SeasonedSource(), [
+        empty,
+        show,
+      ]);
+      expect(ref?.kind, ItemKind.episode);
+      expect(ref?.externalId, 'e11');
+    });
+
+    test('is null when no show has an episode with a file', () async {
+      expect(await collectionDownloadProbe(_SeasonedSource(), [empty]), isNull);
+    });
+  });
+
   test(
     'queues movies and every episode of a show at the chosen option',
     () async {

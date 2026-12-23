@@ -112,6 +112,27 @@ Future<CollectionSyncResult> syncCollectionItems({
   );
 }
 
+/// The item whose download options stand for every one of [items]: the first
+/// movie, else the first episode with a file, since a server need not offer
+/// options for a show. Null when there is neither.
+Future<ItemRef?> collectionDownloadProbe(
+  MediaSource source,
+  List<ItemSummary> items,
+) async {
+  final movie = items.where((i) => i.ref.kind == ItemKind.movie).firstOrNull;
+  if (movie != null) return movie.ref;
+  for (final show in items.where((i) => i.ref.kind == ItemKind.show)) {
+    for (final season in await _seasonsOf(source, show.ref)) {
+      final episodes = await source.children(season.ref);
+      final episode = episodes.items
+          .where((e) => e.defaultVersionId != null)
+          .firstOrNull;
+      if (episode != null) return episode.ref;
+    }
+  }
+  return null;
+}
+
 /// Every item of [collectionId], following pages until the source says there
 /// are no more.
 Future<List<ItemSummary>> allCollectionItems(
