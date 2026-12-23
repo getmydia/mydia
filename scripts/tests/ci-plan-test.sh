@@ -67,14 +67,13 @@ internal() {
     '{attr: $attr, attrPath: [$attr], drvPath: $drv, outputs: {out: $out}}'
 }
 
+# player-p2p-so and its alias are one derivation.
 write_internal() {
   {
-    internal mixDepsCompiled-sqlite mix-deps-compiled
-    internal mixDepsCompiled-postgres mix-deps-compiled
-    internal mydiaTestBuild-sqlite mydia-test-build-sqlite
-    internal mydiaTestBuild-postgres mydia-test-build-postgres
-    internal dialyzer-plt dialyzer-plt
-    internal nifs-mydia_subsync ci-nif-mydia_subsync
+    internal player-codegen player-codegen
+    internal player-p2p-so p2p-so
+    internal p2p-so-alias p2p-so
+    internal cargoDeps-mydia_smb smb-deps
   } > "$FIXTURES/internal.jsonl"
 }
 write_internal
@@ -90,77 +89,58 @@ write_android cached
 
 # 1. Three checks, two cached: only the uncached one, no inputs.
 {
-  job ci-fileset-coverage cached
-  job elixir-format notBuilt elixir-format mix-deps-compiled
-  job rust-mydia_subsync-fmt cached
+  job guards cached
+  job rust-mydia_smb-fmt notBuilt rust-mydia_smb-fmt
+  job rust-plugins cached
 } > "$FIXTURES/checks.jsonl"
 : > "$STUB_LOG"
 out="$("$SCRIPT")" || note_failure "one uncached check: exited non-zero"
 expect_json "one uncached check" \
-  '{"inputs":[],"checks":[{"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"}]}' \
+  '{"inputs":[],"checks":[{"name":"rust","attrs":"checks.x86_64-linux.rust-mydia_smb-fmt","also":""}]}' \
   "$(matrices "$out")"
 grep -q -- '--flake \.#checks\.x86_64-linux ' "$STUB_LOG" || note_failure "checks not evaluated from .#checks.x86_64-linux"
 grep -q -- '--check-cache-status' "$STUB_LOG" || note_failure "--check-cache-status not passed"
 grep -q -- '--flake \.#checks\.x86_64-linux .*--select .*nixos-' "$STUB_LOG" \
   || note_failure "the nixos-* checks are evaluated: they belong to ci-nixos.yml"
 grep -q -- '--force-recurse' "$STUB_LOG" || note_failure "--force-recurse not passed"
-grep -q -- '--flake \.#legacyPackages\.x86_64-linux\.ciAndroid .*--check-cache-status' "$STUB_LOG" \
-  || note_failure "ciAndroid not evaluated with --check-cache-status"
-expect_json "cached stamp skips Build / Android" 'false' "$(jq -c .android <<<"$out")"
 
-# 2. Shared inputs: a ciInternal derivation that 2+ uncached checks still need
-#    is an input, named by its first alias; one needed by a single check, or a
-#    shared derivation outside ciInternal, is not. "local" is not "cached".
+# 2. Groups, and shared inputs. A ciInternal derivation that the uncached checks
+#    of two or more groups still need is an input, named by its first alias. One
+#    that only checks of a single group need (cargoDeps-mydia_smb) is not: that
+#    job builds it once anyway. Nor is a shared derivation outside ciInternal.
+#    "local" is not "cached", and a name no rule knows goes to `rust`.
 {
-  job test-sqlite-1 notBuilt test-sqlite-1 mydia-test-build-sqlite mix-deps-compiled some-shared-tool
-  job test-sqlite-2 notBuilt test-sqlite-2 mydia-test-build-sqlite mix-deps-compiled some-shared-tool
-  job dialyzer notBuilt dialyzer dialyzer-plt mix-deps-compiled
-  job test-postgres-1 notBuilt test-postgres-1 mydia-test-build-postgres
-  job rust-server-test local
-  job rust-mydia_subsync-test cached
-  job relay-test notBuilt relay-test
+  job player-web notBuilt player-web player-codegen some-shared-tool
+  job player-linux notBuilt player-linux player-codegen p2p-so
+  job player-icons notBuilt player-icons player-codegen
+  job player-l10n-test notBuilt player-l10n-test player-codegen
+  job player-analyze notBuilt player-analyze player-codegen
+  job player-test-web notBuilt player-test-web player-codegen
+  job player-test notBuilt player-test player-codegen
+  job player-e2e notBuilt player-e2e p2p-so
+  job rust-mydia_smb-test notBuilt rust-mydia_smb-test smb-deps some-shared-tool
+  job rust-mydia_smb-clippy local smb-deps
+  job rust-mydia_media_names-test cached
+  job guards notBuilt guards
+  job ci-crate-list notBuilt ci-crate-list
   job zz-unknown notBuilt zz-unknown
 } > "$FIXTURES/checks.jsonl"
-out="$("$SCRIPT")" || note_failure "shared inputs: exited non-zero"
-expect_json "shared inputs" '{
+out="$("$SCRIPT")" || note_failure "groups: exited non-zero"
+expect_json "groups and shared inputs" '{
   "inputs": [
-    {"name":"mixDepsCompiled-postgres","attr":"ciInternal.mixDepsCompiled-postgres","group":"other"},
-    {"name":"mydiaTestBuild-sqlite","attr":"ciInternal.mydiaTestBuild-sqlite","group":"other"}
+    {"name":"p2p-so-alias","attr":"ciInternal.p2p-so-alias"},
+    {"name":"player-codegen","attr":"ciInternal.player-codegen"}
   ],
   "checks": [
-    {"name":"dialyzer","attr":"checks.x86_64-linux.dialyzer","group":"lint"},
-    {"name":"relay-test","attr":"checks.x86_64-linux.relay-test","group":"relay"},
-    {"name":"rust-server-test","attr":"checks.x86_64-linux.rust-server-test","group":"server"},
-    {"name":"test-postgres-1","attr":"checks.x86_64-linux.test-postgres-1","group":"postgres"},
-    {"name":"test-sqlite-1","attr":"checks.x86_64-linux.test-sqlite-1","group":"sqlite"},
-    {"name":"test-sqlite-2","attr":"checks.x86_64-linux.test-sqlite-2","group":"sqlite"},
-    {"name":"zz-unknown","attr":"checks.x86_64-linux.zz-unknown","group":"other"}
+    {"name":"player","also":"",
+     "attrs":"checks.x86_64-linux.player-analyze checks.x86_64-linux.player-icons checks.x86_64-linux.player-l10n-test checks.x86_64-linux.player-linux checks.x86_64-linux.player-test-web checks.x86_64-linux.player-web"},
+    {"name":"player-e2e","attrs":"checks.x86_64-linux.player-e2e",
+     "also":"ciInternal.e2e-binaries-deps ciInternal.player-e2e-bundle"},
+    {"name":"player-test","attrs":"checks.x86_64-linux.player-test","also":""},
+    {"name":"rust","also":"",
+     "attrs":"checks.x86_64-linux.ci-crate-list checks.x86_64-linux.guards checks.x86_64-linux.rust-mydia_smb-clippy checks.x86_64-linux.rust-mydia_smb-test checks.x86_64-linux.zz-unknown"}
   ]
 }' "$(matrices "$out")"
-
-# 2b. A forced input (package-default, the release package player-e2e boots)
-#     is an input with a single consumer, so it builds from plan time rather
-#     than inside player-e2e after the test builds, and carries the
-#     attributes its job builds and pushes alongside it (`also`): the
-#     package's Mix dependencies, which are build-time inputs only and so
-#     never reach the cache with the package itself.
-internal package-default mydia-package >> "$FIXTURES/internal.jsonl"
-{
-  job player-e2e notBuilt player-e2e mydia-package
-  job elixir-format notBuilt elixir-format
-} > "$FIXTURES/checks.jsonl"
-out="$("$SCRIPT")" || note_failure "forced input: exited non-zero"
-expect_json "forced input, one consumer" '{
-  "inputs": [{"name":"package-default","attr":"ciInternal.package-default","group":"other",
-              "also":["ciInternal.package-mix-deps"]}],
-  "checks": [
-    {"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"},
-    {"name":"player-e2e","attr":"checks.x86_64-linux.player-e2e","group":"other",
-     "also":["ciInternal.e2e-binaries-deps","ciInternal.player-e2e-bundle"]}
-  ]
-}' "$(matrices "$out")"
-
-write_internal
 
 # 3. Everything cached: both matrices empty, printed as [] so the workflow's
 #    empty-matrix guards match; `all` still lists every check and every
@@ -168,30 +148,22 @@ write_internal
 #    plus the Android stamp and never the Android shell, whose closure holds
 #    the unfree SDK.
 {
-  job elixir-format cached
-  job test-sqlite-1 cached
+  job guards cached
+  job player-test cached
 } > "$FIXTURES/checks.jsonl"
 out="$("$SCRIPT")" || note_failure "all cached: exited non-zero"
 grep -q '"inputs":\[\],"checks":\[\],' <<<"$out" || note_failure "all cached: got '$out', wanted compact empty matrices"
 expect_json "all for pins" "$(jq -cn --arg o "$(outp '')" '[
-  {name: "dialyzer-plt", out: "\($o)dialyzer-plt"},
-  {name: "elixir-format", out: "\($o)elixir-format"},
-  {name: "mixDepsCompiled-postgres", out: "\($o)mix-deps-compiled"},
-  {name: "mixDepsCompiled-sqlite", out: "\($o)mix-deps-compiled"},
-  {name: "mydiaTestBuild-postgres", out: "\($o)mydia-test-build-postgres"},
-  {name: "mydiaTestBuild-sqlite", out: "\($o)mydia-test-build-sqlite"},
-  {name: "nifs-mydia_subsync", out: "\($o)ci-nif-mydia_subsync"},
   {name: "android-stamp", out: "\($o)stamp"},
-  {name: "test-sqlite-1", out: "\($o)test-sqlite-1"}
-] | sort_by(.name)')" "$(jq -c .all <<<"$out")"
+  {name: "cargoDeps-mydia_smb", out: "\($o)smb-deps"},
+  {name: "guards", out: "\($o)guards"},
+  {name: "p2p-so-alias", out: "\($o)p2p-so"},
+  {name: "player-codegen", out: "\($o)player-codegen"},
+  {name: "player-p2p-so", out: "\($o)p2p-so"},
+  {name: "player-test", out: "\($o)player-test"}
+]')" "$(jq -c .all <<<"$out")"
 
-# 3a. A stamp the cache lacks ("local" included) runs Build / Android; a
-#     ciAndroid pass without a stamp fails the plan rather than skipping it.
-for status in notBuilt local; do
-  write_android "$status"
-  out="$("$SCRIPT")" || note_failure "uncached stamp ($status): exited non-zero"
-  expect_json "uncached stamp ($status) runs Build / Android" 'true' "$(jq -c .android <<<"$out")"
-done
+# 3a. A ciAndroid pass without a stamp fails the plan: the pins would lose it.
 { job shell notBuilt; } > "$FIXTURES/android.jsonl"
 if "$SCRIPT" >/dev/null 2>&1; then
   note_failure "missing stamp: exited zero"
@@ -205,40 +177,28 @@ write_android cached
 } > "$FIXTURES/internal.jsonl.new"
 mv "$FIXTURES/internal.jsonl.new" "$FIXTURES/internal.jsonl"
 {
-  job test-sqlite-1 notBuilt test-sqlite-1 mydia-test-build-sqlite
-  job test-sqlite-2 notBuilt test-sqlite-2 mydia-test-build-sqlite
+  job player-test notBuilt player-test player-codegen
+  job player-web notBuilt player-web player-codegen
 } > "$FIXTURES/checks.jsonl"
 out="$("$SCRIPT")" || note_failure "entry without drvPath: exited non-zero"
-expect_json "entry without drvPath" '["mydiaTestBuild-sqlite"]' "$(jq -c '.inputs | map(.name)' <<<"$out")"
+expect_json "entry without drvPath" '["player-codegen"]' "$(jq -c '.inputs | map(.name)' <<<"$out")"
 if jq -e '.all | any(.name == "noDrv")' <<<"$out" >/dev/null; then
   note_failure "entry without drvPath or outputs listed for pins"
 fi
 write_internal
 
-# 4. Group classification of the real check name prefixes.
+# 4. An evaluation error fails the plan and names the attribute.
 {
-  for name in test-sqlite-3 test-postgres-2 elixir-lint ci-fileset-coverage \
-    rust-mydia_p2p-clippy rust-p2p-core-wasm rust-plugins rust-server-fmt; do
-    job "$name" notBuilt "$name"
-  done
-} > "$FIXTURES/checks.jsonl"
-out="$("$SCRIPT")" || note_failure "groups: exited non-zero"
-expect_json "groups" \
-  '{"ci-fileset-coverage":"lint","elixir-lint":"lint","rust-mydia_p2p-clippy":"rust","rust-p2p-core-wasm":"rust","rust-plugins":"rust","rust-server-fmt":"server","test-postgres-2":"postgres","test-sqlite-3":"sqlite"}' \
-  "$(jq -c '.checks | map({(.name): .group}) | add' <<<"$out")"
-
-# 5. An evaluation error fails the plan and names the attribute.
-{
-  job elixir-format notBuilt elixir-format
-  jq -cn '{attr: "test-sqlite-1", attrPath: ["test-sqlite-1"], error: "deps.nix is stale"}'
+  job guards notBuilt guards
+  jq -cn '{attr: "player-test", attrPath: ["player-test"], error: "pubspec.lock.json is stale"}'
 } > "$FIXTURES/checks.jsonl"
 if err="$("$SCRIPT" 2>&1 >/dev/null)"; then
   note_failure "eval error: exited zero"
 fi
-grep -q '^::error::.*test-sqlite-1.*deps.nix is stale' <<<"$err" || note_failure "eval error: no ::error:: naming the attribute"
+grep -q '^::error::.*player-test.*pubspec.lock.json is stale' <<<"$err" || note_failure "eval error: no ::error:: naming the attribute"
 
-# 6. nix-eval-jobs itself failing fails the plan.
-{ job elixir-format notBuilt elixir-format; } > "$FIXTURES/checks.jsonl"
+# 5. nix-eval-jobs itself failing fails the plan.
+{ job guards notBuilt guards; } > "$FIXTURES/checks.jsonl"
 if STUB_EXIT=1 "$SCRIPT" >/dev/null 2>&1; then
   note_failure "nix-eval-jobs failure: exited zero"
 fi
