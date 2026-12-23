@@ -37,6 +37,29 @@ class FakePlexServer {
     ('105', 'Nine Copper Bells', 2012),
   ];
 
+  /// The movie library groups 102 and 104 into this collection and hides
+  /// them, as Plex does with `collectionMode` 1 on the library.
+  static const grouped = {'102', '104'};
+
+  static const collection = {
+    'ratingKey': '601',
+    'type': 'collection',
+    'title': 'Harbour Cycle',
+    'subtype': 'movie',
+    'summary': 'Two films, one tide.',
+    'thumb': '/library/collections/601/composite/1700?width=400&height=600',
+    'childCount': 2,
+  };
+
+  static const smartCollection = {
+    'ratingKey': '602',
+    'type': 'collection',
+    'title': 'Recent Lights',
+    'subtype': 'show',
+    'smart': '1',
+    'childCount': 1,
+  };
+
   late final MockClient client = MockClient((request) async {
     requests.add(request);
     final path = request.url.path;
@@ -74,12 +97,46 @@ class FakePlexServer {
       case '/library/sections/1/all':
         final start = int.parse(q['X-Plex-Container-Start'] ?? '0');
         final size = int.parse(q['X-Plex-Container-Size'] ?? '50');
-        final page = movies.skip(start).take(size).toList();
+        // Plex groups a title-sorted, unfiltered listing only (checked
+        // against 1.43.6); any other listing answers flat.
+        final groups =
+            q['includeCollections'] == '1' &&
+            (q['sort'] ?? '').startsWith('titleSort') &&
+            q['unwatched'] == null;
+        final all = [
+          for (final m in movies)
+            if (!groups || !grouped.contains(m.$1)) _movie(m.$1, m.$2, m.$3),
+          if (groups) collection,
+        ];
+        final page = all.skip(start).take(size).toList();
         return _container({
           'offset': start,
           'size': page.length,
-          'totalSize': movies.length,
-          'Metadata': [for (final m in page) _movie(m.$1, m.$2, m.$3)],
+          'totalSize': all.length,
+          'Metadata': page,
+        });
+      case '/library/sections/1/collections':
+        return _container({
+          'size': 1,
+          'Metadata': [collection],
+        });
+      case '/library/sections/2/collections':
+        return _container({
+          'size': 1,
+          'Metadata': [smartCollection],
+        });
+      case '/library/collections/601/children':
+        final start = int.parse(q['X-Plex-Container-Start'] ?? '0');
+        // One title per page, so a caller has to follow the cursor.
+        final kids = [
+          _movie('102', 'Saltwater Clocks', 2021),
+          _movie('104', 'Paper Harbour', 2023),
+        ].skip(start).take(1).toList();
+        return _container({
+          'offset': start,
+          'size': kids.length,
+          'totalSize': 2,
+          'Metadata': kids,
         });
       case '/library/metadata/101':
         return _container({

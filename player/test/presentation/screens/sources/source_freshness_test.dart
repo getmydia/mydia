@@ -55,7 +55,10 @@ void main() {
     container
         .read(freshnessRegistryProvider.notifier)
         .publish(
-          SourceKeys.browse(FakeMediaSource.movies, const BrowseQuery()),
+          SourceKeys.browse(
+            FakeMediaSource.movies,
+            const BrowseQuery(groupCollections: true),
+          ),
           Freshness(
             fetchedAt: DateTime.now().subtract(const Duration(hours: 3)),
             isStale: true,

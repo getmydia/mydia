@@ -450,6 +450,17 @@ Library, unwatched, favorites and collection lists are one paged list per
 `LibraryPages`, `UnwatchedPages`, `FavoritePages`, `CollectionPages`), cached
 by `sourcePagesProvider`.
 
+A library screen browses with `BrowseQuery.groupCollections`, which lets the
+server put `ItemKind.collection` cards in the listing; a card opens the
+collection screen. Only Plex uses it, as `includeCollections=1`. Plex applies
+the library's `collectionMode` and each collection's own override itself
+(which cards appear, which titles they hide, and the paging), so the player
+never reads the mode. Checked against Plex 1.43.6: it groups only a listing
+sorted by title, and answers every other sort, and the unwatched filter, with
+plain titles. Everything else that browses (All servers, the home previews)
+leaves the flag off and lists every title, so a film inside a collection still
+merges with its copies on other servers.
+
 Plex, Jellyfin and Mydia movies, shows, seasons and episodes open on the same
 detail screens (`/s/:sourceId/movie|show|season|episode/:id`,
 `source_detail_routes.dart`), fed by `detail_providers.dart`.

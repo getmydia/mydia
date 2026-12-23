@@ -238,7 +238,10 @@ class JellyfinMediaSource extends MediaSource
         'Fields': 'ChildCount,$jellyfinIdFields',
         ...pageQuery,
       }),
-      ItemKind.movie || ItemKind.episode || ItemKind.video => null,
+      ItemKind.movie ||
+      ItemKind.episode ||
+      ItemKind.video ||
+      ItemKind.collection => null,
     };
     if (body == null) return const Page(items: []);
     if (parent.kind == ItemKind.show) {

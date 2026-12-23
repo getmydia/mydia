@@ -25,7 +25,9 @@ List<T> _list<T>(Object? value, T Function(Map<String, Object?>) item) => [
   for (final e in (value as List?) ?? const []) item(e as Map<String, Object?>),
 ];
 
-enum ItemKind { movie, show, season, episode, video, folder }
+/// [collection] is a card in a grouped library listing. It opens the
+/// collection's own screen and has no detail, watched state or playback.
+enum ItemKind { movie, show, season, episode, video, folder, collection }
 
 @immutable
 class ItemRef {
@@ -220,7 +222,7 @@ class ItemSummary {
   final int? durationSeconds;
   final UserState userState;
 
-  /// Seasons of a show, episodes of a season.
+  /// Seasons of a show, episodes of a season, titles in a collection.
   final int? childCount;
 
   /// Episode number, or season number for a season.

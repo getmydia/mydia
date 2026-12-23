@@ -11,6 +11,7 @@ import '../../core/sources/source.dart';
 import '../../core/sources/sources_providers.dart';
 import '../../domain/models/watch_status.dart';
 import '../../domain/sources/item.dart';
+import '../../l10n/l10n.dart';
 import 'artwork_image.dart';
 import 'controls/app_menu.dart' show CardContextMenuCallback;
 import 'focus_emphasis.dart';
@@ -59,6 +60,16 @@ ArtworkRequest? _resolved(
   };
 }
 
+/// The line under an item's title: how many titles a collection holds, else
+/// the item's subtitle or year.
+String? itemCaption(BuildContext context, ItemSummary item) {
+  final count = item.childCount;
+  if (item.ref.kind == ItemKind.collection && count != null) {
+    return context.l10n.collectionItemCount(count);
+  }
+  return item.subtitle ?? item.year?.toString();
+}
+
 class SourcePoster extends ConsumerWidget {
   const SourcePoster({
     super.key,
@@ -76,7 +87,7 @@ class SourcePoster extends ConsumerWidget {
   final ItemSummary item;
   final VoidCallback? onTap;
 
-  /// Replaces the item's own caption (its subtitle, else its year).
+  /// Replaces the item's own [itemCaption].
   final String? subtitle;
 
   /// Long-press on touch, secondary tap on desktop.
@@ -108,7 +119,7 @@ class SourcePoster extends ConsumerWidget {
         posterHeaders: request?.headers,
         posterCacheKey: request?.cacheKey,
         title: item.title,
-        subtitle: subtitle ?? item.subtitle ?? item.year?.toString(),
+        subtitle: subtitle ?? itemCaption(context, item),
         watchStatus: watchStatusFor(item.userState, item.durationSeconds),
         onTap: onTap,
         onContextMenu: onContextMenu,

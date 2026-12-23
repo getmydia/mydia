@@ -34,6 +34,14 @@ void main() {
     );
   });
 
+  test('a grouped library is cached apart from a flat one', () {
+    const library = LibraryRef(sourceId: _a, id: '3');
+    expect(
+      SourceKeys.browse(library, const BrowseQuery(groupCollections: true)),
+      isNot(SourceKeys.browse(library, const BrowseQuery())),
+    );
+  });
+
   test('calendar keys carry the date range', () {
     expect(
       SourceKeys.calendar(
