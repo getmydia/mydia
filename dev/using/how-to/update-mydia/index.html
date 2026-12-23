@@ -3528,13 +3528,7 @@ database the Rust server has used cannot go back to <code>:latest</code>.</p>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">mydia</span><span class="p">:</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:master-pg</span>
 </code></pre></div>
-<div class="admonition warning">
-<p class="admonition-title"><code>:master</code> is amd64 only</p>
-<p>The <code>:master</code> and <code>:master-pg</code> builds are <code>linux/amd64</code> and nothing else. They
-will not run on a Raspberry Pi, an arm64 server, or Apple Silicon. Only tagged
-releases are built multi-arch, so on arm64 hardware you are limited to <code>:latest</code>,
-<code>:beta</code>, or a pinned version.</p>
-</div>
+<p>Both tags are multi-arch: they run on x86-64 (amd64) and arm64, like the releases.</p>
 <p>The <code>:master</code> tag:</p>
 <ul>
 <li>May contain experimental features</li>
@@ -3543,8 +3537,6 @@ releases are built multi-arch, so on arm64 hardware you are limited to <code>:la
 <li>Moves only when a change passes its tests</li>
 <li>Is not covered by release notes, so read the commit log if something changes under you</li>
 </ul>
-<p>If you want pre-release builds on arm64, use <code>:beta</code> (or <code>:beta-pg</code>), which is
-published from tagged pre-releases and is multi-arch.</p>
 <p>Looking for player betas instead? See <a href="../beta-builds/">Try beta builds</a>, which covers every platform.</p>
 <h2 id="version-pinning">Version Pinning</h2>
 <p>Pin to a specific version for stability:</p>
