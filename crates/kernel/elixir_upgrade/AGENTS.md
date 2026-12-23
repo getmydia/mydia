@@ -23,9 +23,9 @@ Each step runs in one `Db::write_txn_with` transaction that takes `mydia_db::mig
 
 Database tests run on both backends. `Upgrade::unchecked` and `run_before(version)` (hidden from the docs, for tests) give the schema a step finds, also while later steps have no implementation.
 
-`tests/releases.rs` upgrades the database each old Elixir release leaves behind and compares the whole result, schema and rows, with what Elixir 0.21 made of the same database. A release that needs an unimplemented step must be refused instead; its test turns into the comparison once the step is registered.
+`tests/releases.rs` upgrades the database each old Elixir release leaves behind and compares the whole result, schema and rows, with what Elixir 0.21 made of the same database. A release that needs an unimplemented step must be refused instead; its test turns into the comparison once the step is registered. `UNWRITTEN` there lists the unimplemented steps exactly: remove a version when its step lands.
 
 - **Fixtures** (`tests/fixtures/<release>-<backend>.{start.sql,expected.json}.gz`) are built by `scripts/elixir-upgrade/fixtures.py`, which needs Docker: a release's first boot plus the rows of `scripts/elixir-upgrade/seed.json`, then the upgrade by 0.21. To cover a case, add its rows to `seed.json` and rebuild. Add a new release to the `releases!` list too. `--check` upgrades the committed starts again and compares.
-- **`dump`** (`tests/support/dump.rs`) renders a database for the comparison. The `dump` example writes `expected` with the same code. Its doc says what it hides: new ids, new times and JSON key order. After changing it, rebuild the fixtures.
-- **`tests/exceptions.toml`** lists the differences that are meant to be there, with a reason. One that matches nothing fails.
+- **`dump`** (`tests/support/dump.rs`) renders a database for the comparison. The `dump` example writes `expected` with the same code. Its doc says what it hides: new ids, new times and JSON key order. After changing it, run `fixtures.py --expected`, which leaves the starts alone.
+- **`tests/exceptions.toml`** lists the differences that are meant to be there, each with the accepted value and a reason. One that matches nothing, or another value, fails.
 - Seed ids start with `5eed`, seed dates are before 2026, and titles are invented. The script blanks what a boot generates in columns named like secrets.

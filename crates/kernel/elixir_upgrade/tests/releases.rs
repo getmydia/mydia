@@ -44,7 +44,45 @@ releases! {
     v0_20_0 "0.20.0": sqlite postgres;
 }
 
-/// The only migration without an implementation that 0.20.0 lacks.
+/// The steps that have no implementation yet. Remove a version with the commit
+/// that registers its step.
+const UNWRITTEN: &[i64] = &[
+    20_251_112_034_834, // populate_episode_air_dates_from_metadata
+    20_251_124_184_927, // convert_quality_profile_rules_to_standards
+    20_251_128_014_213, // add_specialized_library_types
+    20_251_129_041_018, // populate_media_file_relative_paths
+    20_260_322_000_000, // fix_episode_cascade_deletes
+    20_260_604_120_100, // add_metadata_source_to_media_items
+    20_260_628_000_000, // unify_quality_profiles
+    20_260_731_120_000, // mark_existing_trashed_files_as_missing
+    20_260_804_182_323, // backfill_excluded_sources
+    20_260_811_105_000, // make_media_server_url_nullable
+    20_260_811_173_217, // backfill_default_library_flags
+    20_260_812_170_000, // backfill_plex_links_seeded_at
+    20_260_813_215_500, // widen_all_varchar_columns_to_text
+    20_260_815_221_245, // archive_and_drop_mba_tables
+    20_260_817_143_638, // backfill_import_groups
+    20_260_830_143_721, // split_import_candidates_from_media_files
+    20_260_901_234_336, // fold_duplicate_media_files_and_enforce_path_uniqueness
+    20_260_902_200_320, // relink_existing_multi_episode_files
+    20_260_905_143_001, // backfill_usernames
+    20_260_906_003_007, // drop_legacy_media_items_tmdb_inline_unique
+    20_260_911_131_949, // move_remote_access_enabled_to_config_settings
+    20_260_920_043_401, // move_subtitle_language_to_downloads
+    20_260_922_084_004, // add_info_hash_to_release_blacklist
+    20_260_929_141_207, // plugin_contract_1_5
+    20_260_929_141_855, // migrate_plex_to_plugin
+    20_261_012_195_307, // refresh_watch_sync_mapping_inserted_at
+    20_261_013_015_421, // drop_legacy_config_settings_category_check
+    20_261_017_144_407, // backfill_eac3_audio_codec
+    20_261_024_164_324, // reset_default_interface_language
+    20_261_025_170_251, // fold_bdrip_into_bluray_in_quality_profiles
+    20_261_028_014_807, // unhide_missing_rows_with_trashed_bytes
+    20_261_123_155_008, // add_minimum_availability
+    20_261_210_172_735, // add_hero_to_saved_home_layouts
+];
+
+/// The only one of them that 0.20.0 lacks.
 const BLOCKS_THE_NEWEST: i64 = 20_261_210_172_735;
 
 /// Files written by a step go to the folder, removed with it.
@@ -67,12 +105,22 @@ async fn upgrades_as_elixir_does(release: &'static str, backend: Backend) {
     let db = fixture.load().await;
     let db = db.db();
     let start = fixture.dump(db).await;
+    let lacking = Upgrade::unchecked(db).await.unwrap().unwrap();
+    let unwritten: Vec<i64> = lacking
+        .missing()
+        .iter()
+        .copied()
+        .filter(|version| UNWRITTEN.contains(version))
+        .collect();
 
     let upgrade = match check(db).await {
-        Ok(upgrade) => upgrade.unwrap(),
+        Ok(upgrade) => {
+            assert_eq!(unwritten, [0; 0], "written: remove from UNWRITTEN");
+            upgrade.unwrap()
+        }
         Err(UpgradeError::Unsupported { versions }) => {
             eprintln!("{release} on {backend:?}: not compared, no step for {versions:?}");
-            assert!(!versions.is_empty());
+            assert_eq!(versions, unwritten, "UNWRITTEN is out of date");
             assert!(fixture.dump(db).await == start, "a refusal changed it");
             assert!(
                 exceptions_for(release, backend).is_empty(),

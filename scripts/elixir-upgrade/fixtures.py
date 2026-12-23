@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build the databases that prove the Rust upgrade equals Elixir's.
 
-Usage: scripts/elixir-upgrade/fixtures.py [name...] [--check] [--out DIR]
+Usage: scripts/elixir-upgrade/fixtures.py [name...] [--check | --expected] [--out DIR]
 
 A name is a release, for both its backends ("0.14.0"), or one fixture
 ("0.14.0-sqlite", "0.14.0-postgres"). Without names: all of them, or with
---check all the ones that exist.
+--check or --expected all the ones that exist.
 
 Per fixture, in crates/kernel/elixir_upgrade/tests/fixtures/:
 
@@ -15,7 +15,8 @@ Per fixture, in crates/kernel/elixir_upgrade/tests/fixtures/:
                              written by the crate's `dump` example
 
 --check upgrades each existing start again and compares the result with
-expected. It does not rebuild start, whose boot creates random ids.
+expected. It does not rebuild start, whose boot creates random ids. --expected
+does the same and writes the result, for a change to the dump alone.
 
 seed.json is a list of {"table", "since"?, "until"?, "row"}. A row is loaded
 when its table exists, the migration `since` has run and `until` has not.
@@ -303,22 +304,26 @@ def pretty(dump):
     return json.dumps(json.loads(dump), indent=1, sort_keys=True)
 
 
-def make(name, out, check, pg):
+def make(name, out, args, pg):
     """Builds or checks one fixture; returns what is wrong with it."""
     release, backend = name.split("-")
     start_path = out / f"{name}.start.sql.gz"
     expected_path = out / f"{name}.expected.json.gz"
     with tempfile.TemporaryDirectory(prefix="mydia-eu-") as config:
-        if check:
+        if args.check:
             dump = upgrade(read(start_path), backend, name, config, pg)
             old, new = pretty(read(expected_path)), pretty(dump)
             if old != new:
                 return capture.differences(old, new, "committed", "upgraded again")
             print(f"{name}: up to date", flush=True)
             return None
-        start = build_start(release, backend, name, config, pg)
+        if args.expected:
+            start = read(start_path)
+        else:
+            start = build_start(release, backend, name, config, pg)
         dump = upgrade(start, backend, name, config, pg)
-    write(start_path, start)
+    if not args.expected:
+        write(start_path, start)
     write(expected_path, dump)
     size = start_path.stat().st_size + expected_path.stat().st_size
     print(f"{name}: written, {size // 1024} KB", flush=True)
@@ -342,7 +347,9 @@ def names_of(release):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("names", nargs="*", metavar="name", help="release or fixture")
-    parser.add_argument("--check", action="store_true", help="compare, write nothing")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="compare, write nothing")
+    mode.add_argument("--expected", action="store_true", help="rewrite expected only")
     parser.add_argument("--out", type=pathlib.Path, default=FIXTURES, help="folder")
     args = parser.parse_args()
 
@@ -353,7 +360,7 @@ def main():
     if args.names:
         wanted = set(args.names)
         names = [n for n in known if n in wanted or n.split("-")[0] in wanted]
-    elif args.check:
+    elif args.check or args.expected:
         names = [n for n in known if (args.out / f"{n}.start.sql.gz").exists()]
     if not names:
         parser.error(f"no fixtures in {args.out}")
@@ -366,7 +373,7 @@ def main():
         server(any(n.endswith("postgres") for n in names)) as pg,
         concurrent.futures.ThreadPoolExecutor(JOBS) as pool,
     ):
-        runs = {pool.submit(attempt, n, args.out, args.check, pg): n for n in names}
+        runs = {pool.submit(attempt, n, args.out, args, pg): n for n in names}
         for run in concurrent.futures.as_completed(runs):
             if problem := run.result():
                 failed += 1

@@ -60,11 +60,7 @@ fn collect(
 
 impl fmt::Display for Difference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let text = |side: &Option<Value>| {
-            side.as_ref()
-                .map_or_else(|| "nothing".to_owned(), Value::to_string)
-        };
-        let (expected, actual) = (text(&self.expected), text(&self.actual));
+        let (expected, actual) = (text(self.expected.as_ref()), text(self.actual.as_ref()));
         // From shortly before they part: a table's definition is long.
         let same = expected
             .chars()
@@ -89,6 +85,11 @@ impl fmt::Display for Difference {
     }
 }
 
+/// A side of a difference as JSON text.
+fn text(side: Option<&Value>) -> String {
+    side.map_or_else(|| "nothing".to_owned(), Value::to_string)
+}
+
 /// A difference that is meant to be there.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -98,6 +99,8 @@ pub struct Exception {
     pub backend: String,
     /// The whole [`Difference::path`].
     pub path: String,
+    /// The accepted value as JSON text, or `nothing`.
+    pub actual: String,
     pub reason: String,
 }
 
@@ -130,15 +133,24 @@ pub fn backend_name(backend: Backend) -> &'static str {
     }
 }
 
-/// What is wrong with `found`: every difference without an exception, and
-/// every exception without a difference.
+/// What is wrong with `found`: every difference without an exception for its
+/// path and actual value, and every exception without a difference.
 pub fn problems(mut found: Vec<Difference>, exceptions: &[Exception]) -> Vec<String> {
     let mut problems = Vec::new();
     for exception in exceptions {
-        let before = found.len();
-        found.retain(|difference| difference.path != exception.path);
-        if found.len() == before {
-            problems.push(format!("this exception matches nothing: {exception:?}"));
+        match found.iter().position(|d| d.path == exception.path) {
+            None => problems.push(format!("this exception matches nothing: {exception:?}")),
+            Some(at) => {
+                let actual = text(found[at].actual.as_ref());
+                if actual == exception.actual {
+                    found.remove(at);
+                } else {
+                    // In full, to copy from.
+                    problems.push(format!(
+                        "{exception:?} accepts another value than\n{actual}"
+                    ));
+                }
+            }
         }
     }
     problems.extend(found.iter().map(Difference::to_string));

@@ -12,11 +12,17 @@
 //! - A version 4 UUID the starting database does not hold becomes
 //!   `<new table n>`, `n` being the rank of the row it identifies among the
 //!   table's new rows, so a reference to the wrong new row shows. One that
-//!   identifies no row is `<new>`.
-//! - A time from 2026-12-01 on that the starting database does not hold
-//!   becomes `<now 0000-00-00T00:00:00Z>`, which keeps its format. A date
-//!   without a time is replaced even when the starting database holds it,
-//!   because it holds the day it was made.
+//!   identifies no row is `<new>`. An `id` of 32 hexadecimal digits without
+//!   hyphens, which one migration writes, is `<new table n, no hyphens>`;
+//!   elsewhere such digits may be a hash and stay, unless they are such an id.
+//! - A time from 2026-12-01 to a day from now that the starting database does
+//!   not hold becomes `<now 0000-00-00T00:00:00>`, which keeps its format; what
+//!   follows it, such as a `Z`, stays behind it. PostgreSQL drops the zeros a
+//!   fraction ends in, so any fraction is `.0` there. It prints none for a time
+//!   that happens to have zero microseconds: about once in a million upgrades
+//!   per step the comparison fails for that reason, and passes when repeated.
+//! - A date without a time is replaced even when the starting database holds
+//!   it, because it holds the day it was made.
 //! - `schema_migrations.inserted_at` is left out, and the time in
 //!   `error_tracker_meta`, a count of seconds, is `<now>`.
 //! - Text holding a JSON object or array is `{"json": ..}`, so that key order
@@ -26,6 +32,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
+use chrono::{TimeDelta, Utc};
 use mydia_db::{Backend, Db};
 use regex::{Captures, Regex};
 use serde_json::{Map, Value, json};
@@ -42,25 +49,39 @@ fn regex(pattern: &str) -> Regex {
 static UUID: LazyLock<Regex> = LazyLock::new(|| {
     regex(r"\b[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b")
 });
+static BARE_ID: LazyLock<Regex> = LazyLock::new(|| regex(r"^[0-9a-f]{32}$"));
+/// A UUID, or 32 digits that may be one.
+static ANY_ID: LazyLock<Regex> =
+    LazyLock::new(|| regex(&format!(r"{}|\b[0-9a-f]{{32}}\b", UUID.as_str())));
 static BLOB: LazyLock<Regex> = LazyLock::new(|| regex(r"X'([0-9A-Fa-f]{32})'"));
 static TIME: LazyLock<Regex> =
     LazyLock::new(|| regex(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d:\d\d(?:\.\d+)?)?"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+"));
 
 /// The ids and times a database holds before the upgrade.
-pub struct KnownIds(HashSet<String>);
+pub struct KnownIds {
+    held: HashSet<String>,
+    /// A later time than this is not the time of the upgrade.
+    latest: String,
+}
 
 impl KnownIds {
     /// Those in `sql`, the text of the database.
     pub fn in_sql(sql: &str) -> Self {
-        let uuids = UUID.find_iter(sql).map(|id| id.as_str().to_owned());
+        let ids = ANY_ID.find_iter(sql).map(|id| id.as_str().to_owned());
         let blobs = BLOB.captures_iter(sql).map(|hex| hyphenated(&hex[1]));
         let times = TIME.find_iter(sql).map(|time| comparable(time.as_str()));
-        Self(uuids.chain(blobs).chain(times).collect())
+        let latest = Utc::now() + TimeDelta::days(1);
+        Self {
+            held: ids.chain(blobs).chain(times).collect(),
+            latest: latest.format("%Y-%m-%dT%H:%M:%S").to_string(),
+        }
     }
 
     fn is_new_time(&self, time: &str) -> bool {
-        time >= RECENT && (time.len() == RECENT.len() || !self.0.contains(&comparable(time)))
+        let is_date = time.len() == RECENT.len();
+        let time = comparable(time);
+        time.as_str() >= RECENT && time <= self.latest && (is_date || !self.held.contains(&time))
     }
 }
 
@@ -180,6 +201,11 @@ const POSTGRES_SCHEMA: Queries = &[
          AND NOT EXISTS (SELECT FROM pg_depend WHERE objid = p.oid AND deptype = 'e')",
     ),
     (
+        "view",
+        "SELECT json_build_array(relname, pg_get_viewdef(oid))::text FROM pg_class \
+         WHERE relnamespace = current_schema()::regnamespace AND relkind IN ('v', 'm')",
+    ),
+    (
         "enum",
         "SELECT json_build_array(typname, string_agg(enumlabel, ', ' ORDER BY enumsortorder))::text \
          FROM pg_type t JOIN pg_enum ON enumtypid = t.oid \
@@ -295,12 +321,12 @@ fn without_new_times(text: &str, backend: Backend, start: &KnownIds) -> String {
         if !start.is_new_time(time) {
             return time.to_owned();
         }
-        // PostgreSQL drops the zeros a fraction ends in.
-        let kept = match backend {
-            Backend::Sqlite => time,
-            Backend::Postgres => time.split('.').next().unwrap(),
-        };
-        let format = kept.replace(|c: char| c.is_ascii_digit(), "0");
+        let mut format = time.replace(|c: char| c.is_ascii_digit(), "0");
+        if backend == Backend::Postgres
+            && let Some(point) = format.find('.')
+        {
+            format.replace_range(point.., ".0");
+        }
         format!("<now {format}>")
     })
     .into_owned()
@@ -319,27 +345,40 @@ fn map_text(value: &Value, change: &impl Fn(&str) -> String) -> Value {
     }
 }
 
+/// The id of a row, when it is new.
+fn new_id<'a>(row: &'a Value, start: &KnownIds) -> Option<&'a str> {
+    let id = row["id"].as_str().or_else(|| row["id"]["blob"].as_str())?;
+    let is_id = UUID.is_match(id) || BARE_ID.is_match(id);
+    (is_id && !start.held.contains(id)).then_some(id)
+}
+
 /// What to call each new id that identifies a row: the table and the row's
 /// rank by content, new ids aside. Rows with the same content share a name.
 fn new_ids(tables: &BTreeMap<String, Vec<Value>>, start: &KnownIds) -> HashMap<String, String> {
+    let unnamed: HashMap<String, String> = tables
+        .values()
+        .flatten()
+        .filter_map(|row| new_id(row, start))
+        .map(|id| (id.to_owned(), "<new>".to_owned()))
+        .collect();
     let mut names = HashMap::new();
     for (table, rows) in tables {
         let mut contents: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for row in rows {
-            let id = row["id"].as_str().or_else(|| row["id"]["blob"].as_str());
-            if let Some(id) = id
-                && UUID.is_match(id)
-                && !start.0.contains(id)
-            {
-                let content = canonical(&renamed(row, start, &HashMap::new()));
+            if let Some(id) = new_id(row, start) {
+                let content = canonical(&renamed(row, start, &unnamed));
                 contents.entry(content).or_default().push(id.to_owned());
             }
         }
         for (rank, ids) in (1..).zip(contents.into_values()) {
-            names.extend(
-                ids.into_iter()
-                    .map(|id| (id, format!("<new {table} {rank}>"))),
-            );
+            for id in ids {
+                let form = if BARE_ID.is_match(&id) {
+                    ", no hyphens"
+                } else {
+                    ""
+                };
+                names.insert(id, format!("<new {table} {rank}{form}>"));
+            }
         }
     }
     names
@@ -347,14 +386,19 @@ fn new_ids(tables: &BTreeMap<String, Vec<Value>>, start: &KnownIds) -> HashMap<S
 
 fn renamed(row: &Value, start: &KnownIds, names: &HashMap<String, String>) -> Value {
     map_text(row, &|text| {
-        UUID.replace_all(text, |found: &Captures<'_>| {
-            let id = &found[0];
-            if start.0.contains(id) {
-                return id.to_owned();
-            }
-            names.get(id).cloned().unwrap_or_else(|| "<new>".to_owned())
-        })
-        .into_owned()
+        ANY_ID
+            .replace_all(text, |found: &Captures<'_>| {
+                let id = &found[0];
+                if start.held.contains(id) {
+                    return id.to_owned();
+                }
+                names.get(id).cloned().unwrap_or_else(|| {
+                    // Digits that identify no row are not known to be an id.
+                    let kept = if BARE_ID.is_match(id) { id } else { "<new>" };
+                    kept.to_owned()
+                })
+            })
+            .into_owned()
     })
 }
 

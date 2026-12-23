@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use chrono::{TimeDelta, Utc};
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::{Backend, Db};
 use mydia_elixir_upgrade::{Dirs, check};
@@ -207,13 +208,16 @@ async fn ids_from_the_start_are_kept() {
 #[tokio::test]
 async fn only_new_times_are_hidden() {
     let start = "('2026-12-23 10:00:00', '2025-06-01 12:00:00')";
+    let in_an_hour = (Utc::now() + TimeDelta::hours(1)).format("%Y-%m-%dT%H:%M:%S");
     for backend in backends() {
         let mut shown = Vec::new();
         for at in [
             "2025-06-02T12:00:00", // not recent
             "2026-12-23T10:00:00", // already in the start
             "2026-12-23T10:00:01",
-            "2030-01-01T00:00:00.123400",
+            "2026-12-23T10:00:01.123400",
+            &in_an_hour.to_string(),
+            "9000-01-01T00:00:00",
         ] {
             let insert = format!("INSERT INTO probe (name, at) VALUES ('x', '{at}')");
             let rows = probe(backend, start, &[&insert]).await;
@@ -222,7 +226,7 @@ async fn only_new_times_are_hidden() {
         }
         let fraction = match backend {
             Backend::Sqlite => "<now 0000-00-00T00:00:00.000000>",
-            Backend::Postgres => "<now 0000-00-00T00:00:00>",
+            Backend::Postgres => "<now 0000-00-00T00:00:00.0>",
         };
         assert_eq!(
             shown,
@@ -230,7 +234,9 @@ async fn only_new_times_are_hidden() {
                 "2025-06-02T12:00:00",
                 "2026-12-23T10:00:00",
                 "<now 0000-00-00T00:00:00>",
-                fraction
+                fraction,
+                "<now 0000-00-00T00:00:00>",
+                "9000-01-01T00:00:00",
             ],
             "{backend:?}"
         );
@@ -266,23 +272,71 @@ async fn sqlite_values_keep_their_type() {
     assert_eq!(row["id"], json!({"blob": "<new probe 1>"}));
 }
 
+#[tokio::test]
+async fn ids_without_hyphens_are_new_but_hashes_are_not() {
+    let hash = "00112233445566778899aabbccddeeff";
+    let rows = async |ids: [&str; 2]| {
+        let [north, south] = ids.map(|id| id.replace('-', ""));
+        let probes = format!(
+            "INSERT INTO probe (id, name) VALUES ('{north}', 'north'), ('{south}', '{hash}')"
+        );
+        let child = format!("INSERT INTO child VALUES ('{north}')");
+        probe(Backend::Sqlite, "", &[&probes, &child]).await
+    };
+    let [a, b] = NEW;
+    let first = rows([a, b]).await;
+    assert_eq!(first, rows([b, a]).await);
+    let names = ["<new probe 1, no hyphens>", "<new probe 2, no hyphens>"];
+    assert_eq!(first["probe"][names[0]]["name"], hash);
+    let child = first["child"].as_object().unwrap().values().next().unwrap();
+    assert_eq!(child["probe_id"], names[1]);
+}
+
+#[tokio::test]
+async fn a_changed_view_shows() {
+    for backend in backends() {
+        let mut dumps = Vec::new();
+        for column in ["username", "email"] {
+            let db = upgraded_baseline(backend).await;
+            let view = format!("CREATE VIEW probe AS SELECT {column} AS name FROM users");
+            execute_all(db.db(), &[&view]).await;
+            dumps.push(dump(db.db(), &known()).await);
+        }
+        let found = differences(&dumps[0], &dumps[1]);
+        assert_eq!(paths(&found), ["schema/view/probe"], "{backend:?}");
+    }
+}
+
 #[test]
 fn an_exception_covers_one_path_and_must_match() {
-    let exception = |path: &str| Exception {
+    let exception = |path: &str, actual: &str| Exception {
         release: "0.14.0".to_owned(),
         backend: "sqlite".to_owned(),
         path: path.to_owned(),
+        actual: actual.to_owned(),
         reason: "a test".to_owned(),
     };
     let found = || differences(&json!({"a": {"b": 1, "c": 2}}), &json!({"a": {"b": 2}}));
     assert_eq!(paths(&found()), ["a/b", "a/c"]);
 
     assert_eq!(
-        problems(found(), &[exception("a/b"), exception("a/c")]),
+        problems(
+            found(),
+            &[exception("a/b", "2"), exception("a/c", "nothing")]
+        ),
         [""; 0]
     );
-    let rest = problems(found(), &[exception("a/b")]);
+    let rest = problems(found(), &[exception("a/b", "2")]);
     assert_eq!(rest, ["a/c\n    expected 2\n    actual   nothing"]);
-    let stale = problems(Vec::new(), &[exception("a")]);
+    let stale = problems(Vec::new(), &[exception("a", "2")]);
     assert!(stale[0].contains("matches nothing"), "{stale:?}");
+    let other = problems(
+        found(),
+        &[exception("a/b", "3"), exception("a/c", "nothing")],
+    );
+    assert_eq!(other.len(), 2, "{other:?}");
+    assert!(
+        other[0].ends_with("accepts another value than\n2"),
+        "{other:?}"
+    );
 }
