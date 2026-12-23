@@ -271,13 +271,15 @@ without the App's secrets still works; it just never retries.
 ## Dependabot: cadence, groups and the fixup
 
 `.github/dependabot.yml` runs monthly, in multi-ecosystem groups plus
-nix and actions:
+the server workspace, nix and actions:
 
 | Group | Covers |
 |---|---|
 | `player` | pub, the player's Rust crate, both fastlane Gemfiles |
-| `rust` | the server workspace, `crates/shared/*`, `plugins/*` |
-| `tooling` | `/web`, `/site`, `/docs` |
+| `server` | the root Cargo workspace |
+| `wasmtime` | wasmtime in that workspace, alone because it needs a new Cardigann engine release and pin (above) before its checks pass |
+| `rust` | `/web`, the crates outside the workspace, `plugins/*` |
+| `tooling` | `/site`, `/scripts/appcast`, `/docs` |
 | `nix` | `flake.lock`, and `devenv.lock` through the fixup (below) |
 | `actions` | github-actions, alone because the gate cannot merge it (above) |
 
