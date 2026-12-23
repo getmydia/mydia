@@ -1,6 +1,6 @@
 # jobs
 
-Kernel crate `mydia-jobs`: the in-house replacement for Oban, on Oban's own `oban_jobs` table, on SQLite and Postgres. Decision record: `docs/decisions/0001-jobs.md` (its "Requirements for the jobs-kernel plan" is the spec). Semantics follow Oban 2.24.2 (`../mydia/deps/oban`), with the Lite engine's behaviour on SQLite and Basic's on Postgres.
+Kernel crate `mydia-jobs`: the in-house replacement for Oban, on Oban's own `oban_jobs` table, on SQLite and Postgres. Decision record: `docs/decisions/0001-jobs.md` (its "Requirements for the jobs-kernel plan" is the spec). Semantics follow Oban 2.24.2 (`deps/oban` in the Elixir checkout), with the Lite engine's behaviour on SQLite and Basic's on Postgres.
 
 Depends on `mydia-db`, `mydia-config`, `mydia-core`, `mydia-events` only. Every backend-specific SQL fragment comes from `mydia_db::dialect` (`advisory_xact_lock`, `lock_skip_locked`, `comparable_timestamp`, `json_contains`, `json_contained_by`) and every encoding from `mydia_db::types` (`UtcMicros`, `JsonMap`, `TextArray`, `JsonArray`); `src/sql.rs` builds everything else with SeaQuery.
 
