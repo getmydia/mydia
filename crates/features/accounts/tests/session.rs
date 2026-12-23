@@ -354,6 +354,7 @@ async fn setup_creates_admin_and_logs_in() {
         assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
         assert_eq!(res.body["user"]["username"], "admin");
         assert_eq!(res.body["user"]["role"], "admin");
+        assert_eq!(res.body["user"]["preferences"]["onboarding"], "pending");
         assert!(
             res.body
                 .get("generated_password")

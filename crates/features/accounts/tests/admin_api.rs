@@ -259,7 +259,12 @@ async fn create_user_auto_password_returns_it_once() {
                 json!({"username": "carol", "password": password}).to_string(),
             ))
             .unwrap();
-        assert_eq!(app.send(req).await.status, StatusCode::OK);
+        let signed_in = app.send(req).await;
+        assert_eq!(signed_in.status, StatusCode::OK);
+        assert_eq!(
+            signed_in.body["user"]["preferences"]["onboarding"],
+            "pending"
+        );
         // The list does not repeat it.
         let list = app.call("GET", "/users", None, &cookie).await;
         assert!(!list.body.to_string().contains(&password));

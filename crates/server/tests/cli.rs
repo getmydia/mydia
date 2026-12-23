@@ -86,6 +86,15 @@ async fn user_add_takes_an_optional_email() {
     );
     let out = stdout(cli(&dir, "mydia", &["user", "list"]));
     assert!(out.contains("Users (2):"), "{out}");
+
+    let prefs = query_one(
+        &db_url(&dir),
+        "SELECT p.preferences FROM user_preferences p JOIN users u ON u.id = p.user_id \
+         WHERE u.username = 'cleo'",
+    )
+    .await
+    .expect("a new account stores its preferences");
+    assert!(prefs.contains("pending"), "{prefs}");
 }
 
 #[tokio::test]

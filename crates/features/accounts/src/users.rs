@@ -28,6 +28,7 @@ use crate::crypto::jwt::Issuer;
 use crate::crypto::password;
 use crate::entities::{user_passkeys, user_recovery_codes, users};
 use crate::hooks::PluginUserData;
+use crate::prefs::insert_pending;
 
 const SETUP_DONE: &str = "setup already completed";
 /// `AdminUsersLive.role_update_error/1`.
@@ -474,7 +475,9 @@ impl Accounts {
                         return Ok(Err(AccountsError::invalid(field, TAKEN)));
                     }
                 }
-                Ok(Ok(to_user(model.insert(txn).await?)))
+                let user = model.insert(txn).await?;
+                insert_pending(txn, user.id.0, now).await?;
+                Ok(Ok(to_user(user)))
             })
         })
         .await

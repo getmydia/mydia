@@ -19,7 +19,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::{App, b64, backends_or_sqlite, fx};
 use mydia_accounts::crypto::jwt::Issuer;
-use mydia_accounts::entities::users;
+use mydia_accounts::entities::{user_preferences, users};
 use mydia_accounts::oidc::{
     OidcConfig, OidcHttpError, OidcTransport, OidcUnlinkBlocker, OidcUserAttrs,
 };
@@ -31,7 +31,7 @@ use mydia_events::EventBus;
 use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{SigningKey, VerifyingKey};
 use p256::elliptic_curve::Generate as _;
-use sea_orm::EntityTrait as _;
+use sea_orm::{EntityTrait as _, PaginatorTrait as _};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use std::sync::Arc as StdArc;
@@ -996,6 +996,59 @@ async fn callback_links_by_verified_email_only() {
         .unwrap()
         .unwrap();
     assert_ne!(created.id, local.id);
+}
+
+#[tokio::test]
+async fn first_sso_sign_in_starts_onboarding() {
+    for backend in backends_or_sqlite() {
+        let idp = FakeIdp::new("https://idp.example.test");
+        let app = oidc_app(backend, idp.clone(), &[]).await;
+        let accounts = app.accounts();
+        let sign_in = async |claims: Value| {
+            let started = start_oidc(&app).await;
+            idp.prepare(
+                &started.params["nonce"],
+                app.clock.now().timestamp(),
+                claims,
+            );
+            callback(&app, &started, None, "code")
+                .await
+                .location()
+                .to_owned()
+        };
+
+        let claims = json!({"sub": "sub-new", "email": "fresh@example.test"});
+        assert_eq!(sign_in(claims.clone()).await, "/");
+        let user = accounts
+            .get_user_by_oidc("sub-new", "oidc")
+            .await
+            .unwrap()
+            .unwrap();
+        let prefs = accounts.preferences(user.id).await.unwrap();
+        assert_eq!(prefs["onboarding"], "pending");
+
+        // Later sign-ins leave the answer alone.
+        accounts
+            .update_preferences(
+                user.id,
+                Map::from_iter([("onboarding".to_owned(), json!("done"))]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(sign_in(claims).await, "/");
+        let prefs = accounts.preferences(user.id).await.unwrap();
+        assert_eq!(prefs["onboarding"], "done");
+
+        // A refused account leaves no rows behind.
+        let taken = json!({"sub": "sub-other", "email": "fresh@example.test"});
+        assert_eq!(sign_in(taken).await, "/auth/login?error=oidc_email_taken");
+        assert_eq!(accounts.user_count().await.unwrap(), 1);
+        let rows = user_preferences::Entity::find()
+            .count(app.state.db.conn())
+            .await
+            .unwrap();
+        assert_eq!(rows, 1);
+    }
 }
 
 #[tokio::test]
