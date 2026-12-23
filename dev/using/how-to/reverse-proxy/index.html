@@ -1334,10 +1334,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#websocket-configuration" class="md-nav__link">
+  <a href="#live-updates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        WebSocket Configuration
+        Live Updates
       
     </span>
   </a>
@@ -3575,10 +3575,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#websocket-configuration" class="md-nav__link">
+  <a href="#live-updates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        WebSocket Configuration
+        Live Updates
       
     </span>
   </a>
@@ -3667,7 +3667,7 @@
 
 
 <h1 id="putting-mydia-behind-a-reverse-proxy">Putting Mydia Behind a Reverse Proxy</h1>
-<p>This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS, WebSocket, and origin-checking settings a reverse proxy needs.</p>
+<p>This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS, live-update, and origin-checking settings a reverse proxy needs.</p>
 <h2 id="reverse-proxy-configuration">Reverse Proxy Configuration</h2>
 <h3 id="nginx">Nginx</h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">server</span><span class="w"> </span><span class="p">{</span>
@@ -3715,13 +3715,14 @@ That is the only configuration in which generated links are correct.</p>
 and break. The one place this is fatal rather than cosmetic is OIDC login: see
 <a href="../sso-oidc/#redirect-uri">SSO / OIDC</a> for the workaround.</p>
 </div>
-<h2 id="websocket-configuration">WebSocket Configuration</h2>
-<p>For LiveView real-time features to work through a reverse proxy, ensure WebSocket connections are properly proxied:</p>
-<ul>
-<li>Nginx: Include <code>proxy_set_header Upgrade</code> and <code>Connection "upgrade"</code></li>
-<li>Traefik: Automatic WebSocket support</li>
-<li>Caddy: Automatic WebSocket support</li>
-</ul>
+<h2 id="live-updates">Live Updates</h2>
+<p>The web UI receives download progress, scan results and other live updates as
+Server-Sent Events, one long-lived response from <code>/api/v1/events</code>. Traefik and
+Caddy pass it on as it is, and Mydia asks Nginx not to buffer it
+(<code>X-Accel-Buffering: no</code>), so the configurations above need nothing more.</p>
+<p>If the UI only updates after a page reload, check that your proxy does not
+override this: in Nginx, remove <code>proxy_ignore_headers X-Accel-Buffering</code> or set
+<code>proxy_buffering off</code>.</p>
 <h2 id="origin-checking">Origin Checking</h2>
 <p>By default, Mydia checks WebSocket origins for security. Configure as needed:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Allow all origins (for IP-based access)</span>
