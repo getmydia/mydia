@@ -303,6 +303,14 @@ msgid "Query must be a non-empty string"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "Refused to send a form to %{site}, which is not one of this indexer's hosts"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Refused to send a login or form to %{site}, which is not reached over https"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "Request failed: %{reason}"
 msgstr ""
 
@@ -622,6 +630,10 @@ msgstr[1] ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "it no longer exists"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "it stopped unexpectedly"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
