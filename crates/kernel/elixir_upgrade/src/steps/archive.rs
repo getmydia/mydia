@@ -32,8 +32,8 @@ const VOLUME: &str = "/data";
 
 /// Writes the tables of music, books and adult videos to files, then drops
 /// them. Their libraries stay, with the files other tables hold for them, as
-/// unmonitored `mixed` ones: scanned as such, every file that is no video
-/// would count as deleted.
+/// unmonitored `mixed` ones. A scan of such a library finds the videos in it
+/// and leaves every other file alone.
 pub(super) async fn archive_and_drop_mba_tables(ctx: &StepCtx<'_>) -> Result<(), StepError> {
     let mut tables = Vec::new();
     for table in TABLES {
@@ -161,9 +161,9 @@ async fn convert_libraries(ctx: &StepCtx<'_>) -> Result<(), StepError> {
             id,
             kind,
             path,
-            "Stopped monitoring a library of a kind that is no longer supported. Its files are \
-             untouched. Remove it or point it at videos; monitored as it is, its other files \
-             would be moved to the trash"
+            "Stopped monitoring a library of a kind that is no longer supported. It is a mixed one \
+             now and its files are untouched. Remove it, or point it at videos: a scan finds \
+             nothing else"
         );
     }
     ctx.txn

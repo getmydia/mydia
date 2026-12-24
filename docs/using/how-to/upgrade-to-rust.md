@@ -112,15 +112,16 @@ this:
   a new folder in `/config/archives`, whose name starts with `mba-`, with one
   `.ndjson` file for each table. The log gives the full path. Keep the folder if you
   want the data.
-- **The libraries stay in the list, but are no longer monitored.** Your files stay
-  where they are.
+- **The libraries stay in the list as Mixed ones, but are no longer monitored.** No
+  file in them is moved or deleted. Remove them, or point them at a folder of videos.
+  If you monitor one as it is, a scan finds only the videos in it and leaves every
+  other file alone.
 - **Files without a movie or an episode move to the import page**, where you can
   match them. A few cannot, such as files that were in the trash or outside every
   library. Mydia forgets those and names each one in the log. The files stay on disk.
-
-!!! warning "Do not monitor these libraries again"
-    The next scan of a monitored library moves files that are not videos to the trash,
-    your music and books included.
+  Versions 0.1 to 0.4 did not store a library that was set only in the environment,
+  so all its unmatched files are among them. To find them again, start a scan of that
+  library on the import page.
 
 ## Go back
 
