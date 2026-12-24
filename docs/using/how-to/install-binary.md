@@ -29,12 +29,13 @@ in.
 ## Linux
 
 The binary has no dependencies and runs on any distribution. Unpack it and create
-a user for it:
+a user for it. On an arm64 machine, set `ARCH=arm64`:
 
 ```bash
-curl -LO https://github.com/getmydia/mydia/releases/latest/download/mydia-server-linux-x64.tar.gz
-sudo tar -xzf mydia-server-linux-x64.tar.gz -C /opt
-sudo mv /opt/mydia-server-linux-x64 /opt/mydia
+ARCH=x64
+curl -LO "https://github.com/getmydia/mydia/releases/latest/download/mydia-server-linux-$ARCH.tar.gz"
+sudo tar -xzf "mydia-server-linux-$ARCH.tar.gz" -C /opt
+sudo mv "/opt/mydia-server-linux-$ARCH" /opt/mydia
 sudo useradd --system --home-dir /var/lib/mydia --shell /usr/sbin/nologin mydia
 ```
 

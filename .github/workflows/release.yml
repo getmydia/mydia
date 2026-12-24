@@ -233,6 +233,8 @@ jobs:
   server-player:
     name: Server / Web player
     needs: prepare
+    permissions:
+      contents: read
     uses: ./.github/workflows/build-player-web.yml
     with:
       sha: ${{ needs.prepare.outputs.sha }}
@@ -368,6 +370,8 @@ jobs:
   server-macos:
     name: Server / macOS
     needs: [prepare, server-player]
+    permissions:
+      contents: read
     uses: ./.github/workflows/release-server.yml
     with:
       platform: macos
@@ -384,6 +388,8 @@ jobs:
   server-windows:
     name: Server / Windows
     needs: [prepare, server-player]
+    permissions:
+      contents: read
     uses: ./.github/workflows/release-server.yml
     with:
       platform: windows
