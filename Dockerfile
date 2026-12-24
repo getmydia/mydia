@@ -150,6 +150,11 @@ RUN cargo build --profile "$SERVER_PROFILE" --locked -p mydia-server --bin mydia
     install -D "target/$SERVER_PROFILE/mydia" /out/mydia && \
     rm -rf target
 
+# The binary alone, for release.yml to export and attach to the release: being
+# static, it runs on any Linux distribution, not only in this image.
+FROM scratch AS server-binary
+COPY --from=server /out/mydia /mydia
+
 # ── rqbit: the built-in torrent engine ───────────────────────────────────────
 FROM rust-toolchain AS rqbit
 ARG RQBIT_VERSION=9.0.1

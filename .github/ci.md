@@ -93,7 +93,8 @@ the Nix checks, `Server`, `Rust / SMB integration` and `Docker`, and then points
   they test is in the image.
 - **No macOS runner starts on a push or a pull request.** GitHub is short on them.
   The server's macOS tests run in `release-server.yml` and the macOS player builds
-  in the release (`player-macos.yml`). Dispatch `release-server.yml`, or
+  in the release (`player-macos.yml`). Dispatch `release-server.yml`
+  (`-f platform=macos`), or
   `player-ondemand.yml` with `build_macos`, to check a branch.
 - **The image is not a release build.** It uses the `next` Cargo profile
   (`SERVER_PROFILE` in the `Dockerfile`): release without LTO and with 16 codegen

@@ -109,6 +109,7 @@ nav:
       - How-to guides:
           - using/how-to/index.md
           - using/how-to/install-docker-compose.md
+          - using/how-to/install-server-binary.md
           - using/how-to/connect-download-client.md
           - using/how-to/connect-indexer.md
           - using/how-to/cardigann-indexers.md
