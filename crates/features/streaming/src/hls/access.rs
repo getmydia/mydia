@@ -52,7 +52,7 @@ pub fn spawn_watcher(state: &AppState, manager: &Arc<HlsManager>) {
 /// play (every session when the user is gone). As in Elixir, a file that
 /// fails to authorize for any reason ends its session; a principal that
 /// cannot be loaded at all leaves the sessions alone.
-pub async fn revoke_stale(state: &AppState, manager: &HlsManager, user_id: Uuid) -> usize {
+pub async fn revoke_stale(state: &AppState, manager: &Arc<HlsManager>, user_id: Uuid) -> usize {
     let Some(auth) = state.services.get::<dyn Authenticator>() else {
         return 0;
     };

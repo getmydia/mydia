@@ -708,7 +708,9 @@ impl HlsManager {
 
     /// Ends each of `user_id`'s sessions whose file `keep` rejects
     /// (`HlsSessionSupervisor.stop_user_sessions/2`). Returns how many ended.
-    pub async fn stop_user_sessions<F, Fut>(&self, user_id: Uuid, keep: F) -> usize
+    /// They stop being served at once; their encoders and files go in tasks
+    /// of their own, so a slow removal delays no other revocation.
+    pub async fn stop_user_sessions<F, Fut>(self: &Arc<Self>, user_id: Uuid, keep: F) -> usize
     where
         F: Fn(Uuid) -> Fut,
         Fut: Future<Output = bool>,
@@ -723,7 +725,9 @@ impl HlsManager {
         for session in &sessions {
             if !keep(session.file.id).await {
                 tracing::info!(session_id = %session.id, "HLS session no longer allowed, terminating");
-                self.end_session(session).await;
+                self.unregister(session);
+                let (this, session) = (Arc::clone(self), Arc::clone(session));
+                tokio::spawn(async move { this.end_session(&session).await });
                 ended += 1;
             }
         }
@@ -759,18 +763,21 @@ impl HlsManager {
     /// Unregisters `session`, kills its encoder, removes its directory and
     /// job row, and announces the end. Safe to call twice.
     async fn end_session(&self, session: &Arc<HlsSession>) {
-        {
-            let mut registry = lock(&self.registry);
-            registry.by_id.remove(&session.id);
-            let key = (session.file.id, session.user_id);
-            if registry.by_key.get(&key) == Some(&session.id) {
-                registry.by_key.remove(&key);
-            }
-        }
+        self.unregister(session);
         if session.shutdown().await {
             self.delete_job(session.job_id).await;
             tracing::info!(session_id = %session.id, "terminated HLS session");
             self.events.publish(SessionEnded { id: session.id });
+        }
+    }
+
+    /// Requests no longer find `session` after this.
+    fn unregister(&self, session: &HlsSession) {
+        let mut registry = lock(&self.registry);
+        registry.by_id.remove(&session.id);
+        let key = (session.file.id, session.user_id);
+        if registry.by_key.get(&key) == Some(&session.id) {
+            registry.by_key.remove(&key);
         }
     }
 

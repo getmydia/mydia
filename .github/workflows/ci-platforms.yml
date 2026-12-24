@@ -375,7 +375,8 @@ jobs:
         run: |
           choco install ffmpeg -y --no-progress
           bin=/c/ProgramData/chocolatey/lib/ffmpeg/tools/ffmpeg/bin
-          test -x "$bin/ffmpeg.exe" && test -x "$bin/ffprobe.exe"
+          test -x "$bin/ffmpeg.exe"
+          test -x "$bin/ffprobe.exe"
           cygpath -w "$bin" >> "$GITHUB_PATH"
       - name: Build the tests
         if: matrix.task == 'test'
