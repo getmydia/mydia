@@ -243,7 +243,7 @@ async fn spaces_in_a_literal_are_compared() {
     execute_all(db.db(), &[commented]).await;
     assert_eq!(
         dump(db.db(), &known()).await["schema"]["view"]["probe"],
-        "CREATE VIEW probe AS SELECT 1 -- the pier's AS a, 'b  c'"
+        "CREATE VIEW probe AS SELECT 1 -- the pier's\nAS a, 'b  c'"
     );
 }
 

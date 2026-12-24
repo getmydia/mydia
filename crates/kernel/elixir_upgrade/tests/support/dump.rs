@@ -62,7 +62,7 @@ static SPACES: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+"));
 /// What spaces mean something in, comments (in which a quote means nothing),
 /// and spaces.
 static SQL_SPACES: LazyLock<Regex> = LazyLock::new(|| {
-    regex(r#"(?s)(?P<quoted>'[^']*'|"[^"]*")|(?P<comment>--[^\n]*|/\*.*?\*/)|\s+"#)
+    regex(r#"(?s)(?P<quoted>'[^']*'|"[^"]*")|(?P<comment>--[^\n]*(?:\n\s*)?|/\*.*?\*/)|\s+"#)
 });
 
 /// The ids and times a database holds before the upgrade.
@@ -135,13 +135,21 @@ async fn schema(db: &Db) -> Value {
     Value::Object(kinds)
 }
 
-/// `sql` with every run of spaces outside quotes as one space.
+/// `sql` with every run of spaces outside quotes as one space, or as the line
+/// end that closes a comment.
 fn single_spaced(sql: &str) -> String {
     let spaced = SQL_SPACES.replace_all(sql, |found: &Captures<'_>| {
         if let Some(quoted) = found.name("quoted") {
             quoted.as_str().to_owned()
         } else if let Some(comment) = found.name("comment") {
-            SPACES.replace_all(comment.as_str(), " ").into_owned()
+            let comment = comment.as_str();
+            let spaced = SPACES.replace_all(comment, " ");
+            // What follows the line is code and no part of the comment.
+            if comment.starts_with("--") && comment.contains('\n') {
+                format!("{}\n", spaced.trim_end())
+            } else {
+                spaced.into_owned()
+            }
         } else {
             " ".to_owned()
         }
