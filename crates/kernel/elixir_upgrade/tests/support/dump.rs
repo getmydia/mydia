@@ -11,7 +11,8 @@
 //!
 //! - A version 4 UUID the starting database does not hold becomes
 //!   `<new table n>`, `n` being the rank of the row it identifies among the
-//!   table's new rows, so a reference to the wrong new row shows. One that
+//!   table's new rows, so a reference to the wrong new row shows. Rows with the
+//!   same content share a rank, and `dump` fails if one is referenced. One that
 //!   identifies no row is `<new>`. An `id` of 32 hexadecimal digits without
 //!   hyphens, which one migration writes, is `<new table n, no hyphens>`;
 //!   elsewhere such digits may be a hash and stay, unless they are such an id.
@@ -29,6 +30,7 @@
 //!   does not matter but JSON in a `jsonb` column that should be text does.
 //! - SQLite blobs are `{"blob": ..}`, and a blob holding a UUID shows it.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -57,6 +59,11 @@ static BLOB: LazyLock<Regex> = LazyLock::new(|| regex(r"X'([0-9A-Fa-f]{32})'"));
 static TIME: LazyLock<Regex> =
     LazyLock::new(|| regex(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d:\d\d(?:\.\d+)?)?"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+"));
+/// What spaces mean something in, comments (in which a quote means nothing),
+/// and spaces.
+static SQL_SPACES: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r#"(?s)(?P<quoted>'[^']*'|"[^"]*")|(?P<comment>--[^\n]*|/\*.*?\*/)|\s+"#)
+});
 
 /// The ids and times a database holds before the upgrade.
 pub struct KnownIds {
@@ -117,7 +124,7 @@ async fn schema(db: &Db) -> Value {
         for entry in column::<String>(db, sql).await {
             let (name, definition): (String, Option<String>) =
                 serde_json::from_str(&entry).unwrap();
-            let definition = definition.map(|sql| SPACES.replace_all(&sql, " ").trim().to_owned());
+            let definition = definition.map(|sql| single_spaced(&sql));
             assert!(
                 objects.insert(name.clone(), json!(definition)).is_none(),
                 "two of {kind} {name}"
@@ -126,6 +133,20 @@ async fn schema(db: &Db) -> Value {
         kinds.insert((*kind).to_owned(), Value::Object(objects));
     }
     Value::Object(kinds)
+}
+
+/// `sql` with every run of spaces outside quotes as one space.
+fn single_spaced(sql: &str) -> String {
+    let spaced = SQL_SPACES.replace_all(sql, |found: &Captures<'_>| {
+        if let Some(quoted) = found.name("quoted") {
+            quoted.as_str().to_owned()
+        } else if let Some(comment) = found.name("comment") {
+            SPACES.replace_all(comment.as_str(), " ").into_owned()
+        } else {
+            " ".to_owned()
+        }
+    });
+    spaced.trim().to_owned()
 }
 
 /// Per kind of object, a query for JSON arrays `[name, definition]`.
@@ -353,7 +374,8 @@ fn new_id<'a>(row: &'a Value, start: &KnownIds) -> Option<&'a str> {
 }
 
 /// What to call each new id that identifies a row: the table and the row's
-/// rank by content, new ids aside. Rows with the same content share a name.
+/// rank by content, new ids aside. Rows with the same content share a name, so
+/// nothing may reference one: a reference to another of them would not show.
 fn new_ids(tables: &BTreeMap<String, Vec<Value>>, start: &KnownIds) -> HashMap<String, String> {
     let unnamed: HashMap<String, String> = tables
         .values()
@@ -361,6 +383,7 @@ fn new_ids(tables: &BTreeMap<String, Vec<Value>>, start: &KnownIds) -> HashMap<S
         .filter_map(|row| new_id(row, start))
         .map(|id| (id.to_owned(), "<new>".to_owned()))
         .collect();
+    let referenced = referenced_ids(tables);
     let mut names = HashMap::new();
     for (table, rows) in tables {
         let mut contents: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -370,7 +393,12 @@ fn new_ids(tables: &BTreeMap<String, Vec<Value>>, start: &KnownIds) -> HashMap<S
                 contents.entry(content).or_default().push(id.to_owned());
             }
         }
-        for (rank, ids) in (1..).zip(contents.into_values()) {
+        for (rank, (content, ids)) in (1..).zip(contents) {
+            assert!(
+                ids.len() == 1 || !ids.iter().any(|id| referenced.contains(id)),
+                "{table} has new rows with the same content, and one is referenced, so the \
+                 comparison cannot tell which: {content}"
+            );
             for id in ids {
                 let form = if BARE_ID.is_match(&id) {
                     ", no hyphens"
@@ -382,6 +410,21 @@ fn new_ids(tables: &BTreeMap<String, Vec<Value>>, start: &KnownIds) -> HashMap<S
         }
     }
     names
+}
+
+/// Every id in a row, except the one that identifies it.
+fn referenced_ids(tables: &BTreeMap<String, Vec<Value>>) -> HashSet<String> {
+    let found = RefCell::new(HashSet::new());
+    for row in tables.values().flatten() {
+        let mut row = row.clone();
+        row.as_object_mut().unwrap().remove("id");
+        map_text(&row, &|text| {
+            let ids = ANY_ID.find_iter(text).map(|id| id.as_str().to_owned());
+            found.borrow_mut().extend(ids);
+            String::new()
+        });
+    }
+    found.into_inner()
 }
 
 fn renamed(row: &Value, start: &KnownIds, names: &HashMap<String, String>) -> Value {

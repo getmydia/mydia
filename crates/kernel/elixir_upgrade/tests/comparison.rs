@@ -195,6 +195,58 @@ async fn new_ids_are_equal_but_not_interchangeable() {
     }
 }
 
+/// Which of two equal rows is meant cannot be compared.
+#[tokio::test]
+#[should_panic(expected = "probe has new rows with the same content")]
+async fn a_reference_to_one_of_two_equal_rows_fails() {
+    equal_rows(Some(NEW[0])).await;
+}
+
+#[tokio::test]
+async fn equal_rows_nothing_references_are_equal() {
+    let rows = equal_rows(None).await;
+    let names: Vec<&String> = rows["probe"].as_object().unwrap().keys().collect();
+    assert_eq!(names, ["<new probe 1>", "<new probe 1> #2"]);
+}
+
+/// Two new rows with the same content and a row that references `parent`.
+async fn equal_rows(parent: Option<&str>) -> Value {
+    let [a, b] = NEW;
+    let probes = format!("INSERT INTO probe (id, name) VALUES ('{a}', 'x'), ('{b}', 'x')");
+    let parent = parent.map_or("NULL".to_owned(), |id| format!("'{id}'"));
+    let child = format!("INSERT INTO child VALUES ({parent})");
+    probe(Backend::Sqlite, "", &[&probes, &child]).await
+}
+
+/// Only the layout of a definition is no difference.
+#[tokio::test]
+async fn spaces_in_a_literal_are_compared() {
+    for backend in backends() {
+        let shown = async |view: &str| {
+            let db = TestDb::empty(backend).await;
+            execute_all(db.db(), &[view]).await;
+            dump(db.db(), &known()).await["schema"]["view"]["probe"].clone()
+        };
+        let one = shown("CREATE VIEW probe AS SELECT 'a  b' AS \"c  d\"").await;
+        assert_eq!(
+            one,
+            shown("CREATE VIEW probe  AS\n SELECT  'a  b' AS \"c  d\"").await,
+            "{backend:?}"
+        );
+        for other in ["'a b' AS \"c  d\"", "'a  b' AS \"c d\""] {
+            let other = shown(&format!("CREATE VIEW probe AS SELECT {other}")).await;
+            assert_ne!(one, other, "{backend:?}");
+        }
+    }
+    let commented = "CREATE VIEW probe AS SELECT 1 -- the  pier's\n  AS   a, 'b  c'";
+    let db = TestDb::empty(Backend::Sqlite).await;
+    execute_all(db.db(), &[commented]).await;
+    assert_eq!(
+        dump(db.db(), &known()).await["schema"]["view"]["probe"],
+        "CREATE VIEW probe AS SELECT 1 -- the pier's AS a, 'b  c'"
+    );
+}
+
 #[tokio::test]
 async fn ids_from_the_start_are_kept() {
     for backend in backends() {
