@@ -37,8 +37,9 @@ pub enum UpgradeError {
     Database(#[from] DbError),
     /// The database lacks migrations this binary cannot replay.
     #[error(
-        "This database comes from an older mydia than this version can upgrade: it is missing \
-         migration(s) {}. Start mydia 0.21 on it once, then start this version.",
+        "This database was last used by a Mydia older than 0.14, which this version cannot \
+         upgrade. Nothing was changed. Start Mydia 0.21 on it once, then start this version \
+         again. (No upgrade for migration {}.)",
         join(versions)
     )]
     Unsupported { versions: Vec<i64> },

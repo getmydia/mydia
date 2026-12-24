@@ -9,7 +9,7 @@ use mydia_db::Backend;
 use mydia_db::harness::{backends, execute_all};
 use serde_json::{Value, json};
 
-use crate::step::Before;
+use crate::step::{Before, TIME, id, quoted, text};
 
 const MAPPING_TIMES: i64 = 20_261_012_195_307;
 const CATEGORY_CHECK: i64 = 20_261_013_015_421;
@@ -21,24 +21,6 @@ const MINIMUM_AVAILABILITY: i64 = 20_261_123_155_008;
 const HERO: i64 = 20_261_210_172_735;
 
 const RELEASE: &str = "0.16.0";
-const TIME: &str = "'2025-06-01T12:00:00Z'";
-
-fn id(n: usize) -> String {
-    format!("7e570000-0000-4000-8000-{n:012}")
-}
-
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "''"))
-}
-
-/// What the `n`th inserted row holds in `column`, as text.
-async fn text(db: &Before, table: &str, column: &str, n: usize) -> Option<String> {
-    let id = id(n);
-    let sql = format!("SELECT CAST({column} AS TEXT) FROM {table} WHERE id = '{id}'");
-    let rows: Vec<Option<String>> = db.column(&sql).await;
-    assert_eq!(rows.len(), 1, "{table} {id}");
-    rows.into_iter().next().unwrap()
-}
 
 /// The `n`th user, with these preferences: an SQL literal.
 async fn add_preferences(db: &Before, n: usize, preferences: &str) {

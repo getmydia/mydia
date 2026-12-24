@@ -17,6 +17,27 @@ use tempfile::TempDir;
 use crate::fixtures::Fixture;
 use crate::support::column;
 
+/// When the rows a test inserts were written.
+pub const TIME: &str = "'2025-06-01T12:00:00Z'";
+
+/// The id of the `n`th row a test inserts.
+pub fn id(n: usize) -> String {
+    format!("7e570000-0000-4000-8000-{n:012}")
+}
+
+pub fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "''"))
+}
+
+/// What the `n`th inserted row holds in `column`, as text.
+pub async fn text(db: &Before, table: &str, column: &str, n: usize) -> Option<String> {
+    let id = id(n);
+    let sql = format!("SELECT CAST({column} AS TEXT) FROM {table} WHERE id = '{id}'");
+    let rows: Vec<Option<String>> = db.column(&sql).await;
+    assert_eq!(rows.len(), 1, "{table} {id}");
+    rows.into_iter().next().unwrap()
+}
+
 /// A release's database with every step before `version` done, to add rows to.
 pub struct Before {
     version: i64,

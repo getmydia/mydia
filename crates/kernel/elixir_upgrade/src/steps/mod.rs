@@ -2,12 +2,15 @@
 //! decide what to do from the schema they find.
 
 mod json;
+mod plex;
+mod v2026_09;
 mod v2026_10;
 
 use chrono::{DateTime, Utc};
 use futures_core::future::BoxFuture;
 use mydia_db::Backend;
-use sea_orm::{ConnectionTrait as _, DatabaseTransaction, Statement, Value};
+use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, InsertStatement, Query};
+use sea_orm::{ConnectionTrait as _, DatabaseTransaction, DbErr, Statement, Value};
 
 use crate::{Dirs, StepError};
 
@@ -28,12 +31,93 @@ impl StepCtx<'_> {
         let backend = self.txn.get_database_backend();
         Statement::from_sql_and_values(backend, sql, values)
     }
+
+    /// Runs `sql` as [`StepCtx::statement`] builds it.
+    async fn execute(
+        &self,
+        sql: &str,
+        values: impl IntoIterator<Item = Value>,
+    ) -> Result<(), StepError> {
+        self.txn.execute_raw(self.statement(sql, values)).await?;
+        Ok(())
+    }
+
+    /// `parameter`, such as `$1`, bound to the text of an id.
+    fn id_parameter(&self, parameter: &str) -> String {
+        match self.backend {
+            Backend::Sqlite => parameter.to_owned(),
+            Backend::Postgres => format!("CAST({parameter} AS uuid)"),
+        }
+    }
+
+    /// An id to insert. It is not parsed, so that one read from the database is
+    /// written the same.
+    fn id(&self, id: &str) -> Expr {
+        self.typed(id, "uuid")
+    }
+
+    /// The current time as a schemaless Elixir insert writes it to SQLite:
+    /// microseconds and no `Z`.
+    fn micros(&self) -> String {
+        self.now.format("%Y-%m-%dT%H:%M:%S%.6f").to_string()
+    }
+
+    /// [`StepCtx::micros`] to insert.
+    fn now_micros(&self) -> Expr {
+        self.typed(&self.micros(), "timestamp")
+    }
+
+    fn typed(&self, text: &str, postgres_type: &'static str) -> Expr {
+        match self.backend {
+            Backend::Sqlite => Expr::val(text),
+            Backend::Postgres => Expr::val(text).cast_as(Alias::new(postgres_type)),
+        }
+    }
+}
+
+/// An `INSERT` of `rows`.
+fn insert<const N: usize>(
+    table: &str,
+    columns: [&str; N],
+    rows: impl IntoIterator<Item = [Expr; N]>,
+) -> Result<InsertStatement, DbErr> {
+    let mut insert = Query::insert();
+    insert
+        .into_table(Alias::new(table))
+        .columns(columns.map(Alias::new));
+    for row in rows {
+        insert
+            .values(row)
+            .map_err(|err| DbErr::Custom(err.to_string()))?;
+    }
+    Ok(insert)
 }
 
 pub(crate) type RustStep = for<'a> fn(&'a StepCtx<'a>) -> BoxFuture<'a, Result<(), StepError>>;
 
 /// One row per `rust` entry of the step files that is implemented.
 const STEPS: &[(i64, RustStep)] = &[
+    (20_260_905_143_001, |ctx| {
+        Box::pin(v2026_09::backfill_usernames(ctx))
+    }),
+    (20_260_906_003_007, |ctx| {
+        Box::pin(v2026_09::drop_legacy_media_items_tmdb_inline_unique(ctx))
+    }),
+    (20_260_911_131_949, |ctx| {
+        Box::pin(v2026_09::move_remote_access_enabled_to_config_settings(ctx))
+    }),
+    (20_260_920_043_401, |ctx| {
+        Box::pin(v2026_09::move_subtitle_language_to_downloads(ctx))
+    }),
+    (20_260_922_084_004, |ctx| {
+        Box::pin(v2026_09::add_info_hash_to_release_blacklist(ctx))
+    }),
+    (20_260_929_141_207, |ctx| {
+        Box::pin(v2026_09::plugin_contract_1_5(ctx))
+    }),
+    (20_260_929_141_855, |ctx| {
+        Box::pin(plex::migrate_plex_to_plugin(ctx))
+    }),
     (20_261_012_195_307, |ctx| {
         Box::pin(v2026_10::refresh_watch_sync_mapping_inserted_at(ctx))
     }),

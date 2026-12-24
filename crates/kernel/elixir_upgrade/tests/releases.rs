@@ -65,13 +65,6 @@ const UNWRITTEN: &[i64] = &[
     20_260_830_143_721, // split_import_candidates_from_media_files
     20_260_901_234_336, // fold_duplicate_media_files_and_enforce_path_uniqueness
     20_260_902_200_320, // relink_existing_multi_episode_files
-    20_260_905_143_001, // backfill_usernames
-    20_260_906_003_007, // drop_legacy_media_items_tmdb_inline_unique
-    20_260_911_131_949, // move_remote_access_enabled_to_config_settings
-    20_260_920_043_401, // move_subtitle_language_to_downloads
-    20_260_922_084_004, // add_info_hash_to_release_blacklist
-    20_260_929_141_207, // plugin_contract_1_5
-    20_260_929_141_855, // migrate_plex_to_plugin
 ];
 
 /// Files written by a step go to the folder, removed with it.

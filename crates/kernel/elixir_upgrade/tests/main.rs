@@ -14,6 +14,9 @@ mod rebuild;
 #[path = "releases.rs"]
 mod releases;
 
+#[path = "steps_2026_09.rs"]
+mod steps_2026_09;
+
 #[path = "steps_2026_10.rs"]
 mod steps_2026_10;
 
