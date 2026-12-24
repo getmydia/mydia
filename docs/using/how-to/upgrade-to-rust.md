@@ -110,12 +110,13 @@ this:
 
 - **Their records are saved, then removed from the database.** Mydia writes them to
   a new folder in `/config/archives`, whose name starts with `mba-`, with one
-  `.ndjson` file for each table. The log gives the full path. Keep the folder if you
-  want the data.
+  `.ndjson` file for each table. If it cannot write there, it uses another folder, so
+  take the full path from the log and make sure that folder is on storage you keep.
 - **The libraries stay in the list as Mixed ones, but are no longer monitored.** No
-  file in them is moved or deleted. Remove them, or point them at a folder of videos.
-  If you monitor one as it is, a scan finds only the videos in it and leaves every
-  other file alone.
+  file in them is moved or deleted. One that was set in the environment is hidden if
+  the environment does not name it any more: name its path there again to see it.
+  Remove them, or point them at a folder of videos. If you monitor one as it is, a
+  scan finds only the videos in it and leaves every other file alone.
 - **Files without a movie or an episode move to the import page**, where you can
   match them. A few cannot, such as files that were in the trash or outside every
   library. Mydia forgets those and names each one in the log. The files stay on disk.
@@ -138,7 +139,9 @@ cp -a ./config/mydia-before-rust ./config/mydia
 
 If you have no backup of your own, use the copy Mydia made of a SQLite database. Its
 name ends in `_elixir` and a number.
-[Backup and restore](backup-restore.md#sqlite) says which one to take.
+[Backup and restore](backup-restore.md#sqlite) says which one to take. There is no copy
+if you set `SKIP_BACKUPS` or if it failed, which the log says. If only the first one
+failed, the oldest copy can be of a half-finished upgrade.
 
 With PostgreSQL, also replace the database before you start the old image.
 Restoring `/config` alone is not enough, and neither is loading the dump into the
