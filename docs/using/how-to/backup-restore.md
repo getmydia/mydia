@@ -133,7 +133,10 @@ rm -f /path/to/config/mydia.db-wal /path/to/config/mydia.db-shm
 docker compose start mydia
 ```
 
-Roll the image back to the version that wrote the backup at the same time.
+Roll the image back at the same time, to the version that was running before the
+upgrade. For a backup ending in `_elixir` and a number, that is the Mydia release
+you used before you switched to the Rust server, 0.21 or older. Start that release
+on it: the Rust server would upgrade the database again.
 Restoring an older database under a newer Mydia just replays the migration you
 were trying to undo.
 
