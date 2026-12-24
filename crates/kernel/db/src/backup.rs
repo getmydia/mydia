@@ -232,6 +232,11 @@ pub async fn backup_before_migrations<S: BuildHasher>(
     };
     if !pending {
         tracing::info!("No pending migrations detected, skipping backup");
+        if db.backend() == Backend::Sqlite
+            && let Some(path) = db_path.filter(|path| !path.is_empty() && *path != ":memory:")
+        {
+            cleanup_old_backups(path, &Cleanup::NothingPending);
+        }
         return Ok(BackupOutcome::NoMigrations);
     }
     let schema = match opts.schema {
@@ -303,8 +308,12 @@ fn warn_no_postgres_backup() {
 /// Elixir migrations it had, and the new backup only replaces those of the same
 /// state. Upgrading commits step by step, so when a step keeps failing the first
 /// backup is the only one of the original, and every start takes another. There
-/// are at most as many states as steps. Once the database is adopted, these
-/// count as backups like any other.
+/// are at most as many states as steps.
+///
+/// Once the database is adopted, these count as backups like any other, except
+/// that the one with the fewest migrations stays as long as a migration is
+/// pending: one that keeps failing must not push it out either. A start with
+/// nothing pending ends that ([`backup_before_migrations`]).
 pub async fn create_backup(db: &Db, db_path: Option<&str>) -> Result<BackupOutcome, BackupError> {
     let result = create_backup_inner(db, db_path).await;
     if let Err(error) = &result {
@@ -336,7 +345,8 @@ async fn create_backup_inner(db: &Db, db_path: Option<&str>) -> Result<BackupOut
     verify_backup(&backup_path)?;
     let backup = backup_path.to_string_lossy().into_owned();
     tracing::info!("Created database backup: {backup}");
-    cleanup_old_backups(db_path, state.as_deref());
+    let cleanup = state.map_or(Cleanup::Pending, Cleanup::Unadopted);
+    cleanup_old_backups(db_path, &cleanup);
     Ok(BackupOutcome::BackedUp(backup))
 }
 
@@ -432,9 +442,23 @@ fn verify_backup(backup_path: &Path) -> Result<(), BackupError> {
     Ok(())
 }
 
-/// Keeps the newest backup of `state`, or without one the newest
-/// [`MAX_BACKUPS`] of any.
-fn cleanup_old_backups(db_path: &str, state: Option<&str>) {
+/// Which backups to delete.
+enum Cleanup {
+    /// All but the newest whose names end in this state.
+    Unadopted(String),
+    /// All but the newest [`MAX_BACKUPS`] and the original Elixir database.
+    Pending,
+    /// All but the newest [`MAX_BACKUPS`].
+    NothingPending,
+}
+
+/// The number of Elixir migrations in the name of a backup, if it has one.
+fn elixir_migrations(backup: &Path) -> Option<u64> {
+    let (_, applied) = backup.file_stem()?.to_str()?.rsplit_once("_elixir")?;
+    applied.parse().ok()
+}
+
+fn cleanup_old_backups(db_path: &str, cleanup: &Cleanup) {
     let path = Path::new(db_path);
     let dir = path
         .parent()
@@ -446,8 +470,10 @@ fn cleanup_old_backups(db_path: &str, state: Option<&str>) {
         .unwrap_or_default();
     let basename = file_name.strip_suffix(".db").unwrap_or(&file_name);
     let prefix = format!("{basename}_backup_");
-    let suffix = format!("{}.db", state.unwrap_or_default());
-    let kept = if state.is_some() { 1 } else { MAX_BACKUPS };
+    let (suffix, kept) = match cleanup {
+        Cleanup::Unadopted(state) => (format!("{state}.db"), 1),
+        Cleanup::Pending | Cleanup::NothingPending => (".db".to_owned(), MAX_BACKUPS),
+    };
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -462,6 +488,16 @@ fn cleanup_old_backups(db_path: &str, state: Option<&str>) {
         .collect();
     backups.sort();
     backups.reverse();
+    if matches!(cleanup, Cleanup::Pending) {
+        // The newest of those with the fewest migrations.
+        let states = backups.iter().enumerate();
+        let original = states
+            .filter_map(|(at, path)| Some((elixir_migrations(path)?, at)))
+            .min();
+        if let Some((_, at)) = original {
+            backups.remove(at);
+        }
+    }
     for old_backup in backups.into_iter().skip(kept) {
         match std::fs::remove_file(&old_backup) {
             Ok(()) => tracing::info!("Cleaned up old backup: {}", old_backup.display()),
@@ -628,14 +664,30 @@ mod tests {
             assert!(dir.join(name).exists(), "{name}");
         }
 
+        // Adopted: ten, and the one with the fewest migrations until nothing is
+        // pending. It is not the oldest here.
         crate::migrate(db.db(), Vec::new()).await.unwrap();
-        create_backup(db.db(), Some(&path)).await.unwrap();
-        let left = std::fs::read_dir(dir)
-            .unwrap()
-            .filter_map(Result::ok)
-            .filter(|e| e.file_name().to_string_lossy().starts_with("test_backup_"))
-            .count();
-        assert_eq!(left, MAX_BACKUPS);
+        for name in &kept[..12] {
+            let newer = name.replace("_2025", "_2098");
+            std::fs::rename(dir.join(name), dir.join(newer)).unwrap();
+        }
+        let original = dir.join("test_backup_20250601_120101_elixir1.db");
+        for (pending, left) in [(true, MAX_BACKUPS + 1), (false, MAX_BACKUPS)] {
+            let opts = BackupOptions {
+                pending_migrations: Some(pending),
+                schema: Some(true),
+            };
+            backup_before_migrations(db.db(), Some(&path), &HashMap::new(), &[], opts)
+                .await
+                .unwrap();
+            assert_eq!(original.exists(), pending);
+            let backups = std::fs::read_dir(dir)
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|e| e.file_name().to_string_lossy().starts_with("test_backup_"))
+                .count();
+            assert_eq!(backups, left);
+        }
     }
 
     #[tokio::test]

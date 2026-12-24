@@ -626,6 +626,48 @@ async fn starts_that_keep_failing_keep_the_original_backup() {
     assert_eq!(backed_up_versions(&db).await[0], original);
 }
 
+/// The first start adopts the database, and so its backup is the only one of the
+/// original too.
+#[tokio::test]
+async fn a_failing_feature_migration_keeps_the_original_backup() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    execute(&db, baseline_sql(Backend::Sqlite)).await;
+    // The index the migration that adds the column creates is there already.
+    execute(
+        &db,
+        "DROP INDEX media_items_content_rating_age_index; \
+         ALTER TABLE media_items DROP COLUMN content_rating_age; \
+         CREATE INDEX media_items_content_rating_age_index ON media_items (title)",
+    )
+    .await;
+    let originals = || {
+        let mut paths = backups(&db);
+        paths.retain(|path| path.to_string_lossy().contains("_elixir"));
+        paths
+    };
+    for n in 0..13 {
+        run(options(&db), std::future::ready(()))
+            .await
+            .expect_err("the migration fails every time");
+        date_new_backups(&db, n);
+    }
+    assert!(!ledger(&db).await.is_empty(), "it was not adopted");
+    let original = originals();
+    assert_eq!(original.len(), 1);
+    assert_eq!(backups(&db).len(), 11);
+
+    // The start that applies the migration keeps it. The next has nothing to
+    // apply, and the oldest of eleven goes.
+    execute(&db, "DROP INDEX media_items_content_rating_age_index").await;
+    for (kept, count) in [(original, 11), (Vec::new(), 10)] {
+        let (server, stop) = start(&db).await;
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+        assert_eq!(originals(), kept);
+        assert_eq!(backups(&db).len(), count);
+    }
+}
+
 /// The Elixir migrations recorded in each backup, the oldest backup first.
 async fn backed_up_versions(db: &TestDb) -> Vec<Vec<i64>> {
     let mut paths = backups(db);

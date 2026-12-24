@@ -24,8 +24,11 @@ nothing, so an ordinary restart costs nothing.
 The first start of the Rust server on a database from Mydia 0.21 or older ends
 the name in `_elixir` and a number instead: how many migrations the database had.
 Until that upgrade has finished, Mydia keeps the newest backup for each number and
-deletes no other, so the one with the lowest number is your database as it was
-before the upgrade, however often the upgrade failed.
+deletes no other. The one with the lowest number is your database as it was before
+the upgrade. It stays, on top of the 10 most recent, as long as any migration is
+pending, however often one fails. A start with nothing pending counts it like any
+other backup and deletes it if there are 10 newer ones. Copy it elsewhere if you
+want to keep it.
 
 The snapshot is taken with SQLite's own `VACUUM INTO`, not a file copy. This
 matters more than it sounds. Mydia runs SQLite in write-ahead-log mode, so
