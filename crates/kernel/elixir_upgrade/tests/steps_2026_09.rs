@@ -292,6 +292,47 @@ async fn remote_access_turned_off_becomes_a_setting() {
     }
 }
 
+/// On is the default, so a switch nobody can read must not turn it on.
+#[tokio::test]
+async fn an_unreadable_remote_access_switch_counts_as_off() {
+    for (enabled, off) in [
+        ("'maybe'", true),
+        ("2", true),
+        ("''", true),
+        ("X'01'", true),
+        ("NULL", false),
+        ("1", false),
+        ("0", true),
+    ] {
+        let db = Before::step(REMOTE_ACCESS, RELEASE, Backend::Sqlite).await;
+        db.execute(&format!(
+            "DELETE FROM remote_access_config; \
+             ALTER TABLE remote_access_config DROP COLUMN enabled; \
+             ALTER TABLE remote_access_config ADD COLUMN enabled INTEGER; \
+             INSERT INTO remote_access_config \
+             (id, instance_id, enabled, inserted_at, updated_at) \
+             VALUES ('{}', 'instance', {enabled}, {TIME}, {TIME})",
+            id(1)
+        ))
+        .await;
+        let warnings = warnings(&db).await;
+        let setting = "SELECT value FROM config_settings WHERE key = 'remote_access.enabled'";
+        let expected: &[&str] = if off { &["false"] } else { &[] };
+        assert_eq!(db.column::<String>(setting).await, expected, "{enabled}");
+        if ["NULL", "1", "0"].contains(&enabled) {
+            assert!(warnings.is_empty(), "{enabled}: {warnings:?}");
+        } else {
+            let [warning] = warnings.as_slice() else {
+                panic!("{enabled}: {warnings:?}");
+            };
+            assert!(
+                warning.contains("remote_access_config") && warning.contains(&id(1)),
+                "{warning}"
+            );
+        }
+    }
+}
+
 /// The oldest databases refuse the setting's category until a later step.
 #[tokio::test]
 async fn remote_access_stays_off_under_the_legacy_category_check() {
@@ -764,6 +805,14 @@ async fn a_shared_plex_account_keeps_one_link() {
         let links: Vec<String> = db.column(PLEX_LINKS).await;
         assert_eq!(links.len(), 2, "{backend:?}: {links:?}");
         assert!(links[1].starts_with("user "), "{backend:?}: {links:?}");
+        let kept: Vec<String> = db
+            .column(
+                "SELECT CAST(user_id AS TEXT) || ' ' || access_token FROM plugin_account_links \
+                 WHERE plugin_slug = 'plex' AND external_user_id = '77'",
+            )
+            .await;
+        let first = "5eed0000-0000-4000-8000-000000000001 user-1";
+        assert_eq!(kept, [first], "{backend:?}");
     }
 }
 
@@ -795,15 +844,11 @@ async fn a_plex_server_with_an_unreadable_switch_moves_turned_off() {
 
 /// Elixir stopped its start on this. Only SQLite can hold it.
 #[tokio::test]
-async fn a_plex_server_with_an_unreadable_link_is_left_whole() {
+async fn an_unreadable_plex_link_is_dropped_and_the_rest_moves() {
     let db = plex_without_servers(Backend::Sqlite).await;
     add_server(&db, 1, "token", "'owner-token'").await;
     add_link(&db, 2, 1, 1, "'77', 'user-token', 'maybe'").await;
-    add_server(&db, 3, "token", "'other-token'").await;
-    let rows = "SELECT json_array(id, token, enabled) FROM media_server_configs \
-         WHERE token = 'owner-token' \
-         UNION ALL SELECT json_array(id, access_token, enabled) FROM media_server_user_links";
-    let before: Vec<String> = db.column(rows).await;
+    add_link(&db, 3, 1, 2, "'78', 'healthy-token', true").await;
 
     let warnings = warnings(&db).await;
 
@@ -814,12 +859,47 @@ async fn a_plex_server_with_an_unreadable_link_is_left_whole() {
         warning.contains("media_server_user_links") && warning.contains(&id(2)),
         "{warning}"
     );
+    assert!(!warning.contains("token"), "{warning}");
+    assert_eq!(
+        db.column::<String>(PLEX_LINKS).await,
+        [
+            "owner - active owner-token",
+            "user 5eed0000-0000-4000-8000-000000000002 active healthy-token"
+        ]
+    );
+    let left = "SELECT (SELECT count(*) FROM media_server_configs) \
+         + (SELECT count(*) FROM media_server_user_links)";
+    assert_eq!(db.column::<i64>(left).await, [0]);
+}
+
+/// Only SQLite can hold it.
+#[tokio::test]
+async fn an_unreadable_plex_server_is_left_whole() {
+    let db = plex_without_servers(Backend::Sqlite).await;
+    add_server(&db, 1, "token, url", "'owner-token', X'FF'").await;
+    add_link(&db, 2, 1, 1, "'77', 'user-token', 'maybe'").await;
+    add_server(&db, 3, "token", "'other-token'").await;
+
+    let warnings = warnings(&db).await;
+
+    let [warning] = warnings.as_slice() else {
+        panic!("{warnings:?}");
+    };
     assert!(
-        warning.contains("set the Plex server up again") && warning.contains(&id(1)),
+        warning.contains("media_server_configs") && warning.contains(&id(1)),
+        "{warning}"
+    );
+    assert!(
+        warning.contains("set the Plex server up again"),
         "{warning}"
     );
     assert!(!warning.contains("token"), "{warning}");
-    assert_eq!(db.column::<String>(rows).await, before);
+    let left = "SELECT token FROM media_server_configs \
+         UNION ALL SELECT access_token FROM media_server_user_links";
+    assert_eq!(
+        db.column::<String>(left).await,
+        ["owner-token", "user-token"]
+    );
     assert_eq!(
         db.column::<String>(PLEX_LINKS).await,
         ["owner - active other-token"]

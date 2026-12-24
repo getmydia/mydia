@@ -23,7 +23,8 @@ Other deviations, all on SQLite databases that Elixir mydia created before 24 No
 
 - `20260906003007` keeps `media_items.content_rating_age`. `20260824141207` adds it but was released later, so on a database that skips 0.15 Elixir's rebuild dropped the column, without which no library query works. The `library` slice repairs the databases Elixir 0.21 left so (`src/age_column.rs`). It is also why a database older than 0.14 is sent to 0.14 first and not to 0.21.
 - `20260911131949` first drops the category `CHECK` of `config_settings` (the work of `20261013015421`) when remote access is off: the `CHECK` refuses the category of the setting to insert, and Elixir failed there.
-- `20260929141855` moves a Plex server with an unreadable `enabled` turned off, because one left behind breaks the list of media servers.
+- `20260911131949` counts an `enabled` that is neither `0`, `1` nor `NULL` as off, with a warning: on is the default, and Elixir would have raised on the value.
+- `20260929141855` moves a Plex server with an unreadable `enabled` turned off, because one left behind breaks the list of media servers. A user link it cannot read is dropped with a warning, and the server moves with its other links.
 
 `src/steps/plex.rs` handles account tokens: never log one, and give a type that holds one no `Debug`.
 

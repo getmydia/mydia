@@ -180,21 +180,29 @@ pub(super) async fn drop_legacy_media_items_tmdb_inline_unique(
 }
 
 /// Moves the switch that turns remote access off to a setting. On is the
-/// default and leaves none.
+/// default and leaves none, so a value that is neither, which only SQLite can
+/// hold, counts as off.
 pub(super) async fn move_remote_access_enabled_to_config_settings(
     ctx: &StepCtx<'_>,
 ) -> Result<(), StepError> {
-    let off = match ctx.backend {
-        Backend::Sqlite => "enabled = 0",
-        Backend::Postgres => "NOT enabled",
+    let (off, unreadable) = match ctx.backend {
+        Backend::Sqlite => ("enabled <> 1", "enabled NOT IN (0, 1)"),
+        Backend::Postgres => ("NOT enabled", "false"),
     };
     // The oldest row is the one in use.
     let sql = format!(
-        "SELECT 1 FROM (SELECT enabled FROM remote_access_config \
+        "SELECT CAST(id AS TEXT), {unreadable} FROM (SELECT id, enabled FROM remote_access_config \
          ORDER BY inserted_at ASC, id ASC LIMIT 1) AS config WHERE {off}"
     );
-    let is_off = ctx.txn.query_one_raw(ctx.statement(&sql, [])).await?;
-    if is_off.is_some() {
+    if let Some(config) = ctx.txn.query_one_raw(ctx.statement(&sql, [])).await? {
+        if config.try_get_by_index(1).map_err(DbError::Query)? {
+            let id: String = config.try_get_by_index(0).map_err(DbError::Query)?;
+            tracing::warn!(
+                table = "remote_access_config",
+                id,
+                "Turned remote access off: cannot read whether it was on"
+            );
+        }
         // The oldest databases refuse this category until a later step. Elixir
         // failed on them.
         drop_legacy_config_settings_category_check(ctx).await?;

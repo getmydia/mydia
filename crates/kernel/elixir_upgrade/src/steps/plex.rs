@@ -116,15 +116,13 @@ pub(super) async fn migrate_plex_to_plugin(ctx: &StepCtx<'_>) -> Result<(), Step
     let plugin_id = ensure_plugin(ctx).await?;
     for row in &rows {
         let record = Record::new("media_server_configs", row)?;
-        match read_server(ctx, &record).await? {
-            Ok(server) => migrate_server(ctx, &server, &plugin_id).await?,
-            Err(Unreadable { table, id, error }) => tracing::warn!(
-                table,
-                id,
-                server_id = record.id,
-                %error,
-                "Left a Plex server where nothing uses it: set the Plex server up again"
-            ),
+        match read_server(&record) {
+            Ok(server) => {
+                let links = read_links(ctx, &record.id).await?;
+                migrate_server(ctx, &Server { links, ..server }, &plugin_id).await?;
+            }
+            Err(unreadable) => unreadable
+                .warn("Left a Plex server where nothing uses it: set the Plex server up again"),
         }
     }
     Ok(())
@@ -167,26 +165,26 @@ async fn ensure_plugin(ctx: &StepCtx<'_>) -> Result<String, StepError> {
     Ok(id)
 }
 
-/// Everything a server's instance is made of, before anything is written.
-async fn read_server(
-    ctx: &StepCtx<'_>,
-    record: &Record<'_>,
-) -> Result<Result<Server, Unreadable>, StepError> {
+/// The links of a server, except those that cannot be read: one of them must
+/// not keep the server and the other users' links from moving.
+async fn read_links(ctx: &StepCtx<'_>, server_id: &str) -> Result<Vec<Link>, StepError> {
     let sql = format!(
         "SELECT CAST(id AS TEXT), CAST(user_id AS TEXT) AS user_id, remote_user_id, \
          remote_username, access_token, enabled \
          FROM media_server_user_links WHERE media_server_config_id = {}",
         ctx.id_parameter("$1")
     );
-    let rows = ctx.statement(&sql, [record.id.as_str().into()]);
+    let rows = ctx.statement(&sql, [server_id.into()]);
     let mut links = Vec::new();
     for row in &ctx.txn.query_all_raw(rows).await? {
         match read_link(&Record::new("media_server_user_links", row)?) {
             Ok(link) => links.push(link),
-            Err(unreadable) => return Ok(Err(unreadable)),
+            Err(unreadable) => {
+                unreadable.warn("Dropped a Plex account link: link this user's account again");
+            }
         }
     }
-    Ok(server_of(record, links))
+    Ok(links)
 }
 
 fn read_link(record: &Record<'_>) -> Result<Link, Unreadable> {
@@ -200,7 +198,8 @@ fn read_link(record: &Record<'_>) -> Result<Link, Unreadable> {
     })
 }
 
-fn server_of(record: &Record<'_>, links: Vec<Link>) -> Result<Server, Unreadable> {
+/// A server without its links.
+fn read_server(record: &Record<'_>) -> Result<Server, Unreadable> {
     let settings = match json_column(record, "connection_settings") {
         Some(Value::Object(settings)) => settings,
         _ => Map::new(),
@@ -223,7 +222,7 @@ fn server_of(record: &Record<'_>, links: Vec<Link>) -> Result<Server, Unreadable
         machine_identifier: present(record.get("machine_identifier")?),
         settings,
         addresses,
-        links,
+        links: Vec::new(),
         enabled: is_enabled(record),
     })
 }
