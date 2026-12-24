@@ -117,8 +117,9 @@ impl<'a> Documents<'a> {
 
     /// Every row, one without a JSON object as an empty one: a step that writes
     /// it back replaces what was there, as in Elixir. Of an object that only
-    /// Elixir reads, the members `serde_json` cannot read are missing. Both are
-    /// logged with the row's id, unless the row held nothing.
+    /// Elixir reads, the members with a value `serde_json` cannot read are
+    /// missing, and all of them when it cannot read a key. Both are logged with
+    /// the row's id, unless the row held nothing.
     pub fn or_empty(self) -> Self {
         Self {
             or_empty: true,
@@ -294,7 +295,8 @@ fn render(fields: &Map<String, Value>, original: &str) -> String {
     format!("{{{}}}", members.join(","))
 }
 
-/// The members of the object in `text` that can be read on their own.
+/// The members of the object in `text` whose value can be read on its own.
+/// None when a key cannot be read.
 fn readable(text: &str) -> Map<String, Value> {
     let members: BTreeMap<String, &RawValue> = serde_json::from_str(text).unwrap_or_default();
     let readable = members.into_iter().filter_map(|(key, raw)| {

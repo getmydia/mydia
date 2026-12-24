@@ -9,14 +9,24 @@ use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::{Backend, Db};
 use sea_orm::{ConnectionTrait as _, Statement};
 
-/// The table as releases 0.1 to 0.3 created it, without their other columns'
-/// constraints, and with the columns later releases added.
-const OLD_USERS: &str = "CREATE TABLE users (id TEXT PRIMARY KEY NOT NULL, \
-     username TEXT UNIQUE, email TEXT UNIQUE, password_hash TEXT, oidc_sub TEXT UNIQUE, \
-     oidc_issuer TEXT, \
-     role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('admin', 'user', 'readonly')), \
-     display_name TEXT, avatar_url TEXT, last_login_at TEXT, inserted_at TEXT NOT NULL, \
-     updated_at TEXT NOT NULL)";
+/// The table releases 0.1 to 0.3 created, as Elixir 0.21 leaves it.
+const OLD_USERS: &str = r#"CREATE TABLE users (
+  id TEXT PRIMARY KEY NOT NULL,
+  username TEXT UNIQUE,
+  email TEXT UNIQUE,
+  password_hash TEXT,
+  oidc_sub TEXT UNIQUE,
+  oidc_issuer TEXT,
+  role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('admin', 'user', 'readonly')),
+  display_name TEXT,
+  avatar_url TEXT,
+  last_login_at TEXT,
+  inserted_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+, "username_source" TEXT, "totp_secret_encrypted" TEXT, "totp_enabled_at" TEXT, "totp_last_used_at" TEXT)"#;
+
+const OLD_INDEX: &str =
+    r#"CREATE INDEX "users_oidc_sub_oidc_issuer_index" ON "users" ("oidc_sub", "oidc_issuer")"#;
 
 const ADD_USERS: &str = "INSERT INTO users (id, username, role, inserted_at, updated_at) VALUES \
      ('5eed0000-0000-4000-8000-000000000001', 'harbormaster', 'admin', '2025-06-01T12:00:00Z', '2025-06-01T12:00:00Z'), \
@@ -43,7 +53,11 @@ async fn texts(db: &Db, sql: &str) -> Vec<String> {
 async fn the_old_check_goes_and_every_row_stays() {
     let db = TestDb::migrated(Backend::Sqlite).await;
     let db = db.db();
-    execute_all(db, &["DROP TABLE users", OLD_USERS, ADD_USERS, ADD_KEY]).await;
+    execute_all(
+        db,
+        &["DROP TABLE users", OLD_USERS, OLD_INDEX, ADD_USERS, ADD_KEY],
+    )
+    .await;
     assert!(db.conn().execute_unprepared(ADD_GUEST).await.is_err());
 
     mydia_db::migrate(db, migrations()).await.unwrap();
@@ -62,6 +76,8 @@ async fn the_old_check_goes_and_every_row_stays() {
     let default = "SELECT dflt_value || \"notnull\" FROM pragma_table_info('users') \
          WHERE name = 'role'";
     assert_eq!(texts(db, default).await, ["'user'1"]);
+    let index = "SELECT sql FROM sqlite_master WHERE name = 'users_oidc_sub_oidc_issuer_index'";
+    assert_eq!(texts(db, index).await, [OLD_INDEX]);
 }
 
 #[tokio::test]
