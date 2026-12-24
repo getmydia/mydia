@@ -26,6 +26,9 @@ mod entities;
 #[path = "graphql.rs"]
 mod graphql;
 
+#[path = "guest_role.rs"]
+mod guest_role;
+
 #[path = "media_token.rs"]
 mod media_token;
 

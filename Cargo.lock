@@ -3926,6 +3926,7 @@ dependencies = [
  "regex",
  "rsa",
  "sea-orm",
+ "sea-orm-migration",
  "serde",
  "serde_json",
  "sha1",
