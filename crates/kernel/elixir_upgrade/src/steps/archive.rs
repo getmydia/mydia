@@ -128,8 +128,11 @@ fn create_archive_folder(root: &Path, name: &str) -> io::Result<PathBuf> {
     let dir = archives.join(name);
     std::fs::create_dir(&dir)?;
     // The files are flushed when written, but the way to them is not.
-    sync_dir(&archives)?;
-    sync_dir(root)?;
+    if let Err(error) = sync_dir(&archives).and_then(|()| sync_dir(root)) {
+        // Another folder is tried, so nothing will be written to this one.
+        let _ = std::fs::remove_dir(&dir);
+        return Err(error);
+    }
     Ok(dir)
 }
 
@@ -204,5 +207,24 @@ mod tests {
         let second = create_folder(&roots, "mba-1").unwrap();
         assert_eq!(second, two.join("archives/mba-1"));
         assert!(create_folder(&roots, "mba-1").is_err());
+    }
+
+    /// One that can be written to but not read cannot be flushed.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_flushed_is_removed() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir().unwrap();
+        let archives = folder.path().join("archives");
+        std::fs::create_dir(&archives).unwrap();
+        let mode = |mode| std::fs::set_permissions(&archives, PermissionsExt::from_mode(mode));
+        mode(0o300).unwrap();
+        if std::fs::read_dir(&archives).is_ok() {
+            return; // root reads everything
+        }
+        assert!(create_archive_folder(folder.path(), "mba-1").is_err());
+        mode(0o700).unwrap();
+        assert_eq!(std::fs::read_dir(&archives).unwrap().count(), 0);
     }
 }
