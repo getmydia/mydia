@@ -298,6 +298,13 @@ fn warn_no_postgres_backup() {
 
 /// `create_backup/0`: a timestamped `VACUUM INTO` snapshot of the SQLite
 /// database, its verification, and cleanup of old backups.
+///
+/// Until this server has adopted an Elixir database, the name also says how many
+/// Elixir migrations it had, and the new backup only replaces those of the same
+/// state. Upgrading commits step by step, so when a step keeps failing the first
+/// backup is the only one of the original, and every start takes another. There
+/// are at most as many states as steps. Once the database is adopted, these
+/// count as backups like any other.
 pub async fn create_backup(db: &Db, db_path: Option<&str>) -> Result<BackupOutcome, BackupError> {
     let result = create_backup_inner(db, db_path).await;
     if let Err(error) = &result {
@@ -323,16 +330,27 @@ async fn create_backup_inner(db: &Db, db_path: Option<&str>) -> Result<BackupOut
     if !Path::new(db_path).exists() {
         return Err(BackupError::DatabaseNotFound(db_path.to_owned()));
     }
-    let backup_path = generate_backup_path(db_path);
+    let state = elixir_state_suffix(db).await?;
+    let backup_path = generate_backup_path(db_path, state.as_deref());
     write_backup(db, db_path, &backup_path).await?;
     verify_backup(&backup_path)?;
     let backup = backup_path.to_string_lossy().into_owned();
     tracing::info!("Created database backup: {backup}");
-    cleanup_old_backups(db_path);
+    cleanup_old_backups(db_path, state.as_deref());
     Ok(BackupOutcome::BackedUp(backup))
 }
 
-fn generate_backup_path(db_path: &str) -> PathBuf {
+/// What the name of a backup of a database not yet adopted ends in.
+async fn elixir_state_suffix(db: &Db) -> Result<Option<String>, BackupError> {
+    if table_exists(db, "mydia_migrations").await? || !table_exists(db, "schema_migrations").await?
+    {
+        return Ok(None);
+    }
+    let applied = count_rows(db, "schema_migrations").await?;
+    Ok(Some(format!("_elixir{applied}")))
+}
+
+fn generate_backup_path(db_path: &str, state: Option<&str>) -> PathBuf {
     let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
     let path = Path::new(db_path);
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty());
@@ -341,7 +359,8 @@ fn generate_backup_path(db_path: &str) -> PathBuf {
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let basename = file_name.strip_suffix(".db").unwrap_or(&file_name);
-    let backup_name = format!("{basename}_backup_{timestamp}.db");
+    let state = state.unwrap_or_default();
+    let backup_name = format!("{basename}_backup_{timestamp}{state}.db");
     match dir {
         Some(dir) => dir.join(backup_name),
         None => PathBuf::from(backup_name),
@@ -413,7 +432,9 @@ fn verify_backup(backup_path: &Path) -> Result<(), BackupError> {
     Ok(())
 }
 
-fn cleanup_old_backups(db_path: &str) {
+/// Keeps the newest backup of `state`, or without one the newest
+/// [`MAX_BACKUPS`] of any.
+fn cleanup_old_backups(db_path: &str, state: Option<&str>) {
     let path = Path::new(db_path);
     let dir = path
         .parent()
@@ -425,6 +446,8 @@ fn cleanup_old_backups(db_path: &str) {
         .unwrap_or_default();
     let basename = file_name.strip_suffix(".db").unwrap_or(&file_name);
     let prefix = format!("{basename}_backup_");
+    let suffix = format!("{}.db", state.unwrap_or_default());
+    let kept = if state.is_some() { 1 } else { MAX_BACKUPS };
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -434,12 +457,12 @@ fn cleanup_old_backups(db_path: &str) {
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".db"))
+                .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(&suffix))
         })
         .collect();
     backups.sort();
     backups.reverse();
-    for old_backup in backups.into_iter().skip(MAX_BACKUPS) {
+    for old_backup in backups.into_iter().skip(kept) {
         match std::fs::remove_file(&old_backup) {
             Ok(()) => tracing::info!("Cleaned up old backup: {}", old_backup.display()),
             Err(error) => tracing::warn!(
@@ -568,6 +591,51 @@ mod tests {
                 assert_eq!(backups, 1);
             }
         }
+    }
+
+    #[tokio::test]
+    async fn an_unadopted_database_only_replaces_backups_of_its_state() {
+        let db = TestDb::empty(Backend::Sqlite).await;
+        let conn = db.db().conn();
+        conn.execute_unprepared(crate::migrate::baseline_sql(Backend::Sqlite))
+            .await
+            .unwrap();
+        let applied = count_rows(db.db(), "schema_migrations").await.unwrap();
+        let path = crate::location(db.url());
+        let dir = Path::new(&path).parent().unwrap();
+        let mut kept: Vec<String> = (0..12)
+            .map(|n| format!("test_backup_20250601_1200{n:02}.db"))
+            .collect();
+        kept.push(format!("test_backup_20250601_120100_elixir1{applied}.db"));
+        kept.push("test_backup_20250601_120101_elixir1.db".to_owned());
+        let replaced = format!("test_backup_20250601_120102_elixir{applied}.db");
+        for name in kept.iter().chain([&replaced]) {
+            std::fs::write(dir.join(name), SQLITE_HEADER).unwrap();
+        }
+
+        let outcome = create_backup(db.db(), Some(&path)).await.unwrap();
+
+        let BackupOutcome::BackedUp(backup) = outcome else {
+            panic!("expected a backup, got {outcome:?}");
+        };
+        assert!(
+            backup.ends_with(&format!("_elixir{applied}.db")),
+            "{backup}"
+        );
+        assert!(Path::new(&backup).exists());
+        assert!(!dir.join(replaced).exists());
+        for name in &kept {
+            assert!(dir.join(name).exists(), "{name}");
+        }
+
+        crate::migrate(db.db(), Vec::new()).await.unwrap();
+        create_backup(db.db(), Some(&path)).await.unwrap();
+        let left = std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().starts_with("test_backup_"))
+            .count();
+        assert_eq!(left, MAX_BACKUPS);
     }
 
     #[tokio::test]

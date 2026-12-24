@@ -21,6 +21,12 @@ runs. If any are pending it writes `<database>_backup_YYYYMMDD_HHMMSS.db` beside
 the original and keeps the 10 most recent. With nothing pending it writes
 nothing, so an ordinary restart costs nothing.
 
+The first start of the Rust server on a database from Mydia 0.21 or older ends
+the name in `_elixir` and a number instead: how many migrations the database had.
+Until that upgrade has finished, Mydia keeps the newest backup for each number and
+deletes no other, so the one with the lowest number is your database as it was
+before the upgrade, however often the upgrade failed.
+
 The snapshot is taken with SQLite's own `VACUUM INTO`, not a file copy. This
 matters more than it sounds. Mydia runs SQLite in write-ahead-log mode, so
 recently committed data can still be sitting in the `mydia.db-wal` sidecar rather
@@ -113,7 +119,8 @@ docker compose start mydia
 
 Restoring an automatic pre-migration backup works the same way. Those snapshots
 sit beside the database as `mydia_backup_YYYYMMDD_HHMMSS.db`, so pick the newest
-one from before the upgrade:
+one from before the upgrade (after the first start of the Rust server, the one
+ending in `_elixir` and the lowest number):
 
 ```bash
 docker compose stop mydia

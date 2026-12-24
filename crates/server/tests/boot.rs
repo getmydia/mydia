@@ -525,13 +525,7 @@ async fn backs_up_before_an_elixir_upgrade() {
     let [backup] = backups.as_slice() else {
         panic!("{backups:?}");
     };
-    let backup = mydia_db::connect(&mydia_db::DbConfig {
-        url: format!("sqlite://{}", backup.display()),
-        pool_size: 1,
-    })
-    .await
-    .unwrap();
-    assert_eq!(elixir_versions(&backup).await, before);
+    assert_eq!(elixir_versions(&open_backup(backup).await).await, before);
 }
 
 #[tokio::test]
@@ -592,6 +586,64 @@ async fn a_failed_elixir_upgrade_stops_the_boot() {
         let _ = stop.send(());
         server.handle.await.unwrap().unwrap();
     }
+}
+
+/// Dates the backups the last start took a second after those of start `n - 1`:
+/// the test's starts follow each other faster than that.
+fn date_new_backups(db: &TestDb, n: usize) {
+    for path in backups(db) {
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let (base, rest) = name.split_once("_backup_").unwrap();
+        let (time, rest) = rest.split_at("YYYYMMDD_HHMMSS".len());
+        if !time.starts_with("2025") {
+            let dated = format!("{base}_backup_20250601_1200{n:02}{rest}");
+            std::fs::rename(&path, path.with_file_name(dated)).unwrap();
+        }
+    }
+}
+
+/// The steps before the failing one change the database for good, so only the
+/// first start's backup holds the original.
+#[tokio::test]
+async fn starts_that_keep_failing_keep_the_original_backup() {
+    let db = elixir_0_14(Backend::Sqlite).await;
+    let original = elixir_versions(db.db()).await;
+    execute(&db, "ALTER TABLE release_blacklist RENAME TO elsewhere").await;
+    for n in 0..13 {
+        run(options(&db), std::future::ready(()))
+            .await
+            .expect_err("the step fails every time");
+        date_new_backups(&db, n);
+    }
+    let failing = elixir_versions(db.db()).await;
+    assert_ne!(failing, original);
+    assert_eq!(backed_up_versions(&db).await, [original.clone(), failing]);
+
+    execute(&db, "ALTER TABLE elsewhere RENAME TO release_blacklist").await;
+    let (server, stop) = start(&db).await;
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+    assert_eq!(backed_up_versions(&db).await[0], original);
+}
+
+/// The Elixir migrations recorded in each backup, the oldest backup first.
+async fn backed_up_versions(db: &TestDb) -> Vec<Vec<i64>> {
+    let mut paths = backups(db);
+    paths.sort();
+    let mut versions = Vec::new();
+    for path in paths {
+        versions.push(elixir_versions(&open_backup(&path).await).await);
+    }
+    versions
+}
+
+async fn open_backup(path: &Path) -> Db {
+    mydia_db::connect(&mydia_db::DbConfig {
+        url: format!("sqlite://{}", path.display()),
+        pool_size: 1,
+    })
+    .await
+    .unwrap()
 }
 
 #[test]
