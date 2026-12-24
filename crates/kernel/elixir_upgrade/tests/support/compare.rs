@@ -94,14 +94,28 @@ fn text(side: Option<&Value>) -> String {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exception {
-    pub release: String,
-    /// `sqlite` or `postgres`.
-    pub backend: String,
-    /// The whole [`Difference::path`].
+    /// The fixtures that have it: `0.14.0-sqlite`.
+    pub fixtures: Vec<String>,
+    /// The whole [`Difference::path`]. A key that is `*` stands for any one.
     pub path: String,
-    /// The accepted value as JSON text, or `nothing`.
+    /// Elixir's value as JSON text, or `nothing`.
+    pub expected: String,
+    /// The accepted value, likewise.
     pub actual: String,
     pub reason: String,
+}
+
+impl Exception {
+    fn covers(&self, path: &str) -> bool {
+        let (mut keys, mut patterns) = (path.split('/'), self.path.split('/'));
+        loop {
+            match (keys.next(), patterns.next()) {
+                (None, None) => return true,
+                (Some(key), Some(pattern)) if pattern == "*" || pattern == key => {}
+                _ => return false,
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -121,8 +135,9 @@ pub fn exceptions() -> Vec<Exception> {
 }
 
 pub fn exceptions_for(release: &str, backend: Backend) -> Vec<Exception> {
+    let fixture = format!("{release}-{}", backend_name(backend));
     let mut entries = exceptions();
-    entries.retain(|e| e.release == release && e.backend == backend_name(backend));
+    entries.retain(|entry| entry.fixtures.contains(&fixture));
     entries
 }
 
@@ -134,23 +149,27 @@ pub fn backend_name(backend: Backend) -> &'static str {
 }
 
 /// What is wrong with `found`: every difference without an exception for its
-/// path and actual value, and every exception without a difference.
+/// path and both values, and every exception without a difference.
 pub fn problems(mut found: Vec<Difference>, exceptions: &[Exception]) -> Vec<String> {
     let mut problems = Vec::new();
     for exception in exceptions {
-        match found.iter().position(|d| d.path == exception.path) {
-            None => problems.push(format!("this exception matches nothing: {exception:?}")),
-            Some(at) => {
-                let actual = text(found[at].actual.as_ref());
-                if actual == exception.actual {
-                    found.remove(at);
-                } else {
-                    // In full, to copy from.
-                    problems.push(format!(
-                        "{exception:?} accepts another value than\n{actual}"
-                    ));
-                }
+        let before = found.len();
+        found.retain(|difference| {
+            let covered = exception.covers(&difference.path);
+            let expected = text(difference.expected.as_ref());
+            let actual = text(difference.actual.as_ref());
+            if covered && (&expected, &actual) != (&exception.expected, &exception.actual) {
+                // In full, to copy from.
+                let path = &difference.path;
+                problems.push(format!(
+                    "{path}: {exception:?} accepts other values than\n\
+                     expected = {expected}\nactual = {actual}"
+                ));
             }
+            !covered
+        });
+        if found.len() == before {
+            problems.push(format!("this exception matches nothing: {exception:?}"));
         }
     }
     problems.extend(found.iter().map(Difference::to_string));

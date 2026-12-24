@@ -42,6 +42,10 @@ Feature slice `subtitles` (package `mydia-subtitles`), mounted at `/api/v1/subti
 - Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs (UUIDs, timestamps, JSON maps, dates, floats, string arrays) and relations to other slices' tables removed. Keep new columns in the same style.
 - `unique` / `unique_key` attributes appear only where the column set is exactly a plain (not partial, not expression) unique index on both backends; `tests/entities.rs` checks this with `assert_unique_keys_are_indexes`. The generated `find_by_*`/`delete_by_*` helpers are only safe on such keys.
 
+## Migrations
+
+- `20261224040000_scope_subtitle_hash_to_file` (`src/subtitle_hash.rs`) rebuilds `subtitles` on SQLite databases first created by 0.5.0 to 0.5.3, whose table has `UNIQUE` on `subtitle_hash` alone: a subtitle one file has was refused for every other. Elixir 0.21 left the constraint in place, so databases it upgraded need this too. The new table has the old one's columns, constraints, rows, indexes and triggers. No table references `subtitles`, so dropping the old one changes no other row. Any other database stays as it is.
+
 ## Tests and ledger
 
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-subtitles`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).

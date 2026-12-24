@@ -6,6 +6,7 @@
     reason = "test helpers: a setup failure must fail the test"
 )]
 
+use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,7 @@ use mydia_db::{Backend, Db};
 use serde_json::Value;
 
 use crate::compare::{backend_name, differences, exceptions_for, problems};
+use crate::support::column;
 use crate::support::dump::{KnownIds, dump};
 
 pub struct Fixture {
@@ -57,7 +59,7 @@ impl Fixture {
     }
 
     pub async fn dump(&self, db: &Db) -> Value {
-        dump(db, &KnownIds::in_sql(&self.start)).await
+        dump(db, &KnownIds::in_sql(&self.start), false).await
     }
 
     /// Fails unless `db`, an upgraded copy of the start, is what Elixir made
@@ -74,6 +76,21 @@ impl Fixture {
             problems[..problems.len().min(40)].join("\n")
         );
     }
+}
+
+/// Every column as `table.column`, except those of the Rust server's own ledger.
+pub async fn columns(db: &Db) -> BTreeSet<String> {
+    let sql = match db.backend() {
+        Backend::Sqlite => {
+            "SELECT t.name || '.' || c.name FROM sqlite_master t, pragma_table_info(t.name) c \
+             WHERE t.type = 'table' AND t.name <> 'mydia_migrations'"
+        }
+        Backend::Postgres => {
+            "SELECT table_name || '.' || column_name FROM information_schema.columns \
+             WHERE table_schema = current_schema() AND table_name <> 'mydia_migrations'"
+        }
+    };
+    column(db, sql).await.into_iter().collect()
 }
 
 pub fn folder() -> PathBuf {

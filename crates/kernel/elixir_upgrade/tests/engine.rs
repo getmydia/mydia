@@ -1,4 +1,4 @@
-//! Which steps run, in which transaction, and what a refusal leaves behind.
+//! Which steps run, in which transaction, and what a failure leaves behind.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::{Backend, Db};
-use mydia_elixir_upgrade::{Dirs, Upgrade, UpgradeError, check};
+use mydia_elixir_upgrade::{Dirs, Upgrade, check};
 
 use crate::support::column;
 
@@ -18,12 +18,13 @@ const CUSTOM_THEMES: i64 = 20_261_204_202_431;
 const CALENDAR_FEED_TOKENS: i64 = 20_261_213_123_300;
 /// A step without statements on either backend.
 const EMPTY_STEP: i64 = 20_251_105_212_851;
-/// Convert the rules of quality profiles: written in Rust, not captured.
-const RUST_STEP: i64 = 20_251_124_184_927;
+/// Archive the removed music, book and adult tables: a step written in Rust.
+const RUST_STEP: i64 = 20_260_815_221_245;
 
 fn dirs() -> Dirs {
     Dirs {
         configured: None,
+        volume: None,
         fallback: PathBuf::from("unused"),
     }
 }
@@ -239,47 +240,18 @@ async fn two_upgrades_at_once_run_each_step_once() {
 }
 
 #[tokio::test]
-async fn unsupported_steps_are_refused_untouched() {
-    for backend in backends() {
-        let db = missing(backend, &[EMPTY_STEP, RUST_STEP]).await;
-        let db = db.db();
-        let before = dump(db).await;
-
-        let err = check(db).await.unwrap_err();
-
-        assert!(
-            matches!(&err, UpgradeError::Unsupported { versions } if versions == &[RUST_STEP]),
-            "{backend:?}: {err:?}"
-        );
-        assert_eq!(err.kind(), ErrorKind::Conflict, "{backend:?}");
-        assert!(err.to_string().contains("20251124184927"), "{err}");
-        assert_eq!(dump(db).await, before, "{backend:?}");
-    }
-}
-
-#[tokio::test]
 async fn run_before_stops_at_the_version() {
     for backend in backends() {
         let db = missing(backend, &[EMPTY_STEP, RUST_STEP]).await;
         let db = db.db();
-        let before = dump(db).await;
-        let pending = || async { Upgrade::unchecked(db).await.unwrap().unwrap() };
 
-        // The unsupported step is in range: nothing runs, not even the first.
-        let err = pending()
-            .await
-            .run_before(db, &dirs(), RUST_STEP + 1)
-            .await
-            .unwrap_err();
-        assert!(matches!(err, UpgradeError::Unsupported { .. }), "{err:?}");
-        assert_eq!(dump(db).await, before, "{backend:?}");
-
-        let ran = pending()
-            .await
-            .run_before(db, &dirs(), RUST_STEP)
-            .await
-            .unwrap();
+        let first = upgrade(db).await;
+        let ran = first.run_before(db, &dirs(), RUST_STEP).await.unwrap();
         assert_eq!(ran, [EMPTY_STEP], "{backend:?}");
-        assert_eq!(pending().await.missing(), [RUST_STEP], "{backend:?}");
+
+        let rest = upgrade(db).await;
+        assert_eq!(rest.missing(), [RUST_STEP], "{backend:?}");
+        assert_eq!(rest.run(db, &dirs()).await.unwrap(), [RUST_STEP]);
+        assert!(check(db).await.unwrap().is_none(), "{backend:?}");
     }
 }

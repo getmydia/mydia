@@ -65,7 +65,7 @@ fn paths(found: &[Difference]) -> Vec<&str> {
 #[tokio::test]
 async fn an_upgrade_by_captured_steps_matches_the_baseline() {
     for backend in backends() {
-        let expected = dump(upgraded_baseline(backend).await.db(), &known()).await;
+        let expected = dump(upgraded_baseline(backend).await.db(), &known(), false).await;
 
         let old = baseline(backend, ("built_in_torrent.vpn_provider", "downloads")).await;
         let old = old.db();
@@ -81,7 +81,7 @@ async fn an_upgrade_by_captured_steps_matches_the_baseline() {
             let sql = format!("DELETE FROM schema_migrations WHERE version = {version}");
             execute_all(old, &[&sql]).await;
         }
-        let before = differences(&expected, &dump(old, &known()).await);
+        let before = differences(&expected, &dump(old, &known(), false).await);
         for path in [
             "schema/table/custom_themes",
             "schema/index/custom_themes_slug_index",
@@ -94,12 +94,13 @@ async fn an_upgrade_by_captured_steps_matches_the_baseline() {
 
         let dirs = Dirs {
             configured: None,
+            volume: None,
             fallback: PathBuf::from("unused"),
         };
         let upgrade = check(old).await.unwrap().unwrap();
         assert_eq!(upgrade.run(old, &dirs).await.unwrap(), SQL_STEPS);
 
-        let found = differences(&expected, &dump(old, &known()).await);
+        let found = differences(&expected, &dump(old, &known(), false).await);
         assert_eq!(problems(found, &[]), [""; 0], "{backend:?}");
     }
 }
@@ -137,10 +138,10 @@ async fn a_change_shows_where_it_is() {
                 default.to_owned(),
             ),
         ];
-        let mut before = dump(db, &known()).await;
+        let mut before = dump(db, &known(), false).await;
         for (sql, path) in changes {
             execute_all(db, &[sql]).await;
-            let after = dump(db, &known()).await;
+            let after = dump(db, &known(), false).await;
             assert_eq!(
                 paths(&differences(&before, &after)),
                 [path],
@@ -164,7 +165,7 @@ async fn probe(backend: Backend, start: &str, inserts: &[&str]) -> Value {
     );
     execute_all(db, &[&tables]).await;
     execute_all(db, inserts).await;
-    dump(db, &KnownIds::in_sql(start)).await["rows"].clone()
+    dump(db, &KnownIds::in_sql(start), false).await["rows"].clone()
 }
 
 const NEW: [&str; 2] = [
@@ -225,7 +226,7 @@ async fn spaces_in_a_literal_are_compared() {
         let shown = async |view: &str| {
             let db = TestDb::empty(backend).await;
             execute_all(db.db(), &[view]).await;
-            dump(db.db(), &known()).await["schema"]["view"]["probe"].clone()
+            dump(db.db(), &known(), false).await["schema"]["view"]["probe"].clone()
         };
         let one = shown("CREATE VIEW probe AS SELECT 'a  b' AS \"c  d\"").await;
         assert_eq!(
@@ -242,7 +243,7 @@ async fn spaces_in_a_literal_are_compared() {
     let db = TestDb::empty(Backend::Sqlite).await;
     execute_all(db.db(), &[commented]).await;
     assert_eq!(
-        dump(db.db(), &known()).await["schema"]["view"]["probe"],
+        dump(db.db(), &known(), false).await["schema"]["view"]["probe"],
         "CREATE VIEW probe AS SELECT 1 -- the pier's\nAS a, 'b  c'"
     );
 }
@@ -324,6 +325,28 @@ async fn sqlite_values_keep_their_type() {
     assert_eq!(row["id"], json!({"blob": "<new probe 1>"}));
 }
 
+/// Elixir stored the bytes of a UUID as text. Its result shows the UUID, and
+/// that of a Rust step that does the same must not match it.
+#[tokio::test]
+async fn only_elixir_may_write_raw_candidate_ids() {
+    let hex = NEW[0].replace('-', "");
+    let candidates = async |id: &str, by_elixir: bool| {
+        let db = TestDb::empty(Backend::Sqlite).await;
+        let insert = format!("INSERT INTO import_candidates VALUES ({id})");
+        execute_all(
+            db.db(),
+            &["CREATE TABLE import_candidates (id TEXT)", &insert],
+        )
+        .await;
+        dump(db.db(), &known(), by_elixir).await["rows"]["import_candidates"].clone()
+    };
+    let raw = format!("CAST(X'{hex}' AS TEXT)");
+    let text = format!("'{}'", NEW[0]);
+    let elixir = candidates(&raw, true).await;
+    assert_eq!(elixir, candidates(&text, false).await);
+    assert_ne!(elixir, candidates(&raw, false).await);
+}
+
 #[tokio::test]
 async fn ids_without_hyphens_are_new_but_hashes_are_not() {
     let hash = "00112233445566778899aabbccddeeff";
@@ -352,7 +375,7 @@ async fn a_changed_view_shows() {
             let db = upgraded_baseline(backend).await;
             let view = format!("CREATE VIEW probe AS SELECT {column} AS name FROM users");
             execute_all(db.db(), &[&view]).await;
-            dumps.push(dump(db.db(), &known()).await);
+            dumps.push(dump(db.db(), &known(), false).await);
         }
         let found = differences(&dumps[0], &dumps[1]);
         assert_eq!(paths(&found), ["schema/view/probe"], "{backend:?}");
@@ -360,11 +383,11 @@ async fn a_changed_view_shows() {
 }
 
 #[test]
-fn an_exception_covers_one_path_and_must_match() {
-    let exception = |path: &str, actual: &str| Exception {
-        release: "0.14.0".to_owned(),
-        backend: "sqlite".to_owned(),
+fn an_exception_covers_its_paths_and_must_match() {
+    let exception = |path: &str, expected: &str, actual: &str| Exception {
+        fixtures: vec!["0.14.0-sqlite".to_owned()],
         path: path.to_owned(),
+        expected: expected.to_owned(),
         actual: actual.to_owned(),
         reason: "a test".to_owned(),
     };
@@ -374,21 +397,48 @@ fn an_exception_covers_one_path_and_must_match() {
     assert_eq!(
         problems(
             found(),
-            &[exception("a/b", "2"), exception("a/c", "nothing")]
+            &[exception("a/b", "1", "2"), exception("a/c", "2", "nothing")]
         ),
         [""; 0]
     );
-    let rest = problems(found(), &[exception("a/b", "2")]);
+    let rest = problems(found(), &[exception("a/b", "1", "2")]);
     assert_eq!(rest, ["a/c\n    expected 2\n    actual   nothing"]);
-    let stale = problems(Vec::new(), &[exception("a", "2")]);
+    let stale = problems(Vec::new(), &[exception("a", "1", "2")]);
     assert!(stale[0].contains("matches nothing"), "{stale:?}");
     let other = problems(
         found(),
-        &[exception("a/b", "3"), exception("a/c", "nothing")],
+        &[exception("a/b", "1", "3"), exception("a/c", "2", "nothing")],
     );
-    assert_eq!(other.len(), 2, "{other:?}");
+    assert_eq!(other.len(), 1, "{other:?}");
     assert!(
-        other[0].ends_with("accepts another value than\n2"),
+        other[0].ends_with("accepts other values than\nexpected = 1\nactual = 2"),
         "{other:?}"
     );
+    let lost = differences(
+        &json!({"a": {"b": {"d": 7}, "c": {}}}),
+        &json!({"a": {"b": {"d": null}, "c": {"d": null}}}),
+    );
+    let lost = problems(lost, &[exception("a/*/d", "nothing", "null")]);
+    assert_eq!(lost.len(), 1, "a value only Elixir kept: {lost:?}");
+    assert!(lost[0].starts_with("a/b/d"), "{lost:?}");
+
+    let rows = differences(&json!({}), &json!({"a": {"b": {"d": 1}, "c": {"d": 1}}}));
+    assert_eq!(paths(&rows), ["a"], "one value where only one side has it");
+    let rows = || {
+        let [without, with] = [json!({}), json!({"d": 1, "e": 1})];
+        differences(
+            &json!({"a": {"b": without, "c": without}}),
+            &json!({"a": {"b": with, "c": with}}),
+        )
+    };
+    let rest = problems(rows(), &[exception("a/*/d", "nothing", "1")]);
+    assert_eq!(rest.len(), 2, "{rest:?}");
+    assert!(rest[0].starts_with("a/b/e") && rest[1].starts_with("a/c/e"));
+    for path in ["a/*", "*/d", "a/*/*/*"] {
+        assert_eq!(
+            problems(rows(), &[exception(path, "nothing", "1")]).len(),
+            5,
+            "{path}"
+        );
+    }
 }

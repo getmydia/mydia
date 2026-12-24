@@ -20,8 +20,8 @@ use crate::storage::{self, Storage, StorageError, TRASH_DIR_NAME, join};
 pub enum TrashState {
     /// Moved to this stored path (absolute or `s3://`).
     Moved(String),
-    /// Nothing was on disk to move when it was trashed. Nothing at the
-    /// library path may ever be deleted for it.
+    /// Nothing was on disk to move when it was trashed, or the row's metadata
+    /// cannot be read. Nothing at the library path may ever be deleted for it.
     Missing,
     /// Trashed before the markers existed: the file is at the library path.
     Legacy,

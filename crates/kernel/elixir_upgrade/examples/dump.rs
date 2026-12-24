@@ -1,4 +1,4 @@
-//! Prints the normalised content of a database, for
+//! Prints the normalised content of a database Elixir upgraded, for
 //! `scripts/elixir-upgrade/fixtures.py`.
 //!
 //! Usage: `dump <start.sql> <database url>`, where `start.sql` is the text the
@@ -22,6 +22,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let known = KnownIds::in_sql(&std::fs::read_to_string(start)?);
     let db = connect(&DbConfig { url, pool_size: 1 }).await?;
-    println!("{}", dump(&db, &known).await);
+    println!("{}", dump(&db, &known, true).await);
     Ok(())
 }

@@ -17,7 +17,7 @@ use sea_orm::{ConnectionTrait as _, Statement};
 use tempfile::TempDir;
 use uuid::{Uuid, uuid};
 
-use crate::boot::{backups, elixir_0_14, elixir_versions, execute};
+use crate::boot::{archived_tables, backups, elixir_0_14, elixir_release, old_releases};
 
 fn db_url(dir: &TempDir) -> String {
     format!("sqlite://{}", dir.path().join("cli.db").display())
@@ -767,34 +767,26 @@ async fn a_command_upgrades_an_older_elixir_database() {
 }
 
 #[tokio::test]
-async fn a_command_refuses_a_database_it_cannot_upgrade() {
+async fn a_command_upgrades_the_databases_of_old_releases() {
     for backend in backends() {
-        let db = elixir_0_14(backend).await;
-        execute(
-            &db,
-            "DELETE FROM schema_migrations WHERE version >= 20260901234336",
-        )
-        .await;
-        let before = elixir_versions(db.db()).await;
-        let dir = TempDir::new().unwrap();
-        let mut command = Command::cargo_bin("mydia-cli").unwrap();
-        let assert = command
-            .current_dir(dir.path())
-            .env_clear()
-            .env("DATABASE_URL", db.url())
-            .args(["user", "list"])
-            .assert();
-        let error = stderr(assert);
-        assert!(
-            error.contains("Start Mydia 0.14 on it once"),
-            "{backend:?}: {error}"
-        );
-        assert_eq!(elixir_versions(db.db()).await, before, "{backend:?}");
-        let conn = db.db().conn();
-        let adopted = conn.execute_unprepared("SELECT 1 FROM mydia_migrations");
-        assert!(adopted.await.is_err(), "{backend:?}: it was adopted");
-        if backend == Backend::Sqlite {
-            assert!(backups(&db).is_empty());
+        for release in old_releases(backend) {
+            let db = elixir_release(release, backend).await;
+            let dir = TempDir::new().unwrap();
+            let mut command = Command::cargo_bin("mydia-cli").unwrap();
+            let assert = command
+                .current_dir(dir.path())
+                .env_clear()
+                .env("DATABASE_URL", db.url())
+                .env("MYDIA_DATA_DIR", dir.path())
+                .args(["user", "list"])
+                .assert();
+            let users = stdout(assert);
+            // Named by a step, from the address of a user that had no name.
+            assert!(users.contains("wick.trimmer-mail"), "{backend:?}: {users}");
+            if release == "0.13.2" {
+                let tables = archived_tables(dir.path());
+                assert!(tables.contains(&"albums.ndjson".to_owned()), "{tables:?}");
+            }
         }
     }
 }

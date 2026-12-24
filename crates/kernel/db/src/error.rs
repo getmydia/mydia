@@ -24,13 +24,11 @@ pub enum DbError {
     /// A statement, `BEGIN`, `COMMIT` or `ROLLBACK` failed.
     #[error(transparent)]
     Query(#[from] DbErr),
-    /// The database lacks Elixir migrations the baseline includes: it was
-    /// last migrated by an Elixir mydia older than the baseline (`found <
-    /// required`), or it skipped some below the baseline's latest. `found` is
+    /// The database lacks Elixir migrations the baseline includes. `found` is
     /// the highest version present; `missing` the baseline versions absent,
-    /// ascending. The message lists `missing` when `found` alone does not
-    /// explain the refusal.
-    #[error("{}", too_old_message(*found, *required, missing))]
+    /// ascending. The message is for a database this server has adopted: any
+    /// other is upgraded by `mydia-elixir-upgrade` before it is migrated.
+    #[error("{}", too_old_message(*found, missing))]
     ElixirSchemaTooOld {
         found: i64,
         required: i64,
@@ -64,21 +62,14 @@ pub enum DbError {
     InvalidMigrationName { name: String },
 }
 
-fn too_old_message(found: i64, required: i64, missing: &[i64]) -> String {
-    if found < required || missing.is_empty() {
-        format!(
-            "This database was last migrated by mydia at version {found}. Upgrade mydia (Elixir) \
-             to the version that includes migration {required}, start it once, then start \
-             mydia-rs."
-        )
-    } else {
-        format!(
-            "This database records mydia (Elixir) migrations up to {found} but is missing \
-             migration(s) {} that mydia-rs requires. Start mydia (Elixir) at the version that \
-             includes migration {required} once so it applies them, then start mydia-rs.",
-            join(missing)
-        )
-    }
+fn too_old_message(found: i64, missing: &[i64]) -> String {
+    format!(
+        "This database, which the Rust server already uses, records mydia (Elixir) migrations up \
+         to {found} but is missing migration(s) {} that this version needs. They are only added \
+         to a database the Rust server has not used yet: restore the backup from before the \
+         switch to the Rust server and start this version on it.",
+        join(missing)
+    )
 }
 
 fn join(versions: &[i64]) -> String {
@@ -210,29 +201,17 @@ mod tests {
     #[test]
     fn schema_messages_name_the_versions() {
         let too_old = DbError::ElixirSchemaTooOld {
-            found: 20_261_210_172_735,
-            required: 20_261_213_123_300,
-            missing: vec![20_261_211_000_000, 20_261_213_123_300],
-        };
-        assert_eq!(
-            too_old.to_string(),
-            "This database was last migrated by mydia at version 20261210172735. Upgrade mydia \
-             (Elixir) to the version that includes migration 20261213123300, start it once, then \
-             start mydia-rs."
-        );
-        // Missing versions below the latest: the latest alone would read as
-        // "last migrated at X ... includes migration X".
-        let gaps = DbError::ElixirSchemaTooOld {
             found: 20_261_213_123_300,
             required: 20_261_213_123_300,
             missing: vec![20_261_011_110_156, 20_261_210_172_735],
         };
         assert_eq!(
-            gaps.to_string(),
-            "This database records mydia (Elixir) migrations up to 20261213123300 but is \
-             missing migration(s) 20261011110156, 20261210172735 that mydia-rs requires. Start \
-             mydia (Elixir) at the version that includes migration 20261213123300 once so it \
-             applies them, then start mydia-rs."
+            too_old.to_string(),
+            "This database, which the Rust server already uses, records mydia (Elixir) migrations \
+             up to 20261213123300 but is missing migration(s) 20261011110156, 20261210172735 that \
+             this version needs. They are only added to a database the Rust server has not used \
+             yet: restore the backup from before the switch to the Rust server and start this \
+             version on it."
         );
         let too_new = DbError::ElixirSchemaTooNew {
             unknown: vec![29_991_231_000_000, 29_991_231_000_001],

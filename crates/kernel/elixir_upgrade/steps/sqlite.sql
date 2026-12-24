@@ -261,7 +261,6 @@ CREATE INDEX "book_files_format_index" ON "book_files" ("format");
 -- step 20251129040242 add_from_env_to_library_paths sql
 ALTER TABLE "library_paths" ADD COLUMN "from_env" INTEGER DEFAULT false NOT NULL;
 -- step 20251129040723 backfill_from_env_for_library_paths sql
-UPDATE library_paths SET from_env = 1;
 -- step 20251129041017 add_disabled_to_library_paths sql
 ALTER TABLE "library_paths" ADD COLUMN "disabled" INTEGER DEFAULT false NOT NULL;
 -- step 20251129041018 populate_media_file_relative_paths rust
@@ -456,7 +455,7 @@ CREATE TABLE indexer_configs_new (
   inserted_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-INSERT INTO indexer_configs_new SELECT * FROM indexer_configs;
+INSERT INTO indexer_configs_new (id, name, type, enabled, priority, base_url, api_key, indexer_ids, categories, rate_limit, connection_settings, env_name, updated_by_id, inserted_at, updated_at) SELECT id, name, type, enabled, priority, base_url, api_key, indexer_ids, categories, rate_limit, connection_settings, env_name, updated_by_id, inserted_at, updated_at FROM indexer_configs;
 DROP TABLE indexer_configs;
 ALTER TABLE indexer_configs_new RENAME TO indexer_configs;
 CREATE UNIQUE INDEX "indexer_configs_name_index" ON "indexer_configs" ("name");

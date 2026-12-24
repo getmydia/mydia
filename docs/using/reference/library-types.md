@@ -21,6 +21,5 @@ There is no per-type restriction on importing.
     types converts to **Mixed** and stops being monitored on upgrade; its files
     are left where they are.
 
-    Leave a converted path unmonitored. A Mixed scan looks for video files
-    only, so everything else in the directory would be treated as deleted and
-    moved to the trash store. Remove the path, or point it at video content.
+    Remove a converted path, or point it at video content. A Mixed scan looks
+    for video files only and leaves everything else in the directory alone.

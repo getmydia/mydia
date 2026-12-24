@@ -13,12 +13,15 @@ mod rebuild;
 mod script;
 mod steps;
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use chrono::Utc;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::migrate::lock;
+use mydia_db::table_archive::TableArchiveError;
 use mydia_db::types::NaiveSeconds;
 use mydia_db::{Backend, Db, DbError, ElixirState, elixir_state};
 use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, Query};
@@ -35,16 +38,12 @@ pub enum UpgradeError {
     /// Reading the recorded versions failed, or they are refused.
     #[error(transparent)]
     Database(#[from] DbError),
-    /// The database lacks migrations this binary cannot replay. 0.14 has all of
-    /// them. Later releases do too, but 0.16 and later damage the oldest SQLite
-    /// databases (`drop_legacy_media_items_tmdb_inline_unique`).
+    /// This server lacks the step itself. Nothing was changed.
     #[error(
-        "This database was last used by a Mydia older than 0.14, which this version cannot \
-         upgrade. Nothing was changed. Start Mydia 0.14 on it once, then start this version \
-         again. (No upgrade for migration {}.)",
-        join(versions)
+        "This server cannot replay the Elixir migration {version}, which the database lacks. \
+         Nothing was changed. This is a bug in Mydia."
     )]
-    Unsupported { versions: Vec<i64> },
+    NoStep { version: i64 },
     /// A step failed and was rolled back. The steps before it stay.
     #[error("Upgrading the database failed at migration {version} ({name}): {source}")]
     Step {
@@ -66,6 +65,17 @@ pub enum StepError {
     /// circle, so there is no order to empty them in.
     #[error("foreign key cycle detected while rebuilding a table: {}", path.join(" -> "))]
     ForeignKeyCycle { path: Vec<String> },
+    /// The tables to drop could not be written to files first.
+    #[error(
+        "could not archive the music, book and adult tables: {source}. They were left in place \
+         and nothing was deleted. Set MYDIA_DATA_DIR to a folder this server can write to, then \
+         start it again. (Tried: {}.)",
+        tried.iter().map(|dir| dir.display().to_string()).collect::<Vec<_>>().join(", ")
+    )]
+    Archive {
+        tried: Vec<PathBuf>,
+        source: TableArchiveError,
+    },
 }
 
 impl From<DbErr> for StepError {
@@ -78,15 +88,9 @@ impl Classify for UpgradeError {
     fn kind(&self) -> ErrorKind {
         match self {
             Self::Database(err) => err.kind(),
-            Self::Unsupported { .. } => ErrorKind::Conflict,
-            Self::Step { .. } => ErrorKind::Internal,
+            Self::NoStep { .. } | Self::Step { .. } => ErrorKind::Internal,
         }
     }
-}
-
-fn join(versions: &[i64]) -> String {
-    let versions: Vec<String> = versions.iter().map(i64::to_string).collect();
-    versions.join(", ")
 }
 
 /// Where a step that writes files puts them.
@@ -94,6 +98,8 @@ fn join(versions: &[i64]) -> String {
 pub struct Dirs {
     /// `MYDIA_DATA_DIR`, when it is set.
     pub configured: Option<PathBuf>,
+    /// A volume that outlives the container, when there is one.
+    pub volume: Option<PathBuf>,
     /// The data root to use when it is not.
     pub fallback: PathBuf,
 }
@@ -106,27 +112,19 @@ pub struct Upgrade {
 
 /// Which Elixir migrations `db` lacks. `None`: nothing to upgrade.
 ///
-/// Changes nothing. Refuses what [`elixir_state`] refuses, and a database
-/// missing a migration that has no implementation here.
+/// Changes nothing, and refuses what [`elixir_state`] refuses and a version
+/// this crate has no step for.
 pub async fn check(db: &Db) -> Result<Option<Upgrade>, UpgradeError> {
-    let Some(upgrade) = Upgrade::unchecked(db).await? else {
-        return Ok(None);
-    };
-    plan(db.backend(), &upgrade.missing)?;
-    Ok(Some(upgrade))
+    Ok(match elixir_state(db).await? {
+        ElixirState::Behind { missing } => {
+            plan(db.backend(), &missing, rust_step)?;
+            Some(Upgrade { missing })
+        }
+        ElixirState::NotPending | ElixirState::Current => None,
+    })
 }
 
 impl Upgrade {
-    /// [`check`] without refusing unimplemented steps, so that a test can
-    /// reach the schema below one with [`Upgrade::run_before`].
-    #[doc(hidden)]
-    pub async fn unchecked(db: &Db) -> Result<Option<Self>, UpgradeError> {
-        Ok(match elixir_state(db).await? {
-            ElixirState::Behind { missing } => Some(Self { missing }),
-            ElixirState::NotPending | ElixirState::Current => None,
-        })
-    }
-
     /// The missing versions, ascending.
     pub fn missing(&self) -> &[i64] {
         &self.missing
@@ -168,40 +166,34 @@ enum Action {
     Rust(RustStep),
 }
 
-/// The steps for `versions` (ascending), or [`UpgradeError::Unsupported`]
-/// with every version that has none.
-fn plan(backend: Backend, versions: &[i64]) -> Result<Vec<Step>, UpgradeError> {
-    let mut steps = Vec::with_capacity(versions.len());
-    for entry in script::entries(backend) {
-        if versions.binary_search(&entry.version).is_err() {
-            continue;
-        }
+/// The steps for `versions`. Unit tests check that every baseline version has
+/// one.
+fn plan(
+    backend: Backend,
+    versions: &[i64],
+    rust_step: fn(i64) -> Option<RustStep>,
+) -> Result<Vec<Step>, UpgradeError> {
+    let entries: BTreeMap<i64, _> = script::entries(backend).map(|e| (e.version, e)).collect();
+    let step = |&version: &i64| {
+        let entry = entries.get(&version)?;
         let action = match entry.body {
-            Body::Sql(sql) => Some(Action::Sql(sql)),
-            Body::Rust => rust_step(entry.version).map(Action::Rust),
+            Body::Sql(sql) => Action::Sql(sql),
+            Body::Rust => Action::Rust(rust_step(version)?),
         };
-        steps.extend(action.map(|action| Step {
-            version: entry.version,
+        Some(Step {
+            version,
             name: entry.name,
             action,
-        }));
-    }
-    let unsupported: Vec<i64> = versions
-        .iter()
-        .copied()
-        .filter(|v| !steps.iter().any(|step| step.version == *v))
-        .collect();
-    if unsupported.is_empty() {
-        Ok(steps)
-    } else {
-        Err(UpgradeError::Unsupported {
-            versions: unsupported,
         })
-    }
+    };
+    versions
+        .iter()
+        .map(|version| step(version).ok_or(UpgradeError::NoStep { version: *version }))
+        .collect()
 }
 
 async fn replay(db: &Db, dirs: &Dirs, versions: &[i64]) -> Result<Vec<i64>, UpgradeError> {
-    let steps = plan(db.backend(), versions)?;
+    let steps = plan(db.backend(), versions, rust_step)?;
     if steps.is_empty() {
         return Ok(Vec::new());
     }
@@ -243,18 +235,40 @@ async fn apply(db: &Db, dirs: Dirs, step: Step) -> Result<bool, StepError> {
                 backend,
                 now: Utc::now(),
                 dirs: &dirs,
+                written: &OnceLock::new(),
             };
-            match step.action {
-                Action::Sql(sql) => {
-                    txn.execute_unprepared(sql).await?;
-                }
-                Action::Rust(run) => run(&ctx).await?,
+            let done = perform(&ctx, step).await;
+            // Only a transaction that is never committed gets here, so the
+            // tables in these files are still there. Without this a server that
+            // restarts on the error fills the disk. When the commit fails the
+            // files stay: it may have happened.
+            if let (Err(_), Some(folder)) = (&done, ctx.written.get()) {
+                discard(folder);
             }
-            record(txn, step.version, NaiveSeconds::new(ctx.now.naive_utc())).await?;
-            Ok(true)
+            done.map(|()| true)
         })
     })
     .await
+}
+
+/// Runs `step` and records it.
+async fn perform(ctx: &StepCtx<'_>, step: Step) -> Result<(), StepError> {
+    match step.action {
+        Action::Sql(sql) => {
+            ctx.txn.execute_unprepared(sql).await?;
+        }
+        Action::Rust(run) => run(ctx).await?,
+    }
+    let now = NaiveSeconds::new(ctx.now.naive_utc());
+    Ok(record(ctx.txn, step.version, now).await?)
+}
+
+fn discard(folder: &Path) {
+    let folder_name = folder.display();
+    match std::fs::remove_dir_all(folder) {
+        Ok(()) => tracing::warn!("Removed {folder_name}: the step failed and dropped nothing"),
+        Err(error) => tracing::warn!(%error, "Could not remove {folder_name} of a failed step"),
+    }
 }
 
 async fn is_recorded(txn: &DatabaseTransaction, version: i64) -> Result<bool, DbErr> {
@@ -276,4 +290,28 @@ async fn record(txn: &DatabaseTransaction, version: i64, at: NaiveSeconds) -> Re
         .to_owned();
     txn.execute(&insert).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_version_without_a_step_is_an_error() {
+        let rust = 20_260_815_221_245;
+        let sql = 20_261_213_123_300;
+        for backend in [Backend::Sqlite, Backend::Postgres] {
+            let steps = plan(backend, &[rust, sql], rust_step).unwrap();
+            assert_eq!(steps.len(), 2);
+            for (versions, find) in [
+                (vec![sql, rust], (|_| None) as fn(i64) -> Option<RustStep>),
+                (vec![sql, 1], rust_step),
+            ] {
+                let error = plan(backend, &versions, find).err().unwrap();
+                let message = error.to_string();
+                assert!(message.contains(&versions[1].to_string()), "{message}");
+                assert!(matches!(error, UpgradeError::NoStep { .. }));
+            }
+        }
+    }
 }

@@ -12,14 +12,16 @@ Per fixture, in crates/kernel/elixir_upgrade/tests/fixtures/:
     <name>.start.sql.gz      the database a release leaves behind, as SQL text:
                              its own first boot plus the rows of seed.json
     <name>.expected.json.gz  what the last Elixir release makes of it, as
-                             written by the crate's `dump` example
+                             written by the crate's `dump` example (but see
+                             RELINK)
 
 --check upgrades each existing start again and compares the result with
 expected. It does not rebuild start, whose boot creates random ids. --expected
 does the same and writes the result, for a change to the dump alone.
 
-seed.json is a list of {"table", "since"?, "until"?, "row"}. A row is loaded
-when its table exists, the migration `since` has run and `until` has not.
+seed.json is a list of {"table", "backend"?, "since"?, "until"?, "row"}. A row
+is loaded when its table exists, the migration `since` has run and `until` has
+not. `backend` limits it to one: 0.21 cannot upgrade every database.
 Columns the release lacks are left out, and listed in the output so that a
 misspelt one shows.
 
@@ -49,9 +51,11 @@ FIXTURES = capture.ROOT / "crates/kernel/elixir_upgrade/tests/fixtures"
 JOBS = 4
 
 # One release per distinct set of migrations; every other stable release has the
-# migrations of one of these.
+# migrations of one of these. Three stand for the first release with their set,
+# whose image does not exist (0.2.2) or does not start (0.4.0, and 0.7.0 on
+# PostgreSQL).
 RELEASES = """
-    0.1.0 0.2.0 0.2.2 0.2.5 0.4.0 0.4.2 0.4.7 0.5.0 0.5.3 0.6.0 0.7.0 0.7.4 0.8.0
+    0.1.0 0.2.0 0.2.4 0.2.5 0.4.1 0.4.2 0.4.7 0.5.0 0.5.3 0.6.0 0.7.3 0.7.4 0.8.0
     0.9.0 0.10.0 0.11.0 0.12.0 0.13.0 0.13.1 0.13.2 0.14.0 0.15.0 0.16.0 0.17.0
     0.18.0 0.19.0 0.20.0
 """.split()
@@ -59,6 +63,14 @@ RELEASES = """
 FIRST_POSTGRES = "0.6.0"
 # 0.1.0 has no image: the next release stops at the last migration 0.1.0 had.
 WITHOUT_IMAGE = {"0.1.0": ("0.2.0", 20251104211435)}
+
+# The last release is not able to run this migration on a library with
+# multi-episode files: it queries columns that later migrations add. The first
+# release that has it runs it instead. The migration file is the same, but it
+# calls ReleaseParser, which changed a lot in between: if the two ever disagree
+# on a seeded name, what the last release's parser says is right.
+RELINK = 20260902200320
+RELINK_RELEASE = "0.14.0"
 
 # Metrics of the boot itself: hundreds of rows no migration reads.
 BOOT_NOISE = ("perf_rollups",)
@@ -241,6 +253,8 @@ def seed(database, name):
             continue
         if entry.get("until") in applied:
             continue
+        if entry.get("backend", database.backend) != database.backend:
+            continue
         if table not in types:
             unknown.add(table)
             continue
@@ -275,11 +289,19 @@ def build_start(release, backend, name, config, pg):
     return database.text()
 
 
-def upgrade(start, backend, name, config, pg):
+def upgrade(start, release, backend, name, config, pg):
     """The dump of `start` after the last Elixir release upgraded it."""
     database = new_database(backend, name, "upgraded", config, pg)
     database.execute(start)
-    capture.run_elixir(capture.RELEASE, backend, config, database.env, database.network)
+    # Where the removed music, book and adult tables are archived: the image's
+    # own folders are not writable for this user.
+    env = {**database.env, "MYDIA_DATA_DIR": "/config"}
+    runs = [(capture.RELEASE, "")]
+    if RELEASES.index(release) < RELEASES.index(RELINK_RELEASE):
+        runs = [(capture.RELEASE, RELINK - 1), (RELINK_RELEASE, RELINK), *runs]
+    for runner, last in runs:
+        bounded = {**env, "ELIXIR_UPGRADE_TO": last}
+        capture.run_elixir(runner, backend, config, bounded, database.network)
     path = pathlib.Path(config, "start.sql")
     path.write_text(start, encoding="utf-8")
     command = ["cargo", "run", "-q", "-p", "mydia-elixir-upgrade", "--example", "dump"]
@@ -311,7 +333,7 @@ def make(name, out, args, pg):
     expected_path = out / f"{name}.expected.json.gz"
     with tempfile.TemporaryDirectory(prefix="mydia-eu-") as config:
         if args.check:
-            dump = upgrade(read(start_path), backend, name, config, pg)
+            dump = upgrade(read(start_path), release, backend, name, config, pg)
             old, new = pretty(read(expected_path)), pretty(dump)
             if old != new:
                 return capture.differences(old, new, "committed", "upgraded again")
@@ -321,7 +343,7 @@ def make(name, out, args, pg):
             start = read(start_path)
         else:
             start = build_start(release, backend, name, config, pg)
-        dump = upgrade(start, backend, name, config, pg)
+        dump = upgrade(start, release, backend, name, config, pg)
     if not args.expected:
         write(start_path, start)
     write(expected_path, dump)

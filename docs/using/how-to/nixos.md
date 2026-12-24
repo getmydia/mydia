@@ -2,9 +2,9 @@
 
 This guide covers deploying Mydia declaratively on NixOS using the provided flake and module.
 
-!!! warning "Coming from 0.21?"
-    The module now runs the [Rust server](upgrade-to-rust.md). Start 0.21.0 once
-    and back up before you switch. See [Upgrade from 0.21](#upgrade-from-021).
+!!! warning "Coming from 0.21 or older?"
+    The module now runs the [Rust server](upgrade-to-rust.md). Back up before you
+    switch. See [Upgrade from the Elixir server](#upgrade-from-the-elixir-server).
 
 ## Flake Configuration
 
@@ -208,15 +208,12 @@ services.mydia.package = mydia.packages.x86_64-linux.default.override {
 };
 ```
 
-## Upgrade from 0.21
+## Upgrade from the Elixir server
 
-Your configuration carries over: the options have the same names, and the data
-stays where it is.
+You can switch from any release up to 0.21 directly. Your configuration carries
+over: the options have the same names, and the data stays where it is.
 
-1. Pin the flake to `github:getmydia/mydia/v0.21.0`, switch, and open the web
-   interface once. The Rust server opens a database only if 0.21.0 has brought it
-   up to date. Otherwise it refuses to start and changes nothing.
-2. Stop Mydia and make a copy to go back to. Use your own paths and names if you
+1. Stop Mydia and make a copy to go back to. Use your own paths and names if you
    changed `dataDir` or the `database` options:
 
     ```bash
@@ -231,8 +228,13 @@ stays where it is.
     Check that the copy holds `mydia.db`, or that `mydia.sql` has the
     line `PostgreSQL database dump complete` near its end.
 
-3. Remove the version from the flake's URL, run `nix flake update mydia`, and
-   switch.
+2. Remove the version from the flake's URL if it has one, run
+   `nix flake update mydia`, and switch.
+
+The first start upgrades the database, which can take a few minutes on a large
+library. Follow it with `journalctl -u mydia -f`. If you run a version before 0.14,
+read [what changes](upgrade-to-rust.md#coming-from-a-version-before-014) first. The
+saved records are in `/var/lib/mydia/priv/data/archives`.
 
 Check these if you use them:
 
@@ -251,8 +253,8 @@ Check these if you use them:
 - **`databasePath`** is now `database.path`. The old name still works, with a
   warning.
 
-To go back, stop Mydia, restore the copy and the dump, and pin 0.21.0 again. See
-[Go back](upgrade-to-rust.md#go-back).
+To go back, stop Mydia, restore the copy and the dump, and pin the version you ran
+before. See [Go back](upgrade-to-rust.md#go-back).
 
 ## What is not included
 

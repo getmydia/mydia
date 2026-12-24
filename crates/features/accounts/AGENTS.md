@@ -104,6 +104,10 @@ cd ../mydia && PATH=$PWD/.devenv/profile/bin:$PATH MIX_ENV=test \
 
 The fixture also holds Elixir media tokens for device `22222222-...` (all permissions, `stream` only, expired), and the access token's `device_id` is that device. Pass `--media <token>` to check a Rust-issued media token with `MediaToken.decode_and_verify`. To check a Rust-issued token, issue one with `Issuer::new(b"test-secret-key-for-jwt-signing")` and `Utc::now()` (Guardian checks against its own clock) and pass it as `<token>`; Elixir must print `decode_and_verify: {:ok, %{...}}`.
 
+## Migrations
+
+- `20261224030000_allow_guest_role` (`src/guest_role.rs`) replaces the column `users.role` on SQLite databases from before 0.4, whose `CHECK` refuses the role `guest`: such a user could not be created, by an admin or by single sign-on. Elixir 0.21 left the `CHECK` in place, so databases it upgraded need this too. The column moves to the end of the table; the table is not rebuilt, because dropping it would delete the rows that reference a user. Any other database stays as it is.
+
 ## Entities
 
 - Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs (UUIDs, timestamps, JSON maps, dates, floats, string arrays) and relations to other slices' tables removed. Keep new columns in the same style.

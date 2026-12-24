@@ -75,7 +75,7 @@ async fn start(db: &TestDb) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
     start_with(db, &[]).await
 }
 
-async fn start_with(
+pub(crate) async fn start_with(
     db: &TestDb,
     extra: &[(&str, &str)],
 ) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
@@ -423,12 +423,27 @@ async fn boots_on_an_elixir_database_without_the_age_column() {
 /// The newest migration of Elixir mydia 0.14.0.
 const RELEASE_0_14: i64 = 20_260_902_200_320;
 
-/// The database Elixir mydia 0.14.0 left behind, with rows in it. Its media
-/// servers are off, so that a server booted on it calls none.
+/// The oldest release with a database to upgrade, and the newest that still has
+/// the tables of music, books and adult videos.
+pub(crate) fn old_releases(backend: Backend) -> [&'static str; 2] {
+    match backend {
+        Backend::Sqlite => ["0.1.0", "0.13.2"],
+        Backend::Postgres => ["0.6.0", "0.13.2"],
+    }
+}
+
+/// [`elixir_release`] 0.14.0.
 pub(crate) async fn elixir_0_14(backend: Backend) -> TestDb {
+    elixir_release("0.14.0", backend).await
+}
+
+/// The database a release of Elixir mydia left behind, with rows in it. Its
+/// media servers, indexers and download clients are off, so that a server
+/// booted on it calls none.
+pub(crate) async fn elixir_release(release: &str, backend: Backend) -> TestDb {
     let name = match backend {
-        Backend::Sqlite => "0.14.0-sqlite",
-        Backend::Postgres => "0.14.0-postgres",
+        Backend::Sqlite => format!("{release}-sqlite"),
+        Backend::Postgres => format!("{release}-postgres"),
     };
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../kernel/elixir_upgrade/tests/fixtures")
@@ -445,8 +460,43 @@ pub(crate) async fn elixir_0_14(backend: Backend) -> TestDb {
     };
     let db = TestDb::empty(backend).await;
     execute(&db, &script).await;
-    execute(&db, "UPDATE media_server_configs SET enabled = false").await;
+    for table in [
+        "media_server_configs",
+        "indexer_configs",
+        "download_client_configs",
+    ] {
+        // The oldest releases lack some.
+        if has_table(&db, table).await {
+            execute(&db, &format!("UPDATE {table} SET enabled = false")).await;
+        }
+    }
     db
+}
+
+async fn has_table(db: &TestDb, table: &str) -> bool {
+    let find = match db.db().backend() {
+        Backend::Sqlite => format!("SELECT 1 FROM sqlite_master WHERE name = '{table}'"),
+        Backend::Postgres => format!(
+            "SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = '{table}'"
+        ),
+    };
+    let conn = db.db().conn();
+    let find = Statement::from_string(conn.get_database_backend(), find);
+    conn.query_one_raw(find).await.unwrap().is_some()
+}
+
+/// The files of the one archive of removed tables in a data directory.
+pub(crate) fn archived_tables(data_dir: &Path) -> Vec<String> {
+    let entries = |dir: &Path| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(dir).unwrap();
+        entries.map(|entry| entry.unwrap().path()).collect()
+    };
+    let archives = entries(&data_dir.join("archives"));
+    let [archive] = archives.as_slice() else {
+        panic!("{archives:?}");
+    };
+    let name = |path: PathBuf| path.file_name().unwrap().to_str().unwrap().to_owned();
+    entries(archive).into_iter().map(name).collect()
 }
 
 pub(crate) async fn execute(db: &TestDb, sql: &str) {
@@ -546,19 +596,26 @@ async fn refuses_a_newer_elixir_database_without_a_backup() {
 }
 
 #[tokio::test]
-async fn refuses_a_database_older_than_it_can_upgrade() {
+async fn boots_on_the_databases_of_old_releases() {
     for backend in backends() {
-        let db = elixir_0_14(backend).await;
-        execute(
-            &db,
-            "DELETE FROM schema_migrations WHERE version >= 20260901234336",
-        )
-        .await;
-        let message = refused(&db).await.to_string();
-        assert!(
-            message.contains("Start Mydia 0.14 on it once") && message.contains("20260901234336"),
-            "{backend:?}: {message}"
-        );
+        for release in old_releases(backend) {
+            let db = elixir_release(release, backend).await;
+            let data = tempfile::tempdir().unwrap();
+            let env = [("MYDIA_DATA_DIR", data.path().to_str().unwrap())];
+            let (server, stop) = start_with(&db, &env).await;
+            assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+            assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
+            let _ = stop.send(());
+            server.handle.await.unwrap().unwrap();
+
+            if release == "0.13.2" {
+                let tables = archived_tables(data.path());
+                assert!(tables.contains(&"albums.ndjson".to_owned()), "{tables:?}");
+            }
+            if backend == Backend::Sqlite {
+                assert_eq!(backups(&db).len(), 1);
+            }
+        }
     }
 }
 

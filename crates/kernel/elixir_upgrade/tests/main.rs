@@ -8,11 +8,23 @@ mod comparison;
 #[path = "engine.rs"]
 mod engine;
 
+#[path = "large_library.rs"]
+mod large_library;
+
 #[path = "rebuild.rs"]
 mod rebuild;
 
 #[path = "releases.rs"]
 mod releases;
+
+#[path = "steps_captured.rs"]
+mod steps_captured;
+
+#[path = "steps_early.rs"]
+mod steps_early;
+
+#[path = "steps_late.rs"]
+mod steps_late;
 
 #[path = "steps_2026_09.rs"]
 mod steps_2026_09;

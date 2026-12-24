@@ -26,6 +26,7 @@ pub mod scoring;
 pub mod search;
 mod session;
 pub mod sidecars;
+pub mod subtitle_hash;
 pub mod track_settings;
 pub mod tracks;
 pub mod uploader;
@@ -206,6 +207,10 @@ pub struct SubtitlesFeature;
 impl Feature for SubtitlesFeature {
     fn name(&self) -> &'static str {
         "subtitles"
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        subtitle_hash::migrations()
     }
 
     fn routes(&self) -> Router<AppState> {

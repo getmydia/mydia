@@ -2,6 +2,7 @@
 
 Mydia Server has been rewritten in Rust. It uses the same database, the same
 settings and the same player as the Elixir server, which ends with version 0.21.
+You can switch from any release, 0.1 or later, without updating to 0.21 first.
 
 - `master` and `master-pg` are the Rust server now. The next release will be too;
   until then `latest` stays on 0.21.
@@ -11,23 +12,15 @@ settings and the same player as the Elixir server, which ends with version 0.21.
 - `next`, the tag the Rust server was previewed under, still works and is the
   same image as `master`.
 - On NixOS, the flake's module runs the Rust server. The steps are in
-  [NixOS deployment](nixos.md#upgrade-from-021).
+  [NixOS deployment](nixos.md#upgrade-from-the-elixir-server).
 
 ## Before you switch
 
-1. **Run 0.21 once.** The Rust server opens a database only if the last Elixir
-   release has brought it up to date:
-
-    ```yaml
-    image: ghcr.io/getmydia/mydia:0.21
-    ```
-
-    Use `0.21-pg` with PostgreSQL. Start it, wait until the web interface
-    loads, then stop it. If you skip this step the Rust server refuses to start
-    and says which migrations are missing. It does not change the database.
+1. **Write down the version you run now.** You need it if you want to go back.
 
 2. **Back up `/config` while Mydia is stopped.** With PostgreSQL, also dump the
-   database. See [Backup and restore](backup-restore.md).
+   database: Mydia does not back it up for you. See
+   [Backup and restore](backup-restore.md).
 
     ```bash
     docker compose stop mydia
@@ -36,6 +29,9 @@ settings and the same player as the Elixir server, which ends with version 0.21.
     # PostgreSQL only
     docker compose exec -T postgres pg_dump -U mydia mydia > mydia.sql
     ```
+
+If you run a version before 0.14, also read
+[Coming from a version before 0.14](#coming-from-a-version-before-014).
 
 ## Try it on a copy first
 
@@ -93,17 +89,46 @@ docker compose up -d mydia
 docker compose logs -f mydia
 ```
 
+The first start upgrades the database. It can take a few minutes on a large
+library, and the web interface opens only when it is done. The log names each
+step. If one fails, Mydia stops and says which. The next start goes on from there.
+From 0.21 there is little or nothing to upgrade.
+
+With SQLite, Mydia first saves a copy next to the database. With PostgreSQL it does
+not, so make sure you have the dump.
+
 Add `stop_grace_period: 30s` to the service as well. Stopping can wait up to 15
 seconds for a running job, and Docker kills a container after 10 by default.
 
 Volumes, ports, `PUID`/`PGID`, GPU devices and the capabilities for the built-in
 VPN stay as they are. People have to sign in again in the web interface.
 
+## Coming from a version before 0.14
+
+Mydia no longer supports music, book and adult libraries. The first start changes
+this:
+
+- **Their records are saved, then removed from the database.** Mydia writes them to
+  a new folder in `/config/archives`, whose name starts with `mba-`, with one
+  `.ndjson` file for each table. If it cannot write there, it uses another folder, so
+  take the full path from the log and make sure that folder is on storage you keep.
+- **The libraries stay in the list as Mixed ones, but are no longer monitored.** No
+  file in them is moved or deleted. One that was set in the environment is hidden if
+  the environment does not name it any more: name its path there again to see it.
+  Remove them, or point them at a folder of videos. If you monitor one as it is, a
+  scan finds only the videos in it and leaves every other file alone.
+- **Files without a movie or an episode move to the import page**, where you can
+  match them. A few cannot, such as files that were in the trash or outside every
+  library. Mydia forgets those and names each one in the log. The files stay on disk.
+  Versions 0.1 to 0.4 did not store a library that was set only in the environment,
+  so all its unmatched files are among them. To find them again, start a scan of that
+  library on the import page.
+
 ## Go back
 
-Stop the container, restore the backup from before the switch, and put the old
-image back (`0.21` or `0.21-pg`). Do not start the Elixir server on a database the Rust server has
-used: it was not tested, and downloads and imports made since would be
+Stop the container, restore the backup from before the switch, and put back the
+image of the version you ran before. Do not start the Elixir server on a database the
+Rust server has used: it was not tested, and downloads and imports made since would be
 in a state the Elixir server did not write.
 
 ```bash
@@ -111,6 +136,12 @@ docker compose stop mydia
 mv ./config/mydia ./config/mydia-rust
 cp -a ./config/mydia-before-rust ./config/mydia
 ```
+
+If you have no backup of your own, use the copy Mydia made of a SQLite database. Its
+name ends in `_elixir` and a number.
+[Backup and restore](backup-restore.md#sqlite) says which one to take. There is no copy
+if you set `SKIP_BACKUPS` or if it failed, which the log says. If only the first one
+failed, the oldest copy can be of a half-finished upgrade.
 
 With PostgreSQL, also replace the database before you start the old image.
 Restoring `/config` alone is not enough, and neither is loading the dump into the

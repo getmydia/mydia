@@ -47,5 +47,8 @@ mod search;
 #[path = "sidecars.rs"]
 mod sidecars;
 
+#[path = "subtitle_hash.rs"]
+mod subtitle_hash;
+
 #[path = "window.rs"]
 mod window;

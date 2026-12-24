@@ -9,6 +9,7 @@ pub mod entities;
 mod error;
 mod feed;
 pub mod graphql;
+pub mod guest_role;
 pub mod hooks;
 mod keys;
 pub mod media_token;
@@ -58,6 +59,10 @@ impl Feature for AccountsFeature {
 
     fn settings(&self) -> Vec<SettingDef> {
         settings::defs()
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        guest_role::migrations()
     }
 
     fn routes(&self) -> Router<AppState> {
