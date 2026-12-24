@@ -729,9 +729,11 @@ impl HlsManager {
         for session in &sessions {
             if !keep(session.file.id).await {
                 tracing::info!(session_id = %session.id, "HLS session no longer allowed, terminating");
+                // Locked first: `stop_all` finds the session in the registry or
+                // its teardown here, never neither.
+                let mut teardowns = lock(&self.teardowns);
                 self.unregister(session);
                 let (this, session) = (Arc::clone(self), Arc::clone(session));
-                let mut teardowns = lock(&self.teardowns);
                 while teardowns.try_join_next().is_some() {}
                 teardowns.spawn(async move { this.end_session(&session).await });
                 ended += 1;
