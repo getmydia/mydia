@@ -8,15 +8,18 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::io::Read as _;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::Router;
 use axum::routing::get;
+use flate2::read::GzDecoder;
 use mydia_config::{LoadOptions, SettingDef, SettingKind};
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::migrate::{BASELINE_MIGRATION_NAME, baseline_sql};
+use mydia_db::{Backend, Db};
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
 use mydia_server::{BootError, BoundServer, run, run_with};
@@ -379,39 +382,177 @@ async fn boots_on_elixir_database_and_adopts_it() {
     }
 }
 
-#[tokio::test]
-async fn refuses_to_boot_on_older_elixir_database() {
-    for backend in backends() {
-        let db = TestDb::empty(backend).await;
-        let conn = db.db().conn();
-        conn.execute_unprepared(baseline_sql(backend))
-            .await
-            .unwrap();
-        conn.execute_unprepared("DELETE FROM schema_migrations WHERE version = 20261213123300")
-            .await
-            .unwrap();
+/// The newest migration of Elixir mydia 0.14.0.
+const RELEASE_0_14: i64 = 20_260_902_200_320;
 
-        let err = run(options(&db), std::future::ready(()))
-            .await
-            .expect_err("an older Elixir database must be refused");
-        assert!(matches!(err, BootError::Database(_)), "{err:?}");
+/// The database Elixir mydia 0.14.0 left behind, with rows in it. Its media
+/// servers are off, so that a server booted on it calls none.
+pub(crate) async fn elixir_0_14(backend: Backend) -> TestDb {
+    let name = match backend {
+        Backend::Sqlite => "0.14.0-sqlite",
+        Backend::Postgres => "0.14.0-postgres",
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../kernel/elixir_upgrade/tests/fixtures")
+        .join(format!("{name}.start.sql.gz"));
+    let mut dump = String::new();
+    GzDecoder::new(std::fs::File::open(path).unwrap())
+        .read_to_string(&mut dump)
+        .unwrap();
+    // One script, so one connection. Rows come before the ones they reference
+    // on SQLite, and pg_dump clears the search path.
+    let script = match backend {
+        Backend::Sqlite => format!("PRAGMA foreign_keys=OFF; {dump} PRAGMA foreign_keys=ON;"),
+        Backend::Postgres => format!("{dump} RESET ALL;"),
+    };
+    let db = TestDb::empty(backend).await;
+    execute(&db, &script).await;
+    execute(&db, "UPDATE media_server_configs SET enabled = false").await;
+    db
+}
+
+async fn execute(db: &TestDb, sql: &str) {
+    db.db().conn().execute_unprepared(sql).await.unwrap();
+}
+
+/// The Elixir migrations recorded in a database, ascending.
+async fn elixir_versions(db: &Db) -> Vec<i64> {
+    let conn = db.conn();
+    conn.query_all_raw(Statement::from_string(
+        conn.get_database_backend(),
+        "SELECT version FROM schema_migrations ORDER BY version",
+    ))
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| row.try_get_by_index(0).unwrap())
+    .collect()
+}
+
+/// The backups beside a SQLite database.
+fn backups(db: &TestDb) -> Vec<PathBuf> {
+    let file = Path::new(db.url().strip_prefix("sqlite://").unwrap());
+    let files = std::fs::read_dir(file.parent().unwrap()).unwrap();
+    files
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains("_backup_"))
+        .collect()
+}
+
+/// Boots on `db`, which must be refused before anything happens to it.
+async fn refused(db: &TestDb) -> BootError {
+    let before = elixir_versions(db.db()).await;
+    let err = run(options(db), std::future::ready(()))
+        .await
+        .err()
+        .unwrap();
+    let backend = db.db().backend();
+    assert_eq!(elixir_versions(db.db()).await, before, "{backend:?}");
+    let adopted = db.db().conn();
+    let adopted = adopted.execute_unprepared("SELECT 1 FROM mydia_migrations");
+    assert!(adopted.await.is_err(), "{backend:?}: it was adopted");
+    if backend == Backend::Sqlite {
+        assert_eq!(backups(db), Vec::<PathBuf>::new());
+    }
+    err
+}
+
+#[tokio::test]
+async fn boots_on_an_older_elixir_database() {
+    for backend in backends() {
+        let db = elixir_0_14(backend).await;
+        assert_eq!(elixir_versions(db.db()).await.last(), Some(&RELEASE_0_14));
+        let (server, stop) = start(&db).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+        assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+
+        // Nothing is left to upgrade.
+        let (server, stop) = start(&db).await;
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn backs_up_before_an_elixir_upgrade() {
+    let db = elixir_0_14(Backend::Sqlite).await;
+    let before = elixir_versions(db.db()).await;
+    let (server, stop) = start(&db).await;
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+
+    let backups = backups(&db);
+    let [backup] = backups.as_slice() else {
+        panic!("{backups:?}");
+    };
+    let backup = mydia_db::connect(&mydia_db::DbConfig {
+        url: format!("sqlite://{}", backup.display()),
+        pool_size: 1,
+    })
+    .await
+    .unwrap();
+    assert_eq!(elixir_versions(&backup).await, before);
+}
+
+#[tokio::test]
+async fn refuses_a_newer_elixir_database_without_a_backup() {
+    for backend in backends() {
+        let db = elixir_0_14(backend).await;
+        execute(
+            &db,
+            "INSERT INTO schema_migrations (version, inserted_at) \
+             VALUES (20990101000000, '2099-01-01T00:00:00')",
+        )
+        .await;
+        let err = refused(&db).await;
+        assert!(matches!(err, BootError::ElixirUpgrade(_)), "{err:?}");
         let message = err.to_string();
-        assert!(message.contains("20261213123300"), "{backend:?}: {message}");
-        // The version it was found at: the highest one still present.
-        let found: i64 = conn
-            .query_one_raw(Statement::from_string(
-                conn.get_database_backend(),
-                "SELECT max(version) FROM schema_migrations",
-            ))
-            .await
-            .unwrap()
-            .unwrap()
-            .try_get_by_index(0)
-            .unwrap();
+        assert!(message.contains("20990101000000"), "{backend:?}: {message}");
+    }
+}
+
+#[tokio::test]
+async fn refuses_a_database_older_than_it_can_upgrade() {
+    for backend in backends() {
+        let db = elixir_0_14(backend).await;
+        execute(
+            &db,
+            "DELETE FROM schema_migrations WHERE version >= 20260901234336",
+        )
+        .await;
+        let message = refused(&db).await.to_string();
         assert!(
-            message.contains(&found.to_string()),
+            message.contains("Start Mydia 0.21 on it once") && message.contains("20260901234336"),
             "{backend:?}: {message}"
         );
+    }
+}
+
+/// The steps before the failed one stay, and the next start goes on from there.
+#[tokio::test]
+async fn a_failed_elixir_upgrade_stops_the_boot() {
+    for backend in backends() {
+        let db = elixir_0_14(backend).await;
+        execute(&db, "ALTER TABLE release_blacklist RENAME TO elsewhere").await;
+        let err = run(options(&db), std::future::ready(()))
+            .await
+            .expect_err("a failed upgrade must stop the boot");
+        let message = err.to_string();
+        assert!(
+            message.contains("20260922084004 (add_info_hash_to_release_blacklist)"),
+            "{backend:?}: {message}"
+        );
+        let versions = elixir_versions(db.db()).await;
+        assert!(versions.contains(&20_260_920_043_401), "{backend:?}");
+        assert!(!versions.contains(&20_260_922_084_004), "{backend:?}");
+
+        execute(&db, "ALTER TABLE elsewhere RENAME TO release_blacklist").await;
+        let (server, stop) = start(&db).await;
+        assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
     }
 }
 
@@ -585,7 +726,7 @@ async fn boot_runs_provide_then_start_and_mounts_browser_and_legacy_routes() {
 
 #[tokio::test]
 async fn boot_refuses_short_guardian_secret() {
-    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let db = TestDb::empty(Backend::Sqlite).await;
     for secret in [
         None,
         Some("x".repeat(31)),
@@ -615,7 +756,7 @@ async fn boot_refuses_short_guardian_secret() {
 
 #[tokio::test]
 async fn boot_refuses_invalid_declared_indexer() {
-    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let db = TestDb::empty(Backend::Sqlite).await;
     let err = run(
         options_with(
             &db,
@@ -636,7 +777,7 @@ async fn boot_refuses_invalid_declared_indexer() {
 
 #[tokio::test]
 async fn boot_refuses_invalid_declared_storage_backend() {
-    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let db = TestDb::empty(Backend::Sqlite).await;
     let err = run(
         options_with(
             &db,
@@ -662,7 +803,7 @@ async fn boot_refuses_invalid_declared_storage_backend() {
 
 #[tokio::test]
 async fn cors_allows_any_origin_and_answers_preflight_before_auth() {
-    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let db = TestDb::empty(Backend::Sqlite).await;
     let (server, stop) = start(&db).await;
 
     let preflight = request(
@@ -722,7 +863,7 @@ async fn cors_allows_any_origin_and_answers_preflight_before_auth() {
 
 #[tokio::test]
 async fn https_listener_serves_the_self_signed_certificate() {
-    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let db = TestDb::empty(Backend::Sqlite).await;
     let (server, stop) = start(&db).await;
     let https_addr = server
         .https_addr
@@ -843,7 +984,7 @@ impl Feature for FailingFeature {
 
 #[tokio::test]
 async fn internal_errors_feed_the_error_tracker_with_redacted_context() {
-    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let db = TestDb::empty(Backend::Sqlite).await;
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let server = run_with(
         options(&db),
@@ -978,7 +1119,7 @@ impl Feature for JobsProbe {
 /// job this server schedules has its place in it.
 #[tokio::test]
 async fn every_scheduled_job_has_its_place_on_the_jobs_page() {
-    let db = TestDb::empty(mydia_db::Backend::Sqlite).await;
+    let db = TestDb::empty(Backend::Sqlite).await;
     let (server, stop) = start_with(&db, &[]).await;
     let crontab = server
         .services

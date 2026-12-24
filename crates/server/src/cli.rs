@@ -17,8 +17,7 @@ use mydia_accounts::{Accounts, AuthType, NewUser};
 use mydia_config::{ConfigHandle, LoadOptions, load, load_bootstrap};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::SystemClock;
-use mydia_db::backup;
-use mydia_db::{Db, connect, migrate};
+use mydia_db::{Db, connect};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{Feature as _, ProvideCtx};
@@ -27,6 +26,7 @@ use mydia_plugins::{Activation, PluginsFeature, PluginsService};
 use uuid::Uuid;
 
 use crate::admin_channel::{ChannelInstall, ChannelResult, try_install};
+use crate::database::prepare_database;
 
 const VALID_ROLES: &[&str] = &["admin", "user", "readonly", "guest"];
 
@@ -130,9 +130,8 @@ async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
         .iter()
         .flat_map(|feature| feature.migrations())
         .collect();
-    let backup_path = (db.backend() == mydia_db::Backend::Sqlite).then(|| bootstrap.db.location());
-    backup::boot_backup(&db, backup_path.as_deref(), &opts.env, &migrations).await;
-    migrate(&db, migrations)
+    let location = bootstrap.db.location();
+    prepare_database(&db, &location, &opts.env, &data_root, migrations)
         .await
         .map_err(|e| fail(e.to_string()))?;
     let config = load(opts, &db).await.map_err(|e| fail(e.to_string()))?;

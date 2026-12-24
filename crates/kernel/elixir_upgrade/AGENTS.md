@@ -6,7 +6,7 @@ Depends on kernel crates only, never on a feature crate.
 
 ## Use
 
-`check(&db)` returns the `Upgrade`, `None` when there is nothing to do, or a refusal that changed nothing. Order at boot: `check`, backup, `Upgrade::run`, `mydia_db::migrate`.
+`check(&db)` returns the `Upgrade`, `None` when there is nothing to do, or a refusal that changed nothing. Order at boot: `check`, backup, `Upgrade::run`, `mydia_db::migrate` (`prepare_database` in `crates/server/src/database.rs`, for the server and the CLI commands).
 
 ## Steps
 
@@ -17,7 +17,9 @@ There is one step per baseline version, listed in `steps/sqlite.sql` and `steps/
 
 Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it.
 
-A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its id: this is the one deviation allowed.
+A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its table and id: this is the one deviation allowed. The exception is a result this server cannot read: the rebuild of a legacy `media_items` keeps `content_rating_age`, which Elixir's lost.
+
+`src/steps/plex.rs` handles account tokens: never log one, and give a type that holds one no `Debug`.
 
 Each step runs in one `Db::write_txn_with` transaction that takes `mydia_db::migrate::lock`, skips the step when another instance has recorded it, and commits with its `schema_migrations` row (`inserted_at` is a `naive_datetime`: `NaiveSeconds`). A failure keeps the earlier steps and the next start resumes. On SQLite a second instance waits for a running step at most the 30 s busy timeout, then stops with "database is locked"; restarting it recovers.
 

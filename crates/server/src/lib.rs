@@ -2,6 +2,7 @@
 
 mod admin_channel;
 pub mod cli;
+mod database;
 pub mod error_tracker;
 mod features;
 pub mod graphql;
@@ -26,7 +27,7 @@ use mydia_config::{
     load_bootstrap, load_with_validators,
 };
 use mydia_core::clock::{Clock, SystemClock};
-use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect, migrate};
+use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect};
 use mydia_events::EventBus;
 use mydia_graphql::GraphqlHandle;
 use mydia_http::services::ServicesBuilder;
@@ -62,6 +63,8 @@ pub enum BootError {
     Config(#[from] ConfigError),
     #[error("{0}")]
     Database(#[from] DbError),
+    #[error("{0}")]
+    ElixirUpgrade(#[from] mydia_elixir_upgrade::UpgradeError),
     #[error("feature `{feature}`: {message}")]
     Feature {
         feature: &'static str,
@@ -234,11 +237,9 @@ pub async fn run_with(
     })?;
     let db = connect(&bootstrap.db).await?;
     let migrations: Vec<Migration> = features.iter().flat_map(|f| f.migrations()).collect();
-    // Take the pre-migration backup before any schema work, and never let a
-    // failed backup stop boot (`Mydia.Release.MigrationBackup`).
-    let backup_path = (db.backend() == Backend::Sqlite).then(|| bootstrap.db.location());
-    mydia_db::backup::boot_backup(&db, backup_path.as_deref(), &opts.env, &migrations).await;
-    let (outcome, applied) = migrate(&db, migrations).await?;
+    let location = bootstrap.db.location();
+    let (outcome, applied) =
+        database::prepare_database(&db, &location, &opts.env, &data_root, migrations).await?;
     let db_backend = db.backend();
 
     let validators: Vec<ConfigValidator> = features
