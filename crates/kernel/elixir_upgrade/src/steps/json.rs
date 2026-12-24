@@ -24,18 +24,28 @@ pub(super) async fn rewrite(
     ctx: &StepCtx<'_>,
     table: &str,
     column: &str,
+    change: impl FnMut(&mut Map<String, Value>) -> bool + Send,
+) -> Result<(), StepError> {
+    rewrite_in(Documents::new(ctx, table, column, "TRUE"), change).await
+}
+
+/// [`rewrite`] for the rows of `documents`.
+pub(super) async fn rewrite_in(
+    mut documents: Documents<'_>,
     mut change: impl FnMut(&mut Map<String, Value>) -> bool + Send,
 ) -> Result<(), StepError> {
+    let Documents {
+        ctx, table, column, ..
+    } = documents;
     let value = match ctx.backend {
         Backend::Sqlite => "$2".to_owned(),
         Backend::Postgres => format!("CAST($2 AS {})", column_type(ctx, table, column).await?),
     };
     let set = format!("{column} = {value}");
-    let mut documents = Documents::new(ctx, table, column, "TRUE");
     while let Some(page) = documents.next_page().await? {
         for mut document in page {
             if change(&mut document.fields) {
-                let text = render(&document.fields, &document.text);
+                let text = document.render();
                 documents.update(&document, &set, Some(text)).await?;
             }
         }
@@ -59,6 +69,15 @@ pub(super) struct Document {
     pub fields: Map<String, Value>,
     text: String,
     key: String,
+    /// For the log.
+    id: String,
+}
+
+impl Document {
+    /// `fields` as JSON. Values that did not change keep their text.
+    pub fn render(&self) -> String {
+        render(&self.fields, &self.text)
+    }
 }
 
 /// The rows of a table whose column holds a JSON object, a page at a time.
@@ -75,6 +94,7 @@ pub(super) struct Documents<'a> {
     table: &'a str,
     column: &'a str,
     filter: &'a str,
+    or_empty: bool,
     /// The key of the last row read.
     after: Option<String>,
 }
@@ -87,7 +107,18 @@ impl<'a> Documents<'a> {
             table,
             column,
             filter,
+            or_empty: false,
             after: None,
+        }
+    }
+
+    /// Also the rows that hold nothing, no JSON or no object, as an empty
+    /// object: a step that writes one back replaces what was there, as in
+    /// Elixir. JSON that only Elixir reads is still passed over.
+    pub fn or_empty(self) -> Self {
+        Self {
+            or_empty: true,
+            ..self
         }
     }
 
@@ -109,15 +140,11 @@ impl<'a> Documents<'a> {
     fn page_query(&self) -> Statement {
         let (table, column, filter) = (self.table, self.column, self.filter);
         let (key, key_type) = self.key();
-        // As bytes, because SQLite does not promise that text is UTF-8.
-        // `#>> '{}'` is the content of a JSON string and the text of the rest.
-        let (name, bytes) = match self.ctx.backend {
-            Backend::Sqlite => ("quote(id)", format!("CAST({column} AS BLOB)")),
-            Backend::Postgres => (
-                "CAST(id AS TEXT)",
-                format!("convert_to(to_jsonb({column}) #>> '{{}}', 'UTF8')"),
-            ),
+        let name = match self.ctx.backend {
+            Backend::Sqlite => "quote(id)",
+            Backend::Postgres => "CAST(id AS TEXT)",
         };
+        let bytes = self.bytes(column);
         let (start, values) = match &self.after {
             None => (String::new(), vec![]),
             Some(after) => (
@@ -134,13 +161,50 @@ impl<'a> Documents<'a> {
         self.ctx.statement(&sql, values)
     }
 
+    /// As bytes, because SQLite does not promise that text is UTF-8.
+    /// `#>> '{}'` is the content of a JSON string and the text of the rest.
+    fn bytes(&self, column: &str) -> String {
+        match self.ctx.backend {
+            Backend::Sqlite => format!("CAST({column} AS BLOB)"),
+            Backend::Postgres => format!("convert_to(to_jsonb({column}) #>> '{{}}', 'UTF8')"),
+        }
+    }
+
+    /// The JSON in another column of the document's row, if it holds any.
+    pub async fn sibling(
+        &self,
+        document: &Document,
+        column: &str,
+    ) -> Result<Option<Value>, StepError> {
+        let (key, key_type) = self.key();
+        let (table, bytes) = (self.table, self.bytes(column));
+        let sql = format!("SELECT {bytes} FROM {table} WHERE {key} = CAST($1 AS {key_type})");
+        let query = self.ctx.statement(&sql, [document.key.as_str().into()]);
+        let Some(row) = self.ctx.txn.query_one_raw(query).await? else {
+            return Ok(None);
+        };
+        let bytes: Option<Vec<u8>> = row.try_get_by_index(0).map_err(DbError::Query)?;
+        Ok(bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+    }
+
     /// The row's key, and its document if it has one.
     fn read(&self, row: &QueryResult) -> Result<(String, Option<Document>), DbErr> {
         let key: String = row.try_get_by_index(0)?;
+        let id: String = row.try_get_by_index(1)?;
         let bytes: Option<Vec<u8>> = row.try_get_by_index(2)?;
+        let empty = self.or_empty.then(|| Document {
+            fields: Map::new(),
+            text: "{}".to_owned(),
+            key: key.clone(),
+            id: id.clone(),
+        });
         let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) else {
-            return Ok((key, None));
+            return Ok((key, empty));
         };
+        // Checks the grammar only, so what no `Value` holds is still JSON.
+        if self.or_empty && serde_json::from_slice::<&RawValue>(&bytes).is_err() {
+            return Ok((key, empty));
+        }
         let parsed = String::from_utf8(bytes)
             .map_err(|err| err.to_string())
             .and_then(|text| {
@@ -152,10 +216,10 @@ impl<'a> Documents<'a> {
                 fields,
                 text,
                 key: key.clone(),
+                id,
             }),
-            Ok(_) => None,
+            Ok(_) => empty,
             Err(error) => {
-                let id: String = row.try_get_by_index(1)?;
                 let (table, column) = (self.table, self.column);
                 tracing::warn!(
                     table,
@@ -170,13 +234,19 @@ impl<'a> Documents<'a> {
         Ok((key, document))
     }
 
+    /// Logs what a step did not do for the document's row.
+    pub fn warn(&self, document: &Document, message: &str) {
+        let (table, column, id) = (self.table, self.column, &document.id);
+        tracing::warn!(table, column, id, "{message}");
+    }
+
     /// Runs `set`, the assignments of an `UPDATE`, on the document's row.
-    /// `value` is its `$2`.
+    /// `values` are its `$2`, `$3`, ...
     pub async fn update(
         &self,
         document: &Document,
         set: &str,
-        value: Option<String>,
+        values: impl IntoIterator<Item = String>,
     ) -> Result<(), StepError> {
         let (key, key_type) = self.key();
         let sql = format!(
@@ -185,7 +255,7 @@ impl<'a> Documents<'a> {
         );
         let values = [document.key.as_str().into()]
             .into_iter()
-            .chain(value.map(Into::into));
+            .chain(values.into_iter().map(Into::into));
         self.ctx
             .txn
             .execute_raw(self.ctx.statement(&sql, values))

@@ -3,6 +3,8 @@
 
 mod json;
 mod plex;
+mod v2025;
+mod v2026_08_early;
 mod v2026_09;
 mod v2026_10;
 
@@ -40,6 +42,18 @@ impl StepCtx<'_> {
     ) -> Result<(), StepError> {
         self.txn.execute_raw(self.statement(sql, values)).await?;
         Ok(())
+    }
+
+    async fn has_column(&self, table: &str, column: &str) -> Result<bool, StepError> {
+        let sql = match self.backend {
+            Backend::Sqlite => "SELECT 1 FROM pragma_table_info($1) WHERE name = $2",
+            Backend::Postgres => {
+                "SELECT 1 FROM pg_attribute WHERE attrelid = CAST($1 AS regclass) \
+                 AND attname = $2 AND NOT attisdropped"
+            }
+        };
+        let column = self.statement(sql, [table.into(), column.into()]);
+        Ok(self.txn.query_one_raw(column).await?.is_some())
     }
 
     /// `parameter`, such as `$1`, bound to the text of an id.
@@ -97,6 +111,39 @@ pub(crate) type RustStep = for<'a> fn(&'a StepCtx<'a>) -> BoxFuture<'a, Result<(
 
 /// One row per `rust` entry of the step files that is implemented.
 const STEPS: &[(i64, RustStep)] = &[
+    (20_251_112_034_834, |ctx| {
+        Box::pin(v2025::populate_episode_air_dates_from_metadata(ctx))
+    }),
+    (20_251_124_184_927, |ctx| {
+        Box::pin(v2025::convert_quality_profile_rules_to_standards(ctx))
+    }),
+    (20_251_128_014_213, |ctx| {
+        Box::pin(v2025::add_specialized_library_types(ctx))
+    }),
+    (20_251_129_041_018, |ctx| {
+        Box::pin(v2025::populate_media_file_relative_paths(ctx))
+    }),
+    (20_260_322_000_000, |ctx| {
+        Box::pin(v2026_08_early::fix_episode_cascade_deletes(ctx))
+    }),
+    (20_260_604_120_100, |ctx| {
+        Box::pin(v2026_08_early::add_metadata_source_to_media_items(ctx))
+    }),
+    (20_260_628_000_000, |ctx| {
+        Box::pin(v2026_08_early::unify_quality_profiles(ctx))
+    }),
+    (20_260_731_120_000, |ctx| {
+        Box::pin(v2026_08_early::mark_existing_trashed_files_as_missing(ctx))
+    }),
+    (20_260_804_182_323, |ctx| {
+        Box::pin(v2026_08_early::backfill_excluded_sources(ctx))
+    }),
+    (20_260_811_105_000, |ctx| {
+        Box::pin(v2026_08_early::make_media_server_url_nullable(ctx))
+    }),
+    (20_260_811_173_217, |ctx| {
+        Box::pin(v2026_08_early::backfill_default_library_flags(ctx))
+    }),
     (20_260_905_143_001, |ctx| {
         Box::pin(v2026_09::backfill_usernames(ctx))
     }),

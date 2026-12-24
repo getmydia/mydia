@@ -169,10 +169,8 @@ pub(super) async fn drop_legacy_media_items_tmdb_inline_unique(
     if inline.is_none() {
         return Ok(());
     }
-    let sql = "SELECT 1 FROM pragma_table_info('media_items') WHERE name = 'content_rating_age'";
-    let rated = ctx.txn.query_one_raw(ctx.statement(sql, [])).await?;
     let mut script = REBUILD_MEDIA_ITEMS.to_owned();
-    if rated.is_some() {
+    if ctx.has_column("media_items", "content_rating_age").await? {
         script.push_str(KEEP_CONTENT_RATING_AGE);
     }
     rebuild(ctx.txn, "media_items", &script).await?;

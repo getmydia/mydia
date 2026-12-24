@@ -11,7 +11,8 @@ use std::sync::Mutex;
 use mydia_db::harness::{TestDb, execute_all};
 use mydia_db::{Backend, Db};
 use mydia_elixir_upgrade::{Dirs, Upgrade};
-use sea_orm::TryGetable;
+use sea_orm::{ConnectionTrait as _, TryGetable};
+use serde_json::Value;
 use tempfile::TempDir;
 
 use crate::fixtures::Fixture;
@@ -41,6 +42,7 @@ pub async fn text(db: &Before, table: &str, column: &str, n: usize) -> Option<St
 /// A release's database with every step before `version` done, to add rows to.
 pub struct Before {
     version: i64,
+    fixture: Fixture,
     db: TestDb,
     /// Where a step writes files.
     pub folder: TempDir,
@@ -48,13 +50,28 @@ pub struct Before {
 
 impl Before {
     pub async fn step(version: i64, release: &'static str, backend: Backend) -> Self {
-        let before = Self {
-            version,
-            db: Fixture::read(release, backend).load().await,
-            folder: tempfile::tempdir().unwrap(),
-        };
+        let before = Self::load(version, release, backend).await;
         before.run_below(version).await;
         before
+    }
+
+    /// For a step that every release on `backend` has run: `release`'s own
+    /// database, which has forgotten that.
+    pub async fn step_again(version: i64, release: &'static str, backend: Backend) -> Self {
+        let before = Self::load(version, release, backend).await;
+        let forget = format!("DELETE FROM schema_migrations WHERE version = {version}");
+        before.execute(&forget).await;
+        before
+    }
+
+    async fn load(version: i64, release: &'static str, backend: Backend) -> Self {
+        let fixture = Fixture::read(release, backend);
+        Self {
+            version,
+            db: fixture.load().await,
+            fixture,
+            folder: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn db(&self) -> &Db {
@@ -63,6 +80,18 @@ impl Before {
 
     pub async fn execute(&self, sql: &str) {
         execute_all(self.db(), &[sql]).await;
+    }
+
+    /// Whether the database accepts `sql`.
+    pub async fn accepts(&self, sql: &str) -> bool {
+        self.db().conn().execute_unprepared(sql).await.is_ok()
+    }
+
+    /// Every row of every table but `schema_migrations`.
+    pub async fn rows(&self) -> Value {
+        let mut rows = self.fixture.dump(self.db()).await["rows"].take();
+        rows.as_object_mut().unwrap().remove("schema_migrations");
+        rows
     }
 
     /// The first column of every row `sql` returns.

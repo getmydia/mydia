@@ -10,13 +10,13 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use mydia_db::harness::backends;
+use mydia_db::harness::{TestDb, backends};
 use mydia_db::{Backend, MigrateOutcome};
 use mydia_elixir_upgrade::{Dirs, Upgrade, UpgradeError, check};
 use tempfile::TempDir;
 
 use crate::compare::{backend_name, exceptions, exceptions_for};
-use crate::fixtures::{Fixture, folder};
+use crate::fixtures::{Fixture, columns, folder};
 
 /// A test per backend for each release, and the list of them, oldest first.
 macro_rules! releases {
@@ -67,17 +67,6 @@ releases! {
 /// The steps that have no implementation yet. Remove a version with the commit
 /// that registers its step.
 const UNWRITTEN: &[i64] = &[
-    20_251_112_034_834, // populate_episode_air_dates_from_metadata
-    20_251_124_184_927, // convert_quality_profile_rules_to_standards
-    20_251_128_014_213, // add_specialized_library_types
-    20_251_129_041_018, // populate_media_file_relative_paths
-    20_260_322_000_000, // fix_episode_cascade_deletes
-    20_260_604_120_100, // add_metadata_source_to_media_items
-    20_260_628_000_000, // unify_quality_profiles
-    20_260_731_120_000, // mark_existing_trashed_files_as_missing
-    20_260_804_182_323, // backfill_excluded_sources
-    20_260_811_105_000, // make_media_server_url_nullable
-    20_260_811_173_217, // backfill_default_library_flags
     20_260_812_170_000, // backfill_plex_links_seeded_at
     20_260_813_215_500, // widen_all_varchar_columns_to_text
     20_260_815_221_245, // archive_and_drop_mba_tables
@@ -142,6 +131,11 @@ async fn upgrades_as_elixir_does(release: &'static str, backend: Backend) {
         matches!(outcome, MigrateOutcome::Adopted { .. }),
         "{outcome:?}"
     );
+    // Also where Elixir lost one: the comparison with it cannot tell.
+    let baseline = columns(TestDb::migrated(backend).await.db()).await;
+    let upgraded = columns(db).await;
+    let lost: Vec<_> = baseline.difference(&upgraded).collect();
+    assert!(lost.is_empty(), "missing columns: {lost:?}");
 }
 
 /// The releases that have a fixture on `backend` and can be upgraded: the

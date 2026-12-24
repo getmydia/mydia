@@ -15,9 +15,11 @@ There is one step per baseline version, listed in `steps/sqlite.sql` and `steps/
 - `sql`: the statements Elixir sent, captured by `scripts/elixir-upgrade/capture.py`. Never edit the files by hand: a statement that must differ from Elixir's goes in `REWRITES` of that script. A step runs as one script and may be empty.
 - `rust`: migrations that read data or the schema. Register the function in `STEPS` (`src/steps/mod.rs`). A version without one is refused by `check` as `UpgradeError::Unsupported`.
 
-Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it.
+Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it. It also keeps only the columns it lists. Compare them with those the table has once every lower version has run, because a lower version may have been released later: a release lacking the rebuild then has its column too. The releases' tests fail when a baseline column is gone at the end.
 
-A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its table and id: this deviation is always allowed.
+A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. `Documents::or_empty` is for a migration that takes anything but an object for an empty one, and so replaces it. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its table and id: this deviation is always allowed.
+
+Smaller ones: `20260604120100` counts a `provider_id` that is an object or array as absent, and on PostgreSQL `20251112034834` skips text that is no date and `20260628000000` accepts a database that has lost the columns it drops, as on SQLite.
 
 Other deviations, on SQLite databases that Elixir mydia created before 24 November 2025 or where Elixir failed or damaged a row:
 
@@ -33,7 +35,7 @@ Each step runs in one `Db::write_txn_with` transaction that takes `mydia_db::mig
 
 ## Tests
 
-Each step has tests for its branches in `tests/steps_*.rs`: `Before::step(version, release, backend)` (`tests/support/step.rs`) is that release's database just before the step, and `run` runs only the step. Database tests run on both backends. `Upgrade::unchecked` and `run_before(version)` (hidden from the docs, for tests) give the schema a step finds, also while later steps have no implementation.
+Each step has tests for its branches in `tests/steps_*.rs`: `Before::step(version, release, backend)` (`tests/support/step.rs`) is that release's database just before the step, and `run` runs only the step. No PostgreSQL release lacks the first two Rust steps: `Before::step_again` runs a step on a database that has done it. Database tests run on both backends. `Upgrade::unchecked` and `run_before(version)` (hidden from the docs, for tests) give the schema a step finds, also while later steps have no implementation.
 
 `tests/releases.rs` upgrades the database each old Elixir release leaves behind and compares the whole result, schema and rows, with what Elixir 0.21 made of the same database. A release that needs an unimplemented step must be refused instead; its test turns into the comparison once the step is registered. `UNWRITTEN` there lists the unimplemented steps exactly: remove a version when its step lands.
 

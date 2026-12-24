@@ -18,8 +18,9 @@ const CUSTOM_THEMES: i64 = 20_261_204_202_431;
 const CALENDAR_FEED_TOKENS: i64 = 20_261_213_123_300;
 /// A step without statements on either backend.
 const EMPTY_STEP: i64 = 20_251_105_212_851;
-/// Convert the rules of quality profiles: written in Rust, not captured.
-const RUST_STEP: i64 = 20_251_124_184_927;
+/// Archive the removed music, book and adult tables: a Rust step without an
+/// implementation yet.
+const RUST_STEP: i64 = 20_260_815_221_245;
 
 fn dirs() -> Dirs {
     Dirs {
@@ -252,7 +253,7 @@ async fn unsupported_steps_are_refused_untouched() {
             "{backend:?}: {err:?}"
         );
         assert_eq!(err.kind(), ErrorKind::Conflict, "{backend:?}");
-        assert!(err.to_string().contains("20251124184927"), "{err}");
+        assert!(err.to_string().contains("20260815221245"), "{err}");
         assert_eq!(dump(db).await, before, "{backend:?}");
     }
 }
