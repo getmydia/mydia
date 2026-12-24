@@ -164,7 +164,7 @@ Port of `Mydia.Library.LibraryMove.Sidecars`, `Mydia.Library.SidecarCleanup` and
 
 ## Migrations
 
-- `20261224010000_restore_content_rating_age` (`src/age_column.rs`) adds `media_items.content_rating_age` and its index when missing, and fills it from the stored `metadata.content_rating` as `min_age` does. Elixir 0.21 dropped the column from SQLite databases created before 24 November 2025 that skipped 0.15. With the column there it changes nothing.
+- `20261224010000_restore_content_rating_age` (`src/age_column.rs`) adds `media_items.content_rating_age` and its index when missing, and fills it from the stored `metadata.content_rating` as `min_age` does; an item whose metadata is not JSON is logged and left without an age. Elixir 0.21 dropped the column from SQLite databases created before 24 November 2025 that skipped 0.15. With the column there it changes nothing.
 
 ## Tests and ledger
 

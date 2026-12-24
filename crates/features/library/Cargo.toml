@@ -63,6 +63,7 @@ mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 tower.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 # Listed for its `rustls-no-provider` feature, which `object_store` builds on.
 [package.metadata.cargo-shear]

@@ -5,12 +5,15 @@
 //! rebuilt `media_items` without the column that `20260824141207`, released
 //! after it, had just added. Every query of the library needs it.
 
+use std::error::Error;
+
 use mydia_db::Migration;
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr, QueryResult, Statement};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
+use serde_json::Value;
 use uuid::Uuid;
 
-use crate::match_media::{metadata_value, min_age};
+use crate::match_media::min_age;
 
 /// Items read at once: their metadata can be long.
 const PAGE: usize = 500;
@@ -57,6 +60,11 @@ impl MigrationTrait for RestoreContentRatingAge {
     }
 }
 
+fn read_metadata(row: &QueryResult) -> Result<Value, Box<dyn Error>> {
+    let text: String = row.try_get_by_index(1)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
 /// Sets the age of every item whose stored metadata has a known rating, and
 /// returns how many. `updated_at` stays: the value is only derived.
 async fn fill(conn: &impl ConnectionTrait) -> Result<usize, DbErr> {
@@ -77,13 +85,21 @@ async fn fill(conn: &impl ConnectionTrait) -> Result<usize, DbErr> {
         let rows = conn.query_all_raw(read).await?;
         for row in &rows {
             after = row.try_get_by_index(0)?;
-            // Metadata that is not text has no rating to read.
-            let Ok(metadata) = row.try_get_by_index::<String>(1) else {
-                continue;
+            let metadata = match read_metadata(row) {
+                Ok(metadata) => metadata,
+                Err(error) => {
+                    let id = &after;
+                    tracing::warn!(
+                        table = "media_items",
+                        id,
+                        %error,
+                        "Skipped the content rating of an item: cannot read its metadata"
+                    );
+                    continue;
+                }
             };
-            let metadata = metadata_value(&metadata);
             let rating = metadata.get("content_rating");
-            if let Some(age) = min_age(rating.and_then(serde_json::Value::as_str)) {
+            if let Some(age) = min_age(rating.and_then(Value::as_str)) {
                 let values = [after.as_str().into(), age.into()];
                 conn.execute_raw(Statement::from_sql_and_values(backend, &update, values))
                     .await?;

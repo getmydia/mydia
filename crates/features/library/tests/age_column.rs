@@ -1,11 +1,14 @@
 //! The migration that puts back `media_items.content_rating_age`.
 #![allow(
     clippy::unwrap_used,
+    clippy::panic,
     reason = "test: a setup or assertion failure must fail the test"
 )]
 
-use mydia_db::Backend;
+use std::sync::Mutex;
+
 use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::{Backend, DbError};
 use mydia_library::age_column::migrations;
 use mydia_library::entities::media_items;
 use sea_orm::{ConnectionTrait as _, EntityTrait as _, QueryOrder as _, Statement};
@@ -71,6 +74,19 @@ async fn schema(db: &TestDb) -> Vec<String> {
         .collect()
 }
 
+/// What `migration` logs, which must succeed. The subscriber is thread-local.
+async fn logged<T: std::fmt::Debug>(migration: impl Future<Output = Result<T, DbError>>) -> String {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(Mutex::new(file.reopen().unwrap()))
+        .with_ansi(false)
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    migration.await.unwrap();
+    drop(guard);
+    std::fs::read_to_string(file.path()).unwrap()
+}
+
 #[tokio::test]
 async fn a_missing_column_is_added_and_filled() {
     for backend in backends() {
@@ -105,8 +121,16 @@ async fn a_missing_column_is_added_and_filled() {
         let query = || media_items::Entity::find().order_by_asc(media_items::Column::Id);
         assert!(query().all(db.db().conn()).await.is_err(), "{backend:?}");
 
-        mydia_db::migrate(db.db(), migrations()).await.unwrap();
+        let log = logged(mydia_db::migrate(db.db(), migrations())).await;
 
+        let skipped: Vec<&str> = log.lines().filter(|l| l.contains("Skipped")).collect();
+        let [skipped] = skipped.as_slice() else {
+            panic!("{backend:?}: {log}");
+        };
+        assert!(
+            skipped.contains("WARN") && skipped.contains("media_items") && skipped.contains(&id(2)),
+            "{backend:?}: {skipped}"
+        );
         assert_eq!(schema(&db).await, complete, "{backend:?}");
         let found = query().all(db.db().conn()).await.unwrap();
         assert_eq!(found.len(), ITEMS, "{backend:?}");
