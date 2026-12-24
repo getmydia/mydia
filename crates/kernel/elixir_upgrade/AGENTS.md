@@ -12,15 +12,16 @@ Depends on kernel crates only, never on a feature crate.
 
 There is one step per baseline version, listed in `steps/sqlite.sql` and `steps/postgres.sql` (a unit test compares them with the baseline). The source of each is `priv/repo/migrations/<version>_*.exs` at tag `v0.21.0`; port what it does, malformed data included, without improving it.
 
-- `sql`: the statements Elixir sent, captured by `scripts/elixir-upgrade/capture.py`. Never edit the files by hand. A step runs as one script and may be empty.
+- `sql`: the statements Elixir sent, captured by `scripts/elixir-upgrade/capture.py`. Never edit the files by hand: a statement that must differ from Elixir's goes in `REWRITES` of that script. A step runs as one script and may be empty.
 - `rust`: migrations that read data or the schema. Register the function in `STEPS` (`src/steps/mod.rs`). A version without one is refused by `check` as `UpgradeError::Unsupported`.
 
 Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it.
 
 A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its table and id: this deviation is always allowed.
 
-Other deviations, all on SQLite databases that Elixir mydia created before 24 November 2025 or on rows Elixir could not read:
+Other deviations, on SQLite databases that Elixir mydia created before 24 November 2025 or where Elixir failed or damaged a row:
 
+- `20260119194743` names the columns it copies. Elixir copied `indexer_configs` by position into another column order and failed on every SQLite database older than 0.8 with an indexer. 0.14 fails there too.
 - `20260906003007` keeps `media_items.content_rating_age`. `20260824141207` adds it but was released later, so on a database that skips 0.15 Elixir's rebuild dropped the column, without which no library query works. The `library` slice repairs the databases Elixir 0.21 left so (`src/age_column.rs`). It is also why a database older than 0.14 is sent to 0.14 first and not to 0.21.
 - `20260911131949` first drops the category `CHECK` of `config_settings` (the work of `20261013015421`) when remote access is off: the `CHECK` refuses the category of the setting to insert, and Elixir failed there.
 - `20260911131949` counts an `enabled` that is neither `0`, `1` nor `NULL` as off, with a warning. Elixir tested for `false` and `0` only and so left remote access on.
@@ -38,6 +39,7 @@ Each step has tests for its branches in `tests/steps_*.rs`: `Before::step(versio
 
 - **Fixtures** (`tests/fixtures/<release>-<backend>.{start.sql,expected.json}.gz`) are built by `scripts/elixir-upgrade/fixtures.py`, which needs Docker: a release's first boot plus the rows of `scripts/elixir-upgrade/seed.json`, then the upgrade by 0.21. To cover a case, add its rows to `seed.json` and rebuild; a step replaced by one that does nothing must fail a release's test, unless no release leaves such a database behind. Add a new release to the `releases!` list too. There is one per distinct set of migrations, named after the first release with that set, except 0.2.4, 0.4.1 and 0.7.3: the image of 0.2.2 does not exist, and those of 0.4.0 and, on PostgreSQL, 0.7.0 do not start. 0.1.0 has no image either and is made by 0.2.0's. PostgreSQL starts at 0.6.0. `--check` upgrades the committed starts again and compares.
 - **What the seed leaves out**: rows real databases older than 0.14 can hold and Elixir 0.21 fails on, so there is no result to compare with. The Rust step must accept them and its own test must cover them.
+  - `20260119194743`, SQLite: an indexer in a database older than 0.8 (`tests/steps_captured.rs`).
   - `20260830143721`: two files without a movie or episode at the same path of the same library (its unique index refuses the second), and one with a library but no `relative_path`.
   - `20260901234336`, PostgreSQL: any two rows for one file (it writes raw id bytes into the SQL).
   - `20260902200320`: 0.21 fails on a multi-episode file, but 0.14 does not, so the script has 0.14 run that one migration and the case is compared.

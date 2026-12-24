@@ -58,10 +58,20 @@ LEDGER = re.compile(
     r'(?:CREATE TABLE IF NOT EXISTS|LOCK TABLE|INSERT INTO) "schema_migrations"'
     r'|SELECT s0\."version" FROM "schema_migrations"'
 )
-# Two migrations write the time they run into the SQL text. The captured text
-# must take the time of the replay instead.
-AT_REPLAY = {
+# Statements that cannot be replayed as captured. Two migrations write the time
+# they run into the SQL text, which must be the time of the replay instead. One
+# copies a table whose columns are in another order: with a row in it, Elixir
+# failed there on every database older than 0.8.
+INDEXER_COLUMNS = (
+    "id, name, type, enabled, priority, base_url, api_key, indexer_ids, categories, "
+    "rate_limit, connection_settings, env_name, updated_by_id, inserted_at, updated_at"
+)
+REWRITES = {
     "sqlite": [
+        (
+            r"(INSERT INTO indexer_configs_new) SELECT \*",
+            rf"\1 ({INDEXER_COLUMNS}) SELECT {INDEXER_COLUMNS}",
+        ),
         (r"('migration_timestamp', )'\d+'", r"\1CAST(strftime('%s', 'now') AS TEXT)"),
         (r"(library_revision_clock .* VALUES \(1, )'[\d-]+'", r"\1date('now')"),
     ],
@@ -184,8 +194,8 @@ def capture_statements(backend):
     return [json.loads(line) for line in lines.split("\n") if line]
 
 
-def at_replay(backend, statement):
-    for pattern, replacement in AT_REPLAY[backend]:
+def replayable(backend, statement):
+    for pattern, replacement in REWRITES[backend]:
         statement = re.sub(pattern, replacement, statement)
     return statement
 
@@ -203,7 +213,7 @@ def steps_of(backend, statements):
             elif READ.match(bare) or entry["params"]:
                 dynamic = True
             else:
-                kept.append(at_replay(backend, query))
+                kept.append(replayable(backend, query))
         steps[version] = (name, dynamic, kept)
     return steps
 
