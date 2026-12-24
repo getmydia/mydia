@@ -35,6 +35,7 @@ on:
       - 'crates/features/library/src/trash/**'
       - 'crates/features/remote_access/src/certificates.rs'
       - 'crates/features/streaming/src/hls/args.rs'
+      - 'crates/features/streaming/src/hls/session.rs'
       - 'crates/features/system/src/tools/**'
       - 'crates/features/vpn/src/gate.rs'
       - 'crates/features/vpn/src/settings_file.rs'
