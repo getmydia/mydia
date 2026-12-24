@@ -13,7 +13,9 @@ use std::time::Duration;
 use axum::Json;
 use axum::Router;
 use axum::http::{StatusCode, Uri};
+use base64::Engine as _;
 use mydia_accounts::Accounts;
+use mydia_core::paths::to_stored;
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, backends};
 use mydia_net::{Client, Method, RawRequest};
@@ -342,6 +344,37 @@ async fn writes_library_items(admin: &Admin) {
     }
 }
 
+/// The same subtitle for two seeded movies, whose library moves to a real
+/// folder.
+async fn stores_a_subtitle_for_two_files(admin: &Admin, db: &TestDb) {
+    let folder = tempfile::tempdir().unwrap();
+    let library = "5eed0000-0000-4000-8000-000000000011";
+    let path = to_stored(folder.path());
+    let moved = format!("UPDATE library_paths SET path = '{path}' WHERE id = '{library}'");
+    execute(db, &moved).await;
+    let content = "1\n00:00:01,000 --> 00:00:02,000\nThe tide is late.\n";
+    let content = base64::engine::general_purpose::STANDARD.encode(content);
+    for (file, name) in [
+        (
+            "5eed0000-0000-4000-8000-000000000041",
+            "Quillfeather Harbor (2021)",
+        ),
+        (
+            "5eed0000-0000-4000-8000-000000000042",
+            "The Ninth Tidewright (2023)",
+        ),
+    ] {
+        let movie = folder.path().join(name);
+        std::fs::create_dir(&movie).unwrap();
+        std::fs::write(movie.join(format!("{name} 1080p.mkv")), "").unwrap();
+        let upload = json!({"media_file_id": file, "language": "en", "content_base64": content});
+        admin
+            .call(Method::Post, "/api/v1/subtitles/upload", Some(upload))
+            .await;
+        assert!(movie.join(format!("{name} 1080p.en.srt")).exists());
+    }
+}
+
 /// Boots the server on a release's database, shows its rows and writes to it.
 async fn serves(release: &'static str, backend: Backend) {
     let db: TestDb = elixir_release(release, backend).await;
@@ -362,6 +395,7 @@ async fn serves(release: &'static str, backend: Backend) {
     writes_settings(&admin).await;
     writes_configuration(&admin).await;
     writes_library_items(&admin).await;
+    stores_a_subtitle_for_two_files(&admin, &db).await;
     let _ = stop.send(());
     server.handle.await.unwrap().unwrap();
     let asked = asked.lock().unwrap();
@@ -374,6 +408,12 @@ async fn serves(release: &'static str, backend: Backend) {
 #[tokio::test]
 async fn serves_an_upgraded_0_1_0_database() {
     serves("0.1.0", Backend::Sqlite).await;
+}
+
+/// Its table of subtitles took each subtitle once.
+#[tokio::test]
+async fn serves_an_upgraded_0_5_3_database() {
+    serves("0.5.3", Backend::Sqlite).await;
 }
 
 /// The first release with a PostgreSQL image.

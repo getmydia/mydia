@@ -4865,6 +4865,7 @@ dependencies = [
  "rand 0.9.5",
  "regex",
  "sea-orm",
+ "sea-orm-migration",
  "serde",
  "serde_json",
  "sha2 0.11.3",
