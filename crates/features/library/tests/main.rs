@@ -27,6 +27,9 @@ mod auto_search;
 #[path = "calendar.rs"]
 mod calendar;
 
+#[path = "candidate_ids.rs"]
+mod candidate_ids;
+
 #[path = "database_health_check.rs"]
 mod database_health_check;
 

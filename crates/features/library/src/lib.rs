@@ -9,6 +9,7 @@ pub mod api_items;
 pub mod auto_search;
 pub mod browse;
 pub mod calendar;
+pub mod candidate_ids;
 pub mod database_health_check;
 pub mod delete;
 pub mod detail;
@@ -112,7 +113,9 @@ impl Feature for LibraryFeature {
     }
 
     fn migrations(&self) -> Vec<mydia_db::Migration> {
-        age_column::migrations()
+        let mut migrations = age_column::migrations();
+        migrations.extend(candidate_ids::migrations());
+        migrations
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
