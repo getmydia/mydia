@@ -5,12 +5,12 @@
 )]
 
 use std::fs::File;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use mydia_db::harness::{TestDb, execute_all};
+use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_db::{Backend, Db};
-use mydia_elixir_upgrade::{Dirs, Upgrade};
+use mydia_elixir_upgrade::{Dirs, UpgradeError, check};
 use sea_orm::{ConnectionTrait as _, TryGetable};
 use serde_json::Value;
 use tempfile::TempDir;
@@ -28,6 +28,67 @@ pub fn id(n: usize) -> String {
 
 pub fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
+}
+
+/// `text` as an SQL literal.
+pub fn literal(text: Option<&str>) -> String {
+    text.map_or_else(|| "NULL".to_owned(), quoted)
+}
+
+/// Runs the step and returns its warnings.
+pub async fn warnings(db: &Before) -> Vec<String> {
+    let log = db.run_logged().await;
+    let warnings = log.lines().filter(|line| line.contains("WARN"));
+    warnings.map(str::to_owned).collect()
+}
+
+/// That exactly the rows `left` were warned about.
+pub fn assert_warned(warnings: &[String], left: &[usize], backend: Backend) {
+    for n in left {
+        let named = warnings.iter().any(|warning| warning.contains(&id(*n)));
+        assert!(named, "{backend:?}: no warning for {n}: {warnings:?}");
+    }
+    for warning in warnings {
+        let named = left.iter().any(|n| warning.contains(&id(*n)));
+        assert!(named, "{backend:?}: {warning}");
+    }
+}
+
+pub async fn add_item(db: &Before, n: usize, kind: &str) {
+    db.execute(&format!(
+        "INSERT INTO media_items (id, type, title, inserted_at, updated_at) \
+         VALUES ('{}', '{kind}', 'Harbor Bells {n}', {TIME}, {TIME})",
+        id(n)
+    ))
+    .await;
+}
+
+pub async fn add_episode(db: &Before, n: usize, item: usize) {
+    db.execute(&format!(
+        "INSERT INTO episodes (id, media_item_id, season_number, episode_number, inserted_at, \
+         updated_at) VALUES ('{}', '{}', 1, {n}, {TIME}, {TIME})",
+        id(n),
+        id(item)
+    ))
+    .await;
+}
+
+pub async fn add_library(db: &Before, n: usize, path: &str, kind: &str) {
+    db.execute(&format!(
+        "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+         VALUES ('{}', {}, '{kind}', true, {TIME}, {TIME})",
+        id(n),
+        quoted(path)
+    ))
+    .await;
+}
+
+/// The oldest shape of the tables, with inline constraints, and the newest one
+/// that lacks `version`, whose newest release is `last`.
+pub fn shapes(last: &'static str) -> Vec<(&'static str, Backend)> {
+    let mut shapes = vec![("0.1.0", Backend::Sqlite)];
+    shapes.extend(backends().into_iter().map(|backend| (last, backend)));
+    shapes
 }
 
 /// What the `n`th inserted row holds in `column`, as text.
@@ -105,6 +166,22 @@ impl Before {
         assert_eq!(ran, [self.version]);
     }
 
+    /// Runs the step, which writes files to `dirs` and may fail.
+    pub async fn try_run(&self, dirs: &Dirs) -> Result<(), UpgradeError> {
+        let upgrade = check(self.db()).await.unwrap().unwrap();
+        let ran = upgrade
+            .run_before(self.db(), dirs, self.version + 1)
+            .await?;
+        assert_eq!(ran, [self.version]);
+        Ok(())
+    }
+
+    /// The folder of the SQLite file.
+    pub fn database_folder(&self) -> Option<PathBuf> {
+        let file = self.db.url().strip_prefix("sqlite://")?;
+        Path::new(file).parent().map(Path::to_owned)
+    }
+
     /// Runs the step and those after it, up to and with `version`.
     pub async fn run_through(&self, version: i64) {
         let ran = self.run_below(version + 1).await;
@@ -134,7 +211,7 @@ impl Before {
             configured: Some(self.folder.path().to_owned()),
             fallback: PathBuf::from("unused"),
         };
-        let upgrade = Upgrade::unchecked(self.db()).await.unwrap().unwrap();
+        let upgrade = check(self.db()).await.unwrap().unwrap();
         upgrade.run_before(self.db(), &dirs, version).await.unwrap()
     }
 }

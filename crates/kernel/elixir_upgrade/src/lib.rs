@@ -19,6 +19,7 @@ use std::time::Instant;
 use chrono::Utc;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::migrate::lock;
+use mydia_db::table_archive::TableArchiveError;
 use mydia_db::types::NaiveSeconds;
 use mydia_db::{Backend, Db, DbError, ElixirState, elixir_state};
 use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, Query};
@@ -35,16 +36,6 @@ pub enum UpgradeError {
     /// Reading the recorded versions failed, or they are refused.
     #[error(transparent)]
     Database(#[from] DbError),
-    /// The database lacks migrations this binary cannot replay. 0.14 has all of
-    /// them. Later releases do too, but 0.16 and later damage the oldest SQLite
-    /// databases (`drop_legacy_media_items_tmdb_inline_unique`).
-    #[error(
-        "This database was last used by a Mydia older than 0.14, which this version cannot \
-         upgrade. Nothing was changed. Start Mydia 0.14 on it once, then start this version \
-         again. (No upgrade for migration {}.)",
-        join(versions)
-    )]
-    Unsupported { versions: Vec<i64> },
     /// A step failed and was rolled back. The steps before it stay.
     #[error("Upgrading the database failed at migration {version} ({name}): {source}")]
     Step {
@@ -66,6 +57,17 @@ pub enum StepError {
     /// circle, so there is no order to empty them in.
     #[error("foreign key cycle detected while rebuilding a table: {}", path.join(" -> "))]
     ForeignKeyCycle { path: Vec<String> },
+    /// The tables to drop could not be written to files first.
+    #[error(
+        "could not archive the music, book and adult tables: {source}. They were left in place \
+         and nothing was deleted. Set MYDIA_DATA_DIR to a folder this server can write to, then \
+         start it again. (Tried: {}.)",
+        tried.iter().map(|dir| dir.display().to_string()).collect::<Vec<_>>().join(", ")
+    )]
+    Archive {
+        tried: Vec<PathBuf>,
+        source: TableArchiveError,
+    },
 }
 
 impl From<DbErr> for StepError {
@@ -78,15 +80,9 @@ impl Classify for UpgradeError {
     fn kind(&self) -> ErrorKind {
         match self {
             Self::Database(err) => err.kind(),
-            Self::Unsupported { .. } => ErrorKind::Conflict,
             Self::Step { .. } => ErrorKind::Internal,
         }
     }
-}
-
-fn join(versions: &[i64]) -> String {
-    let versions: Vec<String> = versions.iter().map(i64::to_string).collect();
-    versions.join(", ")
 }
 
 /// Where a step that writes files puts them.
@@ -106,27 +102,15 @@ pub struct Upgrade {
 
 /// Which Elixir migrations `db` lacks. `None`: nothing to upgrade.
 ///
-/// Changes nothing. Refuses what [`elixir_state`] refuses, and a database
-/// missing a migration that has no implementation here.
+/// Changes nothing, and refuses what [`elixir_state`] refuses.
 pub async fn check(db: &Db) -> Result<Option<Upgrade>, UpgradeError> {
-    let Some(upgrade) = Upgrade::unchecked(db).await? else {
-        return Ok(None);
-    };
-    plan(db.backend(), &upgrade.missing)?;
-    Ok(Some(upgrade))
+    Ok(match elixir_state(db).await? {
+        ElixirState::Behind { missing } => Some(Upgrade { missing }),
+        ElixirState::NotPending | ElixirState::Current => None,
+    })
 }
 
 impl Upgrade {
-    /// [`check`] without refusing unimplemented steps, so that a test can
-    /// reach the schema below one with [`Upgrade::run_before`].
-    #[doc(hidden)]
-    pub async fn unchecked(db: &Db) -> Result<Option<Self>, UpgradeError> {
-        Ok(match elixir_state(db).await? {
-            ElixirState::Behind { missing } => Some(Self { missing }),
-            ElixirState::NotPending | ElixirState::Current => None,
-        })
-    }
-
     /// The missing versions, ascending.
     pub fn missing(&self) -> &[i64] {
         &self.missing
@@ -168,40 +152,27 @@ enum Action {
     Rust(RustStep),
 }
 
-/// The steps for `versions` (ascending), or [`UpgradeError::Unsupported`]
-/// with every version that has none.
-fn plan(backend: Backend, versions: &[i64]) -> Result<Vec<Step>, UpgradeError> {
-    let mut steps = Vec::with_capacity(versions.len());
-    for entry in script::entries(backend) {
-        if versions.binary_search(&entry.version).is_err() {
-            continue;
-        }
-        let action = match entry.body {
-            Body::Sql(sql) => Some(Action::Sql(sql)),
-            Body::Rust => rust_step(entry.version).map(Action::Rust),
-        };
-        steps.extend(action.map(|action| Step {
-            version: entry.version,
-            name: entry.name,
-            action,
-        }));
-    }
-    let unsupported: Vec<i64> = versions
-        .iter()
-        .copied()
-        .filter(|v| !steps.iter().any(|step| step.version == *v))
-        .collect();
-    if unsupported.is_empty() {
-        Ok(steps)
-    } else {
-        Err(UpgradeError::Unsupported {
-            versions: unsupported,
+/// The steps for `versions` (ascending). Unit tests check that every baseline
+/// version has one.
+fn plan(backend: Backend, versions: &[i64]) -> Vec<Step> {
+    script::entries(backend)
+        .filter(|entry| versions.binary_search(&entry.version).is_ok())
+        .filter_map(|entry| {
+            let action = match entry.body {
+                Body::Sql(sql) => Action::Sql(sql),
+                Body::Rust => Action::Rust(rust_step(entry.version)?),
+            };
+            Some(Step {
+                version: entry.version,
+                name: entry.name,
+                action,
+            })
         })
-    }
+        .collect()
 }
 
 async fn replay(db: &Db, dirs: &Dirs, versions: &[i64]) -> Result<Vec<i64>, UpgradeError> {
-    let steps = plan(db.backend(), versions)?;
+    let steps = plan(db.backend(), versions);
     if steps.is_empty() {
         return Ok(Vec::new());
     }

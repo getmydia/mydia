@@ -4117,11 +4117,13 @@ dependencies = [
 name = "mydia-elixir-upgrade"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "flate2",
  "futures-core",
  "mydia-core",
  "mydia-db",
+ "mydia-release-parser",
  "regex",
  "sea-orm",
  "serde",

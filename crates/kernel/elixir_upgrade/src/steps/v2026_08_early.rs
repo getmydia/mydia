@@ -81,19 +81,11 @@ pub(super) async fn add_metadata_source_to_media_items(ctx: &StepCtx<'_>) -> Res
         Backend::Sqlite => "TEXT",
         Backend::Postgres => "varchar(255)",
     };
-    ctx.txn
-        .execute_unprepared(&format!(
-            r#"ALTER TABLE "media_items" ADD COLUMN "metadata_source" {column_type};
-               UPDATE media_items SET metadata_source = CASE WHEN tvdb_id IS NOT NULL
-                 THEN 'tvdb' ELSE 'tmdb' END
-               WHERE type = 'tv_show' AND (tvdb_id IS NOT NULL OR tmdb_id IS NOT NULL);"#
-        ))
-        .await?;
+    let add = format!(r#"ALTER TABLE "media_items" ADD COLUMN "metadata_source" {column_type}"#);
+    ctx.txn.execute_unprepared(&add).await?;
 
-    // Only with both ids can `provider_id` change that.
+    // Only with both ids can `provider_id` change anything.
     let both = "type = 'tv_show' AND tvdb_id IS NOT NULL AND tmdb_id IS NOT NULL";
-    let set = "metadata_source = CASE WHEN CAST(tmdb_id AS TEXT) = CAST($2 AS TEXT) \
-               AND tmdb_id <> tvdb_id THEN 'tmdb' ELSE 'tvdb' END";
     let mut shows = Documents::new(ctx, "media_items", "metadata", both);
     while let Some(page) = shows.next_page().await? {
         for show in page {
@@ -102,9 +94,27 @@ pub(super) async fn add_metadata_source_to_media_items(ctx: &StepCtx<'_>) -> Res
                 Some(Value::Number(id)) => id.to_string(),
                 _ => continue,
             };
-            shows.update(&show, set, [provider_id]).await?;
+            let is_id = |id: Option<Value>| {
+                let id = id.and_then(|id| id.as_i64()).map(|id| id.to_string());
+                id.as_ref() == Some(&provider_id)
+            };
+            if is_id(shows.sibling(&show, "tmdb_id").await?)
+                && !is_id(shows.sibling(&show, "tvdb_id").await?)
+            {
+                shows.update(&show, "metadata_source = 'tmdb'", []).await?;
+            }
         }
     }
+    // Each show is written once, those from TMDB first: that decides the order
+    // of the rows on PostgreSQL, by which a later step numbers them.
+    ctx.txn
+        .execute_unprepared(
+            "UPDATE media_items SET metadata_source = 'tmdb'
+               WHERE type = 'tv_show' AND tvdb_id IS NULL AND tmdb_id IS NOT NULL;
+             UPDATE media_items SET metadata_source = 'tvdb'
+               WHERE type = 'tv_show' AND tvdb_id IS NOT NULL AND metadata_source IS NULL;",
+        )
+        .await?;
     Ok(())
 }
 

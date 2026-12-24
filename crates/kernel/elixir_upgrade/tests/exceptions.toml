@@ -1,10 +1,85 @@
 # Where the Rust upgrade of a release fixture is meant to differ from Elixir's.
-# An entry that matches no difference, or another value than `actual`, fails its
-# test, which prints the value in full.
+# An entry fails the test of a fixture where it matches no difference, or one
+# with another value than `actual`; the test prints that value in full.
 #
 # [[exception]]
-# release = "0.14.0"
-# backend = "sqlite" # or "postgres"
-# path = "rows/users/<id>/username" # as the failing test prints it
+# fixtures = ["0.14.0-sqlite"]
+# path = "rows/users/<id>/username" # as the failing test prints it; * is any one key
 # actual = '"lamplighter"' # what Rust makes of it, as JSON; nothing: absent
 # reason = "..."
+
+[[exception]]
+fixtures = [
+  "0.1.0-sqlite",
+  "0.2.0-sqlite",
+  "0.2.4-sqlite",
+  "0.2.5-sqlite",
+  "0.4.1-sqlite",
+  "0.4.2-sqlite",
+  "0.4.7-sqlite",
+  "0.5.0-sqlite",
+  "0.5.3-sqlite",
+]
+path = 'rows/media_items/*/content_rating_age'
+actual = 'null'
+reason = """
+Elixir lost the column. It added `content_rating_age`, then dropped the inline UNIQUE of `tmdb_id`, which only databases
+created before 24 November 2025 have, by rebuilding the table from a list of columns without it. Its server then failed
+on every query of `media_items`. The step here puts column and index back. No value is lost: both
+migrations came with 0.14.0, and the server derives missing ages from the metadata."""
+
+[[exception]]
+fixtures = [
+  "0.1.0-sqlite",
+  "0.2.0-sqlite",
+  "0.2.4-sqlite",
+  "0.2.5-sqlite",
+  "0.4.1-sqlite",
+  "0.4.2-sqlite",
+  "0.4.7-sqlite",
+  "0.5.0-sqlite",
+  "0.5.3-sqlite",
+]
+path = 'schema/index/media_items_content_rating_age_index'
+actual = '"CREATE INDEX \"media_items_content_rating_age_index\" ON \"media_items\" (\"content_rating_age\")"'
+reason = """
+Elixir lost the column. It added `content_rating_age`, then dropped the inline UNIQUE of `tmdb_id`, which only databases
+created before 24 November 2025 have, by rebuilding the table from a list of columns without it. Its server then failed
+on every query of `media_items`. The step here puts column and index back."""
+
+[[exception]]
+fixtures = [
+  "0.1.0-sqlite",
+  "0.2.0-sqlite",
+  "0.2.4-sqlite",
+  "0.2.5-sqlite",
+  "0.4.1-sqlite",
+  "0.4.2-sqlite",
+  "0.4.7-sqlite",
+  "0.5.0-sqlite",
+  "0.5.3-sqlite",
+]
+path = 'schema/table/media_items'
+actual = '''"CREATE TABLE \"media_items\" (\"id\" TEXT NOT NULL PRIMARY KEY, \"type\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"original_title\" TEXT, \"year\" INTEGER, \"tmdb_id\" INTEGER, \"imdb_id\" TEXT, \"metadata\" TEXT, \"monitored\" INTEGER DEFAULT true, \"quality_profile_id\" TEXT CONSTRAINT \"media_items_new_quality_profile_id_fkey\" REFERENCES \"quality_profiles\"(\"id\") ON DELETE SET NULL, \"category\" TEXT, \"category_override\" INTEGER DEFAULT false NOT NULL, \"seasons_refreshed_at\" TEXT, \"tvdb_id\" INTEGER, \"metadata_source\" TEXT, \"last_upgrade_check_at\" TEXT, \"library_path_id\" TEXT CONSTRAINT \"media_items_new_library_path_id_fkey\" REFERENCES \"library_paths\"(\"id\") ON DELETE SET NULL, \"monitor_new_seasons\" TEXT DEFAULT 'all', \"season_order\" TEXT, \"inserted_at\" TEXT NOT NULL, \"updated_at\" TEXT NOT NULL, \"content_rating_age\" INTEGER, \"last_language_check_at\" TEXT, \"download_audio_language\" TEXT, \"metadata_source_pinned\" INTEGER DEFAULT false NOT NULL, \"poster_override\" TEXT, \"minimum_availability\" TEXT)"'''
+reason = """
+Elixir lost the column. It added `content_rating_age`, then dropped the inline UNIQUE of `tmdb_id`, which only databases
+created before 24 November 2025 have, by rebuilding the table from a list of columns without it. Its server then failed
+on every query of `media_items`. The step here puts column and index back."""
+
+[[exception]]
+fixtures = [
+  "0.9.0-sqlite",
+  "0.9.0-postgres",
+  "0.10.0-sqlite",
+  "0.10.0-postgres",
+  "0.11.0-sqlite",
+  "0.11.0-postgres",
+  "0.12.0-sqlite",
+  "0.12.0-postgres",
+]
+path = 'rows/media_files/5eed0000-0000-4000-8000-000000000406/metadata/json/trashed_missing'
+actual = 'true'
+reason = """
+The file is in the trash and its `trashed_path` holds no path. Elixir left such a row as it was. The server takes one
+without a usable `trashed_path` for a file trashed before that key existed, and deletes the file at its place in the
+library once the retention is over. Marked as missing, the row goes and nothing on disk does."""

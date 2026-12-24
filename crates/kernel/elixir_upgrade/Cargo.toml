@@ -6,10 +6,12 @@ license.workspace = true
 autotests = false
 
 [dependencies]
+base64.workspace = true
 chrono.workspace = true
 futures-core.workspace = true
 mydia-core = { path = "../core" }
 mydia-db = { path = "../db" }
+mydia-release-parser = { path = "../../shared/mydia_release_parser" }
 regex.workspace = true
 sea-orm.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }

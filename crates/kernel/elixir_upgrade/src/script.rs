@@ -26,8 +26,7 @@ pub(crate) enum Body {
 
 /// The entries for `backend`, in file order, which is version order.
 ///
-/// A malformed header yields no entry, which makes the version unsupported
-/// rather than skipped; a unit test keeps the files complete.
+/// A malformed header yields no entry; a unit test keeps the files complete.
 pub(crate) fn entries(backend: Backend) -> impl Iterator<Item = Entry> {
     let text = match backend {
         Backend::Sqlite => SQLITE,
@@ -59,6 +58,7 @@ fn parse(entry: &'static str) -> Option<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::steps::implemented_versions;
 
     fn rust_versions(backend: Backend) -> Vec<i64> {
         entries(backend)
@@ -78,6 +78,13 @@ mod tests {
         let rust = rust_versions(Backend::Sqlite);
         assert_eq!(rust, rust_versions(Backend::Postgres));
         assert!(!rust.is_empty());
+    }
+
+    #[test]
+    fn every_rust_step_is_implemented() {
+        for backend in [Backend::Sqlite, Backend::Postgres] {
+            assert_eq!(rust_versions(backend), implemented_versions());
+        }
     }
 
     #[test]

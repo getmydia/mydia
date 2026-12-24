@@ -151,11 +151,8 @@ fn sqlite_value(row: &sea_orm::sqlx::sqlite::SqliteRow, index: usize) -> Result<
             .try_get::<f64, _>(index)
             .map(|n| json!(n))
             .map_err(|e| e.to_string()),
-        "TEXT" => row
-            .try_get::<String, _>(index)
-            .map(Value::String)
-            .map_err(|e| e.to_string()),
-        "BLOB" => row
+        // Text need not be UTF-8.
+        "TEXT" | "BLOB" => row
             .try_get::<Vec<u8>, _>(index)
             .map(|bytes| encodable_binary(&bytes))
             .map_err(|e| e.to_string()),
@@ -229,7 +226,15 @@ fn postgres_value(row: &sea_orm::sqlx::postgres::PgRow, index: usize) -> Result<
             .map(|time| Value::String(time.format("%H:%M:%S%.f").to_string()))
             .map_err(|e| e.to_string()),
         "JSON" | "JSONB" => row.try_get::<Value, _>(index).map_err(|e| e.to_string()),
-        // TEXT, VARCHAR, UUID and other textual types.
+        "UUID" => row
+            .try_get::<uuid::Uuid, _>(index)
+            .map(|id| Value::String(id.to_string()))
+            .map_err(|e| e.to_string()),
+        "TEXT[]" | "VARCHAR[]" => row
+            .try_get::<Vec<Option<String>>, _>(index)
+            .map(|items| json!(items))
+            .map_err(|e| e.to_string()),
+        // TEXT, VARCHAR and other textual types.
         _ => {
             if let Ok(text) = row.try_get::<String, _>(index) {
                 return Ok(Value::String(text));
@@ -303,7 +308,7 @@ fn write_durably(dir: &Path, path: &Path, contents: &[u8]) -> std::io::Result<()
 /// Flushes `dir`'s entries. Windows cannot open a directory as a file
 /// (`File::open` fails with access denied), and NTFS journals the rename
 /// itself: there the flushed file is enough.
-fn sync_dir(dir: &Path) -> std::io::Result<()> {
+pub fn sync_dir(dir: &Path) -> std::io::Result<()> {
     if cfg!(unix) {
         std::fs::File::open(dir)?.sync_all()
     } else {
@@ -436,6 +441,72 @@ mod tests {
             let row: Value = serde_json::from_str(contents.trim_end()).unwrap();
             assert_eq!(row, json!({"id": "uncommitted", "qty": 3}), "{backend:?}");
         }
+    }
+
+    /// The columns of the tables an old Elixir database has archived.
+    #[tokio::test]
+    async fn archives_the_types_elixir_uses() {
+        let id = "0b9e8a52-3c1d-4f6a-8e7b-1d2c3b4a5968";
+        for backend in backends() {
+            let db = TestDb::empty(backend).await;
+            let (types, genres) = match backend {
+                Backend::Sqlite => (
+                    "id TEXT, day TEXT, at TEXT, size INTEGER, place NUMERIC, seen INTEGER, \
+                     genres TEXT, names TEXT",
+                    r#"'["a","b, \"c\""]'"#,
+                ),
+                Backend::Postgres => (
+                    "id uuid, day date, at timestamp(0), size bigint, place double precision, \
+                     seen boolean, genres varchar(255)[], names text[]",
+                    r#"ARRAY['a', 'b, "c"']"#,
+                ),
+            };
+            for sql in [
+                format!("CREATE TABLE widgets ({types})"),
+                format!(
+                    "INSERT INTO widgets VALUES ('{id}', '2025-06-01', '2025-06-01T12:00:00', \
+                     5000000000, 1.5, true, {genres}, NULL)"
+                ),
+            ] {
+                db.db().conn().execute_unprepared(&sql).await.unwrap();
+            }
+            let dir = tempfile::tempdir().unwrap();
+            archive_tables(db.db().conn(), &["widgets"], dir.path())
+                .await
+                .unwrap();
+            let contents = std::fs::read_to_string(table_path(dir.path(), "widgets")).unwrap();
+            let row: Value = serde_json::from_str(contents.trim_end()).unwrap();
+            let (seen, genres) = match backend {
+                Backend::Sqlite => (json!(1), json!(r#"["a","b, \"c\""]"#)),
+                Backend::Postgres => (json!(true), json!(["a", "b, \"c\""])),
+            };
+            assert_eq!(
+                row,
+                json!({
+                    "id": id, "day": "2025-06-01", "at": "2025-06-01T12:00:00",
+                    "size": 5_000_000_000_i64, "place": 1.5, "seen": seen, "genres": genres,
+                    "names": null,
+                }),
+                "{backend:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn text_that_is_not_utf_8_is_archived_as_base64() {
+        let db = setup().await;
+        db.db()
+            .conn()
+            .execute_unprepared("UPDATE widgets SET name = CAST(X'6C6FFF' AS TEXT)")
+            .await
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        archive_tables(db.db().conn(), &["widgets"], dir.path())
+            .await
+            .unwrap();
+        let contents = std::fs::read_to_string(table_path(dir.path(), "widgets")).unwrap();
+        let row: Value = serde_json::from_str(contents.trim_end()).unwrap();
+        assert_eq!(row["name"], "bG//");
     }
 
     #[test]

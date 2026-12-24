@@ -1,18 +1,24 @@
 //! The migrations written in Rust: those that read data, transform it, or
 //! decide what to do from the schema they find.
 
+mod archive;
+mod dedupe;
+mod import_split;
 mod json;
 mod plex;
 mod v2025;
 mod v2026_08_early;
+mod v2026_08_late;
 mod v2026_09;
 mod v2026_10;
 
 use chrono::{DateTime, Utc};
 use futures_core::future::BoxFuture;
-use mydia_db::Backend;
+use mydia_db::{Backend, DbError};
 use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, InsertStatement, Query};
-use sea_orm::{ConnectionTrait as _, DatabaseTransaction, DbErr, Statement, Value};
+use sea_orm::{
+    ConnectionTrait as _, DatabaseTransaction, DbErr, QueryResult, Statement, TryGetable, Value,
+};
 
 use crate::{Dirs, StepError};
 
@@ -23,7 +29,6 @@ pub(crate) struct StepCtx<'a> {
     pub backend: Backend,
     /// The time to write wherever the migration writes the current time.
     pub now: DateTime<Utc>,
-    #[expect(dead_code, reason = "no step that writes files is registered yet")]
     pub dirs: &'a Dirs,
 }
 
@@ -54,6 +59,15 @@ impl StepCtx<'_> {
         };
         let column = self.statement(sql, [table.into(), column.into()]);
         Ok(self.txn.query_one_raw(column).await?.is_some())
+    }
+
+    /// SQL for a text column as bytes, which [`text`] reads: SQLite does not
+    /// promise that text is UTF-8.
+    fn bytes(&self, column: &str) -> String {
+        match self.backend {
+            Backend::Sqlite => format!("CAST({column} AS BLOB)"),
+            Backend::Postgres => format!("convert_to({column}, 'UTF8')"),
+        }
     }
 
     /// `parameter`, such as `$1`, bound to the text of an id.
@@ -89,6 +103,21 @@ impl StepCtx<'_> {
     }
 }
 
+/// The text of a column selected with [`StepCtx::bytes`]. Other bytes than
+/// UTF-8 are escaped behind a NUL, so that such a text equals only itself.
+fn text(row: &QueryResult, index: usize) -> Result<Option<String>, StepError> {
+    let bytes: Option<Vec<u8>> = row.try_get_by_index(index).map_err(DbError::Query)?;
+    Ok(bytes.map(|bytes| {
+        String::from_utf8(bytes)
+            .unwrap_or_else(|err| format!("\0{}", err.as_bytes().escape_ascii()))
+    }))
+}
+
+/// Any other column.
+fn get<T: TryGetable>(row: &QueryResult, index: usize) -> Result<T, StepError> {
+    Ok(row.try_get_by_index(index).map_err(DbError::Query)?)
+}
+
 /// An `INSERT` of `rows`.
 fn insert<const N: usize>(
     table: &str,
@@ -109,7 +138,7 @@ fn insert<const N: usize>(
 
 pub(crate) type RustStep = for<'a> fn(&'a StepCtx<'a>) -> BoxFuture<'a, Result<(), StepError>>;
 
-/// One row per `rust` entry of the step files that is implemented.
+/// One row per `rust` entry of the step files, in version order.
 const STEPS: &[(i64, RustStep)] = &[
     (20_251_112_034_834, |ctx| {
         Box::pin(v2025::populate_episode_air_dates_from_metadata(ctx))
@@ -143,6 +172,27 @@ const STEPS: &[(i64, RustStep)] = &[
     }),
     (20_260_811_173_217, |ctx| {
         Box::pin(v2026_08_early::backfill_default_library_flags(ctx))
+    }),
+    (20_260_812_170_000, |ctx| {
+        Box::pin(v2026_08_late::backfill_plex_links_seeded_at(ctx))
+    }),
+    (20_260_813_215_500, |ctx| {
+        Box::pin(v2026_08_late::widen_all_varchar_columns_to_text(ctx))
+    }),
+    (20_260_815_221_245, |ctx| {
+        Box::pin(archive::archive_and_drop_mba_tables(ctx))
+    }),
+    (20_260_817_143_638, |ctx| {
+        Box::pin(import_split::backfill_import_groups(ctx))
+    }),
+    (20_260_830_143_721, |ctx| {
+        Box::pin(import_split::split_import_candidates_from_media_files(ctx))
+    }),
+    (20_260_901_234_336, |ctx| {
+        Box::pin(dedupe::fold_duplicate_media_files(ctx))
+    }),
+    (20_260_902_200_320, |ctx| {
+        Box::pin(dedupe::relink_existing_multi_episode_files(ctx))
     }),
     (20_260_905_143_001, |ctx| {
         Box::pin(v2026_09::backfill_usernames(ctx))
@@ -197,4 +247,9 @@ pub(crate) fn rust_step(version: i64) -> Option<RustStep> {
         .iter()
         .find(|(v, _)| *v == version)
         .map(|(_, step)| *step)
+}
+
+#[cfg(test)]
+pub(crate) fn implemented_versions() -> Vec<i64> {
+    STEPS.iter().map(|(version, _)| *version).collect()
 }

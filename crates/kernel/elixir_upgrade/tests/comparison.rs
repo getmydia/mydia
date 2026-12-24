@@ -382,10 +382,9 @@ async fn a_changed_view_shows() {
 }
 
 #[test]
-fn an_exception_covers_one_path_and_must_match() {
+fn an_exception_covers_its_paths_and_must_match() {
     let exception = |path: &str, actual: &str| Exception {
-        release: "0.14.0".to_owned(),
-        backend: "sqlite".to_owned(),
+        fixtures: vec!["0.14.0-sqlite".to_owned()],
         path: path.to_owned(),
         actual: actual.to_owned(),
         reason: "a test".to_owned(),
@@ -408,9 +407,25 @@ fn an_exception_covers_one_path_and_must_match() {
         found(),
         &[exception("a/b", "3"), exception("a/c", "nothing")],
     );
-    assert_eq!(other.len(), 2, "{other:?}");
+    assert_eq!(other.len(), 1, "{other:?}");
     assert!(
         other[0].ends_with("accepts another value than\n2"),
         "{other:?}"
     );
+
+    let rows = differences(&json!({}), &json!({"a": {"b": {"d": 1}, "c": {"d": 1}}}));
+    assert_eq!(paths(&rows), ["a"], "one value where only one side has it");
+    let rows = || {
+        let [without, with] = [json!({}), json!({"d": 1, "e": 1})];
+        differences(
+            &json!({"a": {"b": without, "c": without}}),
+            &json!({"a": {"b": with, "c": with}}),
+        )
+    };
+    let rest = problems(rows(), &[exception("a/*/d", "1")]);
+    assert_eq!(rest.len(), 2, "{rest:?}");
+    assert!(rest[0].starts_with("a/b/e") && rest[1].starts_with("a/c/e"));
+    for path in ["a/*", "*/d", "a/*/*/*"] {
+        assert_eq!(problems(rows(), &[exception(path, "1")]).len(), 5, "{path}");
+    }
 }

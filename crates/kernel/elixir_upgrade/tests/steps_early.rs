@@ -10,7 +10,10 @@ use mydia_db::harness::backends;
 use serde_json::{Value, json};
 
 use crate::fixtures::columns;
-use crate::step::{Before, TIME, id, quoted, text};
+use crate::step::{
+    Before, TIME, add_episode, add_item, add_library, assert_warned, id, literal, quoted, shapes,
+    text, warnings,
+};
 
 const AIR_DATES: i64 = 20_251_112_034_834;
 const PROFILE_RULES: i64 = 20_251_124_184_927;
@@ -30,33 +33,9 @@ fn huge_number() -> String {
     format!(r#"{{"kept": 1{}}}"#, "0".repeat(400))
 }
 
-/// `text` as an SQL literal.
-fn literal(text: Option<&str>) -> String {
-    text.map_or_else(|| "NULL".to_owned(), quoted)
-}
-
 async fn parsed(db: &Before, table: &str, column: &str, n: usize) -> Option<Value> {
     let found = text(db, table, column, n).await?;
     Some(serde_json::from_str(&found).unwrap_or_else(|err| panic!("{found}: {err}")))
-}
-
-/// Runs the step and returns its warnings.
-async fn warnings(db: &Before) -> Vec<String> {
-    let log = db.run_logged().await;
-    let warnings = log.lines().filter(|line| line.contains("WARN"));
-    warnings.map(str::to_owned).collect()
-}
-
-/// That exactly the rows `left` were warned about.
-fn assert_warned(warnings: &[String], left: &[usize], backend: Backend) {
-    for n in left {
-        let named = warnings.iter().any(|warning| warning.contains(&id(*n)));
-        assert!(named, "{backend:?}: no warning for {n}: {warnings:?}");
-    }
-    for warning in warnings {
-        let named = left.iter().any(|n| warning.contains(&id(*n)));
-        assert!(named, "{backend:?}: {warning}");
-    }
 }
 
 /// Runs a step that rebuilds a table, which must lose no row and no column.
@@ -65,43 +44,6 @@ async fn run_keeping_everything(db: &Before) {
     db.run().await;
     assert!(db.rows().await == rows, "the rebuild changed rows");
     assert_eq!(columns(db.db()).await, known);
-}
-
-async fn add_item(db: &Before, n: usize, kind: &str) {
-    db.execute(&format!(
-        "INSERT INTO media_items (id, type, title, inserted_at, updated_at) \
-         VALUES ('{}', '{kind}', 'Harbor Bells {n}', {TIME}, {TIME})",
-        id(n)
-    ))
-    .await;
-}
-
-async fn add_episode(db: &Before, n: usize, item: usize) {
-    db.execute(&format!(
-        "INSERT INTO episodes (id, media_item_id, season_number, episode_number, inserted_at, \
-         updated_at) VALUES ('{}', '{}', 1, {n}, {TIME}, {TIME})",
-        id(n),
-        id(item)
-    ))
-    .await;
-}
-
-async fn add_library(db: &Before, n: usize, path: &str, kind: &str) {
-    db.execute(&format!(
-        "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
-         VALUES ('{}', {}, '{kind}', true, {TIME}, {TIME})",
-        id(n),
-        quoted(path)
-    ))
-    .await;
-}
-
-/// The oldest shape of the tables, with inline constraints, and the newest one
-/// that lacks `version`, whose newest release is `last`.
-fn shapes(last: &'static str) -> Vec<(&'static str, Backend)> {
-    let mut shapes = vec![("0.1.0", Backend::Sqlite)];
-    shapes.extend(backends().into_iter().map(|backend| (last, backend)));
-    shapes
 }
 
 #[tokio::test]
