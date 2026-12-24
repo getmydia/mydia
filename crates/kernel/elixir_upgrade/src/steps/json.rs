@@ -44,7 +44,8 @@ pub(super) async fn rewrite_in(
     let set = format!("{column} = {value}");
     while let Some(page) = documents.next_page().await? {
         for mut document in page {
-            if change(&mut document.fields) {
+            // A repaired one is written in any case, or it stays unreadable.
+            if change(&mut document.fields) || document.repaired {
                 let text = document.render();
                 documents.update(&document, &set, Some(text)).await?;
             }
@@ -71,6 +72,8 @@ pub(super) struct Document {
     key: String,
     /// For the log.
     id: String,
+    /// Whether `fields` lacks something the column holds.
+    repaired: bool,
 }
 
 impl Document {
@@ -112,9 +115,10 @@ impl<'a> Documents<'a> {
         }
     }
 
-    /// Also the rows that hold nothing, no JSON or no object, as an empty
-    /// object: a step that writes one back replaces what was there, as in
-    /// Elixir. JSON that only Elixir reads is still passed over.
+    /// Every row, one without a JSON object as an empty one: a step that writes
+    /// it back replaces what was there, as in Elixir. Of an object that only
+    /// Elixir reads, the members `serde_json` cannot read are missing. Both are
+    /// logged with the row's id, unless the row held nothing.
     pub fn or_empty(self) -> Self {
         Self {
             or_empty: true,
@@ -192,46 +196,45 @@ impl<'a> Documents<'a> {
         let key: String = row.try_get_by_index(0)?;
         let id: String = row.try_get_by_index(1)?;
         let bytes: Option<Vec<u8>> = row.try_get_by_index(2)?;
-        let empty = self.or_empty.then(|| Document {
-            fields: Map::new(),
-            text: "{}".to_owned(),
-            key: key.clone(),
-            id: id.clone(),
-        });
         let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) else {
-            return Ok((key, empty));
-        };
-        // Checks the grammar only, so what no `Value` holds is still JSON.
-        if self.or_empty && serde_json::from_slice::<&RawValue>(&bytes).is_err() {
-            return Ok((key, empty));
-        }
-        let parsed = String::from_utf8(bytes)
-            .map_err(|err| err.to_string())
-            .and_then(|text| {
-                let value = serde_json::from_str(&text).map_err(|err| err.to_string())?;
-                Ok((text, value))
-            });
-        let document = match parsed {
-            Ok((text, Value::Object(fields))) => Some(Document {
-                fields,
-                text,
+            let empty = self.or_empty.then(|| Document {
+                fields: Map::new(),
+                text: "{}".to_owned(),
                 key: key.clone(),
                 id,
-            }),
-            Ok(_) => empty,
+                repaired: false,
+            });
+            return Ok((key, empty));
+        };
+        let text = String::from_utf8(bytes).map_err(|err| err.to_string());
+        let value = text
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|text| serde_json::from_str(text).map_err(|err| err.to_string()));
+        let (table, column) = (self.table, self.column);
+        let (fields, repaired) = match value {
+            Ok(Value::Object(fields)) => (fields, false),
+            value if self.or_empty => {
+                let error = value.err().unwrap_or_else(|| "not an object".to_owned());
+                let message = "Dropped what cannot be read from a row's JSON";
+                tracing::warn!(table, column, id, error, "{message}");
+                (text.as_deref().map(readable).unwrap_or_default(), true)
+            }
+            Ok(_) => return Ok((key, None)),
             Err(error) => {
-                let (table, column) = (self.table, self.column);
-                tracing::warn!(
-                    table,
-                    column,
-                    id,
-                    error,
-                    "Left a row with unreadable JSON as it is"
-                );
-                None
+                let message = "Left a row with unreadable JSON as it is";
+                tracing::warn!(table, column, id, error, "{message}");
+                return Ok((key, None));
             }
         };
-        Ok((key, document))
+        let document = Document {
+            fields,
+            text: text.unwrap_or_default(),
+            key: key.clone(),
+            id,
+            repaired,
+        };
+        Ok((key, Some(document)))
     }
 
     /// Logs what a step did not do for the document's row.
@@ -289,6 +292,17 @@ fn render(fields: &Map<String, Value>, original: &str) -> String {
         })
         .collect();
     format!("{{{}}}", members.join(","))
+}
+
+/// The members of the object in `text` that can be read on their own.
+fn readable(text: &str) -> Map<String, Value> {
+    let members: BTreeMap<String, &RawValue> = serde_json::from_str(text).unwrap_or_default();
+    let readable = members.into_iter().filter_map(|(key, raw)| {
+        // Inside something, because the depth of the whole is limited.
+        let [value] = serde_json::from_str::<[Value; 1]>(&format!("[{}]", raw.get())).ok()?;
+        Some((key, value))
+    });
+    readable.collect()
 }
 
 fn is_text_of(raw: &RawValue, value: &Value) -> bool {

@@ -1,6 +1,6 @@
 //! The steps from 2025, which only databases from before 0.7 need.
 
-use chrono::NaiveDate;
+use chrono::{Datelike as _, NaiveDate};
 use mydia_db::{Backend, DbError};
 use sea_orm::ConnectionTrait as _;
 use serde_json::{Map, Value};
@@ -10,7 +10,8 @@ use super::json::Documents;
 use crate::StepError;
 use crate::rebuild::rebuild;
 
-/// Fills in the air date of episodes from their metadata.
+/// Fills in the air date of episodes from their metadata. Elixir stored any
+/// text on SQLite, but the server cannot list episodes when one is no date.
 pub(super) async fn populate_episode_air_dates_from_metadata(
     ctx: &StepCtx<'_>,
 ) -> Result<(), StepError> {
@@ -25,16 +26,20 @@ pub(super) async fn populate_episode_air_dates_from_metadata(
             let Some(date) = date.filter(|date| is_set(date) && *date != "") else {
                 continue;
             };
-            // SQLite takes any text, and Elixir wrote any.
-            let written = scalar_text(date)
-                .filter(|date| ctx.backend == Backend::Sqlite || date.parse::<NaiveDate>().is_ok());
-            match written {
+            match date.as_str().and_then(iso_date) {
                 Some(date) => episodes.update(&episode, set, [date]).await?,
                 None => episodes.warn(&episode, "Left an episode without its air date"),
             }
         }
     }
     Ok(())
+}
+
+/// `text` as a date with a year of four digits. PostgreSQL has no year 0.
+fn iso_date(text: &str) -> Option<String> {
+    let date = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?;
+    let written = date.format("%Y-%m-%d").to_string();
+    (1..=9999).contains(&date.year()).then_some(written)
 }
 
 /// Whether Elixir takes `value` for true.
@@ -87,7 +92,12 @@ pub(super) async fn convert_quality_profile_rules_to_standards(
                     let values = [standards, description];
                     profiles.update(&profile, set, values).await?;
                 }
-                Some(None) => {}
+                // Elixir raises only if it has to store it.
+                Some(None) => {
+                    let set = "quality_standards = \
+                               CASE WHEN description IS NULL THEN NULL ELSE $2 END";
+                    profiles.update(&profile, set, [standards]).await?;
+                }
             }
         }
     }
@@ -190,5 +200,14 @@ pub(super) async fn populate_media_file_relative_paths(ctx: &StepCtx<'_>) -> Res
              WHERE media_files.id = found.file AND found.place = 1",
         )
         .await?;
+
+    let sql = "SELECT count(*) FROM media_files WHERE library_path_id IS NULL \
+               OR relative_path IS NULL";
+    if let Some(row) = ctx.txn.query_one_raw(ctx.statement(sql, [])).await? {
+        let files: i64 = row.try_get_by_index(0).map_err(DbError::Query)?;
+        if files > 0 {
+            tracing::warn!(files, "Left files outside every library without one");
+        }
+    }
     Ok(())
 }

@@ -154,7 +154,7 @@ async fn air_dates_come_from_the_metadata() {
     }
 }
 
-/// Elixir writes any text there. PostgreSQL's column takes a date only.
+/// Elixir stores any text on SQLite. The server could then read no episode.
 #[tokio::test]
 async fn an_air_date_that_is_no_date() {
     for backend in backends() {
@@ -163,7 +163,15 @@ async fn an_air_date_that_is_no_date() {
             Backend::Postgres => Before::step_again(AIR_DATES, "0.6.0", backend).await,
         };
         add_item(&db, 100, "tv_show").await;
-        for (n, date) in [r#""soon""#, "2024"].iter().enumerate() {
+        let dates = [
+            (r#""soon""#, None),
+            ("2024", None),
+            (r#""0000-01-01""#, None),
+            (r#""+12024-01-01""#, None),
+            (r#""2024-02-30""#, None),
+            (r#""2024-3-9""#, Some("2024-03-09")),
+        ];
+        for (n, (date, _)) in dates.iter().enumerate() {
             add_episode(&db, n, 100).await;
             let metadata = quoted(&format!(r#"{{"air_date": {date}}}"#));
             let sql = format!(
@@ -173,19 +181,10 @@ async fn an_air_date_that_is_no_date() {
             db.execute(&sql).await;
         }
         let warnings = warnings(&db).await;
-        let found = [
-            text(&db, "episodes", "air_date", 0).await,
-            text(&db, "episodes", "air_date", 1).await,
-        ];
-        match backend {
-            Backend::Sqlite => {
-                assert_eq!(found, [Some("soon".to_owned()), Some("2024".to_owned())]);
-                assert_warned(&warnings, &[], backend);
-            }
-            Backend::Postgres => {
-                assert_eq!(found, [None, None]);
-                assert_warned(&warnings, &[0, 1], backend);
-            }
+        assert_warned(&warnings, &[0, 1, 2, 3, 4], backend);
+        for (n, (date, expected)) in dates.iter().enumerate() {
+            let found = text(&db, "episodes", "air_date", n).await;
+            assert_eq!(found.as_deref(), *expected, "{backend:?}: {date}");
         }
     }
 }
@@ -309,6 +308,25 @@ async fn standards_and_descriptions_that_are_set_stay() {
     }
 }
 
+/// Elixir raises on it only where it would store it.
+#[tokio::test]
+async fn an_unusable_description_matters_only_without_one() {
+    for backend in backends() {
+        let db = with_rules(backend).await;
+        let rules = r#"'{"min_size_mb": 10, "description": {"en": "Quayside"}}'"#;
+        for (n, description) in ["'Mine'", "NULL"].iter().enumerate() {
+            let values = format!("'[]', {rules}, {description}");
+            add_profile(&db, n, "qualities, rules, description", &values).await;
+        }
+        assert_warned(&warnings(&db).await, &[1], backend);
+        let converted = json!({"movie_min_size_mb": 10, "episode_min_size_mb": 5});
+        for (n, expected) in [Some(converted), None].into_iter().enumerate() {
+            let standards = parsed(&db, "quality_profiles", "quality_standards", n).await;
+            assert_eq!(standards, expected, "{backend:?}: {n}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn new_library_types_are_accepted_and_files_stay() {
     for (release, backend) in shapes("0.6.0") {
@@ -401,7 +419,11 @@ async fn files_get_the_path_inside_their_library() {
             ))
             .await;
         }
-        db.run().await;
+        let log = db.run_logged().await;
+        let outside =
+            "SELECT CAST(count(*) AS TEXT) FROM media_files WHERE library_path_id IS NULL";
+        let outside: Vec<String> = db.column(outside).await;
+        assert!(log.contains(&format!("files={}", outside[0])), "{log}");
         for (n, case) in cases.iter().enumerate() {
             let library = text(&db, "media_files", "library_path_id", n).await;
             let relative = text(&db, "media_files", "relative_path", n).await;
@@ -689,7 +711,7 @@ async fn profiles_in_use_lose_only_the_dead_columns() {
 #[tokio::test]
 async fn every_trashed_file_counts_as_missing() {
     let marked = json!({"trashed_missing": true});
-    let moved = json!({"trashed_path": null, "kept": 1});
+    let moved = json!({"trashed_path": "/bin/a.mkv", "kept": 1});
     let cases = [
         (
             Some(r#"{"kept": {"deep": [1]}, "trashed_missing": false}"#),
@@ -700,10 +722,21 @@ async fn every_trashed_file_counts_as_missing() {
         (Some(NOT_JSON), marked.clone()),
         (Some("[1]"), marked.clone()),
         // Moved to the trash: not missing.
-        (Some(r#"{"trashed_path": null, "kept": 1}"#), moved),
+        (Some(r#"{"trashed_path": "/bin/a.mkv", "kept": 1}"#), moved),
+        // No path to find it at.
+        (
+            Some(r#"{"trashed_path": null}"#),
+            json!({"trashed_path": null, "trashed_missing": true}),
+        ),
+        (
+            Some(r#"{"trashed_path": ""}"#),
+            json!({"trashed_path": "", "trashed_missing": true}),
+        ),
     ];
     for backend in backends() {
         let db = Before::step(TRASHED_FILES, "0.12.0", backend).await;
+        // One of the seeded rows gets a warning of its own.
+        db.execute("UPDATE media_files SET metadata = NULL").await;
         add_item(&db, 100, "movie").await;
         let add_file = async |n: usize, metadata: Option<&str>, trashed_at: &str| {
             db.execute(&format!(
@@ -721,24 +754,83 @@ async fn every_trashed_file_counts_as_missing() {
         }
         add_file(50, None, "NULL").await;
         add_file(51, Some(r#"{ "kept": 1 }"#), "NULL").await;
-        // Elixir would mark it. Replacing what it holds would be worse.
-        let huge = huge_number();
-        add_file(52, Some(&huge), TIME).await;
-
         let warnings = warnings(&db).await;
 
-        assert_warned(&warnings, &[52], backend);
+        // What was replaced.
+        assert_warned(&warnings, &[3, 4], backend);
         for (n, case) in cases.iter().enumerate() {
             let metadata = parsed(&db, "media_files", "metadata", n).await;
             assert_eq!(metadata.as_ref(), Some(&case.1), "{backend:?}: {case:?}");
         }
-        for (n, kept) in [
-            (50, None),
-            (51, Some(r#"{ "kept": 1 }"#)),
-            (52, Some(&*huge)),
-        ] {
+        for (n, kept) in [(50, None), (51, Some(r#"{ "kept": 1 }"#))] {
             let metadata = text(&db, "media_files", "metadata", n).await;
             assert_eq!(metadata.as_deref(), kept, "{backend:?}: {n}");
+        }
+    }
+}
+
+/// Without a marker it can read, the server deletes the file in the library.
+/// `parsed` reads the metadata as the server does.
+#[tokio::test]
+async fn trashed_files_with_unreadable_metadata_are_marked_too() {
+    let nested = |depth: usize| format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+    let marked = json!({"trashed_missing": true});
+    let kept = json!({"kept": 1, "trashed_missing": true});
+    let cases = [
+        (huge_number(), marked.clone()),
+        (
+            format!(r#"{{"kept": 1, "bad": 1{}}}"#, "0".repeat(400)),
+            kept.clone(),
+        ),
+        (
+            format!(r#"{{"kept": 1, "bad": {}}}"#, nested(200)),
+            kept.clone(),
+        ),
+        // Too deep only inside the object.
+        (
+            format!(r#"{{"kept": 1, "bad": {}}}"#, nested(127)),
+            kept.clone(),
+        ),
+        (r#"{"kept": 1, "bad": "\ud800"}"#.to_owned(), kept.clone()),
+        (r#"{"kept": 1, "\ud800": 2}"#.to_owned(), marked.clone()),
+        (
+            r#"{"trashed_path": "/bin/a.mkv", "bad": "\ud800"}"#.to_owned(),
+            json!({"trashed_path": "/bin/a.mkv"}),
+        ),
+        (r#"{"trashed_path": "\ud800", "kept": 1}"#.to_owned(), kept),
+        (nested(200), marked.clone()),
+        (r#""text""#.to_owned(), marked.clone()),
+        ("7".to_owned(), marked.clone()),
+    ];
+    for backend in backends() {
+        let db = Before::step(TRASHED_FILES, "0.12.0", backend).await;
+        // One of the seeded rows gets a warning of its own.
+        db.execute("UPDATE media_files SET metadata = NULL").await;
+        add_item(&db, 100, "movie").await;
+        let mut metadata: Vec<String> = cases.iter().map(|case| quoted(&case.0)).collect();
+        // Text that is not UTF-8, which PostgreSQL refuses to hold.
+        if backend == Backend::Sqlite {
+            metadata.push("CAST(x'7b2261223a22ff227d' AS TEXT)".to_owned());
+        }
+        for (n, metadata) in metadata.iter().enumerate() {
+            db.execute(&format!(
+                "INSERT INTO media_files (id, media_item_id, path, metadata, trashed_at, \
+                 inserted_at, updated_at) \
+                 VALUES ('{}', '{}', '/tide/{n}.mkv', {metadata}, {TIME}, {TIME}, {TIME})",
+                id(n),
+                id(100)
+            ))
+            .await;
+        }
+
+        let warnings = warnings(&db).await;
+
+        let all: Vec<usize> = (0..metadata.len()).collect();
+        assert_warned(&warnings, &all, backend);
+        for n in all {
+            let found = parsed(&db, "media_files", "metadata", n).await;
+            let expected = cases.get(n).map_or(&marked, |case| &case.1);
+            assert_eq!(found.as_ref(), Some(expected), "{backend:?}: {n}");
         }
     }
 }

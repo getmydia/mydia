@@ -171,13 +171,18 @@ fn is_filled_list(value: &Value) -> bool {
 /// Marks every file in the trash as trashed while it was missing, so that
 /// emptying the trash, which used to delete rows only, deletes none of them
 /// from the library. One with a `trashed_path` was moved, so it is not missing.
+///
+/// A row the server finds neither in loses its file, so this also marks one
+/// whose `trashed_path` is no path, which Elixir did not.
 pub(super) async fn mark_existing_trashed_files_as_missing(
     ctx: &StepCtx<'_>,
 ) -> Result<(), StepError> {
     let trashed = Documents::new(ctx, "media_files", "metadata", "trashed_at IS NOT NULL");
     rewrite_in(trashed.or_empty(), |metadata| {
+        let path = metadata.get("trashed_path").and_then(Value::as_str);
+        let is_moved = path.is_some_and(|path| !path.is_empty());
         let marker = Value::Bool(true);
-        !metadata.contains_key("trashed_path")
+        !is_moved
             && metadata.insert("trashed_missing".to_owned(), marker) != Some(Value::Bool(true))
     })
     .await
