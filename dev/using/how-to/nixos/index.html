@@ -1581,10 +1581,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#upgrade-from-021" class="md-nav__link">
+  <a href="#upgrade-from-the-elixir-server" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Upgrade from 0.21
+        Upgrade from the Elixir server
       
     </span>
   </a>
@@ -3731,10 +3731,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#upgrade-from-021" class="md-nav__link">
+  <a href="#upgrade-from-the-elixir-server" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Upgrade from 0.21
+        Upgrade from the Elixir server
       
     </span>
   </a>
@@ -3797,9 +3797,9 @@
 <h1 id="nixos-deployment">NixOS Deployment</h1>
 <p>This guide covers deploying Mydia declaratively on NixOS using the provided flake and module.</p>
 <div class="admonition warning">
-<p class="admonition-title">Coming from 0.21?</p>
-<p>The module now runs the <a href="../upgrade-to-rust/">Rust server</a>. Start 0.21.0 once
-and back up before you switch. See <a href="#upgrade-from-021">Upgrade from 0.21</a>.</p>
+<p class="admonition-title">Coming from 0.21 or older?</p>
+<p>The module now runs the <a href="../upgrade-to-rust/">Rust server</a>. Back up before you
+switch. See <a href="#upgrade-from-the-elixir-server">Upgrade from the Elixir server</a>.</p>
 </div>
 <h2 id="flake-configuration">Flake Configuration</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># flake.nix</span>
@@ -4158,13 +4158,10 @@ driver your card needs:</p>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>  <span class="ss">ffmpeg</span> <span class="o">=</span> pkgs<span class="o">.</span>ffmpeg<span class="p">;</span> <span class="c1"># another ffmpeg build</span>
 <a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="p">};</span>
 </code></pre></div>
-<h2 id="upgrade-from-021">Upgrade from 0.21</h2>
-<p>Your configuration carries over: the options have the same names, and the data
-stays where it is.</p>
+<h2 id="upgrade-from-the-elixir-server">Upgrade from the Elixir server</h2>
+<p>You can switch from any release up to 0.21 directly. Your configuration carries
+over: the options have the same names, and the data stays where it is.</p>
 <ol>
-<li>Pin the flake to <code>github:getmydia/mydia/v0.21.0</code>, switch, and open the web
-   interface once. The Rust server opens a database only if 0.21.0 has brought it
-   up to date. Otherwise it refuses to start and changes nothing.</li>
 <li>
 <p>Stop Mydia and make a copy to go back to. Use your own paths and names if you
    changed <code>dataDir</code> or the <code>database</code> options:</p>
@@ -4179,10 +4176,14 @@ stays where it is.</p>
 line <code>PostgreSQL database dump complete</code> near its end.</p>
 </li>
 <li>
-<p>Remove the version from the flake's URL, run <code>nix flake update mydia</code>, and
-   switch.</p>
+<p>Remove the version from the flake's URL if it has one, run
+   <code>nix flake update mydia</code>, and switch.</p>
 </li>
 </ol>
+<p>The first start upgrades the database, which can take a few minutes on a large
+library. Follow it with <code>journalctl -u mydia -f</code>. If you run a version before 0.14,
+read <a href="../upgrade-to-rust/#coming-from-a-version-before-014">what changes</a> first. The
+saved records are in <code>/var/lib/mydia/priv/data/archives</code>.</p>
 <p>Check these if you use them:</p>
 <ul>
 <li><strong><code>downloadClients</code></strong>: 0.21 ignored them, so you may have added the same client in
@@ -4200,8 +4201,8 @@ line <code>PostgreSQL database dump complete</code> near its end.</p>
 <li><strong><code>databasePath</code></strong> is now <code>database.path</code>. The old name still works, with a
   warning.</li>
 </ul>
-<p>To go back, stop Mydia, restore the copy and the dump, and pin 0.21.0 again. See
-<a href="../upgrade-to-rust/#go-back">Go back</a>.</p>
+<p>To go back, stop Mydia, restore the copy and the dump, and pin the version you ran
+before. See <a href="../upgrade-to-rust/#go-back">Go back</a>.</p>
 <h2 id="what-is-not-included">What is not included</h2>
 <p>The <a href="../../reference/environment-variables/#built-in-torrent-client">built-in VPN</a>
 works only in the Docker image. On NixOS, run a VPN on the system, or a download

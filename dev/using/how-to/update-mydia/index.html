@@ -3550,9 +3550,10 @@ database (see <a href="../backup-restore/">Backing Up and Restoring</a>). Your d
 </code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title"><code>:master</code> is the Rust server</p>
-<p><code>:latest</code> is still the Elixir server (0.21). Read
-<a href="../upgrade-to-rust/">Upgrade to the Rust server</a> before you switch: a
-database the Rust server has used cannot go back to <code>:latest</code>.</p>
+<p><code>:latest</code> is still the Elixir server (0.21). You can switch from any version.
+The first start upgrades the database and can take a few minutes on a large
+library. Read <a href="../upgrade-to-rust/">Upgrade to the Rust server</a> first: to go back
+you need a backup from before the switch.</p>
 </div>
 <p>PostgreSQL users need the <code>-pg</code> variant, exactly as with the stable tags:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">services</span><span class="p">:</span>
