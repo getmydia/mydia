@@ -2,6 +2,7 @@
 
 pub mod add;
 pub mod add_defaults;
+pub mod age_column;
 pub mod analysis;
 mod api;
 pub mod api_items;
@@ -108,6 +109,10 @@ impl Feature for LibraryFeature {
             .merge(imports::find_file::api::routes())
             .merge(item_actions::api::routes())
             .merge(posters::api::routes())
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        age_column::migrations()
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {

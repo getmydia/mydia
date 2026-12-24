@@ -100,7 +100,7 @@ pub(crate) fn min_age(rating: Option<&str>) -> Option<i32> {
     }
 }
 
-fn metadata_value(meta: &str) -> Value {
+pub(crate) fn metadata_value(meta: &str) -> Value {
     serde_json::from_str(meta).unwrap_or(Value::Null)
 }
 

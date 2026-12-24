@@ -18,6 +18,9 @@ mod add_defaults;
 #[path = "analysis_jobs.rs"]
 mod analysis_jobs;
 
+#[path = "age_column.rs"]
+mod age_column;
+
 #[path = "auto_search.rs"]
 mod auto_search;
 
