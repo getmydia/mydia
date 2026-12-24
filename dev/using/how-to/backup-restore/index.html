@@ -3641,6 +3641,14 @@ taking your own backups, off the machine.</p>
 runs. If any are pending it writes <code>&lt;database&gt;_backup_YYYYMMDD_HHMMSS.db</code> beside
 the original and keeps the 10 most recent. With nothing pending it writes
 nothing, so an ordinary restart costs nothing.</p>
+<p>The first start of the Rust server on a database from Mydia 0.21 or older ends
+the name in <code>_elixir</code> and a number instead: how many migrations the database had.
+Until that upgrade has finished, Mydia keeps the newest backup for each number and
+deletes no other. The one with the lowest number is your database as it was before
+the upgrade. It stays, on top of the 10 most recent, as long as any migration is
+pending, however often one fails. A start with nothing pending counts it like any
+other backup and deletes it if there are 10 newer ones. Copy it elsewhere if you
+want to keep it.</p>
 <p>The snapshot is taken with SQLite's own <code>VACUUM INTO</code>, not a file copy. This
 matters more than it sounds. Mydia runs SQLite in write-ahead-log mode, so
 recently committed data can still be sitting in the <code>mydia.db-wal</code> sidecar rather
@@ -3718,14 +3726,18 @@ after stopping, copy them alongside the database rather than leaving them behind
 </code></pre></div>
 <p>Restoring an automatic pre-migration backup works the same way. Those snapshots
 sit beside the database as <code>mydia_backup_YYYYMMDD_HHMMSS.db</code>, so pick the newest
-one from before the upgrade:</p>
+one from before the upgrade (after the first start of the Rust server, the one
+ending in <code>_elixir</code> and the lowest number):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>stop<span class="w"> </span>mydia
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>ls<span class="w"> </span>-t<span class="w"> </span>/path/to/config/mydia_backup_*.db<span class="w"> </span><span class="p">|</span><span class="w"> </span>head
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>cp<span class="w"> </span>/path/to/config/mydia_backup_20240101_120000.db<span class="w"> </span>/path/to/config/mydia.db
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>rm<span class="w"> </span>-f<span class="w"> </span>/path/to/config/mydia.db-wal<span class="w"> </span>/path/to/config/mydia.db-shm
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>start<span class="w"> </span>mydia
 </code></pre></div>
-<p>Roll the image back to the version that wrote the backup at the same time.
+<p>Roll the image back at the same time, to the version that was running before the
+upgrade. For a backup ending in <code>_elixir</code> and a number, that is the Mydia release
+you used before you switched to the Rust server, 0.21 or older. Start that release
+on it: the Rust server would upgrade the database again.
 Restoring an older database under a newer Mydia just replays the migration you
 were trying to undo.</p>
 <h3 id="postgresql">PostgreSQL</h3>
