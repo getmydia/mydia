@@ -53,11 +53,10 @@ async fn texts(db: &Db, sql: &str) -> Vec<String> {
 async fn the_old_check_goes_and_every_row_stays() {
     let db = TestDb::migrated(Backend::Sqlite).await;
     let db = db.db();
-    execute_all(
-        db,
-        &["DROP TABLE users", OLD_USERS, OLD_INDEX, ADD_USERS, ADD_KEY],
-    )
-    .await;
+    // One script, so one pooled connection: another one may still have the index
+    // of the dropped table in its cached schema.
+    let old_table = format!("DROP TABLE users; {OLD_USERS}; {OLD_INDEX}");
+    execute_all(db, &[&old_table, ADD_USERS, ADD_KEY]).await;
     assert!(db.conn().execute_unprepared(ADD_GUEST).await.is_err());
 
     mydia_db::migrate(db, migrations()).await.unwrap();

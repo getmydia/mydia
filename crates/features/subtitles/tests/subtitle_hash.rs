@@ -11,9 +11,11 @@ use mydia_subtitles::subtitle_hash::migrations;
 use sea_orm::{ConnectionTrait as _, Statement};
 
 /// The table those releases created, as Elixir 0.21 leaves it.
-const OLD_TABLE: &[&str] = &[
-    "DROP TABLE subtitles",
-    "CREATE TABLE subtitles (
+/// One script, so one pooled connection: another one may still have the table
+/// that was dropped, with its indexes and columns, in its cached schema.
+const OLD_TABLE: &str = r#"
+DROP TABLE subtitles;
+CREATE TABLE subtitles (
   id TEXT PRIMARY KEY NOT NULL,
   media_file_id TEXT NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
   language TEXT NOT NULL,
@@ -27,14 +29,14 @@ const OLD_TABLE: &[&str] = &[
   hearing_impaired INTEGER NOT NULL DEFAULT 0 CHECK(hearing_impaired IN (0, 1)),
   inserted_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-)",
-    r#"CREATE INDEX "subtitles_media_file_id_index" ON "subtitles" ("media_file_id")"#,
-    r#"CREATE INDEX "subtitles_language_index" ON "subtitles" ("language")"#,
-    r#"CREATE UNIQUE INDEX "subtitles_media_file_id_subtitle_hash_index" ON "subtitles" ("media_file_id", "subtitle_hash")"#,
-    r#"ALTER TABLE "subtitles" ADD COLUMN "origin" TEXT DEFAULT 'provider' NOT NULL"#,
-    r#"ALTER TABLE "subtitles" ADD COLUMN "forced" INTEGER DEFAULT false NOT NULL"#,
-    r#"ALTER TABLE "subtitles" DROP COLUMN "sync_offset""#,
-];
+);
+CREATE INDEX "subtitles_media_file_id_index" ON "subtitles" ("media_file_id");
+CREATE INDEX "subtitles_language_index" ON "subtitles" ("language");
+CREATE UNIQUE INDEX "subtitles_media_file_id_subtitle_hash_index" ON "subtitles" ("media_file_id", "subtitle_hash");
+ALTER TABLE "subtitles" ADD COLUMN "origin" TEXT DEFAULT 'provider' NOT NULL;
+ALTER TABLE "subtitles" ADD COLUMN "forced" INTEGER DEFAULT false NOT NULL;
+ALTER TABLE "subtitles" DROP COLUMN "sync_offset";
+"#;
 
 const FILES: &[&str] = &[
     "INSERT INTO media_items (id, type, title, inserted_at, updated_at) VALUES \
@@ -89,7 +91,7 @@ const KEYS: &str = "SELECT \"table\" || ' ' || \"from\" || ' ' || on_delete \
 async fn two_files_can_have_the_same_subtitle() {
     let db = TestDb::migrated(Backend::Sqlite).await;
     let db = db.db();
-    execute_all(db, OLD_TABLE).await;
+    execute_all(db, &[OLD_TABLE]).await;
     execute_all(db, FILES).await;
     let trigger = "CREATE TRIGGER subtitles_kept AFTER DELETE ON subtitles \
          BEGIN SELECT RAISE(ABORT, 'a subtitle was deleted'); END";

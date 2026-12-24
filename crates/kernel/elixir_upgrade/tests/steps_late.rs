@@ -409,7 +409,10 @@ async fn an_archive_that_fails_halfway_leaves_nothing() {
         assert!(error.contains("tables: studios: "), "{backend:?}: {error}");
         assert_eq!(archives(db.folder.path()), Vec::<PathBuf>::new());
 
-        db.execute("ALTER TABLE studios DROP COLUMN broken").await;
+        // Another SQLite connection may not have noticed the column yet, and
+        // only a statement that reads makes it look.
+        db.execute("SELECT 1 FROM studios; ALTER TABLE studios DROP COLUMN broken")
+            .await;
         assert_eq!(removed_rows(&db).await, before, "{backend:?}");
     }
 }
