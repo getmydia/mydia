@@ -11,29 +11,15 @@ on:
       digest:
         description: The digest of the multi-arch index of the smoke-tested images.
         value: ${{ jobs.publish.outputs.digest }}
-  # Pull requests build the flutter-builder and server stages and run the VPN
-  # netns e2e (vpn-netns-e2e), and only when one of their inputs changes. The
-  # full image is not built per PR (it cost 25 minutes); nothing else builds
-  # these stages before merge, and #1444 merged a path dependency the
-  # flutter-builder stage did not copy, which broke every release build after
-  # it.
+  # Pull requests build the server stage and run the VPN netns e2e
+  # (vpn-netns-e2e), and only when one of their inputs changes. The full image
+  # is not built per PR (it cost 25 minutes), and nothing else builds this stage
+  # before merge. The web player is a Nix build with checks of its own.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    # Mirrors the COPY lines of the Dockerfile's flutter-builder stage, one
-    # entry per source; keep the two in step. player/lib and player/web are
-    # copied too but stay out: the player-web check builds them and they change on
-    # nearly every player PR.
     paths:
       - 'Dockerfile'
       - '.github/workflows/ci-docker.yml'
-      - 'player/.fvmrc'
-      - 'player/pubspec.yaml'
-      - 'player/pubspec.lock'
-      - 'player/build.yaml'
-      - 'player/l10n.yaml'
-      - 'player/rust_builder/**'
-      - 'player/assets/**'
-      - 'parity/graphql/schema.graphql'
       # The vpn-netns-e2e job's inputs: its script, the root loop it sources,
       # vpn-exec, and the gluetun and passt stages. A change here also runs the
       # stage builds, which the layer cache keeps short.
@@ -62,11 +48,47 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # Built once, for both architectures.
+  player-web:
+    name: Web player
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-player-web.yml
+    with:
+      sha: ${{ github.sha }}
+
+  # For later runs, releases included. Apart from the build, so that only a push to
+  # master writes to the cache they read.
+  keep-player-web:
+    name: Keep the web player
+    needs: player-web
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      needs.player-web.outputs.cache-key != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Download the web player
+        uses: actions/download-artifact@v8
+        with:
+          name: player-web
+          path: player-web
+
+      - name: Save it
+        uses: actions/cache/save@v6
+        with:
+          path: player-web
+          key: ${{ needs.player-web.outputs.cache-key }}
+
   # One image for both databases, each architecture built and smoke-tested on a
   # runner of its own kind; `publish` joins them. Emulating arm64 would take the
   # server's compile from minutes to hours.
   build:
     name: Build and smoke-test (${{ matrix.arch }})
+    needs: player-web
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
@@ -124,6 +146,12 @@ jobs:
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }}
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
 
+      - name: Download the web player
+        uses: actions/download-artifact@v8
+        with:
+          name: player-web
+          path: player-web
+
       # Pushed by digest, with no tag: nobody can pull it by name before the
       # smoke test passes, and layers that did not change keep their digests,
       # so an update downloads only what did.
@@ -134,6 +162,8 @@ jobs:
           context: .
           platforms: linux/${{ matrix.arch }}
           provenance: false
+          build-contexts: |
+            player-web=./player-web
           labels: org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
             SERVER_PROFILE=next
@@ -195,17 +225,13 @@ jobs:
   # public GHCR package, which an anonymous pull reads, so a fork PR builds the
   # same way. Read-only: no login, no push, no cache export, so a PR never
   # overwrites the cache the publishing job writes.
-  stages-pr:
-    name: Docker / ${{ matrix.stage }} (PR)
+  server-pr:
+    name: Docker / server (PR)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        stage: [flutter-builder, server]
 
     steps:
       - name: Checkout
@@ -216,12 +242,20 @@ jobs:
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Build the ${{ matrix.stage }} stage
+      # Any page will do: the stage compiles whatever it is given.
+      - name: Stand in for the web player
+        run: |
+          mkdir player-web
+          echo '<!doctype html>' > player-web/index.html
+
+      - name: Build the server stage
         uses: docker/build-push-action@v7
         with:
           context: .
-          target: ${{ matrix.stage }}
+          target: server
           platforms: linux/amd64
+          build-contexts: |
+            player-web=./player-web
           # Unoptimized: this only proves that the stage's COPY lines are
           # complete and that the binary links on musl. Any Cargo.lock change
           # rebuilds every dependency, 28 minutes with the `next` profile.
@@ -235,7 +269,7 @@ jobs:
   # table and pasta through vpn-preflight's own functions and checks that
   # nothing but root leaves it. Host networking, so the snapshots around the
   # run prove the container left the runner's routes, rules and nft ruleset as
-  # it found them. Same read-only cache as stages-pr: no login, no
+  # it found them. Same read-only cache as server-pr: no login, no
   # push, no secrets.
   vpn-netns-e2e:
     name: Docker / VPN netns e2e

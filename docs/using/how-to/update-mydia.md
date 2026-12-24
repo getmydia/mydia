@@ -9,6 +9,8 @@ This guide covers updating an existing Mydia installation, tracking pre-release 
     own before pulling a new image. See
     [Backing Up and Restoring](backup-restore.md).
 
+Without Docker, see [Install without Docker](install-binary.md#update).
+
 ## Via Docker Compose
 
 ```bash

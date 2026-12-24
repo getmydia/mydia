@@ -1,0 +1,85 @@
+name: Build / Web player
+
+# The Flutter web build the server embeds and serves at /player, built once per
+# run by Nix (.#mydia-web-player, nix/packages/flake-module.nix) and uploaded as
+# the `player-web` artifact. The build is the same files on every platform, so
+# both image architectures and the macOS and Windows binaries take this one.
+#
+# Called by ci-docker.yml, release.yml and release-server.yml, whose later jobs
+# download the artifact. Not the bundle of web.mydia.dev, which has its own
+# flags and the p2p module (deploy-web-player.yml).
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: "Commit SHA to build"
+        type: string
+        required: true
+    outputs:
+      cache-key:
+        description: "Names this build in the Actions cache; empty when it came from there"
+        value: ${{ jobs.build.outputs.cache-key }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      cache-key: ${{ steps.cache.outputs.cache-hit != 'true' && steps.name.outputs.key || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      # Not the nix-ci action: that one trusts cache.mydia.dev, which pull
+      # request runs can push to, and what this builds is published.
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      # The store path names every input of the build, so a commit that changes
+      # none of them reuses the last build. Only ci-docker.yml saves one, on a push
+      # to master: a dispatched run builds whatever commit it is given, and what
+      # it saved from master would reach every later build.
+      - name: Name the build
+        id: name
+        run: |
+          set -euo pipefail
+          out="$(nix eval --raw .#mydia-web-player.outPath)"
+          echo "key=player-web-$(basename "$out")" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse an earlier build
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: player-web
+          key: ${{ steps.name.outputs.key }}
+
+      # Copied out of the store, whose files are read-only.
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          nix build .#mydia-web-player -L --out-link "$RUNNER_TEMP/player-web"
+          mkdir player-web
+          cp -rL --no-preserve=mode "$RUNNER_TEMP/player-web/." player-web/
+
+      - name: Check the build
+        run: test -f player-web/index.html && test -f player-web/main.dart.js
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: player-web
+          path: player-web
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

@@ -62,7 +62,8 @@ gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0
 
 The workflow builds Docker images for both database variants on both
 architectures, builds and signs the player for Android, iOS, macOS, Windows and
-Linux, uploads the assets to the draft, and publishes it.
+Linux, packs the server for Linux, macOS and Windows, uploads the assets to the
+draft, and publishes it.
 
 The Windows player bundles a GPLv3 `libmpv-2.dll`, so the workflow also adds a
 link to its source to the release notes, and refuses to publish when that
@@ -75,6 +76,31 @@ dispatch again. See "The Windows libmpv is a current shinchiro build" in
 
 For a stable release it then deploys versioned documentation. Prereleases skip
 the docs deploy.
+
+### The server downloads
+
+| Asset | Built by |
+| --- | --- |
+| `mydia-server-linux-x64.tar.gz`, `mydia-server-linux-arm64.tar.gz` | the image build: the same static binary |
+| `mydia-server-macos-arm64.tar.gz` | `release-server.yml`, signed and notarized |
+| `mydia-server-windows-x64.zip` | `release-server.yml`, unsigned until a certificate is configured |
+| `SHA256SUMS` | the `server-archives` job, which also attests every archive |
+
+Each archive holds one binary with the admin UI and the web player embedded.
+The web player is built once per release, by Nix (`Server / Web player`), and the
+images and every binary take that build; if it fails, no server is built.
+`scripts/server-smoke.sh` starts every binary on its own platform and checks both,
+and `scripts/package-server.sh` packs them. The names carry no version, so that
+`releases/latest/download/<name>` always works; the documentation links to them.
+
+Avoid waiving `macos` for a stable release: without an `appcast.xml`, Mac players
+installed before the beta channel find no updates until the next stable release
+that has one.
+
+In `allow_missing`, `server-macos` and `server-windows` waive one platform. The
+macOS server test suite counts as `server-macos`. `server` waives the
+archives as a whole, Linux included. Checks to run on a published release, and
+the signing secrets, are in `docs/release.md`.
 
 ### Fixed issues
 
@@ -113,7 +139,7 @@ plan.
 | `version` | required | Tag of an existing draft release. Ignored when `dry_run` is set. |
 | `dry_run` | `false` | Build, sign and notarize everything without publishing, pushing images, or uploading to stores. |
 | `accept_drift` | `false` | Proceed even though master has moved past the commit the draft targets. |
-| `allow_missing` | `""` | Comma-separated platforms whose failure must not block publish: `android`, `ios`, `macos`, `windows`, `linux`, `flatpak`, `docker`. |
+| `allow_missing` | `""` | Comma-separated platforms whose failure must not block publish: `android`, `ios`, `macos`, `windows`, `linux`, `appimage`, `flatpak`, `docker`, `server`, `server-macos`, `server-windows`. |
 
 ### Patch releases
 
@@ -143,7 +169,8 @@ gh workflow run release.yml --repo getmydia/mydia -f dry_run=true
 ```
 
 A rehearsal builds every image without pushing to ghcr, builds and signs and
-notarizes every player artifact, and generates and validates the appcast. It
+notarizes every player artifact, packs the server archives, and generates and
+validates the appcast. It
 skips the store uploads, the asset upload, the publish step, and the docs
 deploy. It needs no draft.
 

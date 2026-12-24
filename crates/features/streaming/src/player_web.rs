@@ -1,8 +1,10 @@
 //! The Flutter web player at `/player` (`PlayerController`, `Plug.Static` for
 //! `priv/static/player`, `MydiaWeb.PlayerAssets`).
 //!
-//! The build directory is `MYDIA_PLAYER_WEB_DIR`; with it unset, or without an
-//! `index.html`, every path is 404. A file that exists in the build is served
+//! The build is the directory `MYDIA_PLAYER_WEB_DIR` names, else the one
+//! compiled into the binary (`build.rs`), which the image and the release
+//! binaries have and a development build has not. Without an `index.html`,
+//! every path is 404. A file that exists in the build is served
 //! as a static asset with `cache-control: no-cache` and a content-hash `ETag`
 //! (Flutter does not content-hash its output, so the bundle can only be cached
 //! against a validator). Anything else, and `/player` itself, is the shell:
@@ -69,6 +71,59 @@ fn web_dir(state: &AppState) -> Option<PathBuf> {
         .filter(|p| !p.as_os_str().is_empty())
 }
 
+/// The files compiled in: name and content, sorted by name.
+type EmbeddedFiles = &'static [(&'static str, &'static [u8])];
+
+static EMBEDDED: EmbeddedFiles = include!(concat!(env!("OUT_DIR"), "/player_web_files.rs"));
+
+fn embedded(files: EmbeddedFiles, name: &str) -> Option<&'static [u8]> {
+    files
+        .binary_search_by_key(&name, |(file, _)| *file)
+        .ok()
+        .map(|i| files[i].1)
+}
+
+/// The Flutter web build `/player` serves.
+enum WebBuild {
+    Dir(PathBuf),
+    Embedded(EmbeddedFiles),
+}
+
+impl WebBuild {
+    fn current(state: &AppState) -> Self {
+        web_dir(state).map_or(Self::Embedded(EMBEDDED), Self::Dir)
+    }
+
+    async fn has_index(&self) -> bool {
+        match self {
+            Self::Dir(dir) => tokio::fs::metadata(dir.join("index.html"))
+                .await
+                .is_ok_and(|m| m.is_file()),
+            Self::Embedded(files) => embedded(files, "index.html").is_some(),
+        }
+    }
+
+    async fn index(&self) -> Option<String> {
+        match self {
+            Self::Dir(dir) => tokio::fs::read_to_string(dir.join("index.html")).await.ok(),
+            Self::Embedded(files) => {
+                String::from_utf8(embedded(files, "index.html")?.to_vec()).ok()
+            }
+        }
+    }
+
+    /// The asset `rel` names; `None` for the shell's paths.
+    async fn asset(&self, state: &AppState, rel: &str, headers: &HeaderMap) -> Option<Response> {
+        match self {
+            Self::Dir(dir) => {
+                let file = asset_path(dir, rel).await?;
+                Some(serve_asset(state, &file, headers).await)
+            }
+            Self::Embedded(files) => serve_embedded(files, rel, headers),
+        }
+    }
+}
+
 fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "Not Found").into_response()
 }
@@ -79,16 +134,12 @@ fn internal() -> Response {
 
 async fn serve(state: &AppState, rel: &str, request: Request) -> Response {
     let (mut parts, _) = request.into_parts();
-    let Some(dir) = web_dir(state) else {
-        return shell_gate_then(state, &mut parts, None).await;
-    };
-    let has_index = tokio::fs::metadata(dir.join("index.html"))
-        .await
-        .is_ok_and(|m| m.is_file());
-    if has_index && let Some(file) = asset_path(&dir, rel).await {
-        return serve_asset(state, &file, &parts.headers).await;
+    let build = WebBuild::current(state);
+    let has_index = build.has_index().await;
+    if has_index && let Some(asset) = build.asset(state, rel, &parts.headers).await {
+        return asset;
     }
-    shell_gate_then(state, &mut parts, has_index.then_some(dir)).await
+    shell_gate_then(state, &mut parts, has_index.then_some(build)).await
 }
 
 /// The shell: a signed-in user is required (anonymous is the login redirect),
@@ -96,7 +147,7 @@ async fn serve(state: &AppState, rel: &str, request: Request) -> Response {
 async fn shell_gate_then(
     state: &AppState,
     parts: &mut axum::http::request::Parts,
-    dir: Option<PathBuf>,
+    build: Option<WebBuild>,
 ) -> Response {
     let principal = match MaybeUser::from_request_parts(parts, state).await {
         Ok(MaybeUser(principal)) => principal,
@@ -107,10 +158,10 @@ async fn shell_gate_then(
     let Some(principal) = principal else {
         return login_redirect();
     };
-    let Some(dir) = dir else {
+    let Some(build) = build else {
         return not_found();
     };
-    serve_shell(state, &dir, parts, principal.user_id).await
+    serve_shell(state, &build, parts, principal.user_id).await
 }
 
 fn login_redirect() -> Response {
@@ -190,19 +241,53 @@ async fn serve_asset(state: &AppState, file: &Path, headers: &HeaderMap) -> Resp
             Err(_) => return not_found(),
         }
     };
+    asset_response(status, body, &etag, content_type(file), gzipped)
+}
+
+fn serve_embedded(files: EmbeddedFiles, rel: &str, headers: &HeaderMap) -> Option<Response> {
+    static ETAGS: std::sync::OnceLock<EtagsByContent> = std::sync::OnceLock::new();
+    if rel == "index.html" {
+        return None;
+    }
+    let bytes = embedded(files, rel)?;
+    let etag = ETAGS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry((bytes.as_ptr().addr(), bytes.len()))
+        .or_insert_with(|| content_etag(bytes))
+        .clone();
+    let (status, body) = if if_none_match(headers, &etag) {
+        (StatusCode::NOT_MODIFIED, Body::empty())
+    } else {
+        (StatusCode::OK, Body::from(bytes))
+    };
+    Some(asset_response(
+        status,
+        body,
+        &etag,
+        content_type(Path::new(rel)),
+        false,
+    ))
+}
+
+fn asset_response(
+    status: StatusCode,
+    body: Body,
+    etag: &str,
+    content_type: &'static str,
+    gzipped: bool,
+) -> Response {
     let mut response = Response::new(body);
     *response.status_mut() = status;
     let h = response.headers_mut();
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    if let Ok(v) = HeaderValue::from_str(&etag) {
+    if let Ok(v) = HeaderValue::from_str(etag) {
         h.insert(header::ETAG, v);
     }
     h.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
     if status == StatusCode::OK {
-        h.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static(content_type(file)),
-        );
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
         if gzipped {
             h.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
         }
@@ -249,6 +334,8 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
+/// Embedded files by the address and length of their content.
+type EtagsByContent = Mutex<HashMap<(usize, usize), String>>;
 type EtagKey = PathBuf;
 type EtagCache = Mutex<HashMap<EtagKey, (u64, i64, String)>>;
 
@@ -274,14 +361,7 @@ async fn etag(path: &Path, len: u64, mtime: i64, now: i64) -> Option<String> {
         return Some(tag.clone());
     }
     let bytes = tokio::fs::read(path).await.ok()?;
-    let digest = Sha256::digest(&bytes);
-    let hex = digest[..16]
-        .iter()
-        .fold(String::with_capacity(32), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        });
-    let tag = format!("\"{hex}\"");
+    let tag = content_etag(&bytes);
 
     if settled {
         etag_cache()
@@ -292,9 +372,21 @@ async fn etag(path: &Path, len: u64, mtime: i64, now: i64) -> Option<String> {
     Some(tag)
 }
 
+/// The quoted first 32 hex characters of the content's SHA-256.
+fn content_etag(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let hex = digest[..16]
+        .iter()
+        .fold(String::with_capacity(32), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        });
+    format!("\"{hex}\"")
+}
+
 async fn serve_shell(
     state: &AppState,
-    dir: &Path,
+    build: &WebBuild,
     parts: &axum::http::request::Parts,
     user_id: uuid::Uuid,
 ) -> Response {
@@ -320,7 +412,7 @@ async fn serve_shell(
         .session
         .or(credentials.bearer)
         .unwrap_or_else(|| profiles.issue_session_token(user_id));
-    let Ok(html) = tokio::fs::read_to_string(dir.join("index.html")).await else {
+    let Some(html) = build.index().await else {
         return not_found();
     };
     let body = inject_config(&html, &config_json(&token, user_id, &profile));
@@ -374,4 +466,57 @@ fn inject_config(html: &str, config: &str) -> String {
 "
     );
     html.replace(BOOTSTRAP_TAG, &format!("{script}\n  {BOOTSTRAP_TAG}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "test: a setup failure must fail the test"
+    )]
+
+    use super::*;
+
+    static FILES: EmbeddedFiles = &[
+        ("assets/a.wasm", b"wasm"),
+        ("index.html", b"<html></html>"),
+        ("main.dart.js", b"js"),
+    ];
+
+    #[tokio::test]
+    async fn an_embedded_asset_is_served_with_its_type_and_validator() {
+        let headers = HeaderMap::new();
+        let response = serve_embedded(FILES, "assets/a.wasm", &headers).unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/wasm");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
+        let etag = response.headers()[header::ETAG].clone();
+        assert_eq!(etag, content_etag(b"wasm"));
+        let body = axum::body::to_bytes(response.into_body(), 16)
+            .await
+            .unwrap();
+        assert_eq!(&body[..], b"wasm");
+
+        let headers = HeaderMap::from_iter([(header::IF_NONE_MATCH, etag)]);
+        let response = serve_embedded(FILES, "assets/a.wasm", &headers).unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+    }
+
+    #[tokio::test]
+    async fn the_embedded_index_is_the_shell_and_unknown_names_are_not_assets() {
+        let headers = HeaderMap::new();
+        for name in [
+            "",
+            "index.html",
+            "assets",
+            "assets/../main.dart.js",
+            "movies",
+        ] {
+            assert!(serve_embedded(FILES, name, &headers).is_none(), "{name}");
+        }
+        let build = WebBuild::Embedded(FILES);
+        assert!(build.has_index().await);
+        assert_eq!(build.index().await.as_deref(), Some("<html></html>"));
+        assert!(!WebBuild::Embedded(&[]).has_index().await);
+    }
 }
