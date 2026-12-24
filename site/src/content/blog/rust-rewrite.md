@@ -48,8 +48,9 @@ The image is `ghcr.io/getmydia/mydia:master`, and it works as a drop-in replacem
 
 ### Before you switch
 
-1. **Run version 0.21 once.** The Rust server only opens a database that the last Elixir release has already migrated up to date (`ghcr.io/getmydia/mydia:0.21`, or `0.21-pg` for PostgreSQL). Start it, wait for the web UI to load, then stop it. If migrations are missing, the Rust server refuses to start without touching the database.
-2. **Back up `/config` while Mydia is stopped**, and dump your database if you use PostgreSQL:
+You can switch from any version since 0.1. The first start upgrades the database, which can take a few minutes on a large library. If you run a version before 0.14, read [what changes](https://github.com/getmydia/mydia/blob/master/docs/using/how-to/upgrade-to-rust.md#coming-from-a-version-before-014) for music, book and adult libraries.
+
+**Back up `/config` while Mydia is stopped.** Mydia saves a copy of a SQLite database before it upgrades it, but not of a PostgreSQL one, so dump that yourself first:
 
 ```bash
 docker compose stop mydia
@@ -98,7 +99,7 @@ services:
 
 To switch your main container, change the image to `ghcr.io/getmydia/mydia:master` (`master-pg` with PostgreSQL), add `stop_grace_period: 30s` (shutdown can wait up to 15 seconds for a running job, longer than Docker's 10-second default), and pull and restart. Volumes, ports, `PUID`/`PGID`, GPU devices, and VPN capabilities stay the same. You will need to sign in to the web UI again.
 
-To go back, stop the container, restore your backup from before the switch, and put the old image back (`0.21` or `0.21-pg`). With PostgreSQL, restore your dump into a new, empty database. Don't start the Elixir server on a database the Rust server has written to.
+To go back, stop the container, restore your backup from before the switch, and put back the image of the version you ran before. With PostgreSQL, restore your dump into a new, empty database. Don't start the Elixir server on a database the Rust server has written to.
 
 The [upgrade guide](https://github.com/getmydia/mydia/blob/master/docs/using/how-to/upgrade-to-rust.md) has every step. If you hit a bug, please [open a GitHub issue](https://github.com/getmydia/mydia/issues), mention that you are running the Rust server, and include the output of:
 

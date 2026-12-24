@@ -1,12 +1,14 @@
 //! Schema setup at startup: install the Elixir baseline on an empty database,
-//! adopt a database Elixir mydia migrated to exactly the baseline, refuse any
-//! other state, then apply mydia-rs's own feature migrations.
+//! adopt an Elixir database that is at exactly the baseline, refuse any other
+//! state, then apply mydia-rs's own feature migrations. An older Elixir
+//! database is brought to the baseline before, by `mydia-elixir-upgrade`.
 //!
 //! # Ledgers
 //!
 //! - `schema_migrations(version, inserted_at)`: Elixir's (Ecto's) ledger. The
 //!   baseline creates it with every Elixir migration up to
-//!   [`BASELINE_ELIXIR_VERSION`]; mydia-rs never writes to it afterwards.
+//!   [`BASELINE_ELIXIR_VERSION`], and `mydia-elixir-upgrade` adds a row for
+//!   each one it replays. Nothing writes to it once the database is adopted.
 //! - `mydia_migrations(name, applied_at)`: mydia-rs's own. The baseline is
 //!   recorded as [`BASELINE_MIGRATION_NAME`], then one row per feature
 //!   migration. `applied_at` uses Elixir's `utc_datetime` encoding.
