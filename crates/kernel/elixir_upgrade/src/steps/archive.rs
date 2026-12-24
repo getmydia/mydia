@@ -129,7 +129,21 @@ fn create_archive_folder(root: &Path, name: &str) -> io::Result<PathBuf> {
         let _ = std::fs::remove_dir(&dir);
         return Err(error);
     }
+    sync_ancestors(root);
     Ok(dir)
+}
+
+/// Flushes the folders above `root`: it, and some of them, may be new. As far as
+/// they can be, because this server may not be allowed to read one of them.
+fn sync_ancestors(root: &Path) {
+    let Ok(root) = std::path::absolute(root) else {
+        return;
+    };
+    for folder in root.ancestors().skip(1) {
+        if let Err(error) = sync_dir(folder) {
+            tracing::debug!(folder = %folder.display(), %error, "Cannot flush this folder");
+        }
+    }
 }
 
 /// The folder of the SQLite file, if there is one.
@@ -204,6 +218,23 @@ mod tests {
         let second = create_folder(&roots, "mba-1").unwrap();
         assert_eq!(second, two.join("archives/mba-1"));
         assert!(create_folder(&roots, "mba-1").is_err());
+    }
+
+    /// One that can be entered but not read cannot be flushed.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_below_one_that_cannot_be_flushed_is_used() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir().unwrap();
+        let parent = folder.path().join("parent");
+        let root = parent.join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let mode = |mode| std::fs::set_permissions(&parent, PermissionsExt::from_mode(mode));
+        mode(0o300).unwrap();
+        let used = create_archive_folder(&root, "mba-1");
+        mode(0o700).unwrap();
+        assert!(used.unwrap().is_dir());
     }
 
     /// One that can be written to but not read cannot be flushed.
