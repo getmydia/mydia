@@ -29,6 +29,7 @@ use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
 };
 use serde::Serialize;
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::compat::Tonemap;
@@ -227,6 +228,8 @@ pub struct HlsManager {
     timeouts: Timeouts,
     registry: Mutex<Registry>,
     gates: Mutex<HashMap<Key, Weak<Gate>>>,
+    /// Revoked sessions still being torn down.
+    teardowns: Mutex<JoinSet<()>>,
 }
 
 impl std::fmt::Debug for HlsManager {
@@ -267,6 +270,7 @@ impl HlsManager {
             timeouts: Timeouts::default(),
             registry: Mutex::new(Registry::default()),
             gates: Mutex::new(HashMap::new()),
+            teardowns: Mutex::new(JoinSet::new()),
         }
     }
 
@@ -727,19 +731,24 @@ impl HlsManager {
                 tracing::info!(session_id = %session.id, "HLS session no longer allowed, terminating");
                 self.unregister(session);
                 let (this, session) = (Arc::clone(self), Arc::clone(session));
-                tokio::spawn(async move { this.end_session(&session).await });
+                let mut teardowns = lock(&self.teardowns);
+                while teardowns.try_join_next().is_some() {}
+                teardowns.spawn(async move { this.end_session(&session).await });
                 ended += 1;
             }
         }
         ended
     }
 
-    /// Ends every session (server shutdown).
+    /// Ends every session and finishes the teardowns under way (server
+    /// shutdown).
     pub async fn stop_all(&self) {
         let all: Vec<Arc<HlsSession>> = lock(&self.registry).by_id.values().cloned().collect();
         for session in &all {
             self.end_session(session).await;
         }
+        let mut teardowns = std::mem::take(&mut *lock(&self.teardowns));
+        while teardowns.join_next().await.is_some() {}
     }
 
     /// Boot cleanup (`Application.cleanup_stale_hls_sessions/0`): removes

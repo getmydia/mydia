@@ -967,12 +967,9 @@ async fn restriction_change_ends_sessions_the_new_scope_hides() {
 }
 
 /// A session whose files cannot be removed yet does not keep the user's other
-/// sessions, or the next revocation, waiting.
-#[cfg(windows)]
+/// sessions, or the next revocation, waiting. Shutdown does wait for it.
 #[tokio::test]
 async fn revoking_sessions_does_not_wait_for_their_files() {
-    use std::os::windows::fs::OpenOptionsExt as _;
-
     if require_ffmpeg().is_none() {
         return;
     }
@@ -985,28 +982,29 @@ async fn revoking_sessions_does_not_wait_for_their_files() {
             let file_id = env.movie_file().await;
             let file = env.playable(&p, file_id).await;
             let sid = env.hls.start(&p, &file, full(0)).await.unwrap().id;
-            let path = env.hls.session_dir(sid).unwrap().join("held");
-            // No FILE_SHARE_DELETE: the directory cannot be removed.
-            held.push(
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .create(true)
-                    .truncate(true)
-                    .share_mode(1)
-                    .open(path)
-                    .unwrap(),
-            );
-            sessions.push(sid);
+            let dir = env.hls.session_dir(sid).unwrap();
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create(true).truncate(true);
+            // No FILE_SHARE_DELETE: Windows cannot remove the directory.
+            #[cfg(windows)]
+            std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 1);
+            held.push(options.open(dir.join("held")).unwrap());
+            sessions.push((sid, dir));
         }
         let revoke = env.hls.stop_user_sessions(p.user_id, |_| async { false });
         let ended = tokio::time::timeout(Duration::from_secs(1), revoke)
             .await
             .expect("revocation waited for the files");
         assert_eq!(ended, 2);
-        for sid in sessions {
-            assert!(env.hls.get(&p, sid).is_none());
+        for (sid, _) in &sessions {
+            assert!(env.hls.get(&p, *sid).is_none());
         }
         drop(held);
+        env.hls.stop_all().await;
+        for (_, dir) in &sessions {
+            assert!(!dir.exists());
+        }
+        assert!(env.jobs().await.is_empty());
     }
 }
 
