@@ -1,7 +1,10 @@
 # Installation
 
-Mydia is distributed as a Docker image. This guide covers the container options:
-architectures, database variants, volumes, and a full stack you can copy.
+The recommended way to run Mydia is its Docker image. This guide covers the
+container options: architectures, database variants, volumes, and a full stack you
+can copy.
+
+To run it without Docker, see [Install without Docker](install-binary.md).
 
 Building and running from a source checkout is a development workflow, covered in
 [Development Setup](../../contributing/setup.md).

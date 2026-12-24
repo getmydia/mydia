@@ -116,14 +116,11 @@ impl App {
             std::fs::write(dir.path().join("index.html"), INDEX).unwrap();
             std::fs::write(dir.path().join("main.dart.js"), "console.log(1);").unwrap();
         }
-        let env = if with_build {
-            HashMap::from([(
-                "MYDIA_PLAYER_WEB_DIR".to_owned(),
-                dir.path().to_str().unwrap().to_owned(),
-            )])
-        } else {
-            HashMap::new()
-        };
+        // Set even without a build: unset would serve one compiled into the crate.
+        let env = HashMap::from([(
+            "MYDIA_PLAYER_WEB_DIR".to_owned(),
+            dir.path().to_str().unwrap().to_owned(),
+        )]);
         let db = TestDb::migrated(Backend::Sqlite).await;
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),

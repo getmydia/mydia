@@ -4,7 +4,8 @@
 #
 #   mydia, default   the server with the SPA embedded, wrapped so the tools it
 #                    runs are on its PATH and /player serves the web player
-#   mydia-web-player the Flutter web build /player serves
+#   mydia-web-player the Flutter web build /player serves, here, in the image and
+#                    in every release binary (build-player-web.yml)
 #   postgres         the same package as `default`: one binary runs on either
 #                    database. Kept because configurations name it.
 #
@@ -64,7 +65,10 @@
           dontFixup = true;
         };
 
-      # The Dockerfile's flags, on the player's CI codegen.
+      # On the player's CI codegen. --pwa-strategy=none: a scope holds exactly one
+      # service worker registration, and web/sw.js needs the app's own scope to
+      # intercept media requests over p2p. With Flutter's worker on, the two would
+      # replace each other on every load and playback cycle.
       webPlayer = (ciPlayer.mkPlayerCheck {
         name = "mydia-web-player";
         script = ''

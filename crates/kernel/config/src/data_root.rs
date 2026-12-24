@@ -8,9 +8,9 @@
 //! images keep.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// The data root for `env`:
 ///
@@ -33,23 +33,48 @@ pub fn data_root<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
 #[derive(Debug, Clone)]
 pub struct GeneratedMediaBase(pub PathBuf);
 
-/// The generated-media base (`GeneratedMedia.base_path/0`), holding covers,
-/// sprites, hosted posters and avatars: `MYDIA_GENERATED_DIR` when non-empty
-/// (installs without the container's `/data`, such as the NixOS module);
-/// otherwise release builds use Elixir's production value, `/data/generated`,
-/// and debug builds Elixir's development default, `priv/generated`.
-pub fn generated_media_base() -> PathBuf {
-    generated_media_base_from(std::env::var_os("MYDIA_GENERATED_DIR"))
+/// The container's data volume, which holds the generated media there.
+#[cfg(not(any(target_os = "macos", windows)))]
+const CONTAINER_DATA: Option<&str> = Some("/data");
+#[cfg(any(target_os = "macos", windows))]
+const CONTAINER_DATA: Option<&str> = None;
+
+/// The data root the server booted with (`--data-dir` is in no environment).
+static BOOT_ROOT: OnceLock<PathBuf> = OnceLock::new();
+
+/// Records the data root for [`generated_media_base`]. The first call wins.
+pub fn set_boot_data_root(root: &Path) {
+    let _ = BOOT_ROOT.set(root.to_owned());
 }
 
-fn generated_media_base_from(dir: Option<OsString>) -> PathBuf {
-    if let Some(dir) = dir.filter(|dir| !dir.is_empty()) {
-        PathBuf::from(dir)
-    } else if cfg!(debug_assertions) {
-        PathBuf::from("priv/generated")
-    } else {
-        PathBuf::from("/data/generated")
+/// The generated-media base (`GeneratedMedia.base_path/0`), holding covers,
+/// sprites, hosted posters and avatars: `MYDIA_GENERATED_DIR` when non-empty;
+/// otherwise Elixir's development default, `priv/generated`, in debug builds
+/// and its production value, `/data/generated`, in release builds on Linux
+/// where `/data` exists, as it does in the container. An install outside it
+/// (the downloadable binaries) cannot create `/data` and uses
+/// `<data root>/generated`.
+pub fn generated_media_base() -> PathBuf {
+    if let Some(dir) = std::env::var_os("MYDIA_GENERATED_DIR").filter(|dir| !dir.is_empty()) {
+        return PathBuf::from(dir);
     }
+    if cfg!(debug_assertions) {
+        return PathBuf::from("priv/generated");
+    }
+    let root = BOOT_ROOT.get().cloned().unwrap_or_else(|| {
+        let env: HashMap<String, String> = std::env::vars_os()
+            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+            .collect();
+        data_root(&env)
+    });
+    release_media_base(CONTAINER_DATA.map(Path::new), &root)
+}
+
+fn release_media_base(container_data: Option<&Path>, root: &Path) -> PathBuf {
+    container_data
+        .filter(|data| data.is_dir())
+        .unwrap_or(root)
+        .join("generated")
 }
 
 /// Creates the data root directory and any missing parents.
@@ -139,13 +164,17 @@ mod tests {
     }
 
     #[test]
-    fn generated_media_base_follows_its_variable_when_set() {
-        let default = generated_media_base_from(None);
+    fn generated_media_is_in_the_container_volume_or_the_data_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Path::new("/srv/mydia");
         assert_eq!(
-            generated_media_base_from(Some("/srv/generated".into())),
-            PathBuf::from("/srv/generated")
+            release_media_base(Some(dir.path()), root),
+            dir.path().join("generated")
         );
-        assert_eq!(generated_media_base_from(Some("".into())), default);
+        let missing = dir.path().join("missing");
+        for container in [None, Some(missing.as_path())] {
+            assert_eq!(release_media_base(container, root), root.join("generated"));
+        }
     }
 
     #[test]
