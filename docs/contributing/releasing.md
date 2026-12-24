@@ -93,6 +93,10 @@ images and every binary take that build; if it fails, no server is built.
 and `scripts/package-server.sh` packs them. The names carry no version, so that
 `releases/latest/download/<name>` always works; the documentation links to them.
 
+Avoid waiving `macos` for a stable release: without an `appcast.xml`, Mac players
+installed before the beta channel find no updates until the next stable release
+that has one.
+
 In `allow_missing`, `server-macos` and `server-windows` waive one platform. The
 macOS server test suite counts as `server-macos`. `server` waives the
 archives as a whole, Linux included. Checks to run on a published release, and

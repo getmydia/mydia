@@ -96,6 +96,7 @@ server:
   secret_key_base: "$(openssl rand -hex 64)"
   guardian_secret_key: "$(openssl rand -hex 32)"
 EOF
+chmod 600 config/config.yml
 ```
 
 Run `./mydia serve` to try it, or install it as a service that starts when you
@@ -116,7 +117,8 @@ folder directly under `C:\` is not one. The program is not signed yet, so Window
 may warn you the first time you run it.
 
 Open PowerShell as an administrator in the unpacked folder and write the two
-secrets to a configuration file:
+secrets to a configuration file. The `icacls` line lets only administrators and
+the service read it:
 
 ```powershell
 function New-Secret($bytes) {
@@ -125,6 +127,7 @@ function New-Secret($bytes) {
   [BitConverter]::ToString($b) -replace '-'
 }
 New-Item -ItemType Directory -Force config | Out-Null
+icacls config /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
 @"
 server:
   secret_key_base: "$(New-Secret 64)"
