@@ -1,9 +1,12 @@
 name: Release / Server
 
 # The server's native release binaries: macOS (arm64) and Windows (x64). Builds
-# the admin SPA, the web player and the binary that embeds both, signs and notarizes the macOS one, signs the Windows
-# one when a certificate is configured, smoke-tests them and uploads them as
-# workflow artifacts (docs/release.md).
+# the binary with the admin SPA and the web player in it, signs and notarizes
+# the macOS one, signs the Windows one when a certificate is configured,
+# smoke-tests them and uploads them as workflow artifacts (docs/release.md).
+#
+# The web player is not built here. A caller must have run build-player-web.yml
+# before this, in the same run; a dispatch runs it itself.
 #
 # release.yml calls this once per platform, so that its publish gate can waive
 # one of them, and packs the binaries into the release archives. The Linux
@@ -68,7 +71,7 @@ env:
 jobs:
   # Builds the SPA once on Linux; the native jobs embed this exact dist.
   web:
-    name: Web SPA and player
+    name: Web SPA
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -92,26 +95,14 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
-      # The same build the image embeds, from its cached layers when they match.
-      - uses: docker/setup-buildx-action@v4
-        with:
-          buildkitd-config-inline: |
-            [registry."docker.io"]
-              mirrors = ["mirror.gcr.io"]
-      - name: Build the web player
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: player-web
-          outputs: type=local,dest=player-web
-          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache-next
-      - uses: actions/upload-artifact@v7
-        with:
-          name: player-web-${{ inputs.platform }}
-          path: player-web
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 7
+
+  # Only for a dispatch: a caller passes `sha` and has built it already.
+  player-web:
+    name: Web player
+    if: inputs.sha == ''
+    uses: ./.github/workflows/build-player-web.yml
+    with:
+      sha: ${{ github.sha }}
 
   # The suite on macOS, which ci.yml runs on Linux and Windows only: GitHub is
   # short on macOS runners, so none starts on a push or a pull request.
@@ -143,9 +134,12 @@ jobs:
 
   macos:
     name: macOS arm64
-    if: inputs.platform != 'windows'
+    # player-web is skipped when a caller built the player.
+    if: >-
+      !cancelled() && inputs.platform != 'windows' && needs.web.result == 'success' &&
+      (needs.player-web.result == 'success' || inputs.sha != '')
     runs-on: macos-latest
-    needs: web
+    needs: [web, player-web]
     defaults:
       run:
         shell: bash
@@ -170,7 +164,7 @@ jobs:
           path: web/dist
       - uses: actions/download-artifact@v8
         with:
-          name: player-web-${{ inputs.platform }}
+          name: player-web
           path: player-web
       - name: Check embedded SPA
         run: |
@@ -369,9 +363,12 @@ jobs:
 
   windows:
     name: Windows x64
-    if: inputs.platform != 'macos'
+    # player-web is skipped when a caller built the player.
+    if: >-
+      !cancelled() && inputs.platform != 'macos' && needs.web.result == 'success' &&
+      (needs.player-web.result == 'success' || inputs.sha != '')
     runs-on: windows-latest
-    needs: web
+    needs: [web, player-web]
     defaults:
       run:
         shell: bash
@@ -392,7 +389,7 @@ jobs:
           path: web/dist
       - uses: actions/download-artifact@v8
         with:
-          name: player-web-${{ inputs.platform }}
+          name: player-web
           path: player-web
       - name: Check embedded SPA
         run: |

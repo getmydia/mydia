@@ -87,6 +87,8 @@ the docs deploy.
 | `SHA256SUMS` | the `server-archives` job, which also attests every archive |
 
 Each archive holds one binary with the admin UI and the web player embedded.
+The web player is built once per release, by Nix (`Server / Web player`), and the
+images and every binary take that build; if it fails, no server is built.
 `scripts/server-smoke.sh` starts every binary on its own platform and checks both,
 and `scripts/package-server.sh` packs them. The names carry no version, so that
 `releases/latest/download/<name>` always works; the documentation links to them.

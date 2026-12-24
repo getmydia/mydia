@@ -1,85 +1,14 @@
 # syntax=docker/dockerfile:1.4
 
-# ============================================
-# Flutter Build Stage
-# ============================================
-# The Flutter version comes from player/.fvmrc, the single source of truth shared
-# with devenv.nix, player/flake.nix and the CI workflows. Nothing to sync here.
+# The Flutter web player. Nix builds it once for every platform
+# (.github/workflows/build-player-web.yml), and the build passes the result in
+# as a named context that takes this empty stage's place:
 #
-# This installs the SDK rather than using a cirruslabs/flutter image because
-# cirruslabs lags patch releases, so no tag of theirs can be relied on to match
-# .fvmrc. Installing also skips the Android SDK and JDK that image bundles and
-# this web build never touches.
+#   nix build .#mydia-web-player
+#   docker build --build-context player-web="$(readlink -f result)" .
 #
-# Do not reintroduce a version number in this comment. The `Repo
-# checks` job of ci.yml scans every build and CI file for a Flutter version literal
-# and fails on any hit, so the version is always read from .fvmrc at build time.
-FROM debian:bookworm-slim AS flutter-builder
-
-# curl and unzip are Flutter's own dependencies, not ours: bin/internal/
-# update_dart_sdk.sh curls the Dart SDK zip, and the tool shells out to unzip for
-# the Dart SDK and the engine artifacts precache pulls.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates \
-      curl \
-      git \
-      jq \
-      unzip \
-    && rm -rf /var/lib/apt/lists/*
-
-# Layer keyed on .fvmrc alone, so the SDK is re-fetched only when the pin moves.
-#
-# The SDK comes from the tagged git checkout rather than the published
-# flutter_linux_*.tar.xz archive because Flutter publishes those for x64 Linux
-# only, while ci-docker.yml and release.yml build this image natively on arm64
-# runners too. A git checkout carries no prebuilt Dart SDK, so
-# update_dart_sdk.sh fetches the one matching whichever architecture is building.
-#
-# safe.directory is required because that checkout is owned by root while Flutter
-# shells out to git against it. precache --web warms the web artifacts inside
-# this cached layer so `flutter build web` does not fetch them on every build.
-COPY player/.fvmrc /tmp/.fvmrc
-RUN FLUTTER_VERSION="$(jq -r .flutter /tmp/.fvmrc)" && \
-    git clone --depth 1 --branch "$FLUTTER_VERSION" \
-      https://github.com/flutter/flutter.git /opt/flutter && \
-    git config --global --add safe.directory /opt/flutter && \
-    /opt/flutter/bin/flutter config --no-analytics && \
-    /opt/flutter/bin/flutter precache --web
-
-ENV PATH="/opt/flutter/bin:${PATH}"
-
-WORKDIR /app/player
-
-# Copy player source
-COPY player/pubspec.yaml player/pubspec.lock ./
-COPY player/build.yaml ./
-# gen_l10n reads this during `flutter pub get` to generate lib/l10n/gen/.
-# Without it the web build fails on the missing AppLocalizations.
-COPY player/l10n.yaml ./
-COPY player/lib ./lib
-COPY player/web ./web
-COPY player/rust_builder ./rust_builder
-# Everything `pubspec.yaml` declares under `flutter: assets:`/`fonts:`: the
-# bundled Inter faces and their license. The Liquid Glass shader ships inside
-# the liquid_glass_lens package. `flutter build web` hard-fails ("No file or
-# variants found for asset") if a declared asset is missing from the build
-# context, so this must track the pubspec.
-COPY player/assets ./assets
-
-# Copy the GraphQL schema (resolves the symlink from parity/graphql/)
-COPY parity/graphql/schema.graphql ./lib/graphql/schema.graphql
-
-# Install dependencies, generate code, and build
-# Cache pub packages to avoid re-downloading 1656 dependencies each build
-# --pwa-strategy=none: a scope holds exactly one service worker registration,
-# and web/sw.js needs the app's own scope to intercept media requests over p2p.
-# Leaving Flutter's worker on would mean the two replacing each other on every
-# load and playback cycle. Flutter's own build prints that its service worker
-# is deprecated and slated for removal.
-RUN --mount=type=cache,target=/root/.pub-cache,sharing=locked \
-    flutter pub get --enforce-lockfile && \
-    dart run build_runner build && \
-    flutter build web --release --base-href /player/ --tree-shake-icons --pwa-strategy=none
+# Without it the server stage fails: a release server has the player in it.
+FROM scratch AS player-web
 
 # ============================================
 # Server Build Stages
@@ -139,7 +68,7 @@ COPY parity ./parity
 COPY bench/cardigann ./bench/cardigann
 COPY --from=web /src/web/dist ./web/dist
 # The web player, embedded in the binary (crates/features/streaming/build.rs).
-COPY --from=flutter-builder /app/player/build/web /player-web
+COPY --from=player-web / /player-web/
 ENV MYDIA_EMBED_PLAYER_DIR=/player-web
 
 # Build identity, read at compile time (crates/kernel/http/src/router.rs).
@@ -364,15 +293,11 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["/app/bin/mydia", "serve"]
 
-# ── What release.yml and release-server.yml export; the image uses neither ────
-# The image's own server binary, for the Linux downloads. Exported after the
-# image is built, so nothing compiles again.
+# ── What release.yml exports for the Linux downloads ─────────────────────────
+# The image's own server binary. Exported after the image is built, so nothing
+# compiles again.
 FROM scratch AS release-files
 COPY --from=server /out/mydia /mydia
-
-# The web player, which the macOS and Windows binaries embed.
-FROM scratch AS player-web
-COPY --from=flutter-builder /app/player/build/web /
 
 # ── layer-cache: everything that does not depend on the commit ───────────────
 # ci-docker.yml builds this target first and exports the registry cache from
@@ -381,7 +306,6 @@ COPY --from=flutter-builder /app/player/build/web /
 FROM scratch AS layer-cache
 COPY --from=server-deps /recipe.json /server-deps
 COPY --from=web /src/web/dist/index.html /web
-COPY --from=flutter-builder /app/player/build/web/index.html /flutter-builder
 COPY --from=vpn-netns-test /usr/local/bin/vpn-netns-e2e /vpn-netns-test
 COPY --from=runtime /docker-entrypoint.sh /runtime
 

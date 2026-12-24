@@ -18,6 +18,7 @@ than `README.md`.
 | `ci-server.yml` | The server workspace and the web UI, with Cargo and pnpm in the devenv shell: format, Clippy, tests on SQLite and PostgreSQL, Playwright, parity. Linux only. |
 | `ci-platforms.yml` | Android, Windows (server and player), the Flatpak and the server's release build. Every push to `master`, and pull requests that touch a platform's own inputs. |
 | `ci-docker.yml` | Builds the image, runs `scripts/docker-smoke.sh` on it and the VPN network test, then publishes `:master-<commit>`. |
+| `build-player-web.yml` | Builds the web player `/player` serves, once, with Nix. Called by `ci-docker.yml`, `release.yml` and `release-server.yml`. |
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
 | `cardigann-guest.yml` | Builds the Cardigann guest, compiles it for every server platform and tests each file there, on pull requests that touch it (macOS only when dispatched). Dispatched with `publish=true`, it also releases the files. |
 | `ci-player.yml` | The player's native tests on macOS, iOS and Windows, by dispatch only. |
@@ -158,7 +159,13 @@ job saved first, and Actions cache entries cannot be replaced.
 ### The Docker image
 
 Each part has its own stage, so a change to one leaves the others cached: the
-Flutter web player, the web UI, the server, rqbit, gluetun, passt and vpn-exec.
+web UI, the server, rqbit, gluetun, passt and vpn-exec. The Flutter web player is
+not built here: `build-player-web.yml` builds `.#mydia-web-player` with Nix once per
+run, and both architectures take it as the `player-web` build context. The macOS
+and Windows release binaries embed the same files. The build is kept in the
+Actions cache under its Nix store path, so a commit that changes nothing the
+player reads does not build it again. It does not use cache.mydia.dev, which
+pull requests can write to.
 The server compiles its dependencies first (`cargo chef cook`), and the build
 identity (`BUILD_VERSION`, `BUILD_COMMIT`) enters after that step. The `guards`
 check fails if it moves before it, because every commit would then rebuild all
@@ -533,17 +540,13 @@ needs (`also` in `ci-plan.sh`). Without that, each server edit compiled both
 again.
 
 The VM test boots the Nix package, not the release image, so it cannot catch
-a `Dockerfile` that fails to build. The Docker-compose workflow it replaced
-built that image on pull requests touching the player inputs the `Dockerfile`
-copies one by one, which is the guard #1444 called for: that PR added a path
-dependency the `flutter-builder` stage did not copy and broke every release
-build after merge. The guard now lives in `ci-docker.yml`. On a pull request
-that touches the `Dockerfile`, the workflow itself, or anything that stage
-copies (its path filter mirrors the stage's COPY lines, minus `player/lib`
-and `player/web`, which the `player-web` check covers), `Docker / flutter-builder (PR)`
-builds that stage alone,
-with `push: false` and the `:buildcache-sqlite` registry cache read-only (no
-login, so fork PRs build too, and no cache export). It is not required.
+a `Dockerfile` that fails to build. On a pull request that touches the
+`Dockerfile`, the workflow itself or the server's manifests, `Docker / server (PR)`
+in `ci-docker.yml` builds the server stage with a stand-in for the web player,
+with `push: false` and the registry cache read-only (no login, so fork PRs build
+too, and no cache export). It is not required. The web player needs no such
+guard: the image takes the Nix build, whose sources the `player-web` check
+compiles on every player change.
 Push runs build and publish the full image as before.
 
 ## Releases are draft-first

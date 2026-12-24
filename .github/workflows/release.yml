@@ -229,9 +229,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The web player inside every server build, built once for all of them.
+  server-player:
+    name: Server / Web player
+    needs: prepare
+    uses: ./.github/workflows/build-player-web.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+
   docker-build:
     name: Docker / ${{ matrix.arch }}
-    needs: prepare
+    needs: [prepare, server-player]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -283,12 +291,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Download the web player
+        uses: actions/download-artifact@v8
+        with:
+          name: player-web
+          path: player-web
+
       - name: Build and push per-arch image
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           platforms: ${{ matrix.platform }}
+          build-contexts: |
+            player-web=./player-web
           # A rehearsal proves the image builds without writing to ghcr.
           push: ${{ !inputs.dry_run }}
           build-args: |
@@ -308,7 +324,7 @@ jobs:
           cache-to: ${{ (matrix.arch == 'amd64' && !inputs.dry_run) && format('type=registry,ref={0}/{1}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.REGISTRY, env.IMAGE_NAME) || '' }}
 
       # The downloadable Linux server is the image's own static binary. The build
-      # arguments must stay those of the step above, or this compiles it again.
+      # inputs must stay those of the step above, or this compiles it again.
       - name: Export the server
         uses: docker/build-push-action@v7
         with:
@@ -316,6 +332,8 @@ jobs:
           file: ./Dockerfile
           target: release-files
           platforms: ${{ matrix.platform }}
+          build-contexts: |
+            player-web=./player-web
           build-args: |
             BUILD_VERSION=${{ needs.prepare.outputs.version }}
             BUILD_COMMIT=${{ needs.prepare.outputs.sha }}
@@ -349,7 +367,7 @@ jobs:
 
   server-macos:
     name: Server / macOS
-    needs: prepare
+    needs: [prepare, server-player]
     uses: ./.github/workflows/release-server.yml
     with:
       platform: macos
@@ -365,7 +383,7 @@ jobs:
 
   server-windows:
     name: Server / Windows
-    needs: prepare
+    needs: [prepare, server-player]
     uses: ./.github/workflows/release-server.yml
     with:
       platform: windows
