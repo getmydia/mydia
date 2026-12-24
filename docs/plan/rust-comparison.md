@@ -141,22 +141,7 @@ The built-in VPN needs the Linux container image and reports `unsupported_platfo
 
 ### Native release binaries
 
-GitHub Releases are published from `v<semver>` tags (`v*`, for example `v0.1.0-rc.1`) with three assets: `mydia-macos-arm64` (macOS arm64), `mydia-windows-x64.exe` (Windows x64) and `SHA256SUMS`. The binaries are bare executables with the SPA embedded; there is no installer or archive. `relay-v*` tags are for the separate metadata relay image, not the server. See [`docs/release.md`](docs/release.md) for the operator runbook.
-
-Download the asset for your platform, make it executable on macOS, and check the version:
-
-```bash
-chmod +x mydia-macos-arm64
-./mydia-macos-arm64 --version
-```
-
-```powershell
-.\mydia-windows-x64.exe --version
-```
-
-Then create a `config/config.yml` with `server.guardian_secret_key` (at least 32 characters) and `server.secret_key_base` (the server refuses to start without the guardian secret, and the service does not inherit your shell environment), then run `mydia service install` from the directory where the binary lives (`./mydia-macos-arm64 service install` for the launchd user agent; `.\mydia-windows-x64.exe service install` from an elevated PowerShell for the Windows service). The service registers that binary's path and the absolute config path, so keep both there or uninstall and reinstall after moving them. See [`docs/release.md`](docs/release.md) for the config snippet.
-
-The macOS binary is Developer ID-signed, hardened-runtime and notarized. It is a bare binary (no installer and no notarization staple), so the first launch of a quarantined download needs network access for Gatekeeper to fetch the notary ticket. The Windows binary is unsigned until a code-signing certificate secret is configured, so a SmartScreen warning is expected. `ffmpeg`, `ffprobe` and `fpcalc` are not bundled: they still auto-provision at runtime under `<data root>/tools/` (see above).
+Every release carries the server for Linux (x64, arm64), macOS (arm64) and Windows (x64), as an archive of the binary and the web player. See [Install without Docker](../using/how-to/install-binary.md), and [`docs/release.md`](../release.md) for signing and checks.
 
 ### Checks
 
