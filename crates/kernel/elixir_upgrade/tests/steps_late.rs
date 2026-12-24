@@ -326,6 +326,7 @@ async fn nothing_to_archive_leaves_no_files() {
         std::fs::write(&blocked, "").unwrap();
         let dirs = Dirs {
             configured: Some(blocked.clone()),
+            volume: None,
             fallback: blocked,
         };
         db.try_run(&dirs).await.unwrap();
@@ -338,25 +339,31 @@ async fn nothing_to_archive_leaves_no_files() {
 
 #[tokio::test]
 async fn an_archive_goes_to_the_first_folder_that_takes_it() {
-    for backend in backends() {
+    let cases = backends()
+        .into_iter()
+        .flat_map(|backend| [(backend, true), (backend, false)]);
+    for (backend, has_volume) in cases {
         let db = Before::step(ARCHIVE, NEWEST, backend).await;
         let blocked = db.folder.path().join("blocked");
         std::fs::write(&blocked, "").unwrap();
+        let volume = db.folder.path().join("volume");
         let fallback = db.folder.path().join("fallback");
         let dirs = Dirs {
             configured: Some(blocked),
+            volume: has_volume.then(|| volume.clone()),
             fallback: fallback.clone(),
         };
         db.try_run(&dirs).await.unwrap();
-        let folder = match db.database_folder() {
-            Some(folder) => {
-                assert_eq!(archives(&fallback), Vec::<PathBuf>::new());
-                folder
-            }
-            None if Path::new("/data").is_dir() => continue,
-            None => fallback,
+        let database = db.database_folder();
+        let expected = match &database {
+            Some(folder) => folder,
+            None if has_volume => &volume,
+            None => &fallback,
         };
-        assert_eq!(archives(&folder).len(), 1, "{backend:?}");
+        for folder in database.iter().chain([&volume, &fallback]) {
+            let count = usize::from(folder == expected);
+            assert_eq!(archives(folder).len(), count, "{}", folder.display());
+        }
     }
 }
 
@@ -373,6 +380,7 @@ async fn an_unwritable_archive_keeps_the_tables() {
         let before = db.rows().await;
         let dirs = Dirs {
             configured: Some(blocked.clone()),
+            volume: None,
             fallback: blocked.clone(),
         };
 
@@ -420,6 +428,7 @@ async fn an_archive_that_fails_halfway_leaves_nothing() {
 fn to_folder(db: &Before) -> Dirs {
     Dirs {
         configured: Some(db.folder.path().to_owned()),
+        volume: None,
         fallback: PathBuf::from("unused"),
     }
 }

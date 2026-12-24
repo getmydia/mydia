@@ -68,6 +68,7 @@ fn dirs() -> (TempDir, Dirs) {
     let folder = tempfile::tempdir().unwrap();
     let dirs = Dirs {
         configured: Some(folder.path().to_owned()),
+        volume: None,
         fallback: PathBuf::from("unused"),
     };
     (folder, dirs)

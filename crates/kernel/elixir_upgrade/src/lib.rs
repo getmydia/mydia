@@ -98,6 +98,8 @@ impl Classify for UpgradeError {
 pub struct Dirs {
     /// `MYDIA_DATA_DIR`, when it is set.
     pub configured: Option<PathBuf>,
+    /// A volume that outlives the container, when there is one.
+    pub volume: Option<PathBuf>,
     /// The data root to use when it is not.
     pub fallback: PathBuf,
 }

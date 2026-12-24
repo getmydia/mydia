@@ -58,6 +58,7 @@ async fn a_large_library_upgrades_in_time() {
     let folder = tempfile::tempdir().unwrap();
     let dirs = Dirs {
         configured: Some(folder.path().to_owned()),
+        volume: None,
         fallback: PathBuf::from("unused"),
     };
 

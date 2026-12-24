@@ -332,6 +332,7 @@ mod tests {
                 Box::pin(async move {
                     let dirs = Dirs {
                         configured: None,
+                        volume: None,
                         fallback: PathBuf::from("unused"),
                     };
                     let ctx = StepCtx {

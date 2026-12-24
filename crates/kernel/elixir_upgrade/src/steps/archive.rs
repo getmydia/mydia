@@ -27,9 +27,6 @@ const TABLES: [&str; 12] = [
     "studios",
 ];
 
-/// A volume of the official image.
-const VOLUME: &str = "/data";
-
 /// Writes the tables of music, books and adult videos to files, then drops
 /// them. Their libraries stay, with the files other tables hold for them, as
 /// unmonitored `mixed` ones. A scan of such a library finds the videos in it
@@ -73,8 +70,7 @@ async fn has_rows(ctx: &StepCtx<'_>, table: &str) -> Result<bool, StepError> {
 /// Returns once the files are complete on disk.
 async fn archive(ctx: &StepCtx<'_>, tables: &[&str]) -> Result<(), StepError> {
     let database = database_dir(ctx).await?;
-    let volume = Path::new(VOLUME).is_dir().then(|| PathBuf::from(VOLUME));
-    let roots = candidates(ctx.dirs, database, volume);
+    let roots = candidates(ctx.dirs, database);
     let name = format!("mba-{}", ctx.now.format("%Y%m%dT%H%M%S%6fZ"));
     let dir = create_folder(&roots, &name).map_err(|error| StepError::Archive {
         tried: roots,
@@ -99,8 +95,8 @@ async fn archive(ctx: &StepCtx<'_>, tables: &[&str]) -> Result<(), StepError> {
 
 /// Where an archive may go, best first: where the operator said, beside the
 /// SQLite file, on the volume, in the data root.
-fn candidates(dirs: &Dirs, database: Option<PathBuf>, volume: Option<PathBuf>) -> Vec<PathBuf> {
-    let roots = [dirs.configured.clone(), database, volume];
+fn candidates(dirs: &Dirs, database: Option<PathBuf>) -> Vec<PathBuf> {
+    let roots = [dirs.configured.clone(), database, dirs.volume.clone()];
     let mut roots: Vec<_> = roots.into_iter().flatten().collect();
     roots.push(dirs.fallback.clone());
     roots
@@ -185,16 +181,17 @@ mod tests {
     #[test]
     fn folders_are_tried_in_order() {
         let path = |name: &str| Some(PathBuf::from(name));
-        let dirs = |configured| Dirs {
+        let dirs = |configured, volume| Dirs {
             configured,
+            volume,
             fallback: PathBuf::from("root"),
         };
-        let all = candidates(&dirs(path("configured")), path("database"), path("/data"));
+        let all = candidates(&dirs(path("configured"), path("volume")), path("database"));
         assert_eq!(
             all,
-            ["configured", "database", "/data", "root"].map(PathBuf::from)
+            ["configured", "database", "volume", "root"].map(PathBuf::from)
         );
-        assert_eq!(candidates(&dirs(None), None, None), [PathBuf::from("root")]);
+        assert_eq!(candidates(&dirs(None, None), None), [PathBuf::from("root")]);
     }
 
     #[test]

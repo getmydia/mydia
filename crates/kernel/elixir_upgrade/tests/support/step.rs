@@ -209,6 +209,7 @@ impl Before {
     async fn run_below(&self, version: i64) -> Vec<i64> {
         let dirs = Dirs {
             configured: Some(self.folder.path().to_owned()),
+            volume: None,
             fallback: PathBuf::from("unused"),
         };
         let upgrade = check(self.db()).await.unwrap().unwrap();

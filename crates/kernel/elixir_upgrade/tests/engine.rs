@@ -24,6 +24,7 @@ const RUST_STEP: i64 = 20_260_815_221_245;
 fn dirs() -> Dirs {
     Dirs {
         configured: None,
+        volume: None,
         fallback: PathBuf::from("unused"),
     }
 }

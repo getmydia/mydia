@@ -94,6 +94,7 @@ async fn an_upgrade_by_captured_steps_matches_the_baseline() {
 
         let dirs = Dirs {
             configured: None,
+            volume: None,
             fallback: PathBuf::from("unused"),
         };
         let upgrade = check(old).await.unwrap().unwrap();
