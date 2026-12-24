@@ -40,8 +40,8 @@ jobs:
             experimental-features = nix-command flakes
 
       # The store path names every input of the build, so a commit that changes
-      # none of them reuses the last build. The Actions cache is safe for it: a
-      # run on master reads only what master's runs saved.
+      # none of them reuses the last build. Only a push to master saves one (the
+      # last step): a dispatched run builds whatever commit it is given.
       - name: Name the build
         id: name
         run: |
@@ -51,7 +51,7 @@ jobs:
 
       - name: Reuse an earlier build
         id: cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: player-web
           key: ${{ steps.name.outputs.key }}
@@ -76,3 +76,10 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+      - name: Keep the build
+        if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: player-web
+          key: ${{ steps.name.outputs.key }}

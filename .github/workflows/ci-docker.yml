@@ -52,6 +52,8 @@ jobs:
   player-web:
     name: Web player
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
     uses: ./.github/workflows/build-player-web.yml
     with:
       sha: ${{ github.sha }}

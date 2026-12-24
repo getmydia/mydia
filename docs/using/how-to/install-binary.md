@@ -109,8 +109,10 @@ The database and everything else Mydia stores go to
 
 ## Windows
 
-Unpack the archive somewhere it can stay, such as `C:\Mydia`. The program is not
-signed yet, so Windows may warn you the first time you run it.
+Unpack the archive to `C:\Program Files\Mydia`. The service runs with full system
+rights, so keep the program in a folder only administrators can change; a new
+folder directly under `C:\` is not one. The program is not signed yet, so Windows
+may warn you the first time you run it.
 
 Open PowerShell as an administrator in the unpacked folder and write the two
 secrets to a configuration file:
@@ -139,8 +141,10 @@ The database and everything else Mydia stores go to `C:\ProgramData\mydia`.
 
 ## First visit
 
-Open `http://localhost:4000`. Mydia asks you to create the first administrator,
-as in [Get Mydia Running](../tutorials/get-mydia-running.md#step-4-create-your-admin-account).
+Open `http://localhost:4000` as soon as Mydia starts. It asks you to create the
+first administrator, as in
+[Get Mydia Running](../tutorials/get-mydia-running.md#step-4-create-your-admin-account).
+Until you do, anyone on your network who opens Mydia can create that account.
 
 Other settings go in the same places as the secrets: environment variables on
 Linux, `config/config.yml` on macOS and Windows. See
