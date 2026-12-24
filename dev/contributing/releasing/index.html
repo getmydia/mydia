@@ -687,6 +687,8 @@
       
         
       
+        
+      
     
     
     
@@ -756,6 +758,34 @@
     
   
     Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using/how-to/install-binary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install without Docker
   
 
     
@@ -3344,6 +3374,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-server-downloads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The server downloads
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fixed-issues" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3739,6 +3780,17 @@
     <span class="md-ellipsis">
       
         Cutting a release
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-server-downloads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The server downloads
       
     </span>
   </a>
@@ -4147,7 +4199,8 @@ workflow tells you about it rather than absorbing it silently.</p>
 </code></pre></div>
 <p>The workflow builds Docker images for both database variants on both
 architectures, builds and signs the player for Android, iOS, macOS, Windows and
-Linux, uploads the assets to the draft, and publishes it.</p>
+Linux, packs the server for Linux, macOS and Windows, uploads the assets to the
+draft, and publishes it.</p>
 <p>The Windows player bundles a GPLv3 <code>libmpv-2.dll</code>, so the workflow also adds a
 link to its source to the release notes, and refuses to publish when that
 archive is missing. After a libmpv bump whose source was not uploaded, follow
@@ -4158,6 +4211,46 @@ dispatch again. See "The Windows libmpv is a current shinchiro build" in
 <code>player/docs/packaging.md</code>.</p>
 <p>For a stable release it then deploys versioned documentation. Prereleases skip
 the docs deploy.</p>
+<h3 id="the-server-downloads">The server downloads</h3>
+<table>
+<thead>
+<tr>
+<th>Asset</th>
+<th>Built by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mydia-server-linux-x64.tar.gz</code>, <code>mydia-server-linux-arm64.tar.gz</code></td>
+<td>the image build: the same static binary</td>
+</tr>
+<tr>
+<td><code>mydia-server-macos-arm64.tar.gz</code></td>
+<td><code>release-server.yml</code>, signed and notarized</td>
+</tr>
+<tr>
+<td><code>mydia-server-windows-x64.zip</code></td>
+<td><code>release-server.yml</code>, unsigned until a certificate is configured</td>
+</tr>
+<tr>
+<td><code>SHA256SUMS</code></td>
+<td>the <code>server-archives</code> job, which also attests every archive</td>
+</tr>
+</tbody>
+</table>
+<p>Each archive holds one binary with the admin UI and the web player embedded.
+The web player is built once per release, by Nix (<code>Server / Web player</code>), and the
+images and every binary take that build; if it fails, no server is built.
+<code>scripts/server-smoke.sh</code> starts every binary on its own platform and checks both,
+and <code>scripts/package-server.sh</code> packs them. The names carry no version, so that
+<code>releases/latest/download/&lt;name&gt;</code> always works; the documentation links to them.</p>
+<p>Avoid waiving <code>macos</code> for a stable release: without an <code>appcast.xml</code>, Mac players
+installed before the beta channel find no updates until the next stable release
+that has one.</p>
+<p>In <code>allow_missing</code>, <code>server-macos</code> and <code>server-windows</code> waive one platform. The
+macOS server test suite counts as <code>server-macos</code>. <code>server</code> waives the
+archives as a whole, Linux included. Checks to run on a published release, and
+the signing secrets, are in <code>docs/release.md</code>.</p>
 <h3 id="fixed-issues">Fixed issues</h3>
 <p>Once the release is published, the workflow finds every issue it fixes and
 marks it. "Fixes" means an issue closed as completed by a PR merged since the
@@ -4209,7 +4302,7 @@ plan.</p>
 <tr>
 <td><code>allow_missing</code></td>
 <td><code>""</code></td>
-<td>Comma-separated platforms whose failure must not block publish: <code>android</code>, <code>ios</code>, <code>macos</code>, <code>windows</code>, <code>linux</code>, <code>flatpak</code>, <code>docker</code>.</td>
+<td>Comma-separated platforms whose failure must not block publish: <code>android</code>, <code>ios</code>, <code>macos</code>, <code>windows</code>, <code>linux</code>, <code>appimage</code>, <code>flatpak</code>, <code>docker</code>, <code>server</code>, <code>server-macos</code>, <code>server-windows</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -4233,7 +4326,8 @@ shipping. A rehearsal runs all of it against master without side effects:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>release.yml<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia<span class="w"> </span>-f<span class="w"> </span><span class="nv">dry_run</span><span class="o">=</span><span class="nb">true</span>
 </code></pre></div>
 <p>A rehearsal builds every image without pushing to ghcr, builds and signs and
-notarizes every player artifact, and generates and validates the appcast. It
+notarizes every player artifact, packs the server archives, and generates and
+validates the appcast. It
 skips the store uploads, the asset upload, the publish step, and the docs
 deploy. It needs no draft.</p>
 <p>Run one before any release you care about, and after any change to
