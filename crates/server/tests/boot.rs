@@ -75,7 +75,7 @@ async fn start(db: &TestDb) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
     start_with(db, &[]).await
 }
 
-async fn start_with(
+pub(crate) async fn start_with(
     db: &TestDb,
     extra: &[(&str, &str)],
 ) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
@@ -438,7 +438,8 @@ pub(crate) async fn elixir_0_14(backend: Backend) -> TestDb {
 }
 
 /// The database a release of Elixir mydia left behind, with rows in it. Its
-/// media servers are off, so that a server booted on it calls none.
+/// media servers, indexers and download clients are off, so that a server
+/// booted on it calls none.
 pub(crate) async fn elixir_release(release: &str, backend: Backend) -> TestDb {
     let name = match backend {
         Backend::Sqlite => format!("{release}-sqlite"),
@@ -459,20 +460,29 @@ pub(crate) async fn elixir_release(release: &str, backend: Backend) -> TestDb {
     };
     let db = TestDb::empty(backend).await;
     execute(&db, &script).await;
-    // The oldest releases have no such table.
-    let find = match backend {
-        Backend::Sqlite => "SELECT 1 FROM sqlite_master WHERE name = 'media_server_configs'",
-        Backend::Postgres => {
-            "SELECT 1 FROM pg_tables WHERE schemaname = current_schema() \
-             AND tablename = 'media_server_configs'"
+    for table in [
+        "media_server_configs",
+        "indexer_configs",
+        "download_client_configs",
+    ] {
+        // The oldest releases lack some.
+        if has_table(&db, table).await {
+            execute(&db, &format!("UPDATE {table} SET enabled = false")).await;
         }
+    }
+    db
+}
+
+async fn has_table(db: &TestDb, table: &str) -> bool {
+    let find = match db.db().backend() {
+        Backend::Sqlite => format!("SELECT 1 FROM sqlite_master WHERE name = '{table}'"),
+        Backend::Postgres => format!(
+            "SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = '{table}'"
+        ),
     };
     let conn = db.db().conn();
     let find = Statement::from_string(conn.get_database_backend(), find);
-    if conn.query_one_raw(find).await.unwrap().is_some() {
-        execute(&db, "UPDATE media_server_configs SET enabled = false").await;
-    }
-    db
+    conn.query_one_raw(find).await.unwrap().is_some()
 }
 
 /// The files of the one archive of removed tables in a data directory.

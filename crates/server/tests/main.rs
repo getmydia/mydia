@@ -59,6 +59,9 @@ mod media_match_api;
 #[path = "media_servers_api.rs"]
 mod media_servers_api;
 
+#[path = "old_databases.rs"]
+mod old_databases;
+
 #[path = "player_contract.rs"]
 mod player_contract;
 
