@@ -29,7 +29,8 @@ in.
 ## Linux
 
 The binary has no dependencies and runs on any distribution. Unpack it and create
-a user for it. On an arm64 machine, set `ARCH=arm64`:
+a user for it. On an arm64 machine, change the first line to
+`ARCH=arm64`:
 
 ```bash
 ARCH=x64

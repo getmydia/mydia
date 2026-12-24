@@ -58,6 +58,31 @@ jobs:
     with:
       sha: ${{ github.sha }}
 
+  # For later runs, releases included. Apart from the build, so that only a push to
+  # master writes to the cache they read.
+  keep-player-web:
+    name: Keep the web player
+    needs: player-web
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      needs.player-web.outputs.cache-key != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Download the web player
+        uses: actions/download-artifact@v8
+        with:
+          name: player-web
+          path: player-web
+
+      - name: Save it
+        uses: actions/cache/save@v6
+        with:
+          path: player-web
+          key: ${{ needs.player-web.outputs.cache-key }}
+
   # One image for both databases, each architecture built and smoke-tested on a
   # runner of its own kind; `publish` joins them. Emulating arm64 would take the
   # server's compile from minutes to hours.
