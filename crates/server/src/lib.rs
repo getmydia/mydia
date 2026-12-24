@@ -232,6 +232,7 @@ pub async fn run_with(
         path: data_root.clone(),
         source,
     })?;
+    mydia_config::set_boot_data_root(&data_root);
     let db = connect(&bootstrap.db).await?;
     let migrations: Vec<Migration> = features.iter().flat_map(|f| f.migrations()).collect();
     // Take the pre-migration backup before any schema work, and never let a

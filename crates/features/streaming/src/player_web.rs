@@ -1,8 +1,9 @@
 //! The Flutter web player at `/player` (`PlayerController`, `Plug.Static` for
 //! `priv/static/player`, `MydiaWeb.PlayerAssets`).
 //!
-//! The build directory is `MYDIA_PLAYER_WEB_DIR`; with it unset, or without an
-//! `index.html`, every path is 404. A file that exists in the build is served
+//! The build directory is `MYDIA_PLAYER_WEB_DIR`, else `player/` beside the
+//! executable, where the release archives put it. Without an `index.html`
+//! there, every path is 404. A file that exists in the build is served
 //! as a static asset with `cache-control: no-cache` and a content-hash `ETag`
 //! (Flutter does not content-hash its output, so the bundle can only be cached
 //! against a validator). Anything else, and `/player` itself, is the shell:
@@ -67,6 +68,20 @@ fn web_dir(state: &AppState) -> Option<PathBuf> {
         .value
         .and_then(|v| v.as_str().map(PathBuf::from))
         .filter(|p| !p.as_os_str().is_empty())
+        .or_else(|| bundled_web_dir().map(Path::to_owned))
+}
+
+/// The build a release archive carries. Symlinks are resolved, so a link to
+/// the binary from a directory on `PATH` still finds it.
+fn bundled_web_dir() -> Option<&'static Path> {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| web_dir_beside(&std::env::current_exe().ok()?))
+        .as_deref()
+}
+
+fn web_dir_beside(executable: &Path) -> Option<PathBuf> {
+    let executable = std::fs::canonicalize(executable).ok()?;
+    Some(executable.parent()?.join("player"))
 }
 
 fn not_found() -> Response {
@@ -374,4 +389,37 @@ fn inject_config(html: &str, config: &str) -> String {
 "
     );
     html.replace(BOOTSTRAP_TAG, &format!("{script}\n  {BOOTSTRAP_TAG}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "test: a setup failure must fail the test"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn the_bundled_build_is_beside_the_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let executable = root.join("mydia");
+        std::fs::write(&executable, "").unwrap();
+        assert_eq!(web_dir_beside(&executable), Some(root.join("player")));
+        assert_eq!(web_dir_beside(&root.join("missing")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_executable_finds_the_bundled_build() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let executable = root.join("mydia");
+        std::fs::write(&executable, "").unwrap();
+        let bin = tempfile::tempdir().unwrap();
+        let link = bin.path().join("mydia");
+        std::os::unix::fs::symlink(&executable, &link).unwrap();
+        assert_eq!(web_dir_beside(&link), Some(root.join("player")));
+    }
 }

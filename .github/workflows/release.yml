@@ -37,7 +37,7 @@ on:
         type: boolean
         default: false
       allow_missing:
-        description: "Comma-separated platforms whose failure must not block publish (android,ios,macos,windows,linux,appimage,flatpak,docker)"
+        description: "Comma-separated platforms whose failure must not block publish (android,ios,macos,windows,linux,appimage,flatpak,docker,server,server-macos,server-windows)"
         required: false
         default: ''
 
@@ -239,10 +239,12 @@ jobs:
       matrix:
         include:
           - arch: amd64
+            server: linux-x64
             runner: ubuntu-latest
             platform: linux/amd64
             cache: buildcache-next
           - arch: arm64
+            server: linux-arm64
             runner: ubuntu-24.04-arm
             platform: linux/arm64
             cache: buildcache-next-arm64
@@ -304,6 +306,127 @@ jobs:
           # Only amd64 writes its cache; ci-docker.yml keeps the arm64 one.
           # A rehearsal writes nothing to ghcr, the cache tag included.
           cache-to: ${{ (matrix.arch == 'amd64' && !inputs.dry_run) && format('type=registry,ref={0}/{1}:buildcache-next,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.REGISTRY, env.IMAGE_NAME) || '' }}
+
+      # The downloadable Linux server is the image's own static binary. The build
+      # arguments must stay those of the step above, or this compiles it again.
+      - name: Export the server and the web player
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: release-files
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            BUILD_VERSION=${{ needs.prepare.outputs.version }}
+            BUILD_COMMIT=${{ needs.prepare.outputs.sha }}
+          outputs: type=local,dest=server-files
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.cache }}
+
+      - name: Check the exported server
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          ACTUAL="$(server-files/mydia --version)"
+          EXPECTED="mydia ${VERSION}*${SHA:0:7}"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::mydia --version printed '$ACTUAL', expected '$EXPECTED'"
+            exit 1
+          fi
+
+      - name: Upload the server
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ matrix.server }}
+          path: server-files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  server-macos:
+    name: Server / macOS
+    needs: prepare
+    uses: ./.github/workflows/release-server.yml
+    with:
+      platform: macos
+      sha: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      require_signing: ${{ !inputs.dry_run }}
+    secrets:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+
+  server-windows:
+    name: Server / Windows
+    needs: prepare
+    uses: ./.github/workflows/release-server.yml
+    with:
+      platform: windows
+      sha: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      require_signing: ${{ !inputs.dry_run }}
+    secrets:
+      WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+
+  # The archives people download: each binary with the web player beside it.
+  # Runs without macOS or Windows when one failed, so that the release can go
+  # out once publish waives it. The web player comes from the image build.
+  server-archives:
+    name: Server / Archives
+    needs: [prepare, docker-build, server-macos, server-windows]
+    if: ${{ !cancelled() && needs.docker-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the server builds
+        uses: actions/download-artifact@v8
+        with:
+          path: builds
+          pattern: server-*
+
+      # The macOS binary uploads even when the macOS tests fail. A waived
+      # failure must leave it unpublished.
+      - name: Drop the platforms that failed
+        env:
+          MACOS_RESULT: ${{ needs.server-macos.result }}
+          WINDOWS_RESULT: ${{ needs.server-windows.result }}
+        run: |
+          [ "$MACOS_RESULT" = success ] || rm -rf builds/server-macos-arm64
+          [ "$WINDOWS_RESULT" = success ] || rm -rf builds/server-windows-x64
+
+      - name: Pack the archives
+        run: scripts/package-server.sh builds archives
+
+      - name: Smoke test the Linux archive
+        run: scripts/server-archive-smoke.sh archives/mydia-server-linux-x64.tar.gz
+
+      - name: Upload the archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: mydia-server-archives
+          path: archives
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+      - name: Attest build provenance
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: archives/SHA256SUMS
 
   docker-merge:
     name: Docker / ${{ matrix.db }} / Merge
@@ -542,6 +665,9 @@ jobs:
     needs:
       - prepare
       - docker-merge
+      - server-macos
+      - server-windows
+      - server-archives
       - player-android
       - player-ios
       - player-macos
@@ -558,6 +684,9 @@ jobs:
         env:
           ALLOW_MISSING: ${{ inputs.allow_missing }}
           RESULT_DOCKER: ${{ needs.docker-merge.result }}
+          RESULT_SERVER: ${{ needs.server-archives.result }}
+          RESULT_SERVER_MACOS: ${{ needs.server-macos.result }}
+          RESULT_SERVER_WINDOWS: ${{ needs.server-windows.result }}
           RESULT_ANDROID: ${{ needs.player-android.result }}
           RESULT_IOS: ${{ needs.player-ios.result }}
           RESULT_MACOS: ${{ needs.player-macos.result }}
@@ -584,6 +713,9 @@ jobs:
           WAIVED_NAMES=()
           for entry in \
             "docker:$RESULT_DOCKER" \
+            "server:$RESULT_SERVER" \
+            "server-macos:$RESULT_SERVER_MACOS" \
+            "server-windows:$RESULT_SERVER_WINDOWS" \
             "android:$RESULT_ANDROID" \
             "ios:$RESULT_IOS" \
             "macos:$RESULT_MACOS" \
@@ -643,6 +775,13 @@ jobs:
         with:
           path: artifacts
           pattern: mydia-player-*
+
+      - name: Download the server archives
+        if: needs.server-archives.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: mydia-server-archives
+          path: server-archives
 
       - name: List artifacts
         run: |
@@ -745,6 +884,24 @@ jobs:
             gh release delete-asset "$TAG" "$name" --repo "$REPO" --yes
           done <<< "$STALE"
 
+      # The same for the server: an archive this run did not pack is stale, and
+      # SHA256SUMS would not list it.
+      - name: Drop stale server archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          STALE=$(gh release view "$TAG" --repo "$REPO" --json assets \
+            --jq '.assets[].name | select(startswith("mydia-server-") or . == "SHA256SUMS")')
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            [ -f "server-archives/$name" ] && continue
+            echo "Removing $name from the draft"
+            gh release delete-asset "$TAG" "$name" --repo "$REPO" --yes
+          done <<< "$STALE"
+
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -759,8 +916,12 @@ jobs:
             "mydia-player-windows-*.exe" \
             "mydia-player-linux-*.tar.gz" \
             "mydia-player-linux-*.AppImage" \
-            "appcast.xml"; do
+            "appcast.xml" \
+            "../server-archives/mydia-server-*" \
+            "../server-archives/SHA256SUMS"; do
             for f in $pattern; do
+              # A name without a wildcard is kept when nothing matches it.
+              [ -f "$f" ] || continue
               FILES+=("$f")
             done
           done

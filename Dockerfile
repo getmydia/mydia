@@ -364,6 +364,13 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["/app/bin/mydia", "serve"]
 
+# ── release-files: what the downloadable Linux archives hold ─────────────────
+# The image's own server binary and web player. release.yml exports this stage
+# after the image, so it compiles nothing again; the image never uses it.
+FROM scratch AS release-files
+COPY --from=server /out/mydia /mydia
+COPY --from=flutter-builder /app/player/build/web /player
+
 # ── layer-cache: everything that does not depend on the commit ───────────────
 # ci-docker.yml builds this target first and exports the registry cache from
 # it, so a server that fails to compile, or a canceled run, does not lose the
