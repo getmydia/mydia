@@ -16,8 +16,8 @@ use crate::common;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -69,7 +69,12 @@ impl LibraryPathDirectory for Roots {
 
 /// Every intro window holds the same 300-frame theme behind a file-specific
 /// cold open; credits windows are noise. `fail` makes every call fail.
+///
+/// The noise is seeded by the order files are first seen, not by their random
+/// paths: two random frames are similar enough to match about once in 3,700
+/// pairs, which next to the theme moves its detected edge.
 struct Stub {
+    seen: Mutex<Vec<PathBuf>>,
     available: bool,
     fail: AtomicBool,
     calls: AtomicUsize,
@@ -78,6 +83,7 @@ struct Stub {
 impl Stub {
     fn new(available: bool) -> Arc<Stub> {
         Arc::new(Stub {
+            seen: Mutex::new(Vec::new()),
             available,
             fail: AtomicBool::new(false),
             calls: AtomicUsize::new(0),
@@ -113,12 +119,14 @@ impl Fingerprinter for Stub {
         if self.fail.load(Ordering::SeqCst) {
             return Err(SegError::Atom("no_fingerprint"));
         }
-        let seed = path
-            .to_string_lossy()
-            .bytes()
-            .fold(2_166_136_261_u32, |h, b| {
-                (h ^ u32::from(b)).wrapping_mul(16_777_619)
-            });
+        let nth = {
+            let mut seen = self.seen.lock().unwrap();
+            seen.iter().position(|p| p == path).unwrap_or_else(|| {
+                seen.push(path.to_path_buf());
+                seen.len() - 1
+            })
+        };
+        let seed = 1000 + 100 * u32::try_from(nth).unwrap();
         let hashes = if start_s == 0.0 {
             // Cold open of 100 frames (10 s), theme 300 frames (30 s).
             let mut h = noise(seed, 100);
