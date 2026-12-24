@@ -61,13 +61,18 @@ LEDGER = re.compile(
 # Statements that cannot be replayed as captured. Two migrations write the time
 # they run into the SQL text, which must be the time of the replay instead. One
 # copies a table whose columns are in another order: with a row in it, Elixir
-# failed there on every database older than 0.8.
+# failed there on every database older than 0.8. One marks every library as set
+# by the environment, also those added in the web interface: the server then hid
+# each one the environment does not name, with no way back. A start of the
+# server marks the ones it does name.
+FROM_ENV = (r"^UPDATE library_paths SET from_env = \w+;?$", "")
 INDEXER_COLUMNS = (
     "id, name, type, enabled, priority, base_url, api_key, indexer_ids, categories, "
     "rate_limit, connection_settings, env_name, updated_by_id, inserted_at, updated_at"
 )
 REWRITES = {
     "sqlite": [
+        FROM_ENV,
         (
             r"(INSERT INTO indexer_configs_new) SELECT \*",
             rf"\1 ({INDEXER_COLUMNS}) SELECT {INDEXER_COLUMNS}",
@@ -76,6 +81,7 @@ REWRITES = {
         (r"(library_revision_clock .* VALUES \(1, )'[\d-]+'", r"\1date('now')"),
     ],
     "postgres": [
+        FROM_ENV,
         (
             r"('migration_timestamp', )'\d+'",
             r"\1floor(extract(epoch FROM now()))::bigint::text",
@@ -212,8 +218,8 @@ def steps_of(backend, statements):
                 pass
             elif READ.match(bare) or entry["params"]:
                 dynamic = True
-            else:
-                kept.append(replayable(backend, query))
+            elif statement := replayable(backend, query):
+                kept.append(statement)
         steps[version] = (name, dynamic, kept)
     return steps
 

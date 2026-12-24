@@ -88,3 +88,34 @@ reason = """
 The file is in the trash and its `trashed_path` holds no path. Elixir left such a row as it was. The server takes one
 without a usable `trashed_path` for a file trashed before that key existed, and deletes the file at its place in the
 library once the retention is over. Marked as missing, the row goes and nothing on disk does."""
+
+[[exception]]
+fixtures = [
+  "0.1.0-sqlite",
+  "0.2.0-sqlite",
+  "0.2.4-sqlite",
+  "0.2.5-sqlite",
+  "0.4.1-sqlite",
+  "0.4.2-sqlite",
+  "0.4.7-sqlite",
+  "0.5.0-sqlite",
+  "0.5.3-sqlite",
+  "0.6.0-sqlite",
+]
+path = 'rows/library_paths/*/from_env'
+expected = '1'
+actual = '0'
+reason = """
+Elixir marked every library as set by the environment, although these releases also stored the ones added in the web
+interface. At its next start the server hid each one the environment does not name, and refused to add it again. Left
+unmarked, a library stays, and the start of the server marks those the environment does name."""
+
+[[exception]]
+fixtures = ["0.6.0-postgres"]
+path = 'rows/library_paths/*/from_env'
+expected = 'true'
+actual = 'false'
+reason = """
+Elixir marked every library as set by the environment, although these releases also stored the ones added in the web
+interface. At its next start the server hid each one the environment does not name, and refused to add it again. Left
+unmarked, a library stays, and the start of the server marks those the environment does name."""

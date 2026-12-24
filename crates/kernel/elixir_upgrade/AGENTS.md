@@ -23,6 +23,8 @@ A row the step deletes or cannot carry over is always named in the log. Rows del
 
 Smaller ones: `20260604120100` counts a `provider_id` that is an object or array as absent, `20251112034834` skips an air date that is no date (Elixir stored it on SQLite, and one such row breaks every episode query), `20260731120000` marks every trashed row whose `trashed_path` is no path, and on PostgreSQL `20260628000000` accepts a database that has lost the columns it drops, as on SQLite.
 
+`20251129040723` is empty. Elixir's marked every library of a database older than 0.7 as set by the environment, also those added in the web interface, and the next start hid each one the environment does not name (`sync_from_runtime_config` of the `settings` slice). Adding it again was refused, because the hidden row has the path. That start marks the ones it does name.
+
 Inherited from Elixir and kept: `20251129041018` matches a library's path as a prefix without a folder boundary. With only `/movies` configured, `/movies-4k/a.mkv` goes to that library as `-4k/a.mkv`.
 
 Other deviations, on SQLite databases that Elixir mydia created before 24 November 2025 or where Elixir failed or damaged a row:

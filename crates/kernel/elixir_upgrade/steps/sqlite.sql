@@ -261,7 +261,6 @@ CREATE INDEX "book_files_format_index" ON "book_files" ("format");
 -- step 20251129040242 add_from_env_to_library_paths sql
 ALTER TABLE "library_paths" ADD COLUMN "from_env" INTEGER DEFAULT false NOT NULL;
 -- step 20251129040723 backfill_from_env_for_library_paths sql
-UPDATE library_paths SET from_env = 1;
 -- step 20251129041017 add_disabled_to_library_paths sql
 ALTER TABLE "library_paths" ADD COLUMN "disabled" INTEGER DEFAULT false NOT NULL;
 -- step 20251129041018 populate_media_file_relative_paths rust
