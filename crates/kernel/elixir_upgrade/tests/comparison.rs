@@ -322,6 +322,9 @@ async fn sqlite_values_keep_their_type() {
     assert_ne!(blob, text);
     let row = blob.as_object().unwrap().values().next().unwrap();
     assert_eq!(row["id"], json!({"blob": "<new probe 1>"}));
+    // The bytes of a UUID as text, which Elixir writes and nothing can read.
+    let bytes = named(&format!("CAST(X'{hex}' AS TEXT)")).await;
+    assert_eq!(bytes, text);
 }
 
 #[tokio::test]

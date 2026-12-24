@@ -35,6 +35,26 @@ macro_rules! releases {
 }
 
 releases! {
+    v0_1_0 "0.1.0": sqlite;
+    v0_2_0 "0.2.0": sqlite;
+    v0_2_4 "0.2.4": sqlite;
+    v0_2_5 "0.2.5": sqlite;
+    v0_4_1 "0.4.1": sqlite;
+    v0_4_2 "0.4.2": sqlite;
+    v0_4_7 "0.4.7": sqlite;
+    v0_5_0 "0.5.0": sqlite;
+    v0_5_3 "0.5.3": sqlite;
+    v0_6_0 "0.6.0": sqlite postgres;
+    v0_7_3 "0.7.3": sqlite postgres;
+    v0_7_4 "0.7.4": sqlite postgres;
+    v0_8_0 "0.8.0": sqlite postgres;
+    v0_9_0 "0.9.0": sqlite postgres;
+    v0_10_0 "0.10.0": sqlite postgres;
+    v0_11_0 "0.11.0": sqlite postgres;
+    v0_12_0 "0.12.0": sqlite postgres;
+    v0_13_0 "0.13.0": sqlite postgres;
+    v0_13_1 "0.13.1": sqlite postgres;
+    v0_13_2 "0.13.2": sqlite postgres;
     v0_14_0 "0.14.0": sqlite postgres;
     v0_15_0 "0.15.0": sqlite postgres;
     v0_16_0 "0.16.0": sqlite postgres;

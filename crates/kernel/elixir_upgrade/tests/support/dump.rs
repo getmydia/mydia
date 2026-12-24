@@ -29,6 +29,9 @@
 //! - Text holding a JSON object or array is `{"json": ..}`, so that key order
 //!   does not matter but JSON in a `jsonb` column that should be text does.
 //! - SQLite blobs are `{"blob": ..}`, and a blob holding a UUID shows it.
+//! - An `id` that is the 16 bytes of a UUID, stored as text, is shown as that
+//!   UUID. Elixir's `split_import_candidates_from_media_files` writes such ids
+//!   on SQLite. They are not valid UTF-8, so nothing here can read or write one.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -292,9 +295,14 @@ async fn raw_rows(db: &Db, table: &str) -> Vec<Value> {
                 .await
                 .iter()
                 .map(|name| {
+                    let bytes = if name == "id" {
+                        "WHEN length(CAST(id AS BLOB)) = 16 THEN json_object('bytes', hex(id))"
+                    } else {
+                        ""
+                    };
                     format!(
-                        "'{name}', CASE typeof(\"{name}\") WHEN 'blob' \
-                         THEN json_object('blob', hex(\"{name}\")) ELSE \"{name}\" END"
+                        "'{name}', CASE WHEN typeof(\"{name}\") = 'blob' \
+                         THEN json_object('blob', hex(\"{name}\")) {bytes} ELSE \"{name}\" END"
                     )
                 })
                 .collect();
@@ -324,6 +332,14 @@ fn normalise(row: &mut Value, table: &str, backend: Backend, start: &KnownIds) {
             row["value"] = json!("<now>");
         }
         _ => {}
+    }
+    if let Some(hex) = row
+        .get("id")
+        .and_then(|id| id.get("bytes"))
+        .and_then(Value::as_str)
+    {
+        let id = hyphenated(hex);
+        row["id"] = json!(id);
     }
     for value in row.values_mut() {
         if let Some(text) = value.as_str()
