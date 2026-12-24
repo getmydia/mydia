@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Unpack a Linux server archive and run it the way a user does: it starts on an
-# empty data directory and serves the admin UI and the web player beside it.
+# Run a release build of the server the way a user does: it starts on an empty
+# data directory and serves the admin UI and the web player it embeds. Runs on
+# Linux, macOS and Windows (Git Bash).
 #
-# Usage: scripts/server-archive-smoke.sh <mydia-server-linux-*.tar.gz>
+# Usage: scripts/server-smoke.sh <binary>
 set -euo pipefail
 
-archive="${1:?usage: $0 <archive>}"
+binary="${1:?usage: $0 <binary>}"
+server="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
 work="$(mktemp -d)"
+# A native Windows program does not know Git Bash's paths.
+data="$work/data"
+if command -v cygpath >/dev/null; then data="$(cygpath -m "$data")"; fi
 pid=""
 
 cleanup() {
@@ -19,25 +24,25 @@ cleanup() {
     echo "── server log ──" >&2
     tail -n 80 "$work/server.log" >&2
   fi
-  rm -rf "${work:?}"
+  # Windows can hold a file for a moment after the process is gone.
+  rm -rf "${work:?}" 2>/dev/null || true
   exit "$status"
 }
 trap cleanup EXIT
 
-tar -C "$work" -xzf "$archive"
-server="$(cd "$work"/mydia-server-*/ && pwd)"
 port="${SMOKE_PORT:-43117}"
 url="http://127.0.0.1:$port"
 
-# From another directory and through a link, so nothing depends on either.
-ln -s "$server/mydia" "$work/mydia"
+secret() { head -c 48 /dev/urandom | base64 | tr -d '\n'; }
+
+# From another directory, so nothing can come from the checkout.
 cd "$work"
 env -u MYDIA_PLAYER_WEB_DIR -u MYDIA_GENERATED_DIR -u DATABASE_URL -u DATABASE_TYPE \
-  PORT="$port" HTTPS_PORT="$((port + 1))" DATABASE_PATH="$work/data/mydia.db" \
+  PORT="$port" HTTPS_PORT="$((port + 1))" DATABASE_PATH="$data/mydia.db" \
   ENABLE_REMOTE_ACCESS=false \
-  SECRET_KEY_BASE="$(head -c 48 /dev/urandom | base64 -w0)" \
-  GUARDIAN_SECRET_KEY="$(head -c 48 /dev/urandom | base64 -w0)" \
-  "$work/mydia" --data-dir "$work/data" serve >"$work/server.log" 2>&1 &
+  SECRET_KEY_BASE="$(secret)" \
+  GUARDIAN_SECRET_KEY="$(secret)" \
+  "$server" --data-dir "$data" serve >"$work/server.log" 2>&1 &
 pid=$!
 
 for _ in $(seq 60); do
@@ -59,4 +64,4 @@ page_has() { curl -sfL -H 'Accept: text/html' "$url$1" | grep -e "$2" >/dev/null
 
 check "/health answers" curl -sf -o /dev/null "$url/health"
 check "the admin UI is embedded" page_has / 'id="root"'
-check "the web player is served" curl -sf -o /dev/null "$url/player/flutter_bootstrap.js"
+check "the web player is embedded" page_has /player/flutter_bootstrap.js flutter

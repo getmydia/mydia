@@ -309,7 +309,7 @@ jobs:
 
       # The downloadable Linux server is the image's own static binary. The build
       # arguments must stay those of the step above, or this compiles it again.
-      - name: Export the server and the web player
+      - name: Export the server
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -334,6 +334,9 @@ jobs:
             echo "::error::mydia --version printed '$ACTUAL', expected '$EXPECTED'"
             exit 1
           fi
+
+      - name: Smoke test the exported server
+        run: scripts/server-smoke.sh server-files/mydia
 
       - name: Upload the server
         uses: actions/upload-artifact@v7
@@ -373,9 +376,8 @@ jobs:
       WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
       WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
-  # The archives people download: each binary with the web player beside it.
-  # Runs without macOS or Windows when one failed, so that the release can go
-  # out once publish waives it. The web player comes from the image build.
+  # The archives people download. Runs without macOS or Windows when one failed,
+  # so that the release can go out once publish waives it.
   server-archives:
     name: Server / Archives
     needs: [prepare, docker-build, server-macos, server-windows]
@@ -409,9 +411,6 @@ jobs:
 
       - name: Pack the archives
         run: scripts/package-server.sh builds archives
-
-      - name: Smoke test the Linux archive
-        run: scripts/server-archive-smoke.sh archives/mydia-server-linux-x64.tar.gz
 
       - name: Upload the archives
         uses: actions/upload-artifact@v7

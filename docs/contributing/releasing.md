@@ -86,9 +86,9 @@ the docs deploy.
 | `mydia-server-windows-x64.zip` | `release-server.yml`, unsigned until a certificate is configured |
 | `SHA256SUMS` | the `server-archives` job, which also attests every archive |
 
-Each archive holds the binary and `player/`, the web player.
-`scripts/package-server.sh` packs them, and the Linux x64 one is started and
-checked before the release. The names carry no version, so that
+Each archive holds one binary with the admin UI and the web player embedded.
+`scripts/server-smoke.sh` starts every binary on its own platform and checks both,
+and `scripts/package-server.sh` packs them. The names carry no version, so that
 `releases/latest/download/<name>` always works; the documentation links to them.
 
 In `allow_missing`, `server-macos` and `server-windows` waive one platform. The

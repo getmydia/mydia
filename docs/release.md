@@ -6,9 +6,9 @@ the release itself is in [`docs/contributing/releasing.md`](contributing/releasi
 
 A release carries `mydia-server-linux-x64.tar.gz`, `mydia-server-linux-arm64.tar.gz`,
 `mydia-server-macos-arm64.tar.gz`, `mydia-server-windows-x64.zip` and `SHA256SUMS`.
-Each archive unpacks to a folder of the same name with the binary, `LICENSE` and
-`player/`, the web player. The admin UI is embedded in the binary. `ffmpeg`,
-`ffprobe` and `fpcalc` are provisioned at runtime under the data root.
+Each archive unpacks to a folder of the same name with the binary and `LICENSE`.
+The admin UI and the web player are embedded in the binary. `ffmpeg`, `ffprobe` and
+`fpcalc` are provisioned at runtime under the data root.
 
 ## Secrets
 

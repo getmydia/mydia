@@ -141,7 +141,7 @@ The built-in VPN needs the Linux container image and reports `unsupported_platfo
 
 ### Native release binaries
 
-Every release carries the server for Linux (x64, arm64), macOS (arm64) and Windows (x64), as an archive of the binary and the web player. See [Install without Docker](../using/how-to/install-binary.md), and [`docs/release.md`](../release.md) for signing and checks.
+Every release carries the server for Linux (x64, arm64), macOS (arm64) and Windows (x64), as one binary with the web player embedded. See [Install without Docker](../using/how-to/install-binary.md), and [`docs/release.md`](../release.md) for signing and checks.
 
 ### Checks
 

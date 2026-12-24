@@ -16,8 +16,8 @@ These links point at the newest stable release. For a beta, open its page under
 [Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier
 have no server downloads.
 
-Each archive holds the server and a `player` folder with the web player. Keep the
-two together: the server looks for `player` next to itself.
+Each archive holds a single program, with the admin UI and the web player built
+in.
 
 ## What Docker has that a download does not
 
@@ -159,9 +159,8 @@ gh attestation verify mydia-server-linux-x64.tar.gz --repo getmydia/mydia
 
 ## Update
 
-[Back up](backup-restore.md) first. Stop Mydia, replace the program and the
-`player` folder with the ones from the new archive, and start it again. Leave the
-configuration file where it is.
+[Back up](backup-restore.md) first. Stop Mydia, replace the program with the one
+from the new archive, and start it again. Leave the configuration file where it is.
 
 | System | Stop | Start |
 | --- | --- | --- |

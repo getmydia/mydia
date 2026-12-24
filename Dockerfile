@@ -119,8 +119,9 @@ COPY bench/cardigann ./bench/cardigann
 # then refuses it.
 RUN cargo chef prepare --recipe-path /recipe.json
 
-# The server: one static musl binary with both database backends, the SPA and
-# the bundled plugin guests (crates/features/plugins/bundled) in it.
+# The server: one static musl binary with both database backends, the SPA,
+# the web player and the bundled plugin guests (crates/features/plugins/bundled)
+# in it.
 # server-deps compiles the third-party crates, in a layer the registry cache
 # keeps across commits; most of the build is there.
 FROM rust-toolchain AS server-deps
@@ -137,6 +138,9 @@ COPY crates ./crates
 COPY parity ./parity
 COPY bench/cardigann ./bench/cardigann
 COPY --from=web /src/web/dist ./web/dist
+# The web player, embedded in the binary (crates/features/streaming/build.rs).
+COPY --from=flutter-builder /app/player/build/web /player-web
+ENV MYDIA_EMBED_PLAYER_DIR=/player-web
 
 # Build identity, read at compile time (crates/kernel/http/src/router.rs).
 # BUILD_VERSION is empty for branch builds; BUILD_COMMIT is the SHA. Both
@@ -327,9 +331,6 @@ RUN mkdir -p /app /config /data /media && \
 # Set working directory
 WORKDIR /app
 
-# The Flutter web player the server serves at /player
-COPY --from=flutter-builder /app/player/build/web /app/player
-
 # Copy entrypoint script
 COPY docker-entrypoint-prod.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
@@ -342,7 +343,6 @@ RUN chmod +x /usr/local/bin/mydia-cli
 # certificates, provisioned tools and the CLI's admin channel.
 ENV HOME=/app \
     MYDIA_DATA_DIR=/config \
-    MYDIA_PLAYER_WEB_DIR=/app/player \
     DATABASE_PATH=/config/mydia.db \
     P2P_KEYPAIR_PATH=/config/p2p_keypair.bin \
     PORT=4000 \
@@ -364,12 +364,15 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["/app/bin/mydia", "serve"]
 
-# ── release-files: what the downloadable Linux archives hold ─────────────────
-# The image's own server binary and web player. release.yml exports this stage
-# after the image, so it compiles nothing again; the image never uses it.
+# ── What release.yml and release-server.yml export; the image uses neither ────
+# The image's own server binary, for the Linux downloads. Exported after the
+# image is built, so nothing compiles again.
 FROM scratch AS release-files
 COPY --from=server /out/mydia /mydia
-COPY --from=flutter-builder /app/player/build/web /player
+
+# The web player, which the macOS and Windows binaries embed.
+FROM scratch AS player-web
+COPY --from=flutter-builder /app/player/build/web /
 
 # ── layer-cache: everything that does not depend on the commit ───────────────
 # ci-docker.yml builds this target first and exports the registry cache from
@@ -378,6 +381,7 @@ COPY --from=flutter-builder /app/player/build/web /player
 FROM scratch AS layer-cache
 COPY --from=server-deps /recipe.json /server-deps
 COPY --from=web /src/web/dist/index.html /web
+COPY --from=flutter-builder /app/player/build/web/index.html /flutter-builder
 COPY --from=vpn-netns-test /usr/local/bin/vpn-netns-e2e /vpn-netns-test
 COPY --from=runtime /docker-entrypoint.sh /runtime
 

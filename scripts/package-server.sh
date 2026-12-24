@@ -5,28 +5,20 @@
 #
 # <out> must not exist yet. <builds> holds one directory per platform, named
 # after its workflow artifact:
-#   server-linux-x64/{mydia,player/}   server-linux-arm64/{mydia,player/}
-#   server-macos-arm64/mydia           server-windows-x64/mydia.exe
+#   server-linux-x64/mydia     server-linux-arm64/mydia
+#   server-macos-arm64/mydia   server-windows-x64/mydia.exe
 # The two Linux ones are required. The others are skipped when absent:
 # release.yml decides whether a release may go out without them.
 #
-# Each archive unpacks to mydia-server-<platform>/ with the binary, LICENSE and
-# player/, the Flutter web build. The server looks for player/ beside its own
-# executable (crates/features/streaming/src/player_web.rs), and the build is the
-# same for every platform, so all of them get the Linux x64 one. The names carry
-# no version, so releases/latest/download/<name> always works. SHA256SUMS lists
-# them.
+# Each archive unpacks to mydia-server-<platform>/ with the binary, which embeds
+# the admin UI and the web player, and LICENSE. An archive is a third of the
+# binary's size and keeps its executable bit. The names carry no version, so
+# releases/latest/download/<name> always works. SHA256SUMS lists them.
 set -euo pipefail
 
 builds="${1:?usage: $0 <builds> <out>}"
 out="${2:?usage: $0 <builds> <out>}"
 license="$(cd "$(dirname "$0")/.." && pwd)/LICENSE"
-
-player="$builds/server-linux-x64/player"
-if [ ! -f "$player/index.html" ]; then
-  echo "error: no web player in $player" >&2
-  exit 1
-fi
 
 mkdir "$out"
 out="$(cd "$out" && pwd)"
@@ -52,8 +44,6 @@ for platform in linux-x64 linux-arm64 macos-arm64 windows-x64; do
   # Workflow artifacts lose the executable bit.
   install -m 755 "$source" "$stage/$name/$binary"
   install -m 644 "$license" "$stage/$name/LICENSE"
-  cp -R "$player" "$stage/$name/player"
-  chmod -R u=rwX,go=rX "$stage/$name/player"
 
   if [ "$platform" = windows-x64 ]; then
     archive="$name.zip"

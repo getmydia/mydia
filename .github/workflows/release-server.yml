@@ -1,7 +1,7 @@
 name: Release / Server
 
 # The server's native release binaries: macOS (arm64) and Windows (x64). Builds
-# the SPA and the binary, signs and notarizes the macOS one, signs the Windows
+# the admin SPA, the web player and the binary that embeds both, signs and notarizes the macOS one, signs the Windows
 # one when a certificate is configured, smoke-tests them and uploads them as
 # workflow artifacts (docs/release.md).
 #
@@ -68,7 +68,7 @@ env:
 jobs:
   # Builds the SPA once on Linux; the native jobs embed this exact dist.
   web:
-    name: Web SPA
+    name: Web SPA and player
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -89,6 +89,26 @@ jobs:
         with:
           name: web-dist-${{ inputs.platform }}
           path: web/dist
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      # The same build the image embeds, from its cached layers when they match.
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Build the web player
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: player-web
+          outputs: type=local,dest=player-web
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache-next
+      - uses: actions/upload-artifact@v7
+        with:
+          name: player-web-${{ inputs.platform }}
+          path: player-web
           if-no-files-found: error
           overwrite: true
           retention-days: 7
@@ -148,6 +168,10 @@ jobs:
         with:
           name: web-dist-${{ inputs.platform }}
           path: web/dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: player-web-${{ inputs.platform }}
+          path: player-web
       - name: Check embedded SPA
         run: |
           set -eo pipefail
@@ -161,6 +185,8 @@ jobs:
           fi
       - run: rustup toolchain install
       - name: Build release binary
+        env:
+          MYDIA_EMBED_PLAYER_DIR: ${{ github.workspace }}/player-web
         run: cargo build --release --locked -p mydia-server --bin mydia
       - name: Stage binary
         run: |
@@ -309,6 +335,8 @@ jobs:
             echo "::error::openapi info.version '$OPENAPI_VERSION' does not match BUILD_VERSION '$BUILD_VERSION'"
             exit 1
           fi
+      - name: Run the macOS binary
+        run: scripts/server-smoke.sh dist/mydia
       - name: Upload macOS binary
         uses: actions/upload-artifact@v7
         with:
@@ -362,6 +390,10 @@ jobs:
         with:
           name: web-dist-${{ inputs.platform }}
           path: web/dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: player-web-${{ inputs.platform }}
+          path: player-web
       - name: Check embedded SPA
         run: |
           set -eo pipefail
@@ -375,6 +407,8 @@ jobs:
           fi
       - run: rustup toolchain install
       - name: Build release binary
+        env:
+          MYDIA_EMBED_PLAYER_DIR: ${{ github.workspace }}/player-web
         run: cargo build --release --locked -p mydia-server --bin mydia
       - name: Stage binary
         run: |
@@ -476,6 +510,8 @@ jobs:
             echo "::error::openapi info.version '$OPENAPI_VERSION' does not match BUILD_VERSION '$BUILD_VERSION'"
             exit 1
           fi
+      - name: Run the Windows binary
+        run: scripts/server-smoke.sh dist/mydia.exe
       - name: Upload Windows binary
         uses: actions/upload-artifact@v7
         with:
