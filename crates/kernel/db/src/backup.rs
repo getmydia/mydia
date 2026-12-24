@@ -371,7 +371,12 @@ fn remove_partial_backups(db_path: &str) {
         let modified = std::fs::metadata(path).and_then(|file| file.modified());
         modified.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > ABANDONED))
     };
-    for path in files_beside(db_path, |name| name.contains(PARTIAL)) {
+    // Only at the end: the database itself may be called `x.partial.db`.
+    let partial = |name: &str| {
+        let name = name.strip_suffix("-journal").unwrap_or(name);
+        name.ends_with(PARTIAL)
+    };
+    for path in files_beside(db_path, partial) {
         if abandoned(&path) {
             remove_backup(&path);
         }
@@ -871,6 +876,21 @@ mod tests {
             beside(&path),
             ["test_backup_20250601_120001.b.partial", &backup]
         );
+    }
+
+    #[test]
+    fn a_database_named_like_a_partial_file_keeps_its_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = std::time::SystemTime::now() - 2 * ABANDONED;
+        let backup = "mydia.partial_backup_20250601_120000_elixir1.db";
+        let leftover = "mydia.partial_backup_20250601_120000.a.partial";
+        for name in [backup, leftover] {
+            let file = std::fs::File::create(dir.path().join(name)).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        remove_partial_backups(&dir.path().join("mydia.partial.db").to_string_lossy());
+        assert!(dir.path().join(backup).exists());
+        assert!(!dir.path().join(leftover).exists());
     }
 
     #[tokio::test]
