@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -355,7 +355,7 @@ impl HlsSession {
     }
 
     pub(crate) async fn remove_dir(&self) {
-        match tokio::fs::remove_dir_all(&self.dir).await {
+        match remove_dir_retrying(&self.dir).await {
             Ok(()) => tracing::info!(session_id = %self.id, "cleaned up HLS session directory"),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
@@ -671,6 +671,27 @@ impl Drop for HlsSession {
     }
 }
 
+/// Removes `dir`. Windows refuses to delete a file that is still open, and an
+/// ffmpeg installed by Chocolatey is a launcher whose real ffmpeg outlives it
+/// by a moment when killed, so there a failure is retried for up to about
+/// three seconds.
+async fn remove_dir_retrying(dir: &Path) -> std::io::Result<()> {
+    let mut delay = Duration::from_millis(25);
+    loop {
+        match tokio::fs::remove_dir_all(dir).await {
+            Err(e)
+                if cfg!(windows)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                    && delay < Duration::from_secs(1) =>
+            {
+                tokio::time::sleep(delay).await;
+                delay = delay.mul_f32(1.5);
+            }
+            result => return result,
+        }
+    }
+}
+
 async fn stop_runner(backend: &mut Backend) {
     if let Some(runner) = backend.runner.take() {
         let _ = runner.stop.send(());
@@ -842,6 +863,32 @@ mod tests {
         assert_eq!(w.decide(12), Decision::Wait);
         w.running = false;
         assert_eq!(w.decide(10), Decision::Relocate(10));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_directory_with_a_file_held_open_is_removed_once_released() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+
+        let base = tempfile::tempdir().unwrap();
+        let dir = base.path().join("session");
+        std::fs::create_dir(&dir).unwrap();
+        let segment = dir.join("segment_00000.ts");
+        std::fs::write(&segment, b"ts").unwrap();
+        // No FILE_SHARE_DELETE: the file cannot be deleted while this is open.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&segment)
+            .unwrap();
+        assert!(std::fs::remove_dir_all(&dir).is_err());
+        let release = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(held);
+        });
+        remove_dir_retrying(&dir).await.unwrap();
+        release.await.unwrap();
+        assert!(!dir.exists());
     }
 
     #[test]
