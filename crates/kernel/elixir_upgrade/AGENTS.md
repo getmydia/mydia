@@ -1,0 +1,42 @@
+# elixir_upgrade
+
+Kernel crate `mydia-elixir-upgrade`: upgrades a database that an older Elixir mydia left behind to the baseline, by replaying the Elixir migrations it lacks. `mydia_db::migrate` then adopts it. Everything about old Elixir schemas lives here, so the crate can be deleted whole once those databases are no longer supported.
+
+Depends on kernel crates only, never on a feature crate.
+
+## Use
+
+`check(&db)` returns the `Upgrade`, `None` when there is nothing to do, or a refusal that changed nothing. Order at boot: `check`, backup, `Upgrade::run`, `mydia_db::migrate` (`prepare_database` in `crates/server/src/database.rs`, for the server and the CLI commands).
+
+## Steps
+
+There is one step per baseline version, listed in `steps/sqlite.sql` and `steps/postgres.sql` (a unit test compares them with the baseline). The source of each is `priv/repo/migrations/<version>_*.exs` at tag `v0.21.0`; port what it does, malformed data included, without improving it.
+
+- `sql`: the statements Elixir sent, captured by `scripts/elixir-upgrade/capture.py`. Never edit the files by hand. A step runs as one script and may be empty.
+- `rust`: migrations that read data or the schema. Register the function in `STEPS` (`src/steps/mod.rs`). A version without one is refused by `check` as `UpgradeError::Unsupported`.
+
+Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it.
+
+A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its table and id: this deviation is always allowed.
+
+Other deviations, all on SQLite databases that Elixir mydia created before 24 November 2025 or on rows Elixir could not read:
+
+- `20260906003007` keeps `media_items.content_rating_age`. `20260824141207` adds it but was released later, so on a database that skips 0.15 Elixir's rebuild dropped the column, without which no library query works. The `library` slice repairs the databases Elixir 0.21 left so (`src/age_column.rs`). It is also why a database older than 0.14 is sent to 0.14 first and not to 0.21.
+- `20260911131949` first drops the category `CHECK` of `config_settings` (the work of `20261013015421`) when remote access is off: the `CHECK` refuses the category of the setting to insert, and Elixir failed there.
+- `20260911131949` counts an `enabled` that is neither `0`, `1` nor `NULL` as off, with a warning. Elixir tested for `false` and `0` only and so left remote access on.
+- `20260929141855` moves a Plex server with an unreadable `enabled` turned off, because one left behind breaks the list of media servers. A user link it cannot read is dropped with a warning, and the server moves with its other links.
+
+`src/steps/plex.rs` handles account tokens: never log one, and give a type that holds one no `Debug`.
+
+Each step runs in one `Db::write_txn_with` transaction that takes `mydia_db::migrate::lock`, skips the step when another instance has recorded it, and commits with its `schema_migrations` row (`inserted_at` is a `naive_datetime`: `NaiveSeconds`). A failure keeps the earlier steps and the next start resumes. On SQLite a second instance waits for a running step at most the 30 s busy timeout, then stops with "database is locked"; restarting it recovers.
+
+## Tests
+
+Each step has tests for its branches in `tests/steps_*.rs`: `Before::step(version, release, backend)` (`tests/support/step.rs`) is that release's database just before the step, and `run` runs only the step. Database tests run on both backends. `Upgrade::unchecked` and `run_before(version)` (hidden from the docs, for tests) give the schema a step finds, also while later steps have no implementation.
+
+`tests/releases.rs` upgrades the database each old Elixir release leaves behind and compares the whole result, schema and rows, with what Elixir 0.21 made of the same database. A release that needs an unimplemented step must be refused instead; its test turns into the comparison once the step is registered. `UNWRITTEN` there lists the unimplemented steps exactly: remove a version when its step lands.
+
+- **Fixtures** (`tests/fixtures/<release>-<backend>.{start.sql,expected.json}.gz`) are built by `scripts/elixir-upgrade/fixtures.py`, which needs Docker: a release's first boot plus the rows of `scripts/elixir-upgrade/seed.json`, then the upgrade by 0.21. To cover a case, add its rows to `seed.json` and rebuild; a step replaced by one that does nothing must fail a release's test, unless no release leaves such a database behind. Add a new release to the `releases!` list too. `--check` upgrades the committed starts again and compares.
+- **`dump`** (`tests/support/dump.rs`) renders a database for the comparison. The `dump` example writes `expected` with the same code. Its doc says what it hides: new ids, new times and JSON key order. After changing it, run `fixtures.py --expected`, which leaves the starts alone.
+- **`tests/exceptions.toml`** lists the differences that are meant to be there, each with the accepted value and a reason. One that matches nothing, or another value, fails.
+- Seed ids start with `5eed`, seed dates are before 2026, and titles are invented. The script blanks what a boot generates in columns named like secrets.

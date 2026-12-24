@@ -4114,6 +4114,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-elixir-upgrade"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "flate2",
+ "futures-core",
+ "mydia-core",
+ "mydia-db",
+ "regex",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
 name = "mydia-events"
 version = "0.1.0"
 dependencies = [
@@ -4299,6 +4321,7 @@ dependencies = [
  "rustls",
  "same-file",
  "sea-orm",
+ "sea-orm-migration",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -4308,6 +4331,7 @@ dependencies = [
  "tokio-util",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "unicode-normalization",
  "url",
  "utoipa",
@@ -4698,12 +4722,14 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
+ "flate2",
  "mydia-accounts",
  "mydia-collections",
  "mydia-config",
  "mydia-core",
  "mydia-db",
  "mydia-downloads",
+ "mydia-elixir-upgrade",
  "mydia-events",
  "mydia-graphql",
  "mydia-http",

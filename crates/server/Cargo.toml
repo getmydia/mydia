@@ -32,6 +32,7 @@ mydia-config = { path = "../kernel/config" }
 mydia-core = { path = "../kernel/core" }
 mydia-db = { path = "../kernel/db" }
 mydia-downloads = { path = "../features/downloads" }
+mydia-elixir-upgrade = { path = "../kernel/elixir_upgrade" }
 mydia-events = { path = "../kernel/events" }
 mydia-graphql = { path = "../kernel/graphql" }
 mydia-http = { path = "../kernel/http" }
@@ -71,6 +72,7 @@ uuid.workspace = true
 [dev-dependencies]
 assert_cmd = "2"
 chrono.workspace = true
+flate2.workspace = true
 # Cheap hashing for sign-in in tests, as `mydia-accounts`' own dev-dependency.
 mydia-accounts = { path = "../features/accounts", features = ["fast-hash"] }
 mydia-db = { path = "../kernel/db", features = ["harness"] }

@@ -36,6 +36,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 regex.workspace = true
 sea-orm.workspace = true
+sea-orm-migration.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -62,6 +63,7 @@ mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 tower.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 # Listed for its `rustls-no-provider` feature, which `object_store` builds on.
 [package.metadata.cargo-shear]

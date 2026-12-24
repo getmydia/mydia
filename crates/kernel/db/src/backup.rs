@@ -15,9 +15,13 @@ use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use chrono::Utc;
+use sea_orm::sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+use sea_orm::sqlx::{self, ConnectOptions as _, Connection as _};
 use sea_orm::{ConnectionTrait, Statement};
+use uuid::Uuid;
 
 use crate::{Backend, Db, DbError, Migration};
 
@@ -181,32 +185,31 @@ pub async fn schema_exists(db: &Db) -> Result<bool, BackupError> {
 
 /// Whether any migration in `migrations` is still pending (`pending_migrations?/0`).
 ///
-/// On a database with a schema, the feature migrations are pending when the
-/// `mydia_migrations` ledger has not recorded them. On an empty database
-/// everything is pending (and the schema check then skips the backup).
+/// A database without the `mydia_migrations` ledger is pending whatever
+/// `migrations` holds: it is empty (and the schema check then skips the
+/// backup) or not yet adopted, so adopting it will write to it. Otherwise the
+/// feature migrations the ledger has not recorded are pending.
 pub async fn pending_migrations(db: &Db, migrations: &[Migration]) -> Result<bool, BackupError> {
-    if !schema_exists(db).await? {
+    if !table_exists(db, "mydia_migrations").await? {
         return Ok(true);
     }
     if migrations.is_empty() {
         return Ok(false);
     }
+    let conn = db.conn();
+    let rows = conn
+        .query_all_raw(Statement::from_string(
+            conn.get_database_backend(),
+            "SELECT name FROM mydia_migrations",
+        ))
+        .await
+        .map_err(|e| db_message(&DbError::Query(e)))?;
     let mut recorded: HashSet<String> = HashSet::new();
-    if table_exists(db, "mydia_migrations").await? {
-        let conn = db.conn();
-        let rows = conn
-            .query_all_raw(Statement::from_string(
-                conn.get_database_backend(),
-                "SELECT name FROM mydia_migrations",
-            ))
-            .await
-            .map_err(|e| db_message(&DbError::Query(e)))?;
-        for row in rows {
-            recorded.insert(
-                row.try_get_by_index::<String>(0)
-                    .map_err(|e| db_message(&DbError::Query(e)))?,
-            );
-        }
+    for row in rows {
+        recorded.insert(
+            row.try_get_by_index::<String>(0)
+                .map_err(|e| db_message(&DbError::Query(e)))?,
+        );
     }
     Ok(migrations
         .iter()
@@ -233,6 +236,11 @@ pub async fn backup_before_migrations<S: BuildHasher>(
     };
     if !pending {
         tracing::info!("No pending migrations detected, skipping backup");
+        if db.backend() == Backend::Sqlite
+            && let Some(path) = db_path.filter(|path| !path.is_empty() && *path != ":memory:")
+        {
+            cleanup_old_backups(path, &Cleanup::NothingPending);
+        }
         return Ok(BackupOutcome::NoMigrations);
     }
     let schema = match opts.schema {
@@ -299,6 +307,17 @@ fn warn_no_postgres_backup() {
 
 /// `create_backup/0`: a timestamped `VACUUM INTO` snapshot of the SQLite
 /// database, its verification, and cleanup of old backups.
+///
+/// Until this server has adopted an Elixir database, the name also says how many
+/// Elixir migrations it had, and the new backup only replaces those of the same
+/// state. Upgrading commits step by step, so when a step keeps failing the first
+/// backup is the only one of the original, and every start takes another. There
+/// are at most as many states as steps.
+///
+/// Once the database is adopted, these count as backups like any other, except
+/// that the one with the fewest migrations stays as long as a migration is
+/// pending: one that keeps failing must not push it out either. A start with
+/// nothing pending ends that ([`backup_before_migrations`]).
 pub async fn create_backup(db: &Db, db_path: Option<&str>) -> Result<BackupOutcome, BackupError> {
     let result = create_backup_inner(db, db_path).await;
     if let Err(error) = &result {
@@ -325,16 +344,76 @@ async fn create_backup_inner(db: &Db, db_path: Option<&str>) -> Result<BackupOut
         return Err(BackupError::DatabaseNotFound(db_path.to_owned()));
     }
     let backup_path = generate_backup_path(db_path);
-    write_backup(db, db_path, &backup_path).await?;
-    verify_backup(&backup_path)?;
+    remove_partial_backups(db_path);
+    let partial = backup_path.with_extension(format!("{}{PARTIAL}", Uuid::new_v4()));
+    let result = write_backup(db, db_path, &partial, &backup_path).await;
+    if result.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    let (backup_path, cleanup) = result?;
     let backup = backup_path.to_string_lossy().into_owned();
     tracing::info!("Created database backup: {backup}");
-    cleanup_old_backups(db_path);
+    cleanup_old_backups(db_path, &cleanup);
     Ok(BackupOutcome::BackedUp(backup))
 }
 
-fn generate_backup_path(db_path: &str) -> PathBuf {
-    let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
+/// Ends the name of a backup that is being written, which no pattern for
+/// backups matches.
+const PARTIAL: &str = ".partial";
+
+/// Nothing writes for this long without touching the file.
+const ABANDONED: Duration = Duration::from_hours(1);
+
+/// Deletes what a process that stopped while it wrote a backup left behind.
+/// Another one may be writing right now.
+fn remove_partial_backups(db_path: &str) {
+    let abandoned = |path: &Path| {
+        let modified = std::fs::metadata(path).and_then(|file| file.modified());
+        modified.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > ABANDONED))
+    };
+    // Only at the end: the database itself may be called `x.partial.db`.
+    let partial = |name: &str| {
+        let name = name.strip_suffix("-journal").unwrap_or(name);
+        name.ends_with(PARTIAL)
+    };
+    for path in files_beside(db_path, partial) {
+        if abandoned(&path) {
+            remove_backup(&path);
+        }
+    }
+}
+
+/// What the snapshot at `path` says about its database, read without leaving a
+/// file beside it: the end of its name when it is not adopted yet.
+async fn elixir_state_suffix(path: &Path) -> Result<Option<String>, sqlx::Error> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .read_only(true)
+        .immutable(true);
+    let mut snapshot = options.connect().await?;
+    let suffix = read_state(&mut snapshot).await;
+    // Windows does not rename an open file.
+    snapshot.close().await?;
+    suffix
+}
+
+async fn read_state(snapshot: &mut SqliteConnection) -> Result<Option<String>, sqlx::Error> {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' \
+         AND name IN ('mydia_migrations', 'schema_migrations')",
+    )
+    .fetch_all(&mut *snapshot)
+    .await?;
+    if tables != ["schema_migrations"] {
+        return Ok(None);
+    }
+    let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_migrations")
+        .fetch_one(snapshot)
+        .await?;
+    Ok(Some(format!("_elixir{applied}")))
+}
+
+fn split_db_path(db_path: &str) -> (&Path, String) {
     let path = Path::new(db_path);
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty());
     let file_name = path
@@ -342,28 +421,57 @@ fn generate_backup_path(db_path: &str) -> PathBuf {
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let basename = file_name.strip_suffix(".db").unwrap_or(&file_name);
-    let backup_name = format!("{basename}_backup_{timestamp}.db");
-    match dir {
-        Some(dir) => dir.join(backup_name),
-        None => PathBuf::from(backup_name),
-    }
+    (dir.unwrap_or_else(|| Path::new("")), basename.to_owned())
 }
 
-async fn write_backup(db: &Db, db_path: &str, backup_path: &Path) -> Result<(), BackupError> {
-    if backup_path.exists() {
-        tracing::info!(
-            "Database backup for this timestamp already exists: {}",
-            backup_path.display()
-        );
-        return Ok(());
-    }
-    let escaped = backup_path.to_string_lossy().replace('\'', "''");
+fn generate_backup_path(db_path: &str) -> PathBuf {
+    let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
+    let (dir, basename) = split_db_path(db_path);
+    dir.join(format!("{basename}_backup_{timestamp}.db"))
+}
+
+/// Writes the snapshot to `partial`, and names it after what is in it: another
+/// process may upgrade the database until the snapshot is taken. `backup_path`
+/// is the name without a state, also for errors: `partial` does not stay.
+async fn write_backup(
+    db: &Db,
+    db_path: &str,
+    partial: &Path,
+    backup_path: &Path,
+) -> Result<(PathBuf, Cleanup), BackupError> {
+    let escaped = partial.to_string_lossy().replace('\'', "''");
     let sql = format!("VACUUM INTO '{escaped}'");
     let conn = db.conn();
-    match conn.execute_unprepared(&sql).await {
-        Ok(_) => Ok(()),
-        Err(err) => Err(classify_vacuum(&err.to_string(), db_path, backup_path)),
+    conn.execute_unprepared(&sql)
+        .await
+        .map_err(|err| classify_vacuum(&err.to_string(), db_path, backup_path))?;
+    verify_backup(partial, backup_path)?;
+    let failed = |reason: String| BackupError::BackupVerifyFailed {
+        path: backup_path.to_string_lossy().into_owned(),
+        reason,
+    };
+    let state = elixir_state_suffix(partial)
+        .await
+        .map_err(|error| failed(error.to_string()))?;
+    let (path, cleanup) = match state {
+        Some(state) => {
+            let name = backup_path.file_stem().unwrap_or_default();
+            let name = format!("{}{state}.db", name.to_string_lossy());
+            (backup_path.with_file_name(name), Cleanup::Unadopted(state))
+        }
+        None => (backup_path.to_owned(), Cleanup::Pending),
+    };
+    if path.exists() {
+        tracing::info!(
+            "Database backup for this timestamp already exists: {}",
+            path.display()
+        );
+        verify_backup(&path, &path)?;
+        remove_backup(partial);
+    } else {
+        std::fs::rename(partial, &path).map_err(|error| failed(error.to_string()))?;
     }
+    Ok((path, cleanup))
 }
 
 fn classify_vacuum(message: &str, db_path: &str, backup_path: &Path) -> BackupError {
@@ -384,8 +492,9 @@ fn classify_vacuum(message: &str, db_path: &str, backup_path: &Path) -> BackupEr
     }
 }
 
-fn verify_backup(backup_path: &Path) -> Result<(), BackupError> {
-    let path = backup_path.to_string_lossy().into_owned();
+/// `named` is what an error calls the file.
+fn verify_backup(backup_path: &Path, named: &Path) -> Result<(), BackupError> {
+    let path = named.to_string_lossy().into_owned();
     let mut file = match std::fs::File::open(backup_path) {
         Ok(file) => file,
         Err(error) => {
@@ -414,40 +523,73 @@ fn verify_backup(backup_path: &Path) -> Result<(), BackupError> {
     Ok(())
 }
 
-fn cleanup_old_backups(db_path: &str) {
-    let path = Path::new(db_path);
-    let dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let file_name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let basename = file_name.strip_suffix(".db").unwrap_or(&file_name);
+/// Which backups to delete.
+enum Cleanup {
+    /// All but the newest whose names end in this state.
+    Unadopted(String),
+    /// All but the newest [`MAX_BACKUPS`] and the original Elixir database.
+    Pending,
+    /// All but the newest [`MAX_BACKUPS`].
+    NothingPending,
+}
+
+/// The number of Elixir migrations in the name of a backup, if it has one.
+fn elixir_migrations(backup: &Path) -> Option<u64> {
+    let (_, applied) = backup.file_stem()?.to_str()?.rsplit_once("_elixir")?;
+    applied.parse().ok()
+}
+
+fn cleanup_old_backups(db_path: &str, cleanup: &Cleanup) {
+    let (suffix, kept) = match cleanup {
+        Cleanup::Unadopted(state) => (format!("{state}.db"), 1),
+        Cleanup::Pending | Cleanup::NothingPending => (".db".to_owned(), MAX_BACKUPS),
+    };
+    let mut backups = files_beside(db_path, |name| name.ends_with(&suffix));
+    backups.sort();
+    backups.reverse();
+    if matches!(cleanup, Cleanup::Pending) {
+        // The newest of those with the fewest migrations.
+        let states = backups.iter().enumerate();
+        let original = states
+            .filter_map(|(at, path)| Some((elixir_migrations(path)?, at)))
+            .min();
+        if let Some((_, at)) = original {
+            backups.remove(at);
+        }
+    }
+    for old_backup in backups.into_iter().skip(kept) {
+        remove_backup(&old_backup);
+    }
+}
+
+/// The files beside the database whose names start as its backups' do and pass
+/// `filter`.
+fn files_beside(db_path: &str, filter: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+    let (dir, basename) = split_db_path(db_path);
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
     let prefix = format!("{basename}_backup_");
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+        return Vec::new();
     };
-    let mut backups: Vec<PathBuf> = entries
+    entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".db"))
+                .is_some_and(|name| name.starts_with(&prefix) && filter(name))
         })
-        .collect();
-    backups.sort();
-    backups.reverse();
-    for old_backup in backups.into_iter().skip(MAX_BACKUPS) {
-        match std::fs::remove_file(&old_backup) {
-            Ok(()) => tracing::info!("Cleaned up old backup: {}", old_backup.display()),
-            Err(error) => tracing::warn!(
-                "Failed to remove old backup {}: {error:?}",
-                old_backup.display()
-            ),
-        }
+        .collect()
+}
+
+fn remove_backup(path: &Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => tracing::info!("Cleaned up old backup: {}", path.display()),
+        Err(error) => tracing::warn!("Failed to remove old backup {}: {error:?}", path.display()),
     }
 }
 
@@ -460,7 +602,7 @@ mod tests {
     )]
 
     use super::*;
-    use crate::harness::TestDb;
+    use crate::harness::{TestDb, backends};
 
     fn pending_migration(name: &str) -> Migration {
         struct Noop;
@@ -542,6 +684,247 @@ mod tests {
             .unwrap(),
             BackupOutcome::NoMigrations
         );
+    }
+
+    #[tokio::test]
+    async fn an_unadopted_database_counts_as_pending() {
+        for backend in backends() {
+            let db = TestDb::empty(backend).await;
+            db.db()
+                .conn()
+                .execute_unprepared(crate::migrate::baseline_sql(backend))
+                .await
+                .unwrap();
+            assert!(
+                pending_migrations(db.db(), &[]).await.unwrap(),
+                "{backend:?}"
+            );
+
+            if backend == Backend::Sqlite {
+                let path = crate::location(db.url());
+                boot_backup(db.db(), Some(&path), &HashMap::new(), &[]).await;
+                let backups = std::fs::read_dir(Path::new(&path).parent().unwrap())
+                    .unwrap()
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_name().to_string_lossy().starts_with("test_backup_"))
+                    .count();
+                assert_eq!(backups, 1);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unadopted_database_only_replaces_backups_of_its_state() {
+        let db = TestDb::empty(Backend::Sqlite).await;
+        let conn = db.db().conn();
+        conn.execute_unprepared(crate::migrate::baseline_sql(Backend::Sqlite))
+            .await
+            .unwrap();
+        let applied = count_rows(db.db(), "schema_migrations").await.unwrap();
+        let path = crate::location(db.url());
+        let dir = Path::new(&path).parent().unwrap();
+        let mut kept: Vec<String> = (0..12)
+            .map(|n| format!("test_backup_20250601_1200{n:02}.db"))
+            .collect();
+        kept.push(format!("test_backup_20250601_120100_elixir1{applied}.db"));
+        kept.push("test_backup_20250601_120101_elixir1.db".to_owned());
+        let replaced = format!("test_backup_20250601_120102_elixir{applied}.db");
+        for name in kept.iter().chain([&replaced]) {
+            std::fs::write(dir.join(name), SQLITE_HEADER).unwrap();
+        }
+
+        let outcome = create_backup(db.db(), Some(&path)).await.unwrap();
+
+        let BackupOutcome::BackedUp(backup) = outcome else {
+            panic!("expected a backup, got {outcome:?}");
+        };
+        assert!(
+            backup.ends_with(&format!("_elixir{applied}.db")),
+            "{backup}"
+        );
+        assert!(Path::new(&backup).exists());
+        assert!(!dir.join(replaced).exists());
+        for name in &kept {
+            assert!(dir.join(name).exists(), "{name}");
+        }
+
+        // Adopted: ten, and the one with the fewest migrations until nothing is
+        // pending. It is not the oldest here.
+        crate::migrate(db.db(), Vec::new()).await.unwrap();
+        for name in &kept[..12] {
+            let newer = name.replace("_2025", "_2098");
+            std::fs::rename(dir.join(name), dir.join(newer)).unwrap();
+        }
+        let original = dir.join("test_backup_20250601_120101_elixir1.db");
+        for (pending, left) in [(true, MAX_BACKUPS + 1), (false, MAX_BACKUPS)] {
+            let opts = BackupOptions {
+                pending_migrations: Some(pending),
+                schema: Some(true),
+            };
+            backup_before_migrations(db.db(), Some(&path), &HashMap::new(), &[], opts)
+                .await
+                .unwrap();
+            assert_eq!(original.exists(), pending);
+            let backups = std::fs::read_dir(dir)
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|e| e.file_name().to_string_lossy().starts_with("test_backup_"))
+                .count();
+            assert_eq!(backups, left);
+        }
+    }
+
+    /// The names of the files beside the database that are not its own.
+    fn beside(path: &str) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(Path::new(path).parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| !["test.db", "test.db-wal", "test.db-shm"].contains(&name.as_str()))
+            .collect();
+        names.sort();
+        names
+    }
+
+    async fn unadopted() -> (TestDb, String) {
+        let db = TestDb::empty(Backend::Sqlite).await;
+        db.db()
+            .conn()
+            .execute_unprepared(crate::migrate::baseline_sql(Backend::Sqlite))
+            .await
+            .unwrap();
+        let path = crate::location(db.url());
+        (db, path)
+    }
+
+    /// Another process may commit a step at any moment while the backup is
+    /// taken. The one connection goes to whoever asked first, so `reads` moves
+    /// that moment from before the backup's first query to after its last.
+    #[tokio::test]
+    async fn a_backup_is_named_after_what_is_in_it() {
+        let (mut early, mut late) = (0, 0);
+        for reads in 0..10 {
+            let (db, path) = unadopted().await;
+            let applied = count_rows(db.db(), "schema_migrations").await.unwrap();
+            let original = format!("test_backup_20250601_120000_elixir{applied}.db");
+            let dir = Path::new(&path).parent().unwrap();
+            std::fs::write(dir.join(&original), SQLITE_HEADER).unwrap();
+            let shared = crate::connect(&crate::DbConfig {
+                url: db.url().to_owned(),
+                pool_size: 1,
+            })
+            .await
+            .unwrap();
+            let step = async {
+                for _ in 0..reads {
+                    shared.conn().execute_unprepared("SELECT 1").await.unwrap();
+                }
+                let step = "INSERT INTO schema_migrations VALUES (20990101000000, '2099-01-01')";
+                shared.conn().execute_unprepared(step).await.unwrap();
+            };
+            let env = HashMap::new();
+            let backup =
+                backup_before_migrations(&shared, Some(&path), &env, &[], BackupOptions::default());
+
+            let ((), outcome) = tokio::join!(step, backup);
+
+            let BackupOutcome::BackedUp(backup) = outcome.unwrap() else {
+                panic!("expected a backup");
+            };
+            let snapshot = crate::connect(&crate::DbConfig {
+                url: format!("sqlite://{backup}"),
+                pool_size: 1,
+            })
+            .await
+            .unwrap();
+            let held = count_rows(&snapshot, "schema_migrations").await.unwrap();
+            assert!(
+                backup.ends_with(&format!("_elixir{held}.db")),
+                "{reads}: {backup} holds {held}"
+            );
+            assert_eq!(dir.join(&original).exists(), held > applied, "{reads}");
+            if held > applied {
+                early += 1;
+            } else {
+                late += 1;
+            }
+        }
+        assert!(early > 0 && late > 0, "{early} {late}");
+    }
+
+    #[tokio::test]
+    async fn only_the_backup_stays_beside_the_database() {
+        let (db, path) = unadopted().await;
+        let dir = Path::new(&path).parent().unwrap();
+        let old = std::time::SystemTime::now() - 2 * ABANDONED;
+        for (name, modified) in [
+            ("test_backup_20250601_120000.a.partial", Some(old)),
+            ("test_backup_20250601_120000.a.partial-journal", Some(old)),
+            // Another process may be writing it.
+            ("test_backup_20250601_120001.b.partial", None),
+        ] {
+            let file = std::fs::File::create(dir.join(name)).unwrap();
+            if let Some(at) = modified {
+                file.set_modified(at).unwrap();
+            }
+        }
+        let outcome = create_backup(db.db(), Some(&path)).await.unwrap();
+        let BackupOutcome::BackedUp(backup) = outcome else {
+            panic!("expected a backup, got {outcome:?}");
+        };
+        let backup = Path::new(&backup).file_name().unwrap().to_string_lossy();
+        assert_eq!(
+            beside(&path),
+            ["test_backup_20250601_120001.b.partial", &backup]
+        );
+    }
+
+    #[test]
+    fn a_database_named_like_a_partial_file_keeps_its_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = std::time::SystemTime::now() - 2 * ABANDONED;
+        let backup = "mydia.partial_backup_20250601_120000_elixir1.db";
+        let leftover = "mydia.partial_backup_20250601_120000.a.partial";
+        for name in [backup, leftover] {
+            let file = std::fs::File::create(dir.path().join(name)).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        remove_partial_backups(&dir.path().join("mydia.partial.db").to_string_lossy());
+        assert!(dir.path().join(backup).exists());
+        assert!(!dir.path().join(leftover).exists());
+    }
+
+    #[tokio::test]
+    async fn an_existing_backup_is_kept() {
+        let (db, path) = unadopted().await;
+        let named = generate_backup_path(&path);
+        let partial = named.with_extension("a.partial");
+        let (written, _) = write_backup(db.db(), &path, &partial, &named)
+            .await
+            .unwrap();
+        let first = std::fs::read(&written).unwrap();
+        // Of the same second and with as many migrations, but another content.
+        let change = "CREATE TABLE later (id INTEGER)";
+        db.db().conn().execute_unprepared(change).await.unwrap();
+        let (again, _) = write_backup(db.db(), &path, &partial, &named)
+            .await
+            .unwrap();
+        assert_eq!(again, written);
+        assert_eq!(std::fs::read(&written).unwrap(), first);
+        assert_eq!(beside(&path).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_backup_that_cannot_be_written_names_the_backup() {
+        let (db, path) = unadopted().await;
+        let named = Path::new(&path).with_file_name("missing/test_backup_1.db");
+        let partial = named.with_extension("a.partial");
+        let result = write_backup(db.db(), &path, &partial, &named).await;
+        let Err(error) = result else {
+            panic!("the folder does not exist");
+        };
+        assert!(matches!(error, BackupError::BackupPathUnwritable { .. }));
+        assert!(error.explain().contains("test_backup_1.db"));
+        assert!(!error.explain().contains("partial"));
     }
 
     #[tokio::test]

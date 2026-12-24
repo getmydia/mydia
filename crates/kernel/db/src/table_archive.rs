@@ -15,7 +15,7 @@ use base64::Engine as _;
 use sea_orm::sqlx::Row as _;
 use sea_orm::sqlx::TypeInfo as _;
 use sea_orm::sqlx::ValueRef as _;
-use sea_orm::{DatabaseConnection, DbBackend};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::{Map, Value, json};
 
 /// Why archiving failed.
@@ -35,8 +35,10 @@ pub fn table_path(dir: &Path, table: &str) -> PathBuf {
 /// Archives each table in `tables` into `dir`, returning row counts per table
 /// (`archive_tables/3`). Returns an error without writing further files if any
 /// table fails; callers inside a migration must abort rather than drop.
-pub async fn archive_tables(
-    conn: &DatabaseConnection,
+///
+/// `conn` may be a transaction, whose uncommitted rows are then archived.
+pub async fn archive_tables<C: ConnectionTrait>(
+    conn: &C,
     tables: &[&str],
     dir: &Path,
 ) -> Result<BTreeMap<String, u64>, TableArchiveError> {
@@ -55,7 +57,11 @@ pub async fn archive_tables(
     Ok(counts)
 }
 
-async fn archive_table(conn: &DatabaseConnection, table: &str, dir: &Path) -> Result<u64, String> {
+async fn archive_table<C: ConnectionTrait>(
+    conn: &C,
+    table: &str,
+    dir: &Path,
+) -> Result<u64, String> {
     let (columns, rows) = fetch_rows(conn, table).await?;
     if rows.is_empty() {
         tracing::info!("[TableArchive] {table}: empty, nothing archived");
@@ -85,62 +91,49 @@ async fn archive_table(conn: &DatabaseConnection, table: &str, dir: &Path) -> Re
     Ok(count)
 }
 
-async fn fetch_rows(
-    conn: &DatabaseConnection,
+async fn fetch_rows<C: ConnectionTrait>(
+    conn: &C,
     table: &str,
 ) -> Result<(Vec<String>, Vec<Vec<Value>>), String> {
+    let backend = conn.get_database_backend();
     let sql = format!("SELECT * FROM \"{}\"", table.replace('"', "\"\""));
-    match conn.get_database_backend() {
-        DbBackend::Sqlite => {
-            let pool = conn.get_sqlite_connection_pool();
-            let rows = sea_orm::sqlx::query(sea_orm::sqlx::AssertSqlSafe(sql))
-                .fetch_all(pool)
-                .await
-                .map_err(|e| e.to_string())?;
-            let Some(first) = rows.first() else {
-                return Ok((Vec::new(), Vec::new()));
-            };
-            let columns: Vec<String> = first
-                .columns()
-                .iter()
-                .map(|column| sea_orm::sqlx::Column::name(column).to_owned())
-                .collect();
-            let mut out = Vec::with_capacity(rows.len());
-            for row in &rows {
-                let mut values = Vec::with_capacity(columns.len());
-                for index in 0..columns.len() {
-                    values.push(sqlite_value(row, index)?);
-                }
-                out.push(values);
+    let rows = conn
+        .query_all_raw(Statement::from_string(backend, sql))
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut columns = Vec::new();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in &rows {
+        match backend {
+            DbBackend::Sqlite => {
+                let row = row.try_as_sqlite_row().ok_or("not a SQLite row")?;
+                columns = column_names(row.columns());
+                out.push(
+                    (0..columns.len())
+                        .map(|index| sqlite_value(row, index))
+                        .collect::<Result<_, _>>()?,
+                );
             }
-            Ok((columns, out))
-        }
-        DbBackend::Postgres => {
-            let pool = conn.get_postgres_connection_pool();
-            let rows = sea_orm::sqlx::query(sea_orm::sqlx::AssertSqlSafe(sql))
-                .fetch_all(pool)
-                .await
-                .map_err(|e| e.to_string())?;
-            let Some(first) = rows.first() else {
-                return Ok((Vec::new(), Vec::new()));
-            };
-            let columns: Vec<String> = first
-                .columns()
-                .iter()
-                .map(|column| sea_orm::sqlx::Column::name(column).to_owned())
-                .collect();
-            let mut out = Vec::with_capacity(rows.len());
-            for row in &rows {
-                let mut values = Vec::with_capacity(columns.len());
-                for index in 0..columns.len() {
-                    values.push(postgres_value(row, index)?);
-                }
-                out.push(values);
+            DbBackend::Postgres => {
+                let row = row.try_as_pg_row().ok_or("not a PostgreSQL row")?;
+                columns = column_names(row.columns());
+                out.push(
+                    (0..columns.len())
+                        .map(|index| postgres_value(row, index))
+                        .collect::<Result<_, _>>()?,
+                );
             }
-            Ok((columns, out))
+            other => return Err(format!("unsupported database backend: {other:?}")),
         }
-        other => Err(format!("unsupported database backend: {other:?}")),
     }
+    Ok((columns, out))
+}
+
+fn column_names<C: sea_orm::sqlx::Column>(columns: &[C]) -> Vec<String> {
+    columns
+        .iter()
+        .map(|column| column.name().to_owned())
+        .collect()
 }
 
 fn sqlite_value(row: &sea_orm::sqlx::sqlite::SqliteRow, index: usize) -> Result<Value, String> {
@@ -330,7 +323,7 @@ mod tests {
 
     use super::*;
     use crate::Backend;
-    use crate::harness::TestDb;
+    use crate::harness::{TestDb, backends};
 
     async fn setup() -> TestDb {
         let db = TestDb::empty(Backend::Sqlite).await;
@@ -414,6 +407,35 @@ mod tests {
             .filter(|name| name.starts_with('.'))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    #[tokio::test]
+    async fn archives_inside_a_transaction() {
+        for backend in backends() {
+            let db = TestDb::empty(backend).await;
+            db.db()
+                .conn()
+                .execute_unprepared("CREATE TABLE widgets (id TEXT PRIMARY KEY, qty INTEGER)")
+                .await
+                .unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let target = dir.path().to_path_buf();
+            let counts = db
+                .db()
+                .write_txn(move |txn| {
+                    Box::pin(async move {
+                        txn.execute_unprepared("INSERT INTO widgets VALUES ('uncommitted', 3)")
+                            .await?;
+                        Ok(archive_tables(txn, &["widgets"], &target).await.unwrap())
+                    })
+                })
+                .await
+                .unwrap();
+            assert_eq!(counts.get("widgets"), Some(&1), "{backend:?}");
+            let contents = std::fs::read_to_string(table_path(dir.path(), "widgets")).unwrap();
+            let row: Value = serde_json::from_str(contents.trim_end()).unwrap();
+            assert_eq!(row, json!({"id": "uncommitted", "qty": 3}), "{backend:?}");
+        }
     }
 
     #[test]

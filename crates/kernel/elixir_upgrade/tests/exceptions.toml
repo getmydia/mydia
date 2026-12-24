@@ -1,0 +1,10 @@
+# Where the Rust upgrade of a release fixture is meant to differ from Elixir's.
+# An entry that matches no difference, or another value than `actual`, fails its
+# test, which prints the value in full.
+#
+# [[exception]]
+# release = "0.14.0"
+# backend = "sqlite" # or "postgres"
+# path = "rows/users/<id>/username" # as the failing test prints it
+# actual = '"lamplighter"' # what Rust makes of it, as JSON; nothing: absent
+# reason = "..."

@@ -24,6 +24,7 @@ members = [
     "crates/kernel/config",
     "crates/kernel/core",
     "crates/kernel/db",
+    "crates/kernel/elixir_upgrade",
     "crates/kernel/events",
     "crates/kernel/graphql",
     "crates/kernel/http",

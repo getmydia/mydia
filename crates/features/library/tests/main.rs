@@ -18,11 +18,17 @@ mod add_defaults;
 #[path = "analysis_jobs.rs"]
 mod analysis_jobs;
 
+#[path = "age_column.rs"]
+mod age_column;
+
 #[path = "auto_search.rs"]
 mod auto_search;
 
 #[path = "calendar.rs"]
 mod calendar;
+
+#[path = "candidate_ids.rs"]
+mod candidate_ids;
 
 #[path = "database_health_check.rs"]
 mod database_health_check;

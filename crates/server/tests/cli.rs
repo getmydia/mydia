@@ -10,9 +10,14 @@
 use std::path::Path;
 
 use assert_cmd::Command;
-use mydia_db::{DbConfig, connect};
+use mydia_db::harness::backends;
+use mydia_db::{Backend, DbConfig, connect};
+use mydia_plugins::{account_links, instances, kv};
 use sea_orm::{ConnectionTrait as _, Statement};
 use tempfile::TempDir;
+use uuid::{Uuid, uuid};
+
+use crate::boot::{backups, elixir_0_14, elixir_versions, execute};
 
 fn db_url(dir: &TempDir) -> String {
     format!("sqlite://{}", dir.path().join("cli.db").display())
@@ -235,7 +240,7 @@ async fn user_commands_match_the_elixir_task() {
         "{err}"
     );
 
-    let oidc_id = uuid::Uuid::new_v4().to_string();
+    let oidc_id = Uuid::new_v4().to_string();
     let db = connect(&DbConfig {
         url: url.clone(),
         pool_size: 1,
@@ -704,5 +709,122 @@ fn service_subcommands_parse_and_unsupported_platform_explains() {
             !stderr.contains("error: configuration"),
             "service {subcommand} must not boot the database: {stderr}"
         );
+    }
+}
+
+/// A command upgrades the database as the server does, and the plugins slice
+/// can read the accounts that moved to the Plex plugin.
+#[tokio::test]
+async fn a_command_upgrades_an_older_elixir_database() {
+    const OWNER: Uuid = uuid!("5eed0000-0000-4000-8000-000000000003");
+    const USER: Uuid = uuid!("5eed0000-0000-4000-8000-000000000002");
+    for backend in backends() {
+        let db = elixir_0_14(backend).await;
+        let dir = TempDir::new().unwrap();
+        let mut command = Command::cargo_bin("mydia-cli").unwrap();
+        let assert = command
+            .current_dir(dir.path())
+            .env_clear()
+            .env("DATABASE_URL", db.url())
+            .args(["user", "list"])
+            .assert();
+        let users = stdout(assert);
+        assert!(users.contains("wick.trimmer-mail"), "{backend:?}: {users}");
+        if backend == Backend::Sqlite {
+            assert_eq!(backups(&db).len(), 1);
+        }
+
+        let db = db.db();
+        let plex = instances::list(db, "plex").await.unwrap();
+        let [attic, cellar] = plex.as_slice() else {
+            panic!("{backend:?}: {plex:?}");
+        };
+        assert_eq!(
+            (attic.name.as_str(), cellar.name.as_str()),
+            ("Attic Plex", "Cellar Plex")
+        );
+        assert_eq!(attic.approved_endpoints.len(), 3, "{backend:?}: {attic:?}");
+        for (role, token) in [("owner", "attic-owner"), ("endpoint", "attic-endpoint")] {
+            let link = account_links::credential(db, attic.id, role)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(link.access_token.as_deref(), Some(token), "{backend:?}");
+            assert_eq!(link.status, "active", "{backend:?}: {role}");
+        }
+        for (user, token) in [(USER, "link-101"), (OWNER, "attic-owner")] {
+            let link = account_links::user_link(db, attic.id, user)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(link.access_token.as_deref(), Some(token), "{backend:?}");
+            assert_eq!(link.status, "active", "{backend:?}: {user}");
+            let cursor = format!("link/{}/cursor/pull", link.id);
+            let cursor = kv::get(db, attic.id, &cursor).await.unwrap();
+            assert!(cursor.is_some(), "{backend:?}: {user}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_command_refuses_a_database_it_cannot_upgrade() {
+    for backend in backends() {
+        let db = elixir_0_14(backend).await;
+        execute(
+            &db,
+            "DELETE FROM schema_migrations WHERE version >= 20260901234336",
+        )
+        .await;
+        let before = elixir_versions(db.db()).await;
+        let dir = TempDir::new().unwrap();
+        let mut command = Command::cargo_bin("mydia-cli").unwrap();
+        let assert = command
+            .current_dir(dir.path())
+            .env_clear()
+            .env("DATABASE_URL", db.url())
+            .args(["user", "list"])
+            .assert();
+        let error = stderr(assert);
+        assert!(
+            error.contains("Start Mydia 0.14 on it once"),
+            "{backend:?}: {error}"
+        );
+        assert_eq!(elixir_versions(db.db()).await, before, "{backend:?}");
+        let conn = db.db().conn();
+        let adopted = conn.execute_unprepared("SELECT 1 FROM mydia_migrations");
+        assert!(adopted.await.is_err(), "{backend:?}: it was adopted");
+        if backend == Backend::Sqlite {
+            assert!(backups(&db).is_empty());
+        }
+    }
+}
+
+/// A failed upgrade is reported by the process, for `serve` as for a command.
+#[tokio::test]
+async fn a_failed_upgrade_exits_with_an_error() {
+    let db = elixir_0_14(Backend::Sqlite).await;
+    let conn = db.db().conn();
+    conn.execute_unprepared("DROP TABLE release_blacklist")
+        .await
+        .unwrap();
+    for args in [&["serve"][..], &["user", "list"]] {
+        let dir = TempDir::new().unwrap();
+        let mut command = Command::cargo_bin("mydia").unwrap();
+        let assert = command
+            .current_dir(dir.path())
+            .env_clear()
+            .env("DATABASE_URL", db.url())
+            .env("PORT", "0")
+            .env("ENABLE_REMOTE_ACCESS", "false")
+            .env(
+                "GUARDIAN_SECRET_KEY",
+                "a-secret-key-that-is-at-least-32-chars",
+            )
+            .env("SECRET_KEY_BASE", "k".repeat(64))
+            .args(args)
+            .timeout(std::time::Duration::from_mins(1))
+            .assert();
+        let error = stderr(assert);
+        assert!(error.contains("20260922084004"), "{args:?}: {error}");
     }
 }
