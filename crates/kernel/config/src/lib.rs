@@ -13,6 +13,7 @@ mod registry;
 mod sections;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -58,10 +59,23 @@ pub struct LoadOptions {
 
 impl Default for LoadOptions {
     fn default() -> Self {
+        let env: HashMap<String, String> = std::env::vars().collect();
         Self {
-            config_file: PathBuf::from("config/config.yml"),
-            env: std::env::vars().collect(),
+            config_file: default_config_file(&env),
+            env,
         }
+    }
+}
+
+/// The config file read when no `--config` names one: `MYDIA_CONFIG_FILE`
+/// (the Docker image sets `/config/config.yml`), else `config/config.yml` in
+/// the working directory. The latter is also read while the former does not
+/// exist, for containers that mount their file at `/app/config/config.yml`.
+pub fn default_config_file<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
+    let fallback = PathBuf::from("config/config.yml");
+    match env.get("MYDIA_CONFIG_FILE").filter(|path| !path.is_empty()) {
+        Some(path) if Path::new(path).exists() || !fallback.exists() => PathBuf::from(path),
+        _ => fallback,
     }
 }
 

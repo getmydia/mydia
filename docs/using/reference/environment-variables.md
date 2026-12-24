@@ -26,6 +26,7 @@ enforce themselves, so any secret produced by the commands above passes.
 | `PGID` | Group ID for file permissions | `1000` |
 | `TZ` | Time zone for the container and the default display zone of the web UI, as an IANA name (e.g., `Europe/Rome`). Each user can override it under Profile, Appearance, Date & time. | `UTC` |
 | `DATABASE_PATH` | Path to SQLite database file | `/config/mydia.db` |
+| `MYDIA_CONFIG_FILE` | Path to the [YAML configuration file](configuration.md#3-yaml-configuration-file) | `/config/config.yml` |
 
 ## Server Configuration
 

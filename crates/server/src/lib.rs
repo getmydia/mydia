@@ -217,6 +217,12 @@ pub async fn run_with(
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<BoundServer, BootError> {
     let bootstrap = load_bootstrap(&opts)?;
+    let config_file = opts.config_file.display();
+    if opts.config_file.exists() {
+        tracing::info!(%config_file, "read the config file");
+    } else {
+        tracing::info!(%config_file, "no config file; using the environment and saved settings");
+    }
     check_guardian_secret(&bootstrap.server)?;
     let ip = mydia_config::listen_ip(&opts.env).map_err(BootError::BindIp)?;
     let https_port = https_port(&opts.env)?;
