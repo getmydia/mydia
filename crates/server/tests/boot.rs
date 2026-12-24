@@ -382,6 +382,44 @@ async fn boots_on_elixir_database_and_adopts_it() {
     }
 }
 
+/// Elixir 0.21 dropped a column when it upgraded some databases from 2025.
+#[tokio::test]
+async fn boots_on_an_elixir_database_without_the_age_column() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        execute(&db, baseline_sql(backend)).await;
+        execute(&db, "DROP INDEX media_items_content_rating_age_index").await;
+        execute(
+            &db,
+            "ALTER TABLE media_items DROP COLUMN content_rating_age",
+        )
+        .await;
+        execute(
+            &db,
+            "INSERT INTO media_items (id, type, title, metadata, inserted_at, updated_at) VALUES \
+             ('5eed0000-0000-4000-8000-000000000001', 'movie', 'Harbor Bells', \
+             '{\"content_rating\":\"PG-13\"}', '2025-06-01T12:00:00Z', '2025-06-01T12:00:00Z')",
+        )
+        .await;
+        let (server, stop) = start(&db).await;
+        assert_eq!(status_of(server.addr, "/api/v1/health").await, 200);
+        assert_eq!(ledger(&db).await, every_migration(), "{backend:?}");
+        let conn = db.db().conn();
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                "SELECT content_rating_age FROM media_items",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let age: Option<i32> = row.try_get_by_index(0).unwrap();
+        assert_eq!(age, Some(13), "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
 /// The newest migration of Elixir mydia 0.14.0.
 const RELEASE_0_14: i64 = 20_260_902_200_320;
 
@@ -411,12 +449,12 @@ pub(crate) async fn elixir_0_14(backend: Backend) -> TestDb {
     db
 }
 
-async fn execute(db: &TestDb, sql: &str) {
+pub(crate) async fn execute(db: &TestDb, sql: &str) {
     db.db().conn().execute_unprepared(sql).await.unwrap();
 }
 
 /// The Elixir migrations recorded in a database, ascending.
-async fn elixir_versions(db: &Db) -> Vec<i64> {
+pub(crate) async fn elixir_versions(db: &Db) -> Vec<i64> {
     let conn = db.conn();
     conn.query_all_raw(Statement::from_string(
         conn.get_database_backend(),
@@ -430,7 +468,7 @@ async fn elixir_versions(db: &Db) -> Vec<i64> {
 }
 
 /// The backups beside a SQLite database.
-fn backups(db: &TestDb) -> Vec<PathBuf> {
+pub(crate) fn backups(db: &TestDb) -> Vec<PathBuf> {
     let file = Path::new(db.url().strip_prefix("sqlite://").unwrap());
     let files = std::fs::read_dir(file.parent().unwrap()).unwrap();
     files
@@ -524,7 +562,7 @@ async fn refuses_a_database_older_than_it_can_upgrade() {
         .await;
         let message = refused(&db).await.to_string();
         assert!(
-            message.contains("Start Mydia 0.21 on it once") && message.contains("20260901234336"),
+            message.contains("Start Mydia 0.14 on it once") && message.contains("20260901234336"),
             "{backend:?}: {message}"
         );
     }

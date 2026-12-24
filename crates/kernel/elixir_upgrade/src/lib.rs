@@ -35,10 +35,12 @@ pub enum UpgradeError {
     /// Reading the recorded versions failed, or they are refused.
     #[error(transparent)]
     Database(#[from] DbError),
-    /// The database lacks migrations this binary cannot replay.
+    /// The database lacks migrations this binary cannot replay. 0.14 has all of
+    /// them. Later releases do too, but 0.16 and later damage the oldest SQLite
+    /// databases (`drop_legacy_media_items_tmdb_inline_unique`).
     #[error(
         "This database was last used by a Mydia older than 0.14, which this version cannot \
-         upgrade. Nothing was changed. Start Mydia 0.21 on it once, then start this version \
+         upgrade. Nothing was changed. Start Mydia 0.14 on it once, then start this version \
          again. (No upgrade for migration {}.)",
         join(versions)
     )]

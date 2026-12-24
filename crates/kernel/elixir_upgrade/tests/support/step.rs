@@ -76,6 +76,15 @@ impl Before {
         assert_eq!(ran, [self.version]);
     }
 
+    /// Runs the step and those after it, up to and with `version`.
+    pub async fn run_through(&self, version: i64) {
+        let ran = self.run_below(version + 1).await;
+        assert_eq!(
+            (ran.first(), ran.last()),
+            (Some(&self.version), Some(&version))
+        );
+    }
+
     /// [`Before::run`], returning what it logs. The subscriber is thread-local:
     /// use a current-thread runtime.
     pub async fn run_logged(&self) -> String {

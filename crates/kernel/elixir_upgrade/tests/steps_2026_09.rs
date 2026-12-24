@@ -11,6 +11,7 @@ use mydia_db::harness::backends;
 use serde_json::{Value, json};
 
 use crate::step::{Before, TIME, id, quoted, text};
+use crate::steps_2026_10::{CATEGORY_CHECK, LEGACY_CONFIG_SETTINGS};
 
 const USERNAMES: i64 = 20_260_905_143_001;
 const INLINE_UNIQUE: i64 = 20_260_906_003_007;
@@ -291,6 +292,26 @@ async fn remote_access_turned_off_becomes_a_setting() {
     }
 }
 
+/// The oldest databases refuse the setting's category until a later step.
+#[tokio::test]
+async fn remote_access_stays_off_under_the_legacy_category_check() {
+    let db = Before::step(REMOTE_ACCESS, RELEASE, Backend::Sqlite).await;
+    db.execute("DELETE FROM config_settings WHERE category = 'streaming'")
+        .await;
+    db.execute(LEGACY_CONFIG_SETTINGS).await;
+    db.execute("UPDATE remote_access_config SET enabled = 0")
+        .await;
+    let settings = "SELECT key || '=' || coalesce(value, '') FROM config_settings ORDER BY key";
+    let mut expected: Vec<String> = db.column(settings).await;
+    assert!(!expected.is_empty());
+    expected.push("remote_access.enabled=false".to_owned());
+    expected.sort();
+
+    db.run_through(CATEGORY_CHECK).await;
+
+    assert_eq!(db.column::<String>(settings).await, expected);
+}
+
 /// In the category its key starts with.
 async fn add_setting(db: &Before, key: &str, value: &str) {
     let category = key.split('.').next().unwrap();
@@ -432,36 +453,16 @@ async fn store_keys_are_unique_per_instance() {
     for backend in backends() {
         let db = Before::step(PLUGIN_INSTANCES, RELEASE, backend).await;
         db.run().await;
+        let (uuid, now) = match backend {
+            Backend::Sqlite => ("", TIME),
+            Backend::Postgres => ("uuid ", "now()"),
+        };
         let add = |n: usize, instance: &str| {
             format!(
                 "INSERT INTO plugin_kv (id, plugin_config_id, plugin_slug, key, instance_id, \
-                 inserted_at, updated_at) SELECT '{}', '{SEEDED_PLUGIN}', 'tide-notes', 'cursor', \
-                 id, {TIME}, {TIME} FROM plugin_instances WHERE {instance}",
+                 inserted_at, updated_at) SELECT {uuid}'{}', {uuid}'{SEEDED_PLUGIN}', \
+                 'tide-notes', 'cursor', id, {now}, {now} FROM plugin_instances WHERE {instance}",
                 id(n)
-            )
-            .replace(
-                "SELECT '",
-                if backend == Backend::Postgres {
-                    "SELECT uuid '"
-                } else {
-                    "SELECT '"
-                },
-            )
-            .replace(
-                ", '5eed",
-                if backend == Backend::Postgres {
-                    ", uuid '5eed"
-                } else {
-                    ", '5eed"
-                },
-            )
-            .replace(
-                TIME,
-                if backend == Backend::Postgres {
-                    "now()"
-                } else {
-                    TIME
-                },
             )
         };
         db.execute(&add(0, "plugin_slug = 'simkl_sync'")).await;
@@ -747,43 +748,82 @@ async fn a_long_plex_history_is_carried_over() {
     }
 }
 
-/// Elixir stopped its start on these. Only SQLite can hold them.
+/// Two users on one Plex account, which only a missing index allows: an account
+/// has one link, the first.
 #[tokio::test]
-async fn an_unreadable_plex_server_is_left_whole() {
-    for broken in ["server", "link"] {
-        let db = plex_without_servers(Backend::Sqlite).await;
-        let (server, link) = match broken {
-            "server" => ("'owner-token', 'maybe'", "'77', 'user-token', true"),
-            _ => ("'owner-token', true", "'77', 'user-token', 'maybe'"),
-        };
-        add_server(&db, 1, "token, enabled", server).await;
-        add_link(&db, 2, 1, 1, link).await;
-        add_server(&db, 3, "token", "'other-token'").await;
-        let rows = "SELECT json_array(id, token, enabled) FROM media_server_configs \
-             WHERE token = 'owner-token' \
-             UNION ALL SELECT json_array(id, access_token, enabled) FROM media_server_user_links";
-        let before: Vec<String> = db.column(rows).await;
-
-        let warnings = warnings(&db).await;
-
-        let [warning] = warnings.as_slice() else {
-            panic!("{broken}: {warnings:?}");
-        };
-        let (table, row) = match broken {
-            "server" => ("media_server_configs", id(1)),
-            _ => ("media_server_user_links", id(2)),
-        };
-        assert!(
-            warning.contains(table) && warning.contains(&row),
-            "{warning}"
-        );
-        assert!(!warning.contains("token"), "{warning}");
-        assert_eq!(db.column::<String>(rows).await, before, "{broken}");
-        assert_eq!(
-            db.column::<String>(PLEX_LINKS).await,
-            ["owner - active other-token"]
-        );
+async fn a_shared_plex_account_keeps_one_link() {
+    for backend in backends() {
+        let db = plex_without_servers(backend).await;
+        db.execute("DROP INDEX media_server_user_links_config_remote_user_index")
+            .await;
+        add_server(&db, 0, "token", "'owner-token'").await;
+        for user in [1, 2] {
+            add_link(&db, user, 0, user, &format!("'77', 'user-{user}', true")).await;
+        }
+        db.run().await;
+        let links: Vec<String> = db.column(PLEX_LINKS).await;
+        assert_eq!(links.len(), 2, "{backend:?}: {links:?}");
+        assert!(links[1].starts_with("user "), "{backend:?}: {links:?}");
     }
+}
+
+/// Elixir stopped its start on this. Left behind, the server would keep the
+/// server from listing any media server.
+#[tokio::test]
+async fn a_plex_server_with_an_unreadable_switch_moves_turned_off() {
+    let db = plex_without_servers(Backend::Sqlite).await;
+    add_server(&db, 1, "token, enabled", "'owner-token', 'maybe'").await;
+    add_link(&db, 2, 1, 1, "'77', 'user-token', true").await;
+
+    let warnings = warnings(&db).await;
+
+    let [warning] = warnings.as_slice() else {
+        panic!("{warnings:?}");
+    };
+    assert!(
+        warning.contains("media_server_configs") && warning.contains(&id(1)),
+        "{warning}"
+    );
+    assert!(warning.contains("turned off"), "{warning}");
+    assert!(!warning.contains("token"), "{warning}");
+    let instances = "SELECT enabled FROM plugin_instances WHERE plugin_slug = 'plex'";
+    assert_eq!(db.column::<i64>(instances).await, [0]);
+    assert_eq!(db.column::<String>(PLEX_LINKS).await.len(), 2);
+    let left = "SELECT count(*) FROM media_server_configs";
+    assert_eq!(db.column::<i64>(left).await, [0]);
+}
+
+/// Elixir stopped its start on this. Only SQLite can hold it.
+#[tokio::test]
+async fn a_plex_server_with_an_unreadable_link_is_left_whole() {
+    let db = plex_without_servers(Backend::Sqlite).await;
+    add_server(&db, 1, "token", "'owner-token'").await;
+    add_link(&db, 2, 1, 1, "'77', 'user-token', 'maybe'").await;
+    add_server(&db, 3, "token", "'other-token'").await;
+    let rows = "SELECT json_array(id, token, enabled) FROM media_server_configs \
+         WHERE token = 'owner-token' \
+         UNION ALL SELECT json_array(id, access_token, enabled) FROM media_server_user_links";
+    let before: Vec<String> = db.column(rows).await;
+
+    let warnings = warnings(&db).await;
+
+    let [warning] = warnings.as_slice() else {
+        panic!("{warnings:?}");
+    };
+    assert!(
+        warning.contains("media_server_user_links") && warning.contains(&id(2)),
+        "{warning}"
+    );
+    assert!(
+        warning.contains("set the Plex server up again") && warning.contains(&id(1)),
+        "{warning}"
+    );
+    assert!(!warning.contains("token"), "{warning}");
+    assert_eq!(db.column::<String>(rows).await, before);
+    assert_eq!(
+        db.column::<String>(PLEX_LINKS).await,
+        ["owner - active other-token"]
+    );
 }
 
 #[tokio::test]

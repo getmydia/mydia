@@ -17,7 +17,7 @@ use sea_orm::{ConnectionTrait as _, Statement};
 use tempfile::TempDir;
 use uuid::{Uuid, uuid};
 
-use crate::boot::elixir_0_14;
+use crate::boot::{backups, elixir_0_14, elixir_versions, execute};
 
 fn db_url(dir: &TempDir) -> String {
     format!("sqlite://{}", dir.path().join("cli.db").display())
@@ -730,6 +730,9 @@ async fn a_command_upgrades_an_older_elixir_database() {
             .assert();
         let users = stdout(assert);
         assert!(users.contains("wick.trimmer-mail"), "{backend:?}: {users}");
+        if backend == Backend::Sqlite {
+            assert_eq!(backups(&db).len(), 1);
+        }
 
         let db = db.db();
         let plex = instances::list(db, "plex").await.unwrap();
@@ -759,6 +762,39 @@ async fn a_command_upgrades_an_older_elixir_database() {
             let cursor = format!("link/{}/cursor/pull", link.id);
             let cursor = kv::get(db, attic.id, &cursor).await.unwrap();
             assert!(cursor.is_some(), "{backend:?}: {user}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_command_refuses_a_database_it_cannot_upgrade() {
+    for backend in backends() {
+        let db = elixir_0_14(backend).await;
+        execute(
+            &db,
+            "DELETE FROM schema_migrations WHERE version >= 20260901234336",
+        )
+        .await;
+        let before = elixir_versions(db.db()).await;
+        let dir = TempDir::new().unwrap();
+        let mut command = Command::cargo_bin("mydia-cli").unwrap();
+        let assert = command
+            .current_dir(dir.path())
+            .env_clear()
+            .env("DATABASE_URL", db.url())
+            .args(["user", "list"])
+            .assert();
+        let error = stderr(assert);
+        assert!(
+            error.contains("Start Mydia 0.14 on it once"),
+            "{backend:?}: {error}"
+        );
+        assert_eq!(elixir_versions(db.db()).await, before, "{backend:?}");
+        let conn = db.db().conn();
+        let adopted = conn.execute_unprepared("SELECT 1 FROM mydia_migrations");
+        assert!(adopted.await.is_err(), "{backend:?}: it was adopted");
+        if backend == Backend::Sqlite {
+            assert!(backups(&db).is_empty());
         }
     }
 }

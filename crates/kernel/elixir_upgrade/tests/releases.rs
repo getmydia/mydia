@@ -199,3 +199,19 @@ fn every_exception_names_a_fixture() {
         );
     }
 }
+
+/// `UpgradeError::Unsupported` says to start 0.14 first, so that release must
+/// have run every migration this crate cannot.
+#[tokio::test]
+async fn release_0_14_ran_every_unwritten_step() {
+    for backend in backends() {
+        let db = Fixture::read("0.14.0", backend).load().await;
+        let lacking = Upgrade::unchecked(db.db()).await.unwrap().unwrap();
+        let unwritten = |version: &&i64| UNWRITTEN.contains(version);
+        assert_eq!(
+            lacking.missing().iter().find(unwritten),
+            None,
+            "{backend:?}"
+        );
+    }
+}

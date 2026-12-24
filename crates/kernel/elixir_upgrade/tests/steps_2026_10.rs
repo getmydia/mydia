@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::step::{Before, TIME, id, quoted, text};
 
 const MAPPING_TIMES: i64 = 20_261_012_195_307;
-const CATEGORY_CHECK: i64 = 20_261_013_015_421;
+pub const CATEGORY_CHECK: i64 = 20_261_013_015_421;
 const EAC3: i64 = 20_261_017_144_407;
 const INTERFACE_LANGUAGE: i64 = 20_261_024_164_324;
 const BDRIP: i64 = 20_261_025_170_251;
@@ -136,12 +136,13 @@ async fn every_mapping_is_restamped() {
 
 /// The table the first releases created. No release since 0.16 creates it, so
 /// no fixture has it.
-const LEGACY_CONFIG_SETTINGS: &str = "
+pub const LEGACY_CONFIG_SETTINGS: &str = "
     CREATE TABLE legacy (
       id TEXT PRIMARY KEY NOT NULL,
       key TEXT NOT NULL UNIQUE,
       value TEXT,
-      category TEXT NOT NULL CHECK(category IN ('server', 'auth', 'media', 'downloads')),
+      category TEXT NOT NULL CHECK(category IN ('server', 'auth', 'media', 'downloads',
+        'notifications', 'general')),
       description TEXT,
       updated_by_id TEXT REFERENCES users(id) ON DELETE SET NULL,
       inserted_at TEXT NOT NULL,

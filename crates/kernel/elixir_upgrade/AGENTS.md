@@ -17,7 +17,13 @@ There is one step per baseline version, listed in `steps/sqlite.sql` and `steps/
 
 Rust steps name tables and columns in SQL and never use SeaORM entities, which describe the final schema and not the one a step finds. A step that rebuilds a SQLite table goes through `rebuild` (`src/rebuild.rs`), whose doc says what it assumes: dropping a table under `foreign_keys=ON` deletes or nulls the rows that reference it.
 
-A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its table and id: this is the one deviation allowed. The exception is a result this server cannot read: the rebuild of a legacy `media_items` keeps `content_rating_age`, which Elixir's lost.
+A step that reads JSON uses `json::Documents`, and one that changes it `json::rewrite` (`src/steps/json.rs`). They read in pages, take `text` and `jsonb` columns, pass over what is not an object and keep the text of every value the step leaves alone. Where Elixir would raise on a malformed row, and so not start, leave the row as it is and log a warning with its table and id: this deviation is always allowed.
+
+Other deviations, all on SQLite databases that Elixir mydia created before 24 November 2025 or on rows Elixir could not read:
+
+- `20260906003007` keeps `media_items.content_rating_age`. `20260824141207` adds it but was released later, so on a database that skips 0.15 Elixir's rebuild dropped the column, without which no library query works. The `library` slice repairs the databases Elixir 0.21 left so (`src/age_column.rs`). It is also why a database older than 0.14 is sent to 0.14 first and not to 0.21.
+- `20260911131949` first drops the category `CHECK` of `config_settings` (the work of `20261013015421`) when remote access is off: the `CHECK` refuses the category of the setting to insert, and Elixir failed there.
+- `20260929141855` moves a Plex server with an unreadable `enabled` turned off, because one left behind breaks the list of media servers.
 
 `src/steps/plex.rs` handles account tokens: never log one, and give a type that holds one no `Debug`.
 

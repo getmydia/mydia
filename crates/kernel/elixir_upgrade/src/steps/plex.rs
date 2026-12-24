@@ -118,7 +118,13 @@ pub(super) async fn migrate_plex_to_plugin(ctx: &StepCtx<'_>) -> Result<(), Step
         let record = Record::new("media_server_configs", row)?;
         match read_server(ctx, &record).await? {
             Ok(server) => migrate_server(ctx, &server, &plugin_id).await?,
-            Err(unreadable) => unreadable.warn("Left a Plex server as it is"),
+            Err(Unreadable { table, id, error }) => tracing::warn!(
+                table,
+                id,
+                server_id = record.id,
+                %error,
+                "Left a Plex server where nothing uses it: set the Plex server up again"
+            ),
         }
     }
     Ok(())
@@ -211,7 +217,6 @@ fn server_of(record: &Record<'_>, links: Vec<Link>) -> Result<Server, Unreadable
     Ok(Server {
         id: record.id.clone(),
         name: record.get("name")?,
-        enabled: record.get::<Option<bool>>("enabled")? != Some(false),
         url: present(record.get("url")?),
         token: present(record.get("token")?),
         access_token: present(record.get("server_access_token")?),
@@ -219,7 +224,20 @@ fn server_of(record: &Record<'_>, links: Vec<Link>) -> Result<Server, Unreadable
         settings,
         addresses,
         links,
+        enabled: is_enabled(record),
     })
+}
+
+/// On unless it says off. A server left behind because of this value would make
+/// reading the list of media servers fail, so it moves, turned off.
+fn is_enabled(record: &Record<'_>) -> bool {
+    match record.get::<Option<bool>>("enabled") {
+        Ok(enabled) => enabled != Some(false),
+        Err(unreadable) => {
+            unreadable.warn("Moved a Plex server turned off: cannot read whether it was on");
+            false
+        }
+    }
 }
 
 /// `None` for what cannot be read, as in Elixir.
@@ -384,6 +402,14 @@ const LINK_COLUMNS: [&str; 13] = [
     "updated_at",
 ];
 
+/// Skips one that is taken: an account has one link in an instance.
+async fn insert_link(ctx: &StepCtx<'_>, row: [Expr; 13]) -> Result<(), StepError> {
+    let mut insert = insert("plugin_account_links", LINK_COLUMNS, [row])?;
+    insert.on_conflict(OnConflict::new().do_nothing().to_owned());
+    ctx.txn.execute(&insert).await?;
+    Ok(())
+}
+
 /// The plex.tv account's token, and the server's own when it has another.
 async fn insert_credentials(
     ctx: &StepCtx<'_>,
@@ -413,8 +439,7 @@ async fn insert_credentials(
             ctx.now_micros(),
             ctx.now_micros(),
         ];
-        let insert = insert("plugin_account_links", LINK_COLUMNS, [row])?;
-        ctx.txn.execute(&insert).await?;
+        insert_link(ctx, row).await?;
     }
     Ok(())
 }
@@ -441,8 +466,7 @@ async fn insert_user_links(
             ctx.now_micros(),
             ctx.now_micros(),
         ];
-        let insert = insert("plugin_account_links", LINK_COLUMNS, [row])?;
-        ctx.txn.execute(&insert).await?;
+        insert_link(ctx, row).await?;
     }
     Ok(())
 }

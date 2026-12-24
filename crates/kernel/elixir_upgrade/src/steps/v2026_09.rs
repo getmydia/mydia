@@ -10,6 +10,7 @@ use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, OnConflict, Query};
 use sea_orm::{ConnectionTrait as _, QueryResult, TransactionTrait as _};
 use uuid::Uuid;
 
+use super::v2026_10::drop_legacy_config_settings_category_check;
 use super::{StepCtx, insert};
 use crate::StepError;
 use crate::rebuild::rebuild;
@@ -194,6 +195,9 @@ pub(super) async fn move_remote_access_enabled_to_config_settings(
     );
     let is_off = ctx.txn.query_one_raw(ctx.statement(&sql, [])).await?;
     if is_off.is_some() {
+        // The oldest databases refuse this category until a later step. Elixir
+        // failed on them.
+        drop_legacy_config_settings_category_check(ctx).await?;
         // Without a zone, unlike the other rows of the table.
         let now = NaiveSeconds::new(ctx.now.naive_utc());
         let columns = [
