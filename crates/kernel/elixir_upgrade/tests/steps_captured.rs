@@ -21,10 +21,11 @@ async fn an_indexer_keeps_its_values() {
         .await;
         db.execute(&format!(
             "INSERT INTO indexer_configs (id, name, type, enabled, priority, base_url, api_key, \
-             rate_limit, connection_settings, env_name, updated_by_id, inserted_at, updated_at) \
+             indexer_ids, categories, rate_limit, connection_settings, env_name, updated_by_id, \
+             inserted_at, updated_at) \
              VALUES ('{}', 'Invented Jackett', 'jackett', {}, 7, 'http://jackett.example.test', \
-             'invented', 30, '{{}}', 'SHORE', '{user}', '2025-06-02T12:00:00Z', \
-             '2025-06-03T12:00:00Z')",
+             'invented', '[\"1\",\"2\"]', '[\"2000\"]', 30, '{{}}', 'SHORE', '{user}', \
+             '2025-06-02T12:00:00Z', '2025-06-03T12:00:00Z')",
             id(2),
             match backend {
                 Backend::Sqlite => "0",
@@ -34,7 +35,8 @@ async fn an_indexer_keeps_its_values() {
         .await;
         let row = format!(
             "SELECT concat_ws(' | ', id, name, type, enabled, priority, base_url, api_key, \
-             rate_limit, connection_settings, env_name, updated_by_id, inserted_at, updated_at) \
+             indexer_ids, categories, rate_limit, connection_settings, env_name, updated_by_id, \
+             inserted_at, updated_at) \
              FROM indexer_configs WHERE id = '{}'",
             id(2)
         );

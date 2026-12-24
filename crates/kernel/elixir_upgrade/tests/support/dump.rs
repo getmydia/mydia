@@ -29,9 +29,11 @@
 //! - Text holding a JSON object or array is `{"json": ..}`, so that key order
 //!   does not matter but JSON in a `jsonb` column that should be text does.
 //! - SQLite blobs are `{"blob": ..}`, and a blob holding a UUID shows it.
-//! - An `id` that is the 16 bytes of a UUID, stored as text, is shown as that
-//!   UUID. Elixir's `split_import_candidates_from_media_files` writes such ids
-//!   on SQLite. They are not valid UTF-8, so nothing here can read or write one.
+//! - An `import_candidates.id` that is the 16 bytes of a UUID, stored as text,
+//!   is shown as that UUID in what Elixir made, and as `{"bytes": ..}` in what
+//!   Rust made. Elixir's `split_import_candidates_from_media_files` writes such
+//!   ids on SQLite. A query can read the bytes, but nothing that expects the
+//!   text of a UUID accepts them, so a Rust step must not repeat them.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -108,9 +110,10 @@ fn hyphenated(hex: &str) -> String {
     id
 }
 
-/// The normalised schema and rows of `db`; `start` is what it held before.
-pub async fn dump(db: &Db, start: &KnownIds) -> Value {
-    let mut out = json!({"schema": schema(db).await, "rows": rows(db, start).await});
+/// The normalised schema and rows of `db`; `start` is what it held before, and
+/// `by_elixir` whether Elixir upgraded it, whose raw ids are then accepted.
+pub async fn dump(db: &Db, start: &KnownIds, by_elixir: bool) -> Value {
+    let mut out = json!({"schema": schema(db).await, "rows": rows(db, start, by_elixir).await});
     out.sort_all_objects();
     out
 }
@@ -256,12 +259,12 @@ const POSTGRES_SCHEMA: Queries = &[
 ];
 
 /// `{table: {key: {column: value}}}`
-async fn rows(db: &Db, start: &KnownIds) -> Value {
+async fn rows(db: &Db, start: &KnownIds, by_elixir: bool) -> Value {
     let mut tables: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for table in table_names(db).await {
         let mut rows = raw_rows(db, &table).await;
         for row in &mut rows {
-            normalise(row, &table, db.backend(), start);
+            normalise(row, &table, db.backend(), start, by_elixir);
         }
         tables.insert(table, rows);
     }
@@ -295,7 +298,7 @@ async fn raw_rows(db: &Db, table: &str) -> Vec<Value> {
                 .await
                 .iter()
                 .map(|name| {
-                    let bytes = if name == "id" {
+                    let bytes = if table == "import_candidates" && name == "id" {
                         "WHEN length(CAST(id AS BLOB)) = 16 THEN json_object('bytes', hex(id))"
                     } else {
                         ""
@@ -318,7 +321,7 @@ async fn raw_rows(db: &Db, table: &str) -> Vec<Value> {
 }
 
 /// Everything but the ids, which need the other rows.
-fn normalise(row: &mut Value, table: &str, backend: Backend, start: &KnownIds) {
+fn normalise(row: &mut Value, table: &str, backend: Backend, start: &KnownIds, by_elixir: bool) {
     let row = row.as_object_mut().unwrap();
     match table {
         // When each migration ran.
@@ -333,10 +336,11 @@ fn normalise(row: &mut Value, table: &str, backend: Backend, start: &KnownIds) {
         }
         _ => {}
     }
-    if let Some(hex) = row
-        .get("id")
-        .and_then(|id| id.get("bytes"))
-        .and_then(Value::as_str)
+    if by_elixir
+        && let Some(hex) = row
+            .get("id")
+            .and_then(|id| id.get("bytes"))
+            .and_then(Value::as_str)
     {
         let id = hyphenated(hex);
         row["id"] = json!(id);

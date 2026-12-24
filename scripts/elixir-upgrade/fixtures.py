@@ -66,7 +66,9 @@ WITHOUT_IMAGE = {"0.1.0": ("0.2.0", 20251104211435)}
 
 # The last release is not able to run this migration on a library with
 # multi-episode files: it queries columns that later migrations add. The first
-# release that has it runs it instead, from the same source.
+# release that has it runs it instead. The migration file is the same, but it
+# calls ReleaseParser, which changed a lot in between: if the two ever disagree
+# on a seeded name, what the last release's parser says is right.
 RELINK = 20260902200320
 RELINK_RELEASE = "0.14.0"
 

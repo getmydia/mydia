@@ -57,7 +57,7 @@ impl Fixture {
     }
 
     pub async fn dump(&self, db: &Db) -> Value {
-        dump(db, &KnownIds::in_sql(&self.start)).await
+        dump(db, &KnownIds::in_sql(&self.start), false).await
     }
 
     /// Fails unless `db`, an upgraded copy of the start, is what Elixir made

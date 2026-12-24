@@ -65,7 +65,7 @@ fn paths(found: &[Difference]) -> Vec<&str> {
 #[tokio::test]
 async fn an_upgrade_by_captured_steps_matches_the_baseline() {
     for backend in backends() {
-        let expected = dump(upgraded_baseline(backend).await.db(), &known()).await;
+        let expected = dump(upgraded_baseline(backend).await.db(), &known(), false).await;
 
         let old = baseline(backend, ("built_in_torrent.vpn_provider", "downloads")).await;
         let old = old.db();
@@ -81,7 +81,7 @@ async fn an_upgrade_by_captured_steps_matches_the_baseline() {
             let sql = format!("DELETE FROM schema_migrations WHERE version = {version}");
             execute_all(old, &[&sql]).await;
         }
-        let before = differences(&expected, &dump(old, &known()).await);
+        let before = differences(&expected, &dump(old, &known(), false).await);
         for path in [
             "schema/table/custom_themes",
             "schema/index/custom_themes_slug_index",
@@ -99,7 +99,7 @@ async fn an_upgrade_by_captured_steps_matches_the_baseline() {
         let upgrade = check(old).await.unwrap().unwrap();
         assert_eq!(upgrade.run(old, &dirs).await.unwrap(), SQL_STEPS);
 
-        let found = differences(&expected, &dump(old, &known()).await);
+        let found = differences(&expected, &dump(old, &known(), false).await);
         assert_eq!(problems(found, &[]), [""; 0], "{backend:?}");
     }
 }
@@ -137,10 +137,10 @@ async fn a_change_shows_where_it_is() {
                 default.to_owned(),
             ),
         ];
-        let mut before = dump(db, &known()).await;
+        let mut before = dump(db, &known(), false).await;
         for (sql, path) in changes {
             execute_all(db, &[sql]).await;
-            let after = dump(db, &known()).await;
+            let after = dump(db, &known(), false).await;
             assert_eq!(
                 paths(&differences(&before, &after)),
                 [path],
@@ -164,7 +164,7 @@ async fn probe(backend: Backend, start: &str, inserts: &[&str]) -> Value {
     );
     execute_all(db, &[&tables]).await;
     execute_all(db, inserts).await;
-    dump(db, &KnownIds::in_sql(start)).await["rows"].clone()
+    dump(db, &KnownIds::in_sql(start), false).await["rows"].clone()
 }
 
 const NEW: [&str; 2] = [
@@ -225,7 +225,7 @@ async fn spaces_in_a_literal_are_compared() {
         let shown = async |view: &str| {
             let db = TestDb::empty(backend).await;
             execute_all(db.db(), &[view]).await;
-            dump(db.db(), &known()).await["schema"]["view"]["probe"].clone()
+            dump(db.db(), &known(), false).await["schema"]["view"]["probe"].clone()
         };
         let one = shown("CREATE VIEW probe AS SELECT 'a  b' AS \"c  d\"").await;
         assert_eq!(
@@ -242,7 +242,7 @@ async fn spaces_in_a_literal_are_compared() {
     let db = TestDb::empty(Backend::Sqlite).await;
     execute_all(db.db(), &[commented]).await;
     assert_eq!(
-        dump(db.db(), &known()).await["schema"]["view"]["probe"],
+        dump(db.db(), &known(), false).await["schema"]["view"]["probe"],
         "CREATE VIEW probe AS SELECT 1 -- the pier's\nAS a, 'b  c'"
     );
 }
@@ -322,9 +322,28 @@ async fn sqlite_values_keep_their_type() {
     assert_ne!(blob, text);
     let row = blob.as_object().unwrap().values().next().unwrap();
     assert_eq!(row["id"], json!({"blob": "<new probe 1>"}));
-    // The bytes of a UUID as text, which Elixir writes and nothing can read.
-    let bytes = named(&format!("CAST(X'{hex}' AS TEXT)")).await;
-    assert_eq!(bytes, text);
+}
+
+/// Elixir stored the bytes of a UUID as text. Its result shows the UUID, and
+/// that of a Rust step that does the same must not match it.
+#[tokio::test]
+async fn only_elixir_may_write_raw_candidate_ids() {
+    let hex = NEW[0].replace('-', "");
+    let candidates = async |id: &str, by_elixir: bool| {
+        let db = TestDb::empty(Backend::Sqlite).await;
+        let insert = format!("INSERT INTO import_candidates VALUES ({id})");
+        execute_all(
+            db.db(),
+            &["CREATE TABLE import_candidates (id TEXT)", &insert],
+        )
+        .await;
+        dump(db.db(), &known(), by_elixir).await["rows"]["import_candidates"].clone()
+    };
+    let raw = format!("CAST(X'{hex}' AS TEXT)");
+    let text = format!("'{}'", NEW[0]);
+    let elixir = candidates(&raw, true).await;
+    assert_eq!(elixir, candidates(&text, false).await);
+    assert_ne!(elixir, candidates(&raw, false).await);
 }
 
 #[tokio::test]
@@ -355,7 +374,7 @@ async fn a_changed_view_shows() {
             let db = upgraded_baseline(backend).await;
             let view = format!("CREATE VIEW probe AS SELECT {column} AS name FROM users");
             execute_all(db.db(), &[&view]).await;
-            dumps.push(dump(db.db(), &known()).await);
+            dumps.push(dump(db.db(), &known(), false).await);
         }
         let found = differences(&dumps[0], &dumps[1]);
         assert_eq!(paths(&found), ["schema/view/probe"], "{backend:?}");
