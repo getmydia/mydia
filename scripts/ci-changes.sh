@@ -85,6 +85,7 @@ windows_server=(
   'crates/features/indexers/src/cardigann/prowlarr/delivery.rs'
   'crates/features/library/src/entities/media_files.rs' 'crates/features/library/src/files.rs'
   'crates/features/remote_access/src/certificates.rs' 'crates/features/streaming/src/hls/args.rs'
+  'crates/features/streaming/src/hls/session.rs'
   'crates/features/vpn/src/gate.rs' 'crates/features/vpn/src/settings_file.rs'
   'crates/server/Cargo.toml' 'crates/features/library/Cargo.toml'
   'crates/kernel/config/src/database.rs' 'crates/shared/cardigann_engine/src/lib.rs'

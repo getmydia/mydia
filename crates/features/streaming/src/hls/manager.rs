@@ -29,6 +29,7 @@ use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
 };
 use serde::Serialize;
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::compat::Tonemap;
@@ -227,6 +228,8 @@ pub struct HlsManager {
     timeouts: Timeouts,
     registry: Mutex<Registry>,
     gates: Mutex<HashMap<Key, Weak<Gate>>>,
+    /// Revoked sessions still being torn down.
+    teardowns: Mutex<JoinSet<()>>,
 }
 
 impl std::fmt::Debug for HlsManager {
@@ -267,6 +270,7 @@ impl HlsManager {
             timeouts: Timeouts::default(),
             registry: Mutex::new(Registry::default()),
             gates: Mutex::new(HashMap::new()),
+            teardowns: Mutex::new(JoinSet::new()),
         }
     }
 
@@ -708,7 +712,9 @@ impl HlsManager {
 
     /// Ends each of `user_id`'s sessions whose file `keep` rejects
     /// (`HlsSessionSupervisor.stop_user_sessions/2`). Returns how many ended.
-    pub async fn stop_user_sessions<F, Fut>(&self, user_id: Uuid, keep: F) -> usize
+    /// They stop being served at once; their encoders and files go in tasks
+    /// of their own, so a slow removal delays no other revocation.
+    pub async fn stop_user_sessions<F, Fut>(self: &Arc<Self>, user_id: Uuid, keep: F) -> usize
     where
         F: Fn(Uuid) -> Fut,
         Fut: Future<Output = bool>,
@@ -723,19 +729,28 @@ impl HlsManager {
         for session in &sessions {
             if !keep(session.file.id).await {
                 tracing::info!(session_id = %session.id, "HLS session no longer allowed, terminating");
-                self.end_session(session).await;
+                // Locked first: `stop_all` finds the session in the registry or
+                // its teardown here, never neither.
+                let mut teardowns = lock(&self.teardowns);
+                self.unregister(session);
+                let (this, session) = (Arc::clone(self), Arc::clone(session));
+                while teardowns.try_join_next().is_some() {}
+                teardowns.spawn(async move { this.end_session(&session).await });
                 ended += 1;
             }
         }
         ended
     }
 
-    /// Ends every session (server shutdown).
+    /// Ends every session and finishes the teardowns under way (server
+    /// shutdown).
     pub async fn stop_all(&self) {
         let all: Vec<Arc<HlsSession>> = lock(&self.registry).by_id.values().cloned().collect();
         for session in &all {
             self.end_session(session).await;
         }
+        let mut teardowns = std::mem::take(&mut *lock(&self.teardowns));
+        while teardowns.join_next().await.is_some() {}
     }
 
     /// Boot cleanup (`Application.cleanup_stale_hls_sessions/0`): removes
@@ -759,18 +774,21 @@ impl HlsManager {
     /// Unregisters `session`, kills its encoder, removes its directory and
     /// job row, and announces the end. Safe to call twice.
     async fn end_session(&self, session: &Arc<HlsSession>) {
-        {
-            let mut registry = lock(&self.registry);
-            registry.by_id.remove(&session.id);
-            let key = (session.file.id, session.user_id);
-            if registry.by_key.get(&key) == Some(&session.id) {
-                registry.by_key.remove(&key);
-            }
-        }
+        self.unregister(session);
         if session.shutdown().await {
             self.delete_job(session.job_id).await;
             tracing::info!(session_id = %session.id, "terminated HLS session");
             self.events.publish(SessionEnded { id: session.id });
+        }
+    }
+
+    /// Requests no longer find `session` after this.
+    fn unregister(&self, session: &HlsSession) {
+        let mut registry = lock(&self.registry);
+        registry.by_id.remove(&session.id);
+        let key = (session.file.id, session.user_id);
+        if registry.by_key.get(&key) == Some(&session.id) {
+            registry.by_key.remove(&key);
         }
     }
 

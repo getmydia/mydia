@@ -35,6 +35,7 @@ on:
       - 'crates/features/library/src/trash/**'
       - 'crates/features/remote_access/src/certificates.rs'
       - 'crates/features/streaming/src/hls/args.rs'
+      - 'crates/features/streaming/src/hls/session.rs'
       - 'crates/features/system/src/tools/**'
       - 'crates/features/vpn/src/gate.rs'
       - 'crates/features/vpn/src/settings_file.rs'
@@ -366,8 +367,17 @@ jobs:
         if: matrix.task == 'test'
         with:
           tool: nextest
-      - run: choco install ffmpeg -y --no-progress
+      # Chocolatey puts a launcher on PATH, and the real ffmpeg outlives a killed
+      # launcher by a moment, which fails the tests that check ffmpeg is gone.
+      # So the real binaries go first.
+      - name: Install ffmpeg
         if: matrix.task == 'test'
+        run: |
+          choco install ffmpeg -y --no-progress
+          bin=/c/ProgramData/chocolatey/lib/ffmpeg/tools/ffmpeg/bin
+          test -x "$bin/ffmpeg.exe"
+          test -x "$bin/ffprobe.exe"
+          cygpath -w "$bin" >> "$GITHUB_PATH"
       - name: Build the tests
         if: matrix.task == 'test'
         run: |
