@@ -4,7 +4,9 @@
     reason = "test helpers: a setup failure must fail the test"
 )]
 
+use std::fs::File;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use mydia_db::harness::{TestDb, execute_all};
 use mydia_db::{Backend, Db};
@@ -51,6 +53,21 @@ impl Before {
     pub async fn run(&self) {
         let ran = self.run_below(self.version + 1).await;
         assert_eq!(ran, [self.version]);
+    }
+
+    /// [`Before::run`], returning what it logs. The subscriber is thread-local:
+    /// use a current-thread runtime.
+    pub async fn run_logged(&self) -> String {
+        let path = self.folder.path().join("log");
+        let file = Mutex::new(File::create(&path).unwrap());
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(file)
+            .with_ansi(false)
+            .finish();
+        let guard = tracing::subscriber::set_default(subscriber);
+        self.run().await;
+        drop(guard);
+        std::fs::read_to_string(path).unwrap()
     }
 
     async fn run_below(&self, version: i64) -> Vec<i64> {

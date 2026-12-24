@@ -64,8 +64,10 @@ pub(super) struct Document {
 /// The rows of a table whose column holds a JSON object, a page at a time.
 ///
 /// As in Elixir, a `jsonb` string holding the text of an object counts as that
-/// object, and a row with anything else is passed over. One that is not JSON
-/// at all is also logged, with its id.
+/// object, and a row with anything else is passed over. Text that is not JSON
+/// is also logged, with the row's id. So is JSON that Elixir reads and
+/// `serde_json` does not: nested deeper than 128 levels, or with a number
+/// beyond the range of a double, such as an integer of 310 digits.
 ///
 /// The table needs an `id`, a `uuid` on PostgreSQL.
 pub(super) struct Documents<'a> {
@@ -123,9 +125,11 @@ impl<'a> Documents<'a> {
                 vec![after.into()],
             ),
         };
+        // Qualified, or PostgreSQL orders by the output column `id`, a text whose
+        // order the collation decides.
         let sql = format!(
             "SELECT CAST({key} AS TEXT), {name}, {bytes} FROM {table} \
-             WHERE ({filter}) {start} ORDER BY {key} LIMIT {PAGE}"
+             WHERE ({filter}) {start} ORDER BY {table}.{key} LIMIT {PAGE}"
         );
         self.ctx.statement(&sql, values)
     }
@@ -134,7 +138,7 @@ impl<'a> Documents<'a> {
     fn read(&self, row: &QueryResult) -> Result<(String, Option<Document>), DbErr> {
         let key: String = row.try_get_by_index(0)?;
         let bytes: Option<Vec<u8>> = row.try_get_by_index(2)?;
-        let Some(bytes) = bytes else {
+        let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) else {
             return Ok((key, None));
         };
         let parsed = String::from_utf8(bytes)
@@ -223,9 +227,69 @@ fn is_text_of(raw: &RawValue, value: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use mydia_db::harness::{TestDb, backends};
     use serde_json::json;
 
     use super::*;
+    use crate::Dirs;
+
+    /// Pages continue after the last key, so they must come in the order of the
+    /// key itself. An index gives that order; a sort is by something else.
+    #[tokio::test]
+    async fn pages_follow_the_primary_key() {
+        for backend in backends() {
+            let db = TestDb::migrated(backend).await;
+            let plans = db.db().write_txn_with(move |txn| {
+                Box::pin(async move {
+                    let dirs = Dirs {
+                        configured: None,
+                        fallback: PathBuf::from("unused"),
+                    };
+                    let ctx = StepCtx {
+                        txn,
+                        backend,
+                        now: chrono::Utc::now(),
+                        dirs: &dirs,
+                    };
+                    let (explain, after) = match backend {
+                        Backend::Sqlite => ("EXPLAIN QUERY PLAN", "7"),
+                        Backend::Postgres => {
+                            // The table is empty, so the planner would not bother.
+                            txn.execute_unprepared(
+                                "SET LOCAL enable_seqscan = off; SET LOCAL enable_bitmapscan = off",
+                            )
+                            .await?;
+                            ("EXPLAIN", "5eed0000-0000-4000-8000-000000000001")
+                        }
+                    };
+                    let mut documents = Documents::new(&ctx, "media_files", "metadata", "TRUE");
+                    let mut plans = Vec::new();
+                    for after in [None, Some(after.to_owned())] {
+                        documents.after = after;
+                        let mut query = documents.page_query();
+                        query.sql = format!("{explain} {}", query.sql);
+                        let column = if backend == Backend::Sqlite { 3 } else { 0 };
+                        let mut plan = String::new();
+                        for row in txn.query_all_raw(query).await? {
+                            let line: String = row.try_get_by_index(column)?;
+                            plan.push_str(&line);
+                            plan.push('\n');
+                        }
+                        plans.push(plan);
+                    }
+                    Ok::<_, StepError>(plans)
+                })
+            });
+            for plan in plans.await.unwrap() {
+                let sorts = ["Sort", "TEMP B-TREE"]
+                    .iter()
+                    .any(|sort| plan.contains(sort));
+                assert!(!plan.is_empty() && !sorts, "{backend:?}: {plan}");
+            }
+        }
+    }
 
     #[test]
     fn values_left_alone_keep_their_text() {

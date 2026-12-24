@@ -393,6 +393,29 @@ async fn bdrip_malformed_json_is_left_alone() {
 }
 
 #[tokio::test]
+async fn only_unreadable_json_is_logged() {
+    for backend in backends() {
+        let db = Before::step(BDRIP, RELEASE, backend).await;
+        db.execute("DELETE FROM quality_profiles").await;
+        let quiet = ["NULL", "''", r#"'["BDRip"]'"#, r#"'{"a":1}'"#];
+        for (n, standards) in quiet.iter().enumerate() {
+            add_profile(&db, n, standards).await;
+        }
+        add_profile(&db, quiet.len(), r#"'{"preferred_sources":["BDRip"]'"#).await;
+
+        let log = db.run_logged().await;
+
+        let warnings: Vec<&str> = log.lines().filter(|line| line.contains("WARN")).collect();
+        let [warning] = warnings.as_slice() else {
+            panic!("{backend:?}: {log}");
+        };
+        for part in ["quality_profiles", "quality_standards", &id(quiet.len())] {
+            assert!(warning.contains(part), "{backend:?}: {warning}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn rows_on_every_page_are_rewritten() {
     const ROWS: usize = 1100;
     for backend in backends() {
