@@ -12,6 +12,9 @@ mod v2026_08_late;
 mod v2026_09;
 mod v2026_10;
 
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
 use chrono::{DateTime, Utc};
 use futures_core::future::BoxFuture;
 use mydia_db::{Backend, DbError};
@@ -30,6 +33,8 @@ pub(crate) struct StepCtx<'a> {
     /// The time to write wherever the migration writes the current time.
     pub now: DateTime<Utc>,
     pub dirs: &'a Dirs,
+    /// The folder of files the step has written, to remove if it fails.
+    pub written: &'a OnceLock<PathBuf>,
 }
 
 impl StepCtx<'_> {

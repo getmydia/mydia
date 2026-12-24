@@ -383,9 +383,10 @@ async fn a_changed_view_shows() {
 
 #[test]
 fn an_exception_covers_its_paths_and_must_match() {
-    let exception = |path: &str, actual: &str| Exception {
+    let exception = |path: &str, expected: &str, actual: &str| Exception {
         fixtures: vec!["0.14.0-sqlite".to_owned()],
         path: path.to_owned(),
+        expected: expected.to_owned(),
         actual: actual.to_owned(),
         reason: "a test".to_owned(),
     };
@@ -395,23 +396,30 @@ fn an_exception_covers_its_paths_and_must_match() {
     assert_eq!(
         problems(
             found(),
-            &[exception("a/b", "2"), exception("a/c", "nothing")]
+            &[exception("a/b", "1", "2"), exception("a/c", "2", "nothing")]
         ),
         [""; 0]
     );
-    let rest = problems(found(), &[exception("a/b", "2")]);
+    let rest = problems(found(), &[exception("a/b", "1", "2")]);
     assert_eq!(rest, ["a/c\n    expected 2\n    actual   nothing"]);
-    let stale = problems(Vec::new(), &[exception("a", "2")]);
+    let stale = problems(Vec::new(), &[exception("a", "1", "2")]);
     assert!(stale[0].contains("matches nothing"), "{stale:?}");
     let other = problems(
         found(),
-        &[exception("a/b", "3"), exception("a/c", "nothing")],
+        &[exception("a/b", "1", "3"), exception("a/c", "2", "nothing")],
     );
     assert_eq!(other.len(), 1, "{other:?}");
     assert!(
-        other[0].ends_with("accepts another value than\n2"),
+        other[0].ends_with("accepts other values than\nexpected = 1\nactual = 2"),
         "{other:?}"
     );
+    let lost = differences(
+        &json!({"a": {"b": {"d": 7}, "c": {}}}),
+        &json!({"a": {"b": {"d": null}, "c": {"d": null}}}),
+    );
+    let lost = problems(lost, &[exception("a/*/d", "nothing", "null")]);
+    assert_eq!(lost.len(), 1, "a value only Elixir kept: {lost:?}");
+    assert!(lost[0].starts_with("a/b/d"), "{lost:?}");
 
     let rows = differences(&json!({}), &json!({"a": {"b": {"d": 1}, "c": {"d": 1}}}));
     assert_eq!(paths(&rows), ["a"], "one value where only one side has it");
@@ -422,10 +430,14 @@ fn an_exception_covers_its_paths_and_must_match() {
             &json!({"a": {"b": with, "c": with}}),
         )
     };
-    let rest = problems(rows(), &[exception("a/*/d", "1")]);
+    let rest = problems(rows(), &[exception("a/*/d", "nothing", "1")]);
     assert_eq!(rest.len(), 2, "{rest:?}");
     assert!(rest[0].starts_with("a/b/e") && rest[1].starts_with("a/c/e"));
     for path in ["a/*", "*/d", "a/*/*/*"] {
-        assert_eq!(problems(rows(), &[exception(path, "1")]).len(), 5, "{path}");
+        assert_eq!(
+            problems(rows(), &[exception(path, "nothing", "1")]).len(),
+            5,
+            "{path}"
+        );
     }
 }

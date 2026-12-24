@@ -14,7 +14,7 @@ use sea_orm::sea_query::{Alias, Expr, OnConflict};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::dedupe::rank;
+use super::dedupe::{DEPENDENTS, rank};
 use super::{StepCtx, get, insert, text};
 use crate::StepError;
 use crate::rebuild::rebuild;
@@ -271,6 +271,7 @@ pub(super) async fn split_import_candidates_from_media_files(
     for files in parentless(ctx).await?.into_values() {
         add_candidate(ctx, files).await?;
     }
+    warn_about_attached(ctx).await?;
     ctx.txn
         .execute_unprepared(
             "DELETE FROM media_files WHERE media_item_id IS NULL AND episode_id IS NULL; \
@@ -281,6 +282,24 @@ pub(super) async fn split_import_candidates_from_media_files(
         warn_about_replacements(ctx).await?;
     }
     rebuild(ctx.txn, "media_files", media_files).await
+}
+
+/// Candidates have no place for what is attached to a file, so all of it goes
+/// with the row.
+async fn warn_about_attached(ctx: &StepCtx<'_>) -> Result<(), StepError> {
+    for (table, _) in DEPENDENTS {
+        let sql = format!(
+            "SELECT CAST(f.id AS TEXT), count(*) FROM {table} AS d \
+             JOIN media_files AS f ON f.id = d.media_file_id \
+             WHERE f.media_item_id IS NULL AND f.episode_id IS NULL GROUP BY f.id"
+        );
+        for row in ctx.txn.query_all_raw(ctx.statement(&sql, [])).await? {
+            let (media_file, rows): (String, i64) = (get(&row, 0)?, get(&row, 1)?);
+            let message = "Deleted rows attached to a file that has no movie or episode";
+            tracing::warn!(table, media_file, rows, "{message}");
+        }
+    }
+    Ok(())
 }
 
 async fn warn_about_replacements(ctx: &StepCtx<'_>) -> Result<(), StepError> {
@@ -301,6 +320,8 @@ struct Parentless {
     inserted_at: String,
     root: String,
     relative_path: String,
+    /// Whether a match was found for it.
+    is_matched: bool,
 }
 
 /// The files to move, by library and path in it. Names the others in the log.
@@ -310,7 +331,9 @@ async fn parentless(
     let sql = format!(
         "SELECT CAST(f.id AS TEXT), CAST(f.inserted_at AS TEXT), CAST(l.id AS TEXT), {}, {}, {}, \
          CASE WHEN f.trashed_at IS NOT NULL THEN {} END, \
-         CASE WHEN f.trashed_at IS NULL THEN 0 ELSE 1 END \
+         CASE WHEN f.trashed_at IS NULL THEN 0 ELSE 1 END, \
+         CASE WHEN EXISTS (SELECT 1 FROM media_file_match_candidates AS m \
+         WHERE m.media_file_id = f.id AND m.rank = 0) THEN 1 ELSE 0 END \
          FROM media_files AS f LEFT JOIN library_paths AS l ON l.id = f.library_path_id \
          WHERE f.media_item_id IS NULL AND f.episode_id IS NULL ORDER BY f.id",
         ctx.bytes("l.path"),
@@ -357,6 +380,7 @@ async fn parentless(
             inserted_at: get(&row, 1)?,
             root,
             relative_path,
+            is_matched: get::<i32>(&row, 8)? == 1,
         });
     }
     Ok(files)
@@ -369,7 +393,8 @@ fn path_in(root: &str, path: &str) -> Option<String> {
 }
 
 /// Moves one of `files`, which are at the same path. Elixir failed on more than
-/// one. The first is the one `fold_duplicate_media_files` would keep.
+/// one. A match is what a candidate is for, so one that has it goes first; then
+/// the order is that of `fold_duplicate_media_files`.
 async fn add_candidate(ctx: &StepCtx<'_>, files: Vec<Parentless>) -> Result<(), StepError> {
     let mut ranked = Vec::with_capacity(files.len());
     let is_single = files.len() == 1;
@@ -377,7 +402,8 @@ async fn add_candidate(ctx: &StepCtx<'_>, files: Vec<Parentless>) -> Result<(), 
         let rank = if is_single {
             None
         } else {
-            Some(rank(ctx, &file.id, &file.inserted_at).await?)
+            let rank = rank(ctx, &file.id, &file.inserted_at).await?;
+            Some((!file.is_matched, rank))
         };
         ranked.push((rank, file));
     }

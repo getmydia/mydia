@@ -80,25 +80,21 @@ async fn archive(ctx: &StepCtx<'_>, tables: &[&str]) -> Result<(), StepError> {
         tried: roots,
         source: TableArchiveError::Directory(error.to_string()),
     })?;
-    match archive_tables(ctx.txn, tables, &dir).await {
-        Ok(counts) => {
-            tracing::warn!(
-                rows = counts.values().sum::<u64>(),
-                "Archived the music, book and adult tables to {}. They are dropped now: keep \
-                 that folder if you want the data.",
-                dir.display()
-            );
-            Ok(())
-        }
-        Err(source) => {
-            // A server that restarts until the disk has room must not fill it.
-            let _ = std::fs::remove_dir_all(&dir);
-            Err(StepError::Archive {
-                tried: vec![dir],
-                source,
-            })
-        }
-    }
+    // Before anything is in it: whatever fails from here on, it goes again.
+    let _ = ctx.written.set(dir.clone());
+    let counts = archive_tables(ctx.txn, tables, &dir)
+        .await
+        .map_err(|source| StepError::Archive {
+            tried: vec![dir.clone()],
+            source,
+        })?;
+    tracing::warn!(
+        rows = counts.values().sum::<u64>(),
+        "Archived the music, book and adult tables to {}. They are dropped now: keep that \
+         folder if you want the data.",
+        dir.display()
+    );
+    Ok(())
 }
 
 /// Where an archive may go, best first: where the operator said, beside the

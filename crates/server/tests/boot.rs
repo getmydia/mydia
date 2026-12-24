@@ -460,8 +460,18 @@ pub(crate) async fn elixir_release(release: &str, backend: Backend) -> TestDb {
     let db = TestDb::empty(backend).await;
     execute(&db, &script).await;
     // The oldest releases have no such table.
-    let off = "UPDATE media_server_configs SET enabled = false";
-    let _ = db.db().conn().execute_unprepared(off).await;
+    let find = match backend {
+        Backend::Sqlite => "SELECT 1 FROM sqlite_master WHERE name = 'media_server_configs'",
+        Backend::Postgres => {
+            "SELECT 1 FROM pg_tables WHERE schemaname = current_schema() \
+             AND tablename = 'media_server_configs'"
+        }
+    };
+    let conn = db.db().conn();
+    let find = Statement::from_string(conn.get_database_backend(), find);
+    if conn.query_one_raw(find).await.unwrap().is_some() {
+        execute(&db, "UPDATE media_server_configs SET enabled = false").await;
+    }
     db
 }
 

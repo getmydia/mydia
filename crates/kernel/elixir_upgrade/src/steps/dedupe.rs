@@ -13,7 +13,7 @@ use crate::StepError;
 
 /// The tables with rows of a file, and what a row of each is unique by for one
 /// file.
-const DEPENDENTS: [(&str, &[&str]); 5] = [
+pub(super) const DEPENDENTS: [(&str, &[&str]); 5] = [
     ("subtitles", &["subtitle_hash"]),
     ("media_hashes", &[]),
     ("subtitle_track_settings", &["track_ref"]),
@@ -137,7 +137,13 @@ async fn fold(ctx: &StepCtx<'_>, loser: &File, winner: &File) -> Result<(), Step
         ctx.execute(&sql, both()).await?;
         // What the winner has already.
         let sql = format!("DELETE FROM {table} WHERE media_file_id = {from}");
-        ctx.execute(&sql, [loser.id.as_str().into()]).await?;
+        let delete = ctx.statement(&sql, [loser.id.as_str().into()]);
+        let rows = ctx.txn.execute_raw(delete).await?.rows_affected();
+        if rows > 0 {
+            let (media_file, kept) = (&loser.id, &winner.id);
+            let message = "Deleted rows attached to a duplicate, like ones the kept entry has";
+            tracing::info!(table, media_file, kept, rows, "{message}");
+        }
     }
     // The winner must not end up superseding itself: that would trash it.
     let sql = format!(

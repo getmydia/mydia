@@ -98,7 +98,9 @@ pub struct Exception {
     pub fixtures: Vec<String>,
     /// The whole [`Difference::path`]. A key that is `*` stands for any one.
     pub path: String,
-    /// The accepted value as JSON text, or `nothing`.
+    /// Elixir's value as JSON text, or `nothing`.
+    pub expected: String,
+    /// The accepted value, likewise.
     pub actual: String,
     pub reason: String,
 }
@@ -147,19 +149,21 @@ pub fn backend_name(backend: Backend) -> &'static str {
 }
 
 /// What is wrong with `found`: every difference without an exception for its
-/// path and actual value, and every exception without a difference.
+/// path and both values, and every exception without a difference.
 pub fn problems(mut found: Vec<Difference>, exceptions: &[Exception]) -> Vec<String> {
     let mut problems = Vec::new();
     for exception in exceptions {
         let before = found.len();
         found.retain(|difference| {
             let covered = exception.covers(&difference.path);
+            let expected = text(difference.expected.as_ref());
             let actual = text(difference.actual.as_ref());
-            if covered && actual != exception.actual {
+            if covered && (&expected, &actual) != (&exception.expected, &exception.actual) {
                 // In full, to copy from.
                 let path = &difference.path;
                 problems.push(format!(
-                    "{path}: {exception:?} accepts another value than\n{actual}"
+                    "{path}: {exception:?} accepts other values than\n\
+                     expected = {expected}\nactual = {actual}"
                 ));
             }
             !covered

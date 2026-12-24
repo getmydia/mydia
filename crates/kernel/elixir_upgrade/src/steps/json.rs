@@ -312,6 +312,7 @@ fn is_text_of(raw: &RawValue, value: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::sync::OnceLock;
 
     use mydia_db::harness::{TestDb, backends};
     use serde_json::json;
@@ -336,6 +337,7 @@ mod tests {
                         backend,
                         now: chrono::Utc::now(),
                         dirs: &dirs,
+                        written: &OnceLock::new(),
                     };
                     let (explain, after) = match backend {
                         Backend::Sqlite => ("EXPLAIN QUERY PLAN", "7"),

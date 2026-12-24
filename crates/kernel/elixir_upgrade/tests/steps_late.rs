@@ -388,12 +388,49 @@ async fn an_unwritable_archive_keeps_the_tables() {
     }
 }
 
-/// The tables go only after the whole archive is written, and a start that
-/// failed after that leaves an archive the next one does not touch.
+/// Reading the last table fails, when the files of the others are written.
 #[tokio::test]
-async fn a_retry_keeps_the_earlier_archive() {
+async fn an_archive_that_fails_halfway_leaves_nothing() {
     for backend in backends() {
         let db = Before::step(ARCHIVE, NEWEST, backend).await;
+        let before = removed_rows(&db).await;
+        // Two ways to a column that cannot be read.
+        db.execute(match backend {
+            Backend::Sqlite => {
+                "ALTER TABLE studios ADD COLUMN broken INTEGER \
+                 GENERATED ALWAYS AS (abs(-9223372036854775807 - 1))"
+            }
+            Backend::Postgres => {
+                "ALTER TABLE studios ADD COLUMN broken int4range DEFAULT int4range(1, 2)"
+            }
+        })
+        .await;
+        let error = db.try_run(&to_folder(&db)).await.unwrap_err().to_string();
+        assert!(error.contains("tables: studios: "), "{backend:?}: {error}");
+        assert_eq!(archives(db.folder.path()), Vec::<PathBuf>::new());
+
+        db.execute("ALTER TABLE studios DROP COLUMN broken").await;
+        assert_eq!(removed_rows(&db).await, before, "{backend:?}");
+    }
+}
+
+fn to_folder(db: &Before) -> Dirs {
+    Dirs {
+        configured: Some(db.folder.path().to_owned()),
+        fallback: PathBuf::from("unused"),
+    }
+}
+
+/// The archive is complete and the tables but one are dropped when the step
+/// fails. Nothing is committed, so the archive goes, or each restart would
+/// leave another; one from before stays.
+#[tokio::test]
+async fn a_step_that_fails_after_the_archive_removes_only_its_own() {
+    for backend in backends() {
+        let db = Before::step(ARCHIVE, NEWEST, backend).await;
+        let earlier = db.folder.path().join("archives/mba-20260101T000000000000Z");
+        std::fs::create_dir_all(&earlier).unwrap();
+        std::fs::write(earlier.join("studios.ndjson"), "{}\n").unwrap();
         // Keeps the last table from being dropped.
         let kind = match backend {
             Backend::Sqlite => "TEXT",
@@ -404,18 +441,54 @@ async fn a_retry_keeps_the_earlier_archive() {
              INSERT INTO shelf SELECT id FROM studios"
         ))
         .await;
+        let before = removed_rows(&db).await;
+        for _ in 0..2 {
+            let error = db.try_run(&to_folder(&db)).await.unwrap_err().to_string();
+            assert!(error.contains("20260815221245"), "{error}");
+            assert_eq!(removed_rows(&db).await, before, "{backend:?}");
+            assert_eq!(archives(db.folder.path()), std::slice::from_ref(&earlier));
+        }
+        db.execute("DROP TABLE shelf").await;
+        db.run().await;
+        let [kept, new] = archives(db.folder.path()).try_into().unwrap();
+        assert_eq!(kept, earlier);
+        assert_eq!(read_archive(&new), before, "{backend:?}");
+    }
+}
+
+/// Whether a commit that reports an error happened is unknown, and the tables
+/// may be gone.
+#[tokio::test]
+async fn a_failed_commit_keeps_the_archive() {
+    for backend in backends() {
+        let db = Before::step(ARCHIVE, NEWEST, backend).await;
+        // Checked at the commit only.
+        db.execute(match backend {
+            Backend::Sqlite => {
+                "CREATE TABLE shelf (studio_id TEXT REFERENCES studios (id) \
+                 DEFERRABLE INITIALLY DEFERRED); \
+                 INSERT INTO shelf SELECT id FROM studios"
+            }
+            Backend::Postgres => {
+                "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS \
+                 $$ BEGIN RAISE EXCEPTION 'refused'; END $$; \
+                 CREATE CONSTRAINT TRIGGER refuse AFTER INSERT ON schema_migrations \
+                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refuse()"
+            }
+        })
+        .await;
         let first_rows = removed_rows(&db).await;
-        let dirs = Dirs {
-            configured: Some(db.folder.path().to_owned()),
-            fallback: PathBuf::from("unused"),
-        };
-        let error = db.try_run(&dirs).await.unwrap_err().to_string();
-        assert!(error.contains("20260815221245"), "{error}");
+        db.try_run(&to_folder(&db)).await.unwrap_err();
         assert_eq!(removed_rows(&db).await, first_rows, "{backend:?}");
         let [first] = archives(db.folder.path()).try_into().unwrap();
         assert_eq!(read_archive(&first), first_rows, "{backend:?}");
 
-        db.execute("DROP TABLE shelf").await;
+        // The next start writes its own, and leaves that one alone.
+        db.execute(match backend {
+            Backend::Sqlite => "DROP TABLE shelf",
+            Backend::Postgres => "DROP TRIGGER refuse ON schema_migrations",
+        })
+        .await;
         db.execute("UPDATE studios SET name = 'Renamed since'")
             .await;
         let second_rows = removed_rows(&db).await;
@@ -658,7 +731,16 @@ async fn one_path_makes_one_candidate() {
         for (n, path) in [(1, "/tide"), (2, "/ebb")] {
             add_library(&db, n, path, "movies").await;
         }
-        // The one with more attached wins, whatever its age.
+        // The one with a match wins, whatever else.
+        for n in [40, 41, 42] {
+            add_file(&db, n, None, Some(1), Some("d.mkv")).await;
+            set_file(&db, n, &format!("size = {n}")).await;
+        }
+        set_file(&db, 41, "inserted_at = '2025-06-09T12:00:00Z'").await;
+        add_match(&db, 41, "title, attempts", "'Low Ebb', 3").await;
+        add_dependent(&db, "subtitles", 101, 42, "y").await;
+        add_dependent(&db, "subtitles", 102, 42, "z").await;
+        // Then the one with more attached, whatever its age.
         add_file(&db, 10, None, Some(1), Some("a.mkv")).await;
         add_file(&db, 11, None, Some(1), Some("a.mkv")).await;
         set_file(&db, 11, "size = 11, inserted_at = '2025-06-09T12:00:00Z'").await;
@@ -683,12 +765,28 @@ async fn one_path_makes_one_candidate() {
                 "1|a.mkv|__root__|11|0|2025-06-09",
                 "1|b.mkv|__root__|21|0|2025-06-01",
                 "1|c.mkv|__root__|0|2025-06-01",
+                "1|d.mkv|__root__|41|Low Ebb|3|2025-06-09",
                 "2|b.mkv|__root__|0|2025-06-01",
             ],
             "{backend:?}"
         );
-        assert_warned_of(&warnings, &[10, 20, 22, 32]);
+        assert_warned_of(&warnings, &[10, 20, 22, 32, 40, 42]);
+        // What was attached to them, the ones moved included.
+        for (n, rows) in [(11, 1), (42, 2)] {
+            assert!(
+                logs_attached(&warnings.join("\n"), "subtitles", n, rows),
+                "{n}: {warnings:?}"
+            );
+        }
     }
+}
+
+/// Whether `log` counts the rows of `table` deleted with file `n`.
+fn logs_attached(log: &str, table: &str, n: usize, rows: usize) -> bool {
+    log.lines().any(|line| {
+        line.contains(&format!("table=\"{table}\" media_file=\"{}\"", id(n)))
+            && line.ends_with(&format!(" rows={rows}"))
+    })
 }
 
 /// That each of these test rows is named by a warning of its own.
@@ -866,6 +964,9 @@ async fn duplicates_fold_into_the_one_with_most_attached() {
         assert_eq!(supersedes(12).await, None, "{backend:?}");
         for loser in [10, 11] {
             assert!(log.contains(&format!("id=\"{}\"", id(loser))), "{log}");
+        }
+        for (at, (table, _)) in DEPENDENTS.iter().enumerate() {
+            assert_eq!(logs_attached(&log, table, 10, 1), at > 0, "{table}: {log}");
         }
         // The index.
         assert!(!db.accepts(&copy_of(12, 50, "relative_path")).await);
