@@ -297,16 +297,23 @@ pub fn retention_days(config: &mydia_config::Config) -> i64 {
         .unwrap_or(30)
 }
 
-fn metadata_map(text: Option<&str>) -> Map<String, Value> {
-    match text.and_then(|t| serde_json::from_str(t).ok()) {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
+/// `None` when there is something else than a JSON object. NULL and an empty
+/// text are an empty one.
+fn readable_map(text: Option<&str>) -> Option<Map<String, Value>> {
+    let text = text.filter(|text| !text.is_empty()).unwrap_or("{}");
+    serde_json::from_str(text).ok()
 }
 
-/// `trash_state/1` from the row's markers.
+fn metadata_map(text: Option<&str>) -> Map<String, Value> {
+    readable_map(text).unwrap_or_default()
+}
+
+/// `trash_state/1` from the row's markers. Metadata that cannot be read may
+/// hold one, and is no reason to delete the file in the library.
 fn trash_state(m: &media_files::Model) -> TrashState {
-    let meta = metadata_map(m.metadata.as_deref());
+    let Some(meta) = readable_map(m.metadata.as_deref()) else {
+        return TrashState::Missing;
+    };
     match meta.get("trashed_path") {
         Some(Value::String(p)) if !p.is_empty() => TrashState::Moved(p.clone()),
         _ if meta.get("trashed_missing") == Some(&Value::Bool(true)) => TrashState::Missing,

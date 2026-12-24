@@ -20,7 +20,7 @@ use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends};
-use mydia_db::types::DbUuid;
+use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::EventBus;
 use mydia_http::Feature as _;
 use mydia_jobs::{Engine, Jobs};
@@ -36,7 +36,8 @@ use mydia_library::trash::{
     TrashReason, TrashedFileRestored,
 };
 use mydia_library::{Library, LibraryFeature};
-use sea_orm::EntityTrait as _;
+use sea_orm::ActiveValue::Set;
+use sea_orm::{ActiveModelTrait as _, EntityTrait as _};
 use uuid::Uuid;
 
 /// Library roots by id, as the settings slice would answer.
@@ -388,6 +389,61 @@ async fn sweep_acts_on_the_audit_shown_and_leaves_new_orphans_alone() {
         let swept = e.library.trash_sweep(&after).await.unwrap();
         assert_eq!((swept.swept, swept.bytes, swept.skipped), (1, 5, 0));
         assert!(!container.exists());
+    }
+}
+
+/// Without a marker the file is at its place in the library, and purging
+/// deletes it there. Metadata nobody can read is no evidence of that.
+#[tokio::test]
+async fn a_purge_deletes_nothing_on_unreadable_metadata() {
+    let huge = format!(
+        r#"{{"trashed_path": "/tide/a.mkv", "n": 1{}}}"#,
+        "0".repeat(400)
+    );
+    let cases = [
+        (None, false),
+        (Some(""), false),
+        (Some("{}"), false),
+        (Some(r#"{"container": "mkv"}"#), false),
+        (Some(r#"{"trashed_missing": true}"#), true),
+        (Some(r#"{"trashed_path": "/tide/.."#), true),
+        (Some("not json"), true),
+        (Some("[]"), true),
+        (Some("null"), true),
+        (Some(huge.as_str()), true),
+    ];
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("library");
+        let fx = Fixture::new(db.db());
+        let lib_id = fx.insert_library_path(root.to_str().unwrap()).await;
+        let e = env(db.db(), &[(lib_id, root.display().to_string())], None, None);
+        for by_job in [false, true] {
+            let mut files = Vec::new();
+            for (metadata, stays) in cases {
+                let id = movie_file(db.db(), lib_id, 1).await;
+                let trashed = media_files::ActiveModel {
+                    id: Set(DbUuid(id)),
+                    trashed_at: Set(Some(UtcSeconds::new(start() - TimeDelta::days(90)))),
+                    metadata: Set(metadata.map(str::to_owned)),
+                    ..Default::default()
+                };
+                trashed.update(db.db().conn()).await.unwrap();
+                files.push((id, write(&root, id, b"a"), metadata, stays));
+            }
+            if by_job {
+                let purged = e.library.purge_old_trashed_media_files(30).await;
+                assert_eq!(purged.unwrap(), cases.len() as u64);
+            }
+            for (id, file, metadata, stays) in files {
+                if !by_job {
+                    e.library.purge_media_file(id).await.unwrap();
+                }
+                assert!(row(db.db(), id).await.is_none());
+                assert_eq!(file.exists(), stays, "{backend:?}: {metadata:?}");
+            }
+        }
     }
 }
 
