@@ -120,7 +120,35 @@ pub(super) async fn fold_duplicate_media_files(ctx: &StepCtx<'_>) -> Result<(), 
     Ok(())
 }
 
+/// A subtitle's timing correction is saved under its id. Moves those of the
+/// loser's subtitles that the winner has too to the winner's ids, before the
+/// subtitles are deleted. A `track_ref` that is no such id, as an embedded
+/// track's number, stays, and so does one whose new name is taken.
+async fn repoint_corrections(
+    ctx: &StepCtx<'_>,
+    loser: &File,
+    winner: &File,
+) -> Result<(), StepError> {
+    let (from, to) = (ctx.id_parameter("$1"), ctx.id_parameter("$2"));
+    // One at most: a file has each hash once.
+    let same = format!(
+        "SELECT CAST(kept.id AS TEXT) FROM subtitles AS gone \
+         JOIN subtitles AS kept ON kept.subtitle_hash = gone.subtitle_hash \
+         WHERE gone.media_file_id = {from} AND kept.media_file_id = {to} \
+         AND CAST(gone.id AS TEXT) = subtitle_track_settings.track_ref"
+    );
+    let sql = format!(
+        "UPDATE subtitle_track_settings SET track_ref = ({same}) \
+         WHERE media_file_id = {from} AND EXISTS ({same}) AND NOT EXISTS (\
+         SELECT 1 FROM subtitle_track_settings AS taken \
+         WHERE taken.media_file_id = {from} AND taken.track_ref = ({same}))"
+    );
+    let both = [loser.id.as_str().into(), winner.id.as_str().into()];
+    ctx.execute(&sql, both).await
+}
+
 async fn fold(ctx: &StepCtx<'_>, loser: &File, winner: &File) -> Result<(), StepError> {
+    repoint_corrections(ctx, loser, winner).await?;
     let (from, to) = (ctx.id_parameter("$1"), ctx.id_parameter("$2"));
     let both = || [loser.id.as_str().into(), winner.id.as_str().into()];
     for (table, keys) in DEPENDENTS {

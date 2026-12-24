@@ -978,6 +978,65 @@ async fn duplicates_fold_into_the_one_with_most_attached() {
     }
 }
 
+/// A subtitle's timing correction is saved under its id, and of two files' same
+/// subtitle one is deleted.
+#[tokio::test]
+async fn a_timing_correction_follows_its_subtitle() {
+    for (release, backend) in shapes(NEWEST) {
+        let db = Before::step(DUPLICATES, release, backend).await;
+        add_library(&db, 1, "/tide", "movies").await;
+        add_item(&db, 2, "movie").await;
+        for n in [10, 12] {
+            add_file(&db, n, Some(("media_item_id", 2)), Some(1), Some("a.mkv")).await;
+        }
+        for (n, hash) in [(120, "a"), (121, "b"), (122, "c"), (123, "only here")] {
+            add_dependent(&db, "subtitles", n, 12, hash).await;
+        }
+        for (n, hash) in [(100, "a"), (101, "b"), (102, "c"), (103, "only there")] {
+            add_dependent(&db, "subtitles", n, 10, hash).await;
+        }
+        // So that 12 has the most attached and is kept.
+        for n in 130..140 {
+            add_dependent(&db, "subtitles", n, 12, &format!("more {n}")).await;
+        }
+        // The kept file has its own for `b`, and the other one has one for `c`
+        // under both ids. An embedded track goes by its number.
+        let settings = [
+            (201, 10, id(100)),
+            (202, 10, id(101)),
+            (203, 12, id(121)),
+            (204, 10, id(102)),
+            (205, 10, id(122)),
+            (206, 10, id(103)),
+            (207, 10, "3".to_owned()),
+            (208, 12, "4".to_owned()),
+        ];
+        for (n, file, track) in &settings {
+            add_dependent(&db, "subtitle_track_settings", *n, *file, track).await;
+        }
+
+        db.run().await;
+
+        let kept = numbers(&db, "media_files", "id").await;
+        assert_eq!(kept, BTreeSet::from([12]), "{release} on {backend:?}");
+        let mut tracks = BTreeMap::new();
+        for n in attached(&db, "subtitle_track_settings", 12).await {
+            let track = text(&db, "subtitle_track_settings", "track_ref", n).await;
+            tracks.insert(n, track.unwrap());
+        }
+        let expected = [
+            (201, id(120)),
+            (203, id(121)),
+            (204, id(102)),
+            (205, id(122)),
+            (206, id(103)),
+            (207, "3".to_owned()),
+            (208, "4".to_owned()),
+        ];
+        assert_eq!(tracks, BTreeMap::from(expected), "{release} on {backend:?}");
+    }
+}
+
 /// An `INSERT` of file `n` again as file `new`, not trashed.
 fn copy_of(n: usize, new: usize, relative: &str) -> String {
     format!(
