@@ -274,7 +274,7 @@ async fn writes_configuration(admin: &Admin) {
     admin
         .create_and_update(
             "/api/v1/settings/library-paths",
-            json!({"path": folder.path(), "type": "movies", "monitored": false}),
+            json!({"path": to_stored(folder.path()), "type": "movies", "monitored": false}),
             json!({"scan_interval": 7200}),
         )
         .await;
