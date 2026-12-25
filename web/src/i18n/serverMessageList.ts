@@ -67,6 +67,7 @@ export const VALIDATION_MESSAGES: readonly string[] = [
 /** Whole messages. Domain `errors`. */
 export const ERROR_MESSAGES: readonly string[] = [
   "%{key} has an unsupported value: %{value}.",
+  "%{key}: set via the %{env} environment variable, not the database",
   "A link for this user already exists on this server",
   "A request for this media is already pending",
   "A secure connection to the server that has the Prowlarr-based engine could not be made. Check this server's clock, and any proxy that inspects traffic.",

@@ -16051,7 +16051,7 @@ msgid "These files will be skipped"
 msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx
-msgid "These rows name a setting that no longer exists, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe."
+msgid "These rows name a setting that no longer exists or can't be changed here, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe."
 msgstr ""
 
 #: web/src/features/media_servers/PluginServers.tsx

@@ -9,6 +9,10 @@ msgid "%{key} has an unsupported value: %{value}."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "%{key}: set via the %{env} environment variable, not the database"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "A link for this user already exists on this server"
 msgstr ""
 

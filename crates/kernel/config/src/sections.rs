@@ -22,8 +22,8 @@ pub trait Section: serde::de::DeserializeOwned + Serialize + Default {
     /// `(ENV_VAR, "dotted.key")` pairs. When several variables map to the same
     /// key, the one listed first wins.
     const ENV: &'static [(&'static str, &'static str)];
-    /// Dotted keys fixed before the database is read, whose `config_settings`
-    /// rows never apply.
+    /// Dotted keys fixed at boot, before the database is read: their
+    /// `config_settings` rows never apply, and a reload keeps their YAML value.
     const BOOT_KEYS: &'static [&'static str] = &[];
 
     /// A value with every field populated, whose field types guide parsing

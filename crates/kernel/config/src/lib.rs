@@ -180,6 +180,22 @@ impl Config {
         section
     }
 
+    /// Puts the YAML values of the section's [`Section::BOOT_KEYS`] back to
+    /// those of `running`, the config being replaced.
+    fn keep_boot_keys<S: Section>(&mut self, running: &Config) {
+        let field = |key: &'static str| key.split_once('.').map_or(key, |(_, field)| field);
+        let table = |yaml: &Dict| yaml.get(S::KEY).and_then(Value::as_dict).cloned();
+        let before = table(&running.layers.yaml).unwrap_or_default();
+        let mut now = table(&self.layers.yaml).unwrap_or_default();
+        for key in S::BOOT_KEYS {
+            match before.get(field(key)) {
+                Some(value) => now.insert(field(key).to_owned(), value.clone()),
+                None => now.remove(field(key)),
+            };
+        }
+        self.layers.yaml.insert(S::KEY.to_owned(), Value::from(now));
+    }
+
     /// Whether skipped rows of section `key` are not logged yet; marks them.
     fn first_warning(&self, key: &'static str) -> bool {
         self.warned

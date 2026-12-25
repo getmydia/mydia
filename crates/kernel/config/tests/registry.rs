@@ -324,6 +324,16 @@ async fn reload_picks_up_new_overlay_rows_and_keeps_old_config_on_error() {
             4000
         );
 
+        // The listener keeps the port it bound until a restart, whatever the
+        // file says now; the rest of the file applies.
+        std::fs::write(&yaml_path, "server:\n  port: 4100\n  url_scheme: https\n").unwrap();
+        handle.reload(t.db()).await.unwrap();
+        let server = handle.current().section::<ServerConfig>().unwrap();
+        assert_eq!((server.port, server.url_scheme.as_str()), (4000, "https"));
+        let port = SettingDef::new("server.port", "server", "Port", SettingKind::Int).read_only();
+        let r = handle.current().resolve_def(&port);
+        assert_eq!((r.value, r.source), (Some(json!(4000)), Source::Default));
+
         // A broken YAML file fails the reload and keeps the old config.
         std::fs::write(&yaml_path, "server: [").unwrap();
         assert!(handle.reload(t.db()).await.is_err());

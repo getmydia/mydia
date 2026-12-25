@@ -156,7 +156,7 @@ export function SettingsPage() {
             <h3 className="font-bold">{t("Some saved settings are not being applied")}</h3>
             <p className="text-sm">
               {t(
-                "These rows name a setting that no longer exists, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe.",
+                "These rows name a setting that no longer exists or can't be changed here, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe.",
               )}
             </p>
             <ul className="mt-3 space-y-2">
@@ -166,7 +166,7 @@ export function SettingsPage() {
                   id={`invalid-config-setting-${item.key.replaceAll(".", "-")}`}
                   className="flex items-center justify-between gap-3"
                 >
-                  <span className="font-mono text-sm">{item.reason}</span>
+                  <span className="font-mono text-sm">{serverText(item.reason)}</span>
                   <RowAction
                     id={`delete-invalid-config-setting-${item.key.replaceAll(".", "-")}`}
                     icon="trash"
