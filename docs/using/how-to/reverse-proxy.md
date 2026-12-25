@@ -62,7 +62,7 @@ there would stop working.
 
 !!! warning "OIDC login expects https"
     The OIDC redirect URI is always `https://{PHX_HOST}/auth/oidc/callback`, whatever
-    `URL_SCHEME` says. If you serve Mydia over plain http, set `OIDC_REDIRECT_URI`: see
+    `URL_SCHEME` says, with `URL_HOST` in place of `PHX_HOST` when both are set. If you serve Mydia over plain http, set `OIDC_REDIRECT_URI`: see
     [SSO / OIDC](sso-oidc.md#redirect-uri).
 
 ## Live Updates

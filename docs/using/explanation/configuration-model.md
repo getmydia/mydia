@@ -82,8 +82,9 @@ whenever a setting is saved in the admin UI, so an edit can take effect then.
 Restart after editing it to be sure. The environment is only read at startup.
 
 Single sign-on has one trap. The Settings page has a switch for OIDC, but the
-provider itself is described by `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
-`OIDC_CLIENT_SECRET`, which the page does not show. Turning the switch on without
+provider itself is described by `OIDC_ISSUER` (or its older form,
+`OIDC_DISCOVERY_DOCUMENT_URI`), `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, which
+the page does not show. Turning the switch on without
 them is refused, and turning it off does not take SSO away: the login page
 offers it whenever those three values are set. Configure OIDC through the
 environment or the YAML file; see the [SSO how-to](../how-to/sso-oidc.md).

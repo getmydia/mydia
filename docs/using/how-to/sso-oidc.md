@@ -216,8 +216,9 @@ Required scopes:
 
 ## Redirect URI
 
-If you do not set one, Mydia derives the redirect URI from `PHX_HOST`, always with
-https on the default port:
+If you do not set one, Mydia derives the redirect URI from `PHX_HOST` (or
+`URL_HOST`, the same setting, which wins when both are set), always with https on
+the default port:
 
 ```
 https://{PHX_HOST}/auth/oidc/callback
@@ -271,7 +272,7 @@ OIDC_REDIRECT_URI=https://mydia.example.com/auth/oidc/callback
 
 1. Check cookie settings
 2. Verify HTTPS configuration
-3. Check `PHX_HOST` matches your domain
+3. Check `PHX_HOST` (or `URL_HOST`, which wins when both are set) matches your domain
 
 ## Testing
 

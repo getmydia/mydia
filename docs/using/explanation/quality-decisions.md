@@ -76,7 +76,8 @@ short on purpose:
   the item's title, its original title or one of its alternative titles, ignoring
   case and punctuation, and a movie's year may be off by at most one. A release
   whose relevance score reaches zero goes too. Localised titles that the
-  metadata does not list are the usual innocent victims.
+  metadata does not list are the usual innocent victims. Manual search still
+  lists such releases, below the ones that match.
 - The release breaks a limit in the profile: outside the minimum and maximum
   resolution, outside the size range, no HDR when the profile requires it, or a
   release type on the **Exclude** tab such as CAM. Automatic searches and

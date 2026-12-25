@@ -417,7 +417,7 @@ when there was no watch to clear.
 | `tmdb-id`, `tvdb-id` | `option<s64>` | |
 | `season-number`, `episode-number` | `option<u32>` | |
 | `watched` | `bool` | `false` clears the watch. |
-| `position-seconds` | `option<u32>` | Resume position. |
+| `position-seconds` | `option<u32>` | Resume position. A value above 2147483647 is ignored. |
 | `duration-seconds` | `option<u32>` | Runtime. |
 | `watched-at` | `option<string>` | RFC 3339. |
 
@@ -609,7 +609,7 @@ waiting write expires after an hour.
 | `collection-update` | `{"id": "..."}` |
 | `collection-add-items` | `{"added": n}` |
 | `collection-remove-items` | `{"removed": n}` |
-| `mark-watched-state` | `{"status": "changed"}` or `{"status": "already-watched"}` |
+| `mark-watched-state` | `{"status": "changed"}`, also when nothing had to change |
 | `add-favorite` | `{"status": "changed"}` or `{"status": "already-favorited"}` |
 
 ### media-add

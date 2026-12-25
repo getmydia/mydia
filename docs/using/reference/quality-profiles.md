@@ -73,13 +73,13 @@ Some fields are limits rather than preferences: minimum and maximum resolution, 
 
 | Field | Meaning |
 |-------|---------|
-| Preferred resolutions | The resolutions you accept. **Required, and must not be empty.** |
+| Preferred resolutions | The resolutions ranked first. Others can still be grabbed when nothing better is left; the two limits below are what rules them out. **Required, and must not be empty.** |
 | Minimum resolution | [Hard limit](#hard-limits): releases below this are never grabbed automatically |
 | Maximum resolution | [Hard limit](#hard-limits): releases above this are never grabbed automatically |
 
 Accepted values: `360p`, `480p`, `576p`, `720p`, `1080p`, `2160p`, `4320p`.
 
-**Preferred resolutions is the decisive field in the whole profile.** It is compared ahead of every score during release selection, so among releases that match the title and your audio language equally well, one at a resolution you have not listed cannot outrank one you have. If you would accept more than one resolution, list them all. The highest listed resolution wins, whatever order you ticked them in.
+**Preferred resolutions is the decisive field in the whole profile.** It is compared ahead of every score during release selection, so among releases that match the title and your audio language equally well, one at a resolution you have not listed cannot outrank one you have. If you want more than one resolution, list them all. The highest listed resolution wins, whatever order you ticked them in.
 
 ### File Size Limits
 

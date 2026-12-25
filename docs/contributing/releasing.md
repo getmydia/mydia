@@ -167,7 +167,8 @@ rehearsal builds everything from master without side effects:
 gh workflow run release.yml --repo getmydia/mydia -f dry_run=true
 ```
 
-A rehearsal builds every image without pushing to ghcr, builds every player
+A rehearsal builds every server image without pushing to ghcr, except the `-pg`
+variant, which is only put together from the pushed images in a real release. It builds every player
 artifact, packs the server archives, and generates and validates the appcast. It
 signs and notarizes the macOS server binary only when all the Apple secrets are
 set, and builds it unsigned otherwise. It skips signing and
