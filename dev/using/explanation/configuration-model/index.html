@@ -3695,9 +3695,10 @@ The provenance badges are what make this recoverable, but the complexity is real
 and it is the price of the feature.</p>
 <p><strong>Not every setting can honour it, and some never will.</strong> The port, the
 listening address and the choice of database are fixed when the server starts,
-so the database layer has no say in them. The Settings page still lists the port
-and host. A value saved there is stored but does not move the server: use <code>PORT</code>
-and <code>LISTEN_ADDRESS</code>.</p>
+so the database layer has no say in them. The Settings page shows the port and
+address in use but does not let you edit them: use <code>PORT</code> and <code>LISTEN_ADDRESS</code>.
+A value saved there by an older release is ignored and listed at the top of the
+page, where you can delete it.</p>
 <p><strong>Validation has to be forgiving.</strong> The merged configuration is validated before
 the server starts, which means a validation failure is a boot failure.
 That is the right place for validation, but it makes rejecting a bad value
