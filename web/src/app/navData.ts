@@ -14,7 +14,7 @@ import { registerEventInvalidations } from "./events";
 export type ShellFlags = components["schemas"]["ShellFlags"];
 export type ExecutingJob = components["schemas"]["ExecutingJobView"];
 
-/** The process-wide switches; both on until the server answers (its defaults). */
+/** The process-wide switches; all on until the server answers (its defaults). */
 export const shellFlagsQuery = queryOptions({
   queryKey: ["nav", "flags"],
   queryFn: async (): Promise<ShellFlags> => {
@@ -27,7 +27,14 @@ export const shellFlagsQuery = queryOptions({
   staleTime: 5 * 60_000,
 });
 
-const DEFAULT_FLAGS: ShellFlags = { player_enabled: true, import_lists_enabled: true };
+const DEFAULT_FLAGS: ShellFlags = {
+  player_enabled: true,
+  import_lists_enabled: true,
+  feedback_enabled: true,
+};
+
+// "Show Send feedback button" is a setting.
+registerEventInvalidations("settings.config_reloaded", [shellFlagsQuery.queryKey]);
 
 export function useShellFlags(): ShellFlags {
   return useQuery(shellFlagsQuery).data ?? DEFAULT_FLAGS;

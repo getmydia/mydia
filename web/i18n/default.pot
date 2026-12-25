@@ -1053,6 +1053,10 @@ msgstr ""
 msgid "%{selected}/%{total} selected"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "%{size} / %{limit} bytes"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "%{size} bytes"
 msgstr ""
@@ -3048,6 +3052,10 @@ msgstr ""
 msgid "Buffering..."
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Bug report"
+msgstr ""
+
 #: web/src/features/collections/NewSectionPage.tsx
 msgid "Build a smart collection with your own rules, then use \"Pin to sidebar\" on it to add it here."
 msgstr ""
@@ -3216,6 +3224,7 @@ msgstr ""
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
 #: web/src/features/system/AdminErrorsPage.tsx
 #: web/src/features/system/AdminJobsPage.tsx
+#: web/src/features/system/FeedbackModal.tsx
 msgid "Cancel"
 msgstr ""
 
@@ -4368,6 +4377,10 @@ msgstr ""
 msgid "Connection trust is not verified (no host-key checking) — only connect to hosts you control."
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Contact (optional)"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePasskeys.tsx
 #: web/src/features/library/PosterCard.tsx
 #: web/src/features/onboarding/StepFrame.tsx
@@ -4665,6 +4678,10 @@ msgstr ""
 
 #: web/src/features/onboarding/StepFrame.tsx
 msgid "Could not save. Please try again."
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Could not send feedback. Please try again later."
 msgstr ""
 
 #: web/src/features/library/detail/fileMenu.tsx
@@ -6071,6 +6088,10 @@ msgstr[1] ""
 msgid "Email"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Email, GitHub handle, Discord, or anything you prefer"
+msgstr ""
+
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgctxt "subtitle origin"
 msgid "Embedded"
@@ -7024,6 +7045,26 @@ msgstr ""
 msgid "Feedback"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback is rate limited. Try again in %{count} second."
+msgid_plural "Feedback is rate limited. Try again in %{count} seconds."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback is rate limited. Try again in about %{count} minute."
+msgid_plural "Feedback is rate limited. Try again in about %{count} minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback is rate limited. Try again later."
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback service is temporarily unavailable. Please try again later."
+msgstr ""
+
 #: web/src/features/library/detail/EpisodesFetching.tsx
 msgid "Fetching episodes..."
 msgstr ""
@@ -7709,6 +7750,10 @@ msgstr ""
 
 #: web/src/features/collections/SectionPage.tsx
 msgid "Icon"
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Idea"
 msgstr ""
 
 #: web/src/features/library/ImportPage.tsx
@@ -9095,6 +9140,7 @@ msgid "Memory"
 msgstr ""
 
 #: web/src/features/system/AdminErrorsPage.tsx
+#: web/src/features/system/FeedbackModal.tsx
 msgid "Message"
 msgstr ""
 
@@ -11985,6 +12031,10 @@ msgstr ""
 msgid "Query:"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Question"
+msgstr ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Queue is empty"
 msgstr ""
@@ -14289,6 +14339,11 @@ msgstr[1] ""
 msgid "Send %{files} from %{items} to Review?"
 msgstr ""
 
+#: web/src/app/Sidebar.tsx
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Send feedback"
+msgstr ""
+
 #: web/src/features/settings/ProxySection.tsx
 msgid "Send requests through"
 msgstr ""
@@ -15609,6 +15664,10 @@ msgstr ""
 msgid "Text in the image"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Thanks, feedback sent."
+msgstr ""
+
 #: web/src/features/plugins/PluginActivityPage.tsx
 msgid "That change can no longer be undone."
 msgstr ""
@@ -16868,6 +16927,11 @@ msgctxt "download client"
 msgid "Type"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgctxt "feedback"
+msgid "Type"
+msgstr ""
+
 #: web/src/features/indexers/CardigannLibrary.tsx
 #: web/src/features/indexers/IndexerModal.tsx
 msgctxt "indexer type"
@@ -17734,6 +17798,10 @@ msgstr ""
 msgid "What happened"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "What happened, what did you expect, or what would make Mydia better?"
+msgstr ""
+
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "What to clean up"
 msgstr ""
@@ -17911,6 +17979,10 @@ msgstr ""
 msgid "You already have a collection with this name."
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "You can either"
+msgstr ""
+
 #: web/src/features/accounts/SetupPage.tsx
 msgid "You can log in with OIDC - the first user will automatically become an admin."
 msgstr ""
@@ -18016,6 +18088,10 @@ msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Your media library is empty. Start by adding movies or TV shows."
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Your message and optional contact info are sent to the Mydia developer along with this instance's UUID and Mydia version. Your library, file paths, account, and request history are NOT sent."
 msgstr ""
 
 #: web/src/features/accounts/AdminApiKeysPage.tsx
@@ -18731,6 +18807,10 @@ msgstr ""
 msgid "or enter code"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "or send feedback directly through this form."
+msgstr ""
+
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "owner"
 msgstr ""
@@ -18913,6 +18993,10 @@ msgstr ""
 
 #: web/src/features/collections/labels.ts
 msgid "sort.field '%{value}' is invalid"
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "start a GitHub discussion"
 msgstr ""
 
 #: web/src/features/plugins/PluginStoreModal.tsx

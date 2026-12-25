@@ -24,6 +24,11 @@ use crate::crash_reporter::{CrashReporter, CrashStats};
 use crate::errors::{
     ErrorDetailView, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
 };
+use crate::feedback::FeedbackType;
+use crate::feedback::api::{
+    self as feedback, FeedbackFailure, FeedbackFailureCode, FeedbackFailureDetail,
+    SendFeedbackRequest,
+};
 use crate::health::{HealthAlert, HealthAlerts};
 use crate::hooks::ChangelogSeen;
 use crate::jobs_admin::{
@@ -64,6 +69,7 @@ pub(crate) fn routes() -> Router<AppState> {
             "/crash-reports",
             get(get_crash_reports).delete(clear_crash_reports),
         )
+        .route("/feedback", post(feedback::send_feedback))
         .route("/tools", get(tools_status))
         .route("/tools/retry", post(retry_tools))
 }
@@ -95,6 +101,7 @@ pub(crate) fn routes() -> Router<AppState> {
         mark_changelog_seen,
         get_crash_reports,
         clear_crash_reports,
+        feedback::send_feedback,
         tools_status,
         retry_tools
     ),
@@ -132,6 +139,11 @@ pub(crate) fn routes() -> Router<AppState> {
         ChangelogNotice,
         ChangelogResponse,
         CrashStats,
+        SendFeedbackRequest,
+        FeedbackType,
+        FeedbackFailure,
+        FeedbackFailureDetail,
+        FeedbackFailureCode,
         ToolsStatus,
         ToolStatus
     )),

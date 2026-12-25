@@ -236,7 +236,7 @@ test("restriction_and_settings_events_refresh_what_they_change", () => {
   expect(keys()).toEqual(expect.arrayContaining([["library"], ["me"], ["admin", "users"]]));
   spy.mockClear();
   es.emit("settings.config_reloaded");
-  expect(keys()).toEqual(expect.arrayContaining([["bootstrap"]]));
+  expect(keys()).toEqual(expect.arrayContaining([["bootstrap"], ["nav", "flags"]]));
   spy.mockClear();
   es.emit("settings.library_paths_changed");
   expect(keys()).toEqual(expect.arrayContaining([["library", "library-options"]]));
@@ -306,4 +306,96 @@ test("unread_release_notes_show_a_banner_until_dismissed", async () => {
   await waitFor(() => expect(document.getElementById("changelog-banner")).toBeNull());
   expect(document.getElementById("user-menu-changelog")).not.toHaveTextContent("New");
   expect(calls.some((c) => c.path === "/api/v1/system/changelog/seen")).toBe(true);
+});
+
+const FEEDBACK_ON = {
+  body: { player_enabled: true, import_lists_enabled: true, feedback_enabled: true },
+};
+const FEEDBACK = "POST /api/v1/system/feedback";
+
+function stubFeedback(
+  reply: { status: number; body?: unknown },
+  flags: { body: unknown } = FEEDBACK_ON,
+) {
+  return stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("guest") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": flags,
+    [FEEDBACK]: reply,
+  });
+}
+
+async function openFeedback() {
+  fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
+  return screen.findByRole("dialog", { name: "Send feedback" });
+}
+
+test("sends_feedback_from_the_account_menu", async () => {
+  const calls = stubFeedback({ status: 204 });
+  renderApp("/");
+  const dialog = await openFeedback();
+  const send = within(dialog).getByRole("button", { name: "Send feedback" });
+  expect(send).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Idea" }));
+  fireEvent.change(within(dialog).getByLabelText("Message"), { target: { value: "Dark mode" } });
+  fireEvent.change(within(dialog).getByLabelText("Contact (optional)"), {
+    target: { value: " me@example.com " },
+  });
+  fireEvent.click(send);
+
+  expect(await screen.findByText("Thanks, feedback sent.")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Send feedback" })).not.toBeInTheDocument();
+  const sent = calls.filter((c) => c.path === "/api/v1/system/feedback");
+  expect(sent.map((c) => c.body)).toEqual([
+    { type: "idea", message: "Dark mode", contact: "me@example.com" },
+  ]);
+});
+
+test("a_failed_feedback_keeps_the_text_and_says_why", async () => {
+  stubFeedback({
+    status: 429,
+    body: { error: { code: "rate_limited", message: "rate limited", retry_after: 3600 } },
+  });
+  renderApp("/");
+  const dialog = await openFeedback();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Bug report" }));
+  const message = within(dialog).getByLabelText("Message");
+  fireEvent.change(message, { target: { value: "It broke" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send feedback" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Feedback is rate limited. Try again in about 60 minutes.",
+  );
+  expect(message).toHaveValue("It broke");
+});
+
+test("feedback_counts_bytes_near_the_limit", async () => {
+  stubFeedback({ status: 204 });
+  renderApp("/");
+  const dialog = await openFeedback();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Question" }));
+  const message = within(dialog).getByLabelText("Message");
+  const send = within(dialog).getByRole("button", { name: "Send feedback" });
+  fireEvent.change(message, { target: { value: "Short" } });
+  expect(within(dialog).queryByText(/4096 bytes/)).not.toBeInTheDocument();
+  fireEvent.change(message, { target: { value: "é".repeat(2048) } });
+  expect(within(dialog).getByText("4096 / 4096 bytes")).toBeInTheDocument();
+  expect(send).toBeEnabled();
+  fireEvent.change(message, { target: { value: "é".repeat(2049) } });
+  expect(within(dialog).getByText("4098 / 4096 bytes")).toBeInTheDocument();
+  expect(send).toBeDisabled();
+});
+
+test("feedback_off_hides_the_menu_item", async () => {
+  stubFeedback(
+    { status: 403 },
+    { body: { player_enabled: false, import_lists_enabled: true, feedback_enabled: false } },
+  );
+  renderApp("/");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByRole("button", { name: "Send feedback" })).not.toBeInTheDocument();
 });
