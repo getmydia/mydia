@@ -310,6 +310,8 @@ async fn torrent_ip(url: &str, vpn_exec: &str) -> LeakResponse {
         "MYDIA_PROXY_URL",
         "MYDIA_VPN_OPENVPN_PASSWORD",
         "MYDIA_VPN_WIREGUARD_PRIVATE_KEY",
+        "SECRET_KEY",
+        "JWT_SECRET_KEY",
         "SECRET_KEY_BASE",
         "GUARDIAN_SECRET_KEY",
     ] {

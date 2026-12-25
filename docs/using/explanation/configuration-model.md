@@ -124,7 +124,7 @@ and it is the price of the feature.
 listening address and the choice of database are fixed when the server starts,
 so the database layer has no say in them. The Settings page still lists the port
 and host. A value saved there is stored but does not move the server: use `PORT`
-and `PHX_IP`.
+and `LISTEN_ADDRESS`.
 
 **Validation has to be forgiving.** The merged configuration is validated before
 the server starts, which means a validation failure is a boot failure.

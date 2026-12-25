@@ -25,11 +25,14 @@ async fn config(db: &TestDb, env: &[(&str, &str)]) -> JobsConfig {
 #[test]
 fn defs_match_elixir_schema() {
     assert_eq!(POLL_INTERVAL.key, "oban.poll_interval");
-    assert_eq!(POLL_INTERVAL.env, ["OBAN_POLL_INTERVAL"]);
+    assert_eq!(
+        POLL_INTERVAL.env,
+        ["JOBS_POLL_INTERVAL", "OBAN_POLL_INTERVAL"]
+    );
     assert_eq!(POLL_INTERVAL.default, Some("1000"));
     assert_eq!(POLL_INTERVAL.category, "oban");
     assert_eq!(MAX_AGE_DAYS.key, "oban.max_age_days");
-    assert_eq!(MAX_AGE_DAYS.env, ["OBAN_MAX_AGE_DAYS"]);
+    assert_eq!(MAX_AGE_DAYS.env, ["JOBS_MAX_AGE_DAYS", "OBAN_MAX_AGE_DAYS"]);
     assert_eq!(MAX_AGE_DAYS.default, Some("7"));
     assert_eq!(settings().len(), 2);
 }
@@ -52,6 +55,18 @@ async fn defaults_env_and_stored_rows() {
         .await;
         assert_eq!(env.poll_interval, Duration::from_millis(250));
         assert_eq!(env.max_age_days, 3);
+        let renamed = config(
+            &db,
+            &[
+                ("JOBS_POLL_INTERVAL", "500"),
+                ("OBAN_POLL_INTERVAL", "250"),
+                ("JOBS_MAX_AGE_DAYS", "5"),
+                ("OBAN_MAX_AGE_DAYS", "3"),
+            ],
+        )
+        .await;
+        assert_eq!(renamed.poll_interval, Duration::from_millis(500));
+        assert_eq!(renamed.max_age_days, 5);
         // Not a positive integer: ignored, as ObanConfig ignores it.
         let bad = config(
             &db,

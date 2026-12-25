@@ -69,8 +69,6 @@ let
     MYDIA_GENERATED_DIR = "${cfg.dataDir}/generated";
     LOG_LEVEL = cfg.logLevel;
     PORT = toString cfg.port;
-    PHX_HOST = cfg.host;
-    PHX_IP = cfg.listenAddress;
     DATABASE_TYPE = cfg.database.type;
   } // optionalAttrs (config.time.timeZone != null) {
     TZ = config.time.timeZone;
@@ -126,8 +124,8 @@ let
   };
 
   serverSecrets = {
-    SECRET_KEY_BASE = cfg.secretKeyBaseFile;
-    GUARDIAN_SECRET_KEY = cfg.guardianSecretKeyFile;
+    SECRET_KEY = cfg.secretKeyBaseFile;
+    JWT_SECRET_KEY = cfg.guardianSecretKeyFile;
   } // baseSecrets // lib.listToAttrs (map
     (client: lib.nameValuePair
       "${client.prefix}_${if client.type == "sabnzbd" then "API_KEY" else "PASSWORD"}"
@@ -146,12 +144,25 @@ let
     }
   '';
 
+  # The host and listenAddress options, unless extraEnvironment or an
+  # EnvironmentFile sets the variable. That can be under its deprecated name,
+  # which would lose to the new one if both were set.
+  addressDefaults = ''
+    if [ -z "''${URL_HOST-}''${PHX_HOST-}" ]; then
+      export URL_HOST=${lib.escapeShellArg cfg.host}
+    fi
+    if [ -z "''${LISTEN_ADDRESS-}''${PHX_IP-}" ]; then
+      export LISTEN_ADDRESS=${lib.escapeShellArg cfg.listenAddress}
+    fi
+  '';
+
   startScript = pkgs.writeShellScript "mydia-start" ''
     set -euo pipefail
     ${loadSecret}
     ${lib.concatMapStrings (name: ''
       load_secret ${name} "$CREDENTIALS_DIRECTORY/${name}"
     '') (lib.attrNames serverSecrets)}
+    ${addressDefaults}
     exec ${lib.getExe' cfg.package "mydia"} serve
   '';
 
@@ -171,6 +182,7 @@ let
     ${lib.concatStrings (lib.mapAttrsToList (name: value: ''
       export ${name}=${lib.escapeShellArg value}
     '') (baseEnvironment // cfg.extraEnvironment))}
+    ${addressDefaults}
     ${lib.concatStrings (lib.mapAttrsToList (name: file: ''
       load_secret ${name} ${lib.escapeShellArg file}
     '') baseSecrets)}

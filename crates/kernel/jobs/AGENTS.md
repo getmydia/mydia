@@ -73,7 +73,7 @@ Defaults are Oban 2.24's `@unique_defaults`: period 60 s, fields `args queue wor
 
 ## Settings
 
-`src/settings.rs`: `POLL_INTERVAL` (`oban.poll_interval`, `OBAN_POLL_INTERVAL`, 1000 ms) and `MAX_AGE_DAYS` (`oban.max_age_days`, `OBAN_MAX_AGE_DAYS`, 7), category `oban`, label = key (Elixir's admin page has no label for them). The server registers `mydia_jobs::settings()` after `kernel_settings()`. `JobsConfig::from_config` reads them once at engine start (as Elixir reads them when Oban starts); non-positive values keep the default.
+`src/settings.rs`: `POLL_INTERVAL` (`oban.poll_interval`, `JOBS_POLL_INTERVAL` or the deprecated `OBAN_POLL_INTERVAL`, 1000 ms) and `MAX_AGE_DAYS` (`oban.max_age_days`, `JOBS_MAX_AGE_DAYS` or the deprecated `OBAN_MAX_AGE_DAYS`, 7), category `oban`, label = key (Elixir's admin page has no label for them). The server registers `mydia_jobs::settings()` after `kernel_settings()`. `JobsConfig::from_config` reads them once at engine start (as Elixir reads them when Oban starts); non-positive values keep the default.
 
 ## Tests
 

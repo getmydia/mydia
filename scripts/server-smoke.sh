@@ -40,8 +40,8 @@ cd "$work"
 env -u MYDIA_PLAYER_WEB_DIR -u MYDIA_GENERATED_DIR -u DATABASE_URL -u DATABASE_TYPE \
   PORT="$port" HTTPS_PORT="$((port + 1))" DATABASE_PATH="$data/mydia.db" \
   ENABLE_REMOTE_ACCESS=false \
-  SECRET_KEY_BASE="$(secret)" \
-  GUARDIAN_SECRET_KEY="$(secret)" \
+  SECRET_KEY="$(secret)" \
+  JWT_SECRET_KEY="$(secret)" \
   "$server" --data-dir "$data" serve >"$work/server.log" 2>&1 &
 pid=$!
 

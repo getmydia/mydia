@@ -46,8 +46,8 @@ out.
 
 ```bash
 sudo tee /etc/mydia.env >/dev/null <<EOF
-SECRET_KEY_BASE=$(openssl rand -hex 64)
-GUARDIAN_SECRET_KEY=$(openssl rand -hex 32)
+SECRET_KEY=$(openssl rand -hex 64)
+JWT_SECRET_KEY=$(openssl rand -hex 32)
 EOF
 sudo chmod 600 /etc/mydia.env
 ```
