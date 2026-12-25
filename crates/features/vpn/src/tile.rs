@@ -104,6 +104,7 @@ mod tests {
 
     fn up(proxy: LeakResult) -> StatusSnapshot {
         StatusSnapshot {
+            expected_up_by: None,
             vpn: VpnState::Up {
                 provider: Some("protonvpn".to_owned()),
                 public_ip: "203.0.113.9".to_owned(),

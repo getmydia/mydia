@@ -2,6 +2,7 @@
 //! the proxy routing and the manager's logs.
 
 use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::Instant;
 
 use chrono::{DateTime, Utc};
 
@@ -98,6 +99,9 @@ pub struct StatusSnapshot {
     pub port: Option<PortState>,
     pub leak: LeakStatus,
     pub warnings: Vec<VpnWarning>,
+    /// While the tunnel has not come up yet, when it should have. Only for
+    /// choosing log levels ([`StatusSnapshot::starting`]).
+    pub expected_up_by: Option<Instant>,
 }
 
 static STATUS: OnceLock<Mutex<StatusSnapshot>> = OnceLock::new();
@@ -197,6 +201,14 @@ impl StatusSnapshot {
     /// passed.
     pub fn proxy_ready(&self) -> bool {
         matches!(self.vpn, VpnState::Up { .. }) && passed(&self.leak.proxy)
+    }
+
+    /// Whether the VPN is still within its startup grace period, when a tunnel
+    /// that is not up is no problem to report. Decides log levels only: what
+    /// may use the tunnel follows the blocking reasons.
+    pub fn starting(&self) -> bool {
+        self.expected_up_by
+            .is_some_and(|deadline| Instant::now() < deadline)
     }
 
     fn tunnel_reason(&self) -> Option<Reason> {
@@ -412,6 +424,7 @@ mod tests {
 
     fn up_status(leak: LeakStatus) -> StatusSnapshot {
         StatusSnapshot {
+            expected_up_by: None,
             vpn: VpnState::Up {
                 provider: Some("mullvad".to_owned()),
                 public_ip: "203.0.113.9".to_owned(),
@@ -451,6 +464,7 @@ mod tests {
     #[test]
     fn blocking_reasons_order_tunnel_then_torrent_then_proxy() {
         let status = StatusSnapshot {
+            expected_up_by: None,
             vpn: VpnState::Down(Reason::new("vpn_unreachable")),
             port: None,
             leak: LeakStatus {
@@ -547,6 +561,7 @@ mod tests {
         let mut changes = bus.subscribe::<VpnStatusChanged>();
 
         let down = StatusSnapshot {
+            expected_up_by: None,
             vpn: VpnState::Down(Reason::new("vpn_down")),
             port: None,
             leak: LeakStatus::default(),
@@ -595,6 +610,7 @@ mod tests {
         assert!(vpn::blocking_message().is_none());
 
         let down = StatusSnapshot {
+            expected_up_by: None,
             vpn: VpnState::Down(Reason::new("vpn_unreachable")),
             port: None,
             leak: LeakStatus::default(),

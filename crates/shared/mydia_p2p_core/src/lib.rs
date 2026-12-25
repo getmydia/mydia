@@ -8,7 +8,7 @@ use futures::StreamExt;
 // `SendStream` is only held onto to answer an HLS request. A client opens
 // streams, it never parks one waiting to write a response.
 #[cfg(feature = "host")]
-use iroh::endpoint::{Incoming, SendStream};
+use iroh::endpoint::{ConnectionError, Incoming, SendStream, TransportErrorCode};
 use iroh::{
     address_lookup::memory::MemoryLookup,
     defaults::prod as default_relays,
@@ -2134,6 +2134,25 @@ async fn register_connection(
     });
 }
 
+/// Whether `error` means the "incoming connection" was never one, but a late
+/// packet of a connection this endpoint has already forgotten.
+///
+/// The endpoint takes any Initial packet with an unknown destination ID for a
+/// new client and opens it with the client keys, which derive from that ID
+/// alone. A client's first packet is sealed with exactly those, so it opens. A
+/// server's Initial is not, so what fails here is typically the answer to a
+/// connection we opened ourselves: iroh probes the relays for address
+/// discovery (UDP 7842) from this same endpoint, and drops the probes it no
+/// longer needs. noq names the case only by this reason text.
+#[cfg(feature = "host")]
+fn is_stray_packet(error: &ConnectionError) -> bool {
+    matches!(
+        error,
+        ConnectionError::TransportError(e)
+            if e.code == TransportErrorCode::PROTOCOL_VIOLATION && e.reason == "authentication failed"
+    )
+}
+
 /// Accept one inbound connection and start serving it.
 ///
 /// Host role only. A browser endpoint has nothing listening, so a client build
@@ -2147,9 +2166,15 @@ async fn accept_inbound(
     // Paired with the client's "Dial to ... connected in" line, this splits a
     // launch's connect time between the relay path and the handshake here.
     let started = runtime::time::Instant::now();
-    tracing::info!("Incoming connection from {:?}", incoming.remote_addr());
+    let remote_addr = incoming.remote_addr();
+    let accepted = incoming.accept();
+    if matches!(&accepted, Err(e) if is_stray_packet(e)) {
+        tracing::debug!("Ignored a stray packet from {remote_addr:?}");
+        return;
+    }
+    tracing::info!("Incoming connection from {remote_addr:?}");
 
-    let mut accepting = match incoming.accept() {
+    let mut accepting = match accepted {
         Ok(accepting) => accepting,
         Err(e) => {
             tracing::warn!(
@@ -4768,5 +4793,85 @@ mod relay_map_tests {
         // An empty custom map is invalid: Endpoint requires at least one relay.
         // Falling back to the preset is the only safe answer.
         assert!(build_relay_mode(&config).is_none());
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "host")]
+mod stray_packet_tests {
+    use super::*;
+    use iroh::endpoint::TransportError;
+    use std::net::{Ipv4Addr, SocketAddr};
+    use std::time::Duration;
+
+    /// A QUIC v1 Initial packet for a connection ID the endpoint does not know,
+    /// sealed with keys the endpoint does not derive for it.
+    fn foreign_initial(seed: u8) -> Vec<u8> {
+        let mut packet = vec![0xc3, 0, 0, 0, 1, 8];
+        packet.extend([seed; 8]); // destination connection ID
+        packet.push(8);
+        packet.extend([0xee; 8]); // source connection ID
+        packet.push(0); // no token
+        let length = 1200 - packet.len() - 2;
+        packet.extend((0x4000 | u16::try_from(length).unwrap()).to_be_bytes());
+        packet.resize(1200, seed.wrapping_mul(31));
+        packet
+    }
+
+    /// Pins the reason text of the error against the iroh version in use.
+    #[tokio::test]
+    async fn a_packet_no_client_sent_is_a_stray() {
+        let endpoint = Endpoint::builder(presets::Minimal)
+            .relay_mode(RelayMode::Disabled)
+            .alpns(vec![ALPN.to_vec()])
+            .bind()
+            .await
+            .expect("endpoint binds");
+        let port = endpoint
+            .bound_sockets()
+            .into_iter()
+            .find(SocketAddr::is_ipv4)
+            .expect("an IPv4 socket")
+            .port();
+        let sender = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        // Two header bits must come out right by chance for the packet to get
+        // as far as `accept`, so one in four does.
+        for seed in 0..=u8::MAX {
+            sender
+                .send_to(&foreign_initial(seed), (Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
+        }
+        let incoming = tokio::time::timeout(Duration::from_secs(10), endpoint.accept())
+            .await
+            .expect("a packet reaches accept")
+            .expect("the endpoint is open");
+        let error = incoming.accept().expect_err("it does not decrypt");
+        assert!(is_stray_packet(&error), "{error:?}");
+        endpoint.close().await;
+    }
+
+    #[test]
+    fn failures_of_real_peers_are_not_strays() {
+        for error in [
+            ConnectionError::TimedOut,
+            ConnectionError::Reset,
+            ConnectionError::CidsExhausted,
+            ConnectionError::VersionMismatch,
+            TransportError::new(
+                TransportErrorCode::PROTOCOL_VIOLATION,
+                "invalid destination CID length".to_owned(),
+            )
+            .into(),
+            TransportError::new(
+                TransportErrorCode::CONNECTION_REFUSED,
+                "authentication failed".to_owned(),
+            )
+            .into(),
+        ] {
+            assert!(!is_stray_packet(&error), "{error:?}");
+        }
     }
 }
