@@ -1311,6 +1311,17 @@ async fn refreshing_an_item_answers_at_once_and_reports_the_outcome_to_the_calle
             env.finished(&mut rx).await.payload["outcome"],
             json!({ "result": "failed", "reason": "missing_provider_id" })
         );
+
+        // A title its provider deleted is still a failure to whoever asked.
+        let gone = env
+            .item("movie", "Copper Lantern", Some(990_001), None)
+            .await;
+        let uri = format!("/api/v1/metadata/items/{gone}/refresh");
+        env.call(Method::POST, &uri, Some(&user), None).await;
+        assert_eq!(
+            env.finished(&mut rx).await.payload["outcome"],
+            json!({ "result": "failed", "reason": "Media not found: 990001" })
+        );
     }
 }
 

@@ -10,7 +10,7 @@
 
 use crate::common;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::TimeDelta;
@@ -290,6 +290,53 @@ async fn cancel_discard_and_panic_outcomes() {
         assert!(b.error_entries()[0].error.ends_with("{:discard, \"gone\"}"));
         let c = e.jobs.get(c).await.unwrap().unwrap();
         assert_eq!(c.error_entries()[0].error, "** (RuntimeError) kaboom");
+    }
+}
+
+/// Everything logged at error, on this thread.
+#[derive(Clone, Default)]
+struct ErrorLog(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for ErrorLog {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(data);
+        Ok(data.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn only_a_failed_attempt_is_logged_as_an_error() {
+    let log = ErrorLog::default();
+    let writer = log.clone();
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .with_max_level(tracing::Level::ERROR)
+            .finish(),
+    );
+    for backend in backends() {
+        let e = env(backend).await;
+        let cancel = WorkerDef::new("Mydia.Jobs.FixtureCancelLogged");
+        let discard = WorkerDef::new("Mydia.Jobs.FixtureDiscardLogged");
+        let engine = engine(
+            &e,
+            vec![
+                TestWorker::new(cancel, |_| Outcome::Cancel("nope".into())),
+                TestWorker::new(discard, |_| Outcome::Discard("gone".into())),
+                TestWorker::new(FAIL, |_| Outcome::Error("boom".into())),
+            ],
+        );
+        for def in [cancel, discard, FAIL] {
+            e.jobs.insert(def.new_job(json!({}))).await.unwrap();
+        }
+        engine.drain("default").await.unwrap();
+        let text = String::from_utf8(std::mem::take(&mut *log.0.lock().unwrap())).unwrap();
+        assert_eq!(text.lines().count(), 1, "{backend:?}: {text}");
+        assert!(text.contains("boom"), "{text}");
     }
 }
 
@@ -790,7 +837,7 @@ async fn failed_attempts_publish_job_failed_activity_like_the_broadcaster() {
 }
 
 #[derive(Default)]
-struct Recorder(std::sync::Mutex<Vec<ErrorReport>>);
+struct Recorder(Mutex<Vec<ErrorReport>>);
 
 impl ErrorReporter for Recorder {
     fn report(&self, report: ErrorReport) {
