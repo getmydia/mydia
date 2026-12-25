@@ -283,9 +283,7 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
         {
             AutoGrabError::NotNeeded(message)
         }
-        DownloadsError::Conflict(_)
-            if [IN_USE, BEING_REMOVED, IMPORT_MAY_RUN].contains(&message.as_str()) =>
-        {
+        DownloadsError::Conflict(_) if [IN_USE, STILL_LISTED].contains(&message.as_str()) => {
             AutoGrabError::InUse(message)
         }
         // The tracker refused or lost the torrent file. That may pass, so the
@@ -299,10 +297,8 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
 
 /// Refusal of a torrent that is downloading for another title or episode.
 const IN_USE: &str = "downloading_for_another_title";
-/// Refusal of a torrent whose download somebody asked to remove.
-const BEING_REMOVED: &str = "being_removed";
-/// Refusal of a torrent whose download an import may still be working on.
-const IMPORT_MAY_RUN: &str = "import_may_be_running";
+/// Refusal of a torrent an earlier download, no longer under way, still holds.
+const STILL_LISTED: &str = "old_download_still_listed";
 
 /// How long a release nobody shares stays out of searches, as one that stalled.
 const NO_METADATA_BAN_DAYS: i64 = 1;
@@ -496,31 +492,9 @@ fn occupying(row: &downloads::Model) -> bool {
         && (row.import_failed_at.is_none() || row.import_next_retry_at.is_some())
 }
 
-/// Whether the row of a torrent grabbed again may be replaced: the reason why
-/// not, unless its import is done. An import places files and cleans up its
-/// source under the row's client id, which the new download would share, so it
-/// must not be running. Only `imported_at` rules that out, as every import
-/// stops at a row that has it. A client error does not: an early import starts
-/// before the download completes, the monitor or a person may have queued
-/// another one, and the row shows none of it. An import that left files to
-/// match by hand is not over either.
-pub(crate) fn replacement_refusal(row: &downloads::Model) -> Option<&'static str> {
-    if row.removal_requested_at.is_some() {
-        Some(BEING_REMOVED)
-    } else if occupying(row) {
-        Some("already_tracked")
-    } else if row.imported_at.is_none() || row.match_status.as_deref() == Some("unresolved_files") {
-        Some(IMPORT_MAY_RUN)
-    } else {
-        None
-    }
-}
-
 fn unique_client_violation(error: &DownloadsError) -> bool {
     let message = error.to_string();
-    // `create_download`'s own wording for it.
-    message == "already_tracked"
-        || message.contains("UNIQUE constraint failed")
+    message.contains("UNIQUE constraint failed")
         || message.contains("duplicate key value violates unique constraint")
         || message.contains("downloads_download_client_download_client_id_index")
 }
@@ -875,12 +849,7 @@ impl Downloads {
             metadata: Some(metadata),
         };
         let download = match self
-            .create_download_record_with_retry(
-                new_download,
-                &added.client.name,
-                &added.client_id,
-                options,
-            )
+            .create_download_record_with_retry(new_download, &added.client.name, &added.client_id)
             .await
         {
             Ok(download) => download,
@@ -889,6 +858,15 @@ impl Downloads {
                     let adapter = adapter_for(added.client.client_type);
                     self.undo_add(&added.client, adapter, &added.client_id)
                         .await;
+                }
+                // The torrent of an earlier download, whose hash was not known
+                // before the add. That download keeps it.
+                if options.enforce_blacklist
+                    && self
+                        .refuse_tracked(&added.client.name, [added.client_id.clone()], options)
+                        .await?
+                {
+                    return Err(DownloadsError::conflict(STILL_LISTED));
                 }
                 return error;
             }
@@ -1079,55 +1057,64 @@ impl Downloads {
         DownloadsError::release(message)
     }
 
-    /// Refuses a torrent the client is downloading: `already_tracked` when that
-    /// is for what `options` asks for, so nothing is needed, else [`IN_USE`].
-    /// One about to be removed is refused too, since the removal would take the
-    /// new download's torrent and files, and so is one whose import may be
-    /// running (`replacement_refusal`).
+    /// Whether an earlier download that is no longer under way still holds the
+    /// torrent. An automatic grab never takes it over: its import may still be
+    /// running, or its removal about to delete the torrent and its files, and
+    /// the row does not show either.
+    ///
+    /// Refuses here what says more than that: the torrent is downloading, for
+    /// what `options` asks for (`already_tracked`) or for something else
+    /// ([`IN_USE`]), or its import for the same target failed
+    /// (`import_failed`) or left files to match by hand (`unresolved_files`).
     async fn refuse_tracked(
         &self,
         client_name: &str,
         client_ids: impl IntoIterator<Item = String> + Send,
         options: &InitiateDownloadOptions,
-    ) -> Result<(), DownloadsError> {
-        let tracked = downloads::Entity::find()
+    ) -> Result<bool, DownloadsError> {
+        let Some(row) = downloads::Entity::find()
             .filter(downloads::Column::DownloadClient.eq(client_name))
             .filter(downloads::Column::DownloadClientId.is_in(client_ids))
-            .all(self.db.conn())
-            .await?;
-        let media_item_id = options.media_item_id.map(DbUuid);
-        for row in &tracked {
-            let Some(refusal) = replacement_refusal(row) else {
-                continue;
-            };
-            let same = row.media_item_id == media_item_id && same_target(row, options);
-            // The files wanted may be among those the operator has to match.
-            if refusal == IMPORT_MAY_RUN && same && row.imported_at.is_some() {
-                return Err(DownloadsError::release("unresolved_files"));
-            }
-            return Err(DownloadsError::conflict(match refusal {
-                "already_tracked" if !same => IN_USE,
-                // Its failed import waits for the operator.
-                IMPORT_MAY_RUN if same && import_failed(row) => "import_failed",
-                refusal => refusal,
-            }));
+            .one(self.db.conn())
+            .await?
+        else {
+            return Ok(false);
+        };
+        if row.removal_requested_at.is_some() {
+            return Ok(true);
         }
-        Ok(())
+        let same =
+            row.media_item_id == options.media_item_id.map(DbUuid) && same_target(&row, options);
+        if occupying(&row) {
+            let reason = if same { "already_tracked" } else { IN_USE };
+            return Err(DownloadsError::conflict(reason));
+        }
+        if same && import_failed(&row) {
+            return Err(DownloadsError::conflict("import_failed"));
+        }
+        // The files wanted may be among those the operator has to match.
+        if same && row.match_status.as_deref() == Some("unresolved_files") {
+            return Err(DownloadsError::release("unresolved_files"));
+        }
+        Ok(true)
     }
 
     /// Refuses, before anything reaches the client, a release an earlier
     /// download already settled. Elixir grabbed and imported it again on every
     /// search:
     ///
-    /// - its torrent is downloading already (`refuse_tracked`);
+    /// - its torrent belongs to a download that is still listed
+    ///   (`refuse_tracked`), whatever became of that one's files;
     /// - its import failed and waits for the operator (`import_failed`);
     /// - it was imported for this very target, which still wants a file: a
     ///   film's file turned out to be an extra (`only_extras`), which bans the
     ///   release unless an admin unblocked it, or the episode was not in it
     ///   (`already_imported`), which does not.
     ///
-    /// A release whose imported files were deleted since is grabbed again, and
-    /// so is one whose import did not note which episodes it lacked.
+    /// The extra is looked for even when the old download is still listed:
+    /// passing the release over without a ban would choose it again at every
+    /// search. Once that download is cleared, a release whose imported files
+    /// were deleted is grabbed again.
     async fn refuse_settled_release(
         &self,
         input: &TorrentInput,
@@ -1136,17 +1123,22 @@ impl Downloads {
         options: &InitiateDownloadOptions,
     ) -> Result<(), DownloadsError> {
         let info_hash = crate::clients::torrent_hash::prepared_info_hash(input);
-        if let Some(hash) = &info_hash {
-            self.refuse_tracked(
-                &client.name,
-                [hash.clone(), hash.to_ascii_uppercase()],
-                options,
-            )
-            .await?;
-        }
+        let still_listed = match &info_hash {
+            Some(hash) => {
+                let ids = [hash.clone(), hash.to_ascii_uppercase()];
+                self.refuse_tracked(&client.name, ids, options).await?
+            }
+            None => false,
+        };
+        // The answer when the release itself is not at fault.
+        let otherwise = if still_listed {
+            Err(DownloadsError::conflict(STILL_LISTED))
+        } else {
+            Ok(())
+        };
         // An upgrade has a file already; its own checks settle the release.
         let Some(media_item_id) = options.media_item_id.filter(|_| !options.manual) else {
-            return Ok(());
+            return otherwise;
         };
         let earlier: Vec<downloads::Model> = downloads::Entity::find()
             .filter(downloads::Column::MediaItemId.eq(DbUuid(media_item_id)))
@@ -1163,6 +1155,9 @@ impl Downloads {
         }
         let mut imported = earlier.iter().filter(|row| row.imported_at.is_some());
         if options.episode_id.is_some() || options.season_pack.is_some() {
+            if still_listed {
+                return otherwise;
+            }
             let Some(row) = imported.find(|row| never_had(row, options)) else {
                 return Ok(());
             };
@@ -1185,7 +1180,7 @@ impl Downloads {
             .map_err(|error| library_error(&error))?
             || self.unblocked(result, info_hash.as_deref()).await?
         {
-            return Ok(());
+            return otherwise;
         }
         tracing::info!(
             indexer = %result.indexer,
@@ -1661,23 +1656,33 @@ impl Downloads {
 
     /// `Queue.ClientSelection.create_download_record_with_retry/4`: on a
     /// unique `(download_client, download_client_id)` conflict, delete the
-    /// stale row and retry once. A download still under way is not stale, so
-    /// its row stays and the grab is refused.
+    /// stale row and retry once.
     async fn create_download_record_with_retry(
         &self,
         new_download: NewDownload,
         client_name: &str,
         client_id: &str,
-        options: &InitiateDownloadOptions,
     ) -> Result<downloads::Model, DownloadsError> {
         let retry = new_download.clone();
         match self.create_download(new_download).await {
             Ok(download) => Ok(download),
             Err(error) if unique_client_violation(&error) => {
-                self.refuse_tracked(client_name, [client_id.to_owned()], options)
+                let stale = downloads::Entity::find()
+                    .filter(downloads::Column::DownloadClient.eq(client_name))
+                    .filter(downloads::Column::DownloadClientId.eq(client_id))
+                    .one(self.db.conn())
                     .await?;
-                self.replace_finished_download(retry, client_name, client_id)
-                    .await
+                let Some(stale) = stale else {
+                    return Err(error);
+                };
+                tracing::warn!(
+                    client = %client_name,
+                    %client_id,
+                    download_id = %stale.id.0,
+                    "Unique constraint on download_client_id, deleting stale record and retrying"
+                );
+                self.delete_download(stale.id.0).await?;
+                self.create_download(retry).await
             }
             Err(error) => Err(error),
         }

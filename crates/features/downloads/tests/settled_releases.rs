@@ -33,12 +33,15 @@ use uuid::Uuid;
 
 const TS: &str = "2026-01-01T00:00:00Z";
 const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
+const NEXT_HASH: &str = "89abcdef0123456789abcdef0123456789abcdef";
 const TITLE: &str = "Glass Harbor 2021 1080p WEB-DL x264";
 
 /// How the mock rqbit answers an add.
 #[derive(Clone, Copy)]
 enum Add {
     Accepts,
+    /// Always the torrent `HASH`, whatever hash the magnet names.
+    AnswersHash,
     FileOnDisk,
     /// It cannot write to its download folder.
     DiskRefuses,
@@ -54,17 +57,26 @@ enum Add {
 struct MockRqbit {
     add: Add,
     adds: Arc<Mutex<usize>>,
+    /// Paths of the other requests, such as a removal.
+    others: Arc<Mutex<Vec<String>>>,
 }
 
 impl MockRqbit {
     fn adds(&self) -> usize {
         *self.adds.lock().unwrap()
     }
+
+    fn removals(&self) -> Vec<String> {
+        let mut paths = self.others.lock().unwrap().clone();
+        paths.retain(|path| path.ends_with("/delete") || path.ends_with("/forget"));
+        paths
+    }
 }
 
 async fn torrents(
     State(state): State<MockRqbit>,
     Query(query): Query<HashMap<String, String>>,
+    magnet: String,
 ) -> Response {
     if query.contains_key("list_only") {
         if matches!(state.add, Add::ListFails) {
@@ -81,7 +93,15 @@ async fn torrents(
     }
     *state.adds.lock().unwrap() += 1;
     match state.add {
-        Add::Accepts => Json(json!({"details": {"info_hash": HASH}})).into_response(),
+        Add::Accepts => {
+            let hash = if magnet.contains(NEXT_HASH) {
+                NEXT_HASH
+            } else {
+                HASH
+            };
+            Json(json!({"details": {"info_hash": hash}})).into_response()
+        }
+        Add::AnswersHash => Json(json!({"details": {"info_hash": HASH}})).into_response(),
         Add::FileOnDisk => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({
@@ -106,13 +126,19 @@ async fn rqbit(ctx: &Ctx, add: Add) -> MockRqbit {
     let state = MockRqbit {
         add,
         adds: Arc::default(),
+        others: Arc::default(),
     };
     let app = Router::new()
         .route(
             "/torrents",
             post(torrents).get(|| async { Json(json!({"torrents": []})) }),
         )
-        .fallback(|| async { StatusCode::NOT_FOUND })
+        .fallback(
+            |State(state): State<MockRqbit>, uri: axum::http::Uri| async move {
+                state.others.lock().unwrap().push(uri.path().to_owned());
+                StatusCode::NOT_FOUND
+            },
+        )
         .with_state(state.clone());
     let url = url::Url::parse(&spawn_router(app).await).unwrap();
     ctx.service
@@ -141,6 +167,14 @@ fn release() -> SearchResult {
     );
     result.guid = Some("guid-1".to_owned());
     result.download_protocol = Some("torrent".to_owned());
+    result
+}
+
+/// Another release of the same film, ranked below `release()`.
+fn next_release() -> SearchResult {
+    let mut result = release();
+    result.guid = Some("guid-2".to_owned());
+    result.download_url = format!("magnet:?xt=urn:btih:{NEXT_HASH}");
     result
 }
 
@@ -245,6 +279,26 @@ async fn grab(ctx: &Ctx, target: &GrabTarget) -> Result<(), AutoGrabError> {
         .await
 }
 
+/// Moves a download out of the way of the client's torrents, as when its client
+/// is renamed. What it was grabbed for stays known.
+async fn release_torrent(ctx: &Ctx, row: Uuid) {
+    execute_all(
+        ctx.db.db(),
+        &[&format!(
+            "UPDATE downloads SET download_client = 'old-client-{row}' WHERE id = '{row}'"
+        )],
+    )
+    .await;
+}
+
+/// The download that holds the torrent `HASH` in the client.
+async fn tracked_row(ctx: &Ctx) -> Uuid {
+    let mut rows = ctx.service.list_downloads().await.unwrap();
+    rows.retain(|row| row.download_client.as_deref() == Some("rqbit-main"));
+    assert_eq!(rows.len(), 1);
+    rows[0].id.0
+}
+
 async fn only_row(ctx: &Ctx) -> Uuid {
     let rows = ctx.service.list_downloads().await.unwrap();
     assert_eq!(rows.len(), 1);
@@ -269,6 +323,10 @@ fn release_error(reason: &str) -> Result<(), AutoGrabError> {
 
 fn not_needed(reason: &str) -> Result<(), AutoGrabError> {
     Err(AutoGrabError::NotNeeded(reason.to_owned()))
+}
+
+fn still_listed() -> Result<(), AutoGrabError> {
+    Err(AutoGrabError::InUse("old_download_still_listed".to_owned()))
 }
 
 #[tokio::test]
@@ -318,12 +376,13 @@ async fn a_fake_release_is_still_known_once_its_download_was_cleared() {
 }
 
 #[tokio::test]
-async fn a_release_whose_imported_file_was_deleted_is_grabbed_again() {
+async fn a_listed_download_whose_file_was_deleted_makes_way_for_the_next_release() {
     for backend in backends() {
         let ctx = ctx(backend).await;
-        rqbit(&ctx, Add::Accepts).await;
+        let client = rqbit(&ctx, Add::Accepts).await;
         let movie = item(&ctx, "movie").await;
-        grab(&ctx, &movie_target(movie)).await.unwrap();
+        let target = movie_target(movie);
+        grab(&ctx, &target).await.unwrap();
         let row = only_row(&ctx).await;
         mark(&ctx, row, "imported_at").await;
         // A trailer the scanner found says nothing about the release, nor does
@@ -336,13 +395,59 @@ async fn a_release_whose_imported_file_was_deleted_is_grabbed_again() {
             Some("duration"),
         )
         .await;
+        let before = ctx.service.get_download(row).await.unwrap();
 
-        assert_eq!(
-            grab(&ctx, &movie_target(movie)).await,
-            Ok(()),
-            "{backend:?}"
-        );
-        assert_ne!(only_row(&ctx).await, row, "the stale download is replaced");
+        assert_eq!(grab(&ctx, &target).await, still_listed(), "{backend:?}");
+        assert_eq!(client.adds(), 1);
+        assert_eq!(ban(&ctx).await, None);
+        DownloadsGrab::new(ctx.service.clone())
+            .initiate(&next_release(), &target)
+            .await
+            .unwrap();
+        assert_eq!(client.adds(), 2, "{backend:?}");
+        assert_eq!(ctx.service.get_download(row).await.unwrap(), before);
+        assert_eq!(ctx.service.list_downloads().await.unwrap().len(), 2);
+        assert_eq!(client.removals(), Vec::<String>::new());
+    }
+}
+
+#[tokio::test]
+async fn a_release_is_grabbed_again_once_its_old_download_is_cleared() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let client = rqbit(&ctx, Add::Accepts).await;
+        let movie = item(&ctx, "movie").await;
+        let target = movie_target(movie);
+        grab(&ctx, &target).await.unwrap();
+        let row = only_row(&ctx).await;
+        mark(&ctx, row, "imported_at").await;
+        assert_eq!(grab(&ctx, &target).await, still_listed(), "{backend:?}");
+
+        ctx.service.delete_download(row).await.unwrap();
+        grab(&ctx, &target).await.unwrap();
+        assert_eq!(client.adds(), 2, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_torrent_found_out_after_the_add_stays_with_its_old_download() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let client = rqbit(&ctx, Add::AnswersHash).await;
+        let movie = item(&ctx, "movie").await;
+        let target = movie_target(movie);
+        grab(&ctx, &target).await.unwrap();
+        let row = only_row(&ctx).await;
+        mark(&ctx, row, "imported_at").await;
+
+        // Announced under another hash than the client reports.
+        let refused = DownloadsGrab::new(ctx.service.clone())
+            .initiate(&next_release(), &target)
+            .await;
+        assert_eq!(refused, still_listed(), "{backend:?}");
+        assert_eq!(client.adds(), 2);
+        assert_eq!(only_row(&ctx).await, row);
+        assert_eq!(client.removals(), Vec::<String>::new());
         assert_eq!(ban(&ctx).await, None);
     }
 }
@@ -371,7 +476,10 @@ async fn a_release_without_the_episode_is_passed_over() {
         );
         assert_eq!(ban(&ctx).await, None, "the episode may be among them");
         finish_import(&ctx, row, None).await;
+        assert_eq!(grab(&ctx, &single).await, still_listed(), "{backend:?}");
 
+        // Its torrent is free, but the release still lacks the episode.
+        release_torrent(&ctx, row).await;
         assert_eq!(
             grab(&ctx, &single).await,
             release_error("already_imported"),
@@ -397,16 +505,18 @@ async fn a_season_pack_is_refused_only_for_episodes_it_never_had() {
             ..movie_target(show)
         };
         grab(&ctx, &pack(vec![first, second])).await.unwrap();
-        let row = only_row(&ctx).await;
+        let row = tracked_row(&ctx).await;
         imported_file(&ctx, ("episode_id", first), row, None).await;
         finish_import(&ctx, row, None).await;
+        release_torrent(&ctx, row).await;
 
         // The third episode was never asked of it, so the pack may have it.
         grab(&ctx, &pack(vec![third])).await.unwrap();
         assert_eq!(client.adds(), 2, "{backend:?}");
-        let row = only_row(&ctx).await;
+        let row = tracked_row(&ctx).await;
         imported_file(&ctx, ("episode_id", third), row, None).await;
         finish_import(&ctx, row, None).await;
+        release_torrent(&ctx, row).await;
 
         // It had the third; a deleted file is worth another grab, whatever
         // else the pack left in the library.
@@ -419,9 +529,10 @@ async fn a_season_pack_is_refused_only_for_episodes_it_never_had() {
         .await;
         grab(&ctx, &pack(vec![second, third])).await.unwrap();
         assert_eq!(client.adds(), 3, "{backend:?}");
-        let row = only_row(&ctx).await;
+        let row = tracked_row(&ctx).await;
         imported_file(&ctx, ("episode_id", third), row, None).await;
         finish_import(&ctx, row, None).await;
+        release_torrent(&ctx, row).await;
 
         assert_eq!(
             grab(&ctx, &pack(vec![second])).await,
@@ -429,40 +540,6 @@ async fn a_season_pack_is_refused_only_for_episodes_it_never_had() {
             "{backend:?}"
         );
         assert_eq!(client.adds(), 3);
-    }
-}
-
-#[tokio::test]
-async fn a_finished_download_is_only_replaced_as_a_whole() {
-    for backend in backends() {
-        let ctx = ctx(backend).await;
-        rqbit(&ctx, Add::Accepts).await;
-        let movie = item(&ctx, "movie").await;
-        grab(&ctx, &movie_target(movie)).await.unwrap();
-        let row = only_row(&ctx).await;
-        let replacement = |owner: Uuid| NewDownload {
-            media_item_id: Some(owner),
-            title: TITLE.to_owned(),
-            download_client: Some("rqbit-main".to_owned()),
-            download_client_id: Some(HASH.to_owned()),
-            ..NewDownload::default()
-        };
-        let replace = |owner| {
-            ctx.service
-                .replace_finished_download(replacement(owner), "rqbit-main", HASH)
-        };
-
-        // Still under way, or under way again by the time it is replaced.
-        let refused = replace(movie).await.unwrap_err();
-        assert_eq!(refused.to_string(), "already_tracked", "{backend:?}");
-
-        mark(&ctx, row, "imported_at").await;
-        let deleted_title = Uuid::new_v4();
-        assert!(replace(deleted_title).await.is_err(), "{backend:?}");
-        assert_eq!(only_row(&ctx).await, row, "a failed insert keeps the row");
-
-        let new = replace(movie).await.unwrap();
-        assert_eq!(only_row(&ctx).await, new.id.0);
     }
 }
 
@@ -571,57 +648,25 @@ async fn a_torrent_downloading_for_another_title_is_left_alone() {
 }
 
 #[tokio::test]
-async fn a_torrent_about_to_be_removed_is_not_grabbed_again() {
+async fn an_automatic_grab_never_takes_over_a_listed_download() {
     for backend in backends() {
-        let ctx = ctx(backend).await;
-        let client = rqbit(&ctx, Add::Accepts).await;
-        let movie = item(&ctx, "movie").await;
-        grab(&ctx, &movie_target(movie)).await.unwrap();
-        let row = only_row(&ctx).await;
-        mark(&ctx, row, "imported_at").await;
-        mark(&ctx, row, "removal_requested_at").await;
-
-        assert_eq!(
-            grab(&ctx, &movie_target(movie)).await,
-            Err(AutoGrabError::InUse("being_removed".to_owned())),
-            "{backend:?}"
-        );
-        // Asked for after the check, while the client was adding the torrent.
-        let replaced = ctx
-            .service
-            .replace_finished_download(
-                NewDownload {
-                    media_item_id: Some(movie),
-                    title: TITLE.to_owned(),
-                    download_client: Some("rqbit-main".to_owned()),
-                    download_client_id: Some(HASH.to_owned()),
-                    ..NewDownload::default()
-                },
-                "rqbit-main",
-                HASH,
-            )
-            .await;
-        assert_eq!(replaced.unwrap_err().to_string(), "being_removed");
-        assert_eq!(only_row(&ctx).await, row);
-        assert_eq!(client.adds(), 1);
-        assert_eq!(ban(&ctx).await, None);
-    }
-}
-
-#[tokio::test]
-async fn a_download_an_import_may_be_running_for_is_not_replaced() {
-    for backend in backends() {
-        for columns in [
-            // Finished and then lost by its client.
-            "error_message = 'boom', completed_at = '2026-01-01T00:00:00Z'",
-            // Still incomplete: early imports, or an import retried by hand,
-            // leave no trace on the row.
-            "error_message = 'boom'",
-            // A retry is due, or the monitor just queued another import.
-            "error_message = 'boom', import_failed_at = '2026-01-01T00:00:00Z', import_next_retry_at = '2026-01-01T00:00:00Z'",
-            "import_failed_at = '2026-01-01T00:00:00Z'",
-            // Imported in part; the operator is matching the other files.
-            "imported_at = '2026-01-01T00:00:00Z', match_status = 'unresolved_files'",
+        for (columns, same_film) in [
+            ("imported_at = '2026-01-01T00:00:00Z'", still_listed()),
+            // About to be removed, with its torrent and files.
+            (
+                "imported_at = '2026-01-01T00:00:00Z', removal_requested_at = '2026-01-01T00:00:00Z'",
+                still_listed(),
+            ),
+            // Lost by its client; an import may still be running.
+            ("error_message = 'boom'", still_listed()),
+            (
+                "import_failed_at = '2026-01-01T00:00:00Z'",
+                not_needed("import_failed"),
+            ),
+            (
+                "imported_at = '2026-01-01T00:00:00Z', match_status = 'unresolved_files'",
+                release_error("unresolved_files"),
+            ),
         ] {
             let ctx = ctx(backend).await;
             let client = rqbit(&ctx, Add::Accepts).await;
@@ -633,32 +678,18 @@ async fn a_download_an_import_may_be_running_for_is_not_replaced() {
             execute_all(ctx.db.db(), &[&update]).await;
 
             assert_eq!(
-                grab(&ctx, &movie_target(second)).await,
-                Err(AutoGrabError::InUse("import_may_be_running".to_owned())),
+                grab(&ctx, &movie_target(first)).await,
+                same_film,
                 "{backend:?}: {columns}"
             );
-            // The row may get there after the check, during the add.
-            let replaced = ctx
-                .service
-                .replace_finished_download(
-                    NewDownload {
-                        media_item_id: Some(second),
-                        title: TITLE.to_owned(),
-                        download_client: Some("rqbit-main".to_owned()),
-                        download_client_id: Some(HASH.to_owned()),
-                        ..NewDownload::default()
-                    },
-                    "rqbit-main",
-                    HASH,
-                )
-                .await;
             assert_eq!(
-                replaced.unwrap_err().to_string(),
-                "import_may_be_running",
+                grab(&ctx, &movie_target(second)).await,
+                still_listed(),
                 "{backend:?}: {columns}"
             );
             assert_eq!(only_row(&ctx).await, row);
             assert_eq!(client.adds(), 1);
+            assert_eq!(client.removals(), Vec::<String>::new());
             assert_eq!(ban(&ctx).await, None);
         }
     }

@@ -265,6 +265,10 @@ In rough order of how often each is the real cause:
    again; if it fails the same way, it is blocked again. A dead torrent gets
    another chance after a day. A download client that is down or at its limit, or
    a VPN that is not connected, never blocks a release.
+9. **Its old download is still listed.** When you delete the files of a release
+   Mydia downloaded before, searches do not take the same release again while
+   that download is in the list, even if you unblocked it. They go on to the
+   next best one. Clear the old download, or grab the release by hand.
 
 Notice what is not on that list. Indexer priority is not a factor; indexers are
 queried concurrently and their priority number does not weight their results.
