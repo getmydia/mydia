@@ -639,6 +639,8 @@ evidence = [
     "mydia-downloads::integration::settled_releases::a_failed_lookup_keeps_the_note_of_an_earlier_import",
     "mydia-downloads::integration::settled_releases::an_episode_its_season_pack_is_downloading_needs_nothing",
     "mydia-downloads::integration::settled_releases::a_torrent_about_to_be_removed_is_not_grabbed_again",
+    "mydia-downloads::integration::settled_releases::a_download_an_import_may_be_running_for_is_not_replaced",
+    "mydia-downloads::integration::settled_releases::a_reject_with_the_reserved_reason_changes_nothing",
     "mydia-downloads::integration::settled_releases::an_automatic_ban_never_shortens_a_longer_one",
     "mydia-downloads::integration::settled_releases::a_finished_download_is_only_replaced_as_a_whole",
     "mydia-downloads::integration::settled_releases::a_client_that_cannot_write_to_its_disk_bans_nothing",

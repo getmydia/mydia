@@ -123,6 +123,7 @@ impl Downloads {
         actor_id: &str,
         event: RejectEvent,
     ) -> Result<(), DownloadsError> {
+        crate::blacklist::check_reason(failure_reason)?;
         self.blacklist_download(&download, failure_reason, ttl_days)
             .await;
         if let (Some(name), Some(client_id)) = (

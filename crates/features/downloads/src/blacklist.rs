@@ -83,6 +83,15 @@ pub(crate) const ONLY_EXTRAS: &str = "only_extras";
 /// It is not listed, and is gone once the release is grabbed.
 const UNBLOCKED: &str = "unblocked";
 
+/// Refuses the reserved reason. Every reason a caller supplies passes here
+/// before anything changes.
+pub(crate) fn check_reason(failure_reason: &str) -> Result<(), DownloadsError> {
+    if failure_reason == UNBLOCKED {
+        return Err(DownloadsError::invalid("failure_reason is reserved"));
+    }
+    Ok(())
+}
+
 /// A search result's own guid (else its fallback) and the fallback key.
 fn result_guids(result: &SearchResult) -> (String, String) {
     let fallback = fallback_guid(
@@ -205,9 +214,7 @@ impl Downloads {
         failure_reason: &str,
         opts: &BanOptions,
     ) -> Result<ReleaseBlacklistView, DownloadsError> {
-        if failure_reason == UNBLOCKED {
-            return Err(DownloadsError::invalid("failure_reason is reserved"));
-        }
+        check_reason(failure_reason)?;
         self.write_ban(indexer, guid, title, failure_reason, opts, false)
             .await
     }

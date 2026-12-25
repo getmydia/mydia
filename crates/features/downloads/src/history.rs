@@ -550,7 +550,7 @@ impl Downloads {
 
     /// Creates a download in place of the finished one that holds its client
     /// id. One transaction, so a failed insert keeps the old row, and one that
-    /// is under way again by now is refused as `already_tracked`.
+    /// may not be replaced by now is refused (`replacement_refusal`).
     pub async fn replace_finished_download(
         &self,
         new: NewDownload,
@@ -569,11 +569,8 @@ impl Downloads {
                 Box::pin(async move {
                     let old = query.one(txn).await?;
                     if let Some(old) = &old {
-                        if old.removal_requested_at.is_some() {
-                            return Err(DownloadsError::conflict(crate::grab::BEING_REMOVED));
-                        }
-                        if crate::grab::occupying(old) {
-                            return Err(DownloadsError::conflict("already_tracked"));
+                        if let Some(refusal) = crate::grab::replacement_refusal(old) {
+                            return Err(DownloadsError::conflict(refusal));
                         }
                         downloads::Entity::delete_by_id(old.id).exec(txn).await?;
                     }

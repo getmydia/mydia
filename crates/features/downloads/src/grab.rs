@@ -283,7 +283,9 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
         {
             AutoGrabError::NotNeeded(message)
         }
-        DownloadsError::Conflict(_) if message == IN_USE || message == BEING_REMOVED => {
+        DownloadsError::Conflict(_)
+            if [IN_USE, BEING_REMOVED, IMPORT_MAY_RUN].contains(&message.as_str()) =>
+        {
             AutoGrabError::InUse(message)
         }
         // The tracker refused or lost the torrent file. That may pass, so the
@@ -298,7 +300,9 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
 /// Refusal of a torrent that is downloading for another title or episode.
 const IN_USE: &str = "downloading_for_another_title";
 /// Refusal of a torrent whose download somebody asked to remove.
-pub(crate) const BEING_REMOVED: &str = "being_removed";
+const BEING_REMOVED: &str = "being_removed";
+/// Refusal of a torrent whose download an import may still be working on.
+const IMPORT_MAY_RUN: &str = "import_may_be_running";
 
 /// How long a release nobody shares stays out of searches, as one that stalled.
 const NO_METADATA_BAN_DAYS: i64 = 1;
@@ -332,6 +336,11 @@ fn wanted_episodes(options: &InitiateDownloadOptions) -> Vec<Uuid> {
         (None, Some(pack)) => pack.episode_ids.clone(),
         (None, None) => Vec::new(),
     }
+}
+
+/// Whether the import of `row` failed and waits for the operator.
+fn import_failed(row: &downloads::Model) -> bool {
+    row.imported_at.is_none() && row.error_message.is_none() && row.import_failed_at.is_some()
 }
 
 /// Whether `row` was grabbed for everything `options` asks for.
@@ -481,10 +490,30 @@ fn created(presence: &Presence, client_id: &str) -> bool {
 
 /// `Download.occupying/1`: imported, client-failed and terminally failed rows
 /// no longer occupy their target.
-pub(crate) fn occupying(row: &downloads::Model) -> bool {
+fn occupying(row: &downloads::Model) -> bool {
     row.imported_at.is_none()
         && row.error_message.is_none()
         && (row.import_failed_at.is_none() || row.import_next_retry_at.is_some())
+}
+
+/// Whether the row of a torrent grabbed again may be replaced: the reason why
+/// not, unless its import is done. An import places files and cleans up its
+/// source under the row's client id, which the new download would share, so it
+/// must not be running. Only `imported_at` rules that out, as every import
+/// stops at a row that has it. A client error does not: an early import starts
+/// before the download completes, the monitor or a person may have queued
+/// another one, and the row shows none of it. An import that left files to
+/// match by hand is not over either.
+pub(crate) fn replacement_refusal(row: &downloads::Model) -> Option<&'static str> {
+    if row.removal_requested_at.is_some() {
+        Some(BEING_REMOVED)
+    } else if occupying(row) {
+        Some("already_tracked")
+    } else if row.imported_at.is_none() || row.match_status.as_deref() == Some("unresolved_files") {
+        Some(IMPORT_MAY_RUN)
+    } else {
+        None
+    }
 }
 
 fn unique_client_violation(error: &DownloadsError) -> bool {
@@ -1052,8 +1081,9 @@ impl Downloads {
 
     /// Refuses a torrent the client is downloading: `already_tracked` when that
     /// is for what `options` asks for, so nothing is needed, else [`IN_USE`].
-    /// One about to be removed is refused too: the removal would take the new
-    /// download's torrent and files.
+    /// One about to be removed is refused too, since the removal would take the
+    /// new download's torrent and files, and so is one whose import may be
+    /// running (`replacement_refusal`).
     async fn refuse_tracked(
         &self,
         client_name: &str,
@@ -1065,22 +1095,24 @@ impl Downloads {
             .filter(downloads::Column::DownloadClientId.is_in(client_ids))
             .all(self.db.conn())
             .await?;
-        if tracked.iter().any(|row| row.removal_requested_at.is_some()) {
-            return Err(DownloadsError::conflict(BEING_REMOVED));
-        }
-        let active: Vec<_> = tracked.iter().filter(|row| occupying(row)).collect();
-        if active.is_empty() {
-            return Ok(());
-        }
         let media_item_id = options.media_item_id.map(DbUuid);
-        let needed = active
-            .iter()
-            .any(|row| row.media_item_id == media_item_id && same_target(row, options));
-        Err(DownloadsError::conflict(if needed {
-            "already_tracked"
-        } else {
-            IN_USE
-        }))
+        for row in &tracked {
+            let Some(refusal) = replacement_refusal(row) else {
+                continue;
+            };
+            let same = row.media_item_id == media_item_id && same_target(row, options);
+            // The files wanted may be among those the operator has to match.
+            if refusal == IMPORT_MAY_RUN && same && row.imported_at.is_some() {
+                return Err(DownloadsError::release("unresolved_files"));
+            }
+            return Err(DownloadsError::conflict(match refusal {
+                "already_tracked" if !same => IN_USE,
+                // Its failed import waits for the operator.
+                IMPORT_MAY_RUN if same && import_failed(row) => "import_failed",
+                refusal => refusal,
+            }));
+        }
+        Ok(())
     }
 
     /// Refuses, before anything reaches the client, a release an earlier
@@ -1126,11 +1158,7 @@ impl Downloads {
                     && blacklist::row_is_release(row, result, info_hash.as_deref())
             })
             .collect();
-        if earlier.iter().any(|row| {
-            row.imported_at.is_none()
-                && row.error_message.is_none()
-                && row.import_failed_at.is_some()
-        }) {
+        if earlier.iter().any(import_failed) {
             return Err(DownloadsError::conflict("import_failed"));
         }
         let mut imported = earlier.iter().filter(|row| row.imported_at.is_some());

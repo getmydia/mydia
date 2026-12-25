@@ -190,9 +190,10 @@ impl Library {
 
     /// Whether this release brought the item an extra and no film: a file
     /// imported as the film, then marked by its length or by the operator, and
-    /// no other that is still known, trashed ones included. A file is the release's when one of `download_ids` imported
-    /// it, or by its torrent once the download row is gone. Extras found by the
-    /// scanner (trailers and the like) do not count.
+    /// no other that is still known, trashed ones included. A file is the
+    /// release's when one of `download_ids` imported it, or by its torrent once
+    /// the download row is gone. Extras found by the scanner (trailers and the
+    /// like) do not count.
     pub async fn release_left_only_extras(
         &self,
         media_item_id: Uuid,

@@ -24,7 +24,7 @@ use mydia_downloads::blacklist::BanOptions;
 use mydia_downloads::grab::{DownloadsGrab, InitiateDownloadOptions};
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::model::ClientConfigInput;
-use mydia_downloads::{DownloadGrabCompleted, DownloadsImporter};
+use mydia_downloads::{DownloadGrabCompleted, DownloadsError, DownloadsImporter};
 use mydia_indexers::hooks::{AutoGrabError, DownloadGrab as _, GrabTarget};
 use mydia_indexers::model::SearchResult;
 use mydia_library::hooks::{DownloadImportComplete, DownloadImporter as _};
@@ -605,6 +605,87 @@ async fn a_torrent_about_to_be_removed_is_not_grabbed_again() {
         assert_eq!(only_row(&ctx).await, row);
         assert_eq!(client.adds(), 1);
         assert_eq!(ban(&ctx).await, None);
+    }
+}
+
+#[tokio::test]
+async fn a_download_an_import_may_be_running_for_is_not_replaced() {
+    for backend in backends() {
+        for columns in [
+            // Finished and then lost by its client.
+            "error_message = 'boom', completed_at = '2026-01-01T00:00:00Z'",
+            // Still incomplete: early imports, or an import retried by hand,
+            // leave no trace on the row.
+            "error_message = 'boom'",
+            // A retry is due, or the monitor just queued another import.
+            "error_message = 'boom', import_failed_at = '2026-01-01T00:00:00Z', import_next_retry_at = '2026-01-01T00:00:00Z'",
+            "import_failed_at = '2026-01-01T00:00:00Z'",
+            // Imported in part; the operator is matching the other files.
+            "imported_at = '2026-01-01T00:00:00Z', match_status = 'unresolved_files'",
+        ] {
+            let ctx = ctx(backend).await;
+            let client = rqbit(&ctx, Add::Accepts).await;
+            let first = item(&ctx, "movie").await;
+            let second = item(&ctx, "movie").await;
+            grab(&ctx, &movie_target(first)).await.unwrap();
+            let row = only_row(&ctx).await;
+            let update = format!("UPDATE downloads SET {columns}");
+            execute_all(ctx.db.db(), &[&update]).await;
+
+            assert_eq!(
+                grab(&ctx, &movie_target(second)).await,
+                Err(AutoGrabError::InUse("import_may_be_running".to_owned())),
+                "{backend:?}: {columns}"
+            );
+            // The row may get there after the check, during the add.
+            let replaced = ctx
+                .service
+                .replace_finished_download(
+                    NewDownload {
+                        media_item_id: Some(second),
+                        title: TITLE.to_owned(),
+                        download_client: Some("rqbit-main".to_owned()),
+                        download_client_id: Some(HASH.to_owned()),
+                        ..NewDownload::default()
+                    },
+                    "rqbit-main",
+                    HASH,
+                )
+                .await;
+            assert_eq!(
+                replaced.unwrap_err().to_string(),
+                "import_may_be_running",
+                "{backend:?}: {columns}"
+            );
+            assert_eq!(only_row(&ctx).await, row);
+            assert_eq!(client.adds(), 1);
+            assert_eq!(ban(&ctx).await, None);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_reject_with_the_reserved_reason_changes_nothing() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        rqbit(&ctx, Add::Accepts).await;
+        let movie = item(&ctx, "movie").await;
+        grab(&ctx, &movie_target(movie)).await.unwrap();
+        let row = only_row(&ctx).await;
+        let download = ctx.service.get_download(row).await.unwrap().unwrap();
+        let error = ctx
+            .service
+            .reject_release(download, "unblocked", None, "user", "editor")
+            .await
+            .unwrap_err();
+        assert!(matches!(error, DownloadsError::Invalid(_)), "{error:?}");
+        assert_eq!(only_row(&ctx).await, row, "{backend:?}");
+        assert!(
+            !ctx.service
+                .is_blacklisted("TestIndexer", "guid-1")
+                .await
+                .unwrap()
+        );
     }
 }
 
