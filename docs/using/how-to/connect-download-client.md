@@ -40,7 +40,7 @@ Use these connection values when adding rqbit:
 - Port: `3030` by default
 - Username/password: optional, only when rqbit HTTP basic auth is enabled
 
-rqbit supports torrents only. It does not support categories, labels, tags, or Usenet downloads, so Mydia ignores category settings for rqbit clients. Final organization still happens during import when Mydia moves or links completed files into the configured library.
+rqbit supports torrents only. It does not support categories, labels, tags, or Usenet downloads, so Mydia ignores category settings for rqbit clients. Final organization still happens during import, when Mydia hardlinks or copies completed files into the configured library.
 
 ## Debrid
 
@@ -50,7 +50,7 @@ Use these values when adding a debrid client:
 
 - Type: `debrid`
 - API Key: your account API key from the provider
-- Provider: one of `real_debrid`, `all_debrid`, `premiumize`, `tor_box`
+- Provider: one of `real_debrid`, `all_debrid`, `premiumize`, `tor_box`. In `config.yml`, `provider` goes under the client's `connection_settings`.
 
 Debrid clients use a 24-hour stall-detection grace period by default (other clients use 60 minutes), because remote caching can take longer to resolve a download before it begins transferring. The provider's API endpoint is built in, so `Host`/`Port` are ignored.
 
@@ -58,15 +58,19 @@ A debrid provider can accept one release and still fail to fetch another: a subm
 
 ## Blackhole
 
-A blackhole client writes `.torrent` files into a watched folder for a separate torrent client to pick up, then detects finished downloads in a completed folder. It uses no host or port, only the two folder paths.
+A blackhole client writes `.torrent` files into a watched folder for a separate torrent client to pick up, then detects finished downloads in a completed folder. It uses no host or port, only the two folder paths, and it handles torrents only.
+
+A magnet link is written as a `.magnet` text file instead, so the external client must be able to read those too. Mydia recognises a finished download by a folder in the completed folder whose name contains the torrent's info hash. A download saved under any other name is not picked up.
 
 Use these values when adding a blackhole client:
 
 - Type: `blackhole`
-- Watch Folder: where Mydia drops `.torrent` files (`WATCH_FOLDER`)
+- Watch Folder: where Mydia drops `.torrent` and `.magnet` files (`WATCH_FOLDER`)
 - Completed Folder: where the external client places finished downloads (`COMPLETED_FOLDER`)
 
-Both folders must be readable and writable by Mydia. Final organization still happens during import when Mydia moves or links completed files into the configured library.
+In the environment these are `DOWNLOAD_CLIENT_<N>_WATCH_FOLDER` and `DOWNLOAD_CLIENT_<N>_COMPLETED_FOLDER`. In `config.yml`, put `watch_folder` and `completed_folder` under the client's `connection_settings`.
+
+Both folders must exist, and Mydia must be able to read and write them. Final organization still happens during import, when Mydia hardlinks or copies completed files into the configured library.
 
 ## Client Priority
 
@@ -79,8 +83,8 @@ Only clients that support the release's protocol are considered, and Mydia hands
 Categories help organize downloads:
 
 - Configure a category in your download client
-- Set the same category in Mydia
-- Downloads are tagged with this category
+- Set the same category in Mydia, under **Categories** in the client's form. Movies, TV shows and music each have their own field
+- Downloads are tagged with the category for their type
 
 rqbit does not have categories or labels. For rqbit clients, leave category fields empty and use the download directory plus Mydia's import step for final organization.
 
@@ -89,7 +93,7 @@ rqbit does not have categories or labels. For rqbit clients, leave category fiel
 Configure where downloads are saved:
 
 - Set in download client settings
-- Ensure Mydia can access this directory
+- Ensure Mydia can access this directory. If the client reports a path that Mydia sees at another place, add a mapping under **Admin > Configuration > Path Mappings**
 - Use same filesystem as library for hardlinks
 
 ## Testing Connection

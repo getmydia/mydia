@@ -63,7 +63,7 @@ See [Environment Variables](environment-variables.md) for the full entry.
 | Field | Returns |
 | --- | --- |
 | `lookup(query, type, year)` | Metadata-provider hits, each saying whether the library already has it |
-| `mediaItem(id \| tmdbId \| tvdbId \| imdbId)` | One item with its availability status and episodes |
+| `mediaItem(id \| tmdbId \| tvdbId \| imdbId, type)` | One item with its availability status and episodes |
 | `mediaItemChanges(first, after)` | A page of media item changes (live items and deletions), oldest revision first (see [Polling for changes](#polling-for-changes)) |
 | `downloads(filter)` | The download queue and history |
 | `events(first, after, types)` | Library activity, oldest first (see [Events](#events)) |
@@ -258,16 +258,16 @@ are not interchangeable.
 - `downloads` contacts **every** configured download client on each call, so it is
   not paged and is the most expensive query here. For polling a library's changes
   prefer `mediaItemChanges`: it is a plain indexed read and contacts nothing.
-- `mediaItemChanges` prices a page as `first` times the cost of the selection
-  under `edges { node { … } }`, and the endpoint's complexity budget is 2000. What
-  you select inside `node` therefore decides how large a page you can take. A page
-  of `mediaItem { id title updatedAt status { state } }` costs 2200 at
-  `first: 200` and is refused; the same selection costs 550 at the default
-  `first: 50` and passes. Narrowing buys the page size back: `mediaItem { id }`
-  costs 1400 at `first: 200`, and asking only for the change itself
-  (`mediaItemId`, `deleted`, `changedAt`) costs 1000. So keep the default
-  `first: 50`, lower `first`, or select fewer `mediaItem` fields when you need a
-  larger page.
+- `mediaItemChanges` prices a page as `first` times the number of fields selected
+  under it, `edges`, `node` and `pageInfo` included, and the endpoint's
+  complexity budget is 2000. What you select therefore decides how large a page
+  you can take. The `Poll` query [above](#polling-for-changes) selects 15 fields,
+  so it costs 750 at the default `first: 50`, and 3000 at `first: 200`, which is
+  refused; its largest page is `first: 133`. Narrowing buys the page size back:
+  with `mediaItem { id }` alone the same query goes up to `first: 181`, and
+  without `mediaItem` it costs 1800 at `first: 200` and passes. So keep the
+  default `first: 50`, lower `first`, or select fewer `mediaItem` fields when you
+  need a larger page.
 - `mediaItemChanges` takes `first` from 1 to 200 (default 50); a value outside
   that range is rejected with `INVALID_INPUT` rather than clamped to it. The
   complexity refusal is a separate GraphQL error: it names complexity rather than

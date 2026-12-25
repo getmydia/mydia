@@ -33,7 +33,7 @@ database (see [Backing Up and Restoring](backup-restore.md)). Your data in
 
 ## Testing Pre-release Builds
 
-Mydia publishes two rolling tags: `:latest` (stable) and `:master` (rebuilds on every merge to the main branch). Track `:master` to try changes before they reach a stable release:
+Mydia publishes three rolling tags: `:latest` (stable releases), `:beta` (prereleases) and `:master` (rebuilds on every merge to the main branch). Track `:beta` or `:master` to try changes before they reach a stable release:
 
 ```yaml
 services:
@@ -41,13 +41,15 @@ services:
     image: ghcr.io/getmydia/mydia:master
 ```
 
-!!! warning "`:master` is the Rust server"
-    `:latest` is still the Elixir server (0.21). You can switch from any version.
+!!! warning "`:beta` and `:master` are the Rust server"
+    `:latest` is still the Elixir server (0.21). You can switch to `:master` from any
+    version; the first beta, `1.0.0-beta.1`, needs a database from 0.21.
     The first start upgrades the database and can take a few minutes on a large
     library. Read [Upgrade to the Rust server](upgrade-to-rust.md) first: to go back
     you need a backup from before the switch.
 
-PostgreSQL users need the `-pg` variant, exactly as with the stable tags:
+With PostgreSQL, use the `-pg` variant, exactly as with the stable tags. It is the
+same image with `DATABASE_TYPE=postgres` as the default:
 
 ```yaml
 services:
@@ -55,7 +57,7 @@ services:
     image: ghcr.io/getmydia/mydia:master-pg
 ```
 
-Both tags are multi-arch: they run on x86-64 (amd64) and arm64, like the releases.
+All of these tags are multi-arch: they run on x86-64 (amd64) and arm64.
 
 The `:master` tag:
 
@@ -74,9 +76,9 @@ Pin to a specific version for stability:
 ```yaml
 services:
   mydia:
-    image: ghcr.io/getmydia/mydia:1.0.0
+    image: ghcr.io/getmydia/mydia:0.21.0
 ```
 
-Pinned tags come in both database flavours (`1.0.0` for SQLite, `1.0.0-pg` for
-PostgreSQL) and both are multi-arch. Partial pins work too: `1.0` follows the
-latest patch on that minor, and `1` follows the latest release in that major.
+Pinned tags come in both database flavours (`0.21.0` for SQLite, `0.21.0-pg` for
+PostgreSQL) and both are multi-arch. Partial pins work too: `0.21` follows the
+latest patch on that minor, and `0` follows the latest release in that major.

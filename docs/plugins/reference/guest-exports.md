@@ -14,14 +14,17 @@ A guest implements `on-event` and any of the others it needs. The
 | [`on-schedule`](#on-schedule) | `handler` | 1.1 | `on_schedule = ...` | [`schedule:interval`](capabilities.md#scheduleinterval) |
 | [`on-http`](#on-http) | `page` | 1.4 | `on_http = ...` | [`surfaces:page`](capabilities.md#surfacespage) |
 | [`setup`](#setup) | `handler` | 1.5 | `setup = ...` | `"setup": true` in the manifest |
-| [`check-health`](#check-health) | `handler` | 1.5 | `check_health = ...` | nothing: called for every enabled instance of a 1.5 guest |
+| [`check-health`](#check-health) | `handler` | 1.5 | `check_health = ...` | `"setup": true` in the manifest |
 | [`fill-shelf`](#fill-shelf) | `handler` | 1.6 | `fill_shelf = ...` | [`surfaces:shelf`](capabilities.md#surfacesshelf) |
 
 Every export returns a `result`. An `Err` string is surfaced as a plugin error
 and recorded in the plugin's activity log. Each call runs in a fresh component
 instance, and the timeouts are in [Limits](limits.md#runtime).
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:670-716; lib/mydia/plugins/host.ex:585-640 -->
+The host runs one `on-event`, `on-schedule`, `setup` or `check-health` call at a
+time per instance. An event that arrives during a schedule run waits for it.
+
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/wasm_runtime.rs -->
 
 ## on-event
 
@@ -34,10 +37,12 @@ enabled instance. The `event` record and the `metadata-json` layout are in
 [Events](events.md#event-envelope).
 
 Return a small JSON object string, for example `{"delivered":true,"status":204}`.
-The host reads it as the call's result. An `Err` string is surfaced as a plugin
+The host reads it as the call's result. A string that is not a JSON object is
+an error. An empty string counts as `{}`. Return `"delivered": false` when the
+event could not be passed on: the plugin's log then shows a warning. An `Err` string is surfaced as a plugin
 error. The call is killed when it exceeds the event timeout.
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:58-68,676-679; lib/mydia/plugins/notifier/delivery.ex:67 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/jobs.rs -->
 
 ## on-schedule
 
@@ -66,7 +71,10 @@ A run that outlasts one interval is fine. The next tick is skipped while it
 runs, so ticks never overlap, and a run killed by the timeout stops without
 warning, so checkpoint progress to the store as you go.
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:240-247,681-685; lib/mydia/jobs/plugin_scheduler.ex:109-135; docs/plugins/reference/manifest.md -->
+After a failed run the host waits longer before the next one: twice the
+interval, then 4, 8 and at most 16 times. A successful run resets it.
+
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/jobs.rs -->
 
 ## on-http
 
@@ -82,11 +90,11 @@ error for every request.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `method` | `string` | `GET`, `POST` and so on. |
+| `method` | `string` | `GET` or `POST`. The host answers any other method itself. |
 | `path` | `string` | The path below `/plugins/<slug>/app`, always starting with `/`. |
 | `query` | `string` | The query string without the leading `?`, with the frame token removed. |
 | `headers` | `list<tuple<string, string>>` | Only `content-type`, `accept` and `accept-language`. |
-| `body` | `option<string>` | Present when the request has a body, delivered byte for byte and never parsed by the host. Must be valid UTF-8 text (else 415) and within the page body limit (else 413). |
+| `body` | `option<string>` | Present when the request has a body, delivered byte for byte and never parsed by the host. Must be valid UTF-8 text (else 415) and within the page body limit (else 413). Absent when the body is empty. |
 | `user-id` | `string` | The signed-in user, verified by the host. |
 | `role` | `string` | `admin`, `user`, `readonly` or `guest`, verified by the host. |
 | `session-id` | `string` | Verified by the host. |
@@ -99,7 +107,7 @@ error for every request.
 | Field | Type | Notes |
 |-------|------|-------|
 | `status` | `u16` | 200 to 599. |
-| `headers` | `list<tuple<string, string>>` | The host keeps only `content-type`. |
+| `headers` | `list<tuple<string, string>>` | The host keeps only `content-type`, which defaults to `text/plain; charset=utf-8`. |
 | `body` | `string` | A text body. |
 
 The host sets the security headers itself, listed under
@@ -112,12 +120,18 @@ empty body:
 | Status | When |
 |--------|------|
 | 401 | The frame token is missing, invalid, expired or issued for another plugin, or its user no longer exists. |
+| 405 | The method is not `GET` or `POST`. `OPTIONS` answers 204 for CORS preflight. |
 | 404 | The plugin is disabled or not approved for `surfaces:page`, or does not exist. |
 | 413 | The request body is over the limit. |
 | 415 | The request body is not UTF-8 text. |
 | 502 | The guest returned `Err`, or a malformed response (a status outside 200 to 599). |
-| 503 | All of the plugin's page slots are busy. The response carries `Retry-After`. |
+| 503 | All of the plugin's page slots are busy, or this user's previous page call to the plugin is still running after 2 seconds. The response carries `Retry-After`. |
 | 504 | The call timed out. |
+
+The frame authenticates with a token the host puts in the frame's URL. Send it
+back on every request as the `frame_token` query parameter or the
+`x-mydia-frame-token` header. It lasts one hour, and the host sends the page a
+fresh one before that (see [Messages](#messages)).
 
 During an `on-http` call the page host functions act as the signed-in user: see
 [Page writes](host-functions.md#page-writes). `search` and `data-list` read as
@@ -128,7 +142,7 @@ Page calls lock per user and run alongside the plugin's event and schedule
 calls. Because a page call and an event call can overlap, keep page state in
 per-user store keys.
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:305-328,702-708; lib/mydia_web/controllers/plugin_page_controller.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/page_api.rs -->
 
 ### Page response headers
 
@@ -137,15 +151,30 @@ loosen them:
 
 | Header | Value |
 |--------|-------|
-| `content-security-policy` | `default-src 'self' 'unsafe-inline'`, `connect-src 'self'`, `img-src 'self' data: https://image.tmdb.org https://artworks.thetvdb.com`, `sandbox allow-scripts allow-forms` and `frame-ancestors 'self'`. Inline scripts and styles work. Images may also load from the two artwork hosts; nothing else loads from another origin, and the page can only call itself. |
+| `content-security-policy` | `default-src 'self' 'unsafe-inline'`, `connect-src 'self'`, `img-src 'self' data: https://image.tmdb.org https://artworks.thetvdb.com`, `sandbox allow-scripts allow-forms`, `frame-ancestors 'self'`, `form-action 'self'` and `base-uri 'none'`. Inline scripts and styles work. Images may also load from the two artwork hosts; nothing else loads from another origin, and the page can only call itself. |
 | `cache-control` | `private, no-store` |
 | `x-content-type-options` | `nosniff` |
 | `referrer-policy` | `no-referrer` |
+| `access-control-allow-origin` | `*`. The sandboxed frame has no origin of its own, and the frame token is what authorizes a request. |
 
 Of the headers a guest returns, only `content-type` is kept. Mydia's own
 stylesheet is served to pages at `/assets/css/app.css`.
 
-<!-- source: lib/mydia_web/controllers/plugin_page_controller.ex:30-37,177-180 -->
+### Messages
+
+The page and Mydia exchange `postMessage` messages, each an object with a
+`mydia` key.
+
+| Message | Direction | Meaning |
+|---------|-----------|---------|
+| `{mydia: "confirm", ids}` | page to host | Ask the user to confirm these pending writes, at most 50. Ignored while a confirmation is already open. |
+| `{mydia: "confirmed", results}` | host to page | The user agreed. Each result has `id`, `ok`, `result` and `error`. |
+| `{mydia: "denied", ids}` | host to page | The user refused, or closed the dialog. |
+| `{mydia: "expired", ids}` | host to page | The pending writes could not be loaded or performed. |
+| `{mydia: "theme", theme}` | host to page | `mydia-dark` or `mydia-light`, when the page loads and when the user changes it. |
+| `{mydia: "token", token}` | host to page | A fresh frame token, every 45 minutes. Use it for later requests. |
+
+<!-- source: crates/features/plugins/src/page_api.rs -->
 
 ## setup
 
@@ -167,7 +196,7 @@ open it calls it with `step = "poll"` every `poll-after-seconds`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `step` | `string` | `start` first, `poll` while an `external-auth` screen is open, otherwise the previous screen's `step`. |
+| `step` | `string` | `start` first (see [Entry steps](#entry-steps) for the other two), `poll` while an `external-auth` screen is open, otherwise the previous screen's `step`. |
 | `input-json` | `string` | The operator's answers to the previous screen. `"{}"` for `start` and `poll`. |
 | `state-json` | `string` | The previous screen's `next-state-json`. `"{}"` for `start`. |
 | `config-json` | `string` | The instance settings, shaped like the injected config. |
@@ -185,6 +214,14 @@ open it calls it with `step = "poll"` every `poll-after-seconds`.
 `credential` has `role` (`owner` or `endpoint`, never `user`) and `token`. The
 host stores it as that link of the instance. A credential with any other role
 or an empty token is ignored.
+
+### Entry steps
+
+An existing instance can also be opened at a later point of the wizard, so a
+guest should handle two more first steps: `accounts`, to map its accounts again,
+and `confirm-endpoints`, to approve its servers' addresses again.
+
+A setup session nobody answers for an hour is dropped.
 
 ### Screens
 
@@ -207,10 +244,11 @@ or an empty token is ignored.
 | `field-type` | `string` | `string`, `url`, `secret`, `enum` or `text`. |
 | `required` | `bool` | The host refuses an empty answer for a required field. |
 | `options` | `list<string>` | The values of an `enum` field. |
-| `default-value` | `option<string>` | |
+| `default-value` | `option<string>` | Never shown for a `secret` field. |
 
 A `url` field is approved as an endpoint of the instance when the operator
-submits the form.
+submits the form. A field whose `key` is also in the manifest's
+`settings_schema` is saved to the instance's settings.
 
 `choice-option`:
 
@@ -236,12 +274,12 @@ may resolve to a private address, but never to a link-local one. Nothing a
 guest sends outside these screens adds an approved endpoint. See
 [`http-request`](host-functions.md#http-request).
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-499,687-690; lib/mydia/plugins/setup.ex; lib/mydia/plugins/host.ex:601-625,992 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/setup.rs; crates/features/plugins/src/wasm_runtime.rs -->
 
 ## check-health
 
-Contract 1.5. The host calls it for every enabled instance of a plugin that
-exports it, whatever the manifest's `setup` flag says.
+Contract 1.5. The manifest must set `"setup": true` for the host to call it, as
+for [`setup`](#setup).
 
 `check-health() -> result<health, string>`
 
@@ -265,11 +303,11 @@ guest while rendering a page. Results the host derives itself:
 |-----------|--------------|
 | The guest returns `Err`, times out, or the plugin is not running | `unreachable`, with the error as the message. |
 | A status the host does not know | `unreachable`. |
-| The guest has no `check-health` export (before contract 1.5) | `unsupported`. The guest is never called, and this is not an outage. |
+| The manifest does not set `"setup": true`, or the guest was built before contract 1.5 | `unsupported`. The guest is never called, and this is not an outage. |
 | The instance is disabled | `disabled`. The guest is not called. |
 | No result yet | `unknown`. |
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-450,692-693; lib/mydia/plugins/instance_health.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/health.rs -->
 
 ## fill-shelf
 
@@ -359,4 +397,4 @@ timeout ([Limits](limits.md#runtime)). A failing shelf is listed on the
 plugin's row in Admin > System > Plugins, with the last error the plugin
 returned.
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:501-535,695-699; lib/mydia/plugins/shelves.ex; lib/mydia/plugins/shelves/verifier.ex; lib/mydia/plugins/page_context.ex:9-42 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/shelves.rs -->

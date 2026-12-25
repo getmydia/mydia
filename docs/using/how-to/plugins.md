@@ -8,8 +8,8 @@ approve. You manage them in **Admin > System > Plugins**.
 
 1. Open **Admin > System > Plugins** and click **Browse store**.
 2. Find the plugin and click **Install**. Entries from a source you added
-   yourself carry a **Third-party** badge. Entries already on your server show
-   **Installed** or **Bundled** instead of a button.
+   yourself carry a **Third-party** badge with the source's name. Entries already
+   on your server show **Installed** or **Bundled** instead of a button.
 3. Read the approval window. It lists what the plugin asks for in plain groups:
    **Talks to** (the hosts it may contact, highlighted because that data leaves
    your server), **Can see**, **Can change** and **Adds to Mydia**, followed by an
@@ -29,18 +29,23 @@ third-party catalog, [add it as a plugin source](plugin-sources.md).
 ## Install a plugin someone sent you as files
 
 If you were given a `.wasm` file and a `manifest.json` rather than a store
-listing, copy both somewhere the container can read, such as the `/config`
-volume, and run:
+listing, click **Browse store**, then **Sideload plugin**. Paste the text of
+`manifest.json` under **Manifest JSON**, choose the `.wasm` file and click
+**Sideload**.
+
+To do the same from a terminal, copy both files somewhere the container can read,
+such as the `/config` volume, and run:
 
 ```bash
 docker exec mydia mydia-cli plugin install \
   /config/my_plugin.wasm /config/manifest.json
 ```
 
-The plugin installs inactive. Approve it from its **Review & approve** button as
-above. Adding `--approve` grants everything the manifest declares on the spot,
-so use it only for a plugin you wrote or fully trust. Only install files from
-people you trust: Mydia cannot check where a sideloaded file came from.
+Either way the plugin installs inactive. Approve it from its **Review & approve**
+button as above. Adding `--approve`, or ticking **Approve the declared
+capabilities now** in the window, grants everything the manifest declares on the
+spot, so use it only for a plugin you wrote or fully trust. Only install files
+from people you trust: Mydia cannot check where a sideloaded file came from.
 
 ## Configure a plugin
 
@@ -82,9 +87,10 @@ Mydia checks every source for newer versions once a day at 07:00 UTC. A
 plugin with a newer version gets an **update available** badge.
 
 1. Click **Browse store** and find the plugin.
-2. Click **Update to v**_x.y.z_. A plugin installed from the official index
-   that is now also offered by a third-party source shows **Replace**, which
-   switches its future updates to that source.
+2. Click **Update to v**_x.y.z_. A plugin that is also offered by a source
+   other than the one you installed it from shows **Replace**, and one you
+   installed from files shows **Install store version**. Both switch its future
+   updates to that source.
 3. Review and approve in the window that opens, as for a new install.
 
 ### When a plugin asks for more than you approved
@@ -122,22 +128,22 @@ it requests but was not granted.
 
 - **Disable** turns the plugin off and keeps its approval and settings.
   **Enable** turns it back on.
-- **Details**, then **Revoke capabilities**, takes away everything you approved
+- **Details**, then **Revoke**, takes away everything you approved
   and deactivates the plugin. It stays listed and needs approval again before it
   runs.
-- The trash icon removes the plugin and its settings entirely.
+- The trash icon removes the plugin and its settings entirely. Plugins that ship
+  with Mydia do not have one.
 
 Revoking or removing a plugin also deletes the suggestions it filled for your
 users, along with their dismissals. Disabling only hides them, and enabling the
 plugin shows them again.
 
-!!! note "Bundled plugins come back"
-    Some plugins ship inside Mydia and are marked **Bundled** in the store.
-    Because Mydia itself is their source, removing one is not permanent: the
-    next time Mydia starts, or someone opens the Plugins page, it is added again
-    with its shipped permissions, approved and enabled. Revoked permissions are
-    restored the same way. **Disable** is the control that sticks, and Mydia
-    keeps your choice across updates.
+!!! note "Bundled plugins"
+    Some plugins ship inside Mydia and are marked **Bundled** in the store. They
+    cannot be removed. If you revoke one's permissions, it stops and stays off,
+    but Mydia gives it back its shipped permissions the next time it starts, so
+    turning it on again needs no new approval. To keep one off, **Disable** it.
+    Mydia keeps your choice across restarts and updates.
 
 ## Media server plugins
 
@@ -154,7 +160,7 @@ is built in.
    settings.
 
 On the **Plugins** page such a plugin's **Settings** button is greyed out with
-"Configured per server on Media Servers". You can also declare servers in your
+"Configured per server on Media servers". You can also declare servers in your
 configuration; see [Media Servers](../reference/environment-variables.md#media-servers).
 
 ## Link your account to a plugin

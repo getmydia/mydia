@@ -2,7 +2,8 @@
 
 The rule for any red check: read the actual failing job and test name before
 assuming your diff broke something, then check whether master is red on the same
-job.
+job. This catalogue covers `master`. The flakes of the Elixir suites (ExUnit and
+Wallaby) are in the copy of this file on the `elixir` branch.
 
 ```bash
 gh run list --repo getmydia/mydia --branch master --workflow "<workflow>" --limit 5
@@ -134,8 +135,8 @@ culprit.
 
 ## Waiting on checks without being fooled
 
-The rollup can read all-green before the two `Test / NixOS Module` checks
-register, so double-sample before treating a PR as ready.
+The rollup can read all-green before the slower workflows (`CI / NixOS`,
+`CI / Platforms`) register, so double-sample before treating a PR as ready.
 
 The obvious wait loop, `until ! gh pr checks <n> | grep -q pending`, returns
 instantly having waited for nothing in three situations, because empty stdout
@@ -190,9 +191,8 @@ mirror` or `curl: (22) ... 503`, then cascades into a wall of
 enabler is visible earlier in the same log:
 `ERROR magic_nix_cache: FlakeHub: cache initialized failed: Unauthenticated`. With
 no binary cache every job re-fetches from the release CDN and is exposed to any
-wobble. The failing asset varies (wasmex NIF, the Tailwind binary, a bare
-`source>` derivation), so grepping for `libwasmex` reports zero matches on a job
-that failed for exactly this reason. Grep `cannot download|curl: \(` instead. It
+wobble. The failing asset varies from run to run, so grepping for one package
+name misses it. Grep `cannot download|curl: \(` instead. It
 hits different jobs on different runs of the same commit, which is the tell.
 
 **crates.io 403.** Nix vendors Rust crates via `fetch-cargo-vendor-util`, and that
@@ -200,8 +200,8 @@ step intermittently returns `Status code: 403` on a crate download, ending in
 `error: Build failed due to failed dependency`. The Python traceback looks like a
 build error but the root line is always an HTTP status.
 
-As of 2026-08-26 this mode is persistent on `Test / NixOS Module` rather than
-intermittent. After #584 cleared the `npmDeps.hash` mismatch that had been
+In August 2026 this mode was persistent on `Test / NixOS Module` (now
+`NixOS / Module` in `ci-nixos.yml`) rather than intermittent. After #584 cleared the `npmDeps.hash` mismatch that had been
 aborting the build earlier, master's two NixOS Module jobs failed three re-runs in
 a row at `e5fd485f0`, each in 90s to 2min, each on a different crate:
 `crate-data-encoding-macro-0.1.20`, then `crate-noq-1.1.1` /
@@ -228,7 +228,7 @@ on 2026-08-19, so do not assume the check is red. Treat a red `Flatpak / Build` 
 a real signal and read the log; only the
 `Failed to connect to code.videolan.org port 443` signature is this mode. The
 underlying fragility is untouched, since the manifest still pulls libplacebo from
-that single host (`player/flatpak/dev.mydia.player.yml:79`). Tracked in
+that single host (`player/flatpak/dev.mydia.player.yml:85`). Tracked in
 getmydia/mydia#534.
 
 The same job has a second, genuinely transient mode further along.
@@ -263,29 +263,6 @@ frozen at one minute after `started_at`, which is the cheapest tell that nothing
 running, and master's copy of the same job succeeded an hour into the hang. Treat
 any "Install <deps>" step as the suspect when a job outlives its siblings.
 
-**Test dies building a wasm plugin, with no error text at all.** Seen 2026-08-28
-on PR #593, when `Test` was still a single job and its `Test (SQLite) under
-devenv` step printed
-
-```text
-[plugins] compiling simkl_sync -> priv/plugins/simkl_sync.wasm
-[plugins] compiling webhook_notifier -> priv/plugins/webhook_notifier.wasm
-##[error]Process completed with exit code 1.
-```
-
-and stopped at 2m43s, before a single test ran. There is no `error:`, no
-`cannot download`, no crate name, and grepping the log for any failure keyword
-returns nothing but unrelated `::error::` strings from the guard steps' own `echo`
-lines. The only tell is the runtime: a healthy `Test` job then took about 20
-minutes, so a sub-3-minute red meant it died in setup. Since the move to flake
-checks the bundled plugins build once, in `ciInternal.pluginWasm`, and the
-shards load the prebuilt wasm, so this mode now shows as a red
-`Nix / Input (pluginWasm)` or as a test build failing on its `pluginWasm`
-input. Re-running cleared it and the
-same SHA then compiled both plugins fine. Check the diff for `native/`, `*.rs`,
-`Cargo*`, `priv/plugins/` or `*.nix` first; if it touches none of them, it cannot
-have affected the wasip2 component build.
-
 **macOS signing: "A timestamp was expected but was not found".** Seen 2026-11-24
 on `Player / On-Demand Build` run 45326548235, in `Player / macOS / Build macOS`
 at "Sign app bundle", naming a subcomponent such as
@@ -313,427 +290,6 @@ going:
 gh api repos/getmydia/mydia/actions/jobs/<job-id> --jq '.steps[] | "\(.conclusion // .status)\t\(.name)"'
 ```
 
-## Elixir test flakes
-
-**Recently fixed (2026-11-20):**
-
-- `BuiltIn.Engine`, `FfmpegMp4Transcoder`, `FfmpegHlsTranscoder`, and
-  `FfmpegRemuxer` `Port.info(port, :os_pid) == nil` fast-exit race: a child
-  that exited right after `Port.open/2` returned `:spawn_failed` or
-  `:no_os_pid` instead of letting `{port, {:exit_status, _}}` proceed through
-  normal exit handling. Fixed to treat `nil` os_pid safely; `fake_rqbit.sh` and
-  `engine_test.exs` also now use atomic file writes and safe PID polling.
-- `Cardigann.Wasm.SlotsTest`: added `await_queued(slots, 1)` before
-  `refute Task.yield(third, 100)`.
-- `Cardigann.AdapterSupportTest`: switched to `async: false` (`setup` calls
-  global `Logger.put_module_level/2`) and scoped `"logs nothing"` to `"Copper"`.
-- `Cardigann.Wasm.HostHttpTest`: `"honours request_delay_ms"` now measures the
-  monotonic interval between request arrivals at the Bypass stub rather than
-  timing only the second `exchange/2` call.
-- `BuiltIn.VpnTest`: replaced the bare `Agent.start_link/1` in `"a later hash
-  match recovers after the timeout"` with supervised `start_state/1` so ExUnit
-  stops `Vpn` before tearing down the shared state agent.
-- `AdminMediaServersLive.PluginInstancesTest`: awaits `render_async/1` and the
-  `TaskSupervisor` sync task before the sandbox owner exits.
-- `DownloadServiceTest`: uses `BlockingTranscoder` and drains `JobManager` in
-  `describe "prepare/3"` so tests no longer leak background `ffmpeg` processes
-  (`Ecto.StaleEntryError` / `DBConnection.OwnershipError` noise).
-- `mix local.hex` / `mix local.rebar` transient `builds.hex.pm` failures:
-  were wrapped in a retrying `scripts/ci-mix-bootstrap.sh`, deleted once no CI
-  job ran Mix outside Nix with a fetched Hex (the checks load Hex from the store).
-
-`Mydia.DataCase` forces `async: false` on SQLite but honours `async: true` on
-Postgres, so the Postgres job runs modules concurrently and is where order- and
-config-leak-sensitive tests surface. Any change that shifts suite timing, even one
-extra query per LiveView mount, can expose a latent one without being its cause.
-
-### Both adapters at once
-
-The green-SQLite / red-Postgres split is the usual shape, so a test failing on
-**both** jobs in the same run reads as a real regression. Trust that reading: the
-one entry filed here as an exception turned out to be a genuine test bug, and
-carrying it as a flake for a day bought nothing but re-runs.
-
-**`Mydia.Library.CandidatePromotionTest`, "separate database connections
-serialize competing promotions at ownership"**
-(`test/mydia/library/candidate_promotion_test.exs`). **Fixed 2026-09-01. It was
-never a flake; it was a bug in the test.** Kept here because it was catalogued
-as timing noise for a day and cost re-runs, and because the shape recurs.
-
-The test starts two tasks that each check out a real connection and report it,
-then bound the two roles out of the mailbox:
-
-```elixir
-assert_receive {:connection_ready, first_pid}
-assert_receive {:connection_ready, second_pid}
-```
-
-but drove the tasks through the `Task` structs (`send(first.pid, ...)`). Which
-task wins the checkout is a coin flip, so roughly half the time `first_pid` was
-`second.pid`: the test then started `first.pid` and waited on messages from the
-other task, and the next `assert_receive` timed out with a mailbox full of
-correctly-delivered messages from the pid it was not looking for. That mailbox
-dump is the tell, and it is what distinguishes this from a genuine timeout:
-
-```text
-code: assert_receive {:ownership_attempt, ^first_pid}
-mailbox:
-  value: {:ownership_attempt, #PID<0.40175.0>}
-  value: {:ownership_boundary, #PID<0.40175.0>}
-```
-
-with `first_pid` bound to a *different* pid than every message in the mailbox.
-The fix is to bind the pids from the `Task` structs and pin them in every
-`assert_receive`, which is order-independent because `assert_receive` scans the
-whole mailbox for a match. The sibling ownership race in `file_ingest_test.exs`
-already did this (`winner_pid = winner.pid`); this test did not.
-
-Seen on PR #631 (`Test` 1/9773 and `Test / PostgreSQL` 1/9774 in the same run),
-on #634, and on master at `731282dc` on 2026-09-01. Failing on **both** adapters
-was read as evidence it could not be a code defect, since the test escapes the
-sandbox via `Ecto.Adapters.SQL.Sandbox.unboxed_run/2` and races real
-connections. It is the opposite: a coin flip in the test body is exactly what
-fails on both adapters at once. Runner load only changes how often the coin
-lands the wrong way.
-
-**Generalise from this.** Whenever concurrent processes report themselves to the
-test, bind their identities from what spawned them, never from arrival order.
-An `assert_receive` timeout whose mailbox dump shows the awaited message present
-under a different pid is this bug, not load.
-
-Note its `on_exit` deletes rows through another `unboxed_run`, so a failed run
-can leave real rows behind in the shared SQLite test database.
-
-**It still fails, SQLite only, with a different signature, and that one is
-not a test bug.** Ten times between 2026-09-02 and 2026-09-19:
-
-```text
-** (EXIT from #PID<...>) an exception was raised:
-    ** (Exqlite.Error) database is locked
-BEGIN IMMEDIATE TRANSACTION
-    lib/mydia/library/candidate_promotion.ex:36: ...commit_group/4
-```
-
-thirty seconds (`busy_timeout`) after the test starts. The second task's
-`BEGIN IMMEDIATE` gives up because the first task, which holds the write lock,
-stops making progress, and the log shows the first task finishing its
-promotion a few milliseconds *after* the second one fails. That is the
-Exqlite statement-destructor stall `patches/exqlite/` fixes: a connection
-busy-waiting for the write lock holds its mutex for the whole wait, and any
-process that drops one of that connection's statements (a GC, or Ecto's
-query cache replacing an entry) blocks on that mutex until the wait gives up.
-When the blocked process is the lock holder, nothing moves for thirty seconds.
-Reproduced deterministically on one scheduler (`+S 1:1`): a lock holder that
-queries and garbage-collects while another connection busy-waits stalls for
-the rest of `busy_timeout`, and does not once the patch is applied.
-
-**Fixed 2026-09-21 by building the patched Exqlite in dev and CI too.** Until
-then only the Docker image had it. `mix deps.get` now applies
-`patches/exqlite/`, and `test/mydia/repo/exqlite_patch_test.exs` fails any run
-on the unpatched NIF. If this signature comes back, check that test first.
-
-**`Mydia.Library.FileIngestTest`, "a losing promotion failure cannot resurrect
-the winner's deleted candidate"** (`file_ingest_test.exs:178`). **Deleted
-2026-09-03 (`198529583`).** The `90_000` budget below did not fix it: it went
-on failing with the same `database is locked` from `BEGIN IMMEDIATE` as
-`CandidatePromotionTest` above, the destructor stall rather than a budget.
-The history, kept because the budget reasoning still holds: fails as
-`** (exit) exited in: Task.await(...)` at `assert {:promoted, [_]} =
-Task.await(winner, @ownership_await)`, SQLite job only.
-
-The budget was the bug. While the winner holds the writer lock the loser is
-parked in `BEGIN IMMEDIATE` retrying, and `config/test.exs` sets
-`busy_timeout: 30_000`, so one contended statement may legitimately block for
-thirty full seconds. `@ownership_await` was **also** `30_000`. At any value at
-or below `busy_timeout`, a single ordinary lock wait exhausts the whole budget
-and `Task.await` gives up on a test that was never stuck.
-
-The rate is what proves it. The budget was raised from `2_000` to `30_000`
-precisely to stop this, and the failure rate did not move: roughly two runs in
-three before, and it still failed twice consecutively afterwards, including a
-`gh run rerun --failed`. Ordinary slowness would have improved fifteenfold.
-A bounded thirty-second lock wait would not improve at all, which is what was
-observed.
-
-Raised to `90_000`, above Ecto's own `timeout: 60_000`, so a genuinely stuck
-query raises a `DBConnection` timeout with a stacktrace before the budget
-expires, and a `Task.await` timeout here means a hang again.
-
-**Generalise from this too.** A timeout budget must exceed the longest wait the
-system is allowed to impose, or it measures the lock manager rather than the
-code. Compare any `Task.await`/`assert_receive` budget against `busy_timeout`,
-`pool_timeout` and `timeout` in `config/test.exs` before calling it generous. A
-budget equal to one of them is not a generous budget, it is a coin flip. And
-when raising a budget does not move a failure rate, stop raising it: that is
-evidence the wait is bounded by configuration, not by load.
-
-### Postgres job
-
-**`Mydia.Storage.S3.MultipartTest`, "a failed part aborts the upload and
-completes nothing"** (`test/mydia/storage/s3/multipart_test.exs`). **Fixed
-2026-10-19.** Failed with a bare `** (exit) shutdown` plus a logged
-`Bypass.Instance` crash (`GenServer.stop(:normal, ...)`, "no process"). Part 2's
-403 halts `Task.async_stream`, which kills every part still uploading. When part
-3's request was mid-flight, cowboy shut its Bypass handler down, Bypass stored
-that `:shutdown` as the expectation's result, and its `on_exit` verify re-raised
-it in the test. Whether part 3 is still in flight is timing, so it only surfaced
-on the concurrent Postgres job. The fix makes part 2 answer only after part 3's
-handler has sent its response. The general shape: a Bypass expectation whose
-client can be killed mid-request fails the test even when every assertion passed.
-Seen on master at `576d20b0`.
-
-**`CrashReporter.TowerReporterTest`**, high rate, roughly 3 in 5 runs. Fails
-`assert wait_until(fn -> Queue.count() >= 1 end)`, a 2s poll, and a different test
-in the module fails each run, which is the tell that it is timing rather than a
-regression. The cause is setup mutating process-global state via
-`System.put_env("CRASH_REPORTING_ENABLED"/"METADATA_RELAY_URL")`; despite
-`async: false` the reporting Task runs in a separate process, so the env has to be
-global and leaks across concurrently-scheduled work. Two wrong theories cost real
-time before anyone read the setup block, "just a flake" and "my heavy tests starve
-it". The real fix is injecting config instead of env vars.
-
-**`MydiaWeb.ChangelogBannerTest`**, "adopts the newest version silently on first
-mount" (`changelog_banner_test.exs:48`). Fails as `ExUnit.TimeoutError` after
-60000ms on `refute has_element?(view, "#changelog-banner")`, with the stack ending
-in `GenServer.call` via `Phoenix.LiveViewTest.call/2`. A hang rather than a wrong
-assertion, which is the tell. Same first-mount adoption race as
-`Accounts.ChangelogPreferenceTest`, seen from the LiveView side; the module is
-`async: false` but other modules run concurrently around it on Postgres. Confirmed
-flaky on PR #483, where the identical SHA `7cb9b456` failed then passed on
-`gh run rerun --failed`.
-
-At least two tests in this module flake this way, so match on the signature rather
-than the test name. The sibling "shows no banner to a user who is current"
-(`changelog_banner_test.exs:40`) failed identically on master after PR #505 merged,
-in a run whose diff was entirely under `lib/mydia/downloads/`. Post-merge `CI` on
-master was where this bit: `CI / Docker`, `CI / Nix` and `CI / Player E2E` all
-stayed green while `CI` alone went red on 1 failure out of about 8490.
-
-**`Indexers.Adapter.CardigannTest`**, "search purges an expired FlareSolverr
-session and does not crash". Fails the final
-`refute Repo.get(CardigannSearchSession, ...)`, reporting the still-present row.
-The purge is a side effect of the session lookup inside `Cardigann.search/2`, so
-anything making the search short-circuit leaves the row behind, and the log carries
-`Req.TransportError connection refused` warnings around it. SQLite green on
-identical code.
-
-**`Indexers.CardigannTemplateTest`**, "logging logs info on parse error". **Fixed
-2026-09-21.** 18 failures in a month. The code under test logs at `:info`, the
-suite runs at `:warning`, so the call never emitted and the test accepted
-`log == ""`. The only way to fail was `capture_log` catching another module's
-warning, which on the PostgreSQL job it did. It now lives in
-`cardigann_template_logging_test.exs`, not async, with the level raised and
-the message asserted.
-
-**Capture and subscription pollution in general.** `capture_log`, the
-`"events:all"` PubSub topic and `:telemetry` handlers all see every process in
-the VM. In an async module on the PostgreSQL job, a bare "this did not happen"
-assertion over any of them fails whenever a concurrent module does the same
-thing. Scope the assertion to the test's own ids or process. Fixed that way on
-2026-09-21: `Jobs.SubtitleResyncTest` (refute only lines naming its own media
-file), `Playback.DismissalTest` (match its own actor and resource), and
-`Playback.OnDeckQueryCountTest` (count only queries from the test process).
-
-**`Accounts.ChangelogPreferenceTest`**, racing concurrent first-mount insert; exits
-on `Task.await_many(tasks, 2_000)` timeout. The assertion budgets 2 seconds for two
-racing tasks, not enough on a loaded runner, though the file runs in 0.1s locally.
-The proper fix is raising the timeout.
-
-**`Playback.OnDeckTest`**, "the query count does not grow with the number of
-engaged shows". **Fixed 2026-09-21** (now `OnDeckQueryCountTest`): moving it to
-a sync module was not enough, since a process outliving an earlier test can
-still query mid-measurement (7 against 8 on 2026-09-14), so the handler counts
-only the test process's own queries. Do not use inverted numbers as the tell. It first appeared as 9 for
-3 shows and 6 for 15, which no regression produces, but recurred as 8 for 3 and 12
-for 15, which reads exactly like a genuine N+1. Triage by what the diff touches
-instead. The counter picks up other modules' queries, so it is Postgres cross-test
-pollution; the proper fix is scoping the telemetry counter to the test's own repo
-checkouts.
-
-**`Playback.DismissalTest`**, "dismiss_from_on_deck/3 emits no event, where an
-unwatch would". **Fixed 2026-09-21**, 13 failures in a month, master included:
-`refute_receive` matched any `playback.unwatched` on the global events topic,
-including other modules'. First seen 2026-08-23 on PR #541. Sibling of `Playback.OnDeckTest` and
-behaves the same way: 1 failure out of 8792, with `Ecto.StaleEntryError` and
-`Postgrex.Protocol ... disconnected` noise in the same log. The PR's diff was four
-files, all under `player/`, zero Elixir, and the same job had passed on the
-immediately preceding commit with an identical Elixir tree.
-
-**`Media.MediaTest`**, "a duplicate match deterministically picks the earliest
-inserted row". **FIXED 2026-08-31 in #632.** Kept here because it was the
-highest-frequency flake in this file for months and old runs still show it.
-
-`external_id_match/2` (`lib/mydia/media.ex`) ordered only by
-`order_by([m], asc: m.inserted_at) |> limit(1)`, while `MediaItem` declares
-`timestamps(type: :utc_datetime)`, second precision. Two rows inserted in the same
-second were an exact tie, so PostgreSQL could return either while SQLite happened
-to be stable. The test created its two rows back to back -- which share a second
--- so it was asserting a determinism the query did not provide, and was itself a
-coin flip. Reconfirmed 2026-08-29 on PR #615, a single failure in 9797, on a
-collections-only diff.
-
-The fix adds `asc: m.id` as a secondary sort. Note what that buys, because the
-obvious reading is wrong: `id` is a random v4 UUID
-(`@primary_key {:id, :binary_id, autogenerate: true}`), not a sequence, so among
-rows sharing a second the winner is arbitrary but **stable**. Stability is the
-property that prevents the production risk -- the daily crawl flipping a stored
-mapping between runs. "Oldest wins" holds only at second granularity.
-
-The test was split in two: one backdates the older row so "earliest" is a real
-comparison, and one forces three rows onto a single timestamp and asserts the
-lowest id wins. The second fails whenever the tie-break is absent; asserting only
-that repeated calls agree would pass by luck on an unordered query.
-
-That same test has a second, unrelated mode: a 60s `ExUnit.TimeoutError` whose
-stack ends in `Mint.Core.Transport.SSL.recv/3` via Finch, a real outbound HTTPS
-call hanging. Do not read one mode as the other. The cause is that the test calls
-`Media.create_media_item/2` without `skip_episode_refresh: true`, which its
-immediate sibling does pass, so creation triggers an unstubbed metadata fetch
-against the network. Any test creating a media item without that flag carries the
-same latent dependency. Seen on PR #515.
-
-**Media-detail rail `render_async` timeouts.**
-`MediaLive.Show.RecommendationsRailTest` and `MediaLive.Show.FranchiseSectionTest`
-fail as `** (RuntimeError) expected async processes to finish within 5000ms`. The
-tell is that a different test in the pair fails on each run while the SQLite
-shards (`Nix / test-sqlite-N`) pass the whole suite on the same commit. These tests warm some caches but the
-detail page still makes un-warmed lookups that escape to the live relay, so a slow
-relay round trip under CI load blows the budget. SQLite hides it by serializing
-(`max_cases: 1`). Observed on PR #536: Postgres passed, then failed twice on
-different tests, then passed again on the third re-run, all at effectively the same
-tree. Budget three re-runs before suspecting your diff.
-
-Ruling out a real cause is worth one grep. If your diff widened what reads
-`Application.get_env(:mydia, :metadata_relay_url)`, note that
-`Subtitles.Client.MetadataRelayTest` sets that key to the non-routable
-`http://metadata-app.test`. That is safe only because both it and the rail tests
-are `async: false`, and ExUnit never runs two sync modules concurrently. Make
-either one async and it becomes a genuine cross-test leak with exactly this
-timeout symptom.
-
-**`Events.WriterTest`**, "the mailbox bound is soft under concurrent enqueue/2
-callers". Fails as `Assertion with < failed, both sides are exactly equal`:
-`len < caller_count` with 300 == 300, meaning all 300 concurrent callers landed and
-the soft bound dropped nothing. The test's own comment states it relies on "a few
-hundred concurrent callers cannot all be scheduled at once", a scheduling
-assumption a fast runner can violate outright. Added 2026-08-19 in `f11043a94`. It
-presents as a green-SQLite / red-Postgres split only because the Postgres job runs
-tests concurrently; it is not adapter-related. Reconfirmed 2026-08-25 on PR #566, a
-player-only Dart diff, where it was the single failure in 9182 tests and the re-run
-went straight to clean. Third confirmation 2026-08-28 on PR #593, a two-file Elixir
-regex diff, a single failure in 9406. That one took two re-runs to go green, and
-the first red was a different flake (the silent wasm-plugin exit 1 above). Two reds
-in a row on `Test` are not automatically a real failure; compare the signatures.
-
-**`Streaming.AudioTrackSelectorTest`**, where all five `resolved_languages/2` tests
-fail together, each asserting a list and getting `[]`, or `nil` from
-`Enum.find_index`. **Fixed 2026-09-21.** `configured()` reads process-global
-`Mydia.Config.get()`, and the culprit was `setup_runtime_config/1` in
-`media_import_test.exs` and `download_monitor_test.exs`, both async, which
-installed a `Mydia.Config.Schema` literal naming only eight sections. Every
-other section, `:streaming` included, was `nil` while it was installed, so
-`configured()` fell through to its `{[], false}` fallback. The DownloadMonitor
-helper now starts from `Mydia.Config.Schema.defaults()` in a sync module, and
-`media_import_test.exs` no longer writes the global at all: its only callers
-were two placeholder tests that asserted nothing. The same leak explains a one-off
-`BadMapError` on `.streaming` in the since-deleted
-`MediaItemAudioLanguagesTest`. Confirmed flaky on PR #488, a player-only Dart
-diff with zero Elixir.
-
-**`Jobs.DownloadMonitorTest`**, "does NOT mark downloads missing when their
-client is unreachable", `assert is_nil(updated.error_message)`. **Fixed
-2026-09-21.** Same helper, other half: another async module's
-`setup_runtime_config([])` replaced the client list mid-poll, the download
-looked orphaned, and the monitor recorded "no longer configured in Mydia".
-The module is no longer async, matching the other DownloadMonitor test files.
-
-**`Streaming.DeviceProfileTest`**, "from_map/1 never creates atoms from input
-keys", `atom_count` off by one. **Fixed 2026-09-21.** The count is VM-wide, so
-any concurrent atom broke it. It now checks the one input key is still not an
-atom.
-
-**`Jobs.MetadataRefreshTest`**, the two `run_all/1` pass-isolation tests,
-counting 4 attempts for 3 items. **Fixed 2026-09-21** by counting the test's
-own items. `run_all/1` walks every monitored item in the table, and one this
-test never created was visible; where it came from was not established.
-
-### SQLite job
-
-**`MydiaWeb.AdminIndexersLiveTest`, "Cardigann engine section a running switch
-keeps the picker open"** (`test/mydia_web/live/admin_indexers_live_test.exs`).
-**Fixed 2026-10-19.** Failed `refute has_element?(view, "#cardigann-engine-toggle")`.
-Seed order, not adapter: `engine_switcher_test.exs` set the global
-`:fake_wasm_engine_status` to `:ready` and never cleared it, and this describe
-block only cleared it on exit. When the switcher module ran first, the switch to
-Prowlarr cut over at once, no transition rendered, and the toggle came back. Both
-setups now clear the key. Seen on master at `576d20b0` on the SQLite 2/4 shard.
-
-**`Downloads.ClientHealthTest`**, `(Exqlite.Error) Database busy`, with
-`Ecto.StaleEntryError` and `DBConnection.ConnectionError: owner exited` noise.
-Reproduced locally 2026-08-19 in a wider burst: 10 failures in one run, 7 here
-(`INSERT INTO download_client_configs`), 2 in `MydiaWeb.Api.HlsControllerTest`
-(`INSERT INTO users`, in setup), and `Mydia.Repo.SQLiteWriteContentionTest`'s
-IMMEDIATE arm with "database is locked" seven times. The identical tree then ran
-clean, and every one of these passes in isolation. It took four 15-minute full runs
-to establish that, so do not conclude a repo or config change caused this from one
-red run; get a second run on the same tree first. Merely adding a test file shifts
-ExUnit's ordering, which is apparently enough to surface it. The root cause is the
-fragility PR #502 flagged as its follow-up 3: Oban queues sum to 31 concurrent
-workers against `pool_size: 5`, and `Mydia.DataCase` force-disables async on SQLite
-purely to dodge this error class. `SQLiteWriteContentionTest` is extra exposed,
-with 8 writers against a tmp database with a deliberately short
-`busy_timeout: 2_000`.
-
-Suspect the Exqlite destructor stall (see `CandidatePromotionTest` above) for
-any `Database busy` or `database is locked` that arrives a full
-`busy_timeout` after the statement started: that shape means the lock holder
-stopped, not that the writers were too many. Single occurrences of exactly
-that on ordinary sandboxed inserts: `Config.BootstrapTest` (2026-09-10) and
-`Settings.QualityProfilesTest` (2026-09-15).
-
-**`Repo.SQLiteWriteContentionTest`**, "IMMEDIATE transactions do not", 22
-failures in a month on both jobs, five or six writers at once reporting
-`database is locked`. **Fixed 2026-09-21.** Every failing transaction had
-waited out the full two seconds, and in the failing rounds a lock holder's
-own statements stalled until the waiters gave up. So the IMMEDIATE arm now
-asserts what IMMEDIATE actually guarantees, that no failure arrives before
-`busy_timeout` has elapsed. Pointing the DEFERRED arm's mode at it fails with
-fast `Database busy`, so it still catches a regression. Its schema is now
-created over one raw connection before the pool starts, because eight
-connections opening a brand-new file under load also failed setup with
-`no such table: counter`.
-
-**`Plugins.SingleFlightTest`**, "acquire/release lets a second waiter in", exits in
-`GenServer.stop/3` with `(EXIT) no process`.
-
-**`Jobs.DownloadMonitorTest`**, "pre-completion content rejection". Failed 3 of 4
-runs, always the same 3 tests, always with the download classified "missing", but
-the sub-symptom varied. "Missing" is what the runtime-config clobbering fixed
-on 2026-09-21 produces (see the Postgres entry for this module), so this may
-be the same leak. Extracting the failing run's ExUnit seed and re-running
-locally reproduced it once, then failed to reproduce on an identical second run
-with the identical seed, proving genuine timing sensitivity rather than ordering.
-Do not repeat that investigation.
-
-### Local-only (`./dev mix precommit`), not CI
-
-**`Indexers.Adapter.ProwlarrTest`**, where
-`assert function_exported?(Prowlarr, :search, 3)` returns false when the module is
-not yet loaded, so it is purely load-order dependent and passes in isolation every
-time. The proper fix is `Code.ensure_loaded?(Prowlarr)` first.
-
-**`Mydia.ReleaseTest`**, "create_backup/0 called twice in the same second", fails
-when the two calls straddle a second boundary on a loaded box. The proper fix is
-freezing or injecting the clock.
-
-**`render_async` failures are load, and reproducing in isolation does not disprove
-that.** `render_async/2` defaults to a 100ms budget.
-`ManualSearchQualityGateTest` and `ManualSearchInfoLinkTest` failed and kept
-failing when re-run alone, which normally rules out flakiness; the cause was load
-average 43 from a concurrent agent plus `./dev mix compile --force`. Check `uptime`
-before concluding a `render_async` failure is real, and trust the CI job over a
-loaded local box.
-
 ## Rust (`crates/shared/mydia_p2p_core`)
 
 **`an_unreachable_dial_does_not_block_other_commands`**
@@ -751,113 +307,11 @@ key.
 
 ## Server tests on Windows (`Server / test-windows-latest`)
 
-**`hls_session::stream_route_hls_strategy_redirects_to_playlist`** fails with
-`assertion failed: !env.base.path().join(sid).exists()`. The test stops every
-session and expects the session's folder to be gone at once. Windows cannot remove
-a folder while a file in it is open, which is the likely cause (not confirmed).
-Seen 2026-12-23 on PR #1713, which changed no Rust code, while the four previous
-finished runs on master passed. Re-run the job.
-
-## E2E
-
-**`MydiaWeb.Features.AuthTest`** raising `(RuntimeError) invalid session id` from
-`Wallaby.HTTPClient`. It hits several unrelated tests in the same run identically,
-which is the tell: the ChromeDriver session itself died. Infrastructure, re-run.
-
-**`MydiaWeb.Features.SmokeTest`**, "LiveView JavaScript is loaded", fails alone
-(1 of 24) inside `wait_for_liveview()` with `Expected to find 1 visible element
-that matched the css '[data-phx-main]', but 0 visible elements were found`. Do not
-pattern-match this onto the AuthTest mode; the symptom and the failing test both
-differ. Confirmed flaky on PR #488, where the identical SHA failed then passed, and
-a master run started eight minutes earlier passed the same job.
-
-**`MydiaWeb.Features.UiHooksTest`**, "PersistedCheckbox a checked box is restored
-after navigating away and back", fails alone (1 of 16) with
-`(Wallaby.QueryError) Expected to find 1 visible element that matched the css
-'#auto-import-toggle', but 0 visible elements were found`. Same shape as the
-SmokeTest mode but a different test and selector, on the import-media page
-(`lib/mydia_web/live/import_media_live/run_control.ex:73`). The whole
-`test/mydia_web/features/ui_hooks_test.exs` file is young and has already needed
-one convergence fix (`606737722` added it, `4a653b488` patched it), so treat
-selector-not-found failures in it as suspect before blaming a diff.
-
-Confirmed on PR #555 (2026-08-25), again on PR #600 (2026-08-29), and again on PR
-PR #615. The #600 run is the useful one, because the diff did touch
-`run_control.ex`,
-which is exactly when the flake looks causal. Two checks separated it from the
-diff: the change to that file was label text only, with the `#auto-import-toggle`
-input itself untouched, and the test keys on the CSS id rather than the label. What
-decides whether the toggle renders at all is `Settings.list_library_paths/0` plus
-`importable?/1` in `import_media_live/index.ex`, neither in the diff. Note
-`checkbox_checked?/2` in that test returns `nil` for a missing element instead of
-raising, so the first failure surfaces one line later at
-`click(Query.css(selector))`; the stacktrace line is not where the element first
-went missing.
-
-Three confirmations now, so treat this signature as flake-first. It and the
-`Mydia.MediaTest` tie-break can fire in the same run, so two reds on a PR are not
-evidence of a real break until you have read both signatures.
-
-**`MydiaWeb.Features.AddConfigFlowTest`**, "submitting the form with a chosen
-library adds the title and closes the dialog". **Fixed 2026-09-16 (PR #840).**
-Earlier notes here said Wallaby polls a `refute_has`, and so ruled out a slow
-runner. It does not. `refute_has` runs the query through the same
-retry as `assert_has`, which stops as soon as the element *is* found, so a
-dialog still open at the first check raises immediately. The assertion ran
-straight after the submit click, and lost whenever the LiveView patch was
-slower than one WebDriver round trip. It failed twice in a row on #840.
-Delaying `submit_add_config` by 500ms reproduced it every time, and
-`assert_has(Query.css(..., count: 0))`, which does retry until the element is
-gone, passed under that same delay. `hover_select_test.exs` documents the same
-trap. Never follow an action with `refute_has`.
-
-It failed alone (1 of 34) with
-`(Wallaby.ExpectationNotMetError) Expected not to find 1 visible element that
-matched the css '#add-config-modal[open]', but 1 visible element was found`, at
-`test/mydia_web/features/add_config_flow_test.exs:306`.
-
-Seen 2026-09-04 on PR #699, a changelog-only diff. The commit under it,
-`18cd5f999`, had passed the same job on master forty minutes earlier
-(run 33920124343), which is the cheapest way to separate this one from a real
-break: the test file is young (`d73dc07fd` wrote it for the merged dialog,
-`4a4b44695` moved it onto `visit_liveview`), so a genuine regression is
-plausible enough to be worth one check rather than an assumption.
-
-If the same message comes back with the `count: 0` assertion in place, the
-dialog stayed open past Wallaby's whole wait window, which no race explains.
-`submit_add_config` keeps it open only when `resolve_add_config_submit` halts
-without clearing it, so start from that function, not from a rerun.
-
-Seen again 2026-09-05 on PR #717, a `grid_density_components.ex`/CSS-only diff
-nowhere near the config-add dialog. Master's most recent run (`fc4003317`,
-27 minutes earlier) passed the same workflow, and `gh run rerun --failed`
-cleared it on the first try. Two occurrences on unrelated diffs; treat this
-signature as flake-first now.
-
-Seen a third time 2026-09-08, this time on master itself (run 34277779380, the
-merge of #751, a transcoding diff). Useful mainly as a warning about reading a
-red master: that same run was red twice, and the other job was a genuine break
-(`Test / NixOS Module`, a compile error on Elixir 1.18). Read every failing job
-in a run before deciding the push broke something, and before deciding it did
-not.
-
-**`MydiaWeb.Features.MediaBackdropTest`**, "below the lg breakpoint the backdrop
-spans the full width", failing alone (1 of 34) with `(MatchError) no match of
-right hand side value: "no backdrop rendered"`. Fixed, not flaky any more, but
-the signature is worth recognising because it generalises.
-
-Confirmed on CI run 33868003647, a PR that only renamed a documentation file, so
-it was already latent on master. The tell is in the log rather than the message:
-the failing test produced one server render and one LiveView mount, where every
-passing test in the same job produced two. The media page was never requested.
-`login/3` had returned with the browser still on `/auth/local/login`, the
-`visit/2` that followed was discarded by the log-in redirect still in flight, and
-`wait_for_liveview()` was then satisfied by the dashboard's connected root.
-
-Any E2E failure where a probe reports a missing element on a page you can see
-renders it is worth checking this way first: count the server renders for that
-test. Fixed by making `login/3` wait for its redirect and by moving the suite
-onto `visit_liveview/3`, which fails naming the page the browser is actually on.
+**`hls_session::stream_route_hls_strategy_redirects_to_playlist`** failed with
+`assertion failed: !env.base.path().join(sid).exists()`. **Fixed 2026-12-24
+(PR #1732).** Chocolatey's `ffmpeg.exe` is a launcher, and killing it left the real
+ffmpeg holding the session's files for a moment, so Windows refused to remove the
+folder. The removal is now retried, and CI puts the real binaries first on `PATH`.
 
 ## Player E2E (`Nix / player-e2e`)
 
@@ -962,12 +416,16 @@ a `Completer`.
 
 ## Getting the real output
 
-`gh run view --job <id> --log-failed` returns Postgres server log noise, where
-`role "root" does not exist` is normal healthcheck chatter rather than the failure.
-Pull the full `--log` and grep for `1) test`. On the UiHooksTest mode,
-`--log-failed` piped through a grep for
-`^\s*[0-9]+\)|tests?, [0-9]+ failure|Wallaby` did surface it directly, so try the
-narrow grep before pulling the full log.
+`gh run view --job <id> --log-failed` prints the whole failed step, thousands of
+lines for a test job. Grep it for the runner's own failure line. The text is
+colored, so an escape code can sit between any two words:
+
+```bash
+gh run view --job <id> --repo getmydia/mydia --log-failed |
+  grep -aE "FAIL|\.\.\. FAILED|[0-9]+\) \[|\[E\]"
+```
+
+`FAIL` and `... FAILED` are nextest's, `1) [app]` Playwright's and `[E]` Flutter's.
 
 **When both `--log` and `--log-failed` return nothing, it is escape sequences, not
 a missing log.** Seen 2026-08-25 on PR #565's `Test / E2E Browser`, where
@@ -980,16 +438,8 @@ sequences, pass --allow-escape-sequences to output it anyway`. The two
 
 ```bash
 gh api repos/getmydia/mydia/actions/jobs/<job-id>/logs --allow-escape-sequences > /tmp/job.log
-grep -aE "^\s+[0-9]+\) test|[0-9]+ tests, [0-9]+ failure" /tmp/job.log
+grep -aE "FAIL|[0-9]+\) \[|\[E\]" /tmp/job.log
 ```
 
 Use `grep -a`, since the file is then full of control bytes and grep otherwise
-treats it as binary and prints only "Binary file matches". Getting the per-error
-breakdown out of a multi-failure run is worth one extra pass:
-
-```bash
-grep -aoE "\*\* \([A-Za-z.]+Error\)[^\"]{0,80}" /tmp/job.log | sed 's/^[0-9T:.-]*Z *//' | sort | uniq -c | sort -rn
-```
-
-On that PR it collapsed 20 failures into 2 real causes plus known cascade noise in
-one step.
+treats it as binary and prints only "Binary file matches".

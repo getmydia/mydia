@@ -1,6 +1,6 @@
 # Putting Mydia Behind a Reverse Proxy
 
-This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS, live-update, and origin-checking settings a reverse proxy needs.
+This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS and live-update settings a reverse proxy needs.
 
 ## Reverse Proxy Configuration
 
@@ -14,9 +14,7 @@ server {
     location / {
         proxy_pass http://localhost:4000;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -51,19 +49,21 @@ Set your public hostname. SSL termination is handled by your reverse proxy.
 PHX_HOST=mydia.example.com
 ```
 
-!!! warning "Mydia always generates https:// links"
-    A release build hardcodes its external URL to `https://{PHX_HOST}` on port 443.
-    Every absolute URL it generates uses that, including the OIDC redirect URI.
+Links that Mydia hands out, such as the calendar feed and stream links, use the
+address you opened Mydia at. For that your proxy has to pass on the `Host` header,
+with the port when it is not the standard one,
+and set `X-Forwarded-Proto`, as Traefik and Caddy do on their own and the Nginx
+configuration above does.
 
-    `URL_SCHEME` is accepted and stored, but nothing in a release reads it. Setting
-    `URL_SCHEME=http` does not produce `http://` links.
+If everyone reaches Mydia over https, also set `URL_SCHEME=https`. It marks the
+sign-in cookies as secure, so browsers send them only over https. Leave it out if
+you also open Mydia over plain http, for example by its IP address: signing in
+there would stop working.
 
-    Terminate TLS at your proxy and serve Mydia over https on your public hostname.
-    That is the only configuration in which generated links are correct.
-
-    If you must serve Mydia over plain http, absolute links will point at `https://`
-    and break. The one place this is fatal rather than cosmetic is OIDC login: see
-    [SSO / OIDC](sso-oidc.md#redirect-uri) for the workaround.
+!!! warning "OIDC login expects https"
+    The OIDC redirect URI is always `https://{PHX_HOST}/auth/oidc/callback`, whatever
+    `URL_SCHEME` says, with `URL_HOST` in place of `PHX_HOST` when both are set. If you serve Mydia over plain http, set `OIDC_REDIRECT_URI`: see
+    [SSO / OIDC](sso-oidc.md#redirect-uri).
 
 ## Live Updates
 
@@ -78,15 +78,9 @@ override this: in Nginx, remove `proxy_ignore_headers X-Accel-Buffering` or set
 
 ## Origin Checking
 
-By default, Mydia checks WebSocket origins for security. Configure as needed:
-
-```bash
-# Allow all origins (for IP-based access)
-PHX_CHECK_ORIGIN=false
-
-# Allow specific origins
-PHX_CHECK_ORIGIN=https://mydia.example.com,http://192.168.1.100:4000
-```
+There is nothing to configure: Mydia works on any hostname or IP address that
+reaches it. `PHX_CHECK_ORIGIN`, which 0.21 and earlier needed for that, no longer
+has any effect.
 
 ## Troubleshooting
 

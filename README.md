@@ -9,8 +9,8 @@
 > [!NOTE]
 > Mydia Server has been rewritten in Rust. The latest release, 0.21, is the last
 > one of the Elixir server. The Rust server reads the same database, configuration
-> and volumes, and is published as `ghcr.io/getmydia/mydia:master` until the next
-> release. See [Upgrade to the Rust server](docs/using/how-to/upgrade-to-rust.md).
+> and volumes. Until the next stable release it is published as
+> `ghcr.io/getmydia/mydia:beta` (prereleases) and `:master` (every change). See [Upgrade to the Rust server](docs/using/how-to/upgrade-to-rust.md).
 
 Mydia is two open-source apps for movies and TV shows:
 
@@ -76,12 +76,12 @@ while remaining settings stay editable in the browser.
   releases matching your languages, quality profile and custom formats, and
   upgrades existing files when higher-scoring releases appear.
   [How release selection works](docs/using/explanation/quality-decisions.md).
-- **Download clients.** Connects to qBittorrent, Transmission, rqbit, SABnzbd,
-  NZBGet and debrid providers.
+- **Download clients.** Connects to qBittorrent, Transmission, rqbit, rTorrent,
+  SABnzbd, NZBGet and debrid providers.
 - **Requests.** Guest users can request movies and shows for an admin to
   approve.
-- **Import lists.** Syncs TMDB watchlists, popular and trending lists
-  (experimental).
+- **Import lists.** Syncs trending, popular and upcoming titles from TMDB, and
+  TMDB lists you choose (experimental).
 - **Plugins.** Runs WebAssembly plugins in a sandbox with explicit user
   approval for network hosts, events and library access.
 - **Database.** Uses SQLite by default, with optional PostgreSQL support.
@@ -224,7 +224,7 @@ The documentation site uses [MkDocs](https://www.mkdocs.org/),
 ```bash
 uv sync --project docs               # Install dependencies
 uv run --project docs mkdocs serve   # Serve at http://localhost:8000
-uv run --project docs mkdocs build   # Build static site to /site
+uv run --project docs mkdocs build   # Build static site to _site/
 ```
 
 ## License

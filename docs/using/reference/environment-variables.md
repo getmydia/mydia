@@ -1,20 +1,17 @@
 # Environment Variables Reference
 
-Complete reference of all environment variables supported by Mydia.
+Reference of the environment variables Mydia supports.
 
 ## Required Variables
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `SECRET_KEY_BASE` | Phoenix secret key for cookies/sessions | Generate with: `openssl rand -base64 48` |
+| `SECRET_KEY_BASE` | Secret that signs cookies, sign-in state and stream links | Generate with: `openssl rand -base64 48` |
 | `GUARDIAN_SECRET_KEY` | JWT signing key for authentication | Generate with: `openssl rand -base64 48` |
 
 Both must be set to a non-empty value of at least 32 characters, and Mydia
 refuses to start otherwise with an error naming the variable. Set-but-blank
-counts as unset: a zero-length signing key is accepted by the JWT library for
-both signing and verification, which would make tokens forgeable. The 32
-character floor is the one `mix phx.gen.secret` and `mix guardian.gen.secret`
-enforce themselves, so any secret produced by the commands above passes.
+counts as unset. The commands above produce 64 characters.
 `GUARDIAN_SECRET_KEY` is required in its own right and is never inherited from
 `SECRET_KEY_BASE`.
 
@@ -27,20 +24,22 @@ enforce themselves, so any secret produced by the commands above passes.
 | `TZ` | Time zone for the container and the default display zone of the web UI, as an IANA name (e.g., `Europe/Rome`). Each user can override it under Profile, Appearance, Date & time. | `UTC` |
 | `DATABASE_PATH` | Path to SQLite database file | `/config/mydia.db` |
 | `MYDIA_CONFIG_FILE` | Path to the [YAML configuration file](configuration.md#3-yaml-configuration-file) | `/config/config.yml` |
+| `MYDIA_DATA_DIR` | Folder for Mydia's own state: certificates, the P2P keypair, downloaded media tools. Outside a container it is `priv/data` on Linux, `~/Library/Application Support/mydia` on macOS and `%ProgramData%\mydia` on Windows | `/config` |
 
 ## Server Configuration
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `PHX_HOST` | Public hostname for the application | `localhost` |
+| `PHX_HOST` | Public hostname for the application. `URL_HOST` is the same setting and wins when both are set | `localhost` |
 | `PORT` | HTTP server port (also used for URL generation) | `4000` |
 | `HTTPS_PORT` | HTTPS server port (also used for URL generation) | `4443` |
-| `HOST` | Server binding address | `0.0.0.0` |
-| `URL_SCHEME` | **No effect in a container.** Accepted and validated, but a release build hardcodes its external URL to `https://{PHX_HOST}` and never reads this. | `http` |
-| `PHX_CHECK_ORIGIN` | WebSocket origin checking | Allows `PHX_HOST` with any scheme |
+| `PHX_IP` | Address the HTTP and HTTPS servers listen on: `0.0.0.0` (every IPv4 address), `::` (IPv6 and IPv4) or one IPv4 address, such as `127.0.0.1`. Mydia refuses to start on anything else | `0.0.0.0` |
+| `URL_SCHEME` | `http` or `https`: how browsers reach Mydia. `https` marks the session cookie `Secure`, so browsers then only send it over https. Leave it at `http` if you ever open Mydia over plain http | `http` |
 
-!!! warning "URL_SCHEME does not change generated links"
-    Absolute URLs, including the OIDC redirect URI, are always `https://{PHX_HOST}`
+`HOST` does not change the listening address. Use `PHX_IP`.
+
+!!! warning "URL_SCHEME does not change the OIDC redirect URI"
+    The OIDC redirect URI is always `https://{PHX_HOST}/auth/oidc/callback`
     regardless of what you set here. If you serve Mydia over plain http, set
     `OIDC_REDIRECT_URI` explicitly. See
     [SSO / OIDC](../how-to/sso-oidc.md#redirect-uri).
@@ -53,17 +52,19 @@ The `PORT` and `HTTPS_PORT` environment variables serve dual purposes:
 
 This simplifies configuration by eliminating the need for separate port variables for URL generation.
 
-### PHX_CHECK_ORIGIN Options
-
-- `false` - Allow all origins (useful for IP-based access)
-- Comma-separated list of allowed origins
-
 ## Media Library
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `MOVIES_PATH` | Movies directory path | `/media/movies` |
-| `TV_PATH` | TV shows directory path | `/media/tv` |
+| `MOVIES_PATH` | Movies directory path, for example `/media/movies` | (unset) |
+| `TV_PATH` | TV shows directory path, for example `/media/tv` | (unset) |
+| `MOVIES_AUTO_ORGANIZE` | Rename and file movies into folders in the `MOVIES_PATH` library | `false` |
+| `TV_AUTO_ORGANIZE` | The same for the `TV_PATH` library | `false` |
+| `MONITOR_BY_DEFAULT` | Monitor movies and shows as they are added | `true` |
+| `DEFAULT_SEASON_MONITORING` | Which seasons of a new show are monitored: `all`, `first`, `future` or `none` | `all` |
+| `TRASH_RETENTION_DAYS` | Days a file stays in the trash before it is deleted | `30` |
+| `DATABASE_AUTO_REPAIR` | At startup, rescan the libraries when file records have lost their library | `true` |
+| `DATABASE_AUTO_REPAIR_THRESHOLD` | How many such records it takes to start that rescan | `10` |
 
 ### Additional Library Paths
 
@@ -100,7 +101,7 @@ name as `s3://<name>/<prefix>`.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `LOCAL_AUTH_ENABLED` | Enable local username/password auth | `true` |
-| `OIDC_ENABLED` | Enable OIDC/OpenID Connect auth | `false` |
+| `OIDC_ENABLED` | Declare OIDC/OpenID Connect in use. Mydia then refuses to start without the issuer, client ID and client secret. The SSO button appears whenever those three are set, even with `false` here, so unset them to turn SSO off | `false` |
 | `OIDC_ISSUER` | OIDC issuer URL (e.g., `https://auth.example.com`) | - |
 | `OIDC_CLIENT_ID` | OIDC client ID | - |
 | `OIDC_CLIENT_SECRET` | OIDC client secret | - |
@@ -121,17 +122,17 @@ name as `s3://<name>/<prefix>`.
 | `ENABLE_CARDIGANN` | Enable native Cardigann indexer support. With `false`, library indexers are off whichever engine is chosen, and no engine is downloaded | `true` |
 | `CARDIGANN_ENGINE` | Pins which engine runs Cardigann definitions, `builtin` or `prowlarr`, and locks the choice on the Indexers page. Unset, the choice is made there (default `builtin`). The Prowlarr-based engine (`prowlarr`) is experimental: it downloads about 26 MB on first use, and uses more memory; see [Cardigann Indexers](../how-to/cardigann-indexers.md#using-the-prowlarr-based-engine-experimental). Any other value runs the built-in engine | (unset) |
 | `CARDIGANN_ENGINE_PATH` | When the Prowlarr-based engine is chosen (on the Indexers page or with `CARDIGANN_ENGINE=prowlarr`): path to its `.cwasm` file, for servers without internet access. It must be the file this version of Mydia needs; see [where to get it](../how-to/cardigann-indexers.md#without-internet-access-on-the-server). Replaces `CARDIGANN_WASM_PATH`, which is ignored | (unset) |
-| `ENABLE_IMPORT_LISTS` | Enable import lists for syncing external lists (TMDB watchlists, popular, etc.) | `true` |
+| `ENABLE_IMPORT_LISTS` | Enable import lists for syncing external lists (TMDB popular, trending and other lists) | `true` |
 | `ENABLE_REMOTE_ACCESS` | P2P remote access for the player. Also a toggle under **Admin › System › Remote Access**; when the variable is set it wins and the toggle is locked | `true` |
 | `IROH_RELAY_URL` | Your own iroh relay, used instead of Mydia's. Comma-separate several, in preference order; each must be an `https://` URL or startup stops. iroh's public relays stay in the list, and iroh picks whichever relay has the lowest latency. Also a field under **Admin › System › Remote Access**; when the variable is set it wins and the field is locked | (unset) |
 
 `ENABLE_PLAYER=false` is for servers nobody plays from. Mydia then starts no p2p
 node, answers 404 on the player's routes, and hides the Player and Devices
-entries. It accepts `true`, `false`, `1` and `0`, and refuses to start on
-anything else, so a typo cannot leave the player running. It is read at
+entries. It accepts `true`, `false`, `1` and `0`. Anything else logs an error
+and turns the player off, so a typo cannot leave it running. It is read at
 startup, so changing it takes a restart.
 
-`ENABLE_PLAYBACK` is gone. If you set it, Mydia logs a warning and ignores it.
+`ENABLE_PLAYBACK` is gone and has no effect.
 
 ## Import Lists
 
@@ -264,12 +265,13 @@ Configure multiple clients using numbered variables (`<N>` = 1, 2, 3, etc.):
 | `DOWNLOAD_CLIENT_<N>_HOST` | Hostname or IP | `qbittorrent` |
 | `DOWNLOAD_CLIENT_<N>_PORT` | Client port | `8080` |
 | `DOWNLOAD_CLIENT_<N>_USE_SSL` | Use SSL/TLS | `false` |
+| `DOWNLOAD_CLIENT_<N>_URL_BASE` | Path SABnzbd or NZBGet is served under, when it is not at the root | `/sabnzbd` |
 | `DOWNLOAD_CLIENT_<N>_USERNAME` | Auth username | - |
 | `DOWNLOAD_CLIENT_<N>_PASSWORD` | Auth password | - |
 | `DOWNLOAD_CLIENT_<N>_API_KEY` | API key (SABnzbd, debrid, qBittorrent 5.2+) | - |
 | `DOWNLOAD_CLIENT_<N>_WEB_UI_URL` | Address your browser uses to open the client's web UI from the Downloads page. Leave blank to derive it from `HOST` and `PORT`. Set it when `HOST` is a Docker hostname (such as `qbittorrent`) that your browser cannot resolve. | `https://qbit.example.org` |
 | `DOWNLOAD_CLIENT_<N>_CATEGORY` | Default category | - |
-| `DOWNLOAD_CLIENT_<N>_EXTERNAL_TORRENTS` | What to do with torrents Mydia did not add: `auto`, `adopt`, `category_only`, `ignore`. `category_only` is not valid for rqbit. | `auto` |
+| `DOWNLOAD_CLIENT_<N>_EXTERNAL_TORRENTS` | What to do with torrents Mydia did not add: `auto`, `adopt`, `category_only`, `ignore`. `category_only` works with qBittorrent and Transmission only. | `auto` |
 | `DOWNLOAD_CLIENT_<N>_DOWNLOAD_DIRECTORY` | Download directory | - |
 | `DOWNLOAD_CLIENT_<N>_PROVIDER` | Debrid provider (debrid only) | `real_debrid` |
 | `DOWNLOAD_CLIENT_<N>_WATCH_FOLDER` | Watch folder (blackhole only) | `/downloads/watch` |
@@ -370,6 +372,20 @@ DOWNLOAD_CLIENT_8_WATCH_FOLDER=/downloads/watch
 DOWNLOAD_CLIENT_8_COMPLETED_FOLDER=/downloads/complete
 ```
 
+### Path Mappings
+
+When a download client reports paths that Mydia sees somewhere else, map one to
+the other. The same mappings can be made under **Admin > Configuration > Path
+Mappings**. The remote path must be at least two folders deep.
+
+| Variable Pattern | Description | Example |
+|------------------|-------------|---------|
+| `PATH_MAPPING_<N>_REMOTE` | Path as the download client reports it | `/downloads/complete` |
+| `PATH_MAPPING_<N>_LOCAL` | The same folder as Mydia sees it | `/data/downloads` |
+
+How often Mydia checks its download clients is `DOWNLOAD_MONITOR_INTERVAL_MINUTES`
+(default `2`).
+
 ## Media Servers
 
 Plex runs as a bundled plugin. Each Plex server is an instance, numbered from 0.
@@ -396,7 +412,16 @@ old one stays behind as a disabled server you can delete in the UI.
 `MEDIA_SERVER_<N>_*` variables with `MEDIA_SERVER_<N>_TYPE=plex` still work and
 are translated into Plex instances, but they are deprecated: Mydia logs a
 warning at startup and shows a banner on the Media Servers page. Rename them to
-`PLUGIN_PLEX_<N>_*`. Jellyfin keeps using `MEDIA_SERVER_<N>_*`.
+`PLUGIN_PLEX_<N>_*`. Jellyfin keeps using `MEDIA_SERVER_<N>_*`:
+
+```bash
+MEDIA_SERVER_1_NAME=Jellyfin
+MEDIA_SERVER_1_TYPE=jellyfin
+MEDIA_SERVER_1_URL=http://192.168.1.30:8096
+MEDIA_SERVER_1_TOKEN=your-jellyfin-api-key
+# Optional
+MEDIA_SERVER_1_ENABLED=true
+```
 
 ## Plugins
 
@@ -452,7 +477,8 @@ PLUGINS_SOURCE_0_PUBLIC_KEY=RWQ...
 ```
 
 The URL must be `https`. The public key is the minisign key, the base64 line
-starting with `RW` in the publisher's `.pub` file. Declared sources show in
+starting with `RW` in the publisher's `.pub` file. (minisign 2.0 and later
+needs `-E` when generating the key to produce this kind.) Declared sources show in
 Admin > System > Plugins > Plugin sources as read-only, with a "Declared" badge.
 Mydia trusts the declared key as given, and it replaces any key previously
 pinned for that URL at startup. Removing a declaration disables the source
@@ -543,19 +569,22 @@ tracker renamed in Prowlarr.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
+| `AUTO_SEARCH_ON_ADD` | Search for a movie or show as soon as it is added | `true` |
+| `MINIMUM_AVAILABILITY` | When automatic search may start looking for a movie: `announced`, `in_cinemas` or `released`. Each movie can override it | `released` |
 | `AUTO_SEARCH_MIN_SEEDERS` | Minimum seeders a result must report for an automatic search to consider it. A hard filter applied before ranking, so a torrent below it is removed rather than demoted. Manual searches have their own control, and Usenet results report no seeders and are exempt | `0` (filters nothing) |
 
 Some indexers report zero seeders when they could not read the count rather than when a torrent is dead, so any nonzero floor can silently empty their
 results. See [How Mydia decides which release to grab](../explanation/quality-decisions.md#minimum-seeders-is-a-filter-and-the-only-one-you-are-likely-to-set)
-before raising it. Also settable under **Admin > System > Settings > Downloads**.
+before raising it. The minimum is also settable under **Admin > System > Settings > Downloads**.
 
 ## PostgreSQL Configuration
 
-For PostgreSQL deployments (using `latest-pg` image):
+For PostgreSQL deployments. Every image supports both databases:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `DATABASE_TYPE` | Set to `postgres` | `sqlite` |
+| `DATABASE_TYPE` | `postgres` or `sqlite`. The container refuses to start when `DATABASE_HOST` is set without it | `sqlite`; `postgres` in the `-pg` images |
+| `DATABASE_URL` | Everything below in one `postgres://user:password@host:5432/mydia` URL, instead of the separate variables | - |
 | `DATABASE_HOST` | PostgreSQL hostname, or the directory of its Unix socket (`/run/postgresql`) | `localhost` |
 | `DATABASE_PORT` | PostgreSQL port | `5432` |
 | `DATABASE_NAME` | Database name | `mydia` |
@@ -563,17 +592,21 @@ For PostgreSQL deployments (using `latest-pg` image):
 | `DATABASE_PASSWORD` | Database password | - |
 | `DATABASE_SSL_MODE` | `disable` never uses TLS. `require` always does, without checking the server's certificate. `verify-ca` checks the certificate, and `verify-full` also checks the host name. Anything else uses TLS when the server offers it | `prefer` |
 | `PGSSLROOTCERT` | File with certificate authorities to trust besides the public ones, for `verify-ca` and `verify-full` | - |
-| `POOL_SIZE` | Connection pool size | `10` |
+| `POOL_SIZE` | Connection pool size | `10`; `5` with SQLite |
 
 ## Remote Access (P2P)
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `P2P_KEYPAIR_PATH` | Path to store the P2P keypair for persistent node identity | - |
+| `P2P_KEYPAIR_PATH` | Path to store the P2P keypair for persistent node identity | `/config/p2p_keypair.bin`; outside a container, `p2p_keypair.bin` in the data directory |
 | `P2P_BIND_PORT` | UDP port for direct peer-to-peer connections (enables hole punching) | Random |
 
+| `EXTERNAL_URL` | Address players can reach this server at directly, such as `https://mydia.example.com`, offered to them first | - |
+| `ADDITIONAL_DIRECT_URLS` | More such addresses, comma-separated | - |
+| `PUBLIC_IP_ENABLED` | Look up the server's public IP address and offer it to players too. `false` or `0` turns it off | `true` |
+
 !!! note
-    `P2P_KEYPAIR_PATH` is required for remote access. Without it, the node ID changes on restart and paired devices can't reconnect.
+    Keep the keypair file with your backups. Without it the node ID changes and paired devices can't reconnect.
 
 ## Metadata Relay
 
@@ -589,7 +622,7 @@ The metadata relay proxies requests to TVDB/TMDB and handles remote access relay
 |----------|-------------|---------|
 | `UPDATE_CHECK_ENABLED` | Ask the metadata relay whether a newer Mydia release exists | `true` |
 
-Mydia checks shortly after startup and once a week after that, and shows a newer release on **Admin → Status**. The check sends four values and nothing else:
+Mydia checks shortly after startup and once a week after that, and shows a newer release on **Admin > System > Status**. The check sends four values and nothing else:
 
 - a random install ID, generated for this check and used nowhere else
 - the Mydia version
@@ -598,7 +631,7 @@ Mydia checks shortly after startup and once a week after that, and shows a newer
 
 The relay keeps one record per install per week and does not store your IP address. That record is also how the developers count active installs and decide which versions and platforms to prioritise. Nothing about your library, accounts or network is sent.
 
-To turn it off, set `UPDATE_CHECK_ENABLED=false`, or switch off **Check for updates** under **Admin → Settings → Updates**. When the variable is set, it overrides the switch.
+To turn it off, set `UPDATE_CHECK_ENABLED=false`, or switch off **Check for updates** under **Admin > System > Settings > Updates**. When the variable is set, it overrides the switch.
 
 ## Smart Space
 
@@ -642,7 +675,7 @@ Send Mydia's outbound internet requests (indexers, metadata, torrent file fetche
 
 The standard proxy URL variables are used only when no proxy URL is set anywhere in Mydia: not in the YAML config, not under **Admin > System > Settings**, and not in `MYDIA_PROXY_URL`. Mydia then uses the first one that is set: `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`. The bypass list is resolved separately: when no bypass list is set in Mydia, it falls back to `NO_PROXY`, then `no_proxy`, whichever proxy URL is in use. Among Mydia's own settings, the `MYDIA_` variables win over **Admin > System > Settings**, which wins over the YAML config.
 
-An unusable `MYDIA_PROXY_URL` is rejected with an error at startup. An unusable `HTTPS_PROXY` or `HTTP_PROXY` (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.
+An unusable `MYDIA_PROXY_URL` is rejected with an error at startup, unless the built-in VPN is the proxy, which leaves the URL unused. An unusable `HTTPS_PROXY` or `HTTP_PROXY` (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.
 
 !!! warning "Upgrading"
     If your container already sets `HTTPS_PROXY` or `HTTP_PROXY`, Mydia starts using it after you upgrade. Add the hosts that should stay direct to `NO_PROXY` or `MYDIA_PROXY_BYPASS` first.
@@ -654,7 +687,7 @@ FlareSolverr is a proxy server used to bypass Cloudflare protection on indexer s
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `FLARESOLVERR_URL` | FlareSolverr instance URL | - |
-| `FLARESOLVERR_ENABLED` | Enable FlareSolverr integration | Auto-enabled if URL is set |
+| `FLARESOLVERR_ENABLED` | Enable FlareSolverr integration | `true` when `FLARESOLVERR_URL` is set, else `false` |
 | `FLARESOLVERR_TIMEOUT` | Request timeout in milliseconds | `60000` |
 | `FLARESOLVERR_MAX_TIMEOUT` | Maximum timeout in milliseconds | `120000` |
 | `FLARESOLVERR_MAX_CONCURRENT_REQUESTS` | How many FlareSolverr requests run at once across all indexers. Raise it only if FlareSolverr has the memory for several Chrome tabs. | `1` |
@@ -676,6 +709,8 @@ See [Automatic Quality Upgrades](../how-to/automatic-quality-upgrades.md) for wh
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `MAX_TRANSCODE_HEIGHT` | Ceiling in pixels on the output height of any transcode, for example `720`. Unset means no ceiling and a transcode keeps the source resolution | No limit |
+| `HWACCEL` | Hardware video encoding: `auto` (use it when a probe succeeds), `vaapi` or `off` | `auto` |
+| `HWACCEL_DEVICE` | Render device to use on a server with several GPUs, for example `/dev/dri/renderD129` | First one that works |
 
 A transcode only happens when a file's codec is not playable as-is, or when a player asks for a quality below the source. This ceiling bounds those; it never
 upscales, and it does not apply when a file is streamed without re-encoding. Set it on a server that cannot encode 4K in realtime, which is what an
@@ -686,10 +721,15 @@ incompatible 4K file would otherwise ask of it. Also settable under **Admin > Sy
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `LOG_LEVEL` | Log level (debug, info, warning, error) | `info` |
-| `MYDIA_PERF_METRICS` | Records hourly performance timings (page loads, API calls, database queries, background jobs) in the database, kept 14 days, for diagnosing slowness. Set to `false`, `0`, `no`, or `off` to turn off | `true` |
+| `MYDIA_DEBUG` | `true` turns on debug logging | `false` |
+| `CRASH_REPORTING_ENABLED` | Share crash reports with the developers. A choice made under **Admin > System > Settings** wins over the variable | `false` |
 | `MYDIA_METRICS_ENABLED` | Serves Prometheus metrics at `/metrics`: memory, request latency, background jobs, library size, downloads, active streams and indexer searches. The endpoint has no authentication, so keep it off your public reverse proxy, including the HTTPS player port when the player is enabled. Accepts `true`, `1`, `yes`, `on`. See [Monitoring with Prometheus](../how-to/monitoring-with-prometheus.md) | `false` |
 | `MYDIA_GENERATED_DIR` | Folder for the files Mydia generates: covers, preview thumbnails, uploaded posters and avatars | `/data/generated`; outside a container, `generated` in the data directory |
 | `SKIP_BACKUPS` | Skip the automatic database snapshot Mydia takes before applying pending migrations. SQLite only, since PostgreSQL has no automatic backup to skip. Accepts `true`, `1`, `yes`, `on` | `false` |
+| `MYDIA_TOOLS_AUTO_PROVISION` | Download FFmpeg, FFprobe and fpcalc when they are missing. The Docker image already has them | `true` |
+| `FFMPEG_PATH`, `FFPROBE_PATH`, `FPCALC_PATH` | Use this executable instead of the one Mydia finds | - |
+| `OBAN_POLL_INTERVAL` | How often due background jobs are picked up, in milliseconds | `1000` |
+| `OBAN_MAX_AGE_DAYS` | Days finished background jobs are kept | `7` |
 
 See [Backing Up and Restoring](../how-to/backup-restore.md) for what the automatic backup does, where it writes, and what it does not protect you from.
 

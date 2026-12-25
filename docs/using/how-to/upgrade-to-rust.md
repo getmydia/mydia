@@ -6,6 +6,8 @@ You can switch from any release, 0.1 or later, without updating to 0.21 first.
 
 - `master` and `master-pg` are the Rust server now. The next release will be too;
   until then `latest` stays on 0.21.
+- `beta` and `beta-pg` are its prereleases. The first one, `1.0.0-beta.1`, starts
+  only on a database from 0.21, so use `master` if you come from an older version.
 - The images run on x86-64 (amd64) and arm64.
 - One image covers both databases. The `-pg` tags are the same image with
   PostgreSQL as the default database.

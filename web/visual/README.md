@@ -28,7 +28,8 @@ Options:
 - `--out-dir <dir>` artifact parent (default `web/visual/out/<timestamp>`).
 - `--no-build` skip `pnpm build` and `cargo build -p mydia-server`.
 - `--keep` keep the temporary server databases and logs.
-- `--elixir <path>` Elixir checkout (default `../mydia`).
+- `--elixir <path>` checkout of the `elixir` branch, such as `../mydia-elixir` (default
+  `MYDIA_ELIXIR`, else `../mydia`).
 
 Output is written under `web/visual/out/<run>/<seed>/`: `elixir/`, `spa/`, `diff/`,
 `result.json`, `report.md`, and `report.html`. Exit code is non-zero when any selected
@@ -81,13 +82,13 @@ CSS/JS will predate the baseline commit and pixel diffs will include stale fonts
 icons:
 
 ```bash
-(cd ../mydia && mix assets.build)
+(cd "${MYDIA_ELIXIR:-../mydia}" && mix assets.build)
 ```
 
 The compiled assets are hardlinked between the checkout and the replay cache; the
 harness hashes `priv/static/assets/{css/app.css,js/app.js}` into every baseline key
 and warns when the source CSS is newer than the compiled CSS. The script warns when
-`../mydia` HEAD differs from the baseline commit. It sets `PHX_CHECK_ORIGIN=false`
+the Elixir checkout's HEAD differs from the baseline commit. It sets `PHX_CHECK_ORIGIN=false`
 and `PHX_HOST=127.0.0.1` (LiveView's websocket origin check otherwise rejects
 `127.0.0.1:<port>`), and points both servers at a closed loopback metadata relay so
 server renders stay deterministic.

@@ -2,7 +2,7 @@
 
 One recipe: keeping Mydia's watched state in sync with a third-party service,
 per user, on a schedule and reactively. It assumes the
-[tutorial](../tutorial/write-your-first-plugin.md)'s crate layout and build on
+[tutorial](../tutorial/write-your-first-plugin.md)'s crate layout and builds on
 the same typed `Event` handler.
 
 **Goal:** keep Mydia's watched state in sync with a third-party service per

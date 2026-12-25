@@ -28,6 +28,7 @@ If you are starting from nothing, begin with a
 - [Backup and restore](backup-restore.md) - back up and restore the database and configuration
 - [Updating Mydia](update-mydia.md) - update your installation or track a pre-release build
 - [Monitoring and logs](monitor-and-logs.md) - check health and view logs
+- [Monitoring with Prometheus](monitoring-with-prometheus.md) - scrape Mydia's metrics
 - [NixOS deployment](nixos.md) - deploy Mydia declaratively on NixOS
 - [Installing the player on Linux](install-player-linux.md) - install Mydia Player as a Flatpak or a tarball
 - [Plex, Jellyfin and Stash in the player](connect-other-servers.md) - browse and play from other media servers (experimental)

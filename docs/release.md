@@ -53,7 +53,7 @@ for f in mydia-server-*; do gh attestation verify "$f" --repo getmydia/mydia; do
 
 ### Server config for manual checks
 
-`mydia serve` refuses to start without `server.guardian_secret_key` (at least 32 characters), and `mydia service install` launches the service with `--config <absolute config/config.yml>` and no shell environment. Before running the binary or installing the service, create a config file in the unpacked folder (or pass an absolute `--config` path):
+`mydia serve` refuses to start without `server.secret_key_base` and `server.guardian_secret_key` (at least 32 characters each), and `mydia service install` launches the service with `--config <absolute config/config.yml>` and no shell environment. Before running the binary or installing the service, create a config file in the unpacked folder (or pass an absolute `--config` path):
 
 ```sh
 mkdir -p config
@@ -64,7 +64,7 @@ server:
 EOF
 ```
 
-Keep this file; `service install` stores its absolute path. For a foreground `serve` check you can instead pass `GUARDIAN_SECRET_KEY` (at least 32 characters) and `SECRET_KEY_BASE` in the environment.
+Keep this file; `service install` stores its absolute path. For a foreground `serve` check you can instead pass `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY` in the environment.
 
 ### macOS
 
@@ -101,7 +101,7 @@ Wasmtime compiles plugins in-process under the hardened runtime. Exercise one on
   GUARDIAN_SECRET_KEY="$(openssl rand -hex 32)" SECRET_KEY_BASE="$(openssl rand -hex 64)" \
     "$RELEASE_DIR/mydia" --data-dir "$DATA" serve
   ```
-- [ ] Finish setup and sign in at `http://localhost:4000/`, open `/plugins/release-check` (the page handler runs in Wasmtime) and check `/admin/plugins` logs: the plugin renders and no runtime/JIT error is logged. Stop the server with Ctrl-C.
+- [ ] Finish setup and sign in at `http://localhost:4000/`, open `/plugins/release-check`. The page shows `{"error":"no route"}`, the fixture's own answer for `/`, which proves that its handler ran in Wasmtime. The plugin's logs under `/admin/plugins` show `on-http ok` and no runtime/JIT error. Stop the server with Ctrl-C.
 - [ ] Only if a plugin fails to start with a memory/JIT error under the hardened runtime, add `com.apple.security.cs.allow-unsigned-executable-memory` to `.github/macos-entitlements.plist` alongside `com.apple.security.cs.allow-jit`, merge it, and publish a new version.
 
 ### Windows

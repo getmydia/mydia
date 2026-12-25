@@ -1,6 +1,6 @@
 # Mydia
 
-**Your personal media companion, built with Phoenix LiveView**
+**Your personal media companion**
 
 A modern, self-hosted media management platform for tracking, organizing, and monitoring your media library.
 
@@ -12,17 +12,17 @@ A modern, self-hosted media management platform for tracking, organizing, and mo
 - **Unified Media Management** - Track both movies and TV shows with rich metadata from TMDB/TVDB
 - **Automated Downloads** - Background search and download with quality profiles and smart release ranking
 - **Automatic Quality Upgrades** - A bounded daily sweep replaces files scoring below your profile's cutoff, and re-checks the replacement before trashing anything
-- **Download Clients** - qBittorrent, Transmission, SABnzbd, and NZBGet support
+- **Download Clients** - qBittorrent, Transmission, rqbit, rTorrent, SABnzbd, NZBGet, and debrid support
 - **Indexer Integration** - Search via Prowlarr and Jackett for finding releases
 - **Built-in Indexer Library** - Native Cardigann support (experimental, limited testing)
 - **Multi-User System** - Built-in admin/guest roles with request approval workflow
 - **SSO Support** - Local authentication plus OIDC/OpenID Connect integration
 - **Release Calendar** - Track upcoming releases and monitor episodes
-- **Import Lists** - Sync external lists from TMDB (watchlists, popular, trending) to auto-add content
+- **Import Lists** - Sync trending, popular, upcoming, and custom TMDB lists to auto-add content
 - **Remote Access** - P2P connectivity for the Flutter player via iroh (experimental)
 - **Media Playback** - HLS streaming with on-the-fly transcoding (experimental)
-- **Trakt.tv Integration** - Scrobbling and library sync
-- **Modern Real-Time UI** - Phoenix LiveView with instant updates and responsive design
+- **Plugins** - Sandboxed WebAssembly plugins, including watched-state sync with Plex and Simkl
+- **Modern Real-Time UI** - Live updates and responsive design
 
 ## Where to Start
 
@@ -98,8 +98,6 @@ A modern, self-hosted media management platform for tracking, organizing, and mo
 
 ## Tech Stack
 
-- Phoenix 1.8 + LiveView
-- Ecto + SQLite/PostgreSQL
-- Oban (background jobs)
-- Tailwind CSS + DaisyUI
-- Req (HTTP client)
+- Rust server, one binary (axum, SeaORM, SQLite/PostgreSQL)
+- React + TypeScript web UI, with Tailwind CSS + daisyUI
+- Flutter player for phones, TVs, desktops, and the web

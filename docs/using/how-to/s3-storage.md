@@ -12,11 +12,11 @@ interface or declare it in configuration.
 
 ### In the interface
 
-1. Open **Admin**, then **Storage**.
-2. Add a backend and fill in the name, endpoint, region, bucket, access key ID
-   and secret access key.
-3. Use **Test connection** to check the credentials and that the bucket is
-   reachable, then save.
+1. Open **Admin > Configuration > Storage**.
+2. Press **Add storage backend**, fill in the name, endpoint, region, bucket,
+   access key ID and secret access key, and save.
+3. Use **Test connection** on the backend's row to check the credentials and that
+   the bucket is reachable.
 
 Leave the endpoint empty for AWS S3. For MinIO, RustFS and most other
 self-hosted servers, keep **Path-style addressing** enabled.
@@ -57,8 +57,9 @@ for the full list.
 Add a library path whose path is `s3://<backend name>/<prefix>`, for example
 `s3://media/movies`. The prefix is the folder inside the bucket where the library
 starts; leave it out to use the whole bucket. Choose the library type as you
-would for a local library, then scan it. Files should be organized the same way
-as in a local library, such as `Movies/Invented Film (2031)/Invented Film (2031).mp4`.
+would for a local library, then bring its files in on the
+[Import page](import-existing-collection.md#the-import-page). Files should be organized the same way
+as in a local library, such as `Invented Film (2031)/Invented Film (2031).mp4`.
 
 If the bucket cannot be reached during a scan, the scan fails and Mydia leaves
 your library as it was. Files are only marked missing when the bucket answers and

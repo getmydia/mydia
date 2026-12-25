@@ -22,6 +22,7 @@ than `README.md`.
 | `ci-relay.yml` | Builds `Dockerfile.relay` on pull requests. Never deploys. |
 | `cardigann-guest.yml` | Builds the Cardigann guest, compiles it for every server platform and tests each file there, on pull requests that touch it (macOS only when dispatched). Dispatched with `publish=true`, it also releases the files. |
 | `ci-player.yml` | The player's native tests on macOS, iOS and Windows, by dispatch only. |
+| `ci-player-appimage.yml` | The player's AppImage, when its packaging changes. |
 | `ci-nixos.yml` | The server's Nix package and the NixOS module's VM tests. Runs only when the packaging changes, or by hand. |
 | `ci-security.yml` | Dependency scans. |
 
@@ -217,7 +218,10 @@ because they are display text whose placeholders CI checks. A Weblate PR that al
 (a maintainer's locale wiring, say) waits for a human. The file check fails
 closed: head, `changedFiles` and paths come from one query, the head must be
 the SHA that woke the gate, and the list must be complete (`files` caps at
-100). Every merge passes `--match-head-commit` with that same SHA, so the
+100). Renovate's can-1 pull requests (`renovate/**` branches, opened by
+`infra-renovate.yml`) go through it too, only when they carry the `automerge` label
+Renovate puts on patch and digest bumps and touch nothing but `infra/` and
+`.github/renovate.json`. Every merge passes `--match-head-commit` with that same SHA, so the
 commit whose files were checked is the commit that merges, and a push landing
 while the gate polls is refused rather than merged unchecked.
 
@@ -286,13 +290,13 @@ counts toward the verdict. What it can cause is a stuck PR. If the omitted
 workflow is the last to finish, every listed one has already fired, the gate has
 already logged `WAIT`, and nothing wakes it again. The PR sits green and open
 until someone re-runs a listed workflow. Keep the list complete, and when a
-green dependabot or Weblate PR is not merging, check whether a workflow it runs
+green Dependabot, Weblate or Renovate PR is not merging, check whether a workflow it runs
 is absent from it.
 
 The trigger also filters on the triggering run's head branch:
-`branches: ['dependabot/**', 'weblate-mydia-default']`. Unfiltered, every listed
+`branches: ['dependabot/**', 'weblate-mydia-default', 'renovate/**']`. Unfiltered, every listed
 workflow on every branch woke the gate, nearly half of all Actions runs, only for
-it to find no Dependabot or Weblate pull request. The fixup's push and the gate's
+it to find no pull request it handles. The fixup's push and the gate's
 own re-runs land on those same branches, so they still wake it. Dropping the
 Weblate entry would leave a retried Weblate PR open with no comment.
 
@@ -330,17 +334,18 @@ without the App's secrets still works; it just never retries.
 
 ## Dependabot: cadence, groups and the fixup
 
-`.github/dependabot.yml` runs monthly, in multi-ecosystem groups plus
-the server workspace, nix and actions:
+`.github/dependabot.yml` runs monthly (`infra` weekly), in multi-ecosystem groups
+plus the server workspace, nix, infra and actions:
 
 | Group | Covers |
 |---|---|
 | `player` | pub, the player's Rust crate, both fastlane Gemfiles |
 | `server` | the root Cargo workspace |
 | `wasmtime` | wasmtime in that workspace, alone because it needs a new Cardigann engine release and pin (above) before its checks pass |
-| `rust` | `/web`, the crates outside the workspace, `plugins/*` |
+| `rust` | `/web`, `crates/shared/mydia_media_names`, `plugins/*`, `plugins-extra/assistant` |
 | `tooling` | `/site`, `/scripts/appcast`, `/docs` |
 | `nix` | `flake.lock`, and `devenv.lock` through the fixup (below) |
+| `infra` | the image tags in can-1's Kubernetes manifests; merging one deploys it |
 | `actions` | github-actions, alone because the gate cannot merge it (above) |
 
 Majors are ignored everywhere except actions, and every entry has a seven-day
@@ -358,9 +363,10 @@ moves the pin.
 
 `dependabot-fixup.yml` runs `scripts/regenerate-derived.sh` on every Dependabot
 pull request except github-actions bumps, which touch no manifest it regenerates from. The script
-refreshes every Cargo.lock listed in `scripts/lib/cargo-lock-dirs.sh` and copies flake.lock's nixpkgs
-node into `devenv.lock` (`scripts/sync-devenv-nixpkgs.sh`), then runs
-`check-generated-freshness.sh`. Run it locally the same way.
+refreshes every Cargo.lock listed in `scripts/lib/cargo-lock-dirs.sh`,
+`player/pubspec.lock.json` and the dependency hash in `nix/packages/web-deps.json`,
+copies flake.lock's nixpkgs node into `devenv.lock`
+(`scripts/sync-devenv-nixpkgs.sh`), then runs `check-generated-freshness.sh`. Run it locally the same way.
 
 ### nixpkgs bumps carry devenv with them
 
@@ -604,8 +610,9 @@ satisfies a `processes.<name>.after = [ "task@succeeded" ]` dependency and the
 dependent process starts anyway. `(Failed, Succeeded) => NeverSatisfiable`, so
 failures do correctly hold the process down.
 
-Together these turn a safety dependency into a silent no-op. The symptom seen was
-`./dev db.setup` printing `{}` and leaving a 0-byte database while exiting 0.
+Together these turn a safety dependency into a silent no-op. The symptom seen, in the
+Elixir server's dev environment, was a database setup task printing `{}` and leaving a
+0-byte database while exiting 0.
 
 Also, a devenv task dependency on `devenv:processes:postgres@ready` makes devenv
 start Postgres whenever the task runs, colliding with the postmaster `./dev up -d`

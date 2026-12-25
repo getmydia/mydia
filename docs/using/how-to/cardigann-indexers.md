@@ -10,13 +10,13 @@ is a separate indexer manager Mydia connects to.
 | | Built-in engine | Prowlarr-based engine (experimental) | Prowlarr or Jackett server |
 |---|---|---|---|
 | **Extra services** | None | None, runs inside Mydia | One more container to run |
-| **Setup** | On by default | One switch under **Configuration > Indexers**, then a download of about 26 MB on first use | Run the server, then [add a connection](connect-indexer.md) |
+| **Setup** | On by default | One switch under **Admin > Configuration > Indexers**, then a download of about 26 MB on first use | Run the server, then [add a connection](connect-indexer.md) |
 | **Matches Prowlarr's results** | On 19 of 38 public trackers ([checked on 2026-12-23](#verified-trackers)) | On 35 of the same 38; runs Prowlarr's own code | It is Prowlarr |
 | **Private trackers** | API key, cookie and form logins, including captcha and 2FA ([details](#private-trackers)); tested against simulated trackers | Prowlarr's own login code; captcha and 2FA as on the built-in engine; tested against simulated trackers | Supported |
 | **Trackers on your local network** | Yes | No | Yes |
 | **Extra memory** | None | Some, more while searching ([details](#what-to-expect)) | A separate process |
 | **Runs on** | Every server Mydia runs on | Linux x86_64 and ARM64, macOS ARM64, Windows x86_64 | Its own container |
-| **Maturity** | Default; parsing regression-tested on [12 trackers](#supported-indexers) | Built with an experimental toolchain | Mature |
+| **Maturity** | Default; parsing regression-tested on [21 trackers](#supported-indexers) | Built with an experimental toolchain | Mature |
 | **Pick it when** | You want zero setup | You want Prowlarr's results without running Prowlarr | You already run Prowlarr, or a tracker does not work with either built-in option |
 
 The costs of the Prowlarr-based engine are detailed in
@@ -56,7 +56,7 @@ built-in engine. It needs no Prowlarr server and is unrelated to adding a
 Prowlarr connection. It is recommended for private trackers, since their logins
 then follow Prowlarr's code.
 
-Choose the engine under **Configuration > Indexers**, in the **Library
+Choose the engine under **Admin > Configuration > Indexers**, in the **Library
 Indexers** section: **How library indexers run** shows the active engine, and
 **Change** opens a **Built-in** and a **Prowlarr-based** card. The default is
 Built-in. Switching takes effect without a restart, and you stay logged in to
@@ -237,20 +237,29 @@ were not the same.
 
 ### Regression tests
 
-These indexers have captured responses in the test suite, so their parsing is
-checked on every build.
+These indexers have captured search responses in the test suite, so their
+parsing is checked on every build.
 
-- 1337x
-- blueroms
+- ACG.RIP
+- BlueRoms
+- Byrutor
+- CrackingPatching
+- EBookBay
 - EZTV
-- KickassTorrents
+- Internet Archive
 - LimeTorrents
 - MagnetDownload
-- Nyaa.si
-- ShowRSS
+- MegaPeer
+- nekoBT
+- RuTor
+- showRSS
 - The Pirate Bay
-- TorrentGalaxy (clone)
-- TorrentLT
+- Torrent Downloads
+- TorrentGalaxyClone
+- TorrentKitty
+- Torrent.LT
+- TorrentProject2
+- World-torrent
 - YTS
 
 **Everything else:**
@@ -371,10 +380,9 @@ configuration is involved.
 ### Adding a Cardigann Indexer
 
 1. Navigate to **Admin > Configuration > Indexers**
-2. Click **Add Indexer**
-3. Select the indexer from the Cardigann list
-4. Enter required credentials (if applicable)
-5. Test and save
+2. Click **Add Indexer**, then **Browse Indexer Library**
+3. Find the indexer and switch it on. If the list is empty, press **Sync Library** first
+4. If it needs credentials, press **Configure** next to it, fill in the fields, then use **Test Connection** and **Save**
 
 ### Indexer Settings
 
@@ -474,10 +482,10 @@ When reporting Cardigann issues:
 
 If your internet provider blocks an indexer site, you can reach it through a VPN while your torrents keep their direct connection:
 
-1. In Admin, Settings, open the **VPN** row, turn the VPN on, and enter your provider and credentials. It does not need the built-in torrent client.
-2. In the **Proxy** section, set the target to **Built-in VPN**. Leave **Indexers** on; turn off **Metadata** and **Other** if you only want indexer traffic tunneled.
-3. If torrents should not use the VPN, turn off the torrents-through-VPN option (`MYDIA_TORRENT_THROUGH_VPN=false`).
-4. Save, wait for the VPN to show as running, and search again.
+1. In **Admin > System > Settings**, edit the **Built-in VPN** row, turn on **Use the VPN**, enter your provider and credentials, and save. It does not need the built-in torrent client.
+2. Edit the **Outbound proxy** row and set **Send requests through** to **Built-in VPN**, which is offered once the VPN is saved. Leave **Indexers** on; turn off **Metadata** and **Other** if you only want indexer traffic tunneled. Save.
+3. If torrents should not use the VPN, turn off **Route torrent traffic through the VPN** in the built-in client's settings under **Admin > Configuration > Clients** (`MYDIA_TORRENT_THROUGH_VPN=false`).
+4. Wait for the VPN to show as running, and search again.
 
 If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list.
 

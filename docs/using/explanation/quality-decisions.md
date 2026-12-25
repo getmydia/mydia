@@ -19,30 +19,31 @@ Selection is a sort on several keys, compared in order:
 
 1. **Identity.** A release that matches the title, season and episode you
    searched for comes before one that does not.
-2. **Preferred audio language**, when the item has an audio language
-   preference.
-3. **Which position the release's resolution occupies in your profile's
-   preferred resolution list.**
+2. **Preferred audio language.** This is the title's original language unless you
+   chose another one, for the server or for the item.
+3. **Whether the release's resolution is in your profile's preferred list.** Of
+   the listed resolutions, the highest wins.
 4. How many of your preferred audio languages the release carries.
 5. Custom format score.
 6. The numeric score.
 
 Each key only breaks ties left by the ones above it, so the numeric score
-decides only among releases that already agree on everything else. Without an
-audio language preference, keys 2 and 4 are equal for every release, and
-resolution is effectively the first thing compared after identity.
+decides only among releases that already agree on everything else. A release
+whose name says nothing about language counts as being in the original one, so
+for most searches every candidate ties on language and resolution is effectively
+the first thing compared after identity. When the original language is unknown
+and you prefer no other language, keys 2 and 4 are equal for every release.
 
 The resolution key explains most surprises: among releases that tie on identity
 and audio language, a release whose resolution is not in your preferred list
-cannot outrank one that is, at any score. With an audio language preference set,
-a release in your language can still beat one at a preferred resolution without
-it. Under a 1080p profile, a 2160p remux with a thousand seeders loses
+cannot outrank one that is, at any score. A release in your language can still
+beat one at a preferred resolution without it. Under a 1080p profile, a 2160p remux with a thousand seeders loses
 to a mediocre 1080p WEB-DL. That is working as designed. A profile that names
 1080p is read as a statement about what you want, not a floor to be exceeded when
 something better shows up.
 
 If you want Mydia to consider more than one resolution, the profile has to name
-more than one, in the order you would accept them. This is the single most
+more than one. The order you tick them in does not matter. This is the single most
 consequential setting in the application, and it is the first thing to check when
 selection surprises you.
 
@@ -71,10 +72,20 @@ deliberately keeps the two categories small and separate.
 A **hard rejection** removes a release from consideration entirely. The list is
 short on purpose:
 
-- The release title does not plausibly match the item being searched for. Two
-  independent checks apply here: a parsed-title similarity threshold, and a
-  relevance score that reaches zero. Alternate and localised titles are the
-  usual innocent victims.
+- The release is for something else. The title parsed from its name must equal
+  the item's title, its original title or one of its alternative titles, ignoring
+  case and punctuation, and a movie's year may be off by at most one. A release
+  whose relevance score reaches zero goes too. Localised titles that the
+  metadata does not list are the usual innocent victims. Manual search still
+  lists a mismatched release, below the ones that match, as long as its name
+  shares a word with the search.
+- The release breaks a limit in the profile: outside the minimum and maximum
+  resolution, outside the size range, no HDR when the profile requires it, or a
+  release type on the **Exclude** tab such as CAM. Automatic searches and
+  upgrades never grab one. Manual search still lists it, at the bottom and
+  marked with the limit it breaks.
+- A [custom format](../../configuration/custom-formats.md) set to reject matches
+  the title.
 - The release fails a validity check: an executable or script extension, a
   hashed or numeric-only title, an apparently password-protected archive, or no
   meaningful content in the name.
@@ -88,18 +99,18 @@ short on purpose:
   most likely to surprise you; see the next section.
 
 Nearly everything else is a **soft penalty**: it pushes a release down the
-ranking instead of removing it. Size outside your configured range, a poor
-seeder-to-leecher ratio, and low (but non-zero) seeder counts all work this way,
+ranking instead of removing it. An unlisted codec or source, a poor
+seeder ratio, and low (but non-zero) seeder counts all work this way,
 and those penalties are deliberately capped small enough that they cannot flip a
 correct release below an incorrect one. The reasoning is that a search returning
-nothing is a worse outcome than a search returning something imperfect, and hard
-size filters are extremely good at returning nothing.
+nothing is a worse outcome than a search returning something imperfect. The
+profile limits are the exception because they are explicit: you wrote down a
+bound, and a narrow one is extremely good at returning nothing.
 
-### Minimum seeders is a filter, and the only one you are likely to set
+### Minimum seeders is a filter outside the profile { #minimum-seeders-is-a-filter-and-the-only-one-you-are-likely-to-set }
 
-Minimum seeders is the exception to the paragraph above, and it behaves
-differently from everything else in a quality profile, so it is worth separating
-out.
+Minimum seeders is a hard filter too, but it is not part of a quality profile, so
+it is worth separating out.
 
 It is applied as a hard filter on the pooled indexer results, before
 deduplication and before ranking. A torrent below the threshold is removed, not
@@ -119,9 +130,9 @@ The floor for automatic searches lives in the layered configuration as
 `downloads.min_seeders`, so you can set it three ways, in increasing order of
 precedence:
 
+- `downloads.min_seeders` in `config.yml`.
 - **Admin > System > Settings > Downloads** in the web UI, as *Minimum Seeders
   (automatic search)*. This is the usual way and takes effect without a restart.
-- `downloads.min_seeders` in `config.yml`.
 - The `AUTO_SEARCH_MIN_SEEDERS` environment variable, which wins over both.
 
 The manual search interface keeps its own separate control, which is only ever
@@ -135,13 +146,14 @@ floor discards every result from those indexers that has no parsed seeder count,
 which looks a lot like an indexer that quietly stopped working. If you set a
 floor, check that your indexers still return results.
 
-The practical warning: this is the one setting that can genuinely empty a result
-list. If you raised it to filter out dead torrents and searches stopped finding
+The practical warning: this setting can empty a result list for every item at
+once, whatever its profile. If you raised it to filter out dead torrents and searches stopped finding
 anything, lower it before investigating anything else.
 
 ### Identity mismatch is a penalty, not a rejection
 
-An episode search that matched a season pack or the wrong episode, or a movie
+The title and year checks above remove a release for a different title. The
+season and episode are treated more gently. An episode search that matched a season pack or the wrong episode, or a movie
 search that matched something with season and episode markers in its name, is an
 **identity mismatch**. You would expect that to be a hard rejection. It is not.
 
@@ -195,8 +207,8 @@ plain SDR one. It looks like a bug the first time you see it, so it is worth
 saying plainly: an absent HDR signal is neutral, the same as an attribute Mydia
 could not determine. Carrying an HDR format you did not list counts against you
 exactly like an unlisted codec or source. That is the soft preference-list
-penalty; the harder `require_hdr` rule, which zeroes the score outright, is a
-separate mechanism covered further down this page.
+penalty; the harder `require_hdr` rule is one of the profile limits described
+above.
 
 Availability is logarithmic, so seeder counts matter much less than they appear
 to. The difference between fifty and five hundred seeders is a handful of points,
@@ -231,8 +243,9 @@ In rough order of how often each is the real cause:
 
 1. **The better release's resolution was not in your preferred list.** Nothing
    else can produce this outcome as reliably. Check the resolution list first.
-2. **It was filtered out for having too few seeders.** The only hard filter you
-   are likely to have set yourself, and the only one that can empty a list.
+2. **It was filtered out.** Either it broke a profile limit (resolution bound,
+   size range, required HDR, excluded release type) or it had fewer seeders than
+   your minimum. Manual search shows which profile limit a release breaks.
 3. **It never survived the first pass.** On a busy title, a low-seeded release
    can be cut before the profile is consulted.
 4. **It lost the duplicate collapse.** When the same release comes back from
@@ -240,18 +253,15 @@ In rough order of how often each is the real cause:
    complete metadata, and discards the rest.
 5. **Its codec, source, or audio was unlisted rather than merely second.** See
    above; the penalty for absent is larger than for last.
-6. **The title did not match closely enough.** Either the parsed title fell below
-   the similarity threshold, or a name padded with tags and group suffixes drove
-   the relevance score to zero and triggered a hard rejection.
-7. **It violated a resolution bound or a required HDR format.** This does not
-   remove the release, but it zeroes the entire quality component, which is most
-   of the available score.
+6. **The title or year did not match.** The parsed title was not one Mydia knows
+   for the item, or the year was more than one off.
+7. **It was in another audio language.** A release marked as a dub loses to one in
+   the original language unless you chose that dub's language.
 8. **It was blocklisted** after a previous download built from it failed.
 
 Notice what is not on that list. Indexer priority is not a factor; indexers are
 queried concurrently and their priority number does not weight their results.
-Size limits are almost never decisive on their own, because they are capped soft
-penalties. Blocked tags are not a factor either, because you almost certainly do
+Blocked tags are not a factor either, because you almost certainly do
 not have any set. And "the cutoff was already met" answers a different question
 entirely: it decides whether Mydia goes looking for an upgrade at all, rather
 than which release wins once it has. See
@@ -265,10 +275,9 @@ a release group name. If you had one set, it would remove releases outright.
 
 You almost certainly do not have one set. There is no field for blocked tags in
 the admin interface, no environment variable for them, and no database row that
-holds them. The only ways in are a compiled-in application setting overridden in
-a release configuration file, or an argument passed to a search job
-programmatically. Neither is something an operator does through normal
-configuration, and the shipped default is an empty list.
+holds them. The only way in is an argument passed to a search job
+programmatically, which is not something an operator does through normal
+configuration, and the default is an empty list.
 
 So the mechanism exists and works, and for practical purposes it is not part of
 the configuration surface today. It is listed among the hard rejections above for

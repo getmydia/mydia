@@ -17,17 +17,22 @@ assigns it a score or marks it as rejecting, so the same format can be worth
 ## Scoring
 
 Within a resolution tier, a higher total format score wins. Format score is
-compared before seeders, file size, and source, and after the profile's
-resolution preference. A format score never promotes a 720p release over a
-1080p one when the profile prefers 1080p.
+compared before seeders, file size, and source, and after the item's download
+audio language and the profile's resolution preference. A format score never
+promotes a 720p release over a 1080p one when the profile prefers 1080p, and
+never promotes a dub over a release in the language you download in.
+
+A score is a whole number from -10,000 to 10,000. A negative score pushes a
+release down without refusing it.
 
 Scores are only meaningful relative to each other. A format worth 100 simply
 outranks one worth 50; the number does not compete with the general quality
 score.
 
 A rejecting format drops the release entirely. It never appears as a grab
-candidate, and the rejection shows up in Activity with the reason
-`custom_format: <name>`.
+candidate, in automatic or manual search. When an automatic search rejects every
+result, Activity lists each release with its reason, such as
+`custom_format: VFQ`.
 
 ## Built-in formats
 
@@ -60,6 +65,11 @@ In the quality profile you use for French content:
 | MULTI | 50 | no |
 | VFQ | 0 | **yes** |
 
+Then set **Download Audio** to French on the movie or show page, or
+`DOWNLOAD_AUDIO_LANGUAGE=fr` for the whole server. The audio language is compared
+before format scores and defaults to the title's original language, so without
+this an English film's original-language release beats a French dub at any score.
+
 With this set:
 
 - `Film.2024.VFF.1080p.WEB-DL` scores 100 and is preferred over a
@@ -72,10 +82,11 @@ With this set:
 Patterns are regular expressions matched against the raw release title. They
 are always case-insensitive, so do not add an `(?i)` flag.
 
-Wrap tags in `\b` word boundaries. Scene titles separate words with dots and
-underscores, which count as boundaries, so `\bVFF\b` matches
-`Film.2024.VFF.1080p` and does not match a release group whose name happens to
-contain those letters.
+Wrap tags in `\b` word boundaries. Dots, dashes, spaces and brackets count as
+boundaries, so `\bVFF\b` matches `Film.2024.VFF.1080p` and does not match a
+release group whose name happens to contain those letters. An underscore does
+not count as one: to match `Film_2024_VFF_1080p` too, write
+`(?<![a-z0-9])VFF(?![a-z0-9])`.
 
 A format matches when any one of its patterns matches. Put each pattern on its
 own line.

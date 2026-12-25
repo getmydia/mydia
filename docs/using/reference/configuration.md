@@ -25,16 +25,19 @@ media:
   tv_path: /media/tv
 ```
 
-Restart Mydia after changing the file. The log says at startup which file was read, or where Mydia looked when there is none. Keys must be nested under their section as shown: a key in the wrong place is ignored without an error.
+Restart Mydia after changing the file. The log says at startup which file was read, or where Mydia looked when there is none. Keys must be nested under their section as shown: a key in the wrong place is ignored without an error, so check **Admin > System > Settings** after a change: a value from the file has a `YAML` badge.
 
 Outside Docker, Mydia reads `config/config.yml` in its working directory. To use another file, set `MYDIA_CONFIG_FILE` or start Mydia with `--config <path>`.
 
 !!! note
     The Docker image reads `/config/config.yml` since 1.0. Mydia 0.21 and earlier images do not; use [environment variables](environment-variables.md) there. A file mounted at `/app/config/config.yml` is still read when `/config/config.yml` does not exist.
 
-### 4. Schema Defaults (Lowest Priority)
+Settings are grouped in sections, as in
+[`config.example.yaml`](https://github.com/getmydia/mydia/blob/master/config.example.yaml).
 
-Built-in defaults are used when no other configuration is specified.
+### 4. Built-in Defaults (Lowest Priority)
+
+Defaults are used when no other configuration is specified.
 
 ## Configuration Precedence
 
@@ -43,17 +46,20 @@ Configuration is loaded in this order (highest to lowest priority):
 1. **Environment Variables** - Override everything
 2. **Database Settings** - Configured via Admin UI
 3. **YAML File** - From `config.yml`
-4. **Schema Defaults** - Built-in defaults
+4. **Built-in Defaults**
 
 Configuration is validated when the application starts, before the rest of the
 system comes up, so an invalid value is reported at boot rather than at first
 use.
 
-Most settings take effect as soon as they are saved. Settings that are read once
-during startup, notably the HTTP port and bind address, are stored immediately
-but do not move the running listener until the application restarts. The database
-adapter is fixed at build time and cannot change at runtime at all; see
-[PostgreSQL Support](../how-to/postgresql.md).
+Most settings saved in the admin UI take effect at once, without a restart. A change to
+an environment variable takes a restart. Restart after editing the YAML file too:
+Mydia does not watch it, and otherwise reads it again only when a setting is saved
+in the admin UI. What Mydia needs
+before it can open the database never comes from the admin UI: the port
+(`PORT`, or `server.port` in the YAML file), the listening address
+([`PHX_IP`](environment-variables.md#server-configuration)) and the database
+itself (see [PostgreSQL Support](../how-to/postgresql.md)).
 
 For why the layers exist and what the database layer buys you, see
 [Why Configuration Is Layered](../explanation/configuration-model.md).
@@ -169,7 +175,7 @@ plugin_sources:
 variables add to these sources, they do not replace them. See
 [Plugin sources](environment-variables.md#plugin-sources).
 
-Three plugin limits live in the `plugins:` block:
+Plugin limits live in the `plugins:` block, among them:
 
 ```yaml
 plugins:
@@ -180,4 +186,4 @@ plugins:
 
 `plugins.index_url` can point at a staging official index, but then
 `plugins.index_public_key` is required. `plugins.extra_source_urls` is no longer
-read and logs a warning; declare sources with `plugin_sources` instead.
+read; declare sources with `plugin_sources` instead.

@@ -1,11 +1,11 @@
 # PostgreSQL Support
 
-Mydia provides separate Docker images for PostgreSQL users.
+Mydia runs on SQLite by default and on PostgreSQL when `DATABASE_TYPE=postgres` is set.
 
 ## Image Selection
 
-| Image Tag | Database |
-|-----------|----------|
+| Image Tag | Default database |
+|-----------|------------------|
 | `latest` | SQLite |
 | `latest-pg` | PostgreSQL |
 
@@ -44,8 +44,9 @@ services:
       DATABASE_NAME: mydia
       DATABASE_USER: mydia
       DATABASE_PASSWORD: changeme
-      SECRET_KEY_BASE: your-secret-key-base
-      GUARDIAN_SECRET_KEY: your-guardian-secret
+      # Generate each with: openssl rand -base64 48
+      SECRET_KEY_BASE: replace-with-generated-secret-1
+      GUARDIAN_SECRET_KEY: replace-with-generated-secret-2
       PHX_HOST: localhost
       PORT: 4000
       MOVIES_PATH: /media/movies
@@ -59,6 +60,9 @@ services:
 volumes:
   postgres_data:
 ```
+
+Mydia refuses to start while `GUARDIAN_SECRET_KEY` is shorter than 32 characters,
+so replace both placeholders before the first start.
 
 ## Configuration
 
@@ -76,8 +80,8 @@ See [Backing Up and Restoring Mydia](backup-restore.md#postgresql) for the Postg
 
 For better performance, tune PostgreSQL settings:
 
-```sql
--- In postgresql.conf
+```ini
+# In postgresql.conf
 shared_buffers = 256MB
 effective_cache_size = 768MB
 work_mem = 4MB
@@ -112,7 +116,7 @@ Ensure:
 
 - Network connectivity between Mydia and PostgreSQL
 - Database and user exist
-- User has appropriate permissions
+- User owns the database, so Mydia can create its tables: `CREATE DATABASE mydia OWNER mydia;`
 
 ## Migration from SQLite to PostgreSQL
 
@@ -122,7 +126,8 @@ Ensure:
 1. Export data from SQLite
 2. Deploy PostgreSQL instance
 3. Import data to PostgreSQL
-4. Switch to `latest-pg` image
+4. On 0.21 or earlier, switch to the `latest-pg` image
+5. Set `DATABASE_TYPE=postgres` and the other [PostgreSQL variables](../reference/environment-variables.md#postgresql-configuration)
 
 ## Troubleshooting
 
@@ -136,10 +141,11 @@ Ensure:
 ### Permission Denied
 
 1. Verify database user exists
-2. Check user permissions:
+2. For `permission denied for schema public`, make the user the owner of the
+   database. Since PostgreSQL 15, `GRANT ALL PRIVILEGES ON DATABASE` is not enough:
 
 ```sql
-GRANT ALL PRIVILEGES ON DATABASE mydia TO mydia;
+ALTER DATABASE mydia OWNER TO mydia;
 ```
 
 ### Slow Queries
@@ -152,7 +158,6 @@ GRANT ALL PRIVILEGES ON DATABASE mydia TO mydia;
 ### Database Errors
 
 1. Check disk space
-2. Verify database file permissions
 3. Try [restoring from a backup](backup-restore.md)
 
 ## Next Steps

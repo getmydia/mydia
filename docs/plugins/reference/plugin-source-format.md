@@ -87,7 +87,8 @@ The official index is the exception to pinning: its key is compiled into Mydia.
   Other schemes are refused.
 - Every fetch goes through the outbound gate, which also refuses private
   addresses.
-- A package may be at most 32 MiB. See [limits](limits.md#packages).
+- A package may be at most 32 MiB, and the catalog and the signature 1 MiB each.
+  See [limits](limits.md#packages).
 
 ## Replay
 

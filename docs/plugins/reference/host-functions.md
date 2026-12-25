@@ -19,7 +19,11 @@ records are in `mydia_plugin_sdk::types`.
 - **Errors.** Every function except `log` returns `result<T, host-error>`.
   `host-error` is one of the variants below, each carrying a detail string.
 - **Instance scope.** Functions that touch the store, account links or sync
-  runs act on the instance the host is running the guest for.
+  runs act on the instance the host is running the guest for. A page call runs
+  for no instance: there `kv-get`, `kv-set`, `kv-delete`, `connections-list` and
+  `connection-request` use the plugin's default instance, while `kv-list`,
+  `kv-set-many`, `links-list`, `link-request`, `propose-accounts`,
+  `set-link-token`, `set-link-status` and `report-sync-run` return `not-found`.
 - **Numbers.** Sizes, page lengths and quotas are in [Limits](limits.md).
 
 | `host-error` | Meaning |
@@ -63,7 +67,7 @@ records are in `mydia_plugin_sdk::types`.
 | [`mark-watched-state`](#mark-watched-state) | `surfaces:write` `playback:watched` | 1.4 |
 | [`add-favorite`](#add-favorite) | `surfaces:write` `collections:favorite` | 1.4 |
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:10-50,541-668; lib/mydia/plugins/host_functions.ex (require_capability, require_surface call sites) -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 ## General
 
@@ -78,8 +82,11 @@ traps the guest.
 
 | Argument | Type | Notes |
 |----------|------|-------|
-| `level` | `string` | `debug`, `info`, `warn` or `error`. Any other value is logged as `info`. |
+| `level` | `string` | `debug`, `info`, `warn` (or `warning`) or `error`. Any other value is logged as `info`. |
 | `message` | `string` | The line to record. |
+
+Lines are clipped, and only so many are kept per call: see
+[Limits](limits.md#logs).
 
 ### http-request
 
@@ -99,7 +106,7 @@ timeout depend on the handler: see [Limits](limits.md#network).
 | Field | Type | Notes |
 |-------|------|-------|
 | `url` | `string` | The full URL. Its host must be granted under `net:http`, or the URL must match an endpoint approved for the calling instance ([Limits](limits.md#network)). |
-| `method` | `string` | The host uses `GET` when empty. |
+| `method` | `string` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE` or `CONNECT`. The host uses `GET` when empty. |
 | `headers` | `list<tuple<string, string>>` | Request headers. |
 | `body` | `option<string>` | A text body. |
 
@@ -112,7 +119,8 @@ timeout depend on the handler: see [Limits](limits.md#network).
 | `body` | `option<string>` | Present when the response body is valid UTF-8. |
 | `body-encoding` | `option<string>` | `"binary"` when the body was not UTF-8 and was left out. Otherwise absent. |
 
-A non-2xx status is a normal response, not an error. Failures map as follows:
+A non-2xx status is a normal response, not an error. Redirects are not
+followed: the guest receives the 3xx status. Failures map as follows:
 
 | Failure | Error |
 |---------|-------|
@@ -120,7 +128,7 @@ A non-2xx status is a normal response, not an error. Failures map as follows:
 | A malformed URL (scheme other than http or https, no host, userinfo, an ambiguous numeric host) or an unsupported method | `invalid-request` |
 | A private or blocked address, a failed lookup, a timeout, an oversized response or a transport failure | `network` |
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:96-111,551-553; lib/mydia/plugins/host_functions.ex:658-746; lib/mydia/plugins/net/gate.ex:145-160 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/net_gate.rs -->
 
 ## Reading data
 
@@ -160,7 +168,7 @@ schedule handler it reads as the system.
 | `poster-path`, `backdrop-path` | `option<string>` |
 | `rating` | `option<f64>` |
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:70-94,113-117; lib/mydia/plugins/host_functions.ex:760-815 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 ### data-list
 
@@ -178,8 +186,11 @@ Cursors are opaque and last for one run, so never store one. Page size is in
 |-------|------|-------|
 | `namespace` | `string` | See the table below. |
 | `cursor` | `option<string>` | The `next-cursor` of the previous page. |
-| `updated-since` | `option<string>` | RFC 3339. Keeps rows changed at or after it. For `watch_history` it bounds `last-watched-at` instead. |
+| `updated-since` | `option<string>` | RFC 3339. Keeps rows changed at or after it. For `watch_history` it bounds `last-watched-at` instead. A value that does not parse returns `invalid-request`. |
 | `limit` | `option<u32>` | A hint, clamped by the host. |
+
+`media_request`, `download` and `collection` return every row at once: they
+ignore `cursor`, `updated-since` and `limit`.
 
 `list-result` has `items: list<list-item>` and `next-cursor: option<string>`.
 Each `list-item` is one case of a variant, matching the namespace:
@@ -258,7 +269,7 @@ event and schedule handlers.
 | `is-system` | `bool` | |
 | `updated-at` | `string` | |
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:121-179,261-279,380-411; lib/mydia/plugins/host_functions.ex:880-960; lib/mydia/plugins/page_reads.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/hooks.rs -->
 
 ### search
 
@@ -294,7 +305,7 @@ event or schedule handler it returns `denied`.
 Catalog results stop after a bounded number of provider pages: see
 [Limits](limits.md#data-reads).
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:338-360,621-623; lib/mydia/plugins/page_reads.ex:37-55,287-292 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/hooks.rs -->
 
 ## Store
 
@@ -349,15 +360,14 @@ Capability: [`state:kv`](capabilities.md#statekv). Contract 1.5.
 Writes every entry in one transaction, or none of them. A batch over the
 maximum returns `invalid-request` ([Limits](limits.md#storage)).
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:429-430,567-578,660-664; lib/mydia/plugins/host_functions.ex:817-880; lib/mydia/plugins/kv.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/kv.rs -->
 
 ## Watch state and favorites
 
 These write for a user on the plugin's behalf, so the user must have an active
 connection to the plugin, or the call returns `denied`. They match the item
-host-side from external ids, trying `tmdb-id`, `tvdb-id` and `imdb-id`
-candidates in order, and report `not-found` when nothing matches. Episode
-coordinates (`season-number`, `episode-number`) pin an episode within the
+host-side from external ids, trying `imdb-id`, then `tvdb-id`, then
+`tmdb-id`, and report `not-found` when nothing matches. Episode coordinates (`season-number`, `episode-number`) pin an episode within the
 matched show. The writes are tagged with the origin
 `plugin:<slug>:<instance-id>`, so the [event](events.md) they cause is not
 delivered back to the same plugin. They are refused during a shelf fill. A page
@@ -395,7 +405,8 @@ Capability: [`surfaces:write`](capabilities.md#surfaceswrite) with `playback:wat
 
 Sets the watch state of an item, including clearing it, optionally with a
 resume position. It returns the same `ensure-watched-result` as
-`ensure-watched`.
+`ensure-watched`: `changed` whenever a position is sent, and `already-watched`
+when there was no watch to clear.
 
 `watch-state-target`:
 
@@ -406,7 +417,7 @@ resume position. It returns the same `ensure-watched-result` as
 | `tmdb-id`, `tvdb-id` | `option<s64>` | |
 | `season-number`, `episode-number` | `option<u32>` | |
 | `watched` | `bool` | `false` clears the watch. |
-| `position-seconds` | `option<u32>` | Resume position. |
+| `position-seconds` | `option<u32>` | Resume position. A value above 2147483647 is ignored. |
 | `duration-seconds` | `option<u32>` | Runtime. |
 | `watched-at` | `option<string>` | RFC 3339. |
 
@@ -432,7 +443,7 @@ coordinates. A title the user may not see is reported as `not-found`.
 `ensure-favorite-result` has `status`: `changed`, `already-favorited` or
 `not-found`. Re-adding an existing favorite writes nothing.
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:181-220,281-301,585-593,609-614; lib/mydia/plugins/host_functions.ex:1100-1200,1358-1366 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 ## Accounts and links
 
@@ -497,8 +508,9 @@ Capability: [`users:connections`](capabilities.md#usersconnections) and [`net:ht
 
 `link-request(link-id: string, req: outbound-request) -> result<outbound-response, host-error>`
 
-Sends `req` with the link's token attached. The header comes from the
-manifest's `connection.auth_header` template, which defaults to
+Sends `req` with the link's token attached. The size and timeout are those of an
+event call, even from a page or a shelf fill ([Limits](limits.md#network)). The
+header comes from the manifest's `connection.auth_header` template, which defaults to
 `Authorization: Bearer {token}`. A guest-supplied header of the same name is
 removed first, whatever its case. A disabled link, a link with no token yet and
 a link of another instance are refused. The request host is checked like
@@ -563,7 +575,7 @@ Ungated. A timestamp that is not RFC 3339 returns `invalid-request`.
 | `pulled`, `pushed`, `skipped`, `errors` | `u32` | Counts. |
 | `message` | `option<string>` | Clipped ([Limits](limits.md#data-reads)). |
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:222-238,415-442,595-605,640-667; lib/mydia/plugins/host_functions.ex:1369-1610,1202-1260 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 ## Page writes
 
@@ -573,7 +585,7 @@ return `denied` from any other handler, including `fill-shelf`. Their
 surface in its row and returns a `write-outcome`:
 
 - `done(string)`: the host performed the write; the string is the host's JSON
-  result.
+  result, listed under [Results](#results).
 - `needs-confirmation(string)`: the user has not yet granted this surface, so
   the write is parked under the returned id. The page hands the id to the host
   with `parent.postMessage({mydia: "confirm", ids: [id]}, "*")` and the host asks
@@ -583,6 +595,23 @@ Writes are checked against the user's role and the plugin's grant, are recorded
 in the user's journal and can be undone from the plugin's Activity page. See
 [Serve a page](../how-to/pages.md).
 
+An item no function can match returns `not-found`. A page session may have 50
+writes waiting for confirmation, and one more returns `invalid-request`. A
+waiting write expires after an hour.
+
+### Results
+
+| Function | JSON in `done` |
+|----------|----------------|
+| `media-add`, added to the library | `{"media_item_id": "..."}`, with `"status": "already-in-library"` when it was there |
+| `media-add`, filed as a request | `{"request_id": "..."}`, or `{"status": "already-requested"}` or `{"status": "already-in-library"}` |
+| `collection-create` | `{"id": "..."}` |
+| `collection-update` | `{"id": "..."}` |
+| `collection-add-items` | `{"added": n}` |
+| `collection-remove-items` | `{"removed": n}` |
+| `mark-watched-state` | `{"status": "changed"}`, also when nothing had to change |
+| `add-favorite` | `{"status": "changed"}` or `{"status": "already-favorited"}` |
+
 ### media-add
 
 Capability: [`surfaces:write`](capabilities.md#surfaceswrite) with `media:add`. Contract 1.4.
@@ -590,14 +619,14 @@ Capability: [`surfaces:write`](capabilities.md#surfaceswrite) with `media:add`. 
 `media-add(target: media-add-target) -> result<write-outcome, host-error>`
 
 Adds a title. The host routes by role: a guest files a request, a user or an
-admin adds to the library.
+admin adds to the library. A read-only user is refused with `denied`.
 
 `media-add-target`:
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `media-type` | `string` | `movie` or `tv_show`. |
-| `tmdb-id`, `tvdb-id` | `option<s64>` | |
+| `tmdb-id`, `tvdb-id` | `option<s64>` | A movie needs `tmdb-id`. A show needs either, and `tvdb-id` wins when both are set. |
 
 ### collection-create
 
@@ -611,7 +640,7 @@ Creates a collection for the acting user.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `name` | `option<string>` | |
+| `name` | `option<string>` | At most 200 bytes. |
 | `description` | `option<string>` | |
 | `kind` | `option<string>` | `manual` (the default) or `smart`. Create only. |
 | `smart-rules-json` | `option<string>` | The rules of a smart collection, as a JSON string. |
@@ -650,7 +679,7 @@ Capability: [`surfaces:write`](capabilities.md#surfaceswrite) with `playback:wat
 
 Sets the watch state for the acting user. The argument is the same
 `watch-state-target` as [`set-watch-state`](#set-watch-state), and its
-`user-id` is ignored.
+`user-id` and `watched-at` are ignored.
 
 ### add-favorite
 
@@ -662,7 +691,7 @@ Adds a favorite for the acting user. The argument is the same
 `favorite-target` as [`ensure-favorite`](#ensure-favorite), and its `user-id`
 is ignored.
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:330-378,616-638; lib/mydia/plugins/page_writes.ex:20-60,520-535; lib/mydia/plugins/page_context.ex:21-42 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/page.rs; crates/features/plugins/src/host_functions.rs -->
 
 ## Contract versions
 
@@ -688,4 +717,4 @@ against.
 | 1.7 | The shelf-feedback types (`shelf-rating`, `shelf-via`, `shelf-feedback`) and the `feedback` field on `shelf-request`. No new host functions. |
 | 1.8 | `vote-count` on `search-hit`. No new host functions. |
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:1-51 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit -->

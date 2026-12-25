@@ -13,7 +13,7 @@ This guide covers the automatic pre-migration backup, the manual backup and rest
 
 | Database | Pre-migration backup |
 |---|---|
-| SQLite | Yes. A snapshot is written before pending migrations run, in every deployment: Docker, NixOS, and the dev shell. |
+| SQLite | Yes. A snapshot is written before pending migrations run, in every deployment: Docker, NixOS, the downloadable server, and the dev shell. |
 | PostgreSQL | None. Mydia logs a warning instead. |
 
 On SQLite, Mydia checks for pending migrations at startup, before the migrator
@@ -85,6 +85,11 @@ See [Updating Mydia](update-mydia.md) for the upgrade itself.
 ## Manual Backup and Restore
 
 ### SQLite
+
+These commands are for Docker Compose. Without Docker, stop and start Mydia as in
+[Install without Docker](install-binary.md#update) and use your own paths. On macOS
+and Windows the database file is `mydia_dev.db`, so its automatic backups start with
+`mydia_dev_backup_`.
 
 **Backup:**
 
