@@ -312,6 +312,7 @@ impl Definitions {
         filename: &str,
         now: DateTime<Utc>,
     ) -> Result<bool, IndexerError> {
+        let yaml = cardigann::without_bom(yaml);
         let attrs = parse_metadata(yaml, filename)?;
         let indexer_id = attrs.indexer_id.clone();
         let existing = self.get_by_indexer_id(&indexer_id).await?;

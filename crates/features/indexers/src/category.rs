@@ -15,6 +15,7 @@ pub const MOVIES_UHD: i32 = 2045;
 pub const MOVIES_BLURAY: i32 = 2050;
 pub const MOVIES_3D: i32 = 2060;
 pub const MOVIES_DVD: i32 = 2070;
+pub const MOVIES_WEBDL: i32 = 2080;
 
 pub const AUDIO: i32 = 3000;
 pub const AUDIO_MP3: i32 = 3010;
@@ -140,6 +141,7 @@ pub fn category_name(id: i32) -> String {
         2050 => "Movies/BluRay",
         2060 => "Movies/3D",
         2070 => "Movies/DVD",
+        2080 => "Movies/WEB-DL",
         3000 => "Audio",
         3010 => "Audio/MP3",
         3020 => "Audio/Video",
@@ -200,7 +202,9 @@ pub fn type_for_category(category_id: i32) -> &'static str {
     }
 }
 
-/// `CategoryMapping.category_id_from_name/1`.
+/// `CategoryMapping.category_id_from_name/1`, plus the names Prowlarr's
+/// definitions use that Elixir does not know (`Movies/WEB-DL`, `Books/Mags`,
+/// `XXX/Other`).
 pub fn category_id_from_name(name: &str) -> Option<i32> {
     let normalized = name.to_lowercase();
     let id = match normalized.as_str() {
@@ -213,6 +217,7 @@ pub fn category_id_from_name(name: &str) -> Option<i32> {
         "movies/bluray" | "movies/blu-ray" => MOVIES_BLURAY,
         "movies/3d" => MOVIES_3D,
         "movies/dvd" => MOVIES_DVD,
+        "movies/web-dl" => MOVIES_WEBDL,
         "movies/divx/xvid" | "movies/mp4" | "movies/svcd/vcd" => MOVIES_SD,
         "movies/h.264/x264" | "movies/hevc/x265" => MOVIES_HD,
         "movies/dubs/dual audio" | "movies/bollywood" => MOVIES_FOREIGN,
@@ -242,14 +247,14 @@ pub fn category_id_from_name(name: &str) -> Option<i32> {
         "xxx/uhd" => XXX_UHD,
         "xxx/pack" => XXX_PACK,
         "xxx/imageset" | "xxx/picture" => XXX_IMAGESET,
-        "xxx/packs" => XXX_PACKS,
+        "xxx/packs" | "xxx/other" => XXX_PACKS,
         "xxx/sd" => XXX_SD,
         "xxx/web-dl" => XXX_WEBDL,
         "books" | "other/tutorial" => BOOKS,
         "books/foreign" => BOOKS_FOREIGN,
         "books/ebook" | "other/e-books" => BOOKS_EBOOK,
         "books/comics" | "other/comics" => BOOKS_COMICS,
-        "books/magazines" => BOOKS_MAGAZINES,
+        "books/magazines" | "books/mags" => BOOKS_MAGAZINES,
         "books/technical" => BOOKS_TECHNICAL,
         "books/other" => BOOKS_OTHER,
         "books/audiobook" => BOOKS_AUDIOBOOK,
@@ -282,7 +287,8 @@ pub struct CategoryMappingEntry {
     pub desc: Option<String>,
 }
 
-/// `CategoryMapping.map_site_category_to_torznab/2`.
+/// `CategoryMapping.map_site_category_to_torznab/2`. A site category compares
+/// without regard to case, as in Prowlarr's `MapTrackerCatToNewznab`.
 pub fn map_site_category_to_torznab(
     site_category_id: &str,
     mappings: &[CategoryMappingEntry],
@@ -292,7 +298,8 @@ pub fn map_site_category_to_torznab(
         let Some(id) = mapping.id.as_deref() else {
             return false;
         };
-        id == site_category_id || site_id_int.is_some_and(|n| id.parse::<i32>().ok() == Some(n))
+        id.to_lowercase() == site_category_id.to_lowercase()
+            || site_id_int.is_some_and(|n| id.parse::<i32>().ok() == Some(n))
     })?;
     mapping.cat.as_deref().and_then(category_id_from_name)
 }

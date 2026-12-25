@@ -1,8 +1,8 @@
 //! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`). Prowlarr's
 //! engine has its own, `cardigann::prowlarr`.
 
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use mydia_config::ConfigHandle;
@@ -330,7 +330,7 @@ pub(crate) async fn throttle_definition(definition_id: &str, delay_ms: Option<u6
     let slot = {
         let mut guard = CARDIGANN_THROTTLE
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(PoisonError::into_inner);
         let now = tokio::time::Instant::now();
         let next = guard.get(definition_id).copied().unwrap_or(now);
         let slot = next.max(now);
@@ -965,8 +965,26 @@ fn invalid_release_reason(result: &SearchResult) -> Option<&'static str> {
     None
 }
 
+/// The indexers whose last automatic search dropped every release it found.
+static DROPPING_ALL: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+
+/// Records whether an indexer's search dropped everything; whether that is news.
+fn dropping_all_changed(indexer_name: &str, dropping: bool) -> bool {
+    let mut names = DROPPING_ALL.lock().unwrap_or_else(PoisonError::into_inner);
+    if dropping {
+        names.insert(indexer_name.to_owned())
+    } else {
+        names.remove(indexer_name)
+    }
+}
+
 /// `AdapterSupport.drop_invalid_releases/3`: outside an interactive search, a
-/// release with no mapped category or no size is dropped.
+/// release with no mapped category or no size is dropped, as Prowlarr's
+/// `HttpIndexerBase.IsValidRelease` does.
+///
+/// Elixir warns on every search that dropped anything. Automatic searches run
+/// all day, so here only an indexer that starts to lose every release is a
+/// warning, and the rest is at debug.
 fn drop_invalid_releases(
     results: Vec<SearchResult>,
     interactive: bool,
@@ -984,6 +1002,9 @@ fn drop_invalid_releases(
         } else {
             kept.push(result);
         }
+    }
+    if !kept.is_empty() {
+        dropping_all_changed(indexer_name, false);
     }
     if dropped.is_empty() {
         return kept;
@@ -1005,12 +1026,12 @@ fn drop_invalid_releases(
         .collect::<Vec<_>>()
         .join(", ");
     let dropped_count = dropped.len();
-    if dropped_count == total {
+    if dropped_count == total && dropping_all_changed(indexer_name, true) {
         tracing::warn!(
             "{indexer_name} dropped all {total} releases ({summary}) as invalid outside a manual search; the definition's category mappings may be stale"
         );
     } else {
-        tracing::warn!(
+        tracing::debug!(
             "{indexer_name} dropped {dropped_count} of {total} releases ({summary}) as invalid outside a manual search"
         );
     }
@@ -1162,7 +1183,7 @@ async fn search_defined_until(
         });
     }
     let pinned = vec![used_base.clone()];
-    let mut seen_guids: std::collections::HashSet<String> = results
+    let mut seen_guids: HashSet<String> = results
         .iter()
         .filter_map(|r| r.guid.clone().or_else(|| Some(r.download_url.clone())))
         .collect();
