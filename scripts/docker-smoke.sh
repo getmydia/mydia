@@ -80,7 +80,7 @@ for tool in rqbit sqlite3; do check "$tool runs" in_container su-exec mydia "$to
 check "the server runs as PUID" test "$(docker exec "$name" sh -c 'stat -c %u /proc/$(pgrep -o -f "bin/mydia serve")')" = 1234
 
 config="$(mktemp)"
-printf 'media:\n  movies_path: /media/smoke-movies\n' >"$config"
+printf 'library_paths:\n  - path: /media/smoke-movies\n    type: movies\n' >"$config"
 docker cp -q "$config" "$name:/config/config.yml"
 docker restart "$name" >/dev/null
 wait_healthy

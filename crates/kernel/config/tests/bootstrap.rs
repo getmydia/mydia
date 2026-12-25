@@ -66,7 +66,7 @@ fn defaults_match_elixir() {
     assert_eq!(b.db.url, default_db_url(&[]));
     assert_eq!(b.db.pool_size, 5);
     assert_eq!(
-        LoadOptions::default().config_file,
+        default_config_file(&env(&[])),
         PathBuf::from("config/config.yml")
     );
 }
@@ -76,8 +76,6 @@ fn config_file_comes_from_the_environment() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.yml");
     let named = env(&[("MYDIA_CONFIG_FILE", path.to_str().unwrap())]);
-    // Named even while missing, so the boot log says where to put it.
-    assert_eq!(default_config_file(&named), path);
     std::fs::write(&path, "").unwrap();
     assert_eq!(default_config_file(&named), path);
 

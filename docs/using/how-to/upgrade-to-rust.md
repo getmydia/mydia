@@ -48,6 +48,9 @@ servers with the same settings would both download and import.
 cp -a ./config/mydia-before-rust ./config/mydia-copy
 ```
 
+If you fixed or removed a `config.yml` above, do the same in
+`./config/mydia-copy`. Leave the backup as it is.
+
 !!! danger "PostgreSQL: copy the database too"
     Copying `/config` does not copy a PostgreSQL database. With your usual
     `DATABASE_NAME` the Rust server would upgrade and use your real one. Restore
