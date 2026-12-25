@@ -44,6 +44,22 @@ platform :ios do
       changelog: testflight_changelog,
       notify_external_testers: distribute_ext
     )
+
+    # fastlane stops waiting once a build leaves PROCESSING, and FAILED and
+    # INVALID count as that. An internal-only upload would then succeed with a
+    # build Apple refused, and release.yml would publish on it.
+    ipa = lane_context[SharedValues::IPA_OUTPUT_PATH]
+    version = FastlaneCore::IpaFileAnalyser.fetch_app_version(ipa)
+    number = FastlaneCore::IpaFileAnalyser.fetch_app_build(ipa)
+    bundle_id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+    app = Spaceship::ConnectAPI::App.find(bundle_id)
+    UI.user_error!("No App Store Connect app for #{bundle_id}") unless app
+
+    build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: number).first
+    state = build&.processing_state
+    unless state == Spaceship::ConnectAPI::Build::ProcessingState::VALID
+      UI.user_error!("App Store Connect did not accept build #{version} (#{number}): #{state || 'not found'}")
+    end
   end
 
   # A release uploads for internal testers only while it is a draft, and runs
