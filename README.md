@@ -126,6 +126,10 @@ services:
     restart: unless-stopped
 ```
 
+From 1.0 on (and in `:master` now), the variables are called
+`SECRET_KEY`, `JWT_SECRET_KEY` and `URL_HOST`. The names above are deprecated but
+[keep working](docs/using/reference/environment-variables.md#deprecated-names).
+
 Run `docker compose up -d`, open http://localhost:4000 and create an admin
 account. See the [how-to guides](https://docs.mydia.dev/latest/using/how-to/)
 for NixOS, PostgreSQL, reverse proxies and OIDC single sign-on.

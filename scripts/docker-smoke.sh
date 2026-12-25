@@ -25,8 +25,8 @@ trap cleanup EXIT
 
 docker create --name "$name" -p 127.0.0.1::4000 -p 127.0.0.1::4443 \
   -e PUID=1234 -e PGID=1234 -e TZ=Europe/Paris \
-  -e SECRET_KEY_BASE="$(head -c 48 /dev/urandom | base64 -w0)" \
-  -e GUARDIAN_SECRET_KEY="$(head -c 48 /dev/urandom | base64 -w0)" \
+  -e SECRET_KEY="$(head -c 48 /dev/urandom | base64 -w0)" \
+  -e JWT_SECRET_KEY="$(head -c 48 /dev/urandom | base64 -w0)" \
   "$image" >/dev/null
 if [ -n "$database" ]; then
   docker cp -q "$database" "$name:/config/mydia.db"

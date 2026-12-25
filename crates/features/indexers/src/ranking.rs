@@ -665,7 +665,7 @@ fn reject_invalid_releases(results: Vec<SearchResult>) -> Vec<SearchResult> {
         .filter(|result| match validate_release(&result.title) {
             Ok(()) => true,
             Err(reason) => {
-                tracing::warn!(
+                tracing::info!(
                     title = %result.title,
                     reason,
                     "[ReleaseRanker] Filtered out (invalid release)"

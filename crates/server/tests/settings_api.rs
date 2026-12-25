@@ -328,7 +328,11 @@ async fn one_setting_is_shown_with_its_effective_value_and_source() {
 #[tokio::test]
 async fn listener_settings_are_read_only_and_ignore_stored_rows() {
     for backend in backends() {
-        let app = App::new(backend, &[("PHX_IP", "127.0.0.1"), ("HOST", "10.0.0.9")]).await;
+        let app = App::new(
+            backend,
+            &[("LISTEN_ADDRESS", "127.0.0.1"), ("HOST", "10.0.0.9")],
+        )
+        .await;
         let cookie = app.admin().await;
         app.insert_row("server.port", "5000", "server").await;
         app.insert_row("server.host", "10.0.0.1", "server").await;
@@ -375,7 +379,7 @@ async fn listener_settings_are_read_only_and_ignore_stored_rows() {
         assert_eq!(
             invalid,
             [
-                "server.host: set via the PHX_IP environment variable, not the database",
+                "server.host: set via the LISTEN_ADDRESS environment variable, not the database",
                 "server.port: set via the PORT environment variable, not the database",
             ],
             "{backend:?}"

@@ -176,7 +176,7 @@ test("env_setting_renders_read_only_with_env_badge", async () => {
   expect(within(host).queryByRole("textbox")).not.toBeInTheDocument();
   // Neither can be saved, so each row says where to change it.
   expect(within(port).getByText(/PORT environment variable/)).toBeInTheDocument();
-  expect(within(host).getByText(/PHX_IP environment variable/)).toBeInTheDocument();
+  expect(within(host).getByText(/LISTEN_ADDRESS environment variable/)).toBeInTheDocument();
   // Only the settings Elixir's page lists are shown.
   expect(screen.queryByText("Secret key base")).not.toBeInTheDocument();
   expect(screen.getByText("Environment (read-only)")).toBeInTheDocument();

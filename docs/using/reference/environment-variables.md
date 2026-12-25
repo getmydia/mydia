@@ -6,14 +6,17 @@ Reference of the environment variables Mydia supports.
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `SECRET_KEY_BASE` | Secret that signs cookies, sign-in state and stream links | Generate with: `openssl rand -base64 48` |
-| `GUARDIAN_SECRET_KEY` | JWT signing key for authentication | Generate with: `openssl rand -base64 48` |
+| `SECRET_KEY` | Secret that signs cookies, sign-in state and stream links | Generate with: `openssl rand -base64 48` |
+| `JWT_SECRET_KEY` | JWT signing key for authentication | Generate with: `openssl rand -base64 48` |
 
 Both must be set to a non-empty value of at least 32 characters, and Mydia
 refuses to start otherwise with an error naming the variable. Set-but-blank
 counts as unset. The commands above produce 64 characters.
-`GUARDIAN_SECRET_KEY` is required in its own right and is never inherited from
-`SECRET_KEY_BASE`.
+`JWT_SECRET_KEY` is required in its own right and is never inherited from
+`SECRET_KEY`.
+
+Before 1.0 these were `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`. See
+[Deprecated Names](#deprecated-names).
 
 ## Container Configuration
 
@@ -30,16 +33,16 @@ counts as unset. The commands above produce 64 characters.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `PHX_HOST` | Public hostname for the application. `URL_HOST` is the same setting and wins when both are set | `localhost` |
+| `URL_HOST` | Public hostname for the application | `localhost` |
 | `PORT` | HTTP server port (also used for URL generation) | `4000` |
 | `HTTPS_PORT` | HTTPS server port (also used for URL generation) | `4443` |
-| `PHX_IP` | Address the HTTP and HTTPS servers listen on: `0.0.0.0` (every IPv4 address), `::` (IPv6 and IPv4) or one IPv4 address, such as `127.0.0.1`. Mydia refuses to start on anything else | `0.0.0.0` |
+| `LISTEN_ADDRESS` | Address the HTTP and HTTPS servers listen on: `0.0.0.0` (every IPv4 address), `::` (IPv6 and IPv4) or one IPv4 address, such as `127.0.0.1`. Mydia refuses to start on anything else | `0.0.0.0` |
 | `URL_SCHEME` | `http` or `https`: how browsers reach Mydia. `https` marks the session cookie `Secure`, so browsers then only send it over https. Leave it at `http` if you ever open Mydia over plain http | `http` |
 
-`HOST` does not change the listening address. Use `PHX_IP`.
+`HOST` does not change the listening address. Use `LISTEN_ADDRESS`.
 
 !!! warning "URL_SCHEME does not change the OIDC redirect URI"
-    The OIDC redirect URI is always `https://{PHX_HOST}/auth/oidc/callback`
+    The OIDC redirect URI is always `https://{URL_HOST}/auth/oidc/callback`
     regardless of what you set here. If you serve Mydia over plain http, set
     `OIDC_REDIRECT_URI` explicitly. See
     [SSO / OIDC](../how-to/sso-oidc.md#redirect-uri).
@@ -728,9 +731,39 @@ incompatible 4K file would otherwise ask of it. Also settable under **Admin > Sy
 | `SKIP_BACKUPS` | Skip the automatic database snapshot Mydia takes before applying pending migrations. SQLite only, since PostgreSQL has no automatic backup to skip. Accepts `true`, `1`, `yes`, `on` | `false` |
 | `MYDIA_TOOLS_AUTO_PROVISION` | Download FFmpeg, FFprobe and fpcalc when they are missing. The Docker image already has them | `true` |
 | `FFMPEG_PATH`, `FFPROBE_PATH`, `FPCALC_PATH` | Use this executable instead of the one Mydia finds | - |
-| `OBAN_POLL_INTERVAL` | How often due background jobs are picked up, in milliseconds | `1000` |
-| `OBAN_MAX_AGE_DAYS` | Days finished background jobs are kept | `7` |
+| `JOBS_POLL_INTERVAL` | How often due background jobs are picked up, in milliseconds | `1000` |
+| `JOBS_MAX_AGE_DAYS` | Days finished background jobs are kept | `7` |
 
 See [Backing Up and Restoring](../how-to/backup-restore.md) for what the automatic backup does, where it writes, and what it does not protect you from.
 
 See [Configuration](configuration.md#configuration-precedence) for how these variables interact with database settings and the YAML config file.
+
+## Deprecated Names
+
+Some variables were named after parts of the server that Mydia used before 1.0.
+They have new names. The old ones are deprecated, but they keep working and there
+is no plan to remove them, so an existing setup needs no change.
+
+!!! warning "Check for a `SECRET_KEY` or `JWT_SECRET_KEY` you already set"
+    If the container already gets one of these for something else, for example from a
+    shared `.env` file, Mydia now uses it instead of the old name. A different
+    `SECRET_KEY` stops authenticator codes from working, and a different
+    `JWT_SECRET_KEY` signs everyone out. Remove it, or give it the value of the old
+    variable, before you upgrade.
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `SECRET_KEY_BASE` | `SECRET_KEY` |
+| `GUARDIAN_SECRET_KEY` | `JWT_SECRET_KEY` |
+| `PHX_HOST` | `URL_HOST` |
+| `PHX_IP` | `LISTEN_ADDRESS` |
+| `OBAN_POLL_INTERVAL` | `JOBS_POLL_INTERVAL` |
+| `OBAN_MAX_AGE_DAYS` | `JOBS_MAX_AGE_DAYS` |
+
+To switch, rename the variable and keep its value: with the same secrets, sign-ins
+and authenticator codes carry on working. When both names are set, the new one
+wins unless it is empty. Mydia lists the deprecated names it is using in the log when it starts.
+
+Mydia 0.21 and earlier, and 1.0.0-beta.1, read only the old names, apart from
+`URL_HOST`. Keep the old names for as long as you might go back to one of those
+versions.

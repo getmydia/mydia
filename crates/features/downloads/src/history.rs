@@ -807,11 +807,7 @@ impl Downloads {
                     results.insert(name, ClientPoll::Reachable(torrents));
                 }
                 Some(PollOutcome::Error(error)) => {
-                    tracing::warn!(
-                        client = %name,
-                        %error,
-                        "Failed to list downloads from client"
-                    );
+                    config.log_failed_listing(&error);
                     results.insert(name, ClientPoll::Unreachable);
                 }
                 Some(PollOutcome::TimedOut) => {

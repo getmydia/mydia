@@ -241,18 +241,26 @@ search:
     title:
       selector: a
 ";
+        // Some files start with a byte order mark, which .NET drops.
+        let marked = format!(
+            "\u{feff}{}",
+            definition_yaml.replace("id: synced", "id: marked")
+        );
         let server = FakeServer::start(FakeServer::handler(move |req| {
             if req.path == "/repos/Prowlarr/Indexers/contents/definitions/v11" {
                 let host = req.headers.get("host").cloned().unwrap_or_default();
                 FakeServer::json(
                     200,
                     &json!([
+                        {"type": "file", "name": "marked.yml", "download_url": format!("http://{host}/raw/marked.yml")},
                         {"type": "file", "name": "synced.yml", "download_url": format!("http://{host}/raw/synced.yml")},
                         {"type": "dir", "name": "skip", "download_url": "http://example/ignored"}
                     ]),
                 )
             } else if req.path == "/raw/synced.yml" {
                 FakeServer::text(200, definition_yaml)
+            } else if req.path == "/raw/marked.yml" {
+                FakeServer::text(200, &marked)
             } else {
                 FakeServer::text(404, "no")
             }
@@ -263,12 +271,24 @@ search:
         let stats = definitions::sync_from(&net, env.db.db(), &server.base, None, now)
             .await
             .unwrap();
-        assert_eq!(stats.fetched, 1);
-        assert_eq!(stats.created, 1);
+        assert_eq!(stats.fetched, 2);
+        assert_eq!(stats.created, 2);
         assert_eq!(stats.updated, 0);
         assert_eq!(stats.failed, 0);
 
         let definitions = Definitions::new(env.db.db().clone());
+        let marked = definitions
+            .get_by_indexer_id("marked")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            marked.definition.starts_with("---"),
+            "the mark is not stored"
+        );
+        // A row that an older version stored with the mark still loads.
+        let old = format!("\u{feff}{}", marked.definition);
+        mydia_indexers::cardigann::parse_definition(&old).unwrap();
         let model = definitions
             .get_by_indexer_id("synced")
             .await
@@ -291,7 +311,7 @@ search:
         let stats = definitions::sync_from(&net, env.db.db(), &server.base, None, now)
             .await
             .unwrap();
-        assert_eq!(stats.updated, 1);
+        assert_eq!(stats.updated, 2);
         let after = cardigann_definitions::Entity::find_by_id(id)
             .one(env.db.db().conn())
             .await

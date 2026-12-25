@@ -15780,7 +15780,7 @@ msgid "The VPN is set up on Admin, Settings."
 msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx
-msgid "The address Mydia listens on. Change it with the PHX_IP environment variable, then restart Mydia."
+msgid "The address Mydia listens on. Change it with the LISTEN_ADDRESS environment variable, then restart Mydia."
 msgstr ""
 
 #: web/src/features/system/healthAlerts.tsx

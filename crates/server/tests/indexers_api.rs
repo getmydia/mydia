@@ -516,7 +516,7 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
         assert_eq!(last.query_value("q"), Some("Matrix"));
         assert_eq!(
             last.query_value("cat"),
-            Some("2000,2010,2020,2030,2040,2045,2050,2060,2070")
+            Some("2000,2010,2020,2030,2040,2045,2050,2060,2070,2080")
         );
 
         // Empty query short-circuits.

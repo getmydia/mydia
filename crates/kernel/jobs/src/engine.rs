@@ -493,16 +493,7 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
     let tracked = failed_attempt.then(|| tracker_report(&job, &ran));
     let (ack, error) = decide(&job, &*worker, ran, backend, now)?;
     if let Some(text) = &error {
-        tracing::error!(
-            job_id = job.id,
-            worker = %job.worker,
-            attempt = job.attempt,
-            max_attempts = job.max_attempts,
-            "Oban job failed: {} (attempt {}/{}): {text}",
-            job.worker,
-            job.attempt,
-            job.max_attempts
-        );
+        log_ended(&job, failed_attempt, text);
     }
     let state = ack.state();
     match sql::ack(inner.jobs.db().conn(), &job, &ack, now).await {
@@ -560,6 +551,26 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
         });
     }
     Some(state)
+}
+
+/// Logs an attempt that ended with an error text. A cancel or discard is the
+/// worker's own decision to stop, not a failure: Oban raises no exception
+/// event for it, so `Mydia.Jobs.ErrorLogger` logs nothing.
+fn log_ended(job: &Job, failed_attempt: bool, text: &str) {
+    let worker = &job.worker;
+    if failed_attempt {
+        tracing::error!(
+            job_id = job.id,
+            %worker,
+            attempt = job.attempt,
+            max_attempts = job.max_attempts,
+            "Oban job failed: {worker} (attempt {}/{}): {text}",
+            job.attempt,
+            job.max_attempts
+        );
+    } else {
+        tracing::info!(job_id = job.id, %worker, "Oban job stopped: {worker}: {text}");
+    }
 }
 
 /// Records the attempt in the in-process metrics: a failed attempt

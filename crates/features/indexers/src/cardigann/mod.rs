@@ -81,7 +81,7 @@ pub struct FieldSpec {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Caps {
     pub modes: BTreeMap<String, Vec<String>>,
-    pub categories: BTreeMap<String, Value>,
+    /// The `categories` map's entries, then `categorymappings`'.
     pub category_mappings: Vec<CategoryMappingEntry>,
 }
 
@@ -387,24 +387,31 @@ fn parse_links(value: Option<&Yaml>) -> Vec<String> {
     }
 }
 
-fn parse_category_mappings(caps: &Yaml) -> Vec<CategoryMappingEntry> {
-    let Some(map) = caps.as_mapping() else {
-        return Vec::new();
-    };
-    let Some(Yaml::Sequence(entries)) = map_get(map, "categorymappings") else {
-        return Vec::new();
-    };
-    entries
-        .iter()
-        .filter_map(|entry| {
+/// A definition maps its site's categories in either of two forms, or both:
+/// a `categories` map of site category to Torznab name, and a
+/// `categorymappings` list. Prowlarr's `CardigannBase` adds them in this order.
+/// Elixir reads only the list, so there every release of a definition with
+/// the map has no category and automatic searches drop it.
+fn parse_category_mappings(caps: &serde_yaml::Mapping) -> Vec<CategoryMappingEntry> {
+    let mut mappings = Vec::new();
+    if let Some(Yaml::Mapping(categories)) = map_get(caps, "categories") {
+        mappings.extend(categories.iter().map(|(id, cat)| CategoryMappingEntry {
+            id: Some(value_to_string(id)),
+            cat: yaml_string(Some(cat)),
+            desc: None,
+        }));
+    }
+    if let Some(Yaml::Sequence(entries)) = map_get(caps, "categorymappings") {
+        mappings.extend(entries.iter().filter_map(|entry| {
             let m = entry.as_mapping()?;
             Some(CategoryMappingEntry {
                 id: yaml_string(map_get(m, "id")),
                 cat: yaml_string(map_get(m, "cat")),
                 desc: yaml_string(map_get(m, "desc")),
             })
-        })
-        .collect()
+        }));
+    }
+    mappings
 }
 
 fn parse_caps(yaml: &Yaml) -> Result<Caps, String> {
@@ -423,18 +430,9 @@ fn parse_caps(yaml: &Yaml) -> Result<Caps, String> {
             modes.insert(key, params);
         }
     }
-    let mut categories = BTreeMap::new();
-    if let Some(Yaml::Mapping(cat_map)) = map_get(map, "categories") {
-        for (key, value) in cat_map {
-            let json = serde_json::to_value(value).unwrap_or(Value::Null);
-            categories.insert(value_to_string(key), json);
-        }
-    }
-    let category_mappings = parse_category_mappings(yaml);
     Ok(Caps {
         modes,
-        categories,
-        category_mappings,
+        category_mappings: parse_category_mappings(map),
     })
 }
 
@@ -722,11 +720,18 @@ fn parse_replaces(value: Option<&Yaml>) -> Vec<String> {
     }
 }
 
+/// `yaml` without a leading byte order mark. Some published definitions start
+/// with one; Prowlarr's `File.ReadAllText` drops it, and `serde_yaml` takes it
+/// for part of the document.
+pub(crate) fn without_bom(yaml: &str) -> &str {
+    yaml.strip_prefix('\u{feff}').unwrap_or(yaml)
+}
+
 /// Parse a definition's YAML and apply any registered `CardigannOverrides`
 /// patch for its `id`, as `CardigannParser.parse_definition/1` does before
 /// building the parsed struct.
 fn parse_yaml_with_overrides(yaml_text: &str) -> Result<Yaml, IndexerError> {
-    let mut value: Yaml = serde_yaml::from_str(yaml_text)
+    let mut value: Yaml = serde_yaml::from_str(without_bom(yaml_text))
         .map_err(|e| IndexerError::InvalidConfig(format!("Invalid Cardigann definition: {e}")))?;
     if let Some(map) = value.as_mapping_mut() {
         if let Some(indexer_id) = map_get(map, "id").map(value_to_string) {

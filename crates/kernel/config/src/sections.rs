@@ -50,19 +50,53 @@ pub trait Section: serde::de::DeserializeOwned + Serialize + Default {
     }
 }
 
-/// The bind address from `PHX_IP` (`config/runtime.exs`): absent means
-/// `0.0.0.0`, `::` is the IPv6 wildcard and any other value is a dotted IPv4
-/// address (Elixir splits on `.` and parses each part as an integer).
+/// The bind address from `LISTEN_ADDRESS`, else its deprecated name `PHX_IP`
+/// (`config/runtime.exs`): absent means `0.0.0.0`, `::` is the IPv6 wildcard
+/// and any other value is a dotted IPv4 address (Elixir splits on `.` and
+/// parses each part as an integer).
 pub fn listen_ip<S: BuildHasher>(
     env: &std::collections::HashMap<String, String, S>,
 ) -> Result<IpAddr, String> {
-    match env.get("PHX_IP").map(String::as_str) {
+    let set = |name: &'static str| env.get(name).map(|value| (name, value.as_str()));
+    let (name, value) = set("LISTEN_ADDRESS")
+        .filter(|(_, value)| !value.is_empty())
+        .or_else(|| set("PHX_IP"))
+        .unzip();
+    match value {
         None | Some("0.0.0.0") => Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
         Some("::") => Ok(IpAddr::V6(Ipv6Addr::UNSPECIFIED)),
         Some(other) => parse_dotted_ipv4(other).ok_or_else(|| {
-            format!("PHX_IP must be \"::\", \"0.0.0.0\" or a dotted IPv4 address, got: {other:?}")
+            format!(
+                "{} must be \"::\", \"0.0.0.0\" or a dotted IPv4 address, got: {other:?}",
+                name.unwrap_or("LISTEN_ADDRESS")
+            )
         }),
     }
+}
+
+/// Variables that kept the Elixir server's names, each with the name that
+/// replaced it. The old names are deprecated, but they are read as before and
+/// there is no plan to remove them. The new name wins when both are set.
+const DEPRECATED_ENV: &[(&str, &str)] = &[
+    ("SECRET_KEY_BASE", "SECRET_KEY"),
+    ("GUARDIAN_SECRET_KEY", "JWT_SECRET_KEY"),
+    ("PHX_HOST", "URL_HOST"),
+    ("PHX_IP", "LISTEN_ADDRESS"),
+    ("OBAN_POLL_INTERVAL", "JOBS_POLL_INTERVAL"),
+    ("OBAN_MAX_AGE_DAYS", "JOBS_MAX_AGE_DAYS"),
+];
+
+/// The deprecated variables that supply a value, each with the name that
+/// replaced it: the old one is set and the new one is not.
+pub fn deprecated_env_in_use<S: BuildHasher>(
+    env: &std::collections::HashMap<String, String, S>,
+) -> Vec<(&'static str, &'static str)> {
+    let set = |name: &str| env.get(name).is_some_and(|value| !value.is_empty());
+    DEPRECATED_ENV
+        .iter()
+        .copied()
+        .filter(|(old, new)| set(old) && !set(new))
+        .collect()
 }
 
 fn parse_dotted_ipv4(value: &str) -> Option<IpAddr> {
@@ -106,14 +140,17 @@ impl Default for ServerConfig {
 
 impl Section for ServerConfig {
     const KEY: &'static str = "server";
-    // `URL_HOST` is listed before `PHX_HOST`: Elixir's loader applies PHX_HOST
-    // first and URL_HOST second, so URL_HOST wins (loader.ex `load_server_env`).
+    // The first name listed for a key wins, so each deprecated name follows its
+    // replacement (`DEPRECATED_ENV`). Elixir's loader has
+    // the same order for `URL_HOST` and `PHX_HOST` (`load_server_env`).
     const ENV: &'static [(&'static str, &'static str)] = &[
         ("PORT", "server.port"),
         ("URL_SCHEME", "server.url_scheme"),
         ("URL_HOST", "server.url_host"),
         ("PHX_HOST", "server.url_host"),
+        ("SECRET_KEY", "server.secret_key_base"),
         ("SECRET_KEY_BASE", "server.secret_key_base"),
+        ("JWT_SECRET_KEY", "server.guardian_secret_key"),
         ("GUARDIAN_SECRET_KEY", "server.guardian_secret_key"),
     ];
     // The listener binds the bootstrap port. A stored one would only put a
@@ -182,5 +219,53 @@ mod tests {
         let mut host_only = HashMap::new();
         host_only.insert("HOST".to_owned(), "127.0.0.1".to_owned());
         assert_eq!(listen_ip(&host_only), Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn listen_address_wins_over_phx_ip() {
+        let localhost = Ok(IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(
+            listen_ip(&env(&[("LISTEN_ADDRESS", "127.0.0.1")])),
+            localhost
+        );
+        assert_eq!(
+            listen_ip(&env(&[("LISTEN_ADDRESS", "127.0.0.1"), ("PHX_IP", "::")])),
+            localhost
+        );
+        assert_eq!(
+            listen_ip(&env(&[("LISTEN_ADDRESS", ""), ("PHX_IP", "127.0.0.1")])),
+            localhost
+        );
+        assert_eq!(
+            listen_ip(&env(&[("LISTEN_ADDRESS", "")])),
+            Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+        );
+        // The message names the variable that holds the bad value.
+        for name in ["LISTEN_ADDRESS", "PHX_IP"] {
+            let message = listen_ip(&env(&[(name, "localhost")])).unwrap_err();
+            assert!(message.starts_with(&format!("{name} must be")), "{message}");
+        }
+    }
+
+    #[test]
+    fn deprecated_names_are_reported_only_while_they_supply_the_value() {
+        assert!(deprecated_env_in_use(&env(&[("SECRET_KEY", "a"), ("PHX_IP", "")])).is_empty());
+        assert_eq!(
+            deprecated_env_in_use(&env(&[
+                ("SECRET_KEY_BASE", "a"),
+                ("PHX_IP", "::"),
+                ("LISTEN_ADDRESS", "::"),
+                ("PHX_HOST", "mydia.example"),
+                ("URL_HOST", ""),
+            ])),
+            [("SECRET_KEY_BASE", "SECRET_KEY"), ("PHX_HOST", "URL_HOST")]
+        );
     }
 }

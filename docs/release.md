@@ -64,7 +64,7 @@ server:
 EOF
 ```
 
-Keep this file; `service install` stores its absolute path. For a foreground `serve` check you can instead pass `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY` in the environment.
+Keep this file; `service install` stores its absolute path. For a foreground `serve` check you can instead pass `SECRET_KEY` and `JWT_SECRET_KEY` in the environment.
 
 ### macOS
 
@@ -98,7 +98,7 @@ Wasmtime compiles plugins in-process under the hardened runtime. Exercise one on
   JSON
   "$RELEASE_DIR/mydia" --data-dir "$DATA" plugin install \
     "$REPO/crates/features/plugins/tests/fixtures/page_fixture.wasm" "$DATA/release-check.json" --approve
-  GUARDIAN_SECRET_KEY="$(openssl rand -hex 32)" SECRET_KEY_BASE="$(openssl rand -hex 64)" \
+  JWT_SECRET_KEY="$(openssl rand -hex 32)" SECRET_KEY="$(openssl rand -hex 64)" \
     "$RELEASE_DIR/mydia" --data-dir "$DATA" serve
   ```
 - [ ] Finish setup and sign in at `http://localhost:4000/`, open `/plugins/release-check`. The page shows `{"error":"no route"}`, the fixture's own answer for `/`, which proves that its handler ran in Wasmtime. The plugin's logs under `/admin/plugins` show `on-http ok` and no runtime/JIT error. Stop the server with Ctrl-C.

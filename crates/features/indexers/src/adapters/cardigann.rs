@@ -1,8 +1,8 @@
 //! Built-in Cardigann adapter (`Mydia.Indexers.Adapter.Cardigann`). Prowlarr's
 //! engine has its own, `cardigann::prowlarr`.
 
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use mydia_config::ConfigHandle;
@@ -330,7 +330,7 @@ pub(crate) async fn throttle_definition(definition_id: &str, delay_ms: Option<u6
     let slot = {
         let mut guard = CARDIGANN_THROTTLE
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(PoisonError::into_inner);
         let now = tokio::time::Instant::now();
         let next = guard.get(definition_id).copied().unwrap_or(now);
         let slot = next.max(now);
@@ -965,11 +965,30 @@ fn invalid_release_reason(result: &SearchResult) -> Option<&'static str> {
     None
 }
 
+/// The ids of the definitions whose last automatic search dropped every release it found.
+static DROPPING_ALL: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+
+/// Records whether a definition's search dropped everything; whether that is news.
+fn dropping_all_changed(definition_id: &str, dropping: bool) -> bool {
+    let mut ids = DROPPING_ALL.lock().unwrap_or_else(PoisonError::into_inner);
+    if dropping {
+        ids.insert(definition_id.to_owned())
+    } else {
+        ids.remove(definition_id)
+    }
+}
+
 /// `AdapterSupport.drop_invalid_releases/3`: outside an interactive search, a
-/// release with no mapped category or no size is dropped.
+/// release with no mapped category or no size is dropped, as Prowlarr's
+/// `HttpIndexerBase.IsValidRelease` does.
+///
+/// Elixir warns on every search that dropped anything. Automatic searches run
+/// all day, so here only an indexer that starts to lose every release is a
+/// warning, and the rest is at debug.
 fn drop_invalid_releases(
     results: Vec<SearchResult>,
     interactive: bool,
+    definition_id: &str,
     indexer_name: &str,
 ) -> Vec<SearchResult> {
     if interactive {
@@ -984,6 +1003,9 @@ fn drop_invalid_releases(
         } else {
             kept.push(result);
         }
+    }
+    if !kept.is_empty() {
+        dropping_all_changed(definition_id, false);
     }
     if dropped.is_empty() {
         return kept;
@@ -1005,12 +1027,12 @@ fn drop_invalid_releases(
         .collect::<Vec<_>>()
         .join(", ");
     let dropped_count = dropped.len();
-    if dropped_count == total {
+    if dropped_count == total && dropping_all_changed(definition_id, true) {
         tracing::warn!(
             "{indexer_name} dropped all {total} releases ({summary}) as invalid outside a manual search; the definition's category mappings may be stale"
         );
     } else {
-        tracing::warn!(
+        tracing::debug!(
             "{indexer_name} dropped {dropped_count} of {total} releases ({summary}) as invalid outside a manual search"
         );
     }
@@ -1052,9 +1074,10 @@ fn apply_search_filters(results: Vec<SearchResult>, opts: &SearchOptions) -> Vec
 pub(crate) fn filter_results(
     results: Vec<SearchResult>,
     opts: &SearchOptions,
+    definition_id: &str,
     indexer_name: &str,
 ) -> Vec<SearchResult> {
-    let results = drop_invalid_releases(results, opts.interactive, indexer_name);
+    let results = drop_invalid_releases(results, opts.interactive, definition_id, indexer_name);
     apply_search_filters(results, opts)
 }
 
@@ -1155,14 +1178,14 @@ async fn search_defined_until(
     )?;
     if results.is_empty() || paths.len() <= 1 {
         return Ok(SearchOutcome {
-            results: filter_results(results, opts, &config.name),
+            results: filter_results(results, opts, &definition.id, &config.name),
             promoted_link,
             flaresolverr_required,
             logged_out: false,
         });
     }
     let pinned = vec![used_base.clone()];
-    let mut seen_guids: std::collections::HashSet<String> = results
+    let mut seen_guids: HashSet<String> = results
         .iter()
         .filter_map(|r| r.guid.clone().or_else(|| Some(r.download_url.clone())))
         .collect();
@@ -1230,7 +1253,7 @@ async fn search_defined_until(
         }
     }
     Ok(SearchOutcome {
-        results: filter_results(results, opts, &config.name),
+        results: filter_results(results, opts, &definition.id, &config.name),
         promoted_link,
         flaresolverr_required,
         logged_out: false,

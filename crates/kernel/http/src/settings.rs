@@ -13,9 +13,9 @@ pub fn kernel_settings() -> Vec<SettingDef> {
             .default("4000")
             .read_only(),
         // The address the listener binds (`mydia_config::listen_ip`), which
-        // only PHX_IP sets.
+        // only the environment sets.
         SettingDef::new("server.host", "server", "Host", SettingKind::String)
-            .env(&["PHX_IP"])
+            .env(&["LISTEN_ADDRESS", "PHX_IP"])
             .default("0.0.0.0")
             .read_only()
             .env_only(),

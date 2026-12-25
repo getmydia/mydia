@@ -416,7 +416,7 @@ impl LoadedEngine for ProwlarrAdapter {
                     .filter_map(|release| codec::search_result(release, req.parsed, name))
                     .collect();
                 (
-                    Ok(filter_results(results, opts, name)),
+                    Ok(filter_results(results, opts, &req.parsed.id, name)),
                     answer.promoted_link,
                     // A mirror that failed on a challenge is no longer in use.
                     answer.challenged,

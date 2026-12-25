@@ -64,6 +64,12 @@ The workflow builds the Docker image for both architectures, builds and signs th
 Linux, packs the server for Linux, macOS and Windows, uploads the assets to the
 draft, and publishes it.
 
+Nothing reaches users before that. Only then does the workflow move the floating
+Docker tags (`latest` or `beta`, see "Docker tags") and hand the iOS build to the
+external TestFlight groups. If one of those jobs (`Docker / Floating tags`,
+`Player / iOS / Distribute`) fails, the release is already out: re-run the failed
+job.
+
 The Windows player bundles a GPLv3 `libmpv-2.dll`, so the workflow also adds a
 link to its source to the release notes, and refuses to publish when that
 archive is missing. After a libmpv bump whose source was not uploaded, follow
@@ -75,6 +81,15 @@ dispatch again. See "The Windows libmpv is a current shinchiro build" in
 
 For a stable release it then deploys versioned documentation and the hosted web
 player (`web.mydia.dev`). Prereleases skip both.
+
+### When 1.0 becomes `:latest`
+
+The Compose file in the README and on mydia.dev (`site/src/data/compose.ts`, with
+its test and `Install.astro`) runs `:latest`. While that is 0.21 it has to use the
+deprecated `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY` and `PHX_HOST`, because 0.21
+reads nothing else for the secrets. Once 1.0 is published, change them to
+`SECRET_KEY`, `JWT_SECRET_KEY` and `URL_HOST`, drop the README's note about the new
+names, and delete this section.
 
 ### The server downloads
 
@@ -292,13 +307,15 @@ intact. Re-run the failed jobs, or fix the cause and dispatch again with the sam
 version.
 
 Two things do survive a failed run. Docker images tagged `<version>`,
-`<version>-amd64` and `<version>-arm64` may already be in ghcr, with the floating
-tags moved to them, and the next attempt overwrites them. And an iOS build may
-already be in TestFlight. The build number comes from the version, so a new dispatch
+`<version>-amd64` and `<version>-arm64` may already be in ghcr, and the next attempt
+overwrites them. The floating tags have not moved. And an iOS build may
+already be in TestFlight, for internal testers only. The build number comes from the version, so a new dispatch
 of the same version builds the same number, which App Store Connect rejects. When the iOS
 job succeeded and another job failed, re-run the failed jobs instead of dispatching
 again. When the iOS job itself failed after the upload, such as on a timeout waiting
-for processing, a re-run is rejected too: dispatch with `-f allow_missing=ios`.
+for processing, a re-run is rejected too: dispatch with `-f allow_missing=ios`, and
+once the release is published add the build to its external groups by hand in App
+Store Connect.
 
 ## Releasing 0.21.x
 
@@ -459,8 +476,10 @@ user documentation, which is why it carries stable despite the name. The
 there receives a stable release as an ordinary update instead of sitting on a
 beta until the next cycle opens.
 
-`release.yml` picks the groups from `is_prerelease` and passes them to
-`player-ios.yml`, which both it and the refresh cron call.
+`release.yml` and the refresh cron both build with `player-ios.yml`. A release
+uploads for internal testers only, and its `ios-distribute` job adds that build to
+the groups, picked from `is_prerelease`, once the release is published. The cron
+rebuilds a release that is already out, so it distributes as it uploads.
 
 ### The refresh cron
 

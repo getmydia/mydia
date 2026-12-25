@@ -145,7 +145,7 @@ evidence = [
     "mydia-config::sections::tests::listen_ip_reads_phx_ip_like_runtime_exs",
     "mydia-server::integration::settings_api::listener_settings_are_read_only_and_ignore_stored_rows",
 ]
-notes = "The TCP listener binds on PHX_IP like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot). Deviation: Elixir's schema field, which nothing there binds, is dropped. The setting shows PHX_IP's value read-only, and HOST, server.host in the YAML file and a stored row are ignored."
+notes = "The TCP listener binds on LISTEN_ADDRESS, or its deprecated name PHX_IP, like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot). Deviation: Elixir's schema field, which nothing there binds, is dropped. The setting shows that address read-only, and HOST, server.host in the YAML file and a stored row are ignored."
 
 [[entry]]
 id = "config:server.port"

@@ -493,11 +493,7 @@ async fn fetch_client_torrents(config: &ClientConfig) -> Result<Vec<DownloadStat
     {
         Ok(statuses) => Ok(statuses),
         Err(error) => {
-            tracing::warn!(
-                client = %config.name,
-                %error,
-                "Failed to list torrents from client"
-            );
+            config.log_failed_listing(&error);
             Err(())
         }
     }

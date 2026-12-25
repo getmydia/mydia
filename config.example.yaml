@@ -4,7 +4,7 @@
 # Server configuration
 server:
   port: 4000
-  # The listening address is set with the PHX_IP environment variable.
+  # The listening address is set with the LISTEN_ADDRESS environment variable.
   # "https" makes browsers send the session cookie over https only
   url_scheme: "http"
   url_host: "localhost"

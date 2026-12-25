@@ -259,6 +259,16 @@ async fn do_place_local(
                 }
                 return Ok(PlacedKind::Hardlink);
             }
+            // Two mounts of one filesystem pass the check above and still
+            // refuse a link. With downloads and library mounted apart, that is
+            // every import.
+            Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+                tracing::info!(
+                    source,
+                    dest,
+                    "Hardlink not possible across mounts, falling back"
+                );
+            }
             Err(error) => {
                 tracing::warn!(source, dest, %error, "Hardlink failed, falling back");
             }
