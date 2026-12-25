@@ -984,9 +984,19 @@ async fn boot_refuses_unusable_declarations() {
 #[tokio::test]
 async fn boot_ignores_an_unusable_system_proxy() {
     let db = TestDb::empty(Backend::Sqlite).await;
-    let (server, tx) = start_with(&db, &[("HTTPS_PROXY", "socks5://proxy.example:1080")]).await;
-    let _ = tx.send(());
-    server.handle.await.unwrap().unwrap();
+    // Nor does a proxy URL matter that the VPN route leaves unused.
+    let unused = [
+        ("MYDIA_PROXY_TARGET", "vpn"),
+        ("MYDIA_PROXY_URL", "socks5://proxy.example:1080"),
+    ];
+    for env in [
+        &[("HTTPS_PROXY", "socks5://proxy.example:1080")][..],
+        &unused[..],
+    ] {
+        let (server, tx) = start_with(&db, env).await;
+        let _ = tx.send(());
+        server.handle.await.unwrap().unwrap();
+    }
 }
 
 /// The documented backup copies `mydia.db` alone after a stop, so nothing may

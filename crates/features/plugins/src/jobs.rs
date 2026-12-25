@@ -126,7 +126,15 @@ impl PluginsService {
                 .filter_map(Value::as_str)
                 .filter_map(|s| Uuid::parse_str(s).ok())
                 .collect();
-            let _ = account_links::mark_errored(&self.db, instance.id, &user_ids).await;
+            let granted = self
+                .registry
+                .lookup(slug)
+                .is_ok_and(|plugin| plugin.granted("users:connections"));
+            if granted {
+                let _ = account_links::mark_errored(&self.db, instance.id, &user_ids).await;
+            } else if !user_ids.is_empty() {
+                tracing::warn!(slug, "plugin reported user links without users:connections");
+            }
         }
         self.mark_scheduled(instance, now, true).await;
     }

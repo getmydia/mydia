@@ -335,7 +335,7 @@ fn manifest() -> Value {
         "multi_instance": true,
         "category": "media_server",
         "setup": true,
-        "capabilities": {"net:http": ["api.example.com"], "events:subscribe": ["playback.finished"]},
+        "capabilities": {"net:http": ["api.example.com"], "events:subscribe": ["playback.finished"], "users:connections": []},
         "settings_schema": [
             {"key": "url", "type": "url", "label": "Server URL", "grants_host": true},
             {"key": "token", "type": "secret", "label": "Token"}

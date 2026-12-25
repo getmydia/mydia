@@ -131,6 +131,11 @@ fn present(value: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Whether the built-in VPN is the proxy, which leaves `proxy.url` unused.
+fn routes_to_vpn(config: &Config) -> bool {
+    layered(config, &TARGET).is_some_and(|target| target.trim().eq_ignore_ascii_case("vpn"))
+}
+
 fn layered(config: &Config, def: &SettingDef) -> Option<String> {
     present(
         config
@@ -172,7 +177,7 @@ fn category_enabled(config: &Config, category: Egress) -> bool {
 /// program's setting, so neither stops the server.
 pub fn validate_declared(config: &Config) -> Result<(), ConfigError> {
     let resolved = config.resolve_def(&URL);
-    if !matches!(resolved.source, Source::Env | Source::Yaml) {
+    if !matches!(resolved.source, Source::Env | Source::Yaml) || routes_to_vpn(config) {
         return Ok(());
     }
     let reason = match &resolved.value {
@@ -208,8 +213,7 @@ impl ProxyRule {
             .as_deref()
             .map(bypass::parse)
             .unwrap_or_default();
-        let target = layered(config, &TARGET).map(|t| t.trim().to_ascii_lowercase());
-        if Some("vpn") == target.as_deref() {
+        if routes_to_vpn(config) {
             let settings = vpn::vpn_proxy_settings(config);
             return Some(Self {
                 target: Target::Vpn {

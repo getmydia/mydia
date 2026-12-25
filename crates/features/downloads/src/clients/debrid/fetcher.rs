@@ -189,6 +189,7 @@ pub(crate) async fn apply_debrid_fetch(
             && let Some(row) = download
             && !downloads.debrid.is_running(row.id.0)
             && metadata_save_path(Some(row)).is_none()
+            && still_unfetched(downloads, row.id.0).await
         {
             claim_debrid_fetch(downloads, config, &adapter_config, job, row).await;
         }
@@ -234,6 +235,19 @@ async fn download_by_client_id(downloads: &Downloads, client_id: &str) -> Option
         Err(error) => {
             tracing::debug!(client_id, %error, "Could not load the debrid download row");
             None
+        }
+    }
+}
+
+/// Reads the row again: a listing can take minutes, and a fetch that finished
+/// meanwhile must not start over.
+async fn still_unfetched(downloads: &Downloads, id: Uuid) -> bool {
+    match downloads.get_download(id).await {
+        Ok(Some(row)) => metadata_save_path(Some(&row)).is_none(),
+        Ok(None) => false,
+        Err(error) => {
+            tracing::warn!(download_id = %id, %error, "Could not reload a download");
+            false
         }
     }
 }
