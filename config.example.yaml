@@ -4,10 +4,11 @@
 # Server configuration
 server:
   port: 4000
-  host: "0.0.0.0"
+  # The listening address is set with the PHX_IP environment variable.
+  # "https" makes browsers send the session cookie over https only
   url_scheme: "http"
   url_host: "localhost"
-  # These should be generated securely - see documentation
+  # At least 32 characters each. Generate with: openssl rand -base64 48
   # secret_key_base: "your-secret-key-base"
   # guardian_secret_key: "your-guardian-secret-key"
 
@@ -29,25 +30,6 @@ media:
 # Downloads monitoring
 downloads:
   monitor_interval_minutes: 2
-
-# Hooks system (for extensibility)
-hooks:
-  # Enable or disable the hooks system
-  enabled: true
-  # Directory where hook scripts are located
-  # Relative paths are resolved relative to the database directory
-  # In development: "hooks" -> ./hooks (relative to project root)
-  # In production with database at /config/mydia.db: "hooks" -> /data/hooks
-  directory: "hooks"
-  # Default timeout for hook execution in milliseconds
-  default_timeout_ms: 5000
-  # Maximum allowed timeout for hooks in milliseconds
-  max_timeout_ms: 30000
-
-# Logging
-logging:
-  level: "info"
-  format: "[$level] $message\n"
 
 # Background job processing
 oban:

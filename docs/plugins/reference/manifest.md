@@ -3,8 +3,8 @@
 Every plugin ships a JSON manifest declaring its identity, the capabilities it
 wants, and any operator-editable settings. The host parses and validates it
 when the plugin is installed, sideloaded or discovered. A manifest that fails
-validation is rejected with the error named below. Parsing confers nothing: the
-grant is stored separately (see [Capabilities](capabilities.md#grants-and-approval)).
+validation is rejected with an error that names the field. Parsing confers
+nothing: the grant is stored separately (see [Capabilities](capabilities.md#grants-and-approval)).
 
 ## A complete manifest
 
@@ -36,13 +36,13 @@ grant is stored separately (see [Capabilities](capabilities.md#grants-and-approv
 
 | Field | Type | Required | Default | Rules |
 |-------|------|----------|---------|-------|
-| `slug` | string | yes | none | Stable identifier. Must not be blank. Hyphenated by convention (`webhook-notifier`); the host does not check the format. |
+| `slug` | string | yes | none | Stable identifier. Lowercase letters, digits, `-` and `_`, starting with a letter or a digit. Hyphenated by convention (`webhook-notifier`). |
 | `name` | string | yes | none | Name shown in the admin UI. Must not be blank. |
 | `version` | string | yes | none | The plugin's own version. Must not be blank. The host compares versions as semantic versions when both parse, and as strings otherwise. |
 | `description` | string | no | none | One-line summary shown in the UI. |
 | `author` | string | no | none | Plugin author. |
 | `entrypoint` | string | no | `"handle"` | Accepted and ignored. The host calls the guest's [exports](guest-exports.md) by name, so this value selects nothing. |
-| `delivery` | string | no | `"inline"` | Read for plugins bundled with Mydia only: `durable` (an Oban job, retried, at-least-once) or `inline` (synchronous, not retried). Any other value becomes `inline`. Plugins installed from an index or sideloaded always run `inline`. |
+| `delivery` | string | no | `"inline"` | Read for plugins bundled with Mydia only: `durable` (a background job, retried up to 5 times, at-least-once) or `inline` (synchronous, not retried). Any other value becomes `inline`. Plugins installed from an index or sideloaded always run `inline`. |
 | `min_host_version` | string | no | none | The lowest Mydia release that can run the plugin. A semantic version, or the manifest is rejected. The rules are in [What the host-version floor is for](../explanation/plugin-model.md#what-the-host-version-floor-is-for). |
 | `multi_instance` | boolean | no | `false` | `true` lets operators add several instances, each with its own settings, store, links and schedule. Any non-boolean value is rejected. |
 | `category` | string | no | none | Where the host lists instances. The only value is `media_server`, which puts them on Admin > Configuration > Media Servers. Any other value is rejected. |
@@ -54,7 +54,8 @@ grant is stored separately (see [Capabilities](capabilities.md#grants-and-approv
 | `page` | object | when `surfaces:page` | none | Navigation entry. Required with `surfaces:page` and rejected without it. See [Page descriptor](#page-descriptor). |
 | `shelves` | array | when `surfaces:shelf` | `[]` | Home shelves. Required with `surfaces:shelf`, and a non-empty list is rejected without it. See [Shelves](#shelves). |
 
-Fields the host does not know are ignored.
+Fields the host does not know are ignored. An optional field set to `null` counts
+as absent, except `multi_instance` and `setup`, which must be `true` or `false`.
 
 ## Settings schema
 
@@ -85,7 +86,7 @@ Any other `type` is rejected.
 | `type` | string | all | Required. One of the types above. |
 | `label` | string | all | Form label shown to the operator. |
 | `hint` | string | all | Help text shown under the field. A non-empty string when present. Keep `label` short and put examples and caveats here. |
-| `required` | boolean | all | Accepted and ignored by the settings form: the field is not marked and an empty value is not rejected. Validate in your handler. (Setup wizard fields, which a guest returns from `setup`, do enforce their own `required`.) |<!-- Verified: Manifest.validate_settings_schema (lib/mydia/plugins/manifest.ex) never reads `required`; settings_modal/settings_field (lib/mydia_web/live/admin_plugins_live/components.ex) do not render it; save only validates url fields (Mydia.Plugins.validate_url_settings). Wizard enforcement: lib/mydia/plugins/setup.ex:198. -->
+| `required` | boolean | all | Accepted and ignored by the settings form: the field is not marked and an empty value is not rejected. Validate in your handler. (Setup wizard fields, which a guest returns from `setup`, do enforce their own `required`.) |
 | `options` | array of strings | `enum` | Required for `enum`: a non-empty list of non-blank strings. |
 | `grants_host` | boolean | `url` only | See [Host-granting fields](#host-granting-fields). Rejected on any other type. |
 | `allow_private` | boolean | `url` with `grants_host` | See [Private network hosts](#private-network-hosts). Rejected elsewhere. |
@@ -124,6 +125,11 @@ A `url` field with `"grants_host": true` lets a plugin contact a host the
 operator chooses. When the operator saves the value, the host takes its
 hostname and adds it to the plugin's effective `net:http` allowlist. The guest
 computes nothing.
+
+The manifest must declare `net:http` for this to work, even when it has no fixed
+host to list: `"net:http": []` is valid. A multi-instance plugin has no
+plugin-level settings, so each of its instances gets its host approved as an
+endpoint of that instance instead.
 
 ```json
 { "key": "webhook_url", "type": "url", "label": "Webhook / server URL",

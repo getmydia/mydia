@@ -14,7 +14,7 @@ The host hands `on-event` a typed `event` record:
 |-------|------|-------|
 | `event` | `string` | The event name, such as `media_item.added`. |
 | `category` | `option<string>` | `media`, `downloads`, `playback` or `requests`. |
-| `severity` | `option<string>` | `info` or `error` when the event sets one. |
+| `severity` | `option<string>` | `info`, or `error` for `download.failed`. |
 | `actor-type` | `option<string>` | `user`, `system` or `job`. |
 | `actor-id` | `option<string>` | The user id, or the name of the job or system actor. |
 | `resource-type` | `option<string>` | What the event concerns: `media_item`, `episode`, `download` or `media_request`. |
@@ -26,7 +26,7 @@ per-event fields in the tables below live under `metadata`. `config` is the
 operator's settings for the instance receiving the call. Both are `{}` when
 empty.
 
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:58-70; lib/mydia/plugins.ex:319-330; lib/mydia/plugins/host.ex:635-647; lib/mydia/plugins/dispatcher.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/wasm_runtime.rs; crates/features/plugins/src/jobs.rs; crates/features/plugins/src/service.rs -->
 
 ## Delivery rules
 
@@ -42,10 +42,15 @@ empty.
 - Every `playback.*` event carries an `origin` in `metadata`: `player` for a
   real client, `sync:<provider>` for a media-server or Trakt import, or
   `plugin:<slug>[:<instance-id>]` for a plugin write-back.
+- The Test button on **Admin > System > Plugins** sends a made-up event of the
+  chosen type, whatever the type, to try a handler. Its `metadata` has
+  `"test": true` and a few sample fields (`title`, `media_type` and `year`; the
+  requester fields too for `media_request.*`), so a handler must not count on
+  every field listed below. The actor is `system` named `plugin_test`.
 - An event named in a shelf's `refresh_on` also marks that shelf stale for the
   user the event belongs to. See [Fill a shelf](../how-to/shelves.md).
 
-<!-- source: lib/mydia/plugins/dispatcher.ex:40-95 -->
+<!-- source: crates/features/plugins/src/jobs.rs -->
 
 ## Event catalog
 
@@ -69,7 +74,7 @@ empty.
 "Since" is the first Mydia release whose manifest catalog accepts the event.
 "Playback fields" are listed under [Playback events](#playback-events).
 
-<!-- source: lib/mydia/plugins/manifest.ex:155-167; first-release column from git history of that list (commits debce4d8e, b2c963ff6, 7af8f7c1c) -->
+<!-- source: crates/features/plugins/src/manifest.rs -->
 
 ### media_item.added
 
@@ -82,7 +87,7 @@ Recorded with category `media`, resource type `media_item`.
 | `year` | integer or null | Release year. |
 | `tmdb_id` | integer or null | TMDB id. |
 
-<!-- source: lib/mydia/events.ex:387-402 -->
+<!-- source: crates/features/library/src/add.rs, imports/ingest.rs -->
 
 ### media_item.updated
 
@@ -95,7 +100,7 @@ Recorded with category `media`, resource type `media_item`.
 | `reason` | string | Why it changed, such as `Metadata refreshed`. Free text. |
 | `changes` | object | Present only when the caller recorded what changed. Keys are field names; each value is an `{old, new}` object, or a list of `{field, old, new}` objects. |
 
-<!-- source: lib/mydia/events.ex:422-441 -->
+<!-- source: crates/features/library/src/metadata_changes.rs, edits.rs, add.rs -->
 
 ### media_item.removed
 
@@ -106,7 +111,7 @@ Recorded with category `media`, resource type `media_item`.
 | `title` | string | The item's title. |
 | `media_type` | string | `movie` or `tv_show`. |
 
-<!-- source: lib/mydia/events.ex:489-503 -->
+<!-- source: crates/features/library/src/delete.rs -->
 
 ### media_request.created
 
@@ -157,8 +162,10 @@ Withdrawing a request emits no event.
 
 ### media_file.imported
 
-Recorded with category `media`, resource type `media_item`, resource id the
-item the file belongs to.
+Recorded once for each file a download import adds to the library, upgrades
+included. Files a library scan finds are not reported. Category `media`, actor
+`job` named `media_import`, resource type `media_item`, resource id the item the
+file belongs to.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -168,8 +175,6 @@ item the file belongs to.
 | `size` | integer or null | Size in bytes. |
 | `media_title` | string | Title of the item the file belongs to. |
 | `media_type` | string | `movie` or `tv_show`. |
-
-<!-- source: lib/mydia/events.ex:546-565 -->
 
 ### download.completed
 
@@ -186,7 +191,7 @@ to one (type `media_item`), otherwise the download itself (type `download`).
 | `media_title` | string | Only when linked. |
 | `media_type` | string | Only when linked. |
 
-<!-- source: lib/mydia/events.ex:969-998,1414-1422 -->
+<!-- source: crates/features/downloads/src/service.rs (emit_download_event), jobs/download_monitor.rs -->
 
 ### download.failed
 
@@ -199,9 +204,10 @@ Recorded like `download.completed`, with severity `error`.
 | `download_id` | string | The download's id. |
 | `error_message` | string | Why it failed. |
 | `media_item_id`, `media_title`, `media_type` | string | Only when the download is linked to an item. |
-| `failure_category`, `failure_detail` | string | Only when the download client reported a reason. |
+| `failure_category` | string | Only when Mydia gave up on the download: `no_peers`, `missing_files`, `rejected_content`, `provider_error`, `client_reported_failure` or `stalled`. |
+| `failure_detail` | string or null | Comes with `failure_category`. What the download client reported, or the client's name for `stalled`. |
 
-<!-- source: lib/mydia/events.ex:1013-1044,1414-1442 -->
+<!-- source: crates/features/downloads/src/service.rs (emit_download_event), jobs/download_monitor.rs -->
 
 ## Playback events
 
@@ -222,14 +228,14 @@ from the user's progress row:
 | `watched` | boolean | The row's watched flag. |
 | `origin` | string | See [Delivery rules](#delivery-rules). |
 
-<!-- source: lib/mydia/events.ex:1918-1937; lib/mydia/playback.ex:694-702 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 ### playback.started
 
 Fires when a user starts a streaming session. `metadata` holds only the id and
 `origin` (always `player`), none of the progress fields.
 
-<!-- source: lib/mydia/streaming.ex:153-168; lib/mydia_web/schema/resolvers/streaming_resolver.ex:448 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 ### playback.progressed
 
@@ -237,14 +243,14 @@ Sampled. A progress write emits this only when its completion percentage moves
 into a different 5% bucket, so a burst of position updates yields one event. A
 write that also crosses to watched emits `playback.finished` instead.
 
-<!-- source: lib/mydia/playback.ex:15-19,659-692 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 ### playback.paused
 
 In the catalog so a manifest can name it, but the host never emits it today.
 There is no player pause signal.
 
-<!-- source: lib/mydia/plugins/manifest.ex:164; no emitter found under lib/ (events.ex only validates the action name at :1898) -->
+<!-- source: crates/features/plugins/src/manifest.rs -->
 
 ### playback.finished
 
@@ -252,7 +258,7 @@ Fires on the unwatched-to-watched edge only: the 90% auto-mark, an explicit
 mark-watched, or a sync write. Re-marking an already-watched item emits
 nothing.
 
-<!-- source: lib/mydia/playback.ex:205-221,659-692 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 ### playback.unwatched
 
@@ -267,4 +273,4 @@ does not receive its own unwatch back.
 Hiding a title from Continue Watching does not emit it. Marking a whole season
 unwatched emits one event per episode that had progress.
 
-<!-- source: lib/mydia/playback.ex:300-325 (emission at 316), 340-370, 470-500; callers: lib/mydia/plugins/host_functions.ex:1342, lib/mydia/plugins/page_writes.ex:490, lib/mydia/watch_sync/engine.ex:252,281 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->

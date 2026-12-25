@@ -9,8 +9,12 @@ change it, every admin has to remove your source and add it again.
 ## 1. Make a signing key
 
 ```bash
-minisign -G -p mysource.pub -s mysource.key
+minisign -G -E -p mysource.pub -s mysource.key
 ```
+
+`-E` makes an Ed25519 key, the only kind Mydia reads. minisign 2.0 and later
+need the option, because they make a different kind by default. Leave it out with
+minisign 0.12 and earlier, which do not have it.
 
 Back up `mysource.key`. Publish the second line of `mysource.pub` (it starts
 with `RW`); that is the public key admins will see.
@@ -28,14 +32,14 @@ step 1 in `public_key`. The fields and rules are in the
 minisign -S -s mysource.key -m index.json
 ```
 
-Host `index.json` and `index.json.minisig` side by side over https. Re-sign
-every time `index.json` changes.
+This writes `index.json.minisig`. Host the two files side by side over https.
+Re-sign every time `index.json` changes.
 
 ## 4. Tell people how to add it
 
-Give admins the URL and the key fingerprint (`minisign` prints it as the key
-id). They can add it in the UI, which shows the fingerprint to compare, or
-declare it:
+Give admins the URL and the key fingerprint, the 16 characters at the end of the
+first line of `mysource.pub`. They can add it in the UI, which shows the
+fingerprint to compare, or declare it:
 
 ```bash
 PLUGINS_SOURCE_0_URL=https://example.com/index.json

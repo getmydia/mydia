@@ -16,7 +16,7 @@ For every field and function, see the
   "slug": "staff-picks",
   "name": "Staff picks",
   "version": "0.1.0",
-  "min_host_version": "0.16.0",
+  "min_host_version": "0.18.0",
   "shelves": [
     {
       "key": "staff_picks",
@@ -108,4 +108,5 @@ covered in [Install and manage plugins](../../using/how-to/plugins.md#what-your-
 
 Build the guest and sideload it as in
 [Test and iterate](test-and-iterate.md). The fixture used by Mydia's own tests,
-`test/support/fixtures/plugins/shelf_fixture`, fills a shelf in a few lines.
+`crates/features/plugins/tests/fixture-crates/shelf_fixture`, fills a shelf in a
+few lines.

@@ -33,12 +33,11 @@ horizontally scaling Mydia is getting rate-limited by your indexer, which is a
 worse problem than the one you were trying to solve.
 
 The user-facing half has the same shape from the other direction. The web
-interface is Phoenix LiveView, so a browser holds a stateful WebSocket to one
-process, and real-time updates are broadcast in-process. Two instances would
-need session affinity to keep a connection pinned, and would need their
-broadcasts bridged so that an import completing on one instance updated a page
-open on the other. Both are solvable; neither is solved today, and solving them
-buys throughput that a media manager does not need.
+interface keeps one long-lived connection open for live updates, and those
+updates are broadcast in-process. Two instances would need their broadcasts
+bridged so that an import completing on one instance updated a page open on the
+other. That is solvable; it is not solved today, and solving it buys throughput
+that a media manager does not need.
 
 **So: high availability is not supported.** Not discouraged, not undocumented:
 not built. If you put two Mydia instances behind a load balancer you will get
@@ -58,7 +57,8 @@ Mydia defaults to SQLite, and the reason is a design principle rather than a
 performance one: a self-hosted application should work without the operator
 having to stand up supporting infrastructure. SQLite is a file. It needs no
 container, no credentials, no health check, no ordering constraint at startup,
-and no separate backup procedure. Copying it copies the whole database.
+and no separate backup procedure. With Mydia stopped, copying it copies the
+whole database.
 
 For the workload described above, this is not a compromise. Mydia's database is
 small (metadata and file references, not media), its write pattern is bursty
@@ -80,9 +80,8 @@ application.
 ## When PostgreSQL earns its keep
 
 PostgreSQL is a first-class target, not a fallback or an experiment. It runs in
-continuous integration alongside SQLite, migrations are written to work on both,
-and the code is not permitted to branch on which one is in use. Choosing it is a
-legitimate choice, not a warranty-voiding one.
+continuous integration alongside SQLite, and migrations are written to work on
+both. Choosing it is a legitimate choice, not a warranty-voiding one.
 
 It earns its keep in three situations:
 
@@ -114,11 +113,11 @@ The cost side is straightforward and should be weighed honestly. PostgreSQL adds
 a service that must be running before Mydia starts, credentials to manage, its
 own backup procedure, and its own upgrade path. It also gives up the automatic
 [pre-migration backup](../how-to/backup-restore.md): snapshotting one file is a
-thing Mydia can do for you, and dumping a database server is not. The database adapter is compiled
-into the image, so SQLite and PostgreSQL ship as separate images and cannot be
-swapped at runtime, and there is no automated migration between them. Moving from
-one to the other later is real work; it is worth deciding once, early, rather
-than assuming you can defer it cheaply.
+thing Mydia can do for you, and dumping a database server is not. One image serves
+both databases, but there is no automated migration between them: changing
+`DATABASE_TYPE` starts Mydia on a new, empty database. Moving from one to the
+other later is real work; it is worth deciding once, early, rather than assuming
+you can defer it cheaply.
 
 ## Sizing a deployment
 

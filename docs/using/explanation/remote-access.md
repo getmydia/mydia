@@ -114,7 +114,7 @@ is either running a VPN or leaving something out.
 ## Claim codes
 
 A **claim code** is the short, single-use string you generate on the server and
-type into the player to pair a new device. It is eight characters drawn from an
+type into the player to pair a new device. It is six characters drawn from an
 alphabet with the ambiguous ones removed, so it can be read off a screen or
 dictated over a phone without confusing zero for O.
 
@@ -125,8 +125,8 @@ sends the code back, learns where to connect, and the two sides complete the
 pairing.
 
 That indirection is why claim codes are aggressively short-lived. A code is valid
-for **five minutes**, works exactly once, and validation is rate-limited per
-source address. A short code has very little entropy, so the only thing keeping
+for **five minutes**, works exactly once, and the server accepts only ten
+attempts in any five minutes, from all devices together. A short code has very little entropy, so the only thing keeping
 it from being guessable is that the window to guess it is tiny. This is the same
 reasoning behind a bank's SMS code expiring in a few minutes rather than a day.
 
@@ -161,8 +161,8 @@ browser.
 
 ## One core, two languages
 
-The networking code is a single Rust crate. The Elixir server uses it through a
-native interface function; the Flutter player uses it through a generated Dart
+The networking code is a single Rust crate. The server, itself written in Rust,
+links it directly; the Flutter player uses it through a generated Dart
 binding. Same crate, same protocol logic, same version.
 
 This is a deliberate choice against the more usual arrangement of a server

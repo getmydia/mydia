@@ -22,8 +22,7 @@ switcher, and you can move between them at any time.
 Open **Add a server** in any of these ways:
 
 - **Add server** in the source switcher.
-- Settings, **Plex, Jellyfin and Stash** (under Other servers), then
-  **Add server**.
+- Settings, **Servers & devices**, then **Add server**.
 - **Connect another server instead** on the login screen.
 
 Then pick the kind of server.
@@ -63,16 +62,16 @@ Servers other Plex users share with you can be added too.
 
 ## Switch Plex Home users
 
-If your Plex account has Home users, open Settings, **Plex, Jellyfin and
-Stash**, find the Plex account and choose **Switch user**. A user protected
+If your Plex account has Home users, open Settings, **Servers & devices**,
+open the Plex account and choose **Switch user**. A user protected
 by a PIN is asked for it every time; the player never stores it. Each user
 sees the servers Plex shares with them.
 
 ## Manage or remove servers
 
-Settings, **Plex, Jellyfin and Stash** lists every account you have added,
-with its servers. From there you can add or remove servers, sign in again,
-or remove the account. Removing an account only forgets it on this device.
+Settings, **Servers & devices** lists every account you have added, under
+**Other servers**. Open one to see its servers. From there you can add or
+remove servers, sign in again, or remove the account. Removing an account only forgets it on this device.
 Nothing changes on the server.
 
 ## What works
@@ -86,11 +85,13 @@ Nothing changes on the server.
 - Playback, with your position saved back to the server as you watch.
 - Watched status: an item is marked watched on the server once you reach
   90%.
+- Downloads for offline viewing, in the original quality.
+- Casting to Chromecast and DLNA devices. The TV fetches the video from the
+  server itself, so it must be able to reach it. Casting to another Mydia
+  player does not work for these servers.
 
 ## What doesn't work yet
 
-- Downloads for offline viewing.
-- Casting to another device.
 - Mydia's [remote access](remote-access.md). The player connects to these
   servers directly, trying the local address first, then remote ones, then
   Plex's relay for Plex. A server the player cannot reach directly will not

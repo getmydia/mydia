@@ -12,27 +12,28 @@ Mydia supports the following client types. All are configurable via the Admin UI
 | Transmission | `transmission` | RPC | Categories, seeding |
 | rqbit | `rqbit` | HTTP API | Lightweight torrent client, seeding |
 | rTorrent | `rtorrent` | XML-RPC | Categories, seeding |
-| Blackhole | `blackhole` | Watch directory | Drops `.torrent` files for an external client to pick up |
+| Blackhole | `blackhole` | Watch directory | Drops `.torrent` and `.magnet` files for an external client to pick up |
 
 ## Built-in
 
 Mydia bundles rqbit and runs it for you, so a fresh install can download
-torrents with no client to set up. It appears in Admin, Download Clients as a
-managed client named after the built-in engine, with a status panel.
+torrents with no client to set up. It appears in **Admin > Configuration > Clients**
+as a panel named **Built-in torrent client** that shows its status.
 
 ### Set it up from the UI
 
-The built-in client is set from Admin, Download Clients, and its VPN from the
-**VPN** row in Admin, Settings. Changes apply without restarting the
+The built-in client is set from **Admin > Configuration > Clients**, and its VPN
+from the **Built-in VPN** row in **Admin > System > Settings**. Changes apply without restarting the
 container.
 
-1. Open Admin, Download Clients and press **Configure** on the Built-in panel.
+1. Open **Admin > Configuration > Clients** and press **Configure** on the
+   **Built-in torrent client** panel.
    When the client is off the panel still shows, with the reason and an
    **Enable** button.
-2. On the **Torrent** tab, choose Automatic, On or Off, and set the download
-   path and listen port. State path and API port are under Advanced.
-3. In Admin, Settings, open the **VPN** row, turn the VPN on, pick your provider and VPN type, and
-   enter your credentials. Add a server country, region, city or hostname if
+2. Under **Run the built-in client**, choose Automatic, On or Off, and set the
+   download path and listen port. State path and API port are under Advanced.
+3. In **Admin > System > Settings**, edit the **Built-in VPN** row, turn on
+   **Use the VPN**, pick your provider and VPN type, and enter your credentials. Add a server country, region, city or hostname if
    you want to choose where you connect, and turn on port forwarding if your
    provider offers it. Lists are comma-separated.
 4. Save. The panel shows each step: applying, connecting, leak check, then
@@ -41,15 +42,16 @@ container.
 
 Each field shows where its value comes from: **ENV** when a container
 environment variable sets it, **DB** when you saved it in the UI, or Default.
-An ENV field is read-only in the UI, and its tooltip names the variable.
+An ENV field is read-only in the UI, and the form names the variable.
 Environment variables win over the UI, so you can keep secrets out of the
 database by setting them there. Secrets you save (the OpenVPN password and the
 WireGuard private key) are never shown again; the form shows "Saved" and a
 Replace button.
 
 What the UI cannot do is give the container the permissions the VPN needs
-(`NET_ADMIN`, `SYS_ADMIN` and the tun device). When one is missing, the VPN row
-is disabled and shows the exact lines to add to your compose file. Recreate the
+(`NET_ADMIN`, `SYS_ADMIN` and the tun device). When one is missing, the VPN
+cannot be turned on, and its form shows the exact lines to add to your compose
+file. Recreate the
 container after adding them.
 
 Some providers need files or keys the form cannot take, such as a client
@@ -74,11 +76,11 @@ applies to new grabs; torrents already running finish where they started.
 - **Reserved name.** The client is listed as "Built-in", and no other client
   may use that name. If an existing client already has it (a database row from
   before the name was reserved, or a `DOWNLOAD_CLIENT_<N>_NAME` of `Built-in`),
-  the built-in client stays off, even when you turn it on, and logs why;
-  rename that client and restart.
+  the built-in client stays off, even when you turn it on, and logs why.
+  Rename that client, then save the built-in client's settings again or restart.
 - **Download path.** `/data/downloads` by default. Torrent state lives in
   `/config/rqbit`.
-- **Seeding target.** On the Torrent tab, set a seed ratio, a seed time in
+- **Seeding target.** Under **Seeding** in the client's settings, set a seed ratio, a seed time in
   minutes, or both; the target is reached when either is. When it is, the
   client pauses the torrent, or removes it from the client once it has been
   imported if you chose "Remove from client". A torrent that has not been
@@ -103,8 +105,8 @@ applies to new grabs; torrents already running finish where they started.
   panel and tick or untick files yourself; your choice replaces the automatic
   one and stays until the download is imported. At least one video file must
   stay ticked.
-- **Speed limits.** Download and upload limits, in KiB/s, sit under
-  Configure, Torrent. Leave a field blank for no limit; the lowest limit is
+- **Speed limits.** Download and upload limits, in KiB/s, are in the client's
+  settings (**Configure**). Leave a field blank for no limit; the lowest limit is
   16 KiB/s, since the engine moves data in 16 KiB blocks. A change restarts the
   engine within a few seconds, and torrents resume where they were.
 - **No web UI.** The engine has no web interface of its own, so the Downloads
@@ -112,8 +114,9 @@ applies to new grabs; torrents already running finish where they started.
   manage its torrents.
 - **VPN (experimental).** Mydia runs gluetun in a network namespace of its
   own that tunnels the built-in client by default. The VPN has its own row in
-  Admin, Settings and runs without the built-in client. To keep torrents on the direct connection
-  while the VPN stays up, turn off torrents through the VPN
+  **Admin > System > Settings** and runs without the built-in client. To keep
+  torrents on the direct connection while the VPN stays up, turn off **Route
+  torrent traffic through the VPN** in the client's settings
   (`MYDIA_TORRENT_THROUGH_VPN=false`). With torrents through the VPN, the
   engine starts once the VPN is up and a leak check passes, and stops when it
   drops; changing any VPN setting runs the same checks again before the engine
@@ -162,7 +165,7 @@ by default. When you grab a release, Mydia checks that the files it will
 download fit while leaving that reserve, and refuses the grab with a message
 saying how much it needs and how much is free. While downloads run, the client
 pauses when free space drops below the reserve, and an alert on the Downloads
-page and the Download Clients page says so. It resumes once space frees up.
+page and the Clients page says so. It resumes once space frees up.
 
 Set the reserve in gigabytes under Configure in the built-in client's panel, or
 with `MYDIA_TORRENT_MIN_FREE_SPACE_GB`. `0` turns the check off. It applies to
@@ -224,8 +227,7 @@ services:
       MYDIA_VPN_SERVER_REGIONS: Netherlands
 ```
 
-`pia` is gluetun's spelling of `private internet access`, which the
-entrypoint could not pass because of the space.
+`pia` is short for gluetun's `private internet access`. Either value works.
 
 ## Usenet Clients
 
@@ -254,11 +256,16 @@ These fields appear when adding or editing a client in the Admin UI. Not every f
 | Password | Auth password | `secret` |
 | API Key | API key (SABnzbd, debrid, qBittorrent 5.2+). For SABnzbd, use the API Key from Config > General, not the NZB Key: the NZB Key can add downloads but cannot read the queue, so progress and imports never update. | `abc123` |
 | Provider | Debrid provider (debrid only) | `real_debrid` |
-| Use SSL | Enable HTTPS | `true` |
-| Category | Default category | `mydia` |
+| SSL | Connect over HTTPS | `true` |
+| URL Base | Path prefix, when the client sits behind a reverse proxy | `/qbittorrent` |
+| Web UI URL | Optional. The address the Downloads page opens for this client | `https://qbt.example.com` |
+| Categories | Category for each content type (Movies, TV Shows, Music). qBittorrent, Transmission, rTorrent, SABnzbd and NZBGet | `mydia` |
+| Watch Folder, Completed Folder | Blackhole only, both required | `/downloads/watch` |
 | Priority | Client priority | `1` |
 | Download Directory | Output directory | `/downloads` |
-| Stalled Timeout | Minutes without progress before a download is flagged as stalled | `60` |
+| External torrents | How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit) | - |
+| Remove After Import | Remove the download from the client once it is imported | `false` |
+| Stalled timeout | Minutes without progress before a download is flagged as stalled | `60` |
 
 ## Stalled Downloads
 

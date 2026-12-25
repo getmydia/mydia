@@ -1,7 +1,7 @@
 # API Reference
 
 !!! info "Internal APIs"
-    Mydia exposes HTTP and GraphQL APIs primarily for internal use by the Flutter player and the web UI. These APIs are not yet stable or documented for third-party consumption.
+    Mydia exposes HTTP and GraphQL APIs primarily for internal use by the Flutter player and the web UI. These APIs are not stable or documented for third-party consumption. To automate your library from a script or another tool, use the [Library API](library-api.md) instead.
 
 ## Current State
 
@@ -16,7 +16,7 @@ Mydia includes several internal API surfaces used by its own components:
 | **Streaming** | HLS streaming session lifecycle |
 | **Subtitles** | Subtitle search and download |
 | **Admin/Config** | Server configuration and settings |
-| **GraphQL** | Absinthe-based GraphQL API (used by the Flutter player) |
+| **GraphQL** | Player GraphQL API (used by the Flutter player) |
 
 ## GraphQL API
 
@@ -26,7 +26,7 @@ The GraphQL endpoint is available at `/api/graphql` and is used by the Flutter p
 - Managing streaming sessions
 - Fetching media metadata and files
 
-The schema uses Absinthe with connection/edges/node pagination for collections.
+Collections use connection/edges/node pagination.
 
 ## REST Endpoints
 
@@ -42,15 +42,16 @@ See [The Media Pipeline](../explanation/media-pipeline.md) for how that loop wor
 
 ## Stability
 
-These APIs are **internal** and may change between versions without notice. If you're interested in a stable public API for third-party integrations, please open a [feature request](https://github.com/getmydia/mydia/issues/new).
+These APIs are **internal** and may change between versions without notice. The [Library API](library-api.md) is the one meant for third-party use. If it lacks something you need, please open a [feature request](https://github.com/getmydia/mydia/issues/new).
 
 ## Integration Options
 
 Currently, you can integrate with Mydia through:
 
-1. **Download Clients** - Configure in Admin UI
-2. **Indexers** - Configure in Admin UI
-3. **OIDC/SSO** - Authenticate via external identity providers
+1. **[Library API](library-api.md)** - Add, monitor, search and poll the library over GraphQL
+2. **Download Clients** - Configure in Admin UI
+3. **Indexers** - Configure in Admin UI
+4. **OIDC/SSO** - Authenticate via external identity providers
 
 ## Contributing
 

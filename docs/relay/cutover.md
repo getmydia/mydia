@@ -1,13 +1,13 @@
 # Metadata relay cutover (Elixir to `mydia-relay`)
 
-Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust relay is a drop-in: same image name, port, volume layout, environment and Redis keys. Set `RELAY` to the production base URL below.
+Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust relay is a drop-in: same image name, port, volume layout, environment and Redis keys. Set `RELAY` to the production base URL below. The Elixir relay lives on the `elixir` branch: `<mydia-repo>` is a checkout of this repository with that branch (`git worktree add ../mydia-elixir origin/elixir`).
 
 ## Before the tag
 
 - [ ] **Drift.** List what the Elixir relay changed since the pin and port it to `crates/relay`, then move the pin:
   `git -C <mydia-repo> diff $(cat parity/relay/COMMIT)..<new-commit> -- metadata-relay`
   Update `parity/relay/COMMIT`, regenerate fixtures (`scripts/relay-fixtures.sh <mydia-repo>`), and refresh `replay.patch` if it no longer applies.
-- [ ] **Freeze** the Elixir relay: no more `metadata-relay-v*` tags and no merges under `metadata-relay/` until cutover is done.
+- [ ] **Freeze** the Elixir relay: no more `metadata-relay-v*` tags and no merges under `metadata-relay/` on the `elixir` branch until cutover is done.
 - [ ] **Replay is clean.** `devenv shell -- scripts/relay-replay.sh <mydia-repo>` ends with no unexplained difference. It needs Elixir and mix, so it is a manual step, not a CI job.
 - [ ] **Parity.** `cargo nextest run --workspace --profile ci` then `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml`: every `crates/relay` entry is `verified`.
 - [ ] **Snapshot the PVC**: the SQLite file with its `-wal` and `-shm`, `player_logs/` and `backup/`. Confirm the snapshot restores.
@@ -113,7 +113,7 @@ After a rollback that means: fix the Rust relay, publish a newer `relay-v1.0.x`,
 ## After a stable week
 
 - [ ] Delete `parity/relay/replay.patch` and `scripts/relay-replay.sh` (and the relay-only parts of `parity/relay/` that nothing else uses).
-- [ ] In mydia: stop the Elixir relay's CI (`ci-relay.yml`) and release (`deploy-relay.yml`) workflows and mark `metadata-relay/` deprecated in favour of mydia-rs.
+- [ ] On the `elixir` branch: remove the Elixir relay's CI (`ci-relay.yml`) and release (`deploy-relay.yml`) workflows and mark `metadata-relay/` deprecated in favour of `crates/relay` on `master`. Leave `master`'s own `ci-relay.yml`, which tests the Rust relay.
 
 ## Shutdown
 

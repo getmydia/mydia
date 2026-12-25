@@ -1,14 +1,18 @@
 # Importing an Existing Collection
 
-If you already have media files organized on disk, Mydia can bring them into a library by scanning, without searching for or downloading anything. If you want media you do not have yet, see [Adding Media](add-media.md) instead.
+If you already have media files organized on disk, Mydia can bring them into a library, without searching for or downloading anything. If you want media you do not have yet, see [Adding Media](add-media.md) instead.
 
 ## Import Existing Media
 
-If you have existing media files, Mydia can import them during library scanning:
+There are two ways to import files that are already in a library directory:
 
-1. Place your media files in the library directory
-2. Trigger a library scan (or wait for a scheduled scan, if you have enabled one for this library)
-3. Mydia will match files to metadata and import them
+- **The Import page** scans a library when you ask and lets you review the
+  matches. It works for every library. See [The Import Page](#the-import-page).
+- **Auto Import**, an option on each library, lets ordinary library scans import
+  new files on their own. Turn it on under **Admin > Configuration > Library**,
+  then press **Re-scan** on the Movies or TV Shows page, or wait for a scheduled
+  scan if you have enabled one. It is off by default, and cannot be turned on for a
+  library declared by environment variables or `config.yml`.
 
 ### File Naming
 
@@ -52,11 +56,11 @@ form controls what a scan does with a high-confidence match:
 - **Unchecked**: the scan discovers and matches files but leaves every result,
   confident or not, for you to review and accept by hand.
 
-A library's **Automatic scanning** schedule (see
-[Managing Libraries](manage-libraries.md)) uses the same distinction for its
-own unattended runs: off, a scheduled scan only maintains files Mydia already
-knows about; on, it also discovers new files and imports confident matches
-without a manual scan.
+A library's **Auto Import** option (see
+[Managing Libraries](manage-libraries.md)) makes the same choice for ordinary
+library scans, scheduled or manual: off, a scan only maintains files Mydia
+already knows about; on, it also discovers new files and imports confident
+matches.
 
 ### Reviewing Results
 
@@ -84,7 +88,7 @@ saying why.
 
 **Clear** removes unresolved scan results and finished scan history for the
 selected library so the next scan starts fresh, but it never removes a result
-you have already dismissed -- that decision stays exactly as you left it.
+you have already dismissed: that decision stays exactly as you left it.
 
 ## Next Steps
 

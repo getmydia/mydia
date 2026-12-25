@@ -28,21 +28,28 @@ LIBRARY_PATH_2_TYPE=mixed
 1. Navigate to **Admin > Configuration > Library**
 2. Click **New** in the Library Paths panel
 3. Fill in the form:
+   - **Name** is optional and defaults to the folder name
    - **Path** (required) is the path inside the container
-   - **Type** (required) is Movies, Series, or Mixed
+   - **Type** (required) is Movies, TV Shows, or Mixed
    - **Monitored** controls whether scan-all includes this library
    - **Automatic scanning** picks a scan schedule, or Off
-   - **TV metadata source** appears for Series and Mixed libraries only
-   - Auto-import, auto-organize, write NFO, and auto-rename toggles
+   - **TV Metadata Source** appears for TV Shows and Mixed libraries only
+   - **Auto Import**, **Auto Organize**, **Write NFO Files** and **Auto Rename** toggles
 4. Click **Add Library**
 
-Libraries have no name of their own; they are identified by their path. There is
-no per-library quality profile field in this form either.
+There is no per-library quality profile field in this form.
+
+Libraries declared by environment variables or `config.yml` are listed here too,
+but they are read-only: you cannot edit or delete them in the interface.
 
 ## Library Scanning
 
-Scanning discovers media files that Mydia did not add itself, such as files you copied
-into a library folder by hand. Files that arrive through the download and import
+Scanning checks the files Mydia already knows about. In a library with **Auto
+Import** on, it also discovers media files that Mydia did not add itself, such as
+files you copied into a library folder by hand, and imports confident matches.
+With Auto Import off (the default, and always the case for libraries declared by
+environment variables or `config.yml`), use the
+[Import page](import-existing-collection.md#the-import-page) for new files. Files that arrive through the download and import
 pipeline are added automatically and do not need a scan.
 
 Scanning is manual by default. You can enable automatic scanning per library.
@@ -59,13 +66,13 @@ self-hosted instances do not all contact the metadata service at once. Manual sc
 start immediately.
 
 You can also set this with the `LIBRARY_PATH_<N>_SCAN_INTERVAL` environment variable,
-in seconds. When that variable is set it takes precedence and the value is reapplied on
-every restart. When it is not set, your choice in the admin interface is preserved.
+in seconds. The minimum is 900, and a lower value is raised to it. Leave it out for manual
+scanning only.
 
 ### Manual Scanning
 
-Trigger a scan at any time from the library page or the admin interface. Manual scans
-work whether or not automatic scanning is enabled.
+Trigger a scan at any time with **Re-scan** on the Movies or TV Shows page. It scans
+every monitored library, whether or not automatic scanning is enabled.
 
 ### Monitored
 
@@ -78,7 +85,7 @@ pauses both its inclusion in scan-all and any automatic schedule you have set fo
 
 Mydia uses **relative path storage** for media files:
 
-- **Flexible Relocation** - Change library root paths without breaking file references
+- **Flexible Relocation** - Change a library's root path in the interface without breaking file references
 - **Path Independence** - Database records are portable
 - **Automatic Migration** - Paths convert automatically on upgrade
 
@@ -91,23 +98,25 @@ MOVIES_PATH=/new/path/movies
 TV_PATH=/new/path/tv
 ```
 
+Mydia treats a changed path as a new library: after the restart it adds one at
+the new path and disables the one at the old path. The files at the new path are
+not linked to your titles until you bring them in on the
+[Import page](import-existing-collection.md#the-import-page). To move a folder and
+keep its files linked, use a library managed in the interface.
+
 **Via Admin UI:**
 
 1. Navigate to **Admin > Configuration > Library**
 2. Edit the library and change its **Path**
 3. Save
 
-!!! warning "The path is not checked when you save"
-    Mydia validates that the path is present and unique, and nothing else. It does
-    not check that the directory exists inside the container, that it is readable,
-    or that it is writable. A typo saves cleanly and then produces an empty or
-    failing scan.
+Mydia refuses to save a path that does not exist inside the container, is not a
+directory or cannot be read. When you change the path of a library that already
+has files, it also checks a few of them at the new location and refuses the change
+if they are not there, so move the files first. It does not check that the
+directory is writable.
 
-    After changing a path, run a scan and check the result before assuming it
-    worked.
-
-When a path is set by an environment variable, the environment wins and the
-value is reapplied on every restart. See
+See
 [Configuration Reference](../reference/configuration.md) for the precedence
 order, and [Why Configuration Is Layered](../explanation/configuration-model.md)
 for the reasoning behind it.

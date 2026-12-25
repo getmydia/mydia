@@ -22,12 +22,6 @@ compose.override.yml
 .env
 .env.prod
 
-# User hooks (but keep examples and README)
-/hooks/**
-!/hooks/README.md
-!/hooks/after_media_added/
-!/hooks/after_media_added/01_example_anime_settings.lua
-
 # Backlog.md task management (managed via MCP)
 /backlog/
 

@@ -60,8 +60,7 @@ workflow tells you about it rather than absorbing it silently.
 gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0
 ```
 
-The workflow builds Docker images for both database variants on both
-architectures, builds and signs the player for Android, iOS, macOS, Windows and
+The workflow builds the Docker image for both architectures, builds and signs the player for Android, iOS, macOS, Windows and
 Linux, packs the server for Linux, macOS and Windows, uploads the assets to the
 draft, and publishes it.
 
@@ -74,8 +73,8 @@ re-running keeps the same commit, so re-pin the draft to a newer one and
 dispatch again. See "The Windows libmpv is a current shinchiro build" in
 `player/docs/packaging.md`.
 
-For a stable release it then deploys versioned documentation. Prereleases skip
-the docs deploy.
+For a stable release it then deploys versioned documentation and the hosted web
+player (`web.mydia.dev`). Prereleases skip both.
 
 ### The server downloads
 
@@ -137,7 +136,7 @@ plan.
 | Input | Default | Effect |
 | --- | --- | --- |
 | `version` | required | Tag of an existing draft release. Ignored when `dry_run` is set. |
-| `dry_run` | `false` | Build, sign and notarize everything without publishing, pushing images, or uploading to stores. |
+| `dry_run` | `false` | Build everything without publishing, pushing images, or uploading to stores (see "Rehearsing"). |
 | `accept_drift` | `false` | Proceed even though master has moved past the commit the draft targets. |
 | `allow_missing` | `""` | Comma-separated platforms whose failure must not block publish: `android`, `ios`, `macos`, `windows`, `linux`, `appimage`, `flatpak`, `docker`, `server`, `server-macos`, `server-windows`. |
 
@@ -160,19 +159,19 @@ gh release create v0.13.1 \
 
 ### Rehearsing
 
-Signing, notarization, the Sparkle appcast, and the Windows installer only
-execute during a release, which historically meant discovering breakage while
-shipping. A rehearsal runs all of it against master without side effects:
+The server archives, the Sparkle appcast, and the Windows installer are mostly built
+during a release, which historically meant discovering breakage while shipping. A
+rehearsal builds everything from master without side effects:
 
 ```bash
 gh workflow run release.yml --repo getmydia/mydia -f dry_run=true
 ```
 
-A rehearsal builds every image without pushing to ghcr, builds and signs and
-notarizes every player artifact, packs the server archives, and generates and
-validates the appcast. It
-skips the store uploads, the asset upload, the publish step, and the docs
-deploy. It needs no draft.
+A rehearsal builds every image without pushing to ghcr, builds every player
+artifact, signs and notarizes the macOS server binary, packs the server
+archives, and generates and validates the appcast. It skips signing and
+notarizing the macOS player, the store uploads, the asset upload, the publish
+step, and the docs and web player deploys. It needs no draft.
 
 Run one before any release you care about, and after any change to
 `release.yml`, the Dockerfile, or the player's platform directories.
@@ -188,13 +187,13 @@ Two Sparkle feeds exist, and they serve different populations.
 | Feed | Contents | Who reads it |
 | --- | --- | --- |
 | `releases/latest/download/appcast.xml` | One item, the newest stable | Apps installed before the beta channel shipped |
-| `updates.mydia.dev/appcast.xml` | Up to 20 items across both channels | Every app installed since |
+| `updates.mydia.dev/appcast.xml` | Up to 20 stable and beta items, plus the newest dev builds | Every app installed since |
 
 The first is the per-release `appcast.xml` asset the `player-macos` job signs and
 uploads. It must keep shipping on every release. It is the only route by which
 an older install reaches a build that points at the new feed, and it is the
-input the merged feed is built from. Its two validation steps in `release.yml`
-assume a single item and must not be rewritten.
+input the merged feed is built from. Its two validation steps, in
+`player-macos.yml` and `release.yml`, assume a single item and must not be rewritten.
 
 The second is rebuilt by `deploy-appcast.yml`, which `release.yml` calls after a
 successful publish. It is regenerated from scratch each time, so re-running it is
@@ -272,8 +271,8 @@ gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0
 **"Refusing to publish: windows (failure) did not succeed."**
 
 A platform build failed. The release stays a draft and nothing was published.
-Re-run the failed jobs from the Actions UI, which reuses the same run and
-therefore the same build number.
+Re-run the failed jobs from the Actions UI, which keeps the platforms that
+succeeded.
 
 If the failure is external and you need to ship without that platform, name it
 explicitly:
@@ -287,13 +286,16 @@ The published release then carries a note saying which assets are absent.
 ### Recovering from a failed release
 
 Nothing is published until every gate passes, so a failed run leaves the draft
-intact. Fix the cause and dispatch again with the same version.
+intact. Re-run the failed jobs, or fix the cause and dispatch again with the same
+version.
 
-Two things do survive a failed run. Per-arch Docker images tagged
-`<version>-amd64` and `<version>-arm64` may already be in ghcr, and they are
-overwritten by the next attempt. And the build number, derived from the
-workflow run number, increases on every new dispatch. That is deliberate:
-TestFlight and the Play Store both reject a reused build number.
+Two things do survive a failed run. Docker images tagged `<version>`,
+`<version>-amd64` and `<version>-arm64` may already be in ghcr, with the floating
+tags moved to them, and the next attempt overwrites them. And an iOS build may
+already be in TestFlight. The build number comes from the version, so a new dispatch
+of the same version builds the same number, which App Store Connect rejects. When iOS
+already uploaded, re-run the failed jobs instead of dispatching again, or dispatch
+with `-f allow_missing=ios`.
 
 ## Releasing 0.21.x
 
@@ -320,12 +322,12 @@ the same image with `DATABASE_TYPE=postgres` as its default.
 | `latest`, `latest-pg` | The newest published stable release. |
 | `beta`, `beta-pg` | The newest published prerelease. |
 | `0.13.0`, `0.13.0-pg` | That exact release. Never moves. |
-| `0.13`, `0.13-pg` | The newest stable release on that minor line. |
+| `0.13`, `0.13-pg` | The newest stable release on that minor line, until a newer line exists. |
 | `0`, `0-pg` | The newest stable release on that major line. |
 
 The floating tags only ever move forward. Publishing a v0.11.2 patch after
-v0.12.0 applies `0.11.2` and `0.11`, and leaves `latest` and `0` pointing at
-v0.12.0.
+v0.12.0 applies `0.11.2` alone, and leaves `latest`, `0` and also `0.11` where
+they were.
 
 ## Flatpak channels
 
@@ -503,8 +505,8 @@ with `releases.json` and the stored preference on what each track is called.
 build on each track. It is generated in the same run as the macOS appcast, by
 `scripts/appcast/generate.mjs` (deployed by `deploy-appcast.yml`), so the two
 outputs can never disagree with each other. A platform with nothing published
-on a track simply has no key for it; macOS has no `dev` key because it
-publishes no dev builds. Flatpak never appears in this feed at all: it
+on a track simply has no key for it; Windows and Linux have no `dev` key because
+they publish no dev builds. Flatpak never appears in this feed at all: it
 switches tracks through the OSTree remotes in "Flatpak channels" above,
 never through a version check against this feed.
 
@@ -519,16 +521,14 @@ this.
 ### Dev builds
 
 `player-ondemand.yml` is the only workflow that publishes to the dev track,
-for Android and, with `build_flatpak`, for Flatpak. The Flatpak build goes to
-the `mydia-dev` OSTree remote described in "Flatpak channels" and needs
-nothing beyond the Flatpak secrets. Its Android job uploads the APK to the
-`mydia-dev-builds` R2 bucket (served at `https://dl.mydia.dev`) and rewrites
+for Android and macOS and, with `build_flatpak`, for Flatpak. The Flatpak build goes
+to the `mydia-dev` OSTree remote described in "Flatpak channels" and needs
+nothing beyond the Flatpak secrets. The Android and macOS jobs upload the APK and the
+DMG to the `mydia-dev-builds` R2 bucket (served at `https://dl.mydia.dev`) and rewrite
 the bucket's `index.json`, keeping the five newest builds per platform and
-deleting whatever falls out of that window in the same run. `deploy-appcast.yml`
-reads that index the next time it runs and folds it into `releases.json`;
-publishing a dev build does not refresh the feed by itself, so dispatch
-`deploy-appcast.yml` afterward if the build needs to be visible before the
-next real release does that for you. A missing or unreachable index is
+deleting whatever falls out of that window in the same run. The run then calls
+`deploy-appcast.yml`, which folds that index into `releases.json` and the macOS
+builds into the appcast's `dev` channel. A missing or unreachable index is
 treated as "no dev track" rather than a failed feed build, the same way a
 release with no DMG is skipped rather than aborting the appcast.
 
@@ -536,7 +536,7 @@ release with no DMG is skipped rather than aborting the appcast.
 hostname `dl.mydia.dev`, and an R2 token scoped to just that bucket
 (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) are account
 configuration that nothing in this repository creates. All three have to
-exist before `player-ondemand.yml` is dispatched with Android enabled, or the
+exist before `player-ondemand.yml` is dispatched with Android or macOS enabled, or the
 publish step fails loudly instead of silently skipping.
 
 ### Switching per platform
@@ -544,9 +544,9 @@ publish step fails loudly instead of silently skipping.
 | Platform | Tracks offered | Switching |
 | --- | --- | --- |
 | Windows | Stable, Beta | In app, applies immediately |
-| Linux (tarball) | Stable, Beta | In app, applies immediately |
+| Linux (tarball, AppImage) | Stable, Beta | In app, applies immediately |
 | Linux (Flatpak) | Stable, Beta, Dev | Shown, but not switchable in app: it hands back a `flatpak install` command to run instead |
-| macOS | Stable, Beta | In app, through Sparkle's own channel setting |
+| macOS | Stable, Beta, Dev | In app, through Sparkle's own channel setting |
 | Android (sideloaded) | Stable, Beta, Dev | In app, applies immediately |
 | Android (Play Store install) | None | No updater at all; see below |
 | iOS | None | No in-app picker; switch by joining the other TestFlight group |
@@ -578,7 +578,7 @@ distributing player binaries on demand across any combination of supported platf
 Trigger the workflow from the GitHub Actions UI ("Player / On-Demand Build") or via the GitHub CLI:
 
 ```bash
-# Build default mobile platforms (iOS & Android) from master and upload to internal store tracks
+# Build iOS and Android from master, for TestFlight's internal testers and the dev track
 gh workflow run player-ondemand.yml --repo getmydia/mydia
 
 # Build a branch: dispatch on the branch itself (see "Branch builds")
@@ -600,14 +600,15 @@ gh workflow run player-ondemand.yml --repo getmydia/mydia -f dry_run=true
 | --- | --- | --- | --- |
 | `ref` | string | `master` | Git branch, commit SHA, or tag to build. |
 | `build_ios` | boolean | `true` | Build iOS (TestFlight / IPA). |
-| `build_android` | boolean | `true` | Build Android (Play Store internal track / APK / AAB). |
-| `build_macos` | boolean | `false` | Build macOS (signed & notarized DMG). |
+| `build_android` | boolean | `true` | Build Android (signed APK). A master commit also publishes it to the dev track. |
+| `build_macos` | boolean | `false` | Build macOS (signed and notarized DMG). A master commit also publishes it to the dev track. |
 | `build_windows` | boolean | `false` | Build Windows (Inno Setup installer). |
 | `build_linux` | boolean | `false` | Build Linux (`.tar.gz` bundle). |
+| `build_appimage` | boolean | `false` | Build the Linux AppImage (artifact only). |
 | `build_flatpak` | boolean | `false` | Build the Linux Flatpak and publish it to the `mydia-dev` channel (master commits only; see "Branch builds"). On `dry_run` it builds and rehearses signing but publishes nothing. |
 | `upload_to_stores` | boolean | `true` | Upload iOS build to TestFlight (internal testers). |
 | `version_override` | string | `""` | Custom version string (e.g. `0.14.0-dev.42`). If empty, auto-derived. |
-| `dry_run` | boolean | `false` | Build and sign without uploading to TestFlight. |
+| `dry_run` | boolean | `false` | Build without uploading or publishing anywhere. |
 
 ### Versioning and build numbers
 
@@ -621,16 +622,20 @@ Every workflow that mints a build number, this one, `release.yml`, and
 turn a version string into the integer that Android's `versionCode` and
 Apple's `CFBundleVersion` both use:
 
-    build = major*10_000_000 + minor*100_000 + patch*1_000 + slot
+    build = major*100_000_000 + minor*1_000_000 + patch*100_000 + slot
 
-| Suffix | Slot | Range |
+| Suffix | Slot | `N` |
 | --- | --- | --- |
-| `dev.N` | `N` | 0-299 |
-| `alpha.N` | `300 + N` | 300-499 |
-| `beta.N` | `500 + N` | 500-699 |
-| `rc.N` | `700 + N` | 700-899 |
-| *(none, stable)* | `900` | 900 |
-| `+refresh.N` | `900 + N` | 901-999 |
+| `dev.N` | `N` | 0-9999 |
+| `alpha.N` | `10_000 + N*1_000` | 0-19 |
+| `beta.N` | `30_000 + N*1_000` | 0-29 |
+| `rc.N` | `60_000 + N*1_000` | 0-29 |
+| *(none, stable)* | `90_000` | |
+| `+refresh.N` | `90_000 + N` | 1-99 |
+
+A `.dev.K` tail on a prerelease (`beta.2.dev.3`) adds `K`, 1 to 999, so the build sorts
+above that prerelease and below the next one. The patch number goes up to 9, the
+minor up to 99 and the major up to 20; the script refuses anything larger.
 
 The suffix keyword is case-insensitive and the dot before the counter is
 optional (`rc13` parses the same as `rc.13`), because 36 tags predating this
@@ -651,11 +656,11 @@ workflow that calls it.
 Android test builds still are not uploaded to Google Play Console, but not for
 the reason this used to say. They are the dev track's own build, published to
 `https://dl.mydia.dev` and picked up by anyone who chose Dev in Settings (see
-"Release tracks" below), which is a complete distribution path of its own.
+"Release tracks" above), which is a complete distribution path of its own.
 Google Play's requirement that `versionCode` only increase no longer enters
 into it: `scripts/build-number.sh` already keeps a dev build's number below
-the beta and stable of the same version, so there is nothing left for it to
-leapfrog.
+the next prerelease and the stable of the same version, so there is nothing left for
+it to leapfrog.
 
 ### Branch builds
 
@@ -669,9 +674,9 @@ Any ref can be built. When the commit is not on `origin/master`'s
 first-parent history (`scripts/on-mainline.sh`), the run is in branch mode,
 shown in the run summary, and publishes nowhere master's builds do:
 
-- Android skips the R2 dev index, so dev-track devices never see the APK. Take
-  it from the run's artifacts. Its publish job, the only one that takes the
-  `mydia-dev-builds-index` lock, is skipped, so it never queues a master build.
+- Android and macOS skip the R2 dev index, so dev-track devices never see the build.
+  Take it from the run's artifacts. Their publish jobs, the only ones that take the
+  `mydia-dev-builds-index` lock, are skipped, so they never queue a master build.
 - `flatpak-publish` and `appcast` are skipped; the Flatpak bundle stays an
   artifact.
 - macOS signs and notarizes as on master, since notarization shares no
@@ -702,17 +707,17 @@ master iOS upload dispatched while a branch iOS build runs waits for it.
 ### Distribution channels
 
 - **TestFlight Internal Testers:** When `upload_to_stores` is true, iOS builds are uploaded to App Store Connect without associating external tester groups (`distribute_external: false`). Builds are distributed immediately to App Store Connect internal team members, avoiding Apple's external Beta App Review delay.
-- **Workflow Artifacts:** All built binaries are uploaded as GitHub Actions artifacts attached to the workflow run (retained for 30 days):
-  - Android: signed release universal APK (`mydia-player-android-apk`) and Android App Bundle (`.aab`) ready for direct sideloading and testing on Android phones and TVs
+- **Dev track:** Android and macOS builds of a master commit are published to the dev track, see "Dev builds" above.
+- **Workflow Artifacts:** Every build but the iOS one is uploaded as GitHub Actions artifacts attached to the workflow run (retained for 30 days):
+  - Android: signed release APK (`mydia-player-android-apk`) for 32-bit and 64-bit ARM, for sideloading on phones and TVs
   - macOS: signed and notarized DMG disk image
   - Windows: unsigned Inno Setup executable installer
-  - Linux: standalone `.tar.gz` bundle
-  - iOS: zipped `.xcarchive` and IPA artifacts
+  - Linux: the application folder, the AppImage, and the Flatpak's staged repository
 
 ## Release notes
 
 Notes are authored into `crates/features/system/priv/changelog/<version>.md` and tracked in the
-repository. The app compiles that file into the image, and the draft's
+repository. The server compiles that file into its binary, and the draft's
 GitHub notes are produced from it too. Nothing is generated from the commit
 range.
 
@@ -732,13 +737,17 @@ itself for anyone who skipped one.
 
 ## Metadata relay
 
-The relay releases on a pushed tag rather than a dispatched draft.
-`deploy-relay.yml` triggers on tags matching `metadata-relay-v*`:
+The relay releases on a pushed tag rather than a dispatched draft, and its version is
+independent of Mydia's. Production still runs the Elixir relay, from `metadata-relay/`
+on the `elixir` branch, whose `deploy-relay.yml` triggers on tags matching
+`metadata-relay-v*`:
 
 ```bash
-git tag -a metadata-relay-v0.12.0 -m "Metadata Relay v0.12.0"
-git push origin metadata-relay-v0.12.0
+git fetch origin elixir
+git tag -a metadata-relay-v0.25.1 -m "Metadata Relay v0.25.1" origin/elixir
+git push origin metadata-relay-v0.25.1
 ```
 
-The relay lives in this repository at `metadata-relay/` but deploys entirely
-separately, so its version is independent of Mydia's.
+The Rust relay (`crates/relay`) takes over at the cutover. `relay-release.yml` builds it
+from `relay-v*` tags, which must be on `master`, and pushes to the same image package.
+Pushing one deploys it, so follow `docs/relay/cutover.md` for the first.

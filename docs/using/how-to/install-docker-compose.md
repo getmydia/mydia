@@ -28,20 +28,25 @@ right build for your machine, so you should not need to name an architecture.
 | arm64 (Apple Silicon, Raspberry Pi 4/5) | Yes |
 
 Per-architecture tags exist as build inputs to the multi-arch manifest, in the form
-`<version>[-pg]-<arch>`, for example `1.4.0-arm64` or `1.4.0-pg-amd64`. They are
-pinned to one exact version and are not the tags you want for a normal install.
+`<version>-<arch>`, for example `1.4.0-arm64`. They are pinned to one exact version
+and are not the tags you want for a normal install.
 There is no `amd64-latest` or `arm64-latest`.
 
 ## Database Variants
 
-| Image Tag | Database | Use Case |
+| Image Tag | Default database | Use Case |
 |-----------|----------|----------|
-| `latest` | SQLite | Default, simpler setup, single-file database |
-| `latest-pg` | PostgreSQL | Scalability, existing PostgreSQL infrastructure |
+| `latest` | SQLite | Simpler setup, single-file database |
+| `latest-pg` | PostgreSQL | Existing PostgreSQL infrastructure |
 
-Every release tag comes in both flavours: the plain tag is SQLite and the `-pg`
-suffix is PostgreSQL. So `latest`/`latest-pg`, `1.4`/`1.4-pg`, `1.4.0`/`1.4.0-pg`.
-Pre-releases publish `beta` and `beta-pg` instead of moving `latest`.
+Every release tag comes in both flavours: `latest`/`latest-pg`, `1.4`/`1.4-pg`,
+`1.4.0`/`1.4.0-pg`. Pre-releases publish `beta` and `beta-pg` instead of moving
+`latest`.
+
+After 0.21 both tags are the same image, which supports both databases: `-pg` only
+makes `DATABASE_TYPE=postgres` the default, and you can set that variable yourself
+on the plain tag. Up to 0.21 the database is built into the image, so PostgreSQL
+needs the `-pg` tag. See [PostgreSQL support](postgresql.md).
 
 ## Docker Compose (Recommended)
 
@@ -147,7 +152,7 @@ services:
     2. Access Prowlarr at `http://localhost:9696`
     3. Go to **Settings → General** and copy the **API Key**
     4. Update `INDEXER_1_API_KEY` in your compose file
-    5. Restart Mydia: `docker compose restart mydia`
+    5. Apply the change: `docker compose up -d mydia` (`docker compose restart` keeps the old value)
 
 ## Docker CLI
 
@@ -176,6 +181,11 @@ docker run -d \
 |:------:|----------|
 | `/config` | Application data, database, and configuration files |
 | `/media` | Your media tree, mounted as a single volume |
+| `/data` | Optional. Downloads of the built-in torrent client (`/data/downloads`), and generated files such as thumbnails and uploaded posters (`/data/generated`) |
+
+Without a `/data` mount Docker keeps those files in an anonymous volume, which
+`docker compose` carries over to a new container but `docker rm` followed by
+`docker run` does not. Mount it if you want to keep them.
 
 Mount `/media` once and lay your libraries out underneath it, which is what makes
 hardlinking work (see below). The paths in the examples on this page are:

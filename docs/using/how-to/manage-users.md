@@ -19,9 +19,9 @@ another role from your identity provider's claims, or from `OIDC_DEFAULT_ROLE`:
 see [SSO / OIDC](sso-oidc.md#role-assignment).
 
 !!! note "Only guests can submit requests"
-    The request flow is not additive. `can_submit_request?` returns true for
-    guests and false for everyone else, including admins, because a user or admin
-    is expected to add the media directly rather than ask for it. So a Read Only
+    The request flow is not additive. Guests can submit a request and nobody
+    else can, admins included, because a user or admin is expected to add the
+    media directly rather than ask for it. So a Read Only
     user can neither add media nor request it.
 
 ## First User Setup
@@ -139,7 +139,7 @@ Things to know:
   a passkey, the player cannot sign in: set up an authenticator app (TOTP)
   as well.
 - **Lost your passkey?** An admin can reset two-factor authentication from
-  **Admin → Users**, or run `mydia-cli user reset-2fa <username>`. This
+  **Admin > System > Users**, or run `mydia-cli user reset-2fa <username>`. This
   removes the authenticator app and every passkey for that account.
 
 
@@ -193,6 +193,10 @@ For local/testing environments, you can disable local auth when using OIDC:
 LOCAL_AUTH_ENABLED=false
 OIDC_ENABLED=true
 ```
+
+`OIDC_ENABLED=true` also needs `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
+`OIDC_CLIENT_SECRET`, and Mydia does not start without them. It does not start
+with both kinds of sign-in off either.
 
 ## Next Steps
 

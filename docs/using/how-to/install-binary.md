@@ -13,8 +13,9 @@ normal program on your desktop machine.
 | Windows, x86-64 | [`mydia-server-windows-x64.zip`](https://github.com/getmydia/mydia/releases/latest/download/mydia-server-windows-x64.zip) |
 
 These links point at the newest stable release. For a beta, open its page under
-[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier
-have no server downloads.
+[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier,
+and `1.0.0-beta.1`, have no server downloads, so the links work once the first
+stable release after 0.21 is out.
 
 Each archive holds a single program, with the admin UI and the web player built
 in.
@@ -107,7 +108,8 @@ log in:
 ```
 
 The database and everything else Mydia stores go to
-`~/Library/Application Support/mydia`, with the service's logs in `logs` there.
+`~/Library/Application Support/mydia`, with the service's logs in `logs` there. The
+database file is `mydia_dev.db`.
 
 ## Windows
 
@@ -141,7 +143,8 @@ Run `.\mydia.exe serve` to try it, or install it as a Windows service:
 .\mydia.exe service install
 ```
 
-The database and everything else Mydia stores go to `C:\ProgramData\mydia`.
+The database and everything else Mydia stores go to `C:\ProgramData\mydia`. The
+database file is `mydia_dev.db`.
 
 ## First visit
 

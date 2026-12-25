@@ -27,6 +27,11 @@ OIDC_REDIRECT_URI=http://localhost:4000/auth/oidc/callback
 OIDC_SCOPES=openid profile email
 ```
 
+The issuer must match the `issuer` value in the provider's
+`/.well-known/openid-configuration` exactly, trailing slash included. Mydia does
+not start with `OIDC_ENABLED=true` when the issuer, client ID or client secret is
+missing.
+
 ### Variable Reference
 
 Every OIDC variable is listed in [Environment variables](../reference/environment-variables.md#authentication).
@@ -95,10 +100,12 @@ OIDC_CLIENT_SECRET=your-client-secret
 3. Copy domain, client ID, and secret
 
 ```bash
-OIDC_ISSUER=https://your-tenant.auth0.com
+OIDC_ISSUER=https://your-tenant.auth0.com/
 OIDC_CLIENT_ID=your-client-id
 OIDC_CLIENT_SECRET=your-client-secret
 ```
+
+Keep the trailing slash: Auth0's issuer has one.
 
 ### Google Example
 
@@ -209,15 +216,14 @@ Required scopes:
 
 ## Redirect URI
 
-If you do not set one, Mydia derives the redirect URI from its own external URL,
-which a release build hardcodes to https on port 443:
+If you do not set one, Mydia derives the redirect URI from `PHX_HOST`, always with
+https on the default port:
 
 ```
 https://{PHX_HOST}/auth/oidc/callback
 ```
 
-`URL_SCHEME` does not enter into it. The variable exists and is validated, but
-nothing in a release reads it, so the scheme is always `https`.
+`URL_SCHEME` and `PORT` do not enter into it: the scheme is always `https`.
 
 !!! warning "Serving Mydia over plain http breaks OIDC login"
     If your install is reachable at `http://mydia.example.com`, the auto-computed
@@ -247,7 +253,9 @@ OIDC_REDIRECT_URI=https://mydia.example.com/auth/oidc/callback
 
 ### Login Fails
 
-1. Check discovery document URI is accessible
+1. Check discovery document URI is accessible, and that its `issuer` is exactly
+   your `OIDC_ISSUER`. A mismatch logs `OIDC discovery issuer mismatch` with both
+   values
 2. Verify client ID and secret
 3. Check redirect URI matches provider configuration
 4. Review application logs for errors
@@ -255,7 +263,8 @@ OIDC_REDIRECT_URI=https://mydia.example.com/auth/oidc/callback
 ### User Not Created
 
 1. Ensure required scopes are granted
-2. Check provider returns email claim
+2. Check whether a local account already uses the same email address; see
+   [Linking existing local accounts](#linking-existing-local-accounts)
 3. Review application logs
 
 ### Session Issues
@@ -268,9 +277,9 @@ OIDC_REDIRECT_URI=https://mydia.example.com/auth/oidc/callback
 
 Verify the setup end to end before you rely on it:
 
-1. Start Mydia and check the logs. On boot it logs the issuer, client ID, and
-   redirect URI it will use, or `(auto-generated)` if you did not set one. Confirm
-   the redirect URI matches what you registered with your provider.
+1. Start Mydia and check the logs. On boot it logs `OIDC sign-in is configured`
+   with the issuer, client ID and redirect URI it will use. Confirm the redirect
+   URI matches what you registered with your provider.
 2. Log out, then use the OIDC button on the login page. A successful round trip
    lands you back on the dashboard with your provider account.
 3. Check **Admin > System > Users**. A first-time OIDC login creates the user. If no admin
@@ -280,5 +289,5 @@ Verify the setup end to end before you rely on it:
    login works. `LOCAL_AUTH_ENABLED=false` with a broken OIDC setup locks you out
    of the web interface entirely.
 
-If you do lock yourself out, `mydia-cli user` inside the container can create or
-reset a local account. See [User Management](manage-users.md).
+If you do lock yourself out, set `LOCAL_AUTH_ENABLED=true` and restart.
+`mydia-cli user` inside the container can then create or reset a local account. See [User Management](manage-users.md).
