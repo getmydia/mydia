@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
+import { copyText } from "../../app/clipboard";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../library/HeroIcon";
 import { Icon } from "../library/icons";
@@ -16,6 +17,12 @@ async function streamLink(fileId: string): Promise<string> {
     throw new Error("could not create the stream link", { cause: error });
   }
   return new URL(data.url, window.location.origin).href;
+}
+
+async function copyOrThrow(text: string): Promise<void> {
+  if (!(await copyText(text))) {
+    throw new Error("could not copy the stream link");
+  }
 }
 
 /** A link that stays "Copied" for a moment after `copy`. */
@@ -40,7 +47,7 @@ export function StreamLinkField({ fileId, name }: { fileId: string; name: string
     queryFn: () => streamLink(fileId),
   });
   const copy = useMutation({
-    mutationFn: (href: string) => navigator.clipboard.writeText(href),
+    mutationFn: (href: string) => copyOrThrow(href),
     onSuccess: setCopied,
   });
   const failed = link.isError || copy.isError;
@@ -88,7 +95,7 @@ export function CopyStreamLink({
   const [copied, setCopied] = useCopied();
   const [failed, setFailed] = useState(false);
   const link = useMutation({
-    mutationFn: async () => navigator.clipboard.writeText(await streamLink(fileId)),
+    mutationFn: async () => copyOrThrow(await streamLink(fileId)),
     onMutate: () => setFailed(false),
     onSuccess: setCopied,
     onError: () => setFailed(true),
