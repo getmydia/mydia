@@ -1466,6 +1466,32 @@ async fn a_download_under_way_is_not_reported_as_a_failure() {
 }
 
 #[tokio::test]
+async fn a_release_in_use_for_another_title_gives_way_without_a_failure() {
+    for backend in backends() {
+        let in_use = || AutoGrabError::InUse("downloading_for_another_title".to_owned());
+        let (calls, records, backoff) =
+            sweep_with_failures(backend, vec![(HARBOR_BLURAY, in_use())]).await;
+        assert_eq!(calls, [HARBOR_BLURAY, HARBOR_720], "{backend:?}");
+        assert!(failed_releases(&records).is_empty(), "{records:?}");
+        assert_eq!(backoff, None);
+
+        let (calls, records, backoff) = sweep_with_failures(
+            backend,
+            vec![
+                (HARBOR_BLURAY, in_use()),
+                (HARBOR_720, in_use()),
+                ("Glass Harbor 2021 1080p WEB-DL x264", in_use()),
+                ("Glass Harbor 2021 720p WEB-DL x264", in_use()),
+            ],
+        )
+        .await;
+        assert_eq!(calls.len(), 3, "{backend:?}: {calls:?}");
+        assert!(failed_releases(&records).is_empty(), "{records:?}");
+        assert_eq!(backoff, None);
+    }
+}
+
+#[tokio::test]
 async fn a_client_that_is_down_costs_the_movie_nothing() {
     for backend in backends() {
         let down = AutoGrabError::Unavailable("client_error: Connection failed: VPN".to_owned());

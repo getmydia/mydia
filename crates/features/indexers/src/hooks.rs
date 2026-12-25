@@ -68,6 +68,10 @@ pub enum AutoGrabError {
     /// operator, or it already has files. Nothing failed.
     #[error("{0}")]
     NotNeeded(String),
+    /// This release's torrent is downloading for another title or episode.
+    /// Nothing failed, and another release may be grabbed.
+    #[error("{0}")]
+    InUse(String),
     /// This release could not be grabbed; another one may be.
     #[error("{0}")]
     Release(String),

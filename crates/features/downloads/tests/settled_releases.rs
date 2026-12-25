@@ -20,10 +20,10 @@ use axum::routing::post;
 use axum::{Json, Router};
 use common::{Ctx, ctx, spawn_router};
 use mydia_db::harness::{backends, execute_all};
-use mydia_downloads::DownloadsImporter;
-use mydia_downloads::grab::DownloadsGrab;
+use mydia_downloads::grab::{DownloadsGrab, InitiateDownloadOptions};
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::model::ClientConfigInput;
+use mydia_downloads::{DownloadGrabCompleted, DownloadsImporter};
 use mydia_indexers::hooks::{AutoGrabError, DownloadGrab as _, GrabTarget};
 use mydia_indexers::model::SearchResult;
 use mydia_library::hooks::{DownloadImportComplete, DownloadImporter as _};
@@ -538,12 +538,161 @@ async fn a_torrent_downloading_for_another_title_is_left_alone() {
 
         assert_eq!(
             grab(&ctx, &movie_target(second)).await,
-            not_needed("already_tracked"),
+            Err(AutoGrabError::InUse(
+                "downloading_for_another_title".to_owned()
+            )),
             "{backend:?}"
         );
         assert_eq!(only_row(&ctx).await, row);
         assert_eq!(client.adds(), 1);
         assert_eq!(ban(&ctx).await, None);
+    }
+}
+
+#[tokio::test]
+async fn an_episode_its_season_pack_is_downloading_needs_nothing() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        rqbit(&ctx, Add::Accepts).await;
+        let show = item(&ctx, "tv_show").await;
+        let first = episode(&ctx, show, 1).await;
+        let other = episode(&ctx, show, 2).await;
+        // An active row the duplicate check does not look at: no pack flag.
+        let row = ctx
+            .service
+            .create_download(NewDownload {
+                media_item_id: Some(show),
+                title: TITLE.to_owned(),
+                download_client: Some("rqbit-main".to_owned()),
+                download_client_id: Some(HASH.to_owned()),
+                metadata: Some(json!({"episode_ids": [first]})),
+                ..NewDownload::default()
+            })
+            .await
+            .unwrap();
+        let single = |episode_id| GrabTarget {
+            episode_id: Some(episode_id),
+            season_number: Some(1),
+            ..movie_target(show)
+        };
+        assert_eq!(
+            grab(&ctx, &single(first)).await,
+            not_needed("already_tracked"),
+            "{backend:?}"
+        );
+        assert_eq!(
+            grab(&ctx, &single(other)).await,
+            Err(AutoGrabError::InUse(
+                "downloading_for_another_title".to_owned()
+            )),
+            "{backend:?}"
+        );
+        assert_eq!(only_row(&ctx).await, row.id.0);
+    }
+}
+
+#[tokio::test]
+async fn a_release_that_had_the_film_and_a_bonus_clip_is_grabbed_again() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        rqbit(&ctx, Add::Accepts).await;
+        let movie = item(&ctx, "movie").await;
+        let earlier = Uuid::new_v4();
+        imported_file(&ctx, ("media_item_id", movie), earlier, Some("duration")).await;
+        imported_file(&ctx, ("media_item_id", movie), earlier, None).await;
+        execute_all(
+            ctx.db.db(),
+            &[&format!(
+                "UPDATE media_files SET trashed_at = '{TS}' WHERE extra_kind IS NULL"
+            )],
+        )
+        .await;
+        assert_eq!(
+            grab(&ctx, &movie_target(movie)).await,
+            Ok(()),
+            "{backend:?}"
+        );
+        assert_eq!(ban(&ctx).await, None);
+    }
+}
+
+#[tokio::test]
+async fn a_failed_lookup_keeps_the_note_of_an_earlier_import() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let show = item(&ctx, "tv_show").await;
+        let wanted = episode(&ctx, show, 1).await;
+        let note = json!({"episodes_without_file": [wanted]});
+        let row = ctx
+            .service
+            .create_download(NewDownload {
+                media_item_id: Some(show),
+                episode_id: Some(wanted),
+                title: TITLE.to_owned(),
+                metadata: Some(note.clone()),
+                ..NewDownload::default()
+            })
+            .await
+            .unwrap();
+        execute_all(ctx.db.db(), &["DROP TABLE media_file_episodes"]).await;
+        finish_import(&ctx, row.id.0, None).await;
+        let row = ctx.service.get_download(row.id.0).await.unwrap().unwrap();
+        assert!(row.imported_at.is_some());
+        let stored: Value = serde_json::from_str(row.metadata.as_deref().unwrap()).unwrap();
+        assert_eq!(stored, note, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_unblock_is_found_by_the_fallback_key_and_used_up_by_a_manual_grab() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let client = rqbit(&ctx, Add::Accepts).await;
+        let movie = item(&ctx, "movie").await;
+        let earlier = Uuid::new_v4();
+        imported_file(&ctx, ("media_item_id", movie), earlier, Some("duration")).await;
+        let target = movie_target(movie);
+        let unblock = async || {
+            assert_eq!(grab(&ctx, &target).await, release_error("only_extras"));
+            let banned = ctx.service.list_blacklist(None, 10, 0).await.unwrap();
+            ctx.service.remove_blacklist(banned[0].id).await.unwrap();
+        };
+        unblock().await;
+        // The same listing under a new guid, known by its fallback key only.
+        execute_all(
+            ctx.db.db(),
+            &["UPDATE release_blacklist SET guid = 'old-guid', info_hash = NULL"],
+        )
+        .await;
+        grab(&ctx, &target).await.unwrap();
+        assert_eq!(client.adds(), 1, "{backend:?}");
+        mark(&ctx, only_row(&ctx).await, "imported_at").await;
+
+        unblock().await;
+        let mut completed = ctx.events.subscribe::<DownloadGrabCompleted>();
+        ctx.service
+            .grab_async(
+                &release(),
+                &InitiateDownloadOptions {
+                    media_item_id: Some(movie),
+                    manual: true,
+                    ..InitiateDownloadOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(10), completed.recv())
+            .await
+            .expect("the manual grab completes")
+            .unwrap();
+        assert_eq!(client.adds(), 2);
+        mark(&ctx, only_row(&ctx).await, "imported_at").await;
+        assert_eq!(
+            grab(&ctx, &target).await,
+            release_error("only_extras"),
+            "{backend:?}"
+        );
+        assert_eq!(client.adds(), 2);
     }
 }
 

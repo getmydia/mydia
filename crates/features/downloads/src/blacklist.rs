@@ -428,7 +428,11 @@ impl Downloads {
         let (guid, fallback) = result_guids(result);
         let listing = Condition::all()
             .add(release_blacklist::Column::Indexer.eq(normalize_indexer(&result.indexer)))
-            .add(release_blacklist::Column::Guid.is_in([guid, fallback]));
+            .add(
+                Condition::any()
+                    .add(release_blacklist::Column::Guid.is_in([&guid, &fallback]))
+                    .add(release_blacklist::Column::FallbackGuid.is_in([&guid, &fallback])),
+            );
         let release = Condition::any().add(listing).add_option(
             info_hash.map(|hash| release_blacklist::Column::InfoHash.eq(normalize_info_hash(hash))),
         );

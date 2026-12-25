@@ -283,6 +283,7 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
         {
             AutoGrabError::NotNeeded(message)
         }
+        DownloadsError::Conflict(_) if message == IN_USE => AutoGrabError::InUse(message),
         // The tracker refused or lost the torrent file. That may pass, so the
         // release is not banned, but another one may be had meanwhile.
         DownloadsError::Unavailable(_) if message.starts_with("download_failed: ") => {
@@ -291,6 +292,9 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
         _ => AutoGrabError::Unavailable(message),
     }
 }
+
+/// Refusal of a torrent that is downloading for another title or episode.
+const IN_USE: &str = "downloading_for_another_title";
 
 /// How long a release nobody shares stays out of searches, as one that stalled.
 const NO_METADATA_BAN_DAYS: i64 = 1;
@@ -655,6 +659,7 @@ impl Downloads {
                 return;
             }
         };
+        self.use_up_unblock(result, &updated).await;
         self.emit_download_initiated(&updated, options).await;
         self.events.publish(crate::events::DownloadGrabCompleted {
             download_id: updated.id.0,
@@ -837,7 +842,12 @@ impl Downloads {
             metadata: Some(metadata),
         };
         let download = match self
-            .create_download_record_with_retry(new_download, &added.client.name, &added.client_id)
+            .create_download_record_with_retry(
+                new_download,
+                &added.client.name,
+                &added.client_id,
+                options,
+            )
             .await
         {
             Ok(download) => download,
@@ -1038,11 +1048,39 @@ impl Downloads {
         DownloadsError::release(message)
     }
 
+    /// Refuses a torrent the client is downloading: `already_tracked` when that
+    /// is for what `options` asks for, so nothing is needed, else [`IN_USE`].
+    async fn refuse_tracked(
+        &self,
+        client_name: &str,
+        client_ids: impl IntoIterator<Item = String> + Send,
+        options: &InitiateDownloadOptions,
+    ) -> Result<(), DownloadsError> {
+        let tracked = downloads::Entity::find()
+            .filter(downloads::Column::DownloadClient.eq(client_name))
+            .filter(downloads::Column::DownloadClientId.is_in(client_ids))
+            .all(self.db.conn())
+            .await?;
+        let active: Vec<_> = tracked.iter().filter(|row| occupying(row)).collect();
+        if active.is_empty() {
+            return Ok(());
+        }
+        let media_item_id = options.media_item_id.map(DbUuid);
+        let needed = active
+            .iter()
+            .any(|row| row.media_item_id == media_item_id && same_target(row, options));
+        Err(DownloadsError::conflict(if needed {
+            "already_tracked"
+        } else {
+            IN_USE
+        }))
+    }
+
     /// Refuses, before anything reaches the client, a release an earlier
     /// download already settled. Elixir grabbed and imported it again on every
     /// search:
     ///
-    /// - its torrent is downloading for something else (`already_tracked`);
+    /// - its torrent is downloading already (`refuse_tracked`);
     /// - its import failed and waits for the operator (`import_failed`);
     /// - it was imported for this very target, which still wants a file: a
     ///   film's file turned out to be an extra (`only_extras`), or the episode
@@ -1060,17 +1098,12 @@ impl Downloads {
     ) -> Result<(), DownloadsError> {
         let info_hash = crate::clients::torrent_hash::prepared_info_hash(input);
         if let Some(hash) = &info_hash {
-            let tracked = downloads::Entity::find()
-                .filter(downloads::Column::DownloadClient.eq(client.name.as_str()))
-                .filter(
-                    downloads::Column::DownloadClientId
-                        .is_in([hash.clone(), hash.to_ascii_uppercase()]),
-                )
-                .all(self.db.conn())
-                .await?;
-            if tracked.iter().any(occupying) {
-                return Err(DownloadsError::conflict("already_tracked"));
-            }
+            self.refuse_tracked(
+                &client.name,
+                [hash.clone(), hash.to_ascii_uppercase()],
+                options,
+            )
+            .await?;
         }
         // An upgrade has a file already; its own checks settle the release.
         let Some(media_item_id) = options.media_item_id.filter(|_| !options.manual) else {
@@ -1098,7 +1131,7 @@ impl Downloads {
             let ids: Vec<Uuid> = imported.map(|row| row.id.0).collect();
             let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
             if !library
-                .release_left_an_extra(media_item_id, &ids, info_hash.as_deref())
+                .release_left_only_extras(media_item_id, &ids, info_hash.as_deref())
                 .await
                 .map_err(|error| library_error(&error))?
             {
@@ -1594,11 +1627,14 @@ impl Downloads {
         new_download: NewDownload,
         client_name: &str,
         client_id: &str,
+        options: &InitiateDownloadOptions,
     ) -> Result<downloads::Model, DownloadsError> {
         let retry = new_download.clone();
         match self.create_download(new_download).await {
             Ok(download) => Ok(download),
             Err(error) if unique_client_violation(&error) => {
+                self.refuse_tracked(client_name, [client_id.to_owned()], options)
+                    .await?;
                 self.replace_finished_download(retry, client_name, client_id)
                     .await
             }

@@ -188,12 +188,12 @@ impl Library {
         Ok(rows.into_iter().map(|id| id.0).collect())
     }
 
-    /// Whether a file of the item that this release brought turned out to be an
-    /// extra: imported as the film, then marked by its length or by the
-    /// operator. The file is the release's when one of `download_ids` imported
+    /// Whether this release brought the item an extra and no film: a file
+    /// imported as the film, then marked by its length or by the operator, and
+    /// no other that is still known, trashed ones included. A file is the release's when one of `download_ids` imported
     /// it, or by its torrent once the download row is gone. Extras found by the
-    /// scanner (trailers and the like) do not count. Trashed files do.
-    pub async fn release_left_an_extra(
+    /// scanner (trailers and the like) do not count.
+    pub async fn release_left_only_extras(
         &self,
         media_item_id: Uuid,
         download_ids: &[Uuid],
@@ -209,18 +209,22 @@ impl Library {
         let hashes = info_hash
             .into_iter()
             .flat_map(|hash| [hash.to_ascii_lowercase(), hash.to_ascii_uppercase()]);
-        let found = media_files::Entity::find()
+        let files: Vec<(Option<String>, Option<String>)> = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::ExtraKind)
+            .column(media_files::Column::ExtraSource)
             .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
-            .filter(media_files::Column::ExtraKind.is_not_null())
-            .filter(media_files::Column::ExtraSource.is_in(["duration", "operator"]))
             .filter(
                 provenance("imported_from_download_id")
                     .is_in(download_ids.iter().map(Uuid::to_string))
                     .or(provenance("download_client_id").is_in(hashes)),
             )
-            .one(self.db.conn())
+            .into_tuple()
+            .all(self.db.conn())
             .await?;
-        Ok(found.is_some())
+        let demoted = |source: Option<&str>| matches!(source, Some("duration" | "operator"));
+        Ok(files.iter().all(|(kind, _)| kind.is_some())
+            && files.iter().any(|(_, source)| demoted(source.as_deref())))
     }
 
     /// Of `episode_ids`, those without a file of their own, in the order given.

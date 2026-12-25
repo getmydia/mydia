@@ -668,8 +668,9 @@ fn state_events(state: &AppState) -> &EventBus {
     &state.events
 }
 
-/// How many releases one search tries to grab. Each can cost a minute when the
-/// client looks for a torrent nobody shares.
+/// How many releases one search tries to grab. Each can cost about 90 seconds
+/// when nobody shares its torrent: the client looks for the file list, tries
+/// the add, and is then asked whether it still answers.
 const MAX_GRAB_ATTEMPTS: usize = 3;
 
 /// Search one target and apply blacklist, ranking, grab delay and backoff.
@@ -779,6 +780,7 @@ async fn search_and_grab(
     let results = reject_blacklisted(state, results).await?;
     let results_count = results.len();
     let mut grab_failed = false;
+    let mut passed_over = false;
 
     // The upgrade path's candidate filter runs here, after blacklist
     // rejection and before ranking (`process_search_results/5`).
@@ -848,8 +850,9 @@ async fn search_and_grab(
             // Another release would fail the same way, and backing off would
             // keep the item waiting long after the client is back.
             Err(AutoGrabError::Unavailable(_)) => return Ok(SearchAttempt::NoResults),
-            Err(AutoGrabError::Release(_)) => {
-                grab_failed = true;
+            Err(error @ (AutoGrabError::InUse(_) | AutoGrabError::Release(_))) => {
+                passed_over = true;
+                grab_failed |= matches!(error, AutoGrabError::Release(_));
                 candidates.retain(|result| !same_release(result, &best.result));
                 // Drops the failed release's copies on other indexers too.
                 candidates = reject_blacklisted(state, candidates).await?;
@@ -869,6 +872,10 @@ async fn search_and_grab(
             )
             .await;
         }
+        return Ok(SearchAttempt::NoResults);
+    }
+    // The releases in use were suitable, so nothing is reported as filtered.
+    if passed_over {
         return Ok(SearchAttempt::NoResults);
     }
 
@@ -1003,6 +1010,16 @@ async fn grab_release(
                 result_title = %best.result.title,
                 %reason,
                 "Nothing to grab"
+            );
+            return Ok(outcome);
+        }
+        Err(AutoGrabError::InUse(reason)) => {
+            tracing::info!(
+                media_item_id = %ctx.media.id,
+                title = %ctx.media.title,
+                result_title = %best.result.title,
+                %reason,
+                "Release is in use, trying the next one"
             );
             return Ok(outcome);
         }

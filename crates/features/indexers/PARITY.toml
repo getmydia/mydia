@@ -425,6 +425,7 @@ evidence = [
     "mydia-indexers::integration::jobs::a_release_that_cannot_be_grabbed_gives_way_to_the_next",
     "mydia-indexers::integration::jobs::a_search_whose_releases_all_fail_stops_after_three_and_backs_off",
     "mydia-indexers::integration::jobs::a_download_under_way_is_not_reported_as_a_failure",
+    "mydia-indexers::integration::jobs::a_release_in_use_for_another_title_gives_way_without_a_failure",
     "mydia-indexers::integration::jobs::a_client_that_is_down_costs_the_movie_nothing",
     "mydia-indexers::integration::jobs::automatic_search_holds_fresh_release_for_grab_delay_and_schedules_recheck",
     "mydia-indexers::integration::jobs::automatic_search_applies_custom_format_rejection_and_audio_policy",

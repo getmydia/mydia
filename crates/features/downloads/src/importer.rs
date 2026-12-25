@@ -232,7 +232,8 @@ impl DownloadsImporter {
     /// The metadata to store with an import, noting the episodes the download
     /// was grabbed for that still have no file: the release did not have them,
     /// so a search need not grab it for them again (`refuse_settled_release`).
-    /// `None` leaves the row's metadata as it is.
+    /// `None` leaves the row's metadata as it is. When the files cannot be
+    /// looked up, `metadata` comes back unchanged with any earlier note.
     async fn with_missing_episodes(
         &self,
         row: &downloads::Model,
@@ -249,7 +250,7 @@ impl DownloadsImporter {
             Ok(missing) => missing,
             Err(error) => {
                 tracing::warn!(download_id = %row.id.0, %error, "Could not note the episodes a download did not have");
-                Vec::new()
+                return metadata;
             }
         };
         if missing.is_empty() && current.get(MISSING_EPISODES).is_none() {
