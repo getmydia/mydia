@@ -349,7 +349,9 @@ fn relaxed_url_validation(config: &AdapterConfig) -> bool {
         parsed.host_str().is_some_and(|host| {
             let trimmed = host.trim_start_matches('[').trim_end_matches(']');
             trimmed.eq_ignore_ascii_case("localhost")
-                || trimmed.parse::<IpAddr>().is_ok_and(|ip| !is_public_ip(ip))
+                || trimmed
+                    .parse::<IpAddr>()
+                    .is_ok_and(|ip| !mydia_net::gate::public_ip(ip))
         })
     })
 }
@@ -384,7 +386,7 @@ async fn public_host(
         return Err(refused());
     }
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
-        return if is_public_ip(ip) {
+        return if mydia_net::gate::public_ip(ip) {
             Ok(())
         } else {
             Err(refused())
@@ -394,34 +396,6 @@ async fn public_host(
         Ok(_) => Ok(()),
         Err(GateError::Blocked(_)) => Err(refused()),
         Err(error) => Err(ClientError::connection_failed(error.to_string())),
-    }
-}
-
-fn is_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, _, _] = v4.octets();
-            if v4.is_unspecified() || v4.is_broadcast() || v4.is_loopback() || v4.is_link_local() {
-                return false;
-            }
-            if a == 0 || a == 10 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168) {
-                return false;
-            }
-            true
-        }
-        IpAddr::V6(v6) => {
-            if v6.is_unspecified() || v6.is_loopback() {
-                return false;
-            }
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_public_ip(IpAddr::V4(mapped));
-            }
-            let first = v6.segments()[0];
-            if (first & 0xFE00) == 0xFC00 || (first & 0xFFC0) == 0xFE80 {
-                return false;
-            }
-            true
-        }
     }
 }
 
@@ -904,10 +878,14 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.message(), "non-HTTPS URL refused");
-        let error = validate_download_url(&strict, "https://169.254.169.254/secret")
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), "private/link-local host refused");
+        for url in [
+            "https://169.254.169.254/secret",
+            "https://100.100.100.200/secret",
+            "https://240.0.0.1/secret",
+        ] {
+            let error = validate_download_url(&strict, url).await.unwrap_err();
+            assert_eq!(error.message(), "private/link-local host refused", "{url}");
+        }
 
         let local = adapter_config(Some("http://127.0.0.1:4321"));
         let url = validate_download_url(&local, "http://127.0.0.1:5678/file.bin")

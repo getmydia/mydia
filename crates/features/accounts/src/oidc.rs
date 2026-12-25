@@ -769,8 +769,8 @@ impl OidcService {
             && metadata.issuer != expected
         {
             tracing::warn!(
-                expected = %expected,
-                found = %metadata.issuer,
+                expected = %loggable(&expected),
+                found = %loggable(&metadata.issuer),
                 "OIDC discovery issuer mismatch"
             );
             return Err(OidcError::ProviderUnavailable);

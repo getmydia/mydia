@@ -661,6 +661,19 @@ async fn an_unreachable_real_debrid_fails_the_listing() {
         .unwrap_err();
     assert!(matches!(error, ClientError::ConnectionFailed(_)), "{error}");
 
+    for (status, body) in [
+        (StatusCode::UNAUTHORIZED, "{}"),
+        (StatusCode::TOO_MANY_REQUESTS, "{}"),
+        (StatusCode::OK, "<html>maintenance</html>"),
+    ] {
+        let refuses = Router::new().fallback(move || async move { (status, body) });
+        let config = rd_error_config(&spawn_router(refuses).await, format!("refused-{status}"));
+        assert!(
+            adapter.list_torrents(&config, &opts).await.is_err(),
+            "{status}"
+        );
+    }
+
     let answers = Router::new().fallback(|| async { StatusCode::NOT_FOUND });
     let known = rd_error_config(&spawn_router(answers).await, "answers-key".to_owned());
     assert!(

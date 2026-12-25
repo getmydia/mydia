@@ -1079,20 +1079,13 @@ async fn list_jobs(
         Provider::RealDebrid => {
             let mut jobs = Vec::new();
             for id in ids {
-                if acquire(config, Provider::RealDebrid).is_err() {
-                    continue;
-                }
+                acquire(config, Provider::RealDebrid)?;
                 match rd_job(config, id).await {
                     Ok(job) => jobs.push(job),
-                    // Nobody answered, which says nothing about the job: left
-                    // out of the list, it would be reported as gone.
-                    Err(
-                        error @ (ClientError::ConnectionFailed(_)
-                        | ClientError::Timeout(_)
-                        | ClientError::NetworkError(_)
-                        | ClientError::InvalidConfig(_)),
-                    ) => return Err(error),
-                    Err(_) => {}
+                    Err(ClientError::NotFound(_) | ClientError::InvalidTorrent(_)) => {}
+                    // Any other error says nothing about the job: left out of
+                    // the list, it would be reported as gone.
+                    Err(error) => return Err(error),
                 }
             }
             Ok(jobs)
