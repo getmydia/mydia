@@ -1524,3 +1524,31 @@ async fn boot_starts_the_job_engine_with_feature_workers() {
         assert_eq!(state, "completed", "{backend:?}");
     }
 }
+
+/// A value of the wrong shape must not pass as a missing one.
+#[tokio::test]
+async fn boot_refuses_declarations_of_the_wrong_type() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    for (yaml, expected) in [
+        (
+            "proxy:\n  url: [\"http://u:hunter2@proxy.example:1\"]\n",
+            "proxy.url",
+        ),
+        (
+            "remote_access:\n  relay_urls:\n    - url: https://relay.example\n",
+            "relay_urls",
+        ),
+    ] {
+        std::fs::write(&file, yaml).unwrap();
+        let mut opts = options_with(&db, &[]);
+        opts.config_file.clone_from(&file);
+        let err = run(opts, std::future::ready(()))
+            .await
+            .expect_err("a declaration of the wrong type must be refused");
+        let message = err.to_string();
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+    }
+}

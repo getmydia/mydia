@@ -66,6 +66,14 @@ pub fn enabled(config: &Config) -> bool {
 /// with a warning, which leaves the list empty.
 pub fn relay_urls(config: &Config) -> Result<Vec<String>, String> {
     let resolved = config.resolve_def(&RELAY_URLS);
+    let texts = match &resolved.value {
+        None | Some(Value::Null | Value::String(_)) => true,
+        Some(Value::Array(items)) => items.iter().all(|item| item.is_string() || item.is_null()),
+        Some(_) => false,
+    };
+    if !texts && resolved.source != Source::Database {
+        return Err("remote_access.relay_urls must be a list of https URLs".to_owned());
+    }
     let urls = list_of(resolved.value.as_ref());
     let bad: Vec<&str> = urls
         .iter()

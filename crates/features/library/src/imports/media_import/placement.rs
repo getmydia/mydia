@@ -528,6 +528,15 @@ async fn create_media_file_record(
     let relative_path = relative_to_library(path, &library_path.path);
     let (quality, release_group) = filename_quality(path);
     let supersedes_media_file_id = supersede_target(lib, ctx, media_item_id, episode_id).await?;
+    // Read before the row exists: a failure here is retried, and one after it
+    // would leave the import without its event.
+    let show = match (&ctx.item, episode.or(ctx.episode.as_ref())) {
+        (None, Some(episode)) => media_items::Entity::find_by_id(episode.media_item_id)
+            .one(lib.db.conn())
+            .await
+            .map_err(|_| ImportError::DatabaseError)?,
+        _ => None,
+    };
     let metadata = json!({
         "imported_from_download_id": ctx.download.id,
         "imported_at": lib.clock.now().to_rfc3339_opts(SecondsFormat::Secs, true),
@@ -592,7 +601,9 @@ async fn create_media_file_record(
             return Err(ImportError::DatabaseError);
         }
     };
-    publish_file_imported(lib, ctx, episode, &saved).await;
+    if let Some(item) = ctx.item.as_ref().or(show.as_ref()) {
+        publish_file_imported(lib, item, &saved);
+    }
     if let Some(episode_id) = saved.episode_id {
         ensure_episode_link(lib, saved.id, episode_id, now).await?;
     }
@@ -610,23 +621,7 @@ async fn create_media_file_record(
 /// `Events.file_imported/4`, which Elixir defined and never called. Published
 /// for a new row only, so a retry that finds the file already imported, or an
 /// early import followed by the full one, reports each file once.
-async fn publish_file_imported(
-    lib: &Library,
-    ctx: &super::ImportContext,
-    episode: Option<&episodes::Model>,
-    file: &media_files::Model,
-) {
-    let show = match (&ctx.item, episode.or(ctx.episode.as_ref())) {
-        (None, Some(episode)) => media_items::Entity::find_by_id(episode.media_item_id)
-            .one(lib.db.conn())
-            .await
-            .ok()
-            .flatten(),
-        _ => None,
-    };
-    let Some(item) = ctx.item.as_ref().or(show.as_ref()) else {
-        return;
-    };
+fn publish_file_imported(lib: &Library, item: &media_items::Model, file: &media_files::Model) {
     let file_path = file
         .relative_path
         .as_deref()

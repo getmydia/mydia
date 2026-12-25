@@ -1082,8 +1082,17 @@ async fn list_jobs(
                 if acquire(config, Provider::RealDebrid).is_err() {
                     continue;
                 }
-                if let Ok(job) = rd_job(config, id).await {
-                    jobs.push(job);
+                match rd_job(config, id).await {
+                    Ok(job) => jobs.push(job),
+                    // Nobody answered, which says nothing about the job: left
+                    // out of the list, it would be reported as gone.
+                    Err(
+                        error @ (ClientError::ConnectionFailed(_)
+                        | ClientError::Timeout(_)
+                        | ClientError::NetworkError(_)
+                        | ClientError::InvalidConfig(_)),
+                    ) => return Err(error),
+                    Err(_) => {}
                 }
             }
             Ok(jobs)
@@ -1249,10 +1258,11 @@ async fn pm_folder_urls(
                 }
             }
             Some("folder") => {
-                if let Some(id) = entry.get("id")
-                    && let Ok(mut nested) = Box::pin(pm_folder_urls(config, id)).await
-                {
-                    urls.append(&mut nested);
+                // A folder that cannot be listed fails the whole fetch, which
+                // is tried again: without it the download would end up
+                // finished with files missing.
+                if let Some(id) = entry.get("id") {
+                    urls.append(&mut Box::pin(pm_folder_urls(config, id)).await?);
                 }
             }
             _ => {}

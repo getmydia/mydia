@@ -206,6 +206,10 @@ impl Settings {
         }
         self.check_auth_change(key, None)?;
         self.check_def_removal(def)?;
+        let before = config_settings::Entity::find()
+            .filter(config_settings::Column::Key.eq(key))
+            .all(self.db.conn())
+            .await?;
         let deleted = config_settings::Entity::delete_many()
             .filter(config_settings::Column::Key.eq(key))
             .exec(self.db.conn())
@@ -213,7 +217,12 @@ impl Settings {
         if deleted.rows_affected == 0 {
             return Err(SettingsError::NoOverride);
         }
-        self.reloaded(key).await?;
+        // The row can hide an unusable value in the YAML file. Left deleted,
+        // the next start would refuse to boot on that value.
+        if let Err(error) = self.reloaded(key).await {
+            self.restore(vec![key.to_owned()], before).await?;
+            return Err(error);
+        }
         Ok(self.resolve(def))
     }
 

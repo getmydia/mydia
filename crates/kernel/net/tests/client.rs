@@ -545,3 +545,19 @@ async fn a_metered_client_counts_a_request_that_fails() {
     assert!(client.raw(request).await.is_err());
     assert!(meter.elapsed() >= limit, "{:?}", meter.elapsed());
 }
+
+#[tokio::test]
+async fn a_raw_request_carries_utf8_header_values() {
+    let port = serve(Router::new().fallback(any(|req: Request| async move {
+        String::from_utf8(req.headers()["title"].as_bytes().to_vec()).unwrap()
+    })))
+    .await;
+    let request = RawRequest::method(
+        mydia_net::Method::Get,
+        format!("http://127.0.0.1:{port}/"),
+        TIMEOUT,
+    )
+    .header("title".to_owned(), "Caf\u{e9}".to_owned());
+    let reply = Client::direct().raw(request).await.unwrap();
+    assert_eq!(reply.body, "Caf\u{e9}".as_bytes());
+}

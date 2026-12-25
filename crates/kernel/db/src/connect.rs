@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
-use sea_orm::{ConnectOptions, ConnectionTrait as _, Database, DatabaseConnection};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait as _, Database, DatabaseConnection, DbBackend, Statement,
+};
 
 use crate::DbError;
 
@@ -178,20 +180,40 @@ impl Db {
     /// close, and with it SQLite's own checkpoint, from happening.
     pub async fn close(&self) {
         let close = async {
-            if self.backend == Backend::Sqlite
-                && let Err(error) = self
-                    .conn
-                    .execute_unprepared("PRAGMA wal_checkpoint(TRUNCATE)")
-                    .await
-            {
-                tracing::warn!(%error, "Could not fold the write-ahead log into the database");
+            if self.backend == Backend::Sqlite {
+                self.checkpoint().await;
             }
             if let Err(error) = self.conn.clone().close().await {
                 tracing::warn!(%error, "Could not close the database");
             }
         };
         if tokio::time::timeout(CLOSE_TIMEOUT, close).await.is_err() {
-            tracing::warn!("Database connections were still in use at shutdown");
+            tracing::warn!(
+                "Database connections were still in use at shutdown. On SQLite, copy any \
+                 -wal file left beside the database along with it"
+            );
+        }
+    }
+
+    /// A checkpoint that a reader or writer kept from finishing is no error to
+    /// SQLite: it says so in the `busy` column.
+    async fn checkpoint(&self) {
+        let statement = Statement::from_string(
+            DbBackend::Sqlite,
+            "PRAGMA wal_checkpoint(TRUNCATE)".to_owned(),
+        );
+        let busy = match self.conn.query_one_raw(statement).await {
+            Ok(row) => row.and_then(|row| row.try_get_by_index::<i32>(0).ok()),
+            Err(error) => {
+                tracing::warn!(%error, "Could not fold the write-ahead log into the database");
+                return;
+            }
+        };
+        if busy.is_some_and(|busy| busy != 0) {
+            tracing::warn!(
+                "The write-ahead log was not fully folded into the database. Copy the -wal \
+                 file beside the database along with it"
+            );
         }
     }
 }

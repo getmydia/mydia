@@ -365,27 +365,36 @@ async fn validate_download_url(config: &AdapterConfig, raw: &str) -> Result<Stri
     if parsed.scheme() != "https" {
         return Err(ClientError::api_error("non-HTTPS URL refused"));
     }
-    if private_host(&config.other_net()?, &parsed, host).await {
-        return Err(ClientError::api_error("private/link-local host refused"));
-    }
+    public_host(&config.other_net()?, &parsed, host).await?;
     Ok(parsed.to_string())
 }
 
-/// Whether `host` is, or resolves to, a private address. The name is looked up
-/// where the download will go (through the VPN when it carries the request); a
-/// failed lookup passes, and the download itself then fails.
-async fn private_host(net: &mydia_net::Client, url: &url::Url, host: &str) -> bool {
+/// Refuses a `host` that is, or resolves to, a private address. The name is
+/// looked up where the download will go (through the VPN when it carries the
+/// request). One that does not resolve here is refused too, since a proxy
+/// could still resolve it to a private address.
+async fn public_host(
+    net: &mydia_net::Client,
+    url: &url::Url,
+    host: &str,
+) -> Result<(), ClientError> {
+    let refused = || ClientError::api_error("private/link-local host refused");
     let trimmed = host.trim_start_matches('[').trim_end_matches(']');
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("localhost") || trimmed == "::1" {
-        return true;
+        return Err(refused());
     }
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
-        return !is_public_ip(ip);
+        return if is_public_ip(ip) {
+            Ok(())
+        } else {
+            Err(refused())
+        };
     }
-    matches!(
-        net.resolve(url, AddressPolicy::PublicOnly).await,
-        Err(GateError::Blocked(_))
-    )
+    match net.resolve(url, AddressPolicy::PublicOnly).await {
+        Ok(_) => Ok(()),
+        Err(GateError::Blocked(_)) => Err(refused()),
+        Err(error) => Err(ClientError::connection_failed(error.to_string())),
+    }
 }
 
 fn is_public_ip(ip: IpAddr) -> bool {
@@ -860,9 +869,37 @@ mod tests {
         }
     }
 
+    /// Listed without the folder, the download would finish with files missing.
+    #[tokio::test]
+    async fn a_nested_folder_that_cannot_be_listed_fails_the_lookup() {
+        use axum::extract::RawQuery;
+        let router = axum::Router::new().fallback(|RawQuery(query): RawQuery| async move {
+            axum::Json(if query.is_some_and(|query| query.contains("root")) {
+                json!({"status": "success", "content": [
+                    {"type": "file", "link": "https://files.example.test/a"},
+                    {"type": "folder", "id": "inner"},
+                ]})
+            } else {
+                json!({"status": "error", "message": "try again"})
+            })
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        let mut config = adapter_config(None);
+        config.connection_settings = json!({"provider": "premiumize", "base_url": base});
+        super::super::pm_folder_urls(&config, &json!("root"))
+            .await
+            .unwrap_err();
+    }
+
     #[tokio::test]
     async fn validates_download_urls_unless_the_provider_base_is_local() {
         let strict = adapter_config(Some("https://api.real-debrid.com/rest/1.0"));
+        // A proxy might still resolve a name that does not resolve here.
+        validate_download_url(&strict, "https://hoster.invalid/file")
+            .await
+            .unwrap_err();
         let error = validate_download_url(&strict, "http://hoster.example/file")
             .await
             .unwrap_err();

@@ -644,3 +644,30 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
         assert_eq!(error, expected, "HTTP {status} body {body:?}");
     }
 }
+
+/// A provider nobody can reach says nothing about its downloads: an empty list
+/// would report every one of them as gone.
+#[tokio::test]
+async fn an_unreachable_real_debrid_fails_the_listing() {
+    let adapter = adapter_for(ClientType::Debrid);
+    let opts = mydia_downloads::model::ListOptions {
+        tracked_ids: vec!["job-1".to_owned()],
+        ..Default::default()
+    };
+    let unreachable = rd_error_config("http://127.0.0.1:9", "unreachable-key".to_owned());
+    let error = adapter
+        .list_torrents(&unreachable, &opts)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ClientError::ConnectionFailed(_)), "{error}");
+
+    let answers = Router::new().fallback(|| async { StatusCode::NOT_FOUND });
+    let known = rd_error_config(&spawn_router(answers).await, "answers-key".to_owned());
+    assert!(
+        adapter
+            .list_torrents(&known, &opts)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

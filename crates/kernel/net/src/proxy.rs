@@ -175,22 +175,22 @@ pub fn validate_declared(config: &Config) -> Result<(), ConfigError> {
     if !matches!(resolved.source, Source::Env | Source::Yaml) {
         return Ok(());
     }
-    let Some(raw) = present(resolved.value.as_ref().and_then(Value::as_str)) else {
-        return Ok(());
+    let reason = match &resolved.value {
+        None | Some(Value::Null) => return Ok(()),
+        Some(Value::String(raw)) => match present(Some(raw)).map(|raw| parse_url(&raw)) {
+            Some(Err(error)) => error.reason(),
+            _ => return Ok(()),
+        },
+        Some(_) => "must be one URL".to_owned(),
     };
-    parse_url(&raw)
-        .map(|_| ())
-        .map_err(|error| ConfigError::Section {
-            section: "proxy".to_owned(),
-            message: format!(
-                "`proxy.url`{} {}",
-                resolved
-                    .env_var
-                    .map(|var| format!(" (environment variable {var})"))
-                    .unwrap_or_default(),
-                error.reason()
-            ),
-        })
+    let variable = resolved
+        .env_var
+        .map(|var| format!(" (environment variable {var})"))
+        .unwrap_or_default();
+    Err(ConfigError::Section {
+        section: "proxy".to_owned(),
+        message: format!("`proxy.url`{variable} {reason}"),
+    })
 }
 
 impl ProxyRule {
