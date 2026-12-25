@@ -69,8 +69,6 @@ let
     MYDIA_GENERATED_DIR = "${cfg.dataDir}/generated";
     LOG_LEVEL = cfg.logLevel;
     PORT = toString cfg.port;
-    URL_HOST = cfg.host;
-    LISTEN_ADDRESS = cfg.listenAddress;
     DATABASE_TYPE = cfg.database.type;
   } // optionalAttrs (config.time.timeZone != null) {
     TZ = config.time.timeZone;
@@ -146,21 +144,25 @@ let
     }
   '';
 
+  # The host and listenAddress options, unless extraEnvironment or an
+  # EnvironmentFile sets the variable. That can be under its deprecated name,
+  # which would lose to the new one if both were set.
+  addressDefaults = ''
+    if [ -z "''${URL_HOST-}''${PHX_HOST-}" ]; then
+      export URL_HOST=${lib.escapeShellArg cfg.host}
+    fi
+    if [ -z "''${LISTEN_ADDRESS-}''${PHX_IP-}" ]; then
+      export LISTEN_ADDRESS=${lib.escapeShellArg cfg.listenAddress}
+    fi
+  '';
+
   startScript = pkgs.writeShellScript "mydia-start" ''
     set -euo pipefail
     ${loadSecret}
     ${lib.concatMapStrings (name: ''
       load_secret ${name} "$CREDENTIALS_DIRECTORY/${name}"
     '') (lib.attrNames serverSecrets)}
-    # A deprecated name in extraEnvironment or an EnvironmentFile still
-    # overrides the option: the server prefers the new name, so drop the new
-    # one while it only holds the option's value.
-    if [ -n "''${PHX_HOST-}" ] && [ "''${URL_HOST-}" = ${lib.escapeShellArg cfg.host} ]; then
-      unset URL_HOST
-    fi
-    if [ -n "''${PHX_IP-}" ] && [ "''${LISTEN_ADDRESS-}" = ${lib.escapeShellArg cfg.listenAddress} ]; then
-      unset LISTEN_ADDRESS
-    fi
+    ${addressDefaults}
     exec ${lib.getExe' cfg.package "mydia"} serve
   '';
 
@@ -180,6 +182,7 @@ let
     ${lib.concatStrings (lib.mapAttrsToList (name: value: ''
       export ${name}=${lib.escapeShellArg value}
     '') (baseEnvironment // cfg.extraEnvironment))}
+    ${addressDefaults}
     ${lib.concatStrings (lib.mapAttrsToList (name: file: ''
       load_secret ${name} ${lib.escapeShellArg file}
     '') baseSecrets)}

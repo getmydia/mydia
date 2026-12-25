@@ -744,11 +744,12 @@ Some variables were named after parts of the server that Mydia used before 1.0.
 They have new names. The old ones are deprecated, but they keep working and there
 is no plan to remove them, so an existing setup needs no change.
 
-!!! warning "Check for a `SECRET_KEY` you already set"
-    If the container already gets a `SECRET_KEY` meant for something else, for
-    example from a shared `.env` file, Mydia now uses it instead of
-    `SECRET_KEY_BASE`, and authenticator codes stop working. Remove it, or give it
-    the value of `SECRET_KEY_BASE`, before you upgrade.
+!!! warning "Check for a `SECRET_KEY` or `JWT_SECRET_KEY` you already set"
+    If the container already gets one of these for something else, for example from a
+    shared `.env` file, Mydia now uses it instead of the old name. A different
+    `SECRET_KEY` stops authenticator codes from working, and a different
+    `JWT_SECRET_KEY` signs everyone out. Remove it, or give it the value of the old
+    variable, before you upgrade.
 
 | Deprecated | Use instead |
 |------------|-------------|

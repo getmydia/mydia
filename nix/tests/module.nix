@@ -242,6 +242,7 @@ pkgs.testers.nixosTest {
           remote.wait_until_succeeds(f"curl -sf {api}/health", timeout=60)
           # PHX_IP from the EnvironmentFile, not the listenAddress default.
           remote.succeed("ss -Hltn 'sport = :4000' | grep -F 0.0.0.0:4000")
+          machine.succeed("ss -Hltn 'sport = :4000' | grep -F 127.0.0.1:4000")
           create_user_and_sign_in(remote)
           machine.succeed(
               "sudo -u postgres psql -tAc 'SELECT DISTINCT ssl FROM pg_stat_ssl JOIN pg_stat_activity"
