@@ -3593,6 +3593,12 @@ You can switch from any release, 0.1 or later, without updating to 0.21 first.</
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>postgres<span class="w"> </span>pg_dump<span class="w"> </span>-U<span class="w"> </span>mydia<span class="w"> </span>mydia<span class="w"> </span>&gt;<span class="w"> </span>mydia.sql
 </code></pre></div>
 </li>
+<li>
+<p><strong>Check for a <code>config.yml</code> in <code>/config</code>.</strong> The 0.21 image never read it; the
+   Rust server does. Settings you saved in the web UI and environment variables
+   still override it, but remove or fix a file you had forgotten: one with
+   invalid YAML or values stops the server from starting.</p>
+</li>
 </ol>
 <p>If you run a version before 0.14, also read
 <a href="#coming-from-a-version-before-014">Coming from a version before 0.14</a>.</p>
@@ -3602,6 +3608,8 @@ or its download client and automatic searches turned off in the copy. Two
 servers with the same settings would both download and import.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>cp<span class="w"> </span>-a<span class="w"> </span>./config/mydia-before-rust<span class="w"> </span>./config/mydia-copy
 </code></pre></div>
+<p>If you fixed or removed a <code>config.yml</code> above, do the same in
+<code>./config/mydia-copy</code>. Leave the backup as it is.</p>
 <div class="admonition danger">
 <p class="admonition-title">PostgreSQL: copy the database too</p>
 <p>Copying <code>/config</code> does not copy a PostgreSQL database. With your usual

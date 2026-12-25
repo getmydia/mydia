@@ -3705,11 +3705,18 @@
 <p>Settings configured through the Admin UI are stored in the database and persist across restarts.</p>
 <p>Access via <strong>Admin &gt; System &gt; Settings</strong>.</p>
 <h3 id="3-yaml-configuration-file">3. YAML Configuration File</h3>
-<p>Place a <code>config.yml</code> file in the <code>/config</code> directory:</p>
+<p>In Docker, place a <code>config.yml</code> file in the <code>/config</code> directory:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># /config/config.yml</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">movies_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/media/movies</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nt">tv_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/media/tv</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">media</span><span class="p">:</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">movies_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/media/movies</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">tv_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/media/tv</span>
 </code></pre></div>
+<p>Restart Mydia after changing the file. The log says at startup which file was read, or where Mydia looked when there is none. Keys must be nested under their section as shown: a key in the wrong place is ignored without an error.</p>
+<p>Outside Docker, Mydia reads <code>config/config.yml</code> in its working directory. To use another file, set <code>MYDIA_CONFIG_FILE</code> or start Mydia with <code>--config &lt;path&gt;</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The Docker image reads <code>/config/config.yml</code> since 1.0. Mydia 0.21 and earlier images do not; use <a href="../environment-variables/">environment variables</a> there. A file mounted at <code>/app/config/config.yml</code> is still read when <code>/config/config.yml</code> does not exist.</p>
+</div>
 <h3 id="4-schema-defaults-lowest-priority">4. Schema Defaults (Lowest Priority)</h3>
 <p>Built-in defaults are used when no other configuration is specified.</p>
 <h2 id="configuration-precedence">Configuration Precedence</h2>
@@ -3717,7 +3724,7 @@
 <ol>
 <li><strong>Environment Variables</strong> - Override everything</li>
 <li><strong>Database Settings</strong> - Configured via Admin UI</li>
-<li><strong>YAML File</strong> - From <code>config/config.yml</code></li>
+<li><strong>YAML File</strong> - From <code>config.yml</code></li>
 <li><strong>Schema Defaults</strong> - Built-in defaults</li>
 </ol>
 <p>Configuration is validated when the application starts, before the rest of the
