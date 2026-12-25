@@ -7,7 +7,7 @@ autotests = false
 
 [dependencies]
 async-trait.workspace = true
-axum.workspace = true
+axum = { workspace = true, features = ["matched-path"] }
 mydia-config = { path = "../config" }
 mydia-core = { path = "../core" }
 mydia-db = { path = "../db" }

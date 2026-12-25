@@ -675,7 +675,7 @@ Send Mydia's outbound internet requests (indexers, metadata, torrent file fetche
 
 The standard proxy URL variables are used only when no proxy URL is set anywhere in Mydia: not in the YAML config, not under **Admin > System > Settings**, and not in `MYDIA_PROXY_URL`. Mydia then uses the first one that is set: `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`. The bypass list is resolved separately: when no bypass list is set in Mydia, it falls back to `NO_PROXY`, then `no_proxy`, whichever proxy URL is in use. Among Mydia's own settings, the `MYDIA_` variables win over **Admin > System > Settings**, which wins over the YAML config.
 
-An unusable `MYDIA_PROXY_URL` is rejected with an error at startup. An unusable `HTTPS_PROXY` or `HTTP_PROXY` (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.
+An unusable `MYDIA_PROXY_URL` is rejected with an error at startup, unless the built-in VPN is the proxy, which leaves the URL unused. An unusable `HTTPS_PROXY` or `HTTP_PROXY` (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.
 
 !!! warning "Upgrading"
     If your container already sets `HTTPS_PROXY` or `HTTP_PROXY`, Mydia starts using it after you upgrade. Add the hosts that should stay direct to `NO_PROXY` or `MYDIA_PROXY_BYPASS` first.

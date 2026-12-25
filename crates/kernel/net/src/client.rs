@@ -665,7 +665,8 @@ impl Client {
             builder = builder.header(reqwest::header::CONTENT_TYPE, content_type.as_str());
         }
         for (name, value) in &request.headers {
-            builder = builder.header(name.as_str(), value.as_str());
+            // As bytes: a `&str` value may only hold visible ASCII.
+            builder = builder.header(name.as_str(), value.as_bytes());
         }
         if let Some(body) = &request.body {
             builder = builder.body(body.clone());

@@ -29,7 +29,7 @@ on:
         description: 'Version tag of an existing draft release (e.g., v1.0.0). Ignored when dry_run is set.'
         required: false
       dry_run:
-        description: 'Build, sign and notarize every platform without publishing, pushing images or uploading to stores'
+        description: 'Build every platform without publishing, pushing images or uploading to stores (the macOS player is not signed or notarized)'
         type: boolean
         default: false
       accept_drift:

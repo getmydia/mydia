@@ -127,13 +127,13 @@ evidence = [
     "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "proxy.url (MYDIA_PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. An unusable URL is logged and ignored, leaving requests direct, as Elixir."
+notes = "proxy.url (MYDIA_PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. Deviation: a declared (environment or YAML) URL that is unusable refuses to start, where Elixir logs it and connects directly; an unusable stored one is still logged and ignored."
 
 [[entry]]
 id = "config:server.guardian_secret_key"
 status = "verified"
 evidence = [
-    "mydia-server::integration::boot::boot_refuses_short_guardian_secret",
+    "mydia-server::integration::boot::boot_refuses_short_secrets",
     "mydia-accounts::integration::crypto::verifies_elixir_guardian_token",
 ]
 notes = "Boot refuses an unset key or one shorter than 32 characters after trimming (Elixir's production check); the raw, untrimmed bytes sign tokens."

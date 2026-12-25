@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { copyText } from "../../app/clipboard";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { AdminPage } from "../small_admin/AdminPage";
@@ -335,9 +336,10 @@ export function AdminRemoteAccessPage() {
                         type="button"
                         className="link link-hover hidden lg:flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/60"
                         title={t("Copy Node ID: %{id}", { id: c.node_id })}
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(c.node_id ?? "");
-                          showFlash({ kind: "info", text: t("Node ID copied to clipboard") });
+                        onClick={async () => {
+                          if (await copyText(c.node_id ?? "")) {
+                            showFlash({ kind: "info", text: t("Node ID copied to clipboard") });
+                          }
                         }}
                       >
                         <code className="font-mono">{c.node_id.slice(0, 8)}</code>

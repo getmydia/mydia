@@ -21,6 +21,7 @@ struct Inner {
     validators: Vec<ConfigValidator>,
     /// Serializes reloads, so a slower, older read never replaces a newer one.
     reload: tokio::sync::Mutex<()>,
+    writes: tokio::sync::Mutex<()>,
 }
 
 impl ConfigHandle {
@@ -39,12 +40,20 @@ impl ConfigHandle {
                 opts,
                 validators,
                 reload: tokio::sync::Mutex::new(()),
+                writes: tokio::sync::Mutex::new(()),
             }),
         }
     }
 
     pub fn current(&self) -> Arc<Config> {
         self.inner.config.load_full()
+    }
+
+    /// Held by a settings write from before it changes a stored row until the
+    /// reload that follows, and the undo when that fails, are done: an undo
+    /// must not erase another write. [`reload`](Self::reload) does not take it.
+    pub async fn lock_writes(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.inner.writes.lock().await
     }
 
     /// Re-reads every layer and swaps the result in. The kernel `server`

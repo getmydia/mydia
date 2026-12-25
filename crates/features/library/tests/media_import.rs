@@ -21,6 +21,7 @@ use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
+use mydia_events::activity::ActivityRecord;
 use mydia_jobs::{Job, JobState, JobState as State, Jobs, Outcome, UniqueStates, Worker as _};
 use mydia_library::Library;
 use mydia_library::hooks::{
@@ -142,6 +143,7 @@ struct Env {
     notifier: RecordingNotifier,
     lib: Library,
     jobs: Jobs,
+    events: EventBus,
 }
 
 async fn env(backend: mydia_db::Backend, kind: &str) -> Env {
@@ -184,7 +186,8 @@ async fn env_at(
     let upgrade = UpgradeDownloadsFixture::default();
     let notifier = RecordingNotifier::default();
     let clock = Arc::new(FixedClock::new(now()));
-    let lib = Library::new(db.clone(), clock.clone(), EventBus::new(16))
+    let events = EventBus::new(16);
+    let lib = Library::new(db.clone(), clock.clone(), events.clone())
         .with_library_paths(paths)
         .with_download_importer(Arc::new(importer.clone()))
         .with_upgrade_downloads(Arc::new(upgrade.clone()))
@@ -206,7 +209,17 @@ async fn env_at(
         notifier,
         lib,
         jobs,
+        events,
     }
+}
+
+/// The `media_file.imported` entries published since `rx` subscribed.
+fn imported_events(
+    rx: &mut tokio::sync::broadcast::Receiver<ActivityRecord>,
+) -> Vec<ActivityRecord> {
+    std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|record| record.kind == "media_file.imported")
+        .collect()
 }
 
 impl Env {
@@ -1069,5 +1082,105 @@ async fn files_with_only_an_episode_number_use_the_shows_only_season() {
                 assert_eq!(file["parsed_episode"], 13);
             }
         }
+    }
+}
+
+#[tokio::test]
+async fn an_import_publishes_one_media_file_imported_per_new_file() {
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx
+            .insert_movie(Item::new("Harbor Lights").year(2021).library(e.lp_id))
+            .await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+        let source = write_source(&e, "Harbor.Lights.2021.1080p.x264.mkv", b"video-bytes");
+        e.importer.set_files(vec![source]);
+        let mut rx = e.events.subscribe::<ActivityRecord>();
+        let args = json!({"download_id": download_id, "partial": false});
+        assert_eq!(e.perform(args.clone(), 1, 1000).await, Outcome::Ok);
+
+        let events = imported_events(&mut rx);
+        assert_eq!(events.len(), 1, "{backend:?}: {events:?}");
+        let event = &events[0];
+        assert_eq!(event.category, "media");
+        assert_eq!(event.actor_type.as_deref(), Some("job"));
+        assert_eq!(event.actor_id.as_deref(), Some("media_import"));
+        assert_eq!(event.resource_type.as_deref(), Some("media_item"));
+        assert_eq!(event.resource_id, Some(movie));
+        assert_eq!(
+            event.metadata,
+            json!({
+                "file_path": "Harbor.Lights.2021.1080p.x264.mkv",
+                "resolution": "1080p",
+                "codec": "x264",
+                "size": 11,
+                "media_title": "Harbor Lights",
+                "media_type": "movie",
+            })
+        );
+
+        // A retry finds the file in place and reports nothing new.
+        assert_eq!(e.perform(args, 2, 1000).await, Outcome::Ok);
+        assert_eq!(e.query("SELECT id FROM media_files").await.len(), 1);
+        assert!(imported_events(&mut rx).is_empty(), "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_early_import_and_the_full_one_publish_each_episode_once() {
+    for backend in backends() {
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = fx
+            .insert_show(Item::new("Quiet Harbor").library(e.lp_id))
+            .await;
+        let mut episodes = Vec::new();
+        for number in 1..=2 {
+            episodes.push(fx.insert_episode_with(show, &Episode::new(1, number)).await);
+        }
+        let download_id = Uuid::new_v4();
+        let mut rec = record(download_id, Some(show), None);
+        rec.completed_at = None;
+        rec.metadata = Some(json!({"season_pack": true, "season_number": 1}));
+        e.importer.state.lock().unwrap().record = Some(rec);
+        let first = write_source(&e, "Quiet.Harbor.S01E01.1080p.mkv", b"episode-one");
+        let second = write_source(&e, "Quiet.Harbor.S01E02.1080p.mkv", b"episode-two!");
+        let mut rx = e.events.subscribe::<ActivityRecord>();
+        let early = json!({
+            "download_id": download_id,
+            "target_files": [{"path": first.path, "episode_id": episodes[0]}],
+            "partial": true,
+        });
+        assert_eq!(e.perform(early, 1, 1000).await, Outcome::Ok);
+        let names = |events: Vec<ActivityRecord>| -> Vec<Value> {
+            events
+                .into_iter()
+                .inspect(|event| {
+                    assert_eq!(event.resource_id, Some(show));
+                    assert_eq!(event.metadata["media_title"], "Quiet Harbor");
+                    assert_eq!(event.metadata["media_type"], "tv_show");
+                })
+                .map(|event| event.metadata["file_path"].clone())
+                .collect()
+        };
+        assert_eq!(
+            names(imported_events(&mut rx)),
+            ["Quiet.Harbor.S01E01.1080p.mkv"],
+            "{backend:?}"
+        );
+
+        if let Some(rec) = e.importer.state.lock().unwrap().record.as_mut() {
+            rec.completed_at = Some(now());
+        }
+        e.importer.set_files(vec![first, second]);
+        let full = json!({"download_id": download_id, "partial": false});
+        assert_eq!(e.perform(full, 1, 1000).await, Outcome::Ok);
+        assert_eq!(
+            names(imported_events(&mut rx)),
+            ["Quiet.Harbor.S01E02.1080p.mkv"],
+            "{backend:?}"
+        );
     }
 }

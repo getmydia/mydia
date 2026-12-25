@@ -95,6 +95,10 @@ impl Feature for AccountsFeature {
     /// Picks up the `DeviceDirectory` hook and starts the rate limiter's
     /// sweep.
     fn start(&self, state: &AppState) {
+        let config = state.config.current();
+        if let Ok(server) = config.section::<mydia_config::ServerConfig>() {
+            oidc::OidcConfig::from_config(&config).log(&server);
+        }
         if let Some(authenticator) = state.services.get::<AccountsAuthenticator>() {
             authenticator.set_devices(state.services.get::<dyn DeviceDirectory>());
             authenticator.set_oidc_transport(state.services.get::<dyn OidcTransport>());

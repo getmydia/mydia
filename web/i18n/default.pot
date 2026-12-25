@@ -4396,6 +4396,7 @@ msgstr ""
 msgid "Cooling down until %{time}"
 msgstr ""
 
+#: web/src/features/accounts/SetupPage.tsx
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/streaming/CopyStreamLink.tsx
 msgid "Copied"
@@ -4428,6 +4429,10 @@ msgstr ""
 
 #: web/src/features/accounts/AdminApiKeysPage.tsx
 msgid "Copy key"
+msgstr ""
+
+#: web/src/features/accounts/SetupPage.tsx
+msgid "Copy password"
 msgstr ""
 
 #: web/src/features/streaming/CopyStreamLink.tsx
@@ -4476,6 +4481,10 @@ msgstr ""
 
 #: web/src/features/streaming/CopyStreamLink.tsx
 msgid "Could not copy the link"
+msgstr ""
+
+#: web/src/features/accounts/SetupPage.tsx
+msgid "Could not copy. Select the password and copy it yourself."
 msgstr ""
 
 #: web/src/features/collections/NewSectionPage.tsx

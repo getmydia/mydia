@@ -17,7 +17,8 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::clients::adapter_for;
+use crate::clients::debrid::WhenLimited;
+use crate::clients::{ClientError, adapter_for};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
 use crate::model::{
@@ -48,6 +49,10 @@ pub struct ListDownloads {
     /// `client_status_wait` (~2 s) per client and fall back to its last
     /// cached status. Pages pass it; jobs acting on status must not.
     pub bounded: bool,
+    /// Waits, for minutes if need be, while a debrid provider's request
+    /// budget is used up. Without it a listing that does not fit falls back
+    /// to the last cached status. Only a job may set it, never a request.
+    pub background: bool,
 }
 
 /// Fields for creating a tracked download record.
@@ -90,7 +95,7 @@ enum ClientState {
 enum PollOutcome {
     Reachable(HashMap<String, DownloadStatus>),
     Debrid(Vec<crate::clients::debrid::ProviderJob>),
-    Error(crate::clients::ClientError),
+    Error(ClientError),
     TimedOut,
     Unreachable,
 }
@@ -101,18 +106,27 @@ async fn poll_client(
     adapter_config: &crate::clients::AdapterConfig,
     tracked_ids: Vec<String>,
     limit: Option<Duration>,
+    background: bool,
 ) -> PollOutcome {
     if client_type == ClientType::Debrid {
-        let call = crate::clients::debrid::list_provider_jobs(adapter_config, &tracked_ids);
+        let limited = if background {
+            WhenLimited::Wait
+        } else {
+            WhenLimited::GiveUp
+        };
+        let call =
+            crate::clients::debrid::list_provider_jobs(adapter_config, &tracked_ids, limited);
         return if let Some(wait) = limit {
             match tokio::time::timeout(wait, call).await {
                 Ok(Ok(jobs)) => PollOutcome::Debrid(jobs),
+                Ok(Err(ClientError::Timeout(_))) => PollOutcome::TimedOut,
                 Ok(Err(error)) => PollOutcome::Error(error),
                 Err(_elapsed) => PollOutcome::TimedOut,
             }
         } else {
             match call.await {
                 Ok(jobs) => PollOutcome::Debrid(jobs),
+                Err(ClientError::Timeout(_)) if !background => PollOutcome::TimedOut,
                 Err(error) => PollOutcome::Error(error),
             }
         };
@@ -729,8 +743,9 @@ impl Downloads {
         &self,
         configs: &[ClientConfig],
         downloads: &[downloads::Model],
-        bounded: bool,
+        options: &ListDownloads,
     ) -> HashMap<String, ClientPoll> {
+        let background = options.background;
         let permits = Arc::new(Semaphore::new(MAX_CLIENT_POLL_CONCURRENCY));
         let mut tasks = JoinSet::new();
         for config in configs.iter().filter(|c| c.enabled) {
@@ -741,14 +756,15 @@ impl Downloads {
                 .filter_map(|d| d.download_client_id.clone())
                 .collect();
             let client_type = config.client_type;
-            let adapter_config = config.adapter_config();
-            let limit = bounded.then_some(self.status_wait);
+            let adapter_config = self.adapter_config(config);
+            let limit = options.bounded.then_some(self.status_wait);
             let permits = Arc::clone(&permits);
             tasks.spawn(async move {
                 let Ok(_permit) = permits.acquire_owned().await else {
                     return (name, PollOutcome::Unreachable);
                 };
-                let outcome = poll_client(client_type, &adapter_config, tracked_ids, limit).await;
+                let outcome =
+                    poll_client(client_type, &adapter_config, tracked_ids, limit, background).await;
                 (name, outcome)
             });
         }
@@ -1019,7 +1035,7 @@ impl Downloads {
             return Ok(filter_download_views(views, options.filter.as_deref()));
         }
 
-        let polls = self.poll_clients(&enabled, &rows, options.bounded).await;
+        let polls = self.poll_clients(&enabled, &rows, options).await;
         let mut views = Vec::with_capacity(rows.len());
         for row in &rows {
             let metadata = parse_metadata(row.metadata.as_deref());

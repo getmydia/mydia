@@ -131,6 +131,10 @@ impl Feature for PluginsFeature {
         api::routes()
     }
 
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        vec![runtime_config::validate_declarations]
+    }
+
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         api::Doc::openapi()
     }

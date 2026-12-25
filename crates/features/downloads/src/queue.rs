@@ -65,7 +65,7 @@ impl Downloads {
         let client_id = download.download_client_id.clone().unwrap_or_default();
         adapter
             .remove_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(&config),
                 &client_id,
                 crate::model::RemoveOptions { delete_files },
             )
@@ -132,7 +132,7 @@ impl Downloads {
         {
             let _ = adapter
                 .remove_torrent(
-                    &config.adapter_config(),
+                    &self.adapter_config(&config),
                     client_id,
                     crate::model::RemoveOptions { delete_files: true },
                 )
@@ -225,7 +225,7 @@ impl Downloads {
         })?;
         adapter
             .pause_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(&config),
                 download.download_client_id.as_deref().unwrap_or_default(),
             )
             .await?;
@@ -257,7 +257,7 @@ impl Downloads {
         })?;
         adapter
             .resume_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(&config),
                 download.download_client_id.as_deref().unwrap_or_default(),
             )
             .await?;
@@ -289,7 +289,7 @@ impl Downloads {
         {
             let _ = adapter
                 .remove_torrent(
-                    &config.adapter_config(),
+                    &self.adapter_config(&config),
                     client_id,
                     crate::model::RemoveOptions { delete_files },
                 )

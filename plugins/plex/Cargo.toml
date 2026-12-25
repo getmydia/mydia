@@ -20,6 +20,10 @@ lto = true
 strip = true
 panic = "abort"
 
+# Its own workspace root, so cargo never walks up from a worktree nested in
+# another checkout into that checkout's workspace.
+[workspace]
+
 # Copied from rust-lints.toml; scripts/check-rust-lints.sh keeps it in sync.
 [lints.rust]
 unsafe_code = "deny"

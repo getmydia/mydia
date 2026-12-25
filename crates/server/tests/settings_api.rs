@@ -1489,3 +1489,53 @@ async fn general_masks_the_proxy_password() {
         }
     }
 }
+
+/// A stored value can hide an unusable one in the YAML file. Deleting it must
+/// not leave a configuration the next start refuses.
+#[tokio::test]
+async fn deleting_an_override_that_hides_an_unusable_value_keeps_it() {
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    insert(db.db(), "proxy.url", "http://proxy.example:3128", "proxy").await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    std::fs::write(&file, "proxy:\n  url: socks5://proxy.example:1080\n").unwrap();
+    let opts = LoadOptions {
+        config_file: file,
+        env: HashMap::new(),
+    };
+    let config = ConfigHandle::new_with_validators(
+        load(&opts, db.db()).await.unwrap(),
+        opts,
+        vec![mydia_net::validate_proxy],
+    );
+    let registry = mydia_server::settings_registry(&mydia_server::features()).unwrap();
+    let settings = mydia_settings::Settings::new(
+        db.db().clone(),
+        config,
+        Arc::new(registry),
+        EventBus::new(16),
+        Arc::new(FixedClock::new(DateTime::<Utc>::UNIX_EPOCH)),
+    );
+    settings.delete_override("proxy.url").await.unwrap_err();
+    let stored = || async {
+        config_settings::Entity::find()
+            .one(db.db().conn())
+            .await
+            .unwrap()
+            .unwrap()
+            .value
+    };
+    assert_eq!(stored().await.as_deref(), Some("http://proxy.example:3128"));
+
+    // Putting the row back never erases a write that arrived meanwhile.
+    for port in 4000..4010 {
+        let url = format!("http://proxy.example:{port}");
+        let (deleted, written) = tokio::join!(
+            settings.delete_override("proxy.url"),
+            settings.upsert("proxy.url", &url, None)
+        );
+        deleted.unwrap_err();
+        written.unwrap();
+        assert_eq!(stored().await, Some(url));
+    }
+}

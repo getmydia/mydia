@@ -564,6 +564,10 @@ impl Definitions {
         let id = &*model.id.0.to_string();
         let start = Instant::now();
         let failures = model.consecutive_failures.unwrap_or(0);
+        let engine = self
+            .engines
+            .as_ref()
+            .map_or(EngineKind::Builtin, CardigannEngines::active);
         let parsed = match cardigann::parse_definition(&model.definition) {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -576,6 +580,7 @@ impl Definitions {
                     network_ms: None,
                     rate_limited: None,
                 };
+                count_probe(runtime, model, engine, &result.status, start.elapsed());
                 self.record_health(model, &result, now).await?;
                 return Ok(Some(result));
             }
@@ -603,7 +608,8 @@ impl Definitions {
         if run.never_started {
             return Ok(None);
         }
-        let elapsed = start.elapsed().as_millis() as u64;
+        let took = start.elapsed();
+        let elapsed = took.as_millis() as u64;
         // The built-in engine does not measure it apart.
         let network_ms = Some(run.network_ms.map_or(elapsed, |ms| ms.max(0) as u64));
         if let Some(wait) = run.retry_after_ms {
@@ -660,8 +666,15 @@ impl Definitions {
                     rate_limited: Some(true),
                 }
             }
-            // Already parked, so there is nothing to record.
-            Err(IndexerError::LoginRequired(_)) => return Ok(Some(needs_login_result())),
+            // Already parked, so there is no health to record. Only the probe
+            // that found the login needs a person asked the tracker.
+            Err(IndexerError::LoginRequired(_)) => {
+                let result = needs_login_result();
+                if model.health_status.as_deref() != Some("needs_login") {
+                    count_probe(runtime, model, run.engine, &result.status, took);
+                }
+                return Ok(Some(result));
+            }
             Err(error @ IndexerError::AuthenticationFailed(_)) => CardigannTestResult {
                 success: false,
                 status: determine_health_status(false, 0, failures).to_owned(),
@@ -695,6 +708,7 @@ impl Definitions {
                 }
             }
         };
+        count_probe(runtime, model, run.engine, &result.status, took);
         self.record_health(model, &result, now).await?;
         Ok(Some(result))
     }
@@ -896,6 +910,24 @@ impl Definitions {
             rate_limited: None,
         })
     }
+}
+
+/// Counts one health probe for the metrics
+/// (`CardigannHealthCheck.record_health/3`).
+fn count_probe(
+    runtime: &RuntimeState,
+    model: &cardigann_definitions::Model,
+    engine: EngineKind,
+    status: &str,
+    took: std::time::Duration,
+) {
+    let outcome = match status {
+        "healthy" => "ok",
+        status => status,
+    };
+    runtime
+        .calls
+        .record(&model.name, Some(engine.as_str()), "health", outcome, took);
 }
 
 fn needs_login_result() -> CardigannTestResult {

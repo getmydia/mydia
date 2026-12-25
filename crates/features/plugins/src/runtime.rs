@@ -16,7 +16,7 @@
 //! results.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -89,27 +89,28 @@ impl ContractVersion {
     }
 
     /// Detects the contract version from the UTF-8 interface names embedded
-    /// in component bytes (`Host.detect_contract/1`).
+    /// in component bytes (`Host.detect_contract/1`), such as
+    /// `mydia:plugin/handler@1.6.0`. Any interface counts, since they all carry
+    /// the package's version: a guest that calls no host function has no `host`
+    /// import, which is all Elixir looked for.
     pub fn detect(bytes: &[u8]) -> Self {
-        for version in [
-            Self::V18,
-            Self::V17,
-            Self::V16,
-            Self::V15,
-            Self::V14,
-            Self::V13,
-            Self::V12,
-            Self::V11,
-        ] {
-            let needle = format!("mydia:plugin/host@{}", version.as_str());
-            if bytes
-                .windows(needle.len())
-                .any(|window| window == needle.as_bytes())
-            {
-                return version;
-            }
-        }
-        Self::V10
+        const PACKAGE: &[u8] = b"mydia:plugin/";
+        const VERSION_LEN: usize = "1.0.0".len();
+        bytes
+            .windows(PACKAGE.len())
+            .enumerate()
+            .filter(|(_, window)| *window == PACKAGE)
+            .filter_map(|(start, _)| {
+                let name = &bytes[start + PACKAGE.len()..];
+                let at = name
+                    .iter()
+                    .position(|byte| !byte.is_ascii_lowercase() && *byte != b'-')
+                    .filter(|at| name[*at] == b'@')?;
+                let version = name.get(at + 1..at + 1 + VERSION_LEN)?;
+                Self::parse(std::str::from_utf8(version).ok()?)
+            })
+            .max()
+            .unwrap_or(Self::V10)
     }
 }
 
@@ -268,12 +269,19 @@ impl SingleFlight {
     }
 }
 
+/// How long a page call or a shelf fill waits for a free page slot
+/// (`@page_wait_ms`).
+const PAGE_SLOT_WAIT: Duration = Duration::from_secs(2);
+
 /// Runtime bookkeeping around a [`GuestRuntime`].
 pub struct PluginRuntime {
     backend: Arc<dyn GuestRuntime>,
     running: RwLock<HashSet<String>>,
     contracts: RwLock<HashMap<String, ContractVersion>>,
     locks: SingleFlight,
+    /// One semaphore per plugin and slot count, so a changed pool size takes a
+    /// new one.
+    page_slots: Mutex<HashMap<(String, usize), Arc<Semaphore>>>,
     db: Db,
     events: EventBus,
     clock: Arc<dyn Clock>,
@@ -299,6 +307,7 @@ impl PluginRuntime {
             running: RwLock::new(HashSet::new()),
             contracts: RwLock::new(HashMap::new()),
             locks: SingleFlight::new(),
+            page_slots: Mutex::default(),
             db,
             events,
             clock,
@@ -370,35 +379,46 @@ impl PluginRuntime {
             .remove(slug);
     }
 
-    /// Calls a guest with Elixir's single-flight and log-marker behavior.
-    pub async fn call(
-        &self,
-        call: GuestCall,
-        mode: LockMode,
-    ) -> Result<GuestCallResult, PluginError> {
-        let lock_key = call
-            .instance_id
-            .map_or_else(|| call.slug.clone(), |id| format!("{}:{id}", call.slug));
-        self.call_with_key(&lock_key, mode, call).await
+    /// `Host.with_page_slot/3`: page calls and shelf fills run at most
+    /// `pool_size - 1` at once per plugin (one with a pool of one), so a slow
+    /// page never holds the instance that events and schedules need. `None`
+    /// when no slot came free in time.
+    async fn page_slot(&self, slug: &str, pool_size: usize) -> Option<LockGuard> {
+        let slots = pool_size.saturating_sub(1).max(1);
+        let semaphore = self
+            .page_slots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry((slug.to_owned(), slots))
+            .or_insert_with(|| Arc::new(Semaphore::new(slots)))
+            .clone();
+        let permit = tokio::time::timeout(PAGE_SLOT_WAIT, semaphore.acquire_owned()).await;
+        permit
+            .ok()?
+            .ok()
+            .map(|permit| LockGuard { _permit: permit })
     }
 
-    /// Calls a guest under an explicit single-flight key (page calls lock per
-    /// user; fills lock per user and skip).
+    /// Calls a guest under a single-flight key (page calls lock per user; fills
+    /// lock per user and skip) and, for pages and fills, in a page slot.
     pub async fn call_with_key(
         &self,
         lock_key: &str,
         mode: LockMode,
+        pool_size: usize,
         call: GuestCall,
     ) -> Result<GuestCallResult, PluginError> {
         let started = Instant::now();
-        let guard = match self.locks.acquire(lock_key, mode).await {
-            Some(guard) => guard,
-            None => {
-                return Err(PluginError::busy(format!(
-                    "plugin {} invocation already in flight",
-                    call.slug
-                )));
-            }
+        let busy =
+            || PluginError::busy(format!("plugin {} invocation already in flight", call.slug));
+        let guard = self.locks.acquire(lock_key, mode).await.ok_or_else(busy)?;
+        let slot = match call.handler {
+            Handler::OnHttp | Handler::FillShelf => Some(
+                self.page_slot(&call.slug, pool_size)
+                    .await
+                    .ok_or_else(busy)?,
+            ),
+            _ => None,
         };
         let start_message = format!("invoke {}", call.handler.as_str());
         self.write_log_marker(
@@ -413,10 +433,14 @@ impl PluginRuntime {
         )
         .await;
         let result = self.backend.call(call.clone()).await;
+        drop(slot);
         drop(guard);
 
         let duration_ms = started.elapsed().as_millis();
         let (level, outcome, detail) = match &result {
+            Ok(GuestCallResult::Json(value)) if undelivered(value) => {
+                ("warn", "not delivered".to_owned(), result_summary(value))
+            }
             Ok(result) => ("info", "ok".to_owned(), guest_result_summary(result)),
             Err(error) => (
                 "error",
@@ -561,6 +585,11 @@ fn guest_result_summary(result: &GuestCallResult) -> Option<String> {
                 .unwrap_or("unknown")
         )),
     }
+}
+
+/// A notifier's own report that it could not deliver an event.
+pub(crate) fn undelivered(value: &Value) -> bool {
+    value.get("delivered") == Some(&Value::Bool(false))
 }
 
 fn result_summary(value: &Value) -> Option<String> {

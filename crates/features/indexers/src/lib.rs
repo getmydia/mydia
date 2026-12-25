@@ -44,6 +44,7 @@ pub mod hooks;
 pub mod jobs;
 pub mod login_flow;
 pub mod manual;
+mod metrics;
 pub mod model;
 pub mod profile_limits;
 pub mod ranking;
@@ -116,6 +117,7 @@ impl Feature for IndexersFeature {
             ctx.events.clone(),
         ));
         services.insert::<dyn mydia_system::hooks::IndexerHealthSource>(service.clone())?;
+        services.insert::<dyn mydia_system::hooks::IndexerMetricsSource>(service.clone())?;
         let backoffs: Arc<dyn mydia_library::hooks::UpgradeBackoffs> =
             Arc::new(upgrade_hooks::IndexersUpgradeBackoffs::new(ctx.db.clone()));
         services.insert(backoffs)?;

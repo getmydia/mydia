@@ -50,6 +50,7 @@ fn config(client_type: ClientType, base_url: &str) -> AdapterConfig {
         // The tests' fake servers are loopback; the production service
         // attaches the indexers egress client instead.
         indexer_client: Some(mydia_net::Client::direct()),
+        other_client: Some(mydia_net::Client::direct()),
     }
 }
 
@@ -1375,4 +1376,38 @@ async fn debrid_provider_requests_are_rate_limited_per_token() {
     let mut other = cfg.clone();
     other.api_key = Some(format!("limit-{}", uuid::Uuid::new_v4()));
     adapter.test_connection(&other).await.unwrap();
+}
+
+/// A debrid provider is an internet service: its API follows the `other`
+/// egress client, and is refused rather than sent direct without one.
+#[tokio::test]
+async fn debrid_api_calls_use_the_other_egress_client() {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&seen);
+    let proxy = Router::new().fallback(move |uri: axum::http::Uri| {
+        let log = Arc::clone(&log);
+        async move {
+            log.lock().unwrap().push(uri.to_string());
+            Json(json!({"type": "premium", "premium": 1000}))
+        }
+    });
+    let proxy_url = spawn_router(proxy).await;
+    let mut cfg = config(ClientType::Debrid, "http://127.0.0.1:9");
+    cfg.api_key = Some("other-egress-key".to_owned());
+    cfg.connection_settings =
+        json!({"provider": "real_debrid", "base_url": "http://debrid.example.test"});
+    cfg.other_client = Some(mydia_net::Client::for_proxy(
+        &url::Url::parse(&proxy_url).unwrap(),
+        &[],
+    ));
+    let adapter = adapter_for(ClientType::Debrid);
+    adapter.test_connection(&cfg).await.unwrap();
+    assert_eq!(
+        seen.lock().unwrap().as_slice(),
+        ["http://debrid.example.test/user"]
+    );
+
+    cfg.other_client = None;
+    let err = adapter.test_connection(&cfg).await.unwrap_err();
+    assert!(matches!(err, ClientError::InvalidConfig(_)), "{err}");
 }

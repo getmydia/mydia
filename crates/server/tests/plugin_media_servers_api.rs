@@ -335,7 +335,7 @@ fn manifest() -> Value {
         "multi_instance": true,
         "category": "media_server",
         "setup": true,
-        "capabilities": {"net:http": ["api.example.com"], "events:subscribe": ["playback.finished"]},
+        "capabilities": {"net:http": ["api.example.com"], "events:subscribe": ["playback.finished"], "users:connections": []},
         "settings_schema": [
             {"key": "url", "type": "url", "label": "Server URL", "grants_host": true},
             {"key": "token", "type": "secret", "label": "Token"}
@@ -479,14 +479,25 @@ async fn plugin_media_servers_list_health_runs_links_and_actions() {
             json!([{"scheme": "https", "host": "media.example.com", "port": 443}])
         );
 
+        // The guest reports a link the server no longer accepts.
+        app.runtime.push(GuestCallResult::Json(
+            json!({"connections_invalid": [app.admin_id.to_string()]}),
+        ));
         app.ok("POST", &format!("/{SLUG}/instances/{id}/sync"), None)
             .await;
         for _ in 0..200 {
-            if !app.runtime.calls(Handler::OnSchedule).is_empty() {
+            if app.instances().await[0].last_scheduled_at.is_some() {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
+        assert_eq!(
+            app.instances().await[0].last_scheduled_at,
+            Some(app.state.clock.now()),
+            "a manual run counts as a run"
+        );
+        let list = app.ok("GET", "/media-servers", None).await;
+        assert_eq!(list["instances"][0]["links"][0]["status"], "error");
         let calls = app.runtime.calls(Handler::OnSchedule);
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].instance_id, Some(instance_id));

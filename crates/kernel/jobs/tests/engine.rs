@@ -852,7 +852,7 @@ async fn records_job_metrics_like_obans_stop_and_exception_events() {
         );
         for series in &snapshot.durations {
             assert_eq!(series.queue, "default");
-            assert_eq!(series.count, 1);
+            assert_eq!(series.histogram.count, 1);
         }
     }
 }

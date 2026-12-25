@@ -558,6 +558,13 @@ impl HlsManager {
         out
     }
 
+    /// How many sessions run in `mode`, for the metrics.
+    pub(crate) fn count(&self, mode: HlsMode) -> u64 {
+        let registry = lock(&self.registry);
+        let running = registry.by_id.values().filter(|s| s.opts.mode == mode);
+        running.map(|_| 1).sum()
+    }
+
     /// What `name` means inside the caller's session `sid`
     /// (`SessionFiles.resolve/3`), heartbeating it. `index.m3u8` is the
     /// FULL playlist, or ffmpeg's once it exists (waiting up to `wait`);

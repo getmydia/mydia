@@ -9967,7 +9967,6 @@ export interface components {
             /** Format: date-time */
             updated_at?: string | null;
         };
-        /** @description Create/update body for an indexer configuration. */
         IndexerConfigInput: {
             api_key?: string | null;
             base_url?: string | null;
@@ -9976,12 +9975,18 @@ export interface components {
             enabled?: boolean | null;
             env_name?: string | null;
             indexer_ids?: string[] | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Omitted keeps the stored age; `null` clears it.
+             */
             min_post_age_minutes?: number | null;
             name?: string | null;
             /** Format: int32 */
             priority?: number | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Omitted keeps the stored limit; `null` clears it.
+             */
             rate_limit?: number | null;
             type?: string | null;
         };
@@ -10033,6 +10038,8 @@ export interface components {
             health: components["schemas"]["IndexerHealth"];
             id: string;
             indexer_ids: string[];
+            /** Format: int32 */
+            min_post_age_minutes?: number | null;
             name: string;
             /** Format: int32 */
             priority: number;

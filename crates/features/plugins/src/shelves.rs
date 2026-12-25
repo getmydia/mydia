@@ -3,8 +3,10 @@
 //! `Mydia.Plugins.Shelves`).
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use futures::StreamExt as _;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcMicros};
@@ -20,7 +22,7 @@ use uuid::Uuid;
 use crate::entities::{plugin_shelf_dismissals, plugin_shelf_items, plugin_shelves};
 use crate::error::{PluginError, PluginErrorType};
 use crate::events::ShelfUpdated;
-use crate::hooks::{MediaRef, ProviderKey};
+use crate::hooks::{MediaRef, MetadataSummary, PlatformHooks, ProviderKey};
 use crate::registry::Registry;
 use crate::service::{PluginEvent, PluginsService};
 
@@ -28,6 +30,10 @@ pub const RAIL_LIMIT: usize = 12;
 pub const FILL_LIMIT: usize = 24;
 pub const MIN_ITEMS: usize = 3;
 const CANDIDATE_HEADROOM: usize = 4;
+/// Candidates looked up at the same time (`Verifier` `@resolve_concurrency`).
+const RESOLVE_CONCURRENCY: usize = 6;
+/// How long each lookup may take (`Verifier` `@resolve_timeout`).
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
 const ERROR_MAX: usize = 500;
 const FEEDBACK_LIMIT: usize = 50;
 const MIN_REFRESH_SECONDS: i64 = 3_600;
@@ -951,26 +957,16 @@ impl PluginsService {
         }
         let max_candidates = RAIL_LIMIT * CANDIDATE_HEADROOM;
         candidates.truncate(max_candidates);
-        let mut resolved: Vec<(ProviderKey, Pick, crate::hooks::MetadataSummary)> = Vec::new();
-        let mut unresolved = 0usize;
-        for (key, pick) in &candidates {
-            let media_ref = MediaRef {
-                media_type: pick.media_type.clone().unwrap_or_default(),
-                tmdb_id: pick.tmdb_id,
-                tvdb_id: pick.tvdb_id,
-                imdb_id: pick.imdb_id.clone(),
-            };
-            match self.hooks.resolve_metadata(&media_ref).await {
-                Ok(Some(meta)) => {
-                    if self.hooks.metadata_allowed(user, &meta).await? {
-                        resolved.push((key.clone(), pick.clone(), meta));
-                    }
-                }
-                Ok(None) => unresolved += 1,
-                Err(_) => unresolved += 1,
+        let any_candidate = !candidates.is_empty();
+        let found = resolve_candidates(self.hooks.as_ref(), candidates).await;
+        let any_found = !found.is_empty();
+        let mut resolved: Vec<ResolvedPick> = Vec::new();
+        for (key, pick, meta) in found {
+            if self.hooks.metadata_allowed(user, &meta).await? {
+                resolved.push((key, pick, meta));
             }
         }
-        if !candidates.is_empty() && resolved.is_empty() && unresolved == candidates.len() {
+        if any_candidate && !any_found {
             return Ok(self
                 .mark_shelf_failed(
                     shelf,
@@ -1060,6 +1056,35 @@ pub async fn record_crash(
     Ok(())
 }
 
+type ResolvedPick = (ProviderKey, Pick, MetadataSummary);
+
+/// `Verifier.resolve_all/3`: the candidates the metadata relay knows, in the
+/// plugin's order. Each has its own deadline, so one slow lookup cannot hold
+/// the whole fill; a late, unknown or failed one is left out.
+async fn resolve_candidates(
+    hooks: &dyn PlatformHooks,
+    candidates: Vec<(ProviderKey, Pick)>,
+) -> Vec<ResolvedPick> {
+    futures::stream::iter(candidates)
+        .map(|(key, pick)| async move {
+            let media_ref = MediaRef {
+                media_type: pick.media_type.clone().unwrap_or_default(),
+                tmdb_id: pick.tmdb_id,
+                tvdb_id: pick.tvdb_id,
+                imdb_id: pick.imdb_id.clone(),
+            };
+            let lookup = hooks.resolve_metadata(&media_ref);
+            match tokio::time::timeout(RESOLVE_TIMEOUT, lookup).await {
+                Ok(Ok(Some(meta))) => Some((key, pick, meta)),
+                Ok(Ok(None) | Err(_)) | Err(_) => None,
+            }
+        })
+        .buffered(RESOLVE_CONCURRENCY)
+        .filter_map(std::future::ready)
+        .collect()
+        .await
+}
+
 #[derive(Debug, Clone, Default)]
 struct Pick {
     media_type: Option<String>,
@@ -1138,4 +1163,90 @@ pub async fn request_fill(jobs: &mydia_jobs::Jobs, shelf_id: Uuid) -> Result<(),
             tracing::warn!(%shelf_id, %error, "failed to enqueue ShelfFill");
             PluginError::internal(error.to_string())
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use tokio::time::Instant;
+
+    use super::*;
+
+    /// Answers a lookup of title `id` after `delay(id)`.
+    struct SlowRelay {
+        delay: fn(i32) -> Duration,
+        running: Mutex<(usize, usize)>,
+    }
+
+    #[async_trait::async_trait]
+    impl PlatformHooks for SlowRelay {
+        async fn resolve_metadata(
+            &self,
+            target: &MediaRef,
+        ) -> Result<Option<MetadataSummary>, PluginError> {
+            let id = target.tmdb_id.unwrap();
+            {
+                let mut running = self.running.lock().unwrap();
+                running.0 += 1;
+                running.1 = running.1.max(running.0);
+            }
+            tokio::time::sleep((self.delay)(id)).await;
+            self.running.lock().unwrap().0 -= 1;
+            Ok(Some(MetadataSummary {
+                title: format!("Title {id}"),
+                year: None,
+                poster_path: None,
+                media_type: "movie".to_owned(),
+                content_rating: None,
+                provider: "tmdb".to_owned(),
+                provider_id: id.to_string(),
+                genres: Vec::new(),
+                origin_country: Vec::new(),
+                original_language: None,
+            }))
+        }
+    }
+
+    fn candidates(count: i32) -> Vec<(ProviderKey, Pick)> {
+        (1..=count)
+            .map(|id| {
+                let raw = json!({"item": {"media_type": "movie", "tmdb_id": id}});
+                let pick = Pick::from_json(&raw);
+                (pick.key().unwrap(), pick)
+            })
+            .collect()
+    }
+
+    fn relay(delay: fn(i32) -> Duration) -> SlowRelay {
+        SlowRelay {
+            delay,
+            running: Mutex::default(),
+        }
+    }
+
+    fn titles(resolved: &[ResolvedPick]) -> Vec<&str> {
+        resolved.iter().map(|(_, _, m)| m.title.as_str()).collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn candidates_resolve_six_at_once_in_the_plugins_order() {
+        // The first of each six is the slowest.
+        let relay = relay(|id| Duration::from_secs(if id % 6 == 1 { 3 } else { 1 }));
+        let began = Instant::now();
+        let resolved = resolve_candidates(&relay, candidates(12)).await;
+        let expected: Vec<String> = (1..=12).map(|id| format!("Title {id}")).collect();
+        assert_eq!(titles(&resolved), expected);
+        assert_eq!(relay.running.lock().unwrap().1, RESOLVE_CONCURRENCY);
+        assert!(began.elapsed() <= Duration::from_secs(6));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_candidate_is_dropped_after_ten_seconds() {
+        let relay = relay(|id| Duration::from_secs(if id == 2 { 3_600 } else { 1 }));
+        let began = Instant::now();
+        let resolved = resolve_candidates(&relay, candidates(4)).await;
+        assert_eq!(titles(&resolved), ["Title 1", "Title 3", "Title 4"]);
+        assert_eq!(began.elapsed().as_secs(), 10);
+    }
 }

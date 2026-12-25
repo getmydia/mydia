@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::blacklist;
-use crate::clients::{DownloadClient, adapter_for};
+use crate::clients::{AdapterConfig, DownloadClient, adapter_for};
 use crate::disk_guard::{self, BuiltInDisk};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
@@ -356,20 +356,19 @@ enum Presence {
 
 async fn presence(
     adapter: &dyn DownloadClient,
-    config: &ClientConfig,
+    adapter_config: &AdapterConfig,
     input: &TorrentInput,
 ) -> Presence {
     let Some(hash) = crate::clients::torrent_hash::prepared_info_hash(input) else {
         return Presence::Unknown;
     };
-    let adapter_config = config.adapter_config();
     let lower = matches!(
-        adapter.get_status(&adapter_config, &hash).await,
+        adapter.get_status(adapter_config, &hash).await,
         Err(error) if error.is_not_found()
     );
     let upper = matches!(
         adapter
-            .get_status(&adapter_config, &hash.to_ascii_uppercase())
+            .get_status(adapter_config, &hash.to_ascii_uppercase())
             .await,
         Err(error) if error.is_not_found()
     );
@@ -839,7 +838,7 @@ impl Downloads {
             "Adding to download client"
         );
 
-        let presence = presence(adapter, &client, &input).await;
+        let presence = presence(adapter, &self.adapter_config(&client), &input).await;
         let client_id = adapter
             .add_torrent(&self.adapter_config(&client), input, &add_options)
             .await
@@ -1393,7 +1392,7 @@ impl Downloads {
             Ok(None) => {
                 match adapter
                     .remove_torrent(
-                        &config.adapter_config(),
+                        &self.adapter_config(config),
                         client_id,
                         crate::model::RemoveOptions { delete_files: true },
                     )

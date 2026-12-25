@@ -154,6 +154,10 @@ pub struct AdapterConfig {
     /// The indexers egress client, attached by the download service for
     /// indexer-side fetches (Elixir `Mydia.Net.Egress` `:indexers`).
     pub indexer_client: Option<mydia_net::Client>,
+    /// The `other` egress client, attached for debrid clients: a provider is
+    /// an internet service, so its API and file downloads follow the
+    /// outbound proxy, unlike a client on the local network.
+    pub other_client: Option<mydia_net::Client>,
     /// The managed built-in client, which refuses calls while it cannot work.
     pub built_in: Option<crate::built_in::BuiltIn>,
 }
@@ -191,6 +195,21 @@ impl AdapterConfig {
         self.indexer_client.clone().ok_or_else(|| {
             ClientError::invalid_config(
                 "no indexers egress client attached to this adapter config; refusing a direct fetch",
+            )
+        })
+    }
+
+    /// The client for a debrid provider's API and file downloads. Without one
+    /// the request is refused rather than sent direct, as in
+    /// [`indexer_net`](Self::indexer_net).
+    ///
+    /// # Errors
+    ///
+    /// [`ClientError::InvalidConfig`] when no `other` client was attached.
+    pub fn other_net(&self) -> Result<mydia_net::Client, ClientError> {
+        self.other_client.clone().ok_or_else(|| {
+            ClientError::invalid_config(
+                "no egress client attached to this adapter config; refusing a direct request",
             )
         })
     }

@@ -19,7 +19,8 @@ pub const CARDIGANN_ENGINE: SettingDef = SettingDef::new(
 .env(&["CARDIGANN_ENGINE"])
 .default("builtin");
 
-/// `flaresolverr.enabled` (`Mydia.Config.Schema.FlareSolverr`).
+/// `flaresolverr.enabled` (`Mydia.Config.Schema.FlareSolverr`); on when only
+/// the URL is declared, as Elixir's `runtime.exs` meant it.
 pub const FLARESOLVERR_ENABLED: SettingDef = SettingDef::new(
     "flaresolverr.enabled",
     "general",
@@ -27,7 +28,8 @@ pub const FLARESOLVERR_ENABLED: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["FLARESOLVERR_ENABLED"])
-.default("false");
+.default("false")
+.on_when_declared(&FLARESOLVERR_URL);
 
 /// `flaresolverr.url`.
 pub const FLARESOLVERR_URL: SettingDef = SettingDef::new(

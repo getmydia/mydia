@@ -914,33 +914,122 @@ async fn boot_runs_provide_then_start_and_mounts_browser_and_legacy_routes() {
 }
 
 #[tokio::test]
-async fn boot_refuses_short_guardian_secret() {
+async fn boot_refuses_short_secrets() {
     let db = TestDb::empty(Backend::Sqlite).await;
-    for secret in [
-        None,
-        Some("x".repeat(31)),
-        Some(format!("  {}  ", "x".repeat(31))),
+    for (variable, key) in [
+        ("GUARDIAN_SECRET_KEY", "server.guardian_secret_key"),
+        ("SECRET_KEY_BASE", "server.secret_key_base"),
     ] {
-        let mut opts = options(&db);
-        match &secret {
-            Some(secret) => opts
-                .env
-                .insert("GUARDIAN_SECRET_KEY".to_owned(), secret.clone()),
-            None => opts.env.remove("GUARDIAN_SECRET_KEY"),
-        };
-        let err = run(opts, std::future::ready(()))
-            .await
-            .expect_err("a short guardian secret must be refused");
-        assert!(matches!(err, BootError::Config(_)), "{err:?}");
-        let message = err.to_string();
-        assert!(message.contains("server.guardian_secret_key"), "{message}");
-        if let Some(secret) = secret {
-            assert!(
-                !message.contains(secret.trim()),
-                "echoes the secret: {message}"
-            );
+        for secret in [
+            None,
+            Some("x".repeat(31)),
+            Some(format!("  {}  ", "x".repeat(31))),
+        ] {
+            let mut opts = options(&db);
+            match &secret {
+                Some(secret) => opts.env.insert(variable.to_owned(), secret.clone()),
+                None => opts.env.remove(variable),
+            };
+            let err = run(opts, std::future::ready(()))
+                .await
+                .expect_err("a short secret must be refused");
+            assert!(matches!(err, BootError::Config(_)), "{err:?}");
+            let message = err.to_string();
+            assert!(message.contains(key), "{message}");
+            assert!(message.contains(variable), "{message}");
+            if let Some(secret) = secret {
+                assert!(
+                    !message.contains(secret.trim()),
+                    "echoes the secret: {message}"
+                );
+            }
         }
     }
+}
+
+/// Each would otherwise be dropped with a warning: the proxy's traffic would
+/// go direct, and the plugin catalogs or relays would be missing.
+#[tokio::test]
+async fn boot_refuses_unusable_declarations() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    for (env, expected) in [
+        (
+            vec![("MYDIA_PROXY_URL", "socks5://u:hunter2@proxy.example:1080")],
+            "MYDIA_PROXY_URL",
+        ),
+        (
+            vec![("MYDIA_PROXY_URL", "http://proxy.example:99999")],
+            "proxy.url",
+        ),
+        (
+            vec![("PLUGINS_SOURCE_1_URL", "https://plugins.example/index.json")],
+            "public_key",
+        ),
+        (
+            vec![("IROH_RELAY_URL", "http://u:hunter2@relay.example")],
+            "https URLs",
+        ),
+    ] {
+        let err = run(options_with(&db, &env), std::future::ready(()))
+            .await
+            .expect_err("an unusable declaration must be refused");
+        assert!(matches!(err, BootError::Config(_)), "{err:?}");
+        let message = err.to_string();
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+    }
+}
+
+/// An unusable standard proxy variable is not Mydia's setting.
+#[tokio::test]
+async fn boot_ignores_an_unusable_system_proxy() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    // Nor does a proxy URL matter that the VPN route leaves unused.
+    let unused = [
+        ("MYDIA_PROXY_TARGET", "vpn"),
+        ("MYDIA_PROXY_URL", "socks5://proxy.example:1080"),
+    ];
+    for env in [
+        &[("HTTPS_PROXY", "socks5://proxy.example:1080")][..],
+        &unused[..],
+    ] {
+        let (server, tx) = start_with(&db, env).await;
+        let _ = tx.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+/// The documented backup copies `mydia.db` alone after a stop, so nothing may
+/// be left in the write-ahead log.
+#[tokio::test]
+async fn a_clean_stop_leaves_the_database_in_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("mydia.db");
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(
+        fresh_install_options(dir.path(), Some(&db_path)),
+        async move {
+            let _ = rx.await;
+        },
+    )
+    .await
+    .unwrap();
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+
+    let wal = dir.path().join("mydia.db-wal");
+    assert!(
+        std::fs::metadata(&wal).map_or(0, |meta| meta.len()) == 0,
+        "the write-ahead log still holds data"
+    );
+    let copy = dir.path().join("copy.db");
+    std::fs::copy(&db_path, &copy).unwrap();
+    let copied = open_backup(&copy).await;
+    copied
+        .conn()
+        .execute_unprepared("SELECT count(*) FROM users")
+        .await
+        .expect("the copied file holds the schema");
 }
 
 #[tokio::test]
@@ -988,6 +1077,45 @@ async fn boot_refuses_invalid_declared_storage_backend() {
         message.contains("use letters, digits, dot, dash or underscore"),
         "{message}"
     );
+}
+
+/// Every slice feeds the scrape, and the layer times requests by route.
+#[tokio::test]
+async fn metrics_carry_every_slices_series() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start_with(&db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+        let id = "00000000-0000-0000-0000-000000000001";
+        for path in [
+            &format!("/api/v1/stream/file/{id}"),
+            "/api/v1/nope",
+            "/movies",
+        ] {
+            fetch(server.addr, path).await;
+        }
+        // A made-up method is client text, so it must not become a label.
+        request(server.addr, "XYZZY", "/api/v1/health", &[]).await;
+        let body = fetch(server.addr, "/metrics").await;
+        assert_eq!(status(&body), 200, "{body}");
+        for sample in [
+            "mydia_library_items{type=\"movie\"} 0",
+            "mydia_library_episodes{monitored=\"true\",state=\"missing\"} 0",
+            "mydia_library_media_files 0",
+            "mydia_library_size_bytes 0",
+            "mydia_downloads{state=\"active\"} 0",
+            "mydia_hls_sessions{mode=\"copy\"} 0",
+            "mydia_direct_play_sessions{kind=\"direct\"} 0",
+            "mydia_http_request_duration_milliseconds_count\
+             {method=\"GET\",route=\"/api/v1/stream/file/:id\",status_class=\"4xx\"} 1",
+        ] {
+            assert!(body.contains(sample), "{backend:?}: {sample} in {body}");
+        }
+        for absent in [id, "nope", "/movies", "XYZZY", "__private"] {
+            assert!(!body.contains(absent), "{backend:?}: {absent} in {body}");
+        }
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
 }
 
 #[tokio::test]
@@ -1404,5 +1532,33 @@ async fn boot_starts_the_job_engine_with_feature_workers() {
             .unwrap();
         let state: String = row.try_get_by_index(0).unwrap();
         assert_eq!(state, "completed", "{backend:?}");
+    }
+}
+
+/// A value of the wrong shape must not pass as a missing one.
+#[tokio::test]
+async fn boot_refuses_declarations_of_the_wrong_type() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    for (yaml, expected) in [
+        (
+            "proxy:\n  url: [\"http://u:hunter2@proxy.example:1\"]\n",
+            "proxy.url",
+        ),
+        (
+            "remote_access:\n  relay_urls:\n    - url: https://relay.example\n",
+            "relay_urls",
+        ),
+    ] {
+        std::fs::write(&file, yaml).unwrap();
+        let mut opts = options_with(&db, &[]);
+        opts.config_file.clone_from(&file);
+        let err = run(opts, std::future::ready(()))
+            .await
+            .expect_err("a declaration of the wrong type must be refused");
+        let message = err.to_string();
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
     }
 }
