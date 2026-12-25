@@ -33,8 +33,10 @@ instance, approved and enabled.
 A running server loads the install at once.
 
 You can also install from the browser: in **Admin > System > Plugins**, click
-**Browse store**, then **Sideload plugin**, paste the manifest and choose the
-`.wasm` file.
+**Browse store**, then **Sideload plugin**, paste the manifest, choose the
+`.wasm` file, tick **Approve the declared capabilities now** and click
+**Sideload**. Without the tick the plugin installs inactive, as without
+`--approve`.
 
 `install` refuses a bundled plugin's slug. To replace those bytes, see
 [Replace a bundled plugin's bytes](#replace-a-bundled-plugins-bytes).

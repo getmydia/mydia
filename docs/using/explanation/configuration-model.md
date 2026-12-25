@@ -77,8 +77,9 @@ environment or the YAML file and never from the database, since Mydia needs
 them to open it. `ENABLE_PLAYER` is read once too, because it decides which
 parts of the server start. Changing one of these takes a restart.
 
-The YAML file and the environment themselves are only read at startup. Editing
-the file does nothing until the next restart.
+Mydia does not watch the YAML file. It reads the file at startup, and again
+whenever a setting is saved in the admin UI, so an edit can take effect then.
+Restart after editing it to be sure. The environment is only read at startup.
 
 Single sign-on has one trap. The Settings page has a switch for OIDC, but the
 provider itself is described by `OIDC_ISSUER`, `OIDC_CLIENT_ID` and

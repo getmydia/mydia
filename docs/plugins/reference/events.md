@@ -14,7 +14,7 @@ The host hands `on-event` a typed `event` record:
 |-------|------|-------|
 | `event` | `string` | The event name, such as `media_item.added`. |
 | `category` | `option<string>` | `media`, `downloads`, `playback` or `requests`. |
-| `severity` | `option<string>` | `info`, or `error` for `download.failed`. |
+| `severity` | `option<string>` | `info`, or `error` for `download.failed`. The Test button's made-up events are always `info`. |
 | `actor-type` | `option<string>` | `user`, `system` or `job`. |
 | `actor-id` | `option<string>` | The user id, or the name of the job or system actor. |
 | `resource-type` | `option<string>` | What the event concerns: `media_item`, `episode`, `download` or `media_request`. |

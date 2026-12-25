@@ -168,8 +168,9 @@ gh workflow run release.yml --repo getmydia/mydia -f dry_run=true
 ```
 
 A rehearsal builds every image without pushing to ghcr, builds every player
-artifact, signs and notarizes the macOS server binary, packs the server
-archives, and generates and validates the appcast. It skips signing and
+artifact, packs the server archives, and generates and validates the appcast. It
+signs and notarizes the macOS server binary only when all the Apple secrets are
+set, and builds it unsigned otherwise. It skips signing and
 notarizing the macOS player, the store uploads, the asset upload, the publish
 step, and the docs and web player deploys. It needs no draft.
 
@@ -293,9 +294,10 @@ Two things do survive a failed run. Docker images tagged `<version>`,
 `<version>-amd64` and `<version>-arm64` may already be in ghcr, with the floating
 tags moved to them, and the next attempt overwrites them. And an iOS build may
 already be in TestFlight. The build number comes from the version, so a new dispatch
-of the same version builds the same number, which App Store Connect rejects. When iOS
-already uploaded, re-run the failed jobs instead of dispatching again, or dispatch
-with `-f allow_missing=ios`.
+of the same version builds the same number, which App Store Connect rejects. When the iOS
+job succeeded and another job failed, re-run the failed jobs instead of dispatching
+again. When the iOS job itself failed after the upload, such as on a timeout waiting
+for processing, a re-run is rejected too: dispatch with `-f allow_missing=ios`.
 
 ## Releasing 0.21.x
 

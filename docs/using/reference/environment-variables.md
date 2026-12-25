@@ -376,7 +376,7 @@ DOWNLOAD_CLIENT_8_COMPLETED_FOLDER=/downloads/complete
 
 When a download client reports paths that Mydia sees somewhere else, map one to
 the other. The same mappings can be made under **Admin > Configuration > Path
-Mappings**. Both paths must be at least two folders deep.
+Mappings**. The remote path must be at least two folders deep.
 
 | Variable Pattern | Description | Example |
 |------------------|-------------|---------|

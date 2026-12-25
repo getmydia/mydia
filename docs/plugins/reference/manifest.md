@@ -42,7 +42,7 @@ nothing: the grant is stored separately (see [Capabilities](capabilities.md#gran
 | `description` | string | no | none | One-line summary shown in the UI. |
 | `author` | string | no | none | Plugin author. |
 | `entrypoint` | string | no | `"handle"` | Accepted and ignored. The host calls the guest's [exports](guest-exports.md) by name, so this value selects nothing. |
-| `delivery` | string | no | `"inline"` | Read for plugins bundled with Mydia only: `durable` (a background job, retried up to 5 times, at-least-once) or `inline` (synchronous, not retried). Any other value becomes `inline`. Plugins installed from an index or sideloaded always run `inline`. |
+| `delivery` | string | no | `"inline"` | Read for plugins bundled with Mydia only: `durable` (a background job, tried up to 5 times, at-least-once) or `inline` (synchronous, not retried). Any other value becomes `inline`. Plugins installed from an index or sideloaded always run `inline`. |
 | `min_host_version` | string | no | none | The lowest Mydia release that can run the plugin. A semantic version, or the manifest is rejected. The rules are in [What the host-version floor is for](../explanation/plugin-model.md#what-the-host-version-floor-is-for). |
 | `multi_instance` | boolean | no | `false` | `true` lets operators add several instances, each with its own settings, store, links and schedule. Any non-boolean value is rejected. |
 | `category` | string | no | none | Where the host lists instances. The only value is `media_server`, which puts them on Admin > Configuration > Media Servers. Any other value is rejected. |

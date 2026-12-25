@@ -14,7 +14,7 @@ server {
     location / {
         proxy_pass http://localhost:4000;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -50,7 +50,8 @@ PHX_HOST=mydia.example.com
 ```
 
 Links that Mydia hands out, such as the calendar feed and stream links, use the
-address you opened Mydia at. For that your proxy has to pass on the `Host` header
+address you opened Mydia at. For that your proxy has to pass on the `Host` header,
+with the port when it is not the standard one,
 and set `X-Forwarded-Proto`, as Traefik and Caddy do on their own and the Nginx
 configuration above does.
 

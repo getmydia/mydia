@@ -194,8 +194,8 @@ LOCAL_AUTH_ENABLED=false
 OIDC_ENABLED=true
 ```
 
-`OIDC_ENABLED=true` also needs `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
-`OIDC_CLIENT_SECRET`, and Mydia does not start without them. It does not start
+`OIDC_ENABLED=true` also needs `OIDC_ISSUER` (or `OIDC_DISCOVERY_DOCUMENT_URI`),
+`OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, and Mydia does not start without them. It does not start
 with both kinds of sign-in off either.
 
 ## Next Steps

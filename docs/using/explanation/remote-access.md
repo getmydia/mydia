@@ -126,8 +126,10 @@ pairing.
 
 That indirection is why claim codes are aggressively short-lived. A code is valid
 for **five minutes**, works exactly once, and the server accepts only ten
-attempts in any five minutes, from all devices together. A short code has very little entropy, so the only thing keeping
-it from being guessable is that the window to guess it is tiny. This is the same
+attempts in five minutes, from all devices together. The count starts over when
+you make a new code or a device pairs. A short code has very little entropy, so
+the only thing keeping it from being guessable is that the window to guess it is
+tiny. This is the same
 reasoning behind a bank's SMS code expiring in a few minutes rather than a day.
 
 The pairing conversation is the only time a code matters. Once a device is

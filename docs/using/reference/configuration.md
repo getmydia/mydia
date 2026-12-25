@@ -53,7 +53,9 @@ system comes up, so an invalid value is reported at boot rather than at first
 use.
 
 Most settings saved in the admin UI take effect at once, without a restart. A change to
-an environment variable or to the YAML file takes a restart. What Mydia needs
+an environment variable takes a restart. Restart after editing the YAML file too:
+Mydia does not watch it, and otherwise reads it again only when a setting is saved
+in the admin UI. What Mydia needs
 before it can open the database never comes from the admin UI: the port
 (`PORT`, or `server.port` in the YAML file), the listening address
 ([`PHX_IP`](environment-variables.md#server-configuration)) and the database

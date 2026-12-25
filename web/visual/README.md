@@ -82,7 +82,7 @@ CSS/JS will predate the baseline commit and pixel diffs will include stale fonts
 icons:
 
 ```bash
-(cd ../mydia-elixir && mix assets.build)
+(cd "${MYDIA_ELIXIR:-../mydia}" && mix assets.build)
 ```
 
 The compiled assets are hardlinked between the checkout and the replay cache; the

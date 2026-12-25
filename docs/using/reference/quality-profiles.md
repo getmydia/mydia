@@ -79,7 +79,7 @@ Some fields are limits rather than preferences: minimum and maximum resolution, 
 
 Accepted values: `360p`, `480p`, `576p`, `720p`, `1080p`, `2160p`, `4320p`.
 
-**Preferred resolutions is the decisive field in the whole profile.** It is compared ahead of every score during release selection, so a release at a resolution you have not listed cannot outrank one you have. If you would accept more than one resolution, list them all. The highest listed resolution wins, whatever order you ticked them in.
+**Preferred resolutions is the decisive field in the whole profile.** It is compared ahead of every score during release selection, so among releases that match the title and your audio language equally well, one at a resolution you have not listed cannot outrank one you have. If you would accept more than one resolution, list them all. The highest listed resolution wins, whatever order you ticked them in.
 
 ### File Size Limits
 
@@ -138,7 +138,7 @@ Three fields, all on the profile's **Basic Info** tab, control automatic quality
 
 Both scores are the profile's **quality score**, the weighted blend of the preference lists above on a 0 to 100 scale. It is not the ranking score used to order search results, which mixes in seeders and title relevance. See [Why Mydia Picked That Release](../explanation/quality-decisions.md#the-upgrade-score-is-not-the-ranking-score).
 
-The same tab has **Wait before grabbing (hours)** (`grab_delay_hours`, 0 to 168, default `0`), which holds back an automatic grab until the oldest matching release has been out that long, so a better one has time to appear.
+The same tab has **Wait before grabbing (hours)** (`grab_delay_hours`, 0 to 168, default `0`), which holds back an automatic grab until the oldest matching release has been out that long, so a better one has time to appear. The wait is skipped when the best release already reaches the upgrade cutoff score, or when a matching release has no publication date.
 
 There is no per-profile upgrade delay, and no per-format upgrade scoring. Pacing for the daily sweep is instance-wide rather than per profile: see [Automatic Quality Upgrades](../how-to/automatic-quality-upgrades.md#pacing-the-sweep).
 

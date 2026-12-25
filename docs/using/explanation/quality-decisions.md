@@ -31,8 +31,8 @@ Each key only breaks ties left by the ones above it, so the numeric score
 decides only among releases that already agree on everything else. A release
 whose name says nothing about language counts as being in the original one, so
 for most searches every candidate ties on language and resolution is effectively
-the first thing compared after identity. When the original language is unknown,
-keys 2 and 4 are equal for every release.
+the first thing compared after identity. When the original language is unknown
+and you prefer no other language, keys 2 and 4 are equal for every release.
 
 The resolution key explains most surprises: among releases that tie on identity
 and audio language, a release whose resolution is not in your preferred list

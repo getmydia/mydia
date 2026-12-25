@@ -606,7 +606,7 @@ waiting write expires after an hour.
 | `media-add`, added to the library | `{"media_item_id": "..."}`, with `"status": "already-in-library"` when it was there |
 | `media-add`, filed as a request | `{"request_id": "..."}`, or `{"status": "already-requested"}` or `{"status": "already-in-library"}` |
 | `collection-create` | `{"id": "..."}` |
-| `collection-update` | `{"status": "changed"}` |
+| `collection-update` | `{"id": "..."}` |
 | `collection-add-items` | `{"added": n}` |
 | `collection-remove-items` | `{"removed": n}` |
 | `mark-watched-state` | `{"status": "changed"}` or `{"status": "already-watched"}` |

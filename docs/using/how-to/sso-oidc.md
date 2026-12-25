@@ -29,8 +29,8 @@ OIDC_SCOPES=openid profile email
 
 The issuer must match the `issuer` value in the provider's
 `/.well-known/openid-configuration` exactly, trailing slash included. Mydia does
-not start with `OIDC_ENABLED=true` when the issuer, client ID or client secret is
-missing.
+not start with `OIDC_ENABLED=true` when the client ID, the client secret, or both
+the issuer and `OIDC_DISCOVERY_DOCUMENT_URI` are missing.
 
 ### Variable Reference
 

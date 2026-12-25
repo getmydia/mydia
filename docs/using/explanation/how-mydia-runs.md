@@ -57,8 +57,9 @@ Mydia defaults to SQLite, and the reason is a design principle rather than a
 performance one: a self-hosted application should work without the operator
 having to stand up supporting infrastructure. SQLite is a file. It needs no
 container, no credentials, no health check, no ordering constraint at startup,
-and no separate backup procedure. With Mydia stopped, copying it copies the
-whole database.
+and no separate backup procedure. After a clean stop, copying it copies the
+whole database. If a `-wal` file is left beside it, Mydia was not stopped cleanly:
+[copy that too](../how-to/backup-restore.md).
 
 For the workload described above, this is not a compromise. Mydia's database is
 small (metadata and file references, not media), its write pattern is bursty

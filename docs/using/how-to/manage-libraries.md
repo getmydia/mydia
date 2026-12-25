@@ -47,8 +47,8 @@ but they are read-only: you cannot edit or delete them in the interface.
 Scanning checks the files Mydia already knows about. In a library with **Auto
 Import** on, it also discovers media files that Mydia did not add itself, such as
 files you copied into a library folder by hand, and imports confident matches.
-With Auto Import off (the default, and always the case for libraries declared by
-environment variables or `config.yml`), use the
+With Auto Import off (the default, and what a library first declared by environment
+variables or `config.yml` gets; a library that already had it on keeps it on), use the
 [Import page](import-existing-collection.md#the-import-page) for new files. Files that arrive through the download and import
 pipeline are added automatically and do not need a scan.
 
@@ -66,8 +66,9 @@ self-hosted instances do not all contact the metadata service at once. Manual sc
 start immediately.
 
 You can also set this with the `LIBRARY_PATH_<N>_SCAN_INTERVAL` environment variable,
-in seconds. The minimum is 900, and a lower value is raised to it. Leave it out for manual
-scanning only.
+in seconds. The minimum is 900, and a lower value is raised to it. A new library
+without it is scanned manually only. Removing it later does not clear the interval an
+existing library already has.
 
 ### Manual Scanning
 

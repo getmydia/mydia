@@ -126,7 +126,8 @@ Ensure:
 1. Export data from SQLite
 2. Deploy PostgreSQL instance
 3. Import data to PostgreSQL
-4. Set `DATABASE_TYPE=postgres` and the other [PostgreSQL variables](../reference/environment-variables.md#postgresql-configuration)
+4. On 0.21 or earlier, switch to the `latest-pg` image
+5. Set `DATABASE_TYPE=postgres` and the other [PostgreSQL variables](../reference/environment-variables.md#postgresql-configuration)
 
 ## Troubleshooting
 
