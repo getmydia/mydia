@@ -30,6 +30,11 @@ You can switch from any release, 0.1 or later, without updating to 0.21 first.
     docker compose exec -T postgres pg_dump -U mydia mydia > mydia.sql
     ```
 
+3. **Check for a `config.yml` in `/config`.** The 0.21 image never read it; the
+   Rust server does. Settings you saved in the web UI and environment variables
+   still override it, but remove or fix a file you had forgotten: one with
+   invalid YAML or values stops the server from starting.
+
 If you run a version before 0.14, also read
 [Coming from a version before 0.14](#coming-from-a-version-before-014).
 
@@ -42,6 +47,9 @@ servers with the same settings would both download and import.
 ```bash
 cp -a ./config/mydia-before-rust ./config/mydia-copy
 ```
+
+If you fixed or removed a `config.yml` above, do the same in
+`./config/mydia-copy`. Leave the backup as it is.
 
 !!! danger "PostgreSQL: copy the database too"
     Copying `/config` does not copy a PostgreSQL database. With your usual

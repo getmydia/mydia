@@ -1,5 +1,5 @@
 # Mydia Configuration Example
-# Copy this file to /config/config.yaml and adjust settings as needed
+# Copy this file to /config/config.yml and adjust settings as needed
 
 # Server configuration
 server:

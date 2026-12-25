@@ -16,13 +16,21 @@ Access via **Admin > System > Settings**.
 
 ### 3. YAML Configuration File
 
-Place a `config.yml` file in the `/config` directory:
+In Docker, place a `config.yml` file in the `/config` directory:
 
 ```yaml
 # /config/config.yml
-movies_path: /media/movies
-tv_path: /media/tv
+media:
+  movies_path: /media/movies
+  tv_path: /media/tv
 ```
+
+Restart Mydia after changing the file. The log says at startup which file was read, or where Mydia looked when there is none. Keys must be nested under their section as shown: a key in the wrong place is ignored without an error.
+
+Outside Docker, Mydia reads `config/config.yml` in its working directory. To use another file, set `MYDIA_CONFIG_FILE` or start Mydia with `--config <path>`.
+
+!!! note
+    The Docker image reads `/config/config.yml` since 1.0. Mydia 0.21 and earlier images do not; use [environment variables](environment-variables.md) there. A file mounted at `/app/config/config.yml` is still read when `/config/config.yml` does not exist.
 
 ### 4. Schema Defaults (Lowest Priority)
 
@@ -34,7 +42,7 @@ Configuration is loaded in this order (highest to lowest priority):
 
 1. **Environment Variables** - Override everything
 2. **Database Settings** - Configured via Admin UI
-3. **YAML File** - From `config/config.yml`
+3. **YAML File** - From `config.yml`
 4. **Schema Defaults** - Built-in defaults
 
 Configuration is validated when the application starts, before the rest of the

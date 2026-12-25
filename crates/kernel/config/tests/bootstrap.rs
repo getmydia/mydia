@@ -7,7 +7,9 @@ use std::path::PathBuf;
 
 #[cfg(any(target_os = "macos", windows))]
 use mydia_config::data_root;
-use mydia_config::{ConfigError, DatabaseConfig, LoadOptions, ServerConfig, load_bootstrap};
+use mydia_config::{
+    ConfigError, DatabaseConfig, LoadOptions, ServerConfig, default_config_file, load_bootstrap,
+};
 
 fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs
@@ -64,9 +66,25 @@ fn defaults_match_elixir() {
     assert_eq!(b.db.url, default_db_url(&[]));
     assert_eq!(b.db.pool_size, 5);
     assert_eq!(
-        LoadOptions::default().config_file,
+        default_config_file(&env(&[])),
         PathBuf::from("config/config.yml")
     );
+}
+
+#[test]
+fn config_file_comes_from_the_environment() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    let named = env(&[("MYDIA_CONFIG_FILE", path.to_str().unwrap())]);
+    std::fs::write(&path, "").unwrap();
+    assert_eq!(default_config_file(&named), path);
+
+    for unset in [env(&[]), env(&[("MYDIA_CONFIG_FILE", "")])] {
+        assert_eq!(
+            default_config_file(&unset),
+            PathBuf::from("config/config.yml")
+        );
+    }
 }
 
 #[test]

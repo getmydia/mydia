@@ -272,6 +272,7 @@ RUN chmod +x /usr/local/bin/mydia-cli
 # certificates, provisioned tools and the CLI's admin channel.
 ENV HOME=/app \
     MYDIA_DATA_DIR=/config \
+    MYDIA_CONFIG_FILE=/config/config.yml \
     DATABASE_PATH=/config/mydia.db \
     P2P_KEYPAIR_PATH=/config/p2p_keypair.bin \
     PORT=4000 \

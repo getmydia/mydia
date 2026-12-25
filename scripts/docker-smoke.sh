@@ -18,7 +18,7 @@ cleanup() {
     docker logs "$name" 2>&1 | tail -n 80 >&2 || true
   fi
   docker rm -f -v "$name" >/dev/null 2>&1 || true
-  rm -f "${jar:-}"
+  rm -f "${jar:-}" "${config:-}"
   exit "$status"
 }
 trap cleanup EXIT
@@ -79,9 +79,14 @@ for tool in ffmpeg ffprobe fpcalc; do check "$tool runs" in_container su-exec my
 for tool in rqbit sqlite3; do check "$tool runs" in_container su-exec mydia "$tool" --version; done
 check "the server runs as PUID" test "$(docker exec "$name" sh -c 'stat -c %u /proc/$(pgrep -o -f "bin/mydia serve")')" = 1234
 
+config="$(mktemp)"
+printf 'library_paths:\n  - path: /media/smoke-movies\n    type: movies\n' >"$config"
+docker cp -q "$config" "$name:/config/config.yml"
 docker restart "$name" >/dev/null
 wait_healthy
 echo "ok   restarts on its volumes"
+yaml_path_listed() { curl -sf -b "$jar" "$http/api/v1/settings/library-paths" | grep -q /media/smoke-movies; }
+check "/config/config.yml is read" yaml_path_listed
 
 # Whatever the server wrote must be on a volume, or an image update loses it.
 stray="$(docker diff "$name" | grep '^A' |

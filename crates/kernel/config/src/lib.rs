@@ -13,6 +13,7 @@ mod registry;
 mod sections;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -58,11 +59,33 @@ pub struct LoadOptions {
 
 impl Default for LoadOptions {
     fn default() -> Self {
+        let env: HashMap<String, String> = std::env::vars().collect();
         Self {
-            config_file: PathBuf::from("config/config.yml"),
-            env: std::env::vars().collect(),
+            config_file: default_config_file(&env),
+            env,
         }
     }
+}
+
+/// The config file read when no `--config` names one: `MYDIA_CONFIG_FILE`
+/// (the Docker image sets `/config/config.yml`), else `config/config.yml` in
+/// the working directory. The latter is also read while the former does not
+/// exist, for containers that mount their file at `/app/config/config.yml`.
+pub fn default_config_file<S: BuildHasher>(env: &HashMap<String, String, S>) -> PathBuf {
+    let named = env.get("MYDIA_CONFIG_FILE").filter(|path| !path.is_empty());
+    select_config_file(named.map(Path::new), Path::new("config/config.yml"))
+}
+
+/// A named file gives way to `fallback` only when it is known to be missing
+/// and the fallback is not: a file that cannot be checked is still selected,
+/// so reading it reports why.
+fn select_config_file(named: Option<&Path>, fallback: &Path) -> PathBuf {
+    let missing = |path: &Path| matches!(path.try_exists(), Ok(false));
+    match named {
+        Some(path) if !missing(path) || missing(fallback) => path,
+        _ => fallback,
+    }
+    .to_owned()
 }
 
 /// What is needed before a database connection exists.
@@ -697,5 +720,39 @@ mod overlay_tests {
             warned: Arc::default(),
         };
         assert!(reloaded.first_warning(ServerConfig::KEY));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::select_config_file;
+
+    #[test]
+    fn a_missing_named_config_file_gives_way_to_an_existing_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let named = dir.path().join("named.yml");
+        let fallback = dir.path().join("fallback.yml");
+        // Neither exists: the named one, so the boot log says where to put it.
+        assert_eq!(select_config_file(Some(&named), &fallback), named);
+        assert_eq!(select_config_file(None, &fallback), fallback);
+        std::fs::write(&fallback, "").unwrap();
+        assert_eq!(select_config_file(Some(&named), &fallback), fallback);
+        std::fs::write(&named, "").unwrap();
+        assert_eq!(select_config_file(Some(&named), &fallback), named);
+    }
+
+    /// A path below a regular file cannot be checked (`ENOTDIR`), as one in a
+    /// directory without search permission cannot.
+    #[cfg(unix)]
+    #[test]
+    fn a_config_file_that_cannot_be_checked_is_still_selected() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file.yml");
+        std::fs::write(&file, "").unwrap();
+        let unreadable = file.join("config.yml");
+        assert!(unreadable.try_exists().is_err());
+        assert_eq!(select_config_file(Some(&unreadable), &file), unreadable);
+        let missing = dir.path().join("missing.yml");
+        assert_eq!(select_config_file(Some(&missing), &unreadable), unreadable);
     }
 }
