@@ -85,6 +85,10 @@ services:
 Keep `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY` unchanged. Two-factor secrets
 are encrypted with the first, and signed-in devices are recognized by the second.
 
+The Rust server also has [new names](../reference/environment-variables.md#deprecated-names)
+for these and a few other variables. The old names keep working, and 0.21 reads
+only them, so leave them as they are while you might still go back.
+
 ## Switch
 
 Change only the image (`master-pg` with PostgreSQL), then pull and start:

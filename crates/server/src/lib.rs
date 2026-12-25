@@ -11,6 +11,7 @@ pub mod service;
 pub mod shell;
 pub mod spa;
 
+use std::collections::HashMap;
 use std::future::{Future, IntoFuture as _};
 use std::io;
 use std::net::SocketAddr;
@@ -75,7 +76,7 @@ pub enum BootError {
     Bind { addr: String, source: io::Error },
     #[error("cannot create data root {}: {source}", path.display())]
     DataRoot { path: PathBuf, source: io::Error },
-    #[error("invalid PHX_IP: {0}")]
+    #[error("invalid listening address: {0}")]
     BindIp(String),
     #[error("HTTPS certificate: {0}")]
     Certificate(String),
@@ -233,7 +234,8 @@ pub async fn run_with(
     } else {
         tracing::info!(%config_file, "no config file; using the environment and saved settings");
     }
-    check_secrets(&bootstrap.server)?;
+    log_deprecated_env(&opts.env);
+    check_secrets(&bootstrap.server, &opts.env)?;
     let ip = mydia_config::listen_ip(&opts.env).map_err(BootError::BindIp)?;
     let https_port = https_port(&opts.env)?;
     let player_enabled = match mydia_streaming::player_switch::parse(
@@ -458,7 +460,7 @@ pub async fn run_with(
 }
 
 /// `HTTPS_PORT`, 4443 when unset (`config/runtime.exs`).
-fn https_port(env: &std::collections::HashMap<String, String>) -> Result<u16, BootError> {
+fn https_port(env: &HashMap<String, String>) -> Result<u16, BootError> {
     match env.get("HTTPS_PORT").map(|raw| raw.trim()) {
         None => Ok(4443),
         Some(raw) => raw.parse::<u16>().map_err(|_| {
@@ -619,23 +621,43 @@ async fn start_jobs(
     Ok(engine)
 }
 
+/// Names the deprecated variables in use, once per start. They keep working,
+/// so this is information and not a warning.
+fn log_deprecated_env(env: &HashMap<String, String>) {
+    let in_use: Vec<String> = mydia_config::deprecated_env_in_use(env)
+        .into_iter()
+        .map(|(old, new)| format!("{old} (now {new})"))
+        .collect();
+    if !in_use.is_empty() {
+        tracing::info!(
+            "environment variables with deprecated names, which keep working: {}",
+            in_use.join(", ")
+        );
+    }
+}
+
 /// Elixir refuses to start in production unless both secrets have at least 32
 /// characters; so do we. The values are never echoed.
-fn check_secrets(server: &ServerConfig) -> Result<(), ConfigError> {
+fn check_secrets(server: &ServerConfig, env: &HashMap<String, String>) -> Result<(), ConfigError> {
     for (key, variable, value) in [
         (
             "server.secret_key_base",
-            "SECRET_KEY_BASE",
+            "SECRET_KEY",
             &server.secret_key_base,
         ),
         (
             "server.guardian_secret_key",
-            "GUARDIAN_SECRET_KEY",
+            "JWT_SECRET_KEY",
             &server.guardian_secret_key,
         ),
     ] {
         let len = value.as_deref().map_or(0, |s| s.trim().chars().count());
         if len < MIN_SECRET_LEN {
+            // Name the deprecated variable when it holds the short value.
+            let variable = mydia_config::deprecated_env_in_use(env)
+                .into_iter()
+                .find_map(|(old, new)| (new == variable).then_some(old))
+                .unwrap_or(variable);
             return Err(ConfigError::Section {
                 section: "server".to_owned(),
                 message: format!(

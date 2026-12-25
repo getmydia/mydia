@@ -13,10 +13,10 @@ By the end of this tutorial, Mydia will be running with a working admin account 
 Mydia requires two secret keys for security. Generate them using OpenSSL:
 
 ```bash
-# Generate SECRET_KEY_BASE
+# Generate SECRET_KEY
 openssl rand -base64 48
 
-# Generate GUARDIAN_SECRET_KEY
+# Generate JWT_SECRET_KEY
 openssl rand -base64 48
 ```
 
@@ -35,9 +35,9 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=America/New_York
-      - SECRET_KEY_BASE=your-secret-key-base-here
-      - GUARDIAN_SECRET_KEY=your-guardian-secret-key-here
-      - PHX_HOST=localhost
+      - SECRET_KEY=your-secret-key-here
+      - JWT_SECRET_KEY=your-jwt-secret-key-here
+      - URL_HOST=localhost
       - PORT=4000
       - MOVIES_PATH=/media/library/movies
       - TV_PATH=/media/library/tv
@@ -53,8 +53,8 @@ This uses SQLite, Mydia's default database, so there's no extra database service
 
 Replace the placeholder values:
 
-- `your-secret-key-base-here` - Your generated SECRET_KEY_BASE
-- `your-guardian-secret-key-here` - Your generated GUARDIAN_SECRET_KEY
+- `your-secret-key-here` - Your generated SECRET_KEY
+- `your-jwt-secret-key-here` - Your generated JWT_SECRET_KEY
 - `/path/to/mydia/config` - Directory for Mydia configuration and database
 - `/path/to/your/media` - Your media directory
 

@@ -102,14 +102,14 @@ mod tests {
             ),
             (
                 "oban.poll_interval",
-                &["OBAN_POLL_INTERVAL"],
+                &["JOBS_POLL_INTERVAL", "OBAN_POLL_INTERVAL"],
                 "int",
                 Some("1000"),
                 "oban",
             ),
             (
                 "oban.max_age_days",
-                &["OBAN_MAX_AGE_DAYS"],
+                &["JOBS_MAX_AGE_DAYS", "OBAN_MAX_AGE_DAYS"],
                 "int",
                 Some("7"),
                 "oban",

@@ -52,14 +52,14 @@ fn options_with(db: &TestDb, extra: &[(&str, &str)]) -> LoadOptions {
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
         ("DATABASE_URL".to_owned(), db.url().to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
-        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
         ("HTTPS_PORT".to_owned(), "0".to_owned()),
         (
             "MYDIA_DATA_DIR".to_owned(),
             data_dir().display().to_string(),
         ),
-        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
-        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+        ("JWT_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY".to_owned(), "k".repeat(64)),
     ]);
     for (key, value) in extra {
         env.insert((*key).to_owned(), (*value).to_owned());
@@ -152,11 +152,11 @@ fn fresh_install_options(data_root: &Path, database_path: Option<&Path>) -> Load
     let mut env = HashMap::from([
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
-        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
         ("HTTPS_PORT".to_owned(), "0".to_owned()),
         ("MYDIA_DATA_DIR".to_owned(), data_root.display().to_string()),
-        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
-        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+        ("JWT_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY".to_owned(), "k".repeat(64)),
     ]);
     if let Some(path) = database_path {
         env.insert("DATABASE_PATH".to_owned(), path.display().to_string());
@@ -916,35 +916,64 @@ async fn boot_runs_provide_then_start_and_mounts_browser_and_legacy_routes() {
 #[tokio::test]
 async fn boot_refuses_short_secrets() {
     let db = TestDb::empty(Backend::Sqlite).await;
-    for (variable, key) in [
-        ("GUARDIAN_SECRET_KEY", "server.guardian_secret_key"),
-        ("SECRET_KEY_BASE", "server.secret_key_base"),
+    for (variable, deprecated, key) in [
+        (
+            "JWT_SECRET_KEY",
+            "GUARDIAN_SECRET_KEY",
+            "server.guardian_secret_key",
+        ),
+        ("SECRET_KEY", "SECRET_KEY_BASE", "server.secret_key_base"),
     ] {
-        for secret in [
-            None,
-            Some("x".repeat(31)),
-            Some(format!("  {}  ", "x".repeat(31))),
+        let short = "x".repeat(31);
+        for (set, secret, named) in [
+            (None, String::new(), variable),
+            (Some(variable), short.clone(), variable),
+            (Some(variable), format!("  {short}  "), variable),
+            // The message names the variable that holds the short value.
+            (Some(deprecated), short.clone(), deprecated),
         ] {
             let mut opts = options(&db);
-            match &secret {
-                Some(secret) => opts.env.insert(variable.to_owned(), secret.clone()),
-                None => opts.env.remove(variable),
-            };
+            opts.env.remove(variable);
+            if let Some(set) = set {
+                opts.env.insert(set.to_owned(), secret.clone());
+            }
             let err = run(opts, std::future::ready(()))
                 .await
                 .expect_err("a short secret must be refused");
             assert!(matches!(err, BootError::Config(_)), "{err:?}");
             let message = err.to_string();
             assert!(message.contains(key), "{message}");
-            assert!(message.contains(variable), "{message}");
-            if let Some(secret) = secret {
-                assert!(
-                    !message.contains(secret.trim()),
-                    "echoes the secret: {message}"
-                );
-            }
+            assert!(
+                message.contains(&format!("environment variable {named})")),
+                "{message}"
+            );
+            assert!(!message.contains(&short), "echoes the secret: {message}");
         }
     }
+}
+
+/// An install configured for the Elixir server boots unchanged.
+#[tokio::test]
+async fn boots_with_only_the_deprecated_variables() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let mut opts = options(&db);
+    for (name, deprecated) in [
+        ("LISTEN_ADDRESS", "PHX_IP"),
+        ("SECRET_KEY", "SECRET_KEY_BASE"),
+        ("JWT_SECRET_KEY", "GUARDIAN_SECRET_KEY"),
+    ] {
+        let value = opts.env.remove(name).unwrap();
+        opts.env.insert(deprecated.to_owned(), value);
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async {
+        let _ = rx.await;
+    })
+    .await
+    .unwrap();
+    assert!(server.addr.ip().is_loopback(), "{}", server.addr);
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
 }
 
 /// Each would otherwise be dropped with a warning: the proxy's traffic would

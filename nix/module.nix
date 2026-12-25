@@ -69,9 +69,13 @@ let
     MYDIA_GENERATED_DIR = "${cfg.dataDir}/generated";
     LOG_LEVEL = cfg.logLevel;
     PORT = toString cfg.port;
-    PHX_HOST = cfg.host;
-    PHX_IP = cfg.listenAddress;
     DATABASE_TYPE = cfg.database.type;
+  } // optionalAttrs (!cfg.extraEnvironment ? PHX_HOST) {
+    # The server prefers the new names, so these two would hide a deprecated
+    # PHX_HOST or PHX_IP in extraEnvironment.
+    URL_HOST = cfg.host;
+  } // optionalAttrs (!cfg.extraEnvironment ? PHX_IP) {
+    LISTEN_ADDRESS = cfg.listenAddress;
   } // optionalAttrs (config.time.timeZone != null) {
     TZ = config.time.timeZone;
   } // (if isPostgres then {
@@ -126,8 +130,8 @@ let
   };
 
   serverSecrets = {
-    SECRET_KEY_BASE = cfg.secretKeyBaseFile;
-    GUARDIAN_SECRET_KEY = cfg.guardianSecretKeyFile;
+    SECRET_KEY = cfg.secretKeyBaseFile;
+    JWT_SECRET_KEY = cfg.guardianSecretKeyFile;
   } // baseSecrets // lib.listToAttrs (map
     (client: lib.nameValuePair
       "${client.prefix}_${if client.type == "sabnzbd" then "API_KEY" else "PASSWORD"}"

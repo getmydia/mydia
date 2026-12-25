@@ -186,7 +186,7 @@ in
       secrets="$DEVENV_STATE/mydia-secrets"
       if [ ! -s "$secrets" ]; then
         rand() { head -c 96 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64; }
-        (umask 077 && printf 'SECRET_KEY_BASE=%s\nGUARDIAN_SECRET_KEY=%s\n' "$(rand)" "$(rand)" >"$secrets")
+        (umask 077 && printf 'SECRET_KEY=%s\nJWT_SECRET_KEY=%s\n' "$(rand)" "$(rand)" >"$secrets")
       fi
       while IFS='=' read -r k v; do
         [ -n "''${!k-}" ] || export "$k=$v"

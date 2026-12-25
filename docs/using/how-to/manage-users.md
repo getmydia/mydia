@@ -106,8 +106,8 @@ shield icon on their row). With no other admin available, use the command line:
 mydia-cli user reset-2fa <username>
 ```
 
-The authenticator secret is encrypted with a key derived from `SECRET_KEY_BASE`.
-Changing `SECRET_KEY_BASE` stops authenticator codes from working; recovery
+The authenticator secret is encrypted with a key derived from `SECRET_KEY`.
+Changing `SECRET_KEY` stops authenticator codes from working; recovery
 codes keep working, and the user can set two-factor authentication up again.
 
 SSO users do not see this option. Their identity provider handles second factors.

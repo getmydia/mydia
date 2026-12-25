@@ -58,7 +58,7 @@ Mydia does not watch it, and otherwise reads it again only when a setting is sav
 in the admin UI. What Mydia needs
 before it can open the database never comes from the admin UI: the port
 (`PORT`, or `server.port` in the YAML file), the listening address
-([`PHX_IP`](environment-variables.md#server-configuration)) and the database
+([`LISTEN_ADDRESS`](environment-variables.md#server-configuration)) and the database
 itself (see [PostgreSQL Support](../how-to/postgresql.md)).
 
 For why the layers exist and what the database layer buys you, see

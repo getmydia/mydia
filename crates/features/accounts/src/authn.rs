@@ -540,7 +540,7 @@ impl AccountsAuthenticator {
         let Some(secret) = secret else {
             tracing::warn!(
                 user_id = %user.id.0,
-                "TOTP secret could not be decrypted; SECRET_KEY_BASE may have changed"
+                "TOTP secret could not be decrypted; SECRET_KEY may have changed"
             );
             return Ok(false);
         };

@@ -16,7 +16,7 @@
     host = "localhost";
     port = 4000;
 
-    # Required: path to file containing SECRET_KEY_BASE
+    # Required: path to file containing SECRET_KEY
     secretKeyBaseFile = "/run/secrets/mydia/secret_key_base";
 
     # The folder that holds your libraries and downloads

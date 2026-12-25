@@ -158,10 +158,10 @@ pkgs.testers.nixosTest {
         MYDIA_DATA_DIR = "/var/lib/mydia";
         DATABASE_PATH = "/var/lib/mydia/mydia.db";
         PORT = "4000";
-        PHX_HOST = "server";
-        PHX_IP = "0.0.0.0";
-        SECRET_KEY_BASE = "E2ETestSecretKeyBase123456789012345678901234567890123456789012345";
-        GUARDIAN_SECRET_KEY = "E2ETestGuardianSecretKey12345678901234567890123456789012345678";
+        URL_HOST = "server";
+        LISTEN_ADDRESS = "0.0.0.0";
+        SECRET_KEY = "E2ETestSecretKeyBase123456789012345678901234567890123456789012345";
+        JWT_SECRET_KEY = "E2ETestGuardianSecretKey12345678901234567890123456789012345678";
         ENABLE_REMOTE_ACCESS = "true";
         # By address, as the client's URLs (mkClientRun).
         METADATA_RELAY_URL = "http://${nodes.relay.networking.primaryIPAddress}:4001";

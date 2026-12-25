@@ -45,9 +45,9 @@ services:
       DATABASE_USER: mydia
       DATABASE_PASSWORD: changeme
       # Generate each with: openssl rand -base64 48
-      SECRET_KEY_BASE: replace-with-generated-secret-1
-      GUARDIAN_SECRET_KEY: replace-with-generated-secret-2
-      PHX_HOST: localhost
+      SECRET_KEY: replace-with-generated-secret-1
+      JWT_SECRET_KEY: replace-with-generated-secret-2
+      URL_HOST: localhost
       PORT: 4000
       MOVIES_PATH: /media/movies
       TV_PATH: /media/tv
@@ -61,7 +61,7 @@ volumes:
   postgres_data:
 ```
 
-Mydia refuses to start while `GUARDIAN_SECRET_KEY` is shorter than 32 characters,
+Mydia refuses to start while `JWT_SECRET_KEY` is shorter than 32 characters,
 so replace both placeholders before the first start.
 
 ## Configuration

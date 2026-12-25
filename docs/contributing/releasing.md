@@ -76,6 +76,15 @@ dispatch again. See "The Windows libmpv is a current shinchiro build" in
 For a stable release it then deploys versioned documentation and the hosted web
 player (`web.mydia.dev`). Prereleases skip both.
 
+### When 1.0 becomes `:latest`
+
+The Compose file in the README and on mydia.dev (`site/src/data/compose.ts`, with
+its test and `Install.astro`) runs `:latest`. While that is 0.21 it has to use the
+deprecated `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY` and `PHX_HOST`, because 0.21
+reads nothing else for the secrets. Once 1.0 is published, change them to
+`SECRET_KEY`, `JWT_SECRET_KEY` and `URL_HOST`, drop the README's note about the new
+names, and delete this section.
+
 ### The server downloads
 
 | Asset | Built by |

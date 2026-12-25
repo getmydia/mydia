@@ -66,8 +66,8 @@ services:
     container_name: mydia
     environment:
       # --- Required Secrets (generate with: openssl rand -base64 48) ---
-      - SECRET_KEY_BASE=your-64-character-secret-key-base-here
-      - GUARDIAN_SECRET_KEY=your-64-character-guardian-secret-here
+      - SECRET_KEY=your-64-character-secret-key-here
+      - JWT_SECRET_KEY=your-64-character-jwt-secret-key-here
 
       # --- Container Settings ---
       - PUID=1000
@@ -75,7 +75,7 @@ services:
       - TZ=America/New_York
 
       # --- Server Settings ---
-      - PHX_HOST=mydia.local
+      - URL_HOST=mydia.local
       - PORT=4000
 
       # --- Media Library Paths ---
@@ -162,9 +162,9 @@ docker run -d \
   -e PUID=1000 \
   -e PGID=1000 \
   -e TZ=America/New_York \
-  -e SECRET_KEY_BASE=your-secret-key-base-here \
-  -e GUARDIAN_SECRET_KEY=your-guardian-secret-key-here \
-  -e PHX_HOST=localhost \
+  -e SECRET_KEY=your-secret-key-here \
+  -e JWT_SECRET_KEY=your-jwt-secret-key-here \
+  -e URL_HOST=localhost \
   -e PORT=4000 \
   -e MOVIES_PATH=/media/library/movies \
   -e TV_PATH=/media/library/tv \

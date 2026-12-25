@@ -28,7 +28,9 @@ pub use data_root::{
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
 pub use handle::ConfigHandle;
 pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
-pub use sections::{Section, ServerConfig, URL_SCHEMES, is_url_scheme, listen_ip};
+pub use sections::{
+    Section, ServerConfig, URL_SCHEMES, deprecated_env_in_use, is_url_scheme, listen_ip,
+};
 
 /// Errors from loading configuration. Messages name the key and where its
 /// value came from, and never echo values (they may be secrets).
