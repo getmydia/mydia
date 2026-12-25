@@ -62,6 +62,9 @@ mod importer;
 #[path = "manual.rs"]
 mod manual;
 
+#[path = "metrics.rs"]
+mod metrics;
+
 #[path = "monitor.rs"]
 mod monitor;
 

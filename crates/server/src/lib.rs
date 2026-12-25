@@ -30,6 +30,7 @@ use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect};
 use mydia_events::EventBus;
 use mydia_graphql::GraphqlHandle;
+use mydia_http::metrics::HttpMetrics;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
@@ -116,6 +117,7 @@ where
 {
     let graphql = graphql::routes(state.clone(), schema);
     let tracker_state = state.clone();
+    let http_metrics = state.services.get::<HttpMetrics>();
     // Elixir's CORS plug skips plugin page paths: the page controller answers
     // their preflight itself (`MydiaWeb.Plugs.UnlessPluginPage`).
     let (browser, plugin_pages) =
@@ -143,7 +145,7 @@ where
         // and headers, no credentials (Corsica's default). It sits before the
         // router so OPTIONS preflights answer without authentication.
         .layer(cors_layer());
-    cors_router
+    let router = cors_router
         .merge(plugin_pages)
         // Unhandled internal errors feed the system ErrorTracker; expected 4xx
         // answers and deliberate 503s stay out of it (`MydiaWeb.ErrorTrackerFilter`).
@@ -154,7 +156,15 @@ where
         ))
         // ENABLE_PLAYER=false answers 404 for every player path, whichever
         // slice serves it (`mydia_streaming::player_switch`).
-        .layer(mydia_streaming::player_switch::layer())
+        .layer(mydia_streaming::player_switch::layer());
+    // Outermost, so it times the whole answer and counts caught panics.
+    match http_metrics {
+        Some(metrics) => router.layer(axum::middleware::from_fn_with_state(
+            metrics,
+            mydia_http::metrics::track,
+        )),
+        None => router,
+    }
 }
 
 /// The CORS policy of `MydiaWeb.Endpoint`: origins `*`, allow headers
@@ -292,6 +302,15 @@ pub async fn run_with(
             feature: "jobs",
             message,
         })?;
+    // Off, nothing records requests: [`app`] adds the layer when it is here.
+    if mydia_system::metrics::is_enabled(&ctx.config.current()) {
+        services
+            .insert(Arc::new(HttpMetrics::default()))
+            .map_err(|message| BootError::Feature {
+                feature: "metrics",
+                message,
+            })?;
+    }
     // The admin jobs page lists these schedules and triggers them by hand.
     let cron = feature_cron(&features, player_enabled);
     services

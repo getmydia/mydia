@@ -98,6 +98,9 @@ mod media_match;
 #[path = "media_rematch.rs"]
 mod media_rematch;
 
+#[path = "metrics.rs"]
+mod metrics;
+
 #[path = "repair_jobs.rs"]
 mod repair_jobs;
 

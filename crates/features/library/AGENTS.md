@@ -72,6 +72,7 @@ Ports of `Mydia.Jobs.MediaImport` and `Mydia.Jobs.MediaRematch`; download state 
 ## Minimum availability and health roots
 
 - `minimum_availability`: `Mydia.Media.MinimumAvailability` (`status_for`, `Library::availability_status`/`availability_statuses`): the movie's own `minimum_availability` override or the global level; `announced` never waits, `in_cinemas` waits for `release_date`, `released` for the earliest of digital/physical/theatrical+90 days, and a movie with metadata carrying an unreleased TMDB status waits until a date is known. Used by `MovieSearch` for the `search.skipped_unavailable` gate.
+- `metrics`: `LibraryGauges` implements system's `dyn LibraryMetricsSource` for `GET /metrics`: movies, shows, episodes by state and monitored (`Media.episode_state_counts/0`, through `media_file_episodes`), untrashed files and their bytes, all aggregated in SQL and without viewer restrictions.
 - `health_hooks`: `LibraryRootHealth` implements system's `dyn LibraryRootHealthSource` for fatal alerts; asks `LibraryPathDirectory::list` for enabled local roots (skips `s3://`), probes each with a 5-second `DirProbe` timeout and reports missing/timeout roots. `library`'s `start` configures it with `Library::from_state`.
 
 ## Database health check (`src/database_health_check.rs`)

@@ -41,6 +41,8 @@ Feature slice `downloads` (package `mydia-downloads`), mounted at `/api/v1/downl
   - Tests: `tests/built_in_{config,engine,manager,policies}.rs` with `tests/fixtures/fake_rqbit.sh` and `fake_vpn_exec.sh`; those that read `/proc` run on Linux only.
 - Seeding goals (`src/seeding_goal.rs`): the tracker's frozen terms and the operator's target, never merged; `DownloadView::seeding_goal` carries both for the pages, and remove-after-import waits for both. `src/torrent_files.rs` lists and saves the files of an rqbit download until its import; `src/early_import.rs` imports finished files of a running one.
 
+- Metrics (`src/metrics.rs`): `Downloads` implements `mydia_system::hooks::DownloadMetricsSource` for `GET /metrics`: `download_counts` (`Downloads.count_by_state/0`, built on `occupying`) and `clients_up`, which reads the health cache only, by configured name, leaving out unknown and disabled clients.
+
 ### REST routes (all relative to `/api/v1/downloads`)
 
 - Legacy client routes (any authenticated principal, Elixir shape): `GET /clients`, `GET /clients/{id}`, `POST /clients/{id}/test`, `POST /clients/refresh`; admin-only CRUD extensions: `POST /clients`, `PATCH /clients/{id}`, `DELETE /clients/{id}`, `POST /clients/test {id?, config}` (probes form values without saving; with an `id` the stored client fills in what the form omits) and `POST /clients/test-seedbox {remote_fetch}`. `GET /clients/{id}` leaves out `username` and `connection_settings` (seedbox credentials) for anyone but an admin.

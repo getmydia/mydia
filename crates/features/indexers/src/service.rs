@@ -1296,6 +1296,21 @@ impl IndexersService {
         }
     }
 
+    /// Counts one settled search for the metrics and stores its row.
+    async fn record_event(&self, event: SearchEventInput<'_>) {
+        self.runtime.calls.record(
+            event.indexer_name,
+            event.engine,
+            event.kind,
+            event.outcome,
+            Duration::from_millis(event.duration_ms.max(0) as u64),
+        );
+        let (kind, indexer) = (event.indexer_type, event.indexer_name);
+        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
+            tracing::debug!(%error, kind, indexer, "Failed to record indexer search event");
+        }
+    }
+
     async fn record_search_event(
         &self,
         record: &crate::configs::IndexerConfigRecord,
@@ -1322,9 +1337,7 @@ impl IndexersService {
             http_requests: Some(1),
             result_count: result_count as i64,
         };
-        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
-            tracing::debug!(%error, "Failed to record indexer search event");
-        }
+        self.record_event(event).await;
     }
 
     async fn record_cardigann_event(
@@ -1353,9 +1366,7 @@ impl IndexersService {
             http_requests: effort.http_requests,
             result_count: result_count as i64,
         };
-        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
-            tracing::debug!(%error, "Failed to record Cardigann search event");
-        }
+        self.record_event(event).await;
     }
 
     /// Telemetry for a target killed at the deadline (`outcome: :deadline`,
@@ -1388,9 +1399,7 @@ impl IndexersService {
             http_requests: None,
             result_count: 0,
         };
-        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
-            tracing::debug!(%error, "Failed to record indexer deadline event");
-        }
+        self.record_event(event).await;
     }
 
     // ---- Search filters helpers ----

@@ -990,6 +990,45 @@ async fn boot_refuses_invalid_declared_storage_backend() {
     );
 }
 
+/// Every slice feeds the scrape, and the layer times requests by route.
+#[tokio::test]
+async fn metrics_carry_every_slices_series() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start_with(&db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+        let id = "00000000-0000-0000-0000-000000000001";
+        for path in [
+            &format!("/api/v1/stream/file/{id}"),
+            "/api/v1/nope",
+            "/movies",
+        ] {
+            fetch(server.addr, path).await;
+        }
+        // A made-up method is client text, so it must not become a label.
+        request(server.addr, "XYZZY", "/api/v1/health", &[]).await;
+        let body = fetch(server.addr, "/metrics").await;
+        assert_eq!(status(&body), 200, "{body}");
+        for sample in [
+            "mydia_library_items{type=\"movie\"} 0",
+            "mydia_library_episodes{monitored=\"true\",state=\"missing\"} 0",
+            "mydia_library_media_files 0",
+            "mydia_library_size_bytes 0",
+            "mydia_downloads{state=\"active\"} 0",
+            "mydia_hls_sessions{mode=\"copy\"} 0",
+            "mydia_direct_play_sessions{kind=\"direct\"} 0",
+            "mydia_http_request_duration_milliseconds_count\
+             {method=\"GET\",route=\"/api/v1/stream/file/:id\",status_class=\"4xx\"} 1",
+        ] {
+            assert!(body.contains(sample), "{backend:?}: {sample} in {body}");
+        }
+        for absent in [id, "nope", "/movies", "XYZZY", "__private"] {
+            assert!(!body.contains(absent), "{backend:?}: {absent} in {body}");
+        }
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
 #[tokio::test]
 async fn cors_allows_any_origin_and_answers_preflight_before_auth() {
     let db = TestDb::empty(Backend::Sqlite).await;

@@ -218,7 +218,7 @@ impl DownloadActivity for DownloadsActivity {
 
 /// Elixir `Download.occupying/1`: not imported, not errored, and not
 /// terminally failed to import (a scheduled retry still occupies).
-fn occupying() -> Condition {
+pub(crate) fn occupying() -> Condition {
     Condition::all()
         .add(downloads::Column::ImportedAt.is_null())
         .add(downloads::Column::ErrorMessage.is_null())

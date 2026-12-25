@@ -564,6 +564,10 @@ impl Definitions {
         let id = &*model.id.0.to_string();
         let start = Instant::now();
         let failures = model.consecutive_failures.unwrap_or(0);
+        let engine = self
+            .engines
+            .as_ref()
+            .map_or(EngineKind::Builtin, CardigannEngines::active);
         let parsed = match cardigann::parse_definition(&model.definition) {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -576,6 +580,7 @@ impl Definitions {
                     network_ms: None,
                     rate_limited: None,
                 };
+                count_probe(runtime, model, engine, &result);
                 self.record_health(model, &result, now).await?;
                 return Ok(Some(result));
             }
@@ -695,6 +700,7 @@ impl Definitions {
                 }
             }
         };
+        count_probe(runtime, model, run.engine, &result);
         self.record_health(model, &result, now).await?;
         Ok(Some(result))
     }
@@ -896,6 +902,27 @@ impl Definitions {
             rate_limited: None,
         })
     }
+}
+
+/// Counts one health probe for the metrics
+/// (`CardigannHealthCheck.record_health/3`).
+fn count_probe(
+    runtime: &RuntimeState,
+    model: &cardigann_definitions::Model,
+    engine: EngineKind,
+    result: &CardigannTestResult,
+) {
+    let outcome = match result.status.as_str() {
+        "healthy" => "ok",
+        status => status,
+    };
+    runtime.calls.record(
+        &model.name,
+        Some(engine.as_str()),
+        "health",
+        outcome,
+        std::time::Duration::from_millis(result.response_time_ms.unwrap_or(0)),
+    );
 }
 
 fn needs_login_result() -> CardigannTestResult {
