@@ -140,6 +140,7 @@ where
         // answer (404 / 405).
         .route("/auth/login", get(spa::serve))
         .route("/auth/login/totp", get(spa::serve))
+        .route("/service-worker.js", get(spa::retired_service_worker))
         .fallback(spa::serve)
         // Elixir's `Corsica` plug (`endpoint.ex`): any origin, these methods
         // and headers, no credentials (Corsica's default). It sits before the

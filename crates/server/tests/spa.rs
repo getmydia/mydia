@@ -166,3 +166,33 @@ async fn plugin_pages_get_the_app_stylesheet_under_its_fixed_name() {
         assert_eq!(body_string(response).await, css);
     }
 }
+
+/// Browsers that used the Elixir web UI still ask for its service worker; the
+/// answer replaces it, and a 404 would leave it installed.
+#[tokio::test]
+async fn the_elixir_service_worker_is_retired() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let router = router(&db).await;
+        // A browser fetches a worker script with `Accept: */*`.
+        let response = get(&router, "/service-worker.js", Some("*/*")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/javascript; charset=utf-8"
+        );
+        assert_eq!(cache_control(&response), "no-cache");
+        let script = body_string(response).await;
+        for needed in [
+            "skipWaiting()",
+            "\"mydia-v1\"",
+            "\"mydia-v2\"",
+            "caches.delete(",
+            "registration.unregister()",
+        ] {
+            assert!(script.contains(needed), "{needed}");
+        }
+        // A fetch handler would keep it in the way of requests.
+        assert!(!script.contains("\"fetch\""));
+    }
+}
