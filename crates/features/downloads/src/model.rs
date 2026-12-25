@@ -433,6 +433,31 @@ impl ClientConfig {
         }
     }
 
+    /// Logs that the client's downloads could not be listed. The built-in
+    /// client refuses every call until the VPN is up, so while that is still
+    /// starting it is nothing to warn about.
+    pub(crate) fn log_failed_listing(&self, error: &crate::clients::ClientError) {
+        if self.waits_for_starting_vpn() {
+            tracing::debug!(
+                client = %self.name,
+                %error,
+                "Download client is waiting for the VPN to start"
+            );
+        } else {
+            tracing::warn!(
+                client = %self.name,
+                %error,
+                "Failed to list downloads from client"
+            );
+        }
+    }
+
+    fn waits_for_starting_vpn(&self) -> bool {
+        self.built_in.as_ref().is_some_and(|built_in| {
+            built_in.vpn_status().starting() && built_in.vpn_blocking_reason().is_some()
+        })
+    }
+
     /// Whether this is the managed built-in torrent client
     /// (`BuiltIn.managed?/1`).
     #[must_use]
