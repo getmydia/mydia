@@ -24,7 +24,11 @@ Save these values - you'll need them in the next step.
 
 ## Step 2: Create Docker Compose File
 
-Create a `docker-compose.yml` file:
+Create a `docker-compose.yml` file.
+
+The secret names below need Mydia 1.0 or later. Version 0.21 reads only
+`SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`: see
+[Deprecated Names](../reference/environment-variables.md#deprecated-names).
 
 ```yaml
 services:

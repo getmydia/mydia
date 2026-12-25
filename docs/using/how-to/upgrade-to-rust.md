@@ -87,7 +87,8 @@ are encrypted with the first, and signed-in devices are recognized by the second
 
 The Rust server also has [new names](../reference/environment-variables.md#deprecated-names)
 for these and a few other variables. The old names keep working, and 0.21 reads
-only them, so leave them as they are while you might still go back.
+only them, so leave them as they are while you might still go back. If the container already gets a `SECRET_KEY` meant
+for something else, remove it first: it would win over `SECRET_KEY_BASE`.
 
 ## Switch
 

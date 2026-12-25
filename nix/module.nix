@@ -69,13 +69,9 @@ let
     MYDIA_GENERATED_DIR = "${cfg.dataDir}/generated";
     LOG_LEVEL = cfg.logLevel;
     PORT = toString cfg.port;
-    DATABASE_TYPE = cfg.database.type;
-  } // optionalAttrs (!cfg.extraEnvironment ? PHX_HOST) {
-    # The server prefers the new names, so these two would hide a deprecated
-    # PHX_HOST or PHX_IP in extraEnvironment.
     URL_HOST = cfg.host;
-  } // optionalAttrs (!cfg.extraEnvironment ? PHX_IP) {
     LISTEN_ADDRESS = cfg.listenAddress;
+    DATABASE_TYPE = cfg.database.type;
   } // optionalAttrs (config.time.timeZone != null) {
     TZ = config.time.timeZone;
   } // (if isPostgres then {
@@ -156,6 +152,15 @@ let
     ${lib.concatMapStrings (name: ''
       load_secret ${name} "$CREDENTIALS_DIRECTORY/${name}"
     '') (lib.attrNames serverSecrets)}
+    # A deprecated name in extraEnvironment or an EnvironmentFile still
+    # overrides the option: the server prefers the new name, so drop the new
+    # one while it only holds the option's value.
+    if [ -n "''${PHX_HOST-}" ] && [ "''${URL_HOST-}" = ${lib.escapeShellArg cfg.host} ]; then
+      unset URL_HOST
+    fi
+    if [ -n "''${PHX_IP-}" ] && [ "''${LISTEN_ADDRESS-}" = ${lib.escapeShellArg cfg.listenAddress} ]; then
+      unset LISTEN_ADDRESS
+    fi
     exec ${lib.getExe' cfg.package "mydia"} serve
   '';
 

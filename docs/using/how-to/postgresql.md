@@ -64,6 +64,10 @@ volumes:
 Mydia refuses to start while `JWT_SECRET_KEY` is shorter than 32 characters,
 so replace both placeholders before the first start.
 
+The secret names above need Mydia 1.0 or later. Version 0.21 reads only
+`SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`: see
+[Deprecated Names](../reference/environment-variables.md#deprecated-names).
+
 ## Configuration
 
 ### Environment Variables

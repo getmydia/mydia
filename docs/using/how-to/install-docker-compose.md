@@ -54,7 +54,11 @@ See [Get Mydia Running](../tutorials/get-mydia-running.md) for a minimal Docker 
 
 ## Complete Stack Example
 
-A production-ready setup with Mydia, Transmission (torrent client), and Prowlarr (indexer manager):
+A production-ready setup with Mydia, Transmission (torrent client), and Prowlarr (indexer manager).
+
+The secret names below need Mydia 1.0 or later. Version 0.21 reads only
+`SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`: see
+[Deprecated Names](../reference/environment-variables.md#deprecated-names).
 
 ```yaml
 services:
