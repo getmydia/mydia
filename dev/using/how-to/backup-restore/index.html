@@ -3629,7 +3629,7 @@ taking your own backups, off the machine.</p>
 <tbody>
 <tr>
 <td>SQLite</td>
-<td>Yes. A snapshot is written before pending migrations run, in every deployment: Docker, NixOS, and the dev shell.</td>
+<td>Yes. A snapshot is written before pending migrations run, in every deployment: Docker, NixOS, the downloadable server, and the dev shell.</td>
 </tr>
 <tr>
 <td>PostgreSQL</td>
@@ -3697,6 +3697,10 @@ is:</p>
 <p>See <a href="../update-mydia/">Updating Mydia</a> for the upgrade itself.</p>
 <h2 id="manual-backup-and-restore">Manual Backup and Restore</h2>
 <h3 id="sqlite">SQLite</h3>
+<p>These commands are for Docker Compose. Without Docker, stop and start Mydia as in
+<a href="../install-binary/#update">Install without Docker</a> and use your own paths. On macOS
+and Windows the database file is <code>mydia_dev.db</code>, so its automatic backups start with
+<code>mydia_dev_backup_</code>.</p>
 <p><strong>Backup:</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Stop the container</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>stop<span class="w"> </span>mydia

@@ -1751,17 +1751,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#phx_check_origin-options" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        PHX_CHECK_ORIGIN Options
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1878,6 +1867,17 @@
     <span class="md-ellipsis">
       
         Blackhole Clients
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#path-mappings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Path Mappings
       
     </span>
   </a>
@@ -3842,17 +3842,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#phx_check_origin-options" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        PHX_CHECK_ORIGIN Options
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3969,6 +3958,17 @@
     <span class="md-ellipsis">
       
         Blackhole Clients
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#path-mappings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Path Mappings
       
     </span>
   </a>
@@ -4205,7 +4205,7 @@
 
 
 <h1 id="environment-variables-reference">Environment Variables Reference</h1>
-<p>Complete reference of all environment variables supported by Mydia.</p>
+<p>Reference of the environment variables Mydia supports.</p>
 <h2 id="required-variables">Required Variables</h2>
 <table>
 <thead>
@@ -4218,7 +4218,7 @@
 <tbody>
 <tr>
 <td><code>SECRET_KEY_BASE</code></td>
-<td>Phoenix secret key for cookies/sessions</td>
+<td>Secret that signs cookies, sign-in state and stream links</td>
 <td>Generate with: <code>openssl rand -base64 48</code></td>
 </tr>
 <tr>
@@ -4230,10 +4230,7 @@
 </table>
 <p>Both must be set to a non-empty value of at least 32 characters, and Mydia
 refuses to start otherwise with an error naming the variable. Set-but-blank
-counts as unset: a zero-length signing key is accepted by the JWT library for
-both signing and verification, which would make tokens forgeable. The 32
-character floor is the one <code>mix phx.gen.secret</code> and <code>mix guardian.gen.secret</code>
-enforce themselves, so any secret produced by the commands above passes.
+counts as unset. The commands above produce 64 characters.
 <code>GUARDIAN_SECRET_KEY</code> is required in its own right and is never inherited from
 <code>SECRET_KEY_BASE</code>.</p>
 <h2 id="container-configuration">Container Configuration</h2>
@@ -4271,6 +4268,11 @@ enforce themselves, so any secret produced by the commands above passes.
 <td>Path to the <a href="../configuration/#3-yaml-configuration-file">YAML configuration file</a></td>
 <td><code>/config/config.yml</code></td>
 </tr>
+<tr>
+<td><code>MYDIA_DATA_DIR</code></td>
+<td>Folder for Mydia's own state: certificates, the P2P keypair, downloaded media tools. Outside a container it is <code>priv/data</code> on Linux, <code>~/Library/Application Support/mydia</code> on macOS and <code>%ProgramData%\mydia</code> on Windows</td>
+<td><code>/config</code></td>
+</tr>
 </tbody>
 </table>
 <h2 id="server-configuration">Server Configuration</h2>
@@ -4285,7 +4287,7 @@ enforce themselves, so any secret produced by the commands above passes.
 <tbody>
 <tr>
 <td><code>PHX_HOST</code></td>
-<td>Public hostname for the application</td>
+<td>Public hostname for the application. <code>URL_HOST</code> is the same setting and wins when both are set</td>
 <td><code>localhost</code></td>
 </tr>
 <tr>
@@ -4299,25 +4301,21 @@ enforce themselves, so any secret produced by the commands above passes.
 <td><code>4443</code></td>
 </tr>
 <tr>
-<td><code>HOST</code></td>
-<td>Server binding address</td>
+<td><code>PHX_IP</code></td>
+<td>Address the HTTP and HTTPS servers listen on: <code>0.0.0.0</code> (every IPv4 address), <code>::</code> (IPv6 and IPv4) or one IPv4 address, such as <code>127.0.0.1</code>. Mydia refuses to start on anything else</td>
 <td><code>0.0.0.0</code></td>
 </tr>
 <tr>
 <td><code>URL_SCHEME</code></td>
-<td><strong>No effect in a container.</strong> Accepted and validated, but a release build hardcodes its external URL to <code>https://{PHX_HOST}</code> and never reads this.</td>
+<td><code>http</code> or <code>https</code>: how browsers reach Mydia. <code>https</code> marks the session cookie <code>Secure</code>, so browsers then only send it over https. Leave it at <code>http</code> if you ever open Mydia over plain http</td>
 <td><code>http</code></td>
-</tr>
-<tr>
-<td><code>PHX_CHECK_ORIGIN</code></td>
-<td>WebSocket origin checking</td>
-<td>Allows <code>PHX_HOST</code> with any scheme</td>
 </tr>
 </tbody>
 </table>
+<p><code>HOST</code> does not change the listening address. Use <code>PHX_IP</code>.</p>
 <div class="admonition warning">
-<p class="admonition-title">URL_SCHEME does not change generated links</p>
-<p>Absolute URLs, including the OIDC redirect URI, are always <code>https://{PHX_HOST}</code>
+<p class="admonition-title">URL_SCHEME does not change the OIDC redirect URI</p>
+<p>The OIDC redirect URI is always <code>https://{PHX_HOST}/auth/oidc/callback</code>
 regardless of what you set here. If you serve Mydia over plain http, set
 <code>OIDC_REDIRECT_URI</code> explicitly. See
 <a href="../../how-to/sso-oidc/#redirect-uri">SSO / OIDC</a>.</p>
@@ -4327,11 +4325,6 @@ regardless of what you set here. If you serve Mydia over plain http, set
 1. <strong>Server binding</strong> - The ports on which the HTTP and HTTPS servers listen
 2. <strong>URL generation</strong> - Used to generate direct access URLs (e.g., sslip.io URLs for remote access)</p>
 <p>This simplifies configuration by eliminating the need for separate port variables for URL generation.</p>
-<h3 id="phx_check_origin-options">PHX_CHECK_ORIGIN Options</h3>
-<ul>
-<li><code>false</code> - Allow all origins (useful for IP-based access)</li>
-<li>Comma-separated list of allowed origins</li>
-</ul>
 <h2 id="media-library">Media Library</h2>
 <table>
 <thead>
@@ -4344,13 +4337,48 @@ regardless of what you set here. If you serve Mydia over plain http, set
 <tbody>
 <tr>
 <td><code>MOVIES_PATH</code></td>
-<td>Movies directory path</td>
-<td><code>/media/movies</code></td>
+<td>Movies directory path, for example <code>/media/movies</code></td>
+<td>(unset)</td>
 </tr>
 <tr>
 <td><code>TV_PATH</code></td>
-<td>TV shows directory path</td>
-<td><code>/media/tv</code></td>
+<td>TV shows directory path, for example <code>/media/tv</code></td>
+<td>(unset)</td>
+</tr>
+<tr>
+<td><code>MOVIES_AUTO_ORGANIZE</code></td>
+<td>Rename and file movies into folders in the <code>MOVIES_PATH</code> library</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>TV_AUTO_ORGANIZE</code></td>
+<td>The same for the <code>TV_PATH</code> library</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>MONITOR_BY_DEFAULT</code></td>
+<td>Monitor movies and shows as they are added</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>DEFAULT_SEASON_MONITORING</code></td>
+<td>Which seasons of a new show are monitored: <code>all</code>, <code>first</code>, <code>future</code> or <code>none</code></td>
+<td><code>all</code></td>
+</tr>
+<tr>
+<td><code>TRASH_RETENTION_DAYS</code></td>
+<td>Days a file stays in the trash before it is deleted</td>
+<td><code>30</code></td>
+</tr>
+<tr>
+<td><code>DATABASE_AUTO_REPAIR</code></td>
+<td>At startup, rescan the libraries when file records have lost their library</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>DATABASE_AUTO_REPAIR_THRESHOLD</code></td>
+<td>How many such records it takes to start that rescan</td>
+<td><code>10</code></td>
 </tr>
 </tbody>
 </table>
@@ -4460,7 +4488,7 @@ name as <code>s3://&lt;name&gt;/&lt;prefix&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>OIDC_ENABLED</code></td>
-<td>Enable OIDC/OpenID Connect auth</td>
+<td>Declare OIDC/OpenID Connect in use. Mydia then refuses to start without the issuer, client ID and client secret. The SSO button appears whenever those three are set, even with <code>false</code> here, so unset them to turn SSO off</td>
 <td><code>false</code></td>
 </tr>
 <tr>
@@ -4541,7 +4569,7 @@ name as <code>s3://&lt;name&gt;/&lt;prefix&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>ENABLE_IMPORT_LISTS</code></td>
-<td>Enable import lists for syncing external lists (TMDB watchlists, popular, etc.)</td>
+<td>Enable import lists for syncing external lists (TMDB popular, trending and other lists)</td>
 <td><code>true</code></td>
 </tr>
 <tr>
@@ -4558,10 +4586,10 @@ name as <code>s3://&lt;name&gt;/&lt;prefix&gt;</code>.</p>
 </table>
 <p><code>ENABLE_PLAYER=false</code> is for servers nobody plays from. Mydia then starts no p2p
 node, answers 404 on the player's routes, and hides the Player and Devices
-entries. It accepts <code>true</code>, <code>false</code>, <code>1</code> and <code>0</code>, and refuses to start on
-anything else, so a typo cannot leave the player running. It is read at
+entries. It accepts <code>true</code>, <code>false</code>, <code>1</code> and <code>0</code>. Anything else logs an error
+and turns the player off, so a typo cannot leave it running. It is read at
 startup, so changing it takes a restart.</p>
-<p><code>ENABLE_PLAYBACK</code> is gone. If you set it, Mydia logs a warning and ignores it.</p>
+<p><code>ENABLE_PLAYBACK</code> is gone and has no effect.</p>
 <h2 id="import-lists">Import Lists</h2>
 <table>
 <thead>
@@ -4832,6 +4860,11 @@ counts as unset and leaves the VPN off.</p>
 <td><code>false</code></td>
 </tr>
 <tr>
+<td><code>DOWNLOAD_CLIENT_&lt;N&gt;_URL_BASE</code></td>
+<td>Path SABnzbd or NZBGet is served under, when it is not at the root</td>
+<td><code>/sabnzbd</code></td>
+</tr>
+<tr>
 <td><code>DOWNLOAD_CLIENT_&lt;N&gt;_USERNAME</code></td>
 <td>Auth username</td>
 <td>-</td>
@@ -4858,7 +4891,7 @@ counts as unset and leaves the VPN off.</p>
 </tr>
 <tr>
 <td><code>DOWNLOAD_CLIENT_&lt;N&gt;_EXTERNAL_TORRENTS</code></td>
-<td>What to do with torrents Mydia did not add: <code>auto</code>, <code>adopt</code>, <code>category_only</code>, <code>ignore</code>. <code>category_only</code> is not valid for rqbit.</td>
+<td>What to do with torrents Mydia did not add: <code>auto</code>, <code>adopt</code>, <code>category_only</code>, <code>ignore</code>. <code>category_only</code> works with qBittorrent and Transmission only.</td>
 <td><code>auto</code></td>
 </tr>
 <tr>
@@ -4966,6 +4999,33 @@ host/port.</p>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nv">DOWNLOAD_CLIENT_8_WATCH_FOLDER</span><span class="o">=</span>/downloads/watch
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="nv">DOWNLOAD_CLIENT_8_COMPLETED_FOLDER</span><span class="o">=</span>/downloads/complete
 </code></pre></div>
+<h3 id="path-mappings">Path Mappings</h3>
+<p>When a download client reports paths that Mydia sees somewhere else, map one to
+the other. The same mappings can be made under <strong>Admin &gt; Configuration &gt; Path
+Mappings</strong>. The remote path must be at least two folders deep.</p>
+<table>
+<thead>
+<tr>
+<th>Variable Pattern</th>
+<th>Description</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PATH_MAPPING_&lt;N&gt;_REMOTE</code></td>
+<td>Path as the download client reports it</td>
+<td><code>/downloads/complete</code></td>
+</tr>
+<tr>
+<td><code>PATH_MAPPING_&lt;N&gt;_LOCAL</code></td>
+<td>The same folder as Mydia sees it</td>
+<td><code>/data/downloads</code></td>
+</tr>
+</tbody>
+</table>
+<p>How often Mydia checks its download clients is <code>DOWNLOAD_MONITOR_INTERVAL_MINUTES</code>
+(default <code>2</code>).</p>
 <h2 id="media-servers">Media Servers</h2>
 <p>Plex runs as a bundled plugin. Each Plex server is an instance, numbered from 0.
 The easiest setup is Admin &gt; Configuration &gt; Media Servers &gt; Add server &gt; Plex, which signs in
@@ -4987,15 +5047,22 @@ old one stays behind as a disabled server you can delete in the UI.</p>
 <p><code>MEDIA_SERVER_&lt;N&gt;_*</code> variables with <code>MEDIA_SERVER_&lt;N&gt;_TYPE=plex</code> still work and
 are translated into Plex instances, but they are deprecated: Mydia logs a
 warning at startup and shows a banner on the Media Servers page. Rename them to
-<code>PLUGIN_PLEX_&lt;N&gt;_*</code>. Jellyfin keeps using <code>MEDIA_SERVER_&lt;N&gt;_*</code>.</p>
+<code>PLUGIN_PLEX_&lt;N&gt;_*</code>. Jellyfin keeps using <code>MEDIA_SERVER_&lt;N&gt;_*</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">MEDIA_SERVER_1_NAME</span><span class="o">=</span>Jellyfin
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">MEDIA_SERVER_1_TYPE</span><span class="o">=</span>jellyfin
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nv">MEDIA_SERVER_1_URL</span><span class="o">=</span>http://192.168.1.30:8096
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nv">MEDIA_SERVER_1_TOKEN</span><span class="o">=</span>your-jellyfin-api-key
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="c1"># Optional</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="nv">MEDIA_SERVER_1_ENABLED</span><span class="o">=</span><span class="nb">true</span>
+</code></pre></div>
 <h2 id="plugins">Plugins</h2>
 <p>How to install, approve and update plugins is in
 <a href="../../how-to/plugins/">Install and manage plugins</a>. Settings for an installed
 plugin can come from the environment. Install and
 approve the plugin in the admin UI (or with <code>mydia-cli plugin install</code>) first;
 these variables only fill in its settings.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">PLUGIN_0_SLUG</span><span class="o">=</span>assistant
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">PLUGIN_0_SETTINGS</span><span class="o">=</span><span class="s1">'{"base_url":"http://ollama.lan:11434/v1","model":"llama3.1"}'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">PLUGIN_0_SLUG</span><span class="o">=</span>assistant
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">PLUGIN_0_SETTINGS</span><span class="o">=</span><span class="s1">'{"base_url":"http://ollama.lan:11434/v1","model":"llama3.1"}'</span>
 </code></pre></div>
 <p><code>PLUGIN_&lt;N&gt;_SETTINGS</code> is a JSON object whose keys are the plugin's setting
 keys. Settings set this way are applied at startup and when the plugin is
@@ -5012,7 +5079,7 @@ the Settings dialog.</p>
 <code>_SOURCE_URL</code>, <code>_INTEGRITY_HASH</code> and <code>_GRANTED_CAPABILITIES</code> variables are
 ignored.</p>
 <h3 id="plugin-file-overrides">Plugin file overrides</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">PLUGINS_OVERRIDE_DIR</span><span class="o">=</span>/config/plugin-overrides
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">PLUGINS_OVERRIDE_DIR</span><span class="o">=</span>/config/plugin-overrides
 </code></pre></div>
 <p>A directory of <code>&lt;slug&gt;.wasm</code> files that replace the bytes of the plugin with
 that slug, including a bundled one. The variable is read once at startup, so
@@ -5023,11 +5090,12 @@ patched build; see
 <h3 id="plugin-sources">Plugin sources</h3>
 <p>Extra signed plugin catalogs are declared with numbered variables, starting at 0.
 Both variables are required for each source.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">PLUGINS_SOURCE_0_URL</span><span class="o">=</span>https://example.com/index.json
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nv">PLUGINS_SOURCE_0_PUBLIC_KEY</span><span class="o">=</span>RWQ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">PLUGINS_SOURCE_0_URL</span><span class="o">=</span>https://example.com/index.json
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nv">PLUGINS_SOURCE_0_PUBLIC_KEY</span><span class="o">=</span>RWQ...
 </code></pre></div>
 <p>The URL must be <code>https</code>. The public key is the minisign key, the base64 line
-starting with <code>RW</code> in the publisher's <code>.pub</code> file. Declared sources show in
+starting with <code>RW</code> in the publisher's <code>.pub</code> file. (minisign 2.0 and later
+needs <code>-E</code> when generating the key to produce this kind.) Declared sources show in
 Admin &gt; System &gt; Plugins &gt; Plugin sources as read-only, with a "Declared" badge.
 Mydia trusts the declared key as given, and it replaces any key previously
 pinned for that URL at startup. Removing a declaration disables the source
@@ -5104,25 +5172,25 @@ see <a href="../../../plugins/how-to/publish-a-source/">Publish your own plugin 
 </tbody>
 </table>
 <p><strong>Indexer Types:</strong> <code>prowlarr</code>, <code>jackett</code>, <code>newznab</code>, <code>public</code></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Prowlarr</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nv">INDEXER_1_NAME</span><span class="o">=</span>Prowlarr
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nv">INDEXER_1_TYPE</span><span class="o">=</span>prowlarr
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="nv">INDEXER_1_BASE_URL</span><span class="o">=</span>http://prowlarr:9696
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nv">INDEXER_1_API_KEY</span><span class="o">=</span>your-prowlarr-api-key
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="c1"># Jackett</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="nv">INDEXER_2_NAME</span><span class="o">=</span>Jackett
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="nv">INDEXER_2_TYPE</span><span class="o">=</span>jackett
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="nv">INDEXER_2_BASE_URL</span><span class="o">=</span>http://jackett:9117
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="nv">INDEXER_2_API_KEY</span><span class="o">=</span>your-jackett-api-key
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>
-<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="c1"># Newznab (works with any Newznab-compatible indexer)</span>
-<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="nv">INDEXER_3_NAME</span><span class="o">=</span>NZB<span class="w"> </span>Indexer
-<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="nv">INDEXER_3_TYPE</span><span class="o">=</span>newznab
-<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="nv">INDEXER_3_BASE_URL</span><span class="o">=</span>https://indexer.example
-<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a><span class="nv">INDEXER_3_API_KEY</span><span class="o">=</span>your-newznab-api-key
-<a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a><span class="c1"># Optional; defaults to /api</span>
-<a id="__codelineno-7-19" name="__codelineno-7-19" href="#__codelineno-7-19"></a><span class="nv">INDEXER_3_API_PATH</span><span class="o">=</span>/api
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># Prowlarr</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nv">INDEXER_1_NAME</span><span class="o">=</span>Prowlarr
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="nv">INDEXER_1_TYPE</span><span class="o">=</span>prowlarr
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="nv">INDEXER_1_BASE_URL</span><span class="o">=</span>http://prowlarr:9696
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="nv">INDEXER_1_API_KEY</span><span class="o">=</span>your-prowlarr-api-key
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="c1"># Jackett</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="nv">INDEXER_2_NAME</span><span class="o">=</span>Jackett
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="nv">INDEXER_2_TYPE</span><span class="o">=</span>jackett
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="nv">INDEXER_2_BASE_URL</span><span class="o">=</span>http://jackett:9117
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="nv">INDEXER_2_API_KEY</span><span class="o">=</span>your-jackett-api-key
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="c1"># Newznab (works with any Newznab-compatible indexer)</span>
+<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="nv">INDEXER_3_NAME</span><span class="o">=</span>NZB<span class="w"> </span>Indexer
+<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="nv">INDEXER_3_TYPE</span><span class="o">=</span>newznab
+<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="nv">INDEXER_3_BASE_URL</span><span class="o">=</span>https://indexer.example
+<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="nv">INDEXER_3_API_KEY</span><span class="o">=</span>your-newznab-api-key
+<a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="c1"># Optional; defaults to /api</span>
+<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="nv">INDEXER_3_API_PATH</span><span class="o">=</span>/api
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Legacy <code>nzbhydra2</code> type</p>
@@ -5200,6 +5268,16 @@ tracker renamed in Prowlarr.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>AUTO_SEARCH_ON_ADD</code></td>
+<td>Search for a movie or show as soon as it is added</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>MINIMUM_AVAILABILITY</code></td>
+<td>When automatic search may start looking for a movie: <code>announced</code>, <code>in_cinemas</code> or <code>released</code>. Each movie can override it</td>
+<td><code>released</code></td>
+</tr>
+<tr>
 <td><code>AUTO_SEARCH_MIN_SEEDERS</code></td>
 <td>Minimum seeders a result must report for an automatic search to consider it. A hard filter applied before ranking, so a torrent below it is removed rather than demoted. Manual searches have their own control, and Usenet results report no seeders and are exempt</td>
 <td><code>0</code> (filters nothing)</td>
@@ -5208,9 +5286,9 @@ tracker renamed in Prowlarr.</p>
 </table>
 <p>Some indexers report zero seeders when they could not read the count rather than when a torrent is dead, so any nonzero floor can silently empty their
 results. See <a href="../../explanation/quality-decisions/#minimum-seeders-is-a-filter-and-the-only-one-you-are-likely-to-set">How Mydia decides which release to grab</a>
-before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &gt; Downloads</strong>.</p>
+before raising it. The minimum is also settable under <strong>Admin &gt; System &gt; Settings &gt; Downloads</strong>.</p>
 <h2 id="postgresql-configuration">PostgreSQL Configuration</h2>
-<p>For PostgreSQL deployments (using <code>latest-pg</code> image):</p>
+<p>For PostgreSQL deployments. Every image supports both databases:</p>
 <table>
 <thead>
 <tr>
@@ -5222,8 +5300,13 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 <tbody>
 <tr>
 <td><code>DATABASE_TYPE</code></td>
-<td>Set to <code>postgres</code></td>
-<td><code>sqlite</code></td>
+<td><code>postgres</code> or <code>sqlite</code>. The container refuses to start when <code>DATABASE_HOST</code> is set without it</td>
+<td><code>sqlite</code>; <code>postgres</code> in the <code>-pg</code> images</td>
+</tr>
+<tr>
+<td><code>DATABASE_URL</code></td>
+<td>Everything below in one <code>postgres://user:password@host:5432/mydia</code> URL, instead of the separate variables</td>
+<td>-</td>
 </tr>
 <tr>
 <td><code>DATABASE_HOST</code></td>
@@ -5263,7 +5346,7 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 <tr>
 <td><code>POOL_SIZE</code></td>
 <td>Connection pool size</td>
-<td><code>10</code></td>
+<td><code>10</code>; <code>5</code> with SQLite</td>
 </tr>
 </tbody>
 </table>
@@ -5280,7 +5363,7 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 <tr>
 <td><code>P2P_KEYPAIR_PATH</code></td>
 <td>Path to store the P2P keypair for persistent node identity</td>
-<td>-</td>
+<td><code>/config/p2p_keypair.bin</code>; outside a container, <code>p2p_keypair.bin</code> in the data directory</td>
 </tr>
 <tr>
 <td><code>P2P_BIND_PORT</code></td>
@@ -5289,9 +5372,12 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 </tr>
 </tbody>
 </table>
+<p>| <code>EXTERNAL_URL</code> | Address players can reach this server at directly, such as <code>https://mydia.example.com</code>, offered to them first | - |
+| <code>ADDITIONAL_DIRECT_URLS</code> | More such addresses, comma-separated | - |
+| <code>PUBLIC_IP_ENABLED</code> | Look up the server's public IP address and offer it to players too. <code>false</code> or <code>0</code> turns it off | <code>true</code> |</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code>P2P_KEYPAIR_PATH</code> is required for remote access. Without it, the node ID changes on restart and paired devices can't reconnect.</p>
+<p>Keep the keypair file with your backups. Without it the node ID changes and paired devices can't reconnect.</p>
 </div>
 <h2 id="metadata-relay">Metadata Relay</h2>
 <table>
@@ -5328,7 +5414,7 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 </tr>
 </tbody>
 </table>
-<p>Mydia checks shortly after startup and once a week after that, and shows a newer release on <strong>Admin → Status</strong>. The check sends four values and nothing else:</p>
+<p>Mydia checks shortly after startup and once a week after that, and shows a newer release on <strong>Admin &gt; System &gt; Status</strong>. The check sends four values and nothing else:</p>
 <ul>
 <li>a random install ID, generated for this check and used nowhere else</li>
 <li>the Mydia version</li>
@@ -5336,7 +5422,7 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 <li>the database type (<code>sqlite</code> or <code>postgres</code>)</li>
 </ul>
 <p>The relay keeps one record per install per week and does not store your IP address. That record is also how the developers count active installs and decide which versions and platforms to prioritise. Nothing about your library, accounts or network is sent.</p>
-<p>To turn it off, set <code>UPDATE_CHECK_ENABLED=false</code>, or switch off <strong>Check for updates</strong> under <strong>Admin → Settings → Updates</strong>. When the variable is set, it overrides the switch.</p>
+<p>To turn it off, set <code>UPDATE_CHECK_ENABLED=false</code>, or switch off <strong>Check for updates</strong> under <strong>Admin &gt; System &gt; Settings &gt; Updates</strong>. When the variable is set, it overrides the switch.</p>
 <h2 id="smart-space">Smart Space</h2>
 <table>
 <thead>
@@ -5472,7 +5558,7 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 </tbody>
 </table>
 <p>The standard proxy URL variables are used only when no proxy URL is set anywhere in Mydia: not in the YAML config, not under <strong>Admin &gt; System &gt; Settings</strong>, and not in <code>MYDIA_PROXY_URL</code>. Mydia then uses the first one that is set: <code>HTTPS_PROXY</code>, <code>https_proxy</code>, <code>HTTP_PROXY</code>, <code>http_proxy</code>. The bypass list is resolved separately: when no bypass list is set in Mydia, it falls back to <code>NO_PROXY</code>, then <code>no_proxy</code>, whichever proxy URL is in use. Among Mydia's own settings, the <code>MYDIA_</code> variables win over <strong>Admin &gt; System &gt; Settings</strong>, which wins over the YAML config.</p>
-<p>An unusable <code>MYDIA_PROXY_URL</code> is rejected with an error at startup. An unusable <code>HTTPS_PROXY</code> or <code>HTTP_PROXY</code> (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.</p>
+<p>An unusable <code>MYDIA_PROXY_URL</code> is rejected with an error at startup, unless the built-in VPN is the proxy, which leaves the URL unused. An unusable <code>HTTPS_PROXY</code> or <code>HTTP_PROXY</code> (a SOCKS URL, say) is ignored with a logged warning, requests go direct, and the settings page shows why.</p>
 <div class="admonition warning">
 <p class="admonition-title">Upgrading</p>
 <p>If your container already sets <code>HTTPS_PROXY</code> or <code>HTTP_PROXY</code>, Mydia starts using it after you upgrade. Add the hosts that should stay direct to <code>NO_PROXY</code> or <code>MYDIA_PROXY_BYPASS</code> first.</p>
@@ -5496,7 +5582,7 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 <tr>
 <td><code>FLARESOLVERR_ENABLED</code></td>
 <td>Enable FlareSolverr integration</td>
-<td>Auto-enabled if URL is set</td>
+<td><code>true</code> when <code>FLARESOLVERR_URL</code> is set, else <code>false</code></td>
 </tr>
 <tr>
 <td><code>FLARESOLVERR_TIMEOUT</code></td>
@@ -5559,6 +5645,16 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 <td>Ceiling in pixels on the output height of any transcode, for example <code>720</code>. Unset means no ceiling and a transcode keeps the source resolution</td>
 <td>No limit</td>
 </tr>
+<tr>
+<td><code>HWACCEL</code></td>
+<td>Hardware video encoding: <code>auto</code> (use it when a probe succeeds), <code>vaapi</code> or <code>off</code></td>
+<td><code>auto</code></td>
+</tr>
+<tr>
+<td><code>HWACCEL_DEVICE</code></td>
+<td>Render device to use on a server with several GPUs, for example <code>/dev/dri/renderD129</code></td>
+<td>First one that works</td>
+</tr>
 </tbody>
 </table>
 <p>A transcode only happens when a file's codec is not playable as-is, or when a player asks for a quality below the source. This ceiling bounds those; it never
@@ -5580,9 +5676,14 @@ incompatible 4K file would otherwise ask of it. Also settable under <strong>Admi
 <td><code>info</code></td>
 </tr>
 <tr>
-<td><code>MYDIA_PERF_METRICS</code></td>
-<td>Records hourly performance timings (page loads, API calls, database queries, background jobs) in the database, kept 14 days, for diagnosing slowness. Set to <code>false</code>, <code>0</code>, <code>no</code>, or <code>off</code> to turn off</td>
-<td><code>true</code></td>
+<td><code>MYDIA_DEBUG</code></td>
+<td><code>true</code> turns on debug logging</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>CRASH_REPORTING_ENABLED</code></td>
+<td>Share crash reports with the developers. A choice made under <strong>Admin &gt; System &gt; Settings</strong> wins over the variable</td>
+<td><code>false</code></td>
 </tr>
 <tr>
 <td><code>MYDIA_METRICS_ENABLED</code></td>
@@ -5598,6 +5699,26 @@ incompatible 4K file would otherwise ask of it. Also settable under <strong>Admi
 <td><code>SKIP_BACKUPS</code></td>
 <td>Skip the automatic database snapshot Mydia takes before applying pending migrations. SQLite only, since PostgreSQL has no automatic backup to skip. Accepts <code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code></td>
 <td><code>false</code></td>
+</tr>
+<tr>
+<td><code>MYDIA_TOOLS_AUTO_PROVISION</code></td>
+<td>Download FFmpeg, FFprobe and fpcalc when they are missing. The Docker image already has them</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>FFMPEG_PATH</code>, <code>FFPROBE_PATH</code>, <code>FPCALC_PATH</code></td>
+<td>Use this executable instead of the one Mydia finds</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>OBAN_POLL_INTERVAL</code></td>
+<td>How often due background jobs are picked up, in milliseconds</td>
+<td><code>1000</code></td>
+</tr>
+<tr>
+<td><code>OBAN_MAX_AGE_DAYS</code></td>
+<td>Days finished background jobs are kept</td>
+<td><code>7</code></td>
 </tr>
 </tbody>
 </table>

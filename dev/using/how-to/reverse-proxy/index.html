@@ -3697,7 +3697,7 @@
 
 
 <h1 id="putting-mydia-behind-a-reverse-proxy">Putting Mydia Behind a Reverse Proxy</h1>
-<p>This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS, live-update, and origin-checking settings a reverse proxy needs.</p>
+<p>This guide covers configuring Nginx, Traefik, or Caddy in front of Mydia, including the HTTPS and live-update settings a reverse proxy needs.</p>
 <h2 id="reverse-proxy-configuration">Reverse Proxy Configuration</h2>
 <h3 id="nginx">Nginx</h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">server</span><span class="w"> </span><span class="p">{</span>
@@ -3707,14 +3707,12 @@
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span><span class="kn">location</span><span class="w"> </span><span class="s">/</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">        </span><span class="kn">proxy_pass</span><span class="w"> </span><span class="s">http://localhost:4000</span><span class="p">;</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">        </span><span class="kn">proxy_http_version</span><span class="w"> </span><span class="mi">1</span><span class="s">.1</span><span class="p">;</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">Upgrade</span><span class="w"> </span><span class="nv">$http_upgrade</span><span class="p">;</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">Connection</span><span class="w"> </span><span class="s">"upgrade"</span><span class="p">;</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">Host</span><span class="w"> </span><span class="nv">$host</span><span class="p">;</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">X-Real-IP</span><span class="w"> </span><span class="nv">$remote_addr</span><span class="p">;</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">X-Forwarded-For</span><span class="w"> </span><span class="nv">$proxy_add_x_forwarded_for</span><span class="p">;</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">X-Forwarded-Proto</span><span class="w"> </span><span class="nv">$scheme</span><span class="p">;</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">}</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">Host</span><span class="w"> </span><span class="nv">$http_host</span><span class="p">;</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">X-Real-IP</span><span class="w"> </span><span class="nv">$remote_addr</span><span class="p">;</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">X-Forwarded-For</span><span class="w"> </span><span class="nv">$proxy_add_x_forwarded_for</span><span class="p">;</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">        </span><span class="kn">proxy_set_header</span><span class="w"> </span><span class="s">X-Forwarded-Proto</span><span class="w"> </span><span class="nv">$scheme</span><span class="p">;</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">}</span>
 </code></pre></div>
 <h3 id="traefik">Traefik</h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">labels</span><span class="p">:</span>
@@ -3733,17 +3731,20 @@
 <p>Set your public hostname. SSL termination is handled by your reverse proxy.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">PHX_HOST</span><span class="o">=</span>mydia.example.com
 </code></pre></div>
+<p>Links that Mydia hands out, such as the calendar feed and stream links, use the
+address you opened Mydia at. For that your proxy has to pass on the <code>Host</code> header,
+with the port when it is not the standard one,
+and set <code>X-Forwarded-Proto</code>, as Traefik and Caddy do on their own and the Nginx
+configuration above does.</p>
+<p>If everyone reaches Mydia over https, also set <code>URL_SCHEME=https</code>. It marks the
+sign-in cookies as secure, so browsers send them only over https. Leave it out if
+you also open Mydia over plain http, for example by its IP address: signing in
+there would stop working.</p>
 <div class="admonition warning">
-<p class="admonition-title">Mydia always generates https:// links</p>
-<p>A release build hardcodes its external URL to <code>https://{PHX_HOST}</code> on port 443.
-Every absolute URL it generates uses that, including the OIDC redirect URI.</p>
-<p><code>URL_SCHEME</code> is accepted and stored, but nothing in a release reads it. Setting
-<code>URL_SCHEME=http</code> does not produce <code>http://</code> links.</p>
-<p>Terminate TLS at your proxy and serve Mydia over https on your public hostname.
-That is the only configuration in which generated links are correct.</p>
-<p>If you must serve Mydia over plain http, absolute links will point at <code>https://</code>
-and break. The one place this is fatal rather than cosmetic is OIDC login: see
-<a href="../sso-oidc/#redirect-uri">SSO / OIDC</a> for the workaround.</p>
+<p class="admonition-title">OIDC login expects https</p>
+<p>The OIDC redirect URI is always <code>https://{PHX_HOST}/auth/oidc/callback</code>, whatever
+<code>URL_SCHEME</code> says, with <code>URL_HOST</code> in place of <code>PHX_HOST</code> when both are set. If you serve Mydia over plain http, set <code>OIDC_REDIRECT_URI</code>: see
+<a href="../sso-oidc/#redirect-uri">SSO / OIDC</a>.</p>
 </div>
 <h2 id="live-updates">Live Updates</h2>
 <p>The web UI receives download progress, scan results and other live updates as
@@ -3754,13 +3755,9 @@ Caddy pass it on as it is, and Mydia asks Nginx not to buffer it
 override this: in Nginx, remove <code>proxy_ignore_headers X-Accel-Buffering</code> or set
 <code>proxy_buffering off</code>.</p>
 <h2 id="origin-checking">Origin Checking</h2>
-<p>By default, Mydia checks WebSocket origins for security. Configure as needed:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Allow all origins (for IP-based access)</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">PHX_CHECK_ORIGIN</span><span class="o">=</span><span class="nb">false</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># Allow specific origins</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nv">PHX_CHECK_ORIGIN</span><span class="o">=</span>https://mydia.example.com,http://192.168.1.100:4000
-</code></pre></div>
+<p>There is nothing to configure: Mydia works on any hostname or IP address that
+reaches it. <code>PHX_CHECK_ORIGIN</code>, which 0.21 and earlier needed for that, no longer
+has any effect.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <h3 id="connection-issues">Connection Issues</h3>
 <ol>

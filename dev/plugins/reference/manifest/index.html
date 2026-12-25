@@ -3752,8 +3752,8 @@
 <p>Every plugin ships a JSON manifest declaring its identity, the capabilities it
 wants, and any operator-editable settings. The host parses and validates it
 when the plugin is installed, sideloaded or discovered. A manifest that fails
-validation is rejected with the error named below. Parsing confers nothing: the
-grant is stored separately (see <a href="../capabilities/#grants-and-approval">Capabilities</a>).</p>
+validation is rejected with an error that names the field. Parsing confers
+nothing: the grant is stored separately (see <a href="../capabilities/#grants-and-approval">Capabilities</a>).</p>
 <h2 id="a-complete-manifest">A complete manifest</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"slug"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ping-notifier"</span><span class="p">,</span>
@@ -3794,7 +3794,7 @@ grant is stored separately (see <a href="../capabilities/#grants-and-approval">C
 <td>string</td>
 <td>yes</td>
 <td>none</td>
-<td>Stable identifier. Must not be blank. Hyphenated by convention (<code>webhook-notifier</code>); the host does not check the format.</td>
+<td>Stable identifier. Lowercase letters, digits, <code>-</code> and <code>_</code>, starting with a letter or a digit. Hyphenated by convention (<code>webhook-notifier</code>).</td>
 </tr>
 <tr>
 <td><code>name</code></td>
@@ -3836,7 +3836,7 @@ grant is stored separately (see <a href="../capabilities/#grants-and-approval">C
 <td>string</td>
 <td>no</td>
 <td><code>"inline"</code></td>
-<td>Read for plugins bundled with Mydia only: <code>durable</code> (an Oban job, retried, at-least-once) or <code>inline</code> (synchronous, not retried). Any other value becomes <code>inline</code>. Plugins installed from an index or sideloaded always run <code>inline</code>.</td>
+<td>Read for plugins bundled with Mydia only: <code>durable</code> (a background job, tried up to 5 times, at-least-once) or <code>inline</code> (synchronous, not retried). Any other value becomes <code>inline</code>. Plugins installed from an index or sideloaded always run <code>inline</code>.</td>
 </tr>
 <tr>
 <td><code>min_host_version</code></td>
@@ -3910,7 +3910,8 @@ grant is stored separately (see <a href="../capabilities/#grants-and-approval">C
 </tr>
 </tbody>
 </table>
-<p>Fields the host does not know are ignored.</p>
+<p>Fields the host does not know are ignored. An optional field set to <code>null</code> counts
+as absent, except <code>multi_instance</code> and <code>setup</code>, which must be <code>true</code> or <code>false</code>.</p>
 <h2 id="settings-schema">Settings schema</h2>
 <p><code>settings_schema</code> is an array of field objects. Mydia renders them as a form in
 the admin UI. The operator's values reach the guest under the <code>config</code> key of
@@ -4055,6 +4056,10 @@ receives every event it subscribed to.</p>
 operator chooses. When the operator saves the value, the host takes its
 hostname and adds it to the plugin's effective <code>net:http</code> allowlist. The guest
 computes nothing.</p>
+<p>The manifest must declare <code>net:http</code> for this to work, even when it has no fixed
+host to list: <code>"net:http": []</code> is valid. A multi-instance plugin has no
+plugin-level settings, so each of its instances gets its host approved as an
+endpoint of that instance instead.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"webhook_url"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"url"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Webhook / server URL"</span><span class="p">,</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">"grants_host"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>

@@ -3587,14 +3587,18 @@
 
 
 <h1 id="importing-an-existing-collection">Importing an Existing Collection</h1>
-<p>If you already have media files organized on disk, Mydia can bring them into a library by scanning, without searching for or downloading anything. If you want media you do not have yet, see <a href="../add-media/">Adding Media</a> instead.</p>
+<p>If you already have media files organized on disk, Mydia can bring them into a library, without searching for or downloading anything. If you want media you do not have yet, see <a href="../add-media/">Adding Media</a> instead.</p>
 <h2 id="import-existing-media">Import Existing Media</h2>
-<p>If you have existing media files, Mydia can import them during library scanning:</p>
-<ol>
-<li>Place your media files in the library directory</li>
-<li>Trigger a library scan (or wait for a scheduled scan, if you have enabled one for this library)</li>
-<li>Mydia will match files to metadata and import them</li>
-</ol>
+<p>There are two ways to import files that are already in a library directory:</p>
+<ul>
+<li><strong>The Import page</strong> scans a library when you ask and lets you review the
+  matches. It works for every library. See <a href="#the-import-page">The Import Page</a>.</li>
+<li><strong>Auto Import</strong>, an option on each library, lets ordinary library scans import
+  new files on their own. Turn it on under <strong>Admin &gt; Configuration &gt; Library</strong>,
+  then press <strong>Re-scan</strong> on the Movies or TV Shows page, or wait for a scheduled
+  scan if you have enabled one. It is off by default, and cannot be turned on for a
+  library declared by environment variables or <code>config.yml</code>.</li>
+</ul>
 <h3 id="file-naming">File Naming</h3>
 <p>For best results, use standard naming conventions:</p>
 <p><strong>Movies:</strong>
@@ -3627,11 +3631,11 @@ form controls what a scan does with a high-confidence match:</p>
 <li><strong>Unchecked</strong>: the scan discovers and matches files but leaves every result,
   confident or not, for you to review and accept by hand.</li>
 </ul>
-<p>A library's <strong>Automatic scanning</strong> schedule (see
-<a href="../manage-libraries/">Managing Libraries</a>) uses the same distinction for its
-own unattended runs: off, a scheduled scan only maintains files Mydia already
-knows about; on, it also discovers new files and imports confident matches
-without a manual scan.</p>
+<p>A library's <strong>Auto Import</strong> option (see
+<a href="../manage-libraries/">Managing Libraries</a>) makes the same choice for ordinary
+library scans, scheduled or manual: off, a scan only maintains files Mydia
+already knows about; on, it also discovers new files and imports confident
+matches.</p>
 <h3 id="reviewing-results">Reviewing Results</h3>
 <p>Below the scan controls, results are grouped by folder and filtered into
 <strong>Ready</strong>, <strong>Needs attention</strong>, and <strong>No match</strong> chips, plus an <strong>Ignored</strong>
@@ -3654,7 +3658,7 @@ removed, on a read-only share for example, returns to the list with a note
 saying why.</p>
 <p><strong>Clear</strong> removes unresolved scan results and finished scan history for the
 selected library so the next scan starts fresh, but it never removes a result
-you have already dismissed -- that decision stays exactly as you left it.</p>
+you have already dismissed: that decision stays exactly as you left it.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ul>
 <li><a href="../manage-libraries/">Managing Libraries</a> - Configure automatic and manual scanning</li>

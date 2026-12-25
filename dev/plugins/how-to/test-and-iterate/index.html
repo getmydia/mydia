@@ -3609,6 +3609,11 @@ grant, so pass <code>--approve</code> each time or approve it again in the UI.</
 </li>
 </ol>
 <p>A running server loads the install at once.</p>
+<p>You can also install from the browser: in <strong>Admin &gt; System &gt; Plugins</strong>, click
+<strong>Browse store</strong>, then <strong>Sideload plugin</strong>, paste the manifest, choose the
+<code>.wasm</code> file, tick <strong>Approve the declared capabilities now</strong> and click
+<strong>Sideload</strong>. Without the tick the plugin installs inactive, as without
+<code>--approve</code>.</p>
 <p><code>install</code> refuses a bundled plugin's slug. To replace those bytes, see
 <a href="#replace-a-bundled-plugins-bytes">Replace a bundled plugin's bytes</a>.</p>
 <h2 id="fire-a-test-event">Fire a test event</h2>

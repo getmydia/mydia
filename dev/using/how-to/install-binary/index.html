@@ -3616,8 +3616,9 @@ normal program on your desktop machine.</p>
 </tbody>
 </table>
 <p>These links point at the newest stable release. For a beta, open its page under
-<a href="https://github.com/getmydia/mydia/releases">Releases</a>. Mydia 0.21 and earlier
-have no server downloads.</p>
+<a href="https://github.com/getmydia/mydia/releases">Releases</a>. Mydia 0.21 and earlier,
+and <code>1.0.0-beta.1</code>, have no server downloads, so the links work once the first
+stable release after 0.21 is out.</p>
 <p>Each archive holds a single program, with the admin UI and the web player built
 in.</p>
 <h2 id="what-docker-has-that-a-download-does-not">What Docker has that a download does not</h2>
@@ -3688,7 +3689,8 @@ log in:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>./mydia<span class="w"> </span>service<span class="w"> </span>install
 </code></pre></div>
 <p>The database and everything else Mydia stores go to
-<code>~/Library/Application Support/mydia</code>, with the service's logs in <code>logs</code> there.</p>
+<code>~/Library/Application Support/mydia</code>, with the service's logs in <code>logs</code> there. The
+database file is <code>mydia_dev.db</code>.</p>
 <h2 id="windows">Windows</h2>
 <p>Unpack the archive to <code>C:\Program Files\Mydia</code>. The service runs with full system
 rights, so keep the program in a folder only administrators can change; a new
@@ -3713,7 +3715,8 @@ the service read it:</p>
 <p>Run <code>.\mydia.exe serve</code> to try it, or install it as a Windows service:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="p">.\</span><span class="n">mydia</span><span class="p">.</span><span class="n">exe</span> <span class="n">service</span> <span class="n">install</span>
 </code></pre></div>
-<p>The database and everything else Mydia stores go to <code>C:\ProgramData\mydia</code>.</p>
+<p>The database and everything else Mydia stores go to <code>C:\ProgramData\mydia</code>. The
+database file is <code>mydia_dev.db</code>.</p>
 <h2 id="first-visit">First visit</h2>
 <p>Open <code>http://localhost:4000</code> as soon as Mydia starts. It asks you to create the
 first administrator, as in

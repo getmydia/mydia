@@ -3595,15 +3595,19 @@ assigns it a score or marks it as rejecting, so the same format can be worth
 </ul>
 <h2 id="scoring">Scoring</h2>
 <p>Within a resolution tier, a higher total format score wins. Format score is
-compared before seeders, file size, and source, and after the profile's
-resolution preference. A format score never promotes a 720p release over a
-1080p one when the profile prefers 1080p.</p>
+compared before seeders, file size, and source, and after the item's download
+audio language and the profile's resolution preference. A format score never
+promotes a 720p release over a 1080p one when the profile prefers 1080p, and
+never promotes a dub over a release in the language you download in.</p>
+<p>A score is a whole number from -10,000 to 10,000. A negative score pushes a
+release down without refusing it.</p>
 <p>Scores are only meaningful relative to each other. A format worth 100 simply
 outranks one worth 50; the number does not compete with the general quality
 score.</p>
 <p>A rejecting format drops the release entirely. It never appears as a grab
-candidate, and the rejection shows up in Activity with the reason
-<code>custom_format: &lt;name&gt;</code>.</p>
+candidate, in automatic or manual search. When an automatic search rejects every
+result, Activity lists each release with its reason, such as
+<code>custom_format: VFQ</code>.</p>
 <h2 id="built-in-formats">Built-in formats</h2>
 <p>Mydia ships formats for the common French audio tags. They start unassigned, so
 they do nothing until you give them a score.</p>
@@ -3690,6 +3694,10 @@ version wins from then on and later improvements no longer apply to it. Use
 </tr>
 </tbody>
 </table>
+<p>Then set <strong>Download Audio</strong> to French on the movie or show page, or
+<code>DOWNLOAD_AUDIO_LANGUAGE=fr</code> for the whole server. The audio language is compared
+before format scores and defaults to the title's original language, so without
+this an English film's original-language release beats a French dub at any score.</p>
 <p>With this set:</p>
 <ul>
 <li><code>Film.2024.VFF.1080p.WEB-DL</code> scores 100 and is preferred over a
@@ -3700,10 +3708,11 @@ version wins from then on and later improvements no longer apply to it. Use
 <h2 id="writing-patterns">Writing patterns</h2>
 <p>Patterns are regular expressions matched against the raw release title. They
 are always case-insensitive, so do not add an <code>(?i)</code> flag.</p>
-<p>Wrap tags in <code>\b</code> word boundaries. Scene titles separate words with dots and
-underscores, which count as boundaries, so <code>\bVFF\b</code> matches
-<code>Film.2024.VFF.1080p</code> and does not match a release group whose name happens to
-contain those letters.</p>
+<p>Wrap tags in <code>\b</code> word boundaries. Dots, dashes, spaces and brackets count as
+boundaries, so <code>\bVFF\b</code> matches <code>Film.2024.VFF.1080p</code> and does not match a
+release group whose name happens to contain those letters. An underscore does
+not count as one: to match <code>Film_2024_VFF_1080p</code> too, write
+<code>(?&lt;![a-z0-9])VFF(?![a-z0-9])</code>.</p>
 <p>A format matches when any one of its patterns matches. Put each pattern on its
 own line.</p>
 <p>The edit dialog has a test box: paste a real release title and see which

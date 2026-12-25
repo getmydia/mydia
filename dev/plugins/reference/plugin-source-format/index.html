@@ -3740,7 +3740,8 @@ ties each package to your key.</p>
   Other schemes are refused.</li>
 <li>Every fetch goes through the outbound gate, which also refuses private
   addresses.</li>
-<li>A package may be at most 32 MiB. See <a href="../limits/#packages">limits</a>.</li>
+<li>A package may be at most 32 MiB, and the catalog and the signature 1 MiB each.
+  See <a href="../limits/#packages">limits</a>.</li>
 </ul>
 <h2 id="replay">Replay</h2>
 <p>The format has no timestamp or counter, and Mydia does not check freshness. A

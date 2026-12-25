@@ -3597,7 +3597,7 @@ list of candidates; that has its own page,
 <a href="../quality-decisions/">why Mydia picked that release</a>.</p>
 <h2 id="the-stages">The stages</h2>
 <p><strong>Search.</strong> Mydia turns a media item into one or more indexer queries. This is
-triggered when you add something monitored, on a schedule for monitored items
+triggered when you add something with <strong>Search on Add</strong> on, on a schedule for monitored items
 that still have no file, and on demand when you ask for it. Those schedules skip
 anything that already has a file. A separate, slower daily sweep searches on
 behalf of files that <em>do</em> exist but score below their profile's upgrade cutoff;
@@ -3718,7 +3718,8 @@ local ones. Aggressive stall detection produces confident wrong answers.</p>
 <p><strong>The import failed.</strong> The download completed and the files did not make it into
 the library. Usually this is a permissions problem, a path that Mydia and the
 download client disagree about, or a release whose contents did not match what
-was expected. Import is the stage most sensitive to how the container is mounted,
+was expected. For the path case, add a mapping under <strong>Admin &gt; Configuration &gt;
+Path Mappings</strong>. Import is the stage most sensitive to how the container is mounted,
 because it is the only stage that touches both the download directory and the
 library directory at once.</p>
 <p>That last point is also why the download directory and the library want to be on

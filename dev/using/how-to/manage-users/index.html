@@ -3732,9 +3732,9 @@ another role from your identity provider's claims, or from <code>OIDC_DEFAULT_RO
 see <a href="../sso-oidc/#role-assignment">SSO / OIDC</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Only guests can submit requests</p>
-<p>The request flow is not additive. <code>can_submit_request?</code> returns true for
-guests and false for everyone else, including admins, because a user or admin
-is expected to add the media directly rather than ask for it. So a Read Only
+<p>The request flow is not additive. Guests can submit a request and nobody
+else can, admins included, because a user or admin is expected to add the
+media directly rather than ask for it. So a Read Only
 user can neither add media nor request it.</p>
 </div>
 <h2 id="first-user-setup">First User Setup</h2>
@@ -3827,7 +3827,7 @@ Passkeys</strong>. Mydia asks for your current password first.</p>
   a passkey, the player cannot sign in: set up an authenticator app (TOTP)
   as well.</li>
 <li><strong>Lost your passkey?</strong> An admin can reset two-factor authentication from
-  <strong>Admin → Users</strong>, or run <code>mydia-cli user reset-2fa &lt;username&gt;</code>. This
+  <strong>Admin &gt; System &gt; Users</strong>, or run <code>mydia-cli user reset-2fa &lt;username&gt;</code>. This
   removes the authenticator app and every passkey for that account.</li>
 </ul>
 <p>Mydia also supports single sign-on via OpenID Connect (OIDC), including auto-promotion of the first OIDC user to admin. See <a href="../sso-oidc/">SSO/OIDC Configuration</a> for supported providers, setup, and role assignment.</p>
@@ -3876,6 +3876,9 @@ approved or rejected. Both sides find out by looking. Admins should check
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">LOCAL_AUTH_ENABLED</span><span class="o">=</span><span class="nb">false</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">OIDC_ENABLED</span><span class="o">=</span><span class="nb">true</span>
 </code></pre></div>
+<p><code>OIDC_ENABLED=true</code> also needs <code>OIDC_ISSUER</code> (or <code>OIDC_DISCOVERY_DOCUMENT_URI</code>),
+<code>OIDC_CLIENT_ID</code> and <code>OIDC_CLIENT_SECRET</code>, and Mydia does not start without them. It does not start
+with both kinds of sign-in off either.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ul>
 <li><a href="../add-media/">Adding Media</a> - How guests search for media to request</li>

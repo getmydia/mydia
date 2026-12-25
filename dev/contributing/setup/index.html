@@ -3685,9 +3685,9 @@ shared by every crate.</p>
 <p>The server serves the built web player at <code>/player</code>. After
 <code>./dev player build</code>, restart it with <code>./dev restart</code>. Start the code generator
 for GraphQL and Riverpod with <code>devenv processes start flutter-codegen</code>.</p>
-<p>Android builds use the player's own Nix flake (not devenv):</p>
+<p>Android builds use the root flake's Android shell (not devenv):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>./dev<span class="w"> </span>player<span class="w"> </span>android<span class="w"> </span>build<span class="w">   </span><span class="c1"># Build release APK</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>./dev<span class="w"> </span>player<span class="w"> </span>android<span class="w"> </span>shell<span class="w">   </span><span class="c1"># nix develop shell in player/</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>./dev<span class="w"> </span>player<span class="w"> </span>android<span class="w"> </span>shell<span class="w">   </span><span class="c1"># Open the Android dev shell</span>
 </code></pre></div>
 <p>macOS app builds use the host toolchain (not devenv, not the flake): Xcode and
 CocoaPods are Apple-licensed SDKs Nix cannot provide, and cargokit builds the

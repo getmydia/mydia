@@ -4006,6 +4006,10 @@
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nv">OIDC_REDIRECT_URI</span><span class="o">=</span>http://localhost:4000/auth/oidc/callback
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="nv">OIDC_SCOPES</span><span class="o">=</span>openid<span class="w"> </span>profile<span class="w"> </span>email
 </code></pre></div>
+<p>The issuer must match the <code>issuer</code> value in the provider's
+<code>/.well-known/openid-configuration</code> exactly, trailing slash included. Mydia does
+not start with <code>OIDC_ENABLED=true</code> when the client ID, the client secret, or both
+the issuer and <code>OIDC_DISCOVERY_DOCUMENT_URI</code> are missing.</p>
 <h3 id="variable-reference">Variable Reference</h3>
 <p>Every OIDC variable is listed in <a href="../../reference/environment-variables/#authentication">Environment variables</a>.</p>
 <h2 id="provider-setup">Provider Setup</h2>
@@ -4064,10 +4068,11 @@
 <li>Configure allowed callback URLs</li>
 <li>Copy domain, client ID, and secret</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">OIDC_ISSUER</span><span class="o">=</span>https://your-tenant.auth0.com
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">OIDC_ISSUER</span><span class="o">=</span>https://your-tenant.auth0.com/
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">OIDC_CLIENT_ID</span><span class="o">=</span>your-client-id
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nv">OIDC_CLIENT_SECRET</span><span class="o">=</span>your-client-secret
 </code></pre></div>
+<p>Keep the trailing slash: Auth0's issuer has one.</p>
 <h3 id="google-example">Google Example</h3>
 <ol>
 <li>Create OAuth 2.0 credentials in Google Cloud Console</li>
@@ -4170,12 +4175,12 @@ in with its password first and use <strong>Link SSO account</strong> from Profil
 <li><code>email</code> - User email address</li>
 </ul>
 <h2 id="redirect-uri">Redirect URI</h2>
-<p>If you do not set one, Mydia derives the redirect URI from its own external URL,
-which a release build hardcodes to https on port 443:</p>
+<p>If you do not set one, Mydia derives the redirect URI from <code>PHX_HOST</code> (or
+<code>URL_HOST</code>, the same setting, which wins when both are set), always with https on
+the default port:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>https://{PHX_HOST}/auth/oidc/callback
 </code></pre></div>
-<p><code>URL_SCHEME</code> does not enter into it. The variable exists and is validated, but
-nothing in a release reads it, so the scheme is always <code>https</code>.</p>
+<p><code>URL_SCHEME</code> and <code>PORT</code> do not enter into it: the scheme is always <code>https</code>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Serving Mydia over plain http breaks OIDC login</p>
 <p>If your install is reachable at <code>http://mydia.example.com</code>, the auto-computed
@@ -4197,7 +4202,9 @@ proxy that terminates TLS is the better answer where you have the choice.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <h3 id="login-fails">Login Fails</h3>
 <ol>
-<li>Check discovery document URI is accessible</li>
+<li>Check discovery document URI is accessible, and that its <code>issuer</code> is exactly
+   your <code>OIDC_ISSUER</code>. A mismatch logs <code>OIDC discovery issuer mismatch</code> with both
+   values</li>
 <li>Verify client ID and secret</li>
 <li>Check redirect URI matches provider configuration</li>
 <li>Review application logs for errors</li>
@@ -4205,21 +4212,22 @@ proxy that terminates TLS is the better answer where you have the choice.</p>
 <h3 id="user-not-created">User Not Created</h3>
 <ol>
 <li>Ensure required scopes are granted</li>
-<li>Check provider returns email claim</li>
+<li>Check whether a local account already uses the same email address; see
+   <a href="#linking-existing-local-accounts">Linking existing local accounts</a></li>
 <li>Review application logs</li>
 </ol>
 <h3 id="session-issues">Session Issues</h3>
 <ol>
 <li>Check cookie settings</li>
 <li>Verify HTTPS configuration</li>
-<li>Check <code>PHX_HOST</code> matches your domain</li>
+<li>Check <code>PHX_HOST</code> (or <code>URL_HOST</code>, which wins when both are set) matches your domain</li>
 </ol>
 <h2 id="testing">Testing</h2>
 <p>Verify the setup end to end before you rely on it:</p>
 <ol>
-<li>Start Mydia and check the logs. On boot it logs the issuer, client ID, and
-   redirect URI it will use, or <code>(auto-generated)</code> if you did not set one. Confirm
-   the redirect URI matches what you registered with your provider.</li>
+<li>Start Mydia and check the logs. On boot it logs <code>OIDC sign-in is configured</code>
+   with the issuer, client ID and redirect URI it will use. Confirm the redirect
+   URI matches what you registered with your provider.</li>
 <li>Log out, then use the OIDC button on the login page. A successful round trip
    lands you back on the dashboard with your provider account.</li>
 <li>Check <strong>Admin &gt; System &gt; Users</strong>. A first-time OIDC login creates the user. If no admin
@@ -4229,8 +4237,8 @@ proxy that terminates TLS is the better answer where you have the choice.</p>
    login works. <code>LOCAL_AUTH_ENABLED=false</code> with a broken OIDC setup locks you out
    of the web interface entirely.</li>
 </ol>
-<p>If you do lock yourself out, <code>mydia-cli user</code> inside the container can create or
-reset a local account. See <a href="../manage-users/">User Management</a>.</p>
+<p>If you do lock yourself out, set <code>LOCAL_AUTH_ENABLED=true</code> and restart.
+<code>mydia-cli user</code> inside the container can then create or reset a local account. See <a href="../manage-users/">User Management</a>.</p>
 
 
 

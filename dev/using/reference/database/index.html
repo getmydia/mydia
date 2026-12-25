@@ -3601,15 +3601,17 @@
 when PostgreSQL is worth the extra moving part, see
 <a href="../../explanation/how-mydia-runs/#sqlite-is-the-default-because-it-needs-nothing">How Mydia Runs</a>.</p>
 <h2 id="postgresql">PostgreSQL</h2>
-<p>For deployments requiring higher concurrency or existing PostgreSQL infrastructure. See <a href="../../how-to/postgresql/">PostgreSQL Support</a> for image selection, configuration, and a Docker Compose example.</p>
+<p>For deployments requiring higher concurrency or existing PostgreSQL infrastructure. See <a href="../../how-to/postgresql/">PostgreSQL Support</a> for configuration and a Docker Compose example.</p>
 <h3 id="version-requirements">Version Requirements</h3>
 <ul>
 <li>PostgreSQL 12 or later recommended</li>
 <li>PostgreSQL 16 tested</li>
 </ul>
 <h2 id="database-schema">Database Schema</h2>
-<p>Mydia uses Ecto, and its migrations are the authoritative schema
-(<code>priv/repo/migrations/</code>). The tables you are most likely to care about:</p>
+<p>The authoritative schema is the baseline in
+<a href="https://github.com/getmydia/mydia/tree/master/crates/kernel/db/baseline"><code>crates/kernel/db/baseline/</code></a>
+plus the migrations Mydia applies at startup. The tables you are most likely to
+care about:</p>
 <table>
 <thead>
 <tr>
@@ -3673,7 +3675,7 @@ when PostgreSQL is worth the extra moving part, see
 <ul>
 <li>Ensure database is on fast storage (SSD)</li>
 <li>Run <code>VACUUM</code> yourself if the file has grown after large deletions. Mydia never
-  vacuums, on a schedule or otherwise. Stop the container, run
+  vacuums the database file itself. Stop the container, run
   <code>sqlite3 /config/mydia.db 'VACUUM;'</code>, and start it again.</li>
 </ul>
 <p>See <a href="../../how-to/postgresql/#performance-tuning">PostgreSQL Support</a> for PostgreSQL tuning and connection pool settings.</p>

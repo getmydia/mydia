@@ -3545,8 +3545,11 @@ Admin &gt; System &gt; Plugins. Mydia only installs from catalogs signed with
 saw when the admin added your source. Keep that key safe: if you lose it or
 change it, every admin has to remove your source and add it again.</p>
 <h2 id="1-make-a-signing-key">1. Make a signing key</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>minisign<span class="w"> </span>-G<span class="w"> </span>-p<span class="w"> </span>mysource.pub<span class="w"> </span>-s<span class="w"> </span>mysource.key
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>minisign<span class="w"> </span>-G<span class="w"> </span>-E<span class="w"> </span>-p<span class="w"> </span>mysource.pub<span class="w"> </span>-s<span class="w"> </span>mysource.key
 </code></pre></div>
+<p><code>-E</code> makes an Ed25519 key, the only kind Mydia reads. minisign 2.0 and later
+need the option, because they make a different kind by default. Leave it out with
+minisign 0.12 and earlier, which do not have it.</p>
 <p>Back up <code>mysource.key</code>. Publish the second line of <code>mysource.pub</code> (it starts
 with <code>RW</code>); that is the public key admins will see.</p>
 <h2 id="2-write-indexjson">2. Write <code>index.json</code></h2>
@@ -3557,12 +3560,12 @@ step 1 in <code>public_key</code>. The fields and rules are in the
 <h2 id="3-sign-and-host-it">3. Sign and host it</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>minisign<span class="w"> </span>-S<span class="w"> </span>-s<span class="w"> </span>mysource.key<span class="w"> </span>-m<span class="w"> </span>index.json
 </code></pre></div>
-<p>Host <code>index.json</code> and <code>index.json.minisig</code> side by side over https. Re-sign
-every time <code>index.json</code> changes.</p>
+<p>This writes <code>index.json.minisig</code>. Host the two files side by side over https.
+Re-sign every time <code>index.json</code> changes.</p>
 <h2 id="4-tell-people-how-to-add-it">4. Tell people how to add it</h2>
-<p>Give admins the URL and the key fingerprint (<code>minisign</code> prints it as the key
-id). They can add it in the UI, which shows the fingerprint to compare, or
-declare it:</p>
+<p>Give admins the URL and the key fingerprint, the 16 characters at the end of the
+first line of <code>mysource.pub</code>. They can add it in the UI, which shows the
+fingerprint to compare, or declare it:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">PLUGINS_SOURCE_0_URL</span><span class="o">=</span>https://example.com/index.json
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nv">PLUGINS_SOURCE_0_PUBLIC_KEY</span><span class="o">=</span>RW...
 </code></pre></div>

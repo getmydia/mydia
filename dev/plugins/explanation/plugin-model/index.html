@@ -3636,7 +3636,7 @@ buys three things a scripting embed doesn't give for free:</p>
   nothing is there to strip.</li>
 <li><strong>A typed, versioned boundary.</strong> The WIT contract, not a hand-rolled JSON
   protocol or a set of blessed global functions, is the single source of
-  truth both the Elixir host and the Rust guest SDK build against. wasmtime's
+  truth both the host and the guest SDK build against. wasmtime's
   component linker type-checks the boundary at instantiation and refuses a
   guest whose imports don't match, so drift between host and guest is a build
   error, not a runtime surprise months later.</li>
@@ -3746,9 +3746,10 @@ shipped capability set and enables a new system plugin. Later host upgrades
 replace that grant with the bundled manifest's current effective set, including
 settings-derived HTTP hosts. Upgrades preserve whether the administrator has
 since enabled or disabled the plugin. Because the release is the source of
-truth, Remove and Revoke are not final for a bundled plugin: the next
-reconciliation restores the shipped capabilities and re-seeds a removed row
-approved and enabled. Disable is the control that persists.</p>
+truth, a bundled plugin cannot be removed, and Revoke is not final for it: it
+disables the plugin and clears the grant, and the next start restores the
+shipped capabilities but leaves the plugin disabled. Disable is the control to
+use.</p>
 <p>What both cases share is the guarantee worth trusting: what a plugin may do is
 fixed in the <code>granted_capabilities</code> the host stores, and the host re-checks that
 grant on every call rather than trusting the manifest.</p>
@@ -3792,27 +3793,23 @@ write functions are refused for a user with no active connection.</p>
 edges eventually, so it's worth stating them plainly rather than letting
 someone discover them the hard way:</p>
 <ul>
-<li><strong>The memory cap only applies at instantiation.</strong> Mydia caps a component
-  store's linear memory, but the underlying Wasm runtime only enforces that
-  cap when a component is instantiated: an instance whose <em>minimum</em> declared
-  memory exceeds the cap is refused outright. It does not currently cap
-  <code>memory.grow</code> calls once the instance is running. A guest that keeps
-  allocating at runtime is not stopped by the memory cap alone.</li>
-<li><strong>There is no fuel or CPU metering for component-model guests.</strong> A runaway
-  loop in a handler isn't preemptively interrupted the way it would be under a
-  runtime with fuel or epoch-based interruption. What still bounds it is a
-  per-call wall-clock timeout that force-kills the invocation and reclaims the
-  Elixir process on the other side of the call; the residual is that the
-  underlying OS thread of a wedged guest isn't reclaimed until it yields on
-  its own.</li>
+<li><strong>CPU use is bounded by time, not by work.</strong> A per-call wall-clock timeout
+  interrupts a guest, including one stuck in a loop, but until it expires the
+  guest may use a full core, and a plugin may have several calls running at
+  once. An operator can turn on fuel metering to bound the work itself. It is
+  off by default, because the right budget depends on the machine and the
+  plugin.</li>
+<li><strong>A granted capability is granted in full.</strong> The host checks that a request
+  goes to an approved host. It does not look at what the request carries, so a
+  plugin that may read your library and reach a host may send one to the other.</li>
 </ul>
-<p>The exact numbers are on the <a href="../../reference/limits/">limits</a> page. Both are
-accepted trade-offs of the current Wasm component runtime, not design
-choices Mydia is defending as sufficient on their own. They're one reason
-Mydia's plugin model leans on a <strong>curated, trusted set of plugins</strong> rather
-than treating the sandbox as the sole safety boundary against an arbitrary,
-unvetted one: the capability system and the instantiation-time memory cap are
-real, meaningful guards, but they are not a substitute for knowing what a
+<p>Memory has no such gap: a guest whose minimum memory exceeds the cap is refused,
+and one that tries to grow past it at runtime is not given the memory.</p>
+<p>The exact numbers are on the <a href="../../reference/limits/">limits</a> page. These limits
+are one reason Mydia's plugin model leans on a <strong>curated, trusted set of
+plugins</strong> rather than treating the sandbox as the sole safety boundary against an
+arbitrary, unvetted one: the capability system, the memory cap and the timeouts
+are real, meaningful guards, but they are not a substitute for knowing what a
 plugin you install actually does.</p>
 <h2 id="pages-and-writes-on-a-users-behalf">Pages and writes on a user's behalf</h2>
 <p>Most plugins react to events with no user in the room. A plugin that declares

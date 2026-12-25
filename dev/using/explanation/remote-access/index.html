@@ -3719,7 +3719,7 @@ direct. Anyone claiming a NAT-traversal system with none of these dependencies
 is either running a VPN or leaving something out.</p>
 <h2 id="claim-codes">Claim codes</h2>
 <p>A <strong>claim code</strong> is the short, single-use string you generate on the server and
-type into the player to pair a new device. It is eight characters drawn from an
+type into the player to pair a new device. It is six characters drawn from an
 alphabet with the ambiguous ones removed, so it can be read off a screen or
 dictated over a phone without confusing zero for O.</p>
 <p>Its job is to solve a bootstrapping problem: a node ID is a long, unreadable key,
@@ -3728,9 +3728,11 @@ the pairing service, which returns a short code standing in for it. The player
 sends the code back, learns where to connect, and the two sides complete the
 pairing.</p>
 <p>That indirection is why claim codes are aggressively short-lived. A code is valid
-for <strong>five minutes</strong>, works exactly once, and validation is rate-limited per
-source address. A short code has very little entropy, so the only thing keeping
-it from being guessable is that the window to guess it is tiny. This is the same
+for <strong>five minutes</strong>, works exactly once, and the server accepts only ten
+attempts in five minutes, from all devices together. The count starts over when
+you make a new code or a device pairs. A short code has very little entropy, so
+the only thing keeping it from being guessable is that the window to guess it is
+tiny. This is the same
 reasoning behind a bank's SMS code expiring in a few minutes rather than a day.</p>
 <p>The pairing conversation is the only time a code matters. Once a device is
 paired, it holds a device token, and that token, not the code, is what
@@ -3757,8 +3759,8 @@ concern</strong>: Mydia's web interface manages your library, it does not play v
 and the peer-to-peer path exists to carry media to the app rather than to a
 browser.</p>
 <h2 id="one-core-two-languages">One core, two languages</h2>
-<p>The networking code is a single Rust crate. The Elixir server uses it through a
-native interface function; the Flutter player uses it through a generated Dart
+<p>The networking code is a single Rust crate. The server, itself written in Rust,
+links it directly; the Flutter player uses it through a generated Dart
 binding. Same crate, same protocol logic, same version.</p>
 <p>This is a deliberate choice against the more usual arrangement of a server
 implementation and a client implementation that are supposed to agree. Protocol

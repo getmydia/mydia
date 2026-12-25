@@ -3643,7 +3643,7 @@ whole season at a fraction of the indexer cost.</p>
 <h2 id="turning-it-on-for-a-profile">Turning it on for a profile</h2>
 <p>Automatic upgrades are controlled per quality profile, not globally. Open
 <strong>Admin &gt; Configuration &gt; Quality</strong>, edit a profile, and look for <strong>Allow automatic
-quality upgrades</strong> on the Basic tab. This is checked by default on new
+quality upgrades</strong> on the <strong>Basic Info</strong> tab. This is checked by default on new
 profiles, but the built-in profiles Mydia ships with are not all the same:
 only <strong>Any</strong> and <strong>SD</strong> have it on out of the box. The other six
 (<strong>HD-720p</strong>, <strong>HD-1080p</strong>, <strong>Full HD</strong>, <strong>Remux-1080p</strong>, <strong>4K/UHD</strong>, and
@@ -3697,7 +3697,7 @@ lower, and one that lost the language is trashed even if it scores higher.
 Activity records which of the two decided.</p>
 <h2 id="pacing-the-sweep">Pacing the sweep</h2>
 <p>Two settings control the sweep itself. Neither one has an Admin UI control
-yet, so set them through an environment variable or <code>config/config.yml</code>:</p>
+yet, so set them through an environment variable or <code>config.yml</code>:</p>
 <table>
 <thead>
 <tr>
@@ -3719,7 +3719,7 @@ yet, so set them through an environment variable or <code>config/config.yml</cod
 </tr>
 </tbody>
 </table>
-<p>The same two settings can be set in <code>config/config.yml</code> instead, nested
+<p>The same two settings can be set in <code>config.yml</code> instead, nested
 under <code>upgrades:</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">upgrades</span><span class="p">:</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">sweep_enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -3741,7 +3741,7 @@ replacement simultaneously.</p>
 <p>Once Mydia decides the new file wins, the old one is not deleted right
 away. It is moved to trash: the file leaves your library folder for a trash
 directory, and stays there for the retention window configured by
-<code>trash_retention_days</code> (30 days by default). When that window expires, the
+<code>TRASH_RETENTION_DAYS</code> (30 days by default). When that window expires, the
 daily trash cleanup job deletes it for real and the space comes back.</p>
 <p>So an upgrade costs you the size of the replaced file for the length of the
 retention window, and nothing after that. If you have a lot of files sitting
@@ -3749,10 +3749,13 @@ below your cutoff score when you first turn this on, expect disk usage to
 rise for about a month and then level off.</p>
 <p>Lowering <code>upgrades.sweep_batch_size</code> (<code>UPGRADE_SWEEP_BATCH_SIZE</code>) spreads the
 upgrades out over more days instead of letting one large first sweep replace
-everything at once. The retention window itself is not adjustable from a
-container: <code>trash_retention_days</code> is compile-time configuration and is not part
-of the runtime config schema, so it cannot be set through <code>config.yml</code> or an
-environment variable.</p>
+everything at once. Shortening the retention window brings the space back
+sooner. Set the <code>TRASH_RETENTION_DAYS</code> environment variable, or in
+<code>config.yml</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">media</span><span class="p">:</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">trash_retention_days</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">14</span>
+</code></pre></div>
+<p>It applies to everything in the trash, not only to files an upgrade replaced.</p>
 <p>Nothing is deleted the moment it is replaced. For the full retention window
 the original is sitting in the trash directory, out of your library listings
 but intact, so a mistaken upgrade can still be undone during that period.

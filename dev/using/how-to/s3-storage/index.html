@@ -3584,11 +3584,11 @@ mobile and desktop apps, including over remote access.</p>
 interface or declare it in configuration.</p>
 <h3 id="in-the-interface">In the interface</h3>
 <ol>
-<li>Open <strong>Admin</strong>, then <strong>Storage</strong>.</li>
-<li>Add a backend and fill in the name, endpoint, region, bucket, access key ID
-   and secret access key.</li>
-<li>Use <strong>Test connection</strong> to check the credentials and that the bucket is
-   reachable, then save.</li>
+<li>Open <strong>Admin &gt; Configuration &gt; Storage</strong>.</li>
+<li>Press <strong>Add storage backend</strong>, fill in the name, endpoint, region, bucket,
+   access key ID and secret access key, and save.</li>
+<li>Use <strong>Test connection</strong> on the backend's row to check the credentials and that
+   the bucket is reachable.</li>
 </ol>
 <p>Leave the endpoint empty for AWS S3. For MinIO, RustFS and most other
 self-hosted servers, keep <strong>Path-style addressing</strong> enabled.</p>
@@ -3619,8 +3619,9 @@ for the full list.</p>
 <p>Add a library path whose path is <code>s3://&lt;backend name&gt;/&lt;prefix&gt;</code>, for example
 <code>s3://media/movies</code>. The prefix is the folder inside the bucket where the library
 starts; leave it out to use the whole bucket. Choose the library type as you
-would for a local library, then scan it. Files should be organized the same way
-as in a local library, such as <code>Movies/Invented Film (2031)/Invented Film (2031).mp4</code>.</p>
+would for a local library, then bring its files in on the
+<a href="../import-existing-collection/#the-import-page">Import page</a>. Files should be organized the same way
+as in a local library, such as <code>Invented Film (2031)/Invented Film (2031).mp4</code>.</p>
 <p>If the bucket cannot be reached during a scan, the scan fails and Mydia leaves
 your library as it was. Files are only marked missing when the bucket answers and
 the file is really gone.</p>

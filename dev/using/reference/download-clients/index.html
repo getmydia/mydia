@@ -3826,26 +3826,27 @@
 <td>Blackhole</td>
 <td><code>blackhole</code></td>
 <td>Watch directory</td>
-<td>Drops <code>.torrent</code> files for an external client to pick up</td>
+<td>Drops <code>.torrent</code> and <code>.magnet</code> files for an external client to pick up</td>
 </tr>
 </tbody>
 </table>
 <h2 id="built-in">Built-in</h2>
 <p>Mydia bundles rqbit and runs it for you, so a fresh install can download
-torrents with no client to set up. It appears in Admin, Download Clients as a
-managed client named after the built-in engine, with a status panel.</p>
+torrents with no client to set up. It appears in <strong>Admin &gt; Configuration &gt; Clients</strong>
+as a panel named <strong>Built-in torrent client</strong> that shows its status.</p>
 <h3 id="set-it-up-from-the-ui">Set it up from the UI</h3>
-<p>The built-in client is set from Admin, Download Clients, and its VPN from the
-<strong>VPN</strong> row in Admin, Settings. Changes apply without restarting the
+<p>The built-in client is set from <strong>Admin &gt; Configuration &gt; Clients</strong>, and its VPN
+from the <strong>Built-in VPN</strong> row in <strong>Admin &gt; System &gt; Settings</strong>. Changes apply without restarting the
 container.</p>
 <ol>
-<li>Open Admin, Download Clients and press <strong>Configure</strong> on the Built-in panel.
+<li>Open <strong>Admin &gt; Configuration &gt; Clients</strong> and press <strong>Configure</strong> on the
+   <strong>Built-in torrent client</strong> panel.
    When the client is off the panel still shows, with the reason and an
    <strong>Enable</strong> button.</li>
-<li>On the <strong>Torrent</strong> tab, choose Automatic, On or Off, and set the download
-   path and listen port. State path and API port are under Advanced.</li>
-<li>In Admin, Settings, open the <strong>VPN</strong> row, turn the VPN on, pick your provider and VPN type, and
-   enter your credentials. Add a server country, region, city or hostname if
+<li>Under <strong>Run the built-in client</strong>, choose Automatic, On or Off, and set the
+   download path and listen port. State path and API port are under Advanced.</li>
+<li>In <strong>Admin &gt; System &gt; Settings</strong>, edit the <strong>Built-in VPN</strong> row, turn on
+   <strong>Use the VPN</strong>, pick your provider and VPN type, and enter your credentials. Add a server country, region, city or hostname if
    you want to choose where you connect, and turn on port forwarding if your
    provider offers it. Lists are comma-separated.</li>
 <li>Save. The panel shows each step: applying, connecting, leak check, then
@@ -3854,14 +3855,15 @@ container.</p>
 </ol>
 <p>Each field shows where its value comes from: <strong>ENV</strong> when a container
 environment variable sets it, <strong>DB</strong> when you saved it in the UI, or Default.
-An ENV field is read-only in the UI, and its tooltip names the variable.
+An ENV field is read-only in the UI, and the form names the variable.
 Environment variables win over the UI, so you can keep secrets out of the
 database by setting them there. Secrets you save (the OpenVPN password and the
 WireGuard private key) are never shown again; the form shows "Saved" and a
 Replace button.</p>
 <p>What the UI cannot do is give the container the permissions the VPN needs
-(<code>NET_ADMIN</code>, <code>SYS_ADMIN</code> and the tun device). When one is missing, the VPN row
-is disabled and shows the exact lines to add to your compose file. Recreate the
+(<code>NET_ADMIN</code>, <code>SYS_ADMIN</code> and the tun device). When one is missing, the VPN
+cannot be turned on, and its form shows the exact lines to add to your compose
+file. Recreate the
 container after adding them.</p>
 <p>Some providers need files or keys the form cannot take, such as a client
 certificate. The form lists the variables to set for those, named
@@ -3883,11 +3885,11 @@ applies to new grabs; torrents already running finish where they started.</p>
 <li><strong>Reserved name.</strong> The client is listed as "Built-in", and no other client
   may use that name. If an existing client already has it (a database row from
   before the name was reserved, or a <code>DOWNLOAD_CLIENT_&lt;N&gt;_NAME</code> of <code>Built-in</code>),
-  the built-in client stays off, even when you turn it on, and logs why;
-  rename that client and restart.</li>
+  the built-in client stays off, even when you turn it on, and logs why.
+  Rename that client, then save the built-in client's settings again or restart.</li>
 <li><strong>Download path.</strong> <code>/data/downloads</code> by default. Torrent state lives in
   <code>/config/rqbit</code>.</li>
-<li><strong>Seeding target.</strong> On the Torrent tab, set a seed ratio, a seed time in
+<li><strong>Seeding target.</strong> Under <strong>Seeding</strong> in the client's settings, set a seed ratio, a seed time in
   minutes, or both; the target is reached when either is. When it is, the
   client pauses the torrent, or removes it from the client once it has been
   imported if you chose "Remove from client". A torrent that has not been
@@ -3912,8 +3914,8 @@ applies to new grabs; torrents already running finish where they started.</p>
   panel and tick or untick files yourself; your choice replaces the automatic
   one and stays until the download is imported. At least one video file must
   stay ticked.</li>
-<li><strong>Speed limits.</strong> Download and upload limits, in KiB/s, sit under
-  Configure, Torrent. Leave a field blank for no limit; the lowest limit is
+<li><strong>Speed limits.</strong> Download and upload limits, in KiB/s, are in the client's
+  settings (<strong>Configure</strong>). Leave a field blank for no limit; the lowest limit is
   16 KiB/s, since the engine moves data in 16 KiB blocks. A change restarts the
   engine within a few seconds, and torrents resume where they were.</li>
 <li><strong>No web UI.</strong> The engine has no web interface of its own, so the Downloads
@@ -3921,8 +3923,9 @@ applies to new grabs; torrents already running finish where they started.</p>
   manage its torrents.</li>
 <li><strong>VPN (experimental).</strong> Mydia runs gluetun in a network namespace of its
   own that tunnels the built-in client by default. The VPN has its own row in
-  Admin, Settings and runs without the built-in client. To keep torrents on the direct connection
-  while the VPN stays up, turn off torrents through the VPN
+  <strong>Admin &gt; System &gt; Settings</strong> and runs without the built-in client. To keep
+  torrents on the direct connection while the VPN stays up, turn off <strong>Route
+  torrent traffic through the VPN</strong> in the client's settings
   (<code>MYDIA_TORRENT_THROUGH_VPN=false</code>). With torrents through the VPN, the
   engine starts once the VPN is up and a leak check passes, and stops when it
   drops; changing any VPN setting runs the same checks again before the engine
@@ -3964,7 +3967,7 @@ by default. When you grab a release, Mydia checks that the files it will
 download fit while leaving that reserve, and refuses the grab with a message
 saying how much it needs and how much is free. While downloads run, the client
 pauses when free space drops below the reserve, and an alert on the Downloads
-page and the Download Clients page says so. It resumes once space frees up.</p>
+page and the Clients page says so. It resumes once space frees up.</p>
 <p>Set the reserve in gigabytes under Configure in the built-in client's panel, or
 with <code>MYDIA_TORRENT_MIN_FREE_SPACE_GB</code>. <code>0</code> turns the check off. It applies to
 the built-in client only, not to other download clients.</p>
@@ -4015,8 +4018,7 @@ process left behind when gluetun restarts.</p>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">      </span><span class="nt">MYDIA_VPN_OPENVPN_PASSWORD</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${PIA_PASSWORD}</span>
 <a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">      </span><span class="nt">MYDIA_VPN_SERVER_REGIONS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Netherlands</span>
 </code></pre></div>
-<p><code>pia</code> is gluetun's spelling of <code>private internet access</code>, which the
-entrypoint could not pass because of the space.</p>
+<p><code>pia</code> is short for gluetun's <code>private internet access</code>. Either value works.</p>
 <h2 id="usenet-clients">Usenet Clients</h2>
 <table>
 <thead>
@@ -4111,14 +4113,29 @@ entrypoint could not pass because of the space.</p>
 <td><code>real_debrid</code></td>
 </tr>
 <tr>
-<td>Use SSL</td>
-<td>Enable HTTPS</td>
+<td>SSL</td>
+<td>Connect over HTTPS</td>
 <td><code>true</code></td>
 </tr>
 <tr>
-<td>Category</td>
-<td>Default category</td>
+<td>URL Base</td>
+<td>Path prefix, when the client sits behind a reverse proxy</td>
+<td><code>/qbittorrent</code></td>
+</tr>
+<tr>
+<td>Web UI URL</td>
+<td>Optional. The address the Downloads page opens for this client</td>
+<td><code>https://qbt.example.com</code></td>
+</tr>
+<tr>
+<td>Categories</td>
+<td>Category for each content type (Movies, TV Shows, Music). qBittorrent, Transmission, rTorrent, SABnzbd and NZBGet</td>
 <td><code>mydia</code></td>
+</tr>
+<tr>
+<td>Watch Folder, Completed Folder</td>
+<td>Blackhole only, both required</td>
+<td><code>/downloads/watch</code></td>
 </tr>
 <tr>
 <td>Priority</td>
@@ -4131,7 +4148,17 @@ entrypoint could not pass because of the space.</p>
 <td><code>/downloads</code></td>
 </tr>
 <tr>
-<td>Stalled Timeout</td>
+<td>External torrents</td>
+<td>How Mydia treats torrents it did not add (qBittorrent, Transmission, rqbit)</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Remove After Import</td>
+<td>Remove the download from the client once it is imported</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td>Stalled timeout</td>
 <td>Minutes without progress before a download is flagged as stalled</td>
 <td><code>60</code></td>
 </tr>

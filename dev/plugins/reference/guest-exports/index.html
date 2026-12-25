@@ -3067,6 +3067,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Messages
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3083,6 +3094,17 @@
   
     <nav class="md-nav" aria-label="setup">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#entry-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entry steps
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#screens" class="md-nav__link">
@@ -3581,6 +3603,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Messages
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3597,6 +3630,17 @@
   
     <nav class="md-nav" aria-label="setup">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#entry-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entry steps
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#screens" class="md-nav__link">
@@ -3735,7 +3779,7 @@ functions a plugin may call are in <a href="../host-functions/">Host functions</
 <td><code>handler</code></td>
 <td>1.5</td>
 <td><code>check_health = ...</code></td>
-<td>nothing: called for every enabled instance of a 1.5 guest</td>
+<td><code>"setup": true</code> in the manifest</td>
 </tr>
 <tr>
 <td><a href="#fill-shelf"><code>fill-shelf</code></a></td>
@@ -3749,7 +3793,9 @@ functions a plugin may call are in <a href="../host-functions/">Host functions</
 <p>Every export returns a <code>result</code>. An <code>Err</code> string is surfaced as a plugin error
 and recorded in the plugin's activity log. Each call runs in a fresh component
 instance, and the timeouts are in <a href="../limits/#runtime">Limits</a>.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:670-716; lib/mydia/plugins/host.ex:585-640 -->
+<p>The host runs one <code>on-event</code>, <code>on-schedule</code>, <code>setup</code> or <code>check-health</code> call at a
+time per instance. An event that arrives during a schedule run waits for it.</p>
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/wasm_runtime.rs -->
 
 <h2 id="on-event">on-event</h2>
 <p>Contract 1.0.</p>
@@ -3758,9 +3804,11 @@ instance, and the timeouts are in <a href="../limits/#runtime">Limits</a>.</p>
 enabled instance. The <code>event</code> record and the <code>metadata-json</code> layout are in
 <a href="../events/#event-envelope">Events</a>.</p>
 <p>Return a small JSON object string, for example <code>{"delivered":true,"status":204}</code>.
-The host reads it as the call's result. An <code>Err</code> string is surfaced as a plugin
+The host reads it as the call's result. A string that is not a JSON object is
+an error. An empty string counts as <code>{}</code>. Return <code>"delivered": false</code> when the
+event could not be passed on: the plugin's log then shows a warning. An <code>Err</code> string is surfaced as a plugin
 error. The call is killed when it exceeds the event timeout.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:58-68,676-679; lib/mydia/plugins/notifier/delivery.ex:67 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/jobs.rs -->
 
 <h2 id="on-schedule">on-schedule</h2>
 <p>Contract 1.1.</p>
@@ -3802,7 +3850,9 @@ those of this instance.</p>
 <p>A run that outlasts one interval is fine. The next tick is skipped while it
 runs, so ticks never overlap, and a run killed by the timeout stops without
 warning, so checkpoint progress to the store as you go.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:240-247,681-685; lib/mydia/jobs/plugin_scheduler.ex:109-135; docs/plugins/reference/manifest.md -->
+<p>After a failed run the host waits longer before the next one: twice the
+interval, then 4, 8 and at most 16 times. A successful run resets it.</p>
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/jobs.rs -->
 
 <h2 id="on-http">on-http</h2>
 <p>Contract 1.4. Interface <code>page</code>.</p>
@@ -3823,7 +3873,7 @@ error for every request.</p>
 <tr>
 <td><code>method</code></td>
 <td><code>string</code></td>
-<td><code>GET</code>, <code>POST</code> and so on.</td>
+<td><code>GET</code> or <code>POST</code>. The host answers any other method itself.</td>
 </tr>
 <tr>
 <td><code>path</code></td>
@@ -3843,7 +3893,7 @@ error for every request.</p>
 <tr>
 <td><code>body</code></td>
 <td><code>option&lt;string&gt;</code></td>
-<td>Present when the request has a body, delivered byte for byte and never parsed by the host. Must be valid UTF-8 text (else 415) and within the page body limit (else 413).</td>
+<td>Present when the request has a body, delivered byte for byte and never parsed by the host. Must be valid UTF-8 text (else 415) and within the page body limit (else 413). Absent when the body is empty.</td>
 </tr>
 <tr>
 <td><code>user-id</code></td>
@@ -3886,7 +3936,7 @@ error for every request.</p>
 <tr>
 <td><code>headers</code></td>
 <td><code>list&lt;tuple&lt;string, string&gt;&gt;</code></td>
-<td>The host keeps only <code>content-type</code>.</td>
+<td>The host keeps only <code>content-type</code>, which defaults to <code>text/plain; charset=utf-8</code>.</td>
 </tr>
 <tr>
 <td><code>body</code></td>
@@ -3913,6 +3963,10 @@ empty body:</p>
 <td>The frame token is missing, invalid, expired or issued for another plugin, or its user no longer exists.</td>
 </tr>
 <tr>
+<td>405</td>
+<td>The method is not <code>GET</code> or <code>POST</code>. <code>OPTIONS</code> answers 204 for CORS preflight.</td>
+</tr>
+<tr>
 <td>404</td>
 <td>The plugin is disabled or not approved for <code>surfaces:page</code>, or does not exist.</td>
 </tr>
@@ -3930,7 +3984,7 @@ empty body:</p>
 </tr>
 <tr>
 <td>503</td>
-<td>All of the plugin's page slots are busy. The response carries <code>Retry-After</code>.</td>
+<td>All of the plugin's page slots are busy, or this user's previous page call to the plugin is still running after 2 seconds. The response carries <code>Retry-After</code>.</td>
 </tr>
 <tr>
 <td>504</td>
@@ -3938,6 +3992,10 @@ empty body:</p>
 </tr>
 </tbody>
 </table>
+<p>The frame authenticates with a token the host puts in the frame's URL. Send it
+back on every request as the <code>frame_token</code> query parameter or the
+<code>x-mydia-frame-token</code> header. It lasts one hour, and the host sends the page a
+fresh one before that (see <a href="#messages">Messages</a>).</p>
 <p>During an <code>on-http</code> call the page host functions act as the signed-in user: see
 <a href="../host-functions/#page-writes">Page writes</a>. <code>search</code> and <code>data-list</code> read as
 that user, and <code>http-request</code> gets the larger page budget
@@ -3945,7 +4003,7 @@ that user, and <code>http-request</code> gets the larger page budget
 <p>Page calls lock per user and run alongside the plugin's event and schedule
 calls. Because a page call and an event call can overlap, keep page state in
 per-user store keys.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:305-328,702-708; lib/mydia_web/controllers/plugin_page_controller.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/page_api.rs -->
 
 <h3 id="page-response-headers">Page response headers</h3>
 <p>The host serves every page response with its own headers, so a plugin cannot
@@ -3960,7 +4018,7 @@ loosen them:</p>
 <tbody>
 <tr>
 <td><code>content-security-policy</code></td>
-<td><code>default-src 'self' 'unsafe-inline'</code>, <code>connect-src 'self'</code>, <code>img-src 'self' data: https://image.tmdb.org https://artworks.thetvdb.com</code>, <code>sandbox allow-scripts allow-forms</code> and <code>frame-ancestors 'self'</code>. Inline scripts and styles work. Images may also load from the two artwork hosts; nothing else loads from another origin, and the page can only call itself.</td>
+<td><code>default-src 'self' 'unsafe-inline'</code>, <code>connect-src 'self'</code>, <code>img-src 'self' data: https://image.tmdb.org https://artworks.thetvdb.com</code>, <code>sandbox allow-scripts allow-forms</code>, <code>frame-ancestors 'self'</code>, <code>form-action 'self'</code> and <code>base-uri 'none'</code>. Inline scripts and styles work. Images may also load from the two artwork hosts; nothing else loads from another origin, and the page can only call itself.</td>
 </tr>
 <tr>
 <td><code>cache-control</code></td>
@@ -3974,11 +4032,59 @@ loosen them:</p>
 <td><code>referrer-policy</code></td>
 <td><code>no-referrer</code></td>
 </tr>
+<tr>
+<td><code>access-control-allow-origin</code></td>
+<td><code>*</code>. The sandboxed frame has no origin of its own, and the frame token is what authorizes a request.</td>
+</tr>
 </tbody>
 </table>
 <p>Of the headers a guest returns, only <code>content-type</code> is kept. Mydia's own
 stylesheet is served to pages at <code>/assets/css/app.css</code>.</p>
-<!-- source: lib/mydia_web/controllers/plugin_page_controller.ex:30-37,177-180 -->
+<h3 id="messages">Messages</h3>
+<p>The page and Mydia exchange <code>postMessage</code> messages, each an object with a
+<code>mydia</code> key.</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Direction</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{mydia: "confirm", ids}</code></td>
+<td>page to host</td>
+<td>Ask the user to confirm these pending writes, at most 50. Ignored while a confirmation is already open.</td>
+</tr>
+<tr>
+<td><code>{mydia: "confirmed", results}</code></td>
+<td>host to page</td>
+<td>The user agreed. Each result has <code>id</code>, <code>ok</code>, <code>result</code> and <code>error</code>.</td>
+</tr>
+<tr>
+<td><code>{mydia: "denied", ids}</code></td>
+<td>host to page</td>
+<td>The user refused, or closed the dialog.</td>
+</tr>
+<tr>
+<td><code>{mydia: "expired", ids}</code></td>
+<td>host to page</td>
+<td>The pending writes could not be loaded or performed.</td>
+</tr>
+<tr>
+<td><code>{mydia: "theme", theme}</code></td>
+<td>host to page</td>
+<td><code>mydia-dark</code> or <code>mydia-light</code>, when the page loads and when the user changes it.</td>
+</tr>
+<tr>
+<td><code>{mydia: "token", token}</code></td>
+<td>host to page</td>
+<td>A fresh frame token, every 45 minutes. Use it for later requests.</td>
+</tr>
+</tbody>
+</table>
+<!-- source: crates/features/plugins/src/page_api.rs -->
 
 <h2 id="setup">setup</h2>
 <p>Contract 1.5. The manifest must set <code>"setup": true</code> for the host to call it.</p>
@@ -4004,7 +4110,7 @@ open it calls it with <code>step = "poll"</code> every <code>poll-after-seconds<
 <tr>
 <td><code>step</code></td>
 <td><code>string</code></td>
-<td><code>start</code> first, <code>poll</code> while an <code>external-auth</code> screen is open, otherwise the previous screen's <code>step</code>.</td>
+<td><code>start</code> first (see <a href="#entry-steps">Entry steps</a> for the other two), <code>poll</code> while an <code>external-auth</code> screen is open, otherwise the previous screen's <code>step</code>.</td>
 </tr>
 <tr>
 <td><code>input-json</code></td>
@@ -4063,6 +4169,11 @@ open it calls it with <code>step = "poll"</code> every <code>poll-after-seconds<
 <p><code>credential</code> has <code>role</code> (<code>owner</code> or <code>endpoint</code>, never <code>user</code>) and <code>token</code>. The
 host stores it as that link of the instance. A credential with any other role
 or an empty token is ignored.</p>
+<h3 id="entry-steps">Entry steps</h3>
+<p>An existing instance can also be opened at a later point of the wizard, so a
+guest should handle two more first steps: <code>accounts</code>, to map its accounts again,
+and <code>confirm-endpoints</code>, to approve its servers' addresses again.</p>
+<p>A setup session nobody answers for an hour is dropped.</p>
 <h3 id="screens">Screens</h3>
 <p><code>screen-body</code> is a variant:</p>
 <table>
@@ -4139,12 +4250,13 @@ or an empty token is ignored.</p>
 <tr>
 <td><code>default-value</code></td>
 <td><code>option&lt;string&gt;</code></td>
-<td></td>
+<td>Never shown for a <code>secret</code> field.</td>
 </tr>
 </tbody>
 </table>
 <p>A <code>url</code> field is approved as an endpoint of the instance when the operator
-submits the form.</p>
+submits the form. A field whose <code>key</code> is also in the manifest's
+<code>settings_schema</code> is saved to the instance's settings.</p>
 <p><code>choice-option</code>:</p>
 <table>
 <thead>
@@ -4194,11 +4306,11 @@ to one remote account only.</p>
 may resolve to a private address, but never to a link-local one. Nothing a
 guest sends outside these screens adds an approved endpoint. See
 <a href="../host-functions/#http-request"><code>http-request</code></a>.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-499,687-690; lib/mydia/plugins/setup.ex; lib/mydia/plugins/host.ex:601-625,992 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/setup.rs; crates/features/plugins/src/wasm_runtime.rs -->
 
 <h2 id="check-health">check-health</h2>
-<p>Contract 1.5. The host calls it for every enabled instance of a plugin that
-exports it, whatever the manifest's <code>setup</code> flag says.</p>
+<p>Contract 1.5. The manifest must set <code>"setup": true</code> for the host to call it, as
+for <a href="#setup"><code>setup</code></a>.</p>
 <p><code>check-health() -&gt; result&lt;health, string&gt;</code></p>
 <p>Reports the instance's current health for the admin card. It takes no
 argument.</p>
@@ -4250,7 +4362,7 @@ guest while rendering a page. Results the host derives itself:</p>
 <td><code>unreachable</code>.</td>
 </tr>
 <tr>
-<td>The guest has no <code>check-health</code> export (before contract 1.5)</td>
+<td>The manifest does not set <code>"setup": true</code>, or the guest was built before contract 1.5</td>
 <td><code>unsupported</code>. The guest is never called, and this is not an outage.</td>
 </tr>
 <tr>
@@ -4263,7 +4375,7 @@ guest while rendering a page. Results the host derives itself:</p>
 </tr>
 </tbody>
 </table>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:444-450,692-693; lib/mydia/plugins/instance_health.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/health.rs -->
 
 <h2 id="fill-shelf">fill-shelf</h2>
 <p>Contract 1.6. Needs <code>surfaces:shelf</code> and a <code>shelves</code> list in the manifest.</p>
@@ -4456,7 +4568,7 @@ none, so the instance-scoped functions (the store functions and
 timeout (<a href="../limits/#runtime">Limits</a>). A failing shelf is listed on the
 plugin's row in Admin &gt; System &gt; Plugins, with the last error the plugin
 returned.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:501-535,695-699; lib/mydia/plugins/shelves.ex; lib/mydia/plugins/shelves/verifier.ex; lib/mydia/plugins/page_context.ex:9-42 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/shelves.rs -->
 
 
 

@@ -3601,8 +3601,8 @@ knows how to talk to each site. Mydia reads them natively, so a small install ca
 connect to a few trackers without running an indexer manager. Prowlarr and
 Jackett remain fully supported, and for most people they remain the better
 choice; see the caveat below.</p>
-<p><strong>Configuration is layered.</strong> Mydia's settings come from schema defaults, a YAML
-file, environment variables, and a runtime-editable database overlay, with the
+<p><strong>Configuration is layered.</strong> Mydia's settings come from built-in defaults, a YAML
+file, a runtime-editable database overlay, and environment variables, with the
 source of each value shown in the interface. The <em>arr applications keep
 configuration in their own database, editable in their UI, and that is all: you
 cannot declare an instance's download clients in a Compose file and have them
@@ -3632,8 +3632,7 @@ matching a TRaSH setup here means writing most of the patterns yourself.</p>
 <p>The gap reaches partway into upgrades too. A sweep's candidate search does
 resolve custom formats and uses them to choose between several qualifying
 results, the same as any other search. But the test that decides whether a
-replacement is accepted at all, <code>Mydia.Upgrades.Comparator</code>, does not look at
-them: it scores both files through the same ordered preference lists
+replacement is accepted at all does not look at them: it scores both files through the same ordered preference lists
 everything else uses, on a single 0 to 100 quality score. An *arr upgrade
 decision can be driven by custom format scores alone; a Mydia one still
 cannot.</p>
@@ -3697,7 +3696,7 @@ spread across two domains.</p>
 </tr>
 <tr>
 <td><strong>Layered configuration</strong></td>
-<td>Defaults, YAML, env, and DB overlay</td>
+<td>Defaults, YAML, DB overlay, and env</td>
 <td>Database only</td>
 <td>Database only</td>
 </tr>
@@ -3757,7 +3756,7 @@ spread across two domains.</p>
 </tr>
 <tr>
 <td><strong>Technology</strong></td>
-<td>Elixir, Phoenix LiveView</td>
+<td>Rust, React</td>
 <td>.NET, React</td>
 <td>.NET, React</td>
 </tr>

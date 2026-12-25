@@ -3598,7 +3598,7 @@ the build and install steps, see <a href="../test-and-iterate/">Test and iterate
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"slug"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tallyho"</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Tallyho"</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.1.0"</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">"min_host_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.16.0"</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">"min_host_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.18.0"</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span><span class="nt">"multi_instance"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nt">"category"</span><span class="p">:</span><span class="w"> </span><span class="s2">"media_server"</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nt">"setup"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
@@ -3637,7 +3637,7 @@ the build and install steps, see <a href="../test-and-iterate/">Test and iterate
 <a href="../../tutorial/write-your-first-plugin/">tutorial</a>, with one extra dependency.
 In <code>Cargo.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[dependencies]</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">mydia-plugin-sdk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">git</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"https://github.com/getmydia/mydia"</span><span class="p">,</span><span class="w"> </span><span class="n">tag</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"v0.16.0-beta.2"</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">mydia-plugin-sdk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">git</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"https://github.com/getmydia/mydia"</span><span class="p">,</span><span class="w"> </span><span class="n">tag</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"v1.0.0-beta.1"</span><span class="w"> </span><span class="p">}</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">serde_json</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1"</span>
 </code></pre></div>
 <p>Use the <code>setup</code> and <code>check_health</code> arguments of the plugin macro. The host calls
@@ -3793,11 +3793,17 @@ can carry the endpoints and credentials of the option the operator picks. An
 <code>setup</code> with <code>step = "poll"</code>. A <code>mapping</code> screen pairs the server's accounts with
 Mydia users. Their records are under <a href="../../reference/guest-exports/#screens">Screens</a>.</p>
 <h2 id="5-build-and-install">5. Build and install</h2>
-<p>Build the component and install it with the manifest from step 1. The
-<a href="../test-and-iterate/">Test and iterate</a> guide covers this loop in full:</p>
+<p>Build the component in the crate directory:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>--target<span class="w"> </span>wasm32-wasip2
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>./dev<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>target/wasm32-wasip2/release/tallyho.wasm<span class="w"> </span>manifest.json<span class="w"> </span>--approve
 </code></pre></div>
+<p>Then install it with the manifest from step 1. Run this from your Mydia checkout,
+with absolute paths to the two files:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>./dev<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>/path/to/tallyho/target/wasm32-wasip2/release/tallyho.wasm<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>/path/to/tallyho/manifest.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--approve
+</code></pre></div>
+<p>The <a href="../test-and-iterate/">Test and iterate</a> guide covers this loop in full.</p>
 <h2 id="6-add-an-instance">6. Add an instance</h2>
 <p>Open <strong>Admin &gt; Configuration &gt; Media Servers</strong>, choose <strong>Add server</strong>, and pick <strong>Tallyho</strong>. The
 wizard opens with your form. Enter a server address and an API key. When the

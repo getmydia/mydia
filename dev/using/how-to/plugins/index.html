@@ -3726,8 +3726,8 @@ approve. You manage them in <strong>Admin &gt; System &gt; Plugins</strong>.</p>
 <ol>
 <li>Open <strong>Admin &gt; System &gt; Plugins</strong> and click <strong>Browse store</strong>.</li>
 <li>Find the plugin and click <strong>Install</strong>. Entries from a source you added
-   yourself carry a <strong>Third-party</strong> badge. Entries already on your server show
-   <strong>Installed</strong> or <strong>Bundled</strong> instead of a button.</li>
+   yourself carry a <strong>Third-party</strong> badge with the source's name. Entries already
+   on your server show <strong>Installed</strong> or <strong>Bundled</strong> instead of a button.</li>
 <li>Read the approval window. It lists what the plugin asks for in plain groups:
    <strong>Talks to</strong> (the hosts it may contact, highlighted because that data leaves
    your server), <strong>Can see</strong>, <strong>Can change</strong> and <strong>Adds to Mydia</strong>, followed by an
@@ -3744,15 +3744,19 @@ with <code>mydia-cli</code>, see below); that button opens the same window.</p>
 third-party catalog, <a href="../plugin-sources/">add it as a plugin source</a>.</p>
 <h2 id="install-a-plugin-someone-sent-you-as-files">Install a plugin someone sent you as files</h2>
 <p>If you were given a <code>.wasm</code> file and a <code>manifest.json</code> rather than a store
-listing, copy both somewhere the container can read, such as the <code>/config</code>
-volume, and run:</p>
+listing, click <strong>Browse store</strong>, then <strong>Sideload plugin</strong>. Paste the text of
+<code>manifest.json</code> under <strong>Manifest JSON</strong>, choose the <code>.wasm</code> file and click
+<strong>Sideload</strong>.</p>
+<p>To do the same from a terminal, copy both files somewhere the container can read,
+such as the <code>/config</code> volume, and run:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>mydia<span class="w"> </span>mydia-cli<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>/config/my_plugin.wasm<span class="w"> </span>/config/manifest.json
 </code></pre></div>
-<p>The plugin installs inactive. Approve it from its <strong>Review &amp; approve</strong> button as
-above. Adding <code>--approve</code> grants everything the manifest declares on the spot,
-so use it only for a plugin you wrote or fully trust. Only install files from
-people you trust: Mydia cannot check where a sideloaded file came from.</p>
+<p>Either way the plugin installs inactive. Approve it from its <strong>Review &amp; approve</strong>
+button as above. Adding <code>--approve</code>, or ticking <strong>Approve the declared
+capabilities now</strong> in the window, grants everything the manifest declares on the
+spot, so use it only for a plugin you wrote or fully trust. Only install files
+from people you trust: Mydia cannot check where a sideloaded file came from.</p>
 <h2 id="configure-a-plugin">Configure a plugin</h2>
 <p>Click <strong>Settings</strong> on the plugin's row. The fields are the plugin's own, so
 they differ from plugin to plugin.</p>
@@ -3787,9 +3791,10 @@ allowed on their own <strong>Integrations</strong> page, under <strong>Plugin pe
 plugin with a newer version gets an <strong>update available</strong> badge.</p>
 <ol>
 <li>Click <strong>Browse store</strong> and find the plugin.</li>
-<li>Click <strong>Update to v</strong><em>x.y.z</em>. A plugin installed from the official index
-   that is now also offered by a third-party source shows <strong>Replace</strong>, which
-   switches its future updates to that source.</li>
+<li>Click <strong>Update to v</strong><em>x.y.z</em>. A plugin that is also offered by a source
+   other than the one you installed it from shows <strong>Replace</strong>, and one you
+   installed from files shows <strong>Install store version</strong>. Both switch its future
+   updates to that source.</li>
 <li>Review and approve in the window that opens, as for a new install.</li>
 </ol>
 <h3 id="when-a-plugin-asks-for-more-than-you-approved">When a plugin asks for more than you approved</h3>
@@ -3822,22 +3827,22 @@ it requests but was not granted.</p>
 <ul>
 <li><strong>Disable</strong> turns the plugin off and keeps its approval and settings.
   <strong>Enable</strong> turns it back on.</li>
-<li><strong>Details</strong>, then <strong>Revoke capabilities</strong>, takes away everything you approved
+<li><strong>Details</strong>, then <strong>Revoke</strong>, takes away everything you approved
   and deactivates the plugin. It stays listed and needs approval again before it
   runs.</li>
-<li>The trash icon removes the plugin and its settings entirely.</li>
+<li>The trash icon removes the plugin and its settings entirely. Plugins that ship
+  with Mydia do not have one.</li>
 </ul>
 <p>Revoking or removing a plugin also deletes the suggestions it filled for your
 users, along with their dismissals. Disabling only hides them, and enabling the
 plugin shows them again.</p>
 <div class="admonition note">
-<p class="admonition-title">Bundled plugins come back</p>
-<p>Some plugins ship inside Mydia and are marked <strong>Bundled</strong> in the store.
-Because Mydia itself is their source, removing one is not permanent: the
-next time Mydia starts, or someone opens the Plugins page, it is added again
-with its shipped permissions, approved and enabled. Revoked permissions are
-restored the same way. <strong>Disable</strong> is the control that sticks, and Mydia
-keeps your choice across updates.</p>
+<p class="admonition-title">Bundled plugins</p>
+<p>Some plugins ship inside Mydia and are marked <strong>Bundled</strong> in the store. They
+cannot be removed. If you revoke one's permissions, it stops and stays off,
+but Mydia gives it back its shipped permissions the next time it starts, so
+turning it on again needs no new approval. To keep one off, <strong>Disable</strong> it.
+Mydia keeps your choice across restarts and updates.</p>
 </div>
 <h2 id="media-server-plugins">Media server plugins</h2>
 <p>Plugins that connect a media server, such as Plex, add themselves to the
@@ -3853,7 +3858,7 @@ is built in.</p>
    settings.</li>
 </ol>
 <p>On the <strong>Plugins</strong> page such a plugin's <strong>Settings</strong> button is greyed out with
-"Configured per server on Media Servers". You can also declare servers in your
+"Configured per server on Media servers". You can also declare servers in your
 configuration; see <a href="../../reference/environment-variables/#media-servers">Media Servers</a>.</p>
 <h2 id="link-your-account-to-a-plugin">Link your account to a plugin</h2>
 <p>Some plugins act on your own account at an outside service, such as syncing watch

@@ -3762,15 +3762,15 @@ right build for your machine, so you should not need to name an architecture.</p
 </tbody>
 </table>
 <p>Per-architecture tags exist as build inputs to the multi-arch manifest, in the form
-<code>&lt;version&gt;[-pg]-&lt;arch&gt;</code>, for example <code>1.4.0-arm64</code> or <code>1.4.0-pg-amd64</code>. They are
-pinned to one exact version and are not the tags you want for a normal install.
+<code>&lt;version&gt;-&lt;arch&gt;</code>, for example <code>1.4.0-arm64</code>. They are pinned to one exact version
+and are not the tags you want for a normal install.
 There is no <code>amd64-latest</code> or <code>arm64-latest</code>.</p>
 <h2 id="database-variants">Database Variants</h2>
 <table>
 <thead>
 <tr>
 <th>Image Tag</th>
-<th>Database</th>
+<th>Default database</th>
 <th>Use Case</th>
 </tr>
 </thead>
@@ -3778,18 +3778,22 @@ There is no <code>amd64-latest</code> or <code>arm64-latest</code>.</p>
 <tr>
 <td><code>latest</code></td>
 <td>SQLite</td>
-<td>Default, simpler setup, single-file database</td>
+<td>Simpler setup, single-file database</td>
 </tr>
 <tr>
 <td><code>latest-pg</code></td>
 <td>PostgreSQL</td>
-<td>Scalability, existing PostgreSQL infrastructure</td>
+<td>Existing PostgreSQL infrastructure</td>
 </tr>
 </tbody>
 </table>
-<p>Every release tag comes in both flavours: the plain tag is SQLite and the <code>-pg</code>
-suffix is PostgreSQL. So <code>latest</code>/<code>latest-pg</code>, <code>1.4</code>/<code>1.4-pg</code>, <code>1.4.0</code>/<code>1.4.0-pg</code>.
-Pre-releases publish <code>beta</code> and <code>beta-pg</code> instead of moving <code>latest</code>.</p>
+<p>Every release tag comes in both flavours: <code>latest</code>/<code>latest-pg</code>, <code>1.4</code>/<code>1.4-pg</code>,
+<code>1.4.0</code>/<code>1.4.0-pg</code>. Pre-releases publish <code>beta</code> and <code>beta-pg</code> instead of moving
+<code>latest</code>.</p>
+<p>After 0.21 both tags are the same image, which supports both databases: <code>-pg</code> only
+makes <code>DATABASE_TYPE=postgres</code> the default, and you can set that variable yourself
+on the plain tag. Up to 0.21 the database is built into the image, so PostgreSQL
+needs the <code>-pg</code> tag. See <a href="../postgresql/">PostgreSQL support</a>.</p>
 <h2 id="docker-compose-recommended">Docker Compose (Recommended)</h2>
 <p>See <a href="../../tutorials/get-mydia-running/">Get Mydia Running</a> for a minimal Docker Compose setup.</p>
 <h2 id="complete-stack-example">Complete Stack Example</h2>
@@ -3890,7 +3894,7 @@ Pre-releases publish <code>beta</code> and <code>beta-pg</code> instead of movin
 <li>Access Prowlarr at <code>http://localhost:9696</code></li>
 <li>Go to <strong>Settings → General</strong> and copy the <strong>API Key</strong></li>
 <li>Update <code>INDEXER_1_API_KEY</code> in your compose file</li>
-<li>Restart Mydia: <code>docker compose restart mydia</code></li>
+<li>Apply the change: <code>docker compose up -d mydia</code> (<code>docker compose restart</code> keeps the old value)</li>
 </ol>
 </div>
 <h2 id="docker-cli">Docker CLI</h2>
@@ -3928,8 +3932,15 @@ Pre-releases publish <code>beta</code> and <code>beta-pg</code> instead of movin
 <td style="text-align: center;"><code>/media</code></td>
 <td>Your media tree, mounted as a single volume</td>
 </tr>
+<tr>
+<td style="text-align: center;"><code>/data</code></td>
+<td>Optional. Downloads of the built-in torrent client (<code>/data/downloads</code>), and generated files such as thumbnails and uploaded posters (<code>/data/generated</code>)</td>
+</tr>
 </tbody>
 </table>
+<p>Without a <code>/data</code> mount Docker keeps those files in an anonymous volume, which
+<code>docker compose</code> carries over to a new container but <code>docker rm</code> followed by
+<code>docker run</code> does not. Mount it if you want to keep them.</p>
 <p>Mount <code>/media</code> once and lay your libraries out underneath it, which is what makes
 hardlinking work (see below). The paths in the examples on this page are:</p>
 <table>

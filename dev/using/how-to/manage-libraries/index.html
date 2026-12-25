@@ -3696,19 +3696,25 @@
 <li>Navigate to <strong>Admin &gt; Configuration &gt; Library</strong></li>
 <li>Click <strong>New</strong> in the Library Paths panel</li>
 <li>Fill in the form:</li>
+<li><strong>Name</strong> is optional and defaults to the folder name</li>
 <li><strong>Path</strong> (required) is the path inside the container</li>
-<li><strong>Type</strong> (required) is Movies, Series, or Mixed</li>
+<li><strong>Type</strong> (required) is Movies, TV Shows, or Mixed</li>
 <li><strong>Monitored</strong> controls whether scan-all includes this library</li>
 <li><strong>Automatic scanning</strong> picks a scan schedule, or Off</li>
-<li><strong>TV metadata source</strong> appears for Series and Mixed libraries only</li>
-<li>Auto-import, auto-organize, write NFO, and auto-rename toggles</li>
+<li><strong>TV Metadata Source</strong> appears for TV Shows and Mixed libraries only</li>
+<li><strong>Auto Import</strong>, <strong>Auto Organize</strong>, <strong>Write NFO Files</strong> and <strong>Auto Rename</strong> toggles</li>
 <li>Click <strong>Add Library</strong></li>
 </ol>
-<p>Libraries have no name of their own; they are identified by their path. There is
-no per-library quality profile field in this form either.</p>
+<p>There is no per-library quality profile field in this form.</p>
+<p>Libraries declared by environment variables or <code>config.yml</code> are listed here too,
+but they are read-only: you cannot edit or delete them in the interface.</p>
 <h2 id="library-scanning">Library Scanning</h2>
-<p>Scanning discovers media files that Mydia did not add itself, such as files you copied
-into a library folder by hand. Files that arrive through the download and import
+<p>Scanning checks the files Mydia already knows about. In a library with <strong>Auto
+Import</strong> on, it also discovers media files that Mydia did not add itself, such as
+files you copied into a library folder by hand, and imports confident matches.
+With Auto Import off (the default, and what a library first declared by environment
+variables or <code>config.yml</code> gets; a library that already had it on keeps it on), use the
+<a href="../import-existing-collection/#the-import-page">Import page</a> for new files. Files that arrive through the download and import
 pipeline are added automatically and do not need a scan.</p>
 <p>Scanning is manual by default. You can enable automatic scanning per library.</p>
 <h3 id="automatic-scanning">Automatic Scanning</h3>
@@ -3720,11 +3726,12 @@ There is no free-form interval entry.</p>
 self-hosted instances do not all contact the metadata service at once. Manual scans
 start immediately.</p>
 <p>You can also set this with the <code>LIBRARY_PATH_&lt;N&gt;_SCAN_INTERVAL</code> environment variable,
-in seconds. When that variable is set it takes precedence and the value is reapplied on
-every restart. When it is not set, your choice in the admin interface is preserved.</p>
+in seconds. The minimum is 900, and a lower value is raised to it. A new library
+without it is scanned manually only. Removing it later does not clear the interval an
+existing library already has.</p>
 <h3 id="manual-scanning">Manual Scanning</h3>
-<p>Trigger a scan at any time from the library page or the admin interface. Manual scans
-work whether or not automatic scanning is enabled.</p>
+<p>Trigger a scan at any time with <strong>Re-scan</strong> on the Movies or TV Shows page. It scans
+every monitored library, whether or not automatic scanning is enabled.</p>
 <h3 id="monitored">Monitored</h3>
 <p><strong>Monitored</strong> controls whether a library is included when you trigger a scan of all
 libraries. It does not by itself enable automatic scanning, but a library must also
@@ -3733,7 +3740,7 @@ pauses both its inclusion in scan-all and any automatic schedule you have set fo
 <h2 id="path-management">Path Management</h2>
 <p>Mydia uses <strong>relative path storage</strong> for media files:</p>
 <ul>
-<li><strong>Flexible Relocation</strong> - Change library root paths without breaking file references</li>
+<li><strong>Flexible Relocation</strong> - Change a library's root path in the interface without breaking file references</li>
 <li><strong>Path Independence</strong> - Database records are portable</li>
 <li><strong>Automatic Migration</strong> - Paths convert automatically on upgrade</li>
 </ul>
@@ -3742,23 +3749,23 @@ pauses both its inclusion in scan-all and any automatic schedule you have set fo
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">MOVIES_PATH</span><span class="o">=</span>/new/path/movies
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nv">TV_PATH</span><span class="o">=</span>/new/path/tv
 </code></pre></div>
+<p>Mydia treats a changed path as a new library: after the restart it adds one at
+the new path and disables the one at the old path. The files at the new path are
+not linked to your titles until you bring them in on the
+<a href="../import-existing-collection/#the-import-page">Import page</a>. To move a folder and
+keep its files linked, use a library managed in the interface.</p>
 <p><strong>Via Admin UI:</strong></p>
 <ol>
 <li>Navigate to <strong>Admin &gt; Configuration &gt; Library</strong></li>
 <li>Edit the library and change its <strong>Path</strong></li>
 <li>Save</li>
 </ol>
-<div class="admonition warning">
-<p class="admonition-title">The path is not checked when you save</p>
-<p>Mydia validates that the path is present and unique, and nothing else. It does
-not check that the directory exists inside the container, that it is readable,
-or that it is writable. A typo saves cleanly and then produces an empty or
-failing scan.</p>
-<p>After changing a path, run a scan and check the result before assuming it
-worked.</p>
-</div>
-<p>When a path is set by an environment variable, the environment wins and the
-value is reapplied on every restart. See
+<p>Mydia refuses to save a path that does not exist inside the container, is not a
+directory or cannot be read. When you change the path of a library that already
+has files, it also checks a few of them at the new location and refuses the change
+if they are not there, so move the files first. It does not check that the
+directory is writable.</p>
+<p>See
 <a href="../../reference/configuration/">Configuration Reference</a> for the precedence
 order, and <a href="../../explanation/configuration-model/">Why Configuration Is Layered</a>
 for the reasoning behind it.</p>

@@ -3518,7 +3518,7 @@
 
 
 <h1 id="mydia">Mydia</h1>
-<p><strong>Your personal media companion, built with Phoenix LiveView</strong></p>
+<p><strong>Your personal media companion</strong></p>
 <p>A modern, self-hosted media management platform for tracking, organizing, and monitoring your media library.</p>
 <div class="admonition warning">
 <p class="admonition-title">Early Development</p>
@@ -3529,17 +3529,17 @@
 <li><strong>Unified Media Management</strong> - Track both movies and TV shows with rich metadata from TMDB/TVDB</li>
 <li><strong>Automated Downloads</strong> - Background search and download with quality profiles and smart release ranking</li>
 <li><strong>Automatic Quality Upgrades</strong> - A bounded daily sweep replaces files scoring below your profile's cutoff, and re-checks the replacement before trashing anything</li>
-<li><strong>Download Clients</strong> - qBittorrent, Transmission, SABnzbd, and NZBGet support</li>
+<li><strong>Download Clients</strong> - qBittorrent, Transmission, rqbit, rTorrent, SABnzbd, NZBGet, and debrid support</li>
 <li><strong>Indexer Integration</strong> - Search via Prowlarr and Jackett for finding releases</li>
 <li><strong>Built-in Indexer Library</strong> - Native Cardigann support (experimental, limited testing)</li>
 <li><strong>Multi-User System</strong> - Built-in admin/guest roles with request approval workflow</li>
 <li><strong>SSO Support</strong> - Local authentication plus OIDC/OpenID Connect integration</li>
 <li><strong>Release Calendar</strong> - Track upcoming releases and monitor episodes</li>
-<li><strong>Import Lists</strong> - Sync external lists from TMDB (watchlists, popular, trending) to auto-add content</li>
+<li><strong>Import Lists</strong> - Sync trending, popular, upcoming, and custom TMDB lists to auto-add content</li>
 <li><strong>Remote Access</strong> - P2P connectivity for the Flutter player via iroh (experimental)</li>
 <li><strong>Media Playback</strong> - HLS streaming with on-the-fly transcoding (experimental)</li>
-<li><strong>Trakt.tv Integration</strong> - Scrobbling and library sync</li>
-<li><strong>Modern Real-Time UI</strong> - Phoenix LiveView with instant updates and responsive design</li>
+<li><strong>Plugins</strong> - Sandboxed WebAssembly plugins, including watched-state sync with Plex and Simkl</li>
+<li><strong>Modern Real-Time UI</strong> - Live updates and responsive design</li>
 </ul>
 <h2 id="where-to-start">Where to Start</h2>
 <div class="grid cards">
@@ -3613,11 +3613,9 @@ testing, and the codebase's architecture.</p>
 </ul>
 <h2 id="tech-stack">Tech Stack</h2>
 <ul>
-<li>Phoenix 1.8 + LiveView</li>
-<li>Ecto + SQLite/PostgreSQL</li>
-<li>Oban (background jobs)</li>
-<li>Tailwind CSS + DaisyUI</li>
-<li>Req (HTTP client)</li>
+<li>Rust server, one binary (axum, SeaORM, SQLite/PostgreSQL)</li>
+<li>React + TypeScript web UI, with Tailwind CSS + daisyUI</li>
+<li>Flutter player for phones, TVs, desktops, and the web</li>
 </ul>
 
 

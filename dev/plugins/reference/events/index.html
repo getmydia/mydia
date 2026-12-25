@@ -3878,7 +3878,7 @@ any other name is rejected when the manifest is parsed.</p>
 <tr>
 <td><code>severity</code></td>
 <td><code>option&lt;string&gt;</code></td>
-<td><code>info</code> or <code>error</code> when the event sets one.</td>
+<td><code>info</code>, or <code>error</code> for <code>download.failed</code>. The Test button's made-up events are always <code>info</code>.</td>
 </tr>
 <tr>
 <td><code>actor-type</code></td>
@@ -3911,7 +3911,7 @@ any other name is rejected when the manifest is parsed.</p>
 per-event fields in the tables below live under <code>metadata</code>. <code>config</code> is the
 operator's settings for the instance receiving the call. Both are <code>{}</code> when
 empty.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:58-70; lib/mydia/plugins.ex:319-330; lib/mydia/plugins/host.ex:635-647; lib/mydia/plugins/dispatcher.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/wasm_runtime.rs; crates/features/plugins/src/jobs.rs; crates/features/plugins/src/service.rs -->
 
 <h2 id="delivery-rules">Delivery rules</h2>
 <ul>
@@ -3927,10 +3927,15 @@ empty.</p>
 <li>Every <code>playback.*</code> event carries an <code>origin</code> in <code>metadata</code>: <code>player</code> for a
   real client, <code>sync:&lt;provider&gt;</code> for a media-server or Trakt import, or
   <code>plugin:&lt;slug&gt;[:&lt;instance-id&gt;]</code> for a plugin write-back.</li>
+<li>The Test button on <strong>Admin &gt; System &gt; Plugins</strong> sends a made-up event of the
+  chosen type, whatever the type, to try a handler. Its <code>metadata</code> has
+  <code>"test": true</code> and a few sample fields (<code>title</code>, <code>media_type</code> and <code>year</code>; the
+  requester fields too for <code>media_request.*</code>), so a handler must not count on
+  every field listed below. The actor is <code>system</code> named <code>plugin_test</code>.</li>
 <li>An event named in a shelf's <code>refresh_on</code> also marks that shelf stale for the
   user the event belongs to. See <a href="../../how-to/shelves/">Fill a shelf</a>.</li>
 </ul>
-<!-- source: lib/mydia/plugins/dispatcher.ex:40-95 -->
+<!-- source: crates/features/plugins/src/jobs.rs -->
 
 <h2 id="event-catalog">Event catalog</h2>
 <table>
@@ -4031,7 +4036,7 @@ empty.</p>
 </table>
 <p>"Since" is the first Mydia release whose manifest catalog accepts the event.
 "Playback fields" are listed under <a href="#playback-events">Playback events</a>.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:155-167; first-release column from git history of that list (commits debce4d8e, b2c963ff6, 7af8f7c1c) -->
+<!-- source: crates/features/plugins/src/manifest.rs -->
 
 <h3 id="media_itemadded">media_item.added</h3>
 <p>Recorded with category <code>media</code>, resource type <code>media_item</code>.</p>
@@ -4066,7 +4071,7 @@ empty.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/events.ex:387-402 -->
+<!-- source: crates/features/library/src/add.rs, imports/ingest.rs -->
 
 <h3 id="media_itemupdated">media_item.updated</h3>
 <p>Recorded with category <code>media</code>, resource type <code>media_item</code>.</p>
@@ -4101,7 +4106,7 @@ empty.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/events.ex:422-441 -->
+<!-- source: crates/features/library/src/metadata_changes.rs, edits.rs, add.rs -->
 
 <h3 id="media_itemremoved">media_item.removed</h3>
 <p>Recorded with category <code>media</code>, resource type <code>media_item</code>.</p>
@@ -4126,7 +4131,7 @@ empty.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/events.ex:489-503 -->
+<!-- source: crates/features/library/src/delete.rs -->
 
 <h3 id="media_requestcreated">media_request.created</h3>
 <p>Recorded with category <code>requests</code>, resource type <code>media_request</code>, actor <code>user</code>
@@ -4247,8 +4252,10 @@ event. Those other requests are recorded with <code>auto: true</code> and notify
 </table>
 <p>Withdrawing a request emits no event.</p>
 <h3 id="media_fileimported">media_file.imported</h3>
-<p>Recorded with category <code>media</code>, resource type <code>media_item</code>, resource id the
-item the file belongs to.</p>
+<p>Recorded once for each file a download import adds to the library, upgrades
+included. Files a library scan finds are not reported. Category <code>media</code>, actor
+<code>job</code> named <code>media_import</code>, resource type <code>media_item</code>, resource id the item the
+file belongs to.</p>
 <table>
 <thead>
 <tr>
@@ -4290,8 +4297,6 @@ item the file belongs to.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/events.ex:546-565 -->
-
 <h3 id="downloadcompleted">download.completed</h3>
 <p>Recorded with category <code>downloads</code>, severity <code>info</code>, actor <code>system</code> named
 <code>download_monitor</code>. The resource is the media item when the download is linked
@@ -4337,7 +4342,7 @@ to one (type <code>media_item</code>), otherwise the download itself (type <code
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/events.ex:969-998,1414-1422 -->
+<!-- source: crates/features/downloads/src/service.rs (emit_download_event), jobs/download_monitor.rs -->
 
 <h3 id="downloadfailed">download.failed</h3>
 <p>Recorded like <code>download.completed</code>, with severity <code>error</code>.</p>
@@ -4376,13 +4381,18 @@ to one (type <code>media_item</code>), otherwise the download itself (type <code
 <td>Only when the download is linked to an item.</td>
 </tr>
 <tr>
-<td><code>failure_category</code>, <code>failure_detail</code></td>
+<td><code>failure_category</code></td>
 <td>string</td>
-<td>Only when the download client reported a reason.</td>
+<td>Only when Mydia gave up on the download: <code>no_peers</code>, <code>missing_files</code>, <code>rejected_content</code>, <code>provider_error</code>, <code>client_reported_failure</code> or <code>stalled</code>.</td>
+</tr>
+<tr>
+<td><code>failure_detail</code></td>
+<td>string or null</td>
+<td>Comes with <code>failure_category</code>. What the download client reported, or the client's name for <code>stalled</code>.</td>
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/events.ex:1013-1044,1414-1442 -->
+<!-- source: crates/features/downloads/src/service.rs (emit_download_event), jobs/download_monitor.rs -->
 
 <h2 id="playback-events">Playback events</h2>
 <p>All five <code>playback.*</code> events share one envelope. Category is <code>playback</code>, actor
@@ -4432,29 +4442,29 @@ from the user's progress row:</p>
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/events.ex:1918-1937; lib/mydia/playback.ex:694-702 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 <h3 id="playbackstarted">playback.started</h3>
 <p>Fires when a user starts a streaming session. <code>metadata</code> holds only the id and
 <code>origin</code> (always <code>player</code>), none of the progress fields.</p>
-<!-- source: lib/mydia/streaming.ex:153-168; lib/mydia_web/schema/resolvers/streaming_resolver.ex:448 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 <h3 id="playbackprogressed">playback.progressed</h3>
 <p>Sampled. A progress write emits this only when its completion percentage moves
 into a different 5% bucket, so a burst of position updates yields one event. A
 write that also crosses to watched emits <code>playback.finished</code> instead.</p>
-<!-- source: lib/mydia/playback.ex:15-19,659-692 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 <h3 id="playbackpaused">playback.paused</h3>
 <p>In the catalog so a manifest can name it, but the host never emits it today.
 There is no player pause signal.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:164; no emitter found under lib/ (events.ex only validates the action name at :1898) -->
+<!-- source: crates/features/plugins/src/manifest.rs -->
 
 <h3 id="playbackfinished">playback.finished</h3>
 <p>Fires on the unwatched-to-watched edge only: the 90% auto-mark, an explicit
 mark-watched, or a sync write. Re-marking an already-watched item emits
 nothing.</p>
-<!-- source: lib/mydia/playback.ex:205-221,659-692 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 <h3 id="playbackunwatched">playback.unwatched</h3>
 <p>Fires when a user's progress row for an item is deleted, which is what marking
@@ -4466,7 +4476,7 @@ unless the caller passes one: a plugin's <code>set-watch-state</code>, a plugin 
 does not receive its own unwatch back.</p>
 <p>Hiding a title from Continue Watching does not emit it. Marking a whole season
 unwatched emits one event per episode that had progress.</p>
-<!-- source: lib/mydia/playback.ex:300-325 (emission at 316), 340-370, 470-500; callers: lib/mydia/plugins/host_functions.ex:1342, lib/mydia/plugins/page_writes.ex:490, lib/mydia/watch_sync/engine.ex:252,281 -->
+<!-- source: crates/features/streaming/src/playback/progress.rs -->
 
 
 

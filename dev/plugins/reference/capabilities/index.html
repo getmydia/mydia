@@ -3723,18 +3723,21 @@ are in <a href="../guest-exports/">Guest exports</a>.</p>
   newly requested thing return <code>denied</code>.</li>
 <li>A value dropped from a manifest is not a request. The operator keeps the
   broader grant until they revoke it.</li>
-<li>A plugin bundled in Mydia's <code>priv/plugins/</code> directory is granted its declared
-  set on discovery, and later releases replace the grant with the shipped
-  manifest's capabilities.</li>
+<li>A plugin bundled with Mydia (<code>plex</code>, <code>simkl_sync</code> and <code>webhook-notifier</code>) is
+  granted its declared set at the first start, and later releases replace the
+  grant with the shipped manifest's capabilities.</li>
 <li>A manifest must declare at least one capability, and at least one of
   <code>events:subscribe</code>, <code>surfaces:page</code> or <code>surfaces:shelf</code>. A class the host does
   not know is rejected with <code>unknown capability class</code>.</li>
 </ul>
-<!-- source: lib/mydia/plugins/capabilities.ex:1-47; lib/mydia/plugins/manifest.ex:411-461; lib/mydia/plugins/host_functions.ex:1614-1660 -->
+<!-- source: crates/features/plugins/src/manifest.rs; crates/features/plugins/src/capabilities.rs; crates/features/plugins/src/host_functions.rs -->
 
 <h2 id="capability-classes">Capability classes</h2>
 <p>"Flag" classes take an empty list. "List" classes take a list of values, and the
-host checks each value, not just the class.</p>
+host checks each value, not just the class. An empty list is rejected for
+<code>events:subscribe</code>, <code>data:read</code> and <code>surfaces:write</code>. <code>net:http</code> may be empty,
+which is how a plugin asks only for the hosts its
+<a href="../manifest/#host-granting-fields">host-granting settings</a> name.</p>
 <table>
 <thead>
 <tr>
@@ -3810,7 +3813,7 @@ host checks each value, not just the class.</p>
 <p>Two host functions need no capability: <a href="../host-functions/#log"><code>log</code></a> and
 <a href="../host-functions/#report-sync-run"><code>report-sync-run</code></a>. <code>ensure-watched</code>,
 <code>set-watch-state</code> and <code>ensure-favorite</code> also need an active connection to the target user.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:169-178; lib/mydia/plugins/capabilities.ex:19-33; lib/mydia/plugins/host_functions.ex (require_capability, require_surface, require_data_namespace call sites) -->
+<!-- source: crates/features/plugins/src/manifest.rs; crates/features/plugins/src/capabilities.rs; crates/features/plugins/src/host_functions.rs -->
 
 <h3 id="eventssubscribe">events:subscribe</h3>
 <p>A list of event names from the <a href="../events/#event-catalog">event catalog</a>. Each
@@ -3820,7 +3823,7 @@ installation instead of silently never firing. An empty list is rejected.</p>
 page-only or shelf-only plugin may omit it. A plugin with only <code>surfaces:shelf</code>
 and no <code>events:subscribe</code> is valid. Shelves use <code>refresh_on</code> events without
 holding this capability.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:454-458,467-487 -->
+<!-- source: crates/features/plugins/src/manifest.rs -->
 
 <h3 id="nethttp">net:http</h3>
 <p>A list of hostnames the plugin may contact, matched exactly against the host of
@@ -3837,7 +3840,7 @@ each request URL.</p>
 <a href="../host-functions/#link-request"><code>link-request</code></a> and
 <a href="../host-functions/#connection-request"><code>connection-request</code></a> need this
 capability too, as well as <code>users:connections</code>.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:489-526; lib/mydia/plugins/host_functions.ex:658-662,1436-1440,1479-1486 -->
+<!-- source: crates/features/plugins/src/manifest.rs; crates/features/plugins/src/host_functions.rs -->
 
 <h3 id="dataread">data:read</h3>
 <p>A list of namespaces. The host answers with a hand-picked projection, never raw
@@ -3892,13 +3895,13 @@ rows or secrets.</p>
 so a page never sees more than the person using it.</p>
 <p>Functions: <a href="../host-functions/#data-read"><code>data-read</code></a>,
 <a href="../host-functions/#data-list"><code>data-list</code></a>.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:187-197,534-548; crates/shared/mydia_plugin_sdk/wit/plugin.wit:119-131; lib/mydia/plugins/page_reads.ex:60-90 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/manifest.rs; crates/features/plugins/src/hooks.rs -->
 
 <h3 id="datasearch">data:search</h3>
 <p>A flag. Lets a page call or a shelf fill call <code>search</code> against the acting user's
 library (<code>kind</code> <code>library</code>) or the metadata catalog (<code>kind</code> <code>catalog</code>).</p>
 <p>Functions: <a href="../host-functions/#search"><code>search</code></a>.</p>
-<!-- source: lib/mydia/plugins/page_reads.ex:41-55 -->
+<!-- source: crates/features/plugins/src/hooks.rs -->
 
 <h3 id="surfaceswrite">surfaces:write</h3>
 <p>A list of write surfaces. The class is not enough: the host checks the surface
@@ -3937,7 +3940,7 @@ on each call, and a page write is also checked against the user's role.</p>
 <p>Page writes act as the signed-in user, are journaled, and may need the user's
 confirmation first. Every write function is refused during a shelf fill,
 whatever the grant.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:180-183,424-441; lib/mydia/plugins/host_functions.ex:1101-1120,1184-1190; lib/mydia/plugins/page_writes.ex:33-38 -->
+<!-- source: crates/features/plugins/src/manifest.rs; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/page.rs -->
 
 <h3 id="surfacespage">surfaces:page</h3>
 <p>A flag. The plugin serves a page at <code>/plugins/&lt;slug&gt;/app/</code> through the
@@ -3949,7 +3952,7 @@ classes above. See <a href="../../how-to/pages/">Serve a page</a>.</p>
 Requires a <code>shelves</code> list in the manifest, and <code>shelves</code> is rejected without
 this capability. A shelf-only plugin may omit <code>events:subscribe</code>. See
 <a href="../../how-to/shelves/">Fill a shelf</a>.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:454-458,768-796 -->
+<!-- source: crates/features/plugins/src/manifest.rs -->
 
 <h3 id="statekv">state:kv</h3>
 <p>A flag. A per-instance key/value store for cursors, watermarks and dedupe sets.
@@ -3960,15 +3963,15 @@ Two instances of one plugin hold independent state. Sizes and quotas are in
 <a href="../host-functions/#kv-delete"><code>kv-delete</code></a>,
 <a href="../host-functions/#kv-list"><code>kv-list</code></a>,
 <a href="../host-functions/#kv-set-many"><code>kv-set-many</code></a>.</p>
-<!-- source: lib/mydia/plugins/kv.ex:1-30; lib/mydia/plugins/host_functions.ex:820-870 -->
+<!-- source: crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/kv.rs -->
 
 <h3 id="usersconnections">users:connections</h3>
 <p>A flag. Per-user third-party account links: the host holds the token and the
 plugin sees identity and status only, never a token.</p>
 <p>This is a cross-user capability. A user is visible to the plugin only after they
 connect. <code>data-list</code> on <code>playback_progress</code> returns rows for connected users
-only, and <code>ensure-watched</code> and <code>ensure-favorite</code> are rejected for a user without
-an active connection.</p>
+only, and <code>ensure-watched</code>, <code>set-watch-state</code> and <code>ensure-favorite</code> are rejected
+for a user without an active connection.</p>
 <p><code>link-request</code> and <code>connection-request</code> send a request with the link's token
 attached by the host. They need <code>net:http</code> as well. <code>set-link-token</code> and
 <code>set-link-status</code> refuse a link the host has disabled.</p>
@@ -3979,13 +3982,13 @@ attached by the host. They need <code>net:http</code> as well. <code>set-link-to
 <a href="../host-functions/#propose-accounts"><code>propose-accounts</code></a>,
 <a href="../host-functions/#set-link-token"><code>set-link-token</code></a>,
 <a href="../host-functions/#set-link-status"><code>set-link-status</code></a>.</p>
-<!-- source: lib/mydia/plugins/host_functions.ex:1361-1380,1382-1440,1479-1490,1493-1500,1532-1540,1566-1570 -->
+<!-- source: crates/features/plugins/src/host_functions.rs -->
 
 <h3 id="scheduleinterval">schedule:interval</h3>
 <p>A flag. The host calls the <a href="../guest-exports/#on-schedule"><code>on-schedule</code></a> export on the interval the manifest's
 <code>schedule</code> descriptor declares. A <code>schedule</code> without this capability is
 rejected. See <a href="../manifest/">Manifest</a> for the descriptor and the interval floor.</p>
-<!-- source: lib/mydia/plugins/manifest.ex:697-712 -->
+<!-- source: crates/features/plugins/src/manifest.rs -->
 
 
 

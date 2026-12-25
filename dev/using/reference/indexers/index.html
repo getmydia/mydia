@@ -1841,17 +1841,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#fields-with-no-form-input" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fields with no form input
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3472,17 +3461,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#fields-with-no-form-input" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fields with no form input
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3590,16 +3568,39 @@
 </tr>
 <tr>
 <td>Indexer IDs</td>
-<td>Which Prowlarr indexers to query, picked from a checklist after the connection succeeds</td>
+<td>Which Prowlarr indexers to query, picked from a checklist that appears when you edit a saved Prowlarr connection</td>
 <td><code>1,2,3</code></td>
 </tr>
 <tr>
 <td>Min post age (minutes)</td>
-<td>Usenet only. Drops NZB results posted more recently than this, giving articles time to propagate. Blank disables it.</td>
+<td>Usenet only. Drops NZB results posted more recently than this, giving articles time to propagate. Blank or <code>0</code> disables it.</td>
+<td><code>30</code></td>
+</tr>
+<tr>
+<td>Categories</td>
+<td>Comma-separated Torznab category IDs, used by searches that do not pick categories of their own. Names are ignored.</td>
+<td><code>2000,5000</code></td>
+</tr>
+<tr>
+<td>Timeout (ms)</td>
+<td>How long Mydia waits for the indexer</td>
+<td><code>30000</code></td>
+</tr>
+<tr>
+<td>Rate limit</td>
+<td>Maximum searches <strong>per minute</strong> for this indexer. Blank means no limit.</td>
 <td><code>30</code></td>
 </tr>
 </tbody>
 </table>
+<p>Each field has an <code>INDEXER_&lt;N&gt;_*</code> variable except the minimum post age. See
+<a href="../environment-variables/#indexers">Environment variables</a>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Rate limit is per minute, not per second</p>
+<p>Mydia counts requests in a sliding one-minute window. <code>5</code> means five requests a
+minute. Reading it as five per second would let Mydia issue sixty times the
+traffic you intended, which is how indexer bans happen.</p>
+</div>
 <h3 id="priority-does-not-affect-searching">Priority does not affect searching</h3>
 <p>Priority is not a search priority. Searches fan out to every enabled indexer
 concurrently, the results are merged into one pool, and ranking is done by the
@@ -3607,36 +3608,6 @@ quality profile rather than by which indexer answered. The field only sorts the
 indexer list in the admin UI. See
 <a href="../../explanation/media-pipeline/#indexer-priority-does-not-do-what-its-name-suggests">The Media Pipeline</a>
 for the full picture, including how download client priority differs.</p>
-<h3 id="fields-with-no-form-input">Fields with no form input</h3>
-<p>Two stored fields are used at search time but have no control in the admin form.
-Set them with environment variables:</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Environment variable</th>
-<th>Effect</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Categories</td>
-<td><code>INDEXER_&lt;N&gt;_CATEGORIES</code></td>
-<td>Default category IDs to search within, for Prowlarr and Newznab</td>
-</tr>
-<tr>
-<td>Rate Limit</td>
-<td><code>INDEXER_&lt;N&gt;_RATE_LIMIT</code></td>
-<td>Maximum requests <strong>per minute</strong> for this indexer. Unset means no limit.</td>
-</tr>
-</tbody>
-</table>
-<div class="admonition warning">
-<p class="admonition-title">Rate Limit is per minute, not per second</p>
-<p>Mydia counts requests in a sliding one-minute window. <code>5</code> means five requests a
-minute. Reading it as five per second would let Mydia issue sixty times the
-traffic you intended, which is how indexer bans happen.</p>
-</div>
 
 
 

@@ -3022,6 +3022,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3541,6 +3552,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3586,10 +3608,9 @@
 <p>Every number a plugin author or operator can hit, with its default and where it
 comes from. Operator-tunable values name their configuration key. They live in
 the <code>plugins:</code> block of the YAML config, described in the
-<a href="../../../using/reference/configuration/">configuration reference</a>. The
-configuration reference documents <code>setup_timeout_ms</code>, <code>store_max_keys</code> and
-<code>store_max_bytes</code>. The other keys in the tables below are read from the same
-block.</p>
+<a href="../../../using/reference/configuration/">configuration reference</a>. It shows
+<code>setup_timeout_ms</code>, <code>store_max_keys</code> and <code>store_max_bytes</code>; every other
+<code>plugins.</code> key on this page goes in the same block.</p>
 <h2 id="runtime">Runtime</h2>
 <table>
 <thead>
@@ -3605,7 +3626,7 @@ block.</p>
 <td>Timeout, <code>on-event</code> and <code>check-health</code></td>
 <td>5000 ms</td>
 <td><code>plugins.invocation_timeout_ms</code></td>
-<td>Wall clock. The call is killed when it expires.</td>
+<td>Wall clock. The call is killed when it expires, even in a busy loop.</td>
 </tr>
 <tr>
 <td>Timeout, <code>on-schedule</code></td>
@@ -3653,19 +3674,19 @@ block.</p>
 <td>Memory</td>
 <td>64 MiB (67,108,864 bytes)</td>
 <td><code>plugins.memory_limit_bytes</code></td>
-<td>Enforced when the guest is instantiated: a guest whose minimum memory exceeds it is refused. It does not stop a guest from growing past it at runtime.</td>
+<td>A guest whose minimum memory exceeds it is refused, and a running guest cannot grow past it.</td>
 </tr>
 <tr>
 <td>CPU</td>
-<td>none</td>
-<td>none</td>
-<td>There is no fuel metering for components. The wall-clock timeout is the only guard.</td>
+<td>off</td>
+<td><code>plugins.fuel_enabled</code>, <code>plugins.fuel_limit</code></td>
+<td>Set <code>fuel_enabled</code> to <code>true</code> to end a call that uses more than <code>fuel_limit</code> units of Wasm fuel, 10,000,000,000 by default. Without it the wall-clock timeout is the guard.</td>
 </tr>
 </tbody>
 </table>
 <p>Each call runs in a fresh component instance, so a guest never keeps memory
 between calls.</p>
-<!-- source: lib/mydia/config/schema.ex:271-298; lib/mydia/plugins/host.ex:22-47,353-391,985-996,139; lib/mydia_web/controllers/plugin_page_controller.ex:28 -->
+<!-- source: crates/features/plugins/src/settings.rs; crates/features/plugins/src/page_api.rs; crates/features/plugins/src/wasm_runtime.rs -->
 
 <h2 id="storage">Storage</h2>
 <p>The <code>state:kv</code> store is per plugin instance.</p>
@@ -3722,7 +3743,7 @@ between calls.</p>
 <p>The host sweeps keys under <code>link/&lt;link-id&gt;/</code> and the older spelling
 <code>conn/&lt;link-id&gt;/</code> when that account link is deleted. Every other key is opaque
 to the host.</p>
-<!-- source: lib/mydia/plugins/kv.ex:7-25,44-47,161-166,189-210; lib/mydia/config/schema.ex:283-286 -->
+<!-- source: crates/features/plugins/src/kv.rs; crates/features/plugins/src/settings.rs -->
 
 <h2 id="network">Network</h2>
 <table>
@@ -3744,6 +3765,11 @@ to the host.</p>
 <td>5 s</td>
 <td><code>plugins.page_http_timeout_ms</code>, default 90000 ms</td>
 </tr>
+<tr>
+<td><code>link-request</code> and <code>connection-request</code></td>
+<td>1 MiB, 5 s</td>
+<td>1 MiB, 5 s</td>
+</tr>
 </tbody>
 </table>
 <p>An outbound request needs the <code>net:http</code> capability. Its host must be granted,
@@ -3751,7 +3777,7 @@ or its scheme, host and port must exactly match an endpoint the operator
 approved for the calling instance. A host the manifest declares but the grant
 does not hold is refused either way. See
 <a href="../capabilities/#nethttp">capabilities</a>.</p>
-<!-- source: lib/mydia/plugins/net/gate.ex:57-58,333; lib/mydia/plugins/host_functions.ex:448-452,720-733; lib/mydia/config/schema.ex:289-292 -->
+<!-- source: crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/net_gate.rs; crates/features/plugins/src/settings.rs -->
 
 <h2 id="data-reads">Data reads</h2>
 <table>
@@ -3771,7 +3797,7 @@ does not hold is refused either way. See
 <tr>
 <td><code>watch_history</code> page size</td>
 <td>50 maximum, 20 default</td>
-<td>No cursor. Page-only namespace.</td>
+<td>No cursor. Pages and shelf fills only.</td>
 </tr>
 <tr>
 <td><code>propose-accounts</code></td>
@@ -3805,7 +3831,7 @@ does not hold is refused either way. See
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/plugins/host_functions.ex:82,1034-1035,1489,1526; crates/shared/mydia_plugin_sdk/wit/plugin.wit:125-129; lib/mydia/plugins/page_reads.ex:37-41,239-256,287-288; lib/mydia/plugins/host_functions.ex:1509 (name clip), 1550 (token size), 1231 (message clip) -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/hooks.rs -->
 
 <h2 id="packages">Packages</h2>
 <table>
@@ -3822,9 +3848,46 @@ does not hold is refused either way. See
 <td>32 MiB (33,554,432 bytes)</td>
 <td>The <code>.wasm</code> fetched from an index or remote source.</td>
 </tr>
+<tr>
+<td>Catalog and its signature</td>
+<td>1 MiB each</td>
+<td>The <code>index.json</code> and <code>index.json.minisig</code> of a <a href="../plugin-source-format/">plugin source</a>.</td>
+</tr>
+<tr>
+<td>Fetch timeout</td>
+<td>90000 ms</td>
+<td><code>plugins.page_http_timeout_ms</code>. The preview when adding a source has 5 s.</td>
+</tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/plugins/index.ex:66,257 -->
+<h2 id="logs">Logs</h2>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lines per call</td>
+<td>1,000</td>
+<td>Later <code>log</code> lines are dropped, with one warning line saying so.</td>
+</tr>
+<tr>
+<td>Line length</td>
+<td>64 KiB</td>
+<td>Longer lines are clipped.</td>
+</tr>
+<tr>
+<td>Kept</td>
+<td>7 days and the last 200 calls per plugin</td>
+<td>Older entries are deleted once a day.</td>
+</tr>
+</tbody>
+</table>
+<!-- source: crates/features/plugins/src/index.rs -->
 
 <h2 id="pages">Pages</h2>
 <table>
@@ -3862,6 +3925,21 @@ does not hold is refused either way. See
 <td><code>plugins.page_timeout_ms</code>.</td>
 </tr>
 <tr>
+<td>Calls per user</td>
+<td>1 at a time per plugin</td>
+<td>The next one waits 2 s, then answers 503 with <code>Retry-After: 2</code>.</td>
+</tr>
+<tr>
+<td>Writes waiting for confirmation</td>
+<td>50 per page session</td>
+<td>They expire after 1 hour.</td>
+</tr>
+<tr>
+<td>Frame token</td>
+<td>1 hour</td>
+<td>Mydia sends the open page a fresh one every 45 minutes.</td>
+</tr>
+<tr>
 <td>No free page slot</td>
 <td>503 with <code>Retry-After: 2</code></td>
 <td>See <a href="#runtime">Runtime</a>.</td>
@@ -3870,7 +3948,7 @@ does not hold is refused either way. See
 </table>
 <p>The security headers are in
 <a href="../guest-exports/#page-response-headers">Page response headers</a>.</p>
-<!-- source: lib/mydia_web/controllers/plugin_page_controller.ex:24-28,92-100,137 -->
+<!-- source: crates/features/plugins/src/page_api.rs -->
 
 <h2 id="shelves">Shelves</h2>
 <table>
@@ -3964,7 +4042,7 @@ does not hold is refused either way. See
 </tr>
 </tbody>
 </table>
-<!-- source: lib/mydia/plugins/manifest.ex:199-208,768-852; lib/mydia/plugins/shelves.ex:39-45,208,256,320-333; lib/mydia/plugins/shelves/verifier.ex:27-35,57,84,98; config/config.exs:281; lib/mydia/plugins/host.ex:995 -->
+<!-- source: crates/features/plugins/src/manifest.rs; crates/features/plugins/src/shelves.rs; crates/features/plugins/src/wasm_runtime.rs; crates/features/plugins/src/jobs.rs -->
 
 
 

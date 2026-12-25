@@ -3543,24 +3543,26 @@ own before pulling a new image. See
 database (see <a href="../backup-restore/">Backing Up and Restoring</a>). Your data in
 <code>/config</code> is preserved.</p>
 <h2 id="testing-pre-release-builds">Testing Pre-release Builds</h2>
-<p>Mydia publishes two rolling tags: <code>:latest</code> (stable) and <code>:master</code> (rebuilds on every merge to the main branch). Track <code>:master</code> to try changes before they reach a stable release:</p>
+<p>Mydia publishes three rolling tags: <code>:latest</code> (stable releases), <code>:beta</code> (prereleases) and <code>:master</code> (rebuilds on every merge to the main branch). Track <code>:beta</code> or <code>:master</code> to try changes before they reach a stable release:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">services</span><span class="p">:</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">mydia</span><span class="p">:</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:master</span>
 </code></pre></div>
 <div class="admonition warning">
-<p class="admonition-title"><code>:master</code> is the Rust server</p>
-<p><code>:latest</code> is still the Elixir server (0.21). You can switch from any version.
+<p class="admonition-title"><code>:beta</code> and <code>:master</code> are the Rust server</p>
+<p><code>:latest</code> is still the Elixir server (0.21). You can switch to <code>:master</code> from any
+version; the first beta, <code>1.0.0-beta.1</code>, needs a database from 0.21.
 The first start upgrades the database and can take a few minutes on a large
 library. Read <a href="../upgrade-to-rust/">Upgrade to the Rust server</a> first: to go back
 you need a backup from before the switch.</p>
 </div>
-<p>PostgreSQL users need the <code>-pg</code> variant, exactly as with the stable tags:</p>
+<p>With PostgreSQL, use the <code>-pg</code> variant, exactly as with the stable tags. It is the
+same image with <code>DATABASE_TYPE=postgres</code> as the default:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">services</span><span class="p">:</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">mydia</span><span class="p">:</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:master-pg</span>
 </code></pre></div>
-<p>Both tags are multi-arch: they run on x86-64 (amd64) and arm64, like the releases.</p>
+<p>All of these tags are multi-arch: they run on x86-64 (amd64) and arm64.</p>
 <p>The <code>:master</code> tag:</p>
 <ul>
 <li>May contain experimental features</li>
@@ -3574,11 +3576,11 @@ you need a backup from before the switch.</p>
 <p>Pin to a specific version for stability:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">services</span><span class="p">:</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">mydia</span><span class="p">:</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:1.0.0</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:0.21.0</span>
 </code></pre></div>
-<p>Pinned tags come in both database flavours (<code>1.0.0</code> for SQLite, <code>1.0.0-pg</code> for
-PostgreSQL) and both are multi-arch. Partial pins work too: <code>1.0</code> follows the
-latest patch on that minor, and <code>1</code> follows the latest release in that major.</p>
+<p>Pinned tags come in both database flavours (<code>0.21.0</code> for SQLite, <code>0.21.0-pg</code> for
+PostgreSQL) and both are multi-arch. Partial pins work too: <code>0.21</code> follows the
+latest patch on that minor, and <code>0</code> follows the latest release in that major.</p>
 
 
 

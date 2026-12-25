@@ -3588,14 +3588,14 @@ theme is up to each user.</p>
 </ol>
 <h2 id="import-it">Import It</h2>
 <ol>
-<li>Navigate to <strong>Admin &gt; Settings</strong>, open the <strong>General</strong> tab and scroll to the
-   <strong>Themes</strong> section</li>
+<li>Navigate to <strong>Admin &gt; System &gt; Settings</strong> and scroll to the <strong>Themes</strong> section</li>
 <li>Click <strong>Import theme</strong></li>
 <li>Paste the CSS into <strong>Theme CSS</strong>, or use <strong>Or upload a .css file</strong> (64 KB at most)</li>
 <li>Check the preview, then click <strong>Import</strong></li>
 </ol>
 <p>Mydia accepts the generator's "copy CSS" block (<code>@plugin "daisyui/theme" { ... }</code>),
-a bare list of variables, or a <code>[data-theme="..."] { ... }</code> block.</p>
+a bare list of variables with a <code>name: "...";</code> line, or a
+<code>[data-theme="..."] { ... }</code> block.</p>
 <p>If a theme with the same name already exists, Mydia asks whether to replace it.
 An instance holds at most 50 custom themes; delete one before importing another.</p>
 <p>Each theme's row has three icon buttons; hover one to see its name.</p>

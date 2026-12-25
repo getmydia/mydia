@@ -3760,8 +3760,8 @@
 <h3 id="setup">Setup</h3>
 <ol>
 <li>Navigate to <strong>Admin &gt; Configuration &gt; Indexers</strong></li>
-<li>Click <strong>Add Indexer</strong></li>
-<li>Select <strong>Prowlarr</strong></li>
+<li>Click <strong>Add Indexer</strong>, then <strong>Connect to Prowlarr/Jackett</strong></li>
+<li>Set <strong>Type</strong> to <strong>Prowlarr</strong></li>
 <li>Enter connection details:</li>
 <li>Base URL: <code>http://prowlarr:9696</code></li>
 <li>API Key: Your Prowlarr API key</li>
@@ -3775,8 +3775,8 @@
 <h3 id="setup_1">Setup</h3>
 <ol>
 <li>Navigate to <strong>Admin &gt; Configuration &gt; Indexers</strong></li>
-<li>Click <strong>Add Indexer</strong></li>
-<li>Select <strong>Jackett</strong></li>
+<li>Click <strong>Add Indexer</strong>, then <strong>Connect to Prowlarr/Jackett</strong></li>
+<li>Set <strong>Type</strong> to <strong>Jackett</strong></li>
 <li>Enter connection details:</li>
 <li>Base URL: <code>http://jackett:9117</code></li>
 <li>API Key: Your Jackett API key</li>
@@ -3791,8 +3791,8 @@ service works here, including meta search aggregators such as NZBHydra2.</p>
 <h3 id="setup_2">Setup</h3>
 <ol>
 <li>Navigate to <strong>Admin &gt; Configuration &gt; Indexers</strong></li>
-<li>Click <strong>Add Indexer</strong></li>
-<li>Select <strong>Newznab</strong></li>
+<li>Click <strong>Add Indexer</strong>, then <strong>Connect to Prowlarr/Jackett</strong></li>
+<li>Set <strong>Type</strong> to <strong>Newznab</strong></li>
 <li>Enter connection details:</li>
 <li>Base URL: <code>https://indexer.example</code>, or the deployment prefix your provider
      publishes, such as <code>https://indexer.example/proxy</code></li>
@@ -3814,21 +3814,23 @@ endpoint on it. Mydia joins the two, so a base URL of
 <p>Every enabled indexer is searched concurrently on every query, and the results are aggregated and deduplicated into one pool. The <strong>Priority</strong> field on an indexer orders the indexer list; it does not make an indexer's results rank higher or arrive sooner.</p>
 <p>To stop an indexer influencing results, disable it. To change which release wins, adjust the <a href="../quality-profiles/">quality profile</a>. See <a href="../../explanation/media-pipeline/#indexer-priority-does-not-do-what-its-name-suggests">How a Title Becomes a File</a> for the details.</p>
 <h2 id="categories">Categories</h2>
-<p>Restrict an indexer to particular content categories with
-<code>INDEXER_&lt;N&gt;_CATEGORIES</code>. There is no field for this in the admin form.</p>
+<p>Give an indexer default categories with the <strong>Categories</strong> field in its form, or
+with <code>INDEXER_&lt;N&gt;_CATEGORIES</code>. Both take comma-separated Torznab category IDs,
+such as <code>2000,5000</code>. Names such as <code>movies</code> are ignored. The default applies to
+searches that do not pick categories of their own.</p>
 <ul>
-<li><code>movies</code> - Movie content</li>
-<li><code>tv</code> - TV show content</li>
-<li><code>music</code> - Torznab Audio categories</li>
-<li><code>books</code> - Torznab Books categories</li>
+<li><code>2000</code> - Movies</li>
+<li><code>3000</code> - Audio</li>
+<li><code>5000</code> - TV</li>
+<li><code>7000</code> - Books</li>
 </ul>
-<p><code>music</code> and <code>books</code> still map to the Torznab categories the protocol defines, so
-an indexer can be restricted to them. Mydia no longer has a library to put those
+<p><code>3000</code> and <code>7000</code> are still valid Torznab categories, so an indexer can be
+restricted to them. Mydia no longer has a library to put those
 results in, though: a result in an Audio, Books or XXX category does not
 auto-assign a library and prompts you to pick one instead.</p>
 <h2 id="rate-limiting">Rate Limiting</h2>
-<p>Set <code>INDEXER_&lt;N&gt;_RATE_LIMIT</code> to cap how hard Mydia hits an indexer. There is no
-field for this in the admin form either.</p>
+<p>Set <strong>Rate limit</strong> in the indexer's form, or <code>INDEXER_&lt;N&gt;_RATE_LIMIT</code>, to cap how
+hard Mydia hits an indexer.</p>
 <div class="admonition warning">
 <p class="admonition-title">The limit is per minute</p>
 <p>The number is <strong>requests per minute</strong>, counted in a sliding one-minute window.

@@ -3345,6 +3345,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-add" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4202,6 +4213,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#media-add" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4332,7 +4354,11 @@ records are in <code>mydia_plugin_sdk::types</code>.</p>
 <li><strong>Errors.</strong> Every function except <code>log</code> returns <code>result&lt;T, host-error&gt;</code>.
   <code>host-error</code> is one of the variants below, each carrying a detail string.</li>
 <li><strong>Instance scope.</strong> Functions that touch the store, account links or sync
-  runs act on the instance the host is running the guest for.</li>
+  runs act on the instance the host is running the guest for. A page call runs
+  for no instance: there <code>kv-get</code>, <code>kv-set</code>, <code>kv-delete</code>, <code>connections-list</code> and
+  <code>connection-request</code> use the plugin's default instance, while <code>kv-list</code>,
+  <code>kv-set-many</code>, <code>links-list</code>, <code>link-request</code>, <code>propose-accounts</code>,
+  <code>set-link-token</code>, <code>set-link-status</code> and <code>report-sync-run</code> return <code>not-found</code>.</li>
 <li><strong>Numbers.</strong> Sizes, page lengths and quotas are in <a href="../limits/">Limits</a>.</li>
 </ul>
 <table>
@@ -4517,7 +4543,7 @@ records are in <code>mydia_plugin_sdk::types</code>.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:10-50,541-668; lib/mydia/plugins/host_functions.ex (require_capability, require_surface call sites) -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 <h2 id="general">General</h2>
 <h3 id="log">log</h3>
@@ -4537,7 +4563,7 @@ traps the guest.</p>
 <tr>
 <td><code>level</code></td>
 <td><code>string</code></td>
-<td><code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code>. Any other value is logged as <code>info</code>.</td>
+<td><code>debug</code>, <code>info</code>, <code>warn</code> (or <code>warning</code>) or <code>error</code>. Any other value is logged as <code>info</code>.</td>
 </tr>
 <tr>
 <td><code>message</code></td>
@@ -4546,6 +4572,8 @@ traps the guest.</p>
 </tr>
 </tbody>
 </table>
+<p>Lines are clipped, and only so many are kept per call: see
+<a href="../limits/#logs">Limits</a>.</p>
 <h3 id="http-request">http-request</h3>
 <p>Capability: <a href="../capabilities/#nethttp"><code>net:http</code></a>. Contract 1.0.</p>
 <p><code>http-request(req: outbound-request) -&gt; result&lt;outbound-response, host-error&gt;</code></p>
@@ -4573,7 +4601,7 @@ timeout depend on the handler: see <a href="../limits/#network">Limits</a>.</p>
 <tr>
 <td><code>method</code></td>
 <td><code>string</code></td>
-<td>The host uses <code>GET</code> when empty.</td>
+<td><code>GET</code>, <code>HEAD</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code>, <code>OPTIONS</code>, <code>TRACE</code> or <code>CONNECT</code>. The host uses <code>GET</code> when empty.</td>
 </tr>
 <tr>
 <td><code>headers</code></td>
@@ -4619,7 +4647,8 @@ timeout depend on the handler: see <a href="../limits/#network">Limits</a>.</p>
 </tr>
 </tbody>
 </table>
-<p>A non-2xx status is a normal response, not an error. Failures map as follows:</p>
+<p>A non-2xx status is a normal response, not an error. Redirects are not
+followed: the guest receives the 3xx status. Failures map as follows:</p>
 <table>
 <thead>
 <tr>
@@ -4642,7 +4671,7 @@ timeout depend on the handler: see <a href="../limits/#network">Limits</a>.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:96-111,551-553; lib/mydia/plugins/host_functions.ex:658-746; lib/mydia/plugins/net/gate.ex:145-160 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/net_gate.rs -->
 
 <h2 id="reading-data">Reading data</h2>
 <h3 id="data-read">data-read</h3>
@@ -4734,7 +4763,7 @@ schedule handler it reads as the system.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:70-94,113-117; lib/mydia/plugins/host_functions.ex:760-815 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 <h3 id="data-list">data-list</h3>
 <p>Capability: <a href="../capabilities/#dataread"><code>data:read</code></a>, scoped to the namespace. Contract 1.1.</p>
@@ -4765,7 +4794,7 @@ Cursors are opaque and last for one run, so never store one. Page size is in
 <tr>
 <td><code>updated-since</code></td>
 <td><code>option&lt;string&gt;</code></td>
-<td>RFC 3339. Keeps rows changed at or after it. For <code>watch_history</code> it bounds <code>last-watched-at</code> instead.</td>
+<td>RFC 3339. Keeps rows changed at or after it. For <code>watch_history</code> it bounds <code>last-watched-at</code> instead. A value that does not parse returns <code>invalid-request</code>.</td>
 </tr>
 <tr>
 <td><code>limit</code></td>
@@ -4774,6 +4803,8 @@ Cursors are opaque and last for one run, so never store one. Page size is in
 </tr>
 </tbody>
 </table>
+<p><code>media_request</code>, <code>download</code> and <code>collection</code> return every row at once: they
+ignore <code>cursor</code>, <code>updated-since</code> and <code>limit</code>.</p>
 <p><code>list-result</code> has <code>items: list&lt;list-item&gt;</code> and <code>next-cursor: option&lt;string&gt;</code>.
 Each <code>list-item</code> is one case of a variant, matching the namespace:</p>
 <table>
@@ -5052,7 +5083,7 @@ event and schedule handlers.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:121-179,261-279,380-411; lib/mydia/plugins/host_functions.ex:880-960; lib/mydia/plugins/page_reads.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/hooks.rs -->
 
 <h3 id="search">search</h3>
 <p>Capability: <a href="../capabilities/#datasearch"><code>data:search</code></a>. Contract 1.4. Page calls and shelf fills only.</p>
@@ -5145,7 +5176,7 @@ event or schedule handler it returns <code>denied</code>.</p>
 </table>
 <p>Catalog results stop after a bounded number of provider pages: see
 <a href="../limits/#data-reads">Limits</a>.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:338-360,621-623; lib/mydia/plugins/page_reads.ex:37-55,287-292 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/hooks.rs -->
 
 <h2 id="store">Store</h2>
 <p>The <code>state:kv</code> store is per plugin instance. Keys are opaque UTF-8 strings,
@@ -5178,14 +5209,13 @@ page. The page length is in <a href="../limits/#storage">Limits</a>.</p>
 <p><code>kv-set-many(entries: list&lt;kv-entry&gt;) -&gt; result&lt;_, host-error&gt;</code></p>
 <p>Writes every entry in one transaction, or none of them. A batch over the
 maximum returns <code>invalid-request</code> (<a href="../limits/#storage">Limits</a>).</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:429-430,567-578,660-664; lib/mydia/plugins/host_functions.ex:817-880; lib/mydia/plugins/kv.ex -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/kv.rs -->
 
 <h2 id="watch-state-and-favorites">Watch state and favorites</h2>
 <p>These write for a user on the plugin's behalf, so the user must have an active
 connection to the plugin, or the call returns <code>denied</code>. They match the item
-host-side from external ids, trying <code>tmdb-id</code>, <code>tvdb-id</code> and <code>imdb-id</code>
-candidates in order, and report <code>not-found</code> when nothing matches. Episode
-coordinates (<code>season-number</code>, <code>episode-number</code>) pin an episode within the
+host-side from external ids, trying <code>imdb-id</code>, then <code>tvdb-id</code>, then
+<code>tmdb-id</code>, and report <code>not-found</code> when nothing matches. Episode coordinates (<code>season-number</code>, <code>episode-number</code>) pin an episode within the
 matched show. The writes are tagged with the origin
 <code>plugin:&lt;slug&gt;:&lt;instance-id&gt;</code>, so the <a href="../events/">event</a> they cause is not
 delivered back to the same plugin. They are refused during a shelf fill. A page
@@ -5241,7 +5271,8 @@ event.</p>
 <p><code>set-watch-state(target: watch-state-target) -&gt; result&lt;ensure-watched-result, host-error&gt;</code></p>
 <p>Sets the watch state of an item, including clearing it, optionally with a
 resume position. It returns the same <code>ensure-watched-result</code> as
-<code>ensure-watched</code>.</p>
+<code>ensure-watched</code>: <code>changed</code> whenever a position is sent, and <code>already-watched</code>
+when there was no watch to clear.</p>
 <p><code>watch-state-target</code>:</p>
 <table>
 <thead>
@@ -5280,7 +5311,7 @@ resume position. It returns the same <code>ensure-watched-result</code> as
 <tr>
 <td><code>position-seconds</code></td>
 <td><code>option&lt;u32&gt;</code></td>
-<td>Resume position.</td>
+<td>Resume position. A value above 2147483647 is ignored.</td>
 </tr>
 <tr>
 <td><code>duration-seconds</code></td>
@@ -5330,7 +5361,7 @@ coordinates. A title the user may not see is reported as <code>not-found</code>.
 </table>
 <p><code>ensure-favorite-result</code> has <code>status</code>: <code>changed</code>, <code>already-favorited</code> or
 <code>not-found</code>. Re-adding an existing favorite writes nothing.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:181-220,281-301,585-593,609-614; lib/mydia/plugins/host_functions.ex:1100-1200,1358-1366 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 <h2 id="accounts-and-links">Accounts and links</h2>
 <p>An instance has account links: an <code>owner</code> link and <code>endpoint</code> links hold
@@ -5428,8 +5459,9 @@ endpoint of the instance.</p>
 <h3 id="link-request">link-request</h3>
 <p>Capability: <a href="../capabilities/#usersconnections"><code>users:connections</code></a> and <a href="../capabilities/#nethttp"><code>net:http</code></a>. Contract 1.5.</p>
 <p><code>link-request(link-id: string, req: outbound-request) -&gt; result&lt;outbound-response, host-error&gt;</code></p>
-<p>Sends <code>req</code> with the link's token attached. The header comes from the
-manifest's <code>connection.auth_header</code> template, which defaults to
+<p>Sends <code>req</code> with the link's token attached. The size and timeout are those of an
+event call, even from a page or a shelf fill (<a href="../limits/#network">Limits</a>). The
+header comes from the manifest's <code>connection.auth_header</code> template, which defaults to
 <code>Authorization: Bearer {token}</code>. A guest-supplied header of the same name is
 removed first, whatever its case. A disabled link, a link with no token yet and
 a link of another instance are refused. The request host is checked like
@@ -5519,7 +5551,7 @@ Ungated. A timestamp that is not RFC 3339 returns <code>invalid-request</code>.<
 </tr>
 </tbody>
 </table>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:222-238,415-442,595-605,640-667; lib/mydia/plugins/host_functions.ex:1369-1610,1202-1260 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs -->
 
 <h2 id="page-writes">Page writes</h2>
 <p>These functions act as the signed-in user of the current <code>on-http</code> call and
@@ -5528,7 +5560,7 @@ return <code>denied</code> from any other handler, including <code>fill-shelf</c
 surface in its row and returns a <code>write-outcome</code>:</p>
 <ul>
 <li><code>done(string)</code>: the host performed the write; the string is the host's JSON
-  result.</li>
+  result, listed under <a href="#results">Results</a>.</li>
 <li><code>needs-confirmation(string)</code>: the user has not yet granted this surface, so
   the write is parked under the returned id. The page hands the id to the host
   with <code>parent.postMessage({mydia: "confirm", ids: [id]}, "*")</code> and the host asks
@@ -5537,11 +5569,57 @@ surface in its row and returns a <code>write-outcome</code>:</p>
 <p>Writes are checked against the user's role and the plugin's grant, are recorded
 in the user's journal and can be undone from the plugin's Activity page. See
 <a href="../../how-to/pages/">Serve a page</a>.</p>
+<p>An item no function can match returns <code>not-found</code>. A page session may have 50
+writes waiting for confirmation, and one more returns <code>invalid-request</code>. A
+waiting write expires after an hour.</p>
+<h3 id="results">Results</h3>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>JSON in <code>done</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>media-add</code>, added to the library</td>
+<td><code>{"media_item_id": "..."}</code>, with <code>"status": "already-in-library"</code> when it was there</td>
+</tr>
+<tr>
+<td><code>media-add</code>, filed as a request</td>
+<td><code>{"request_id": "..."}</code>, or <code>{"status": "already-requested"}</code> or <code>{"status": "already-in-library"}</code></td>
+</tr>
+<tr>
+<td><code>collection-create</code></td>
+<td><code>{"id": "..."}</code></td>
+</tr>
+<tr>
+<td><code>collection-update</code></td>
+<td><code>{"id": "..."}</code></td>
+</tr>
+<tr>
+<td><code>collection-add-items</code></td>
+<td><code>{"added": n}</code></td>
+</tr>
+<tr>
+<td><code>collection-remove-items</code></td>
+<td><code>{"removed": n}</code></td>
+</tr>
+<tr>
+<td><code>mark-watched-state</code></td>
+<td><code>{"status": "changed"}</code>, also when nothing had to change</td>
+</tr>
+<tr>
+<td><code>add-favorite</code></td>
+<td><code>{"status": "changed"}</code> or <code>{"status": "already-favorited"}</code></td>
+</tr>
+</tbody>
+</table>
 <h3 id="media-add">media-add</h3>
 <p>Capability: <a href="../capabilities/#surfaceswrite"><code>surfaces:write</code></a> with <code>media:add</code>. Contract 1.4.</p>
 <p><code>media-add(target: media-add-target) -&gt; result&lt;write-outcome, host-error&gt;</code></p>
 <p>Adds a title. The host routes by role: a guest files a request, a user or an
-admin adds to the library.</p>
+admin adds to the library. A read-only user is refused with <code>denied</code>.</p>
 <p><code>media-add-target</code>:</p>
 <table>
 <thead>
@@ -5560,7 +5638,7 @@ admin adds to the library.</p>
 <tr>
 <td><code>tmdb-id</code>, <code>tvdb-id</code></td>
 <td><code>option&lt;s64&gt;</code></td>
-<td></td>
+<td>A movie needs <code>tmdb-id</code>. A show needs either, and <code>tvdb-id</code> wins when both are set.</td>
 </tr>
 </tbody>
 </table>
@@ -5581,7 +5659,7 @@ admin adds to the library.</p>
 <tr>
 <td><code>name</code></td>
 <td><code>option&lt;string&gt;</code></td>
-<td></td>
+<td>At most 200 bytes.</td>
 </tr>
 <tr>
 <td><code>description</code></td>
@@ -5619,14 +5697,14 @@ and returns <code>invalid-request</code>.</p>
 <p><code>mark-watched-state(target: watch-state-target) -&gt; result&lt;write-outcome, host-error&gt;</code></p>
 <p>Sets the watch state for the acting user. The argument is the same
 <code>watch-state-target</code> as <a href="#set-watch-state"><code>set-watch-state</code></a>, and its
-<code>user-id</code> is ignored.</p>
+<code>user-id</code> and <code>watched-at</code> are ignored.</p>
 <h3 id="add-favorite">add-favorite</h3>
 <p>Capability: <a href="../capabilities/#surfaceswrite"><code>surfaces:write</code></a> with <code>collections:favorite</code>. Contract 1.4.</p>
 <p><code>add-favorite(target: favorite-target) -&gt; result&lt;write-outcome, host-error&gt;</code></p>
 <p>Adds a favorite for the acting user. The argument is the same
 <code>favorite-target</code> as <a href="#ensure-favorite"><code>ensure-favorite</code></a>, and its <code>user-id</code>
 is ignored.</p>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:330-378,616-638; lib/mydia/plugins/page_writes.ex:20-60,520-535; lib/mydia/plugins/page_context.ex:21-42 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/page.rs; crates/features/plugins/src/host_functions.rs -->
 
 <h2 id="contract-versions">Contract versions</h2>
 <p>The WIT package version is the ABI version. The contract evolves additively:
@@ -5684,7 +5762,7 @@ against.</p>
 </tr>
 </tbody>
 </table>
-<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit:1-51 -->
+<!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit -->
 
 
 

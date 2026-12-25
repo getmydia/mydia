@@ -3754,17 +3754,23 @@ way, iroh's public relays stay in the list as additional candidates. iroh uses
 the lowest-latency relay as its home relay, so a public relay can carry traffic
 when it is closer than yours.</p>
 <h3 id="direct-urls">Direct URLs</h3>
-<p>Direct URLs are automatically detected from your instance's network configuration:
-- Local IP addresses (e.g., <code>https://192.168.1.100:4443</code>)
-- Public hostname (if configured)
-- Custom domain (if configured)</p>
+<p>Direct URLs let the player connect without the relay. Mydia offers:</p>
+<ul>
+<li>Its local addresses, written as <code>sslip.io</code> names that resolve to the address:
+  <code>http://192-168-1-100.sslip.io:4000</code> and
+  <code>https://192-168-1-100.sslip.io:4443</code></li>
+<li>Its public IPv4 address in the same form, unless <code>PUBLIC_IP_ENABLED=false</code></li>
+<li><code>EXTERNAL_URL</code> and <code>ADDITIONAL_DIRECT_URLS</code> (comma-separated), if set</li>
+<li>URLs you add under <strong>Admin › System › Remote Access › Direct URLs</strong></li>
+</ul>
 <h2 id="pairing-a-device">Pairing a Device</h2>
 <p>Pairing uses a <strong>claim code</strong>: a short, single-use code (shown as a QR code or as
-eight characters) that you generate on your instance and enter in the player. It
+six characters) that you generate on your instance and enter in the player. It
 stands in for your instance's cryptographic node identity, which is far too long
 to type, and it is valid for <strong>five minutes</strong> and one use only. After pairing,
 the device holds a long-lived device token and the code is no longer involved.</p>
-<p>To generate one, open <strong>Devices</strong> from the sidebar and use <strong>Pair a new device</strong>.
+<p>To generate one, open <strong>Devices</strong> from your account menu in the sidebar and use
+<strong>Pair a player</strong>.
 Your paired devices are listed on the same page, where you can revoke them
 individually or clear the inactive ones.</p>
 <p>See <a href="../../explanation/remote-access/#claim-codes">How Remote Access Works</a> for

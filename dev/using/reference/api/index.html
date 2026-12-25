@@ -3587,7 +3587,7 @@
 <h1 id="api-reference">API Reference</h1>
 <div class="admonition info">
 <p class="admonition-title">Internal APIs</p>
-<p>Mydia exposes HTTP and GraphQL APIs primarily for internal use by the Flutter player and the web UI. These APIs are not yet stable or documented for third-party consumption.</p>
+<p>Mydia exposes HTTP and GraphQL APIs primarily for internal use by the Flutter player and the web UI. These APIs are not stable or documented for third-party consumption. To automate your library from a script or another tool, use the <a href="../library-api/">Library API</a> instead.</p>
 </div>
 <h2 id="current-state">Current State</h2>
 <p>Mydia includes several internal API surfaces used by its own components:</p>
@@ -3629,7 +3629,7 @@
 </tr>
 <tr>
 <td><strong>GraphQL</strong></td>
-<td>Absinthe-based GraphQL API (used by the Flutter player)</td>
+<td>Player GraphQL API (used by the Flutter player)</td>
 </tr>
 </tbody>
 </table>
@@ -3640,7 +3640,7 @@
 <li>Managing streaming sessions</li>
 <li>Fetching media metadata and files</li>
 </ul>
-<p>The schema uses Absinthe with connection/edges/node pagination for collections.</p>
+<p>Collections use connection/edges/node pagination.</p>
 <h2 id="rest-endpoints">REST Endpoints</h2>
 <p>REST-style endpoints handle:</p>
 <ul>
@@ -3652,10 +3652,11 @@
 back into Mydia; a background job polls each configured client for status instead.
 See <a href="../../explanation/media-pipeline/">The Media Pipeline</a> for how that loop works.</p>
 <h2 id="stability">Stability</h2>
-<p>These APIs are <strong>internal</strong> and may change between versions without notice. If you're interested in a stable public API for third-party integrations, please open a <a href="https://github.com/getmydia/mydia/issues/new">feature request</a>.</p>
+<p>These APIs are <strong>internal</strong> and may change between versions without notice. The <a href="../library-api/">Library API</a> is the one meant for third-party use. If it lacks something you need, please open a <a href="https://github.com/getmydia/mydia/issues/new">feature request</a>.</p>
 <h2 id="integration-options">Integration Options</h2>
 <p>Currently, you can integrate with Mydia through:</p>
 <ol>
+<li><strong><a href="../library-api/">Library API</a></strong> - Add, monitor, search and poll the library over GraphQL</li>
 <li><strong>Download Clients</strong> - Configure in Admin UI</li>
 <li><strong>Indexers</strong> - Configure in Admin UI</li>
 <li><strong>OIDC/SSO</strong> - Authenticate via external identity providers</li>

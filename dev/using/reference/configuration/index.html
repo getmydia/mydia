@@ -1780,10 +1780,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-schema-defaults-lowest-priority" class="md-nav__link">
+  <a href="#4-built-in-defaults-lowest-priority" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Schema Defaults (Lowest Priority)
+        4. Built-in Defaults (Lowest Priority)
       
     </span>
   </a>
@@ -3589,10 +3589,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-schema-defaults-lowest-priority" class="md-nav__link">
+  <a href="#4-built-in-defaults-lowest-priority" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Schema Defaults (Lowest Priority)
+        4. Built-in Defaults (Lowest Priority)
       
     </span>
   </a>
@@ -3711,30 +3711,35 @@
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">movies_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/media/movies</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">tv_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/media/tv</span>
 </code></pre></div>
-<p>Restart Mydia after changing the file. The log says at startup which file was read, or where Mydia looked when there is none. Keys must be nested under their section as shown: a key in the wrong place is ignored without an error.</p>
+<p>Restart Mydia after changing the file. The log says at startup which file was read, or where Mydia looked when there is none. Keys must be nested under their section as shown: a key in the wrong place is ignored without an error, so check <strong>Admin &gt; System &gt; Settings</strong> after a change: a value from the file has a <code>YAML</code> badge.</p>
 <p>Outside Docker, Mydia reads <code>config/config.yml</code> in its working directory. To use another file, set <code>MYDIA_CONFIG_FILE</code> or start Mydia with <code>--config &lt;path&gt;</code>.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The Docker image reads <code>/config/config.yml</code> since 1.0. Mydia 0.21 and earlier images do not; use <a href="../environment-variables/">environment variables</a> there. A file mounted at <code>/app/config/config.yml</code> is still read when <code>/config/config.yml</code> does not exist.</p>
 </div>
-<h3 id="4-schema-defaults-lowest-priority">4. Schema Defaults (Lowest Priority)</h3>
-<p>Built-in defaults are used when no other configuration is specified.</p>
+<p>Settings are grouped in sections, as in
+<a href="https://github.com/getmydia/mydia/blob/master/config.example.yaml"><code>config.example.yaml</code></a>.</p>
+<h3 id="4-built-in-defaults-lowest-priority">4. Built-in Defaults (Lowest Priority)</h3>
+<p>Defaults are used when no other configuration is specified.</p>
 <h2 id="configuration-precedence">Configuration Precedence</h2>
 <p>Configuration is loaded in this order (highest to lowest priority):</p>
 <ol>
 <li><strong>Environment Variables</strong> - Override everything</li>
 <li><strong>Database Settings</strong> - Configured via Admin UI</li>
 <li><strong>YAML File</strong> - From <code>config.yml</code></li>
-<li><strong>Schema Defaults</strong> - Built-in defaults</li>
+<li><strong>Built-in Defaults</strong></li>
 </ol>
 <p>Configuration is validated when the application starts, before the rest of the
 system comes up, so an invalid value is reported at boot rather than at first
 use.</p>
-<p>Most settings take effect as soon as they are saved. Settings that are read once
-during startup, notably the HTTP port and bind address, are stored immediately
-but do not move the running listener until the application restarts. The database
-adapter is fixed at build time and cannot change at runtime at all; see
-<a href="../../how-to/postgresql/">PostgreSQL Support</a>.</p>
+<p>Most settings saved in the admin UI take effect at once, without a restart. A change to
+an environment variable takes a restart. Restart after editing the YAML file too:
+Mydia does not watch it, and otherwise reads it again only when a setting is saved
+in the admin UI. What Mydia needs
+before it can open the database never comes from the admin UI: the port
+(<code>PORT</code>, or <code>server.port</code> in the YAML file), the listening address
+(<a href="../environment-variables/#server-configuration"><code>PHX_IP</code></a>) and the database
+itself (see <a href="../../how-to/postgresql/">PostgreSQL Support</a>).</p>
 <p>For why the layers exist and what the database layer buys you, see
 <a href="../../explanation/configuration-model/">Why Configuration Is Layered</a>.</p>
 <h2 id="outbound-proxy">Outbound proxy</h2>
@@ -3861,7 +3866,7 @@ read.</p>
 <p><code>PLUGINS_SOURCE_&lt;N&gt;_URL</code> and <code>PLUGINS_SOURCE_&lt;N&gt;_PUBLIC_KEY</code> environment
 variables add to these sources, they do not replace them. See
 <a href="../environment-variables/#plugin-sources">Plugin sources</a>.</p>
-<p>Three plugin limits live in the <code>plugins:</code> block:</p>
+<p>Plugin limits live in the <code>plugins:</code> block, among them:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">plugins</span><span class="p">:</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">setup_timeout_ms</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30000</span><span class="w">       </span><span class="c1"># time allowed for one setup wizard step</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nt">store_max_keys</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1000000</span><span class="w">       </span><span class="c1"># stored entries per instance</span>
@@ -3869,7 +3874,7 @@ variables add to these sources, they do not replace them. See
 </code></pre></div>
 <p><code>plugins.index_url</code> can point at a staging official index, but then
 <code>plugins.index_public_key</code> is required. <code>plugins.extra_source_urls</code> is no longer
-read and logs a warning; declare sources with <code>plugin_sources</code> instead.</p>
+read; declare sources with <code>plugin_sources</code> instead.</p>
 
 
 

@@ -3738,7 +3738,7 @@ and restarting. A value shorter than 32 characters is refused at boot.</p>
 <td>Metadata-provider hits, each saying whether the library already has it</td>
 </tr>
 <tr>
-<td><code>mediaItem(id \| tmdbId \| tvdbId \| imdbId)</code></td>
+<td><code>mediaItem(id \| tmdbId \| tvdbId \| imdbId, type)</code></td>
 <td>One item with its availability status and episodes</td>
 </tr>
 <tr>
@@ -3992,16 +3992,16 @@ are not interchangeable.</p>
 <li><code>downloads</code> contacts <strong>every</strong> configured download client on each call, so it is
   not paged and is the most expensive query here. For polling a library's changes
   prefer <code>mediaItemChanges</code>: it is a plain indexed read and contacts nothing.</li>
-<li><code>mediaItemChanges</code> prices a page as <code>first</code> times the cost of the selection
-  under <code>edges { node { … } }</code>, and the endpoint's complexity budget is 2000. What
-  you select inside <code>node</code> therefore decides how large a page you can take. A page
-  of <code>mediaItem { id title updatedAt status { state } }</code> costs 2200 at
-  <code>first: 200</code> and is refused; the same selection costs 550 at the default
-  <code>first: 50</code> and passes. Narrowing buys the page size back: <code>mediaItem { id }</code>
-  costs 1400 at <code>first: 200</code>, and asking only for the change itself
-  (<code>mediaItemId</code>, <code>deleted</code>, <code>changedAt</code>) costs 1000. So keep the default
-  <code>first: 50</code>, lower <code>first</code>, or select fewer <code>mediaItem</code> fields when you need a
-  larger page.</li>
+<li><code>mediaItemChanges</code> prices a page as <code>first</code> times the number of fields selected
+  under it, <code>edges</code>, <code>node</code> and <code>pageInfo</code> included, and the endpoint's
+  complexity budget is 2000. What you select therefore decides how large a page
+  you can take. The <code>Poll</code> query <a href="#polling-for-changes">above</a> selects 15 fields,
+  so it costs 750 at the default <code>first: 50</code>, and 3000 at <code>first: 200</code>, which is
+  refused; its largest page is <code>first: 133</code>. Narrowing buys the page size back:
+  with <code>mediaItem { id }</code> alone the same query goes up to <code>first: 181</code>, and
+  without <code>mediaItem</code> it costs 1800 at <code>first: 200</code> and passes. So keep the
+  default <code>first: 50</code>, lower <code>first</code>, or select fewer <code>mediaItem</code> fields when you
+  need a larger page.</li>
 <li><code>mediaItemChanges</code> takes <code>first</code> from 1 to 200 (default 50); a value outside
   that range is rejected with <code>INVALID_INPUT</code> rather than clamped to it. The
   complexity refusal is a separate GraphQL error: it names complexity rather than

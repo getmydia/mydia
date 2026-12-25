@@ -4330,7 +4330,7 @@ is a separate indexer manager Mydia connects to.</p>
 <tr>
 <td><strong>Setup</strong></td>
 <td>On by default</td>
-<td>One switch under <strong>Configuration &gt; Indexers</strong>, then a download of about 26 MB on first use</td>
+<td>One switch under <strong>Admin &gt; Configuration &gt; Indexers</strong>, then a download of about 26 MB on first use</td>
 <td>Run the server, then <a href="../connect-indexer/">add a connection</a></td>
 </tr>
 <tr>
@@ -4365,7 +4365,7 @@ is a separate indexer manager Mydia connects to.</p>
 </tr>
 <tr>
 <td><strong>Maturity</strong></td>
-<td>Default; parsing regression-tested on <a href="#supported-indexers">12 trackers</a></td>
+<td>Default; parsing regression-tested on <a href="#supported-indexers">21 trackers</a></td>
 <td>Built with an experimental toolchain</td>
 <td>Mature</td>
 </tr>
@@ -4402,7 +4402,7 @@ its file cached.</p>
 built-in engine. It needs no Prowlarr server and is unrelated to adding a
 Prowlarr connection. It is recommended for private trackers, since their logins
 then follow Prowlarr's code.</p>
-<p>Choose the engine under <strong>Configuration &gt; Indexers</strong>, in the <strong>Library
+<p>Choose the engine under <strong>Admin &gt; Configuration &gt; Indexers</strong>, in the <strong>Library
 Indexers</strong> section: <strong>How library indexers run</strong> shows the active engine, and
 <strong>Change</strong> opens a <strong>Built-in</strong> and a <strong>Prowlarr-based</strong> card. The default is
 Built-in. Switching takes effect without a restart, and you stay logged in to
@@ -4568,20 +4568,29 @@ releases.</p>
 trackers need an account), Prowlarr could not reach it either, or the results
 were not the same.</p>
 <h3 id="regression-tests">Regression tests</h3>
-<p>These indexers have captured responses in the test suite, so their parsing is
-checked on every build.</p>
+<p>These indexers have captured search responses in the test suite, so their
+parsing is checked on every build.</p>
 <ul>
-<li>1337x</li>
-<li>blueroms</li>
+<li>ACG.RIP</li>
+<li>BlueRoms</li>
+<li>Byrutor</li>
+<li>CrackingPatching</li>
+<li>EBookBay</li>
 <li>EZTV</li>
-<li>KickassTorrents</li>
+<li>Internet Archive</li>
 <li>LimeTorrents</li>
 <li>MagnetDownload</li>
-<li>Nyaa.si</li>
-<li>ShowRSS</li>
+<li>MegaPeer</li>
+<li>nekoBT</li>
+<li>RuTor</li>
+<li>showRSS</li>
 <li>The Pirate Bay</li>
-<li>TorrentGalaxy (clone)</li>
-<li>TorrentLT</li>
+<li>Torrent Downloads</li>
+<li>TorrentGalaxyClone</li>
+<li>TorrentKitty</li>
+<li>Torrent.LT</li>
+<li>TorrentProject2</li>
+<li>World-torrent</li>
 <li>YTS</li>
 </ul>
 <p><strong>Everything else:</strong></p>
@@ -4708,10 +4717,9 @@ configuration is involved.</p>
 <h3 id="adding-a-cardigann-indexer">Adding a Cardigann Indexer</h3>
 <ol>
 <li>Navigate to <strong>Admin &gt; Configuration &gt; Indexers</strong></li>
-<li>Click <strong>Add Indexer</strong></li>
-<li>Select the indexer from the Cardigann list</li>
-<li>Enter required credentials (if applicable)</li>
-<li>Test and save</li>
+<li>Click <strong>Add Indexer</strong>, then <strong>Browse Indexer Library</strong></li>
+<li>Find the indexer and switch it on. If the list is empty, press <strong>Sync Library</strong> first</li>
+<li>If it needs credentials, press <strong>Configure</strong> next to it, fill in the fields, then use <strong>Test Connection</strong> and <strong>Save</strong></li>
 </ol>
 <h3 id="indexer-settings">Indexer Settings</h3>
 <p>Each indexer may have specific settings:</p>
@@ -4794,10 +4802,10 @@ services.</p>
 <h2 id="blocked-indexers">Blocked Indexers</h2>
 <p>If your internet provider blocks an indexer site, you can reach it through a VPN while your torrents keep their direct connection:</p>
 <ol>
-<li>In Admin, Settings, open the <strong>VPN</strong> row, turn the VPN on, and enter your provider and credentials. It does not need the built-in torrent client.</li>
-<li>In the <strong>Proxy</strong> section, set the target to <strong>Built-in VPN</strong>. Leave <strong>Indexers</strong> on; turn off <strong>Metadata</strong> and <strong>Other</strong> if you only want indexer traffic tunneled.</li>
-<li>If torrents should not use the VPN, turn off the torrents-through-VPN option (<code>MYDIA_TORRENT_THROUGH_VPN=false</code>).</li>
-<li>Save, wait for the VPN to show as running, and search again.</li>
+<li>In <strong>Admin &gt; System &gt; Settings</strong>, edit the <strong>Built-in VPN</strong> row, turn on <strong>Use the VPN</strong>, enter your provider and credentials, and save. It does not need the built-in torrent client.</li>
+<li>Edit the <strong>Outbound proxy</strong> row and set <strong>Send requests through</strong> to <strong>Built-in VPN</strong>, which is offered once the VPN is saved. Leave <strong>Indexers</strong> on; turn off <strong>Metadata</strong> and <strong>Other</strong> if you only want indexer traffic tunneled. Save.</li>
+<li>If torrents should not use the VPN, turn off <strong>Route torrent traffic through the VPN</strong> in the built-in client's settings under <strong>Admin &gt; Configuration &gt; Clients</strong> (<code>MYDIA_TORRENT_THROUGH_VPN=false</code>).</li>
+<li>Wait for the VPN to show as running, and search again.</li>
 </ol>
 <p>If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list.</p>
 <p>An indexer searched through FlareSolverr is fetched by FlareSolverr itself, not by Mydia, so the VPN does not carry that request. Route FlareSolverr's own traffic (for example, run it behind a VPN of its own) if its sites are blocked too. See <a href="../../reference/configuration/#send-indexer-traffic-through-the-vpn">Send indexer traffic through the VPN</a>.</p>
