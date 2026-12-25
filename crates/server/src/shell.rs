@@ -3,8 +3,8 @@
 //! Elixir's layout reads process-wide switches while it renders the sidebar
 //! (`Mydia.Player.enabled?/0` for the Player button, the Devices menu item and
 //! the player-gated admin pages; `Mydia.ImportLists.FeatureFlags.enabled?/0`
-//! for the Import Lists link). The SPA has no server render, so the shell
-//! asks here. It is a binary-level route, not a slice: each switch belongs to
+//! for the Import Lists link; `Mydia.Feedback.enabled?/0` for "Send
+//! feedback"). The SPA has no server render, so the shell asks here. It is a binary-level route, not a slice: each switch belongs to
 //! a slice and is only read through that slice's public API.
 
 use axum::extract::State;
@@ -48,6 +48,8 @@ pub struct ShellFlags {
     pub player_enabled: bool,
     /// `ENABLE_IMPORT_LISTS` (`Mydia.ImportLists.FeatureFlags.enabled?/0`).
     pub import_lists_enabled: bool,
+    /// `feedback.enabled` (`Mydia.Feedback.enabled?/0`).
+    pub feedback_enabled: bool,
 }
 
 /// Feature switches for the signed-in user's shell.
@@ -62,10 +64,10 @@ pub struct ShellFlags {
     )
 )]
 async fn flags(State(state): State<AppState>, _user: CurrentUser) -> Json<ShellFlags> {
+    let config = state.config.current();
     Json(ShellFlags {
         player_enabled: mydia_streaming::player_switch::enabled(),
-        import_lists_enabled: mydia_import_lists::settings::import_lists_enabled(
-            &state.config.current(),
-        ),
+        import_lists_enabled: mydia_import_lists::settings::import_lists_enabled(&config),
+        feedback_enabled: mydia_system::feedback::enabled(&config),
     })
 }

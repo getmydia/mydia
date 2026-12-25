@@ -1,17 +1,24 @@
 //! `Mydia.Feedback`: sends user feedback to the metadata relay.
 //!
 //! `enabled` is the in-app affordance switch (`feedback.enabled`, default
-//! on); `send` attaches the instance id and server version to the form's
-//! fields and posts them to `<METADATA_RELAY_URL>/feedback` in
-//! [`sender`].
+//! on); `submit` validates the form's fields; `send` attaches the instance id
+//! and server version to them and posts them to
+//! `<METADATA_RELAY_URL>/feedback` in [`sender`]. The route is in `api`.
 
+pub(crate) mod api;
 pub mod sender;
 
 use mydia_config::Config;
+use mydia_core::error::{Classify, ErrorKind};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::hooks::InstanceIdentity;
 use crate::settings::FEEDBACK_ENABLED;
+
+/// The relay's limit on `message`, in bytes
+/// (`UserAuth.validate_feedback_message_bytes/1`).
+pub const MAX_MESSAGE_BYTES: usize = 4096;
 
 /// `Mydia.Feedback.enabled?/0`: whether the in-app feedback affordance is
 /// shown. Defaults on, as does an unusable stored value.
@@ -56,4 +63,91 @@ pub async fn send(
         "mydia_version": crate::compat::server_version(),
     });
     sender::post(config, &payload).await
+}
+
+/// What a piece of feedback is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedbackType {
+    Bug,
+    Idea,
+    Question,
+}
+
+impl FeedbackType {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Bug => "bug",
+            Self::Idea => "idea",
+            Self::Question => "question",
+        }
+    }
+}
+
+/// Why feedback was not sent, as far as its sender can act on it. The relay's
+/// own answer is logged by [`sender`].
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FeedbackError {
+    #[error("feedback is turned off")]
+    Disabled,
+    #[error("message can't be blank")]
+    BlankMessage,
+    #[error("message should be at most {MAX_MESSAGE_BYTES} bytes")]
+    MessageTooLong,
+    #[error("feedback is rate limited")]
+    RateLimited { retry_after: Option<u64> },
+    #[error("feedback service is temporarily unavailable")]
+    Unavailable,
+    #[error("could not send feedback")]
+    Failed,
+}
+
+impl Classify for FeedbackError {
+    fn kind(&self) -> ErrorKind {
+        match self {
+            Self::Disabled => ErrorKind::Forbidden,
+            Self::BlankMessage | Self::MessageTooLong => ErrorKind::Invalid,
+            Self::RateLimited { .. } | Self::Unavailable | Self::Failed => ErrorKind::Unavailable,
+        }
+    }
+}
+
+impl From<sender::SendError> for FeedbackError {
+    fn from(error: sender::SendError) -> Self {
+        match error {
+            sender::SendError::RateLimited { retry_after } => Self::RateLimited { retry_after },
+            sender::SendError::ServiceUnavailable => Self::Unavailable,
+            sender::SendError::ValidationError(_)
+            | sender::SendError::HttpError { .. }
+            | sender::SendError::Timeout
+            | sender::SendError::RequestFailed(_) => Self::Failed,
+        }
+    }
+}
+
+/// `UserAuth`'s `submit_feedback`: checks the form and sends it, unless
+/// feedback is turned off.
+pub async fn submit(
+    config: &Config,
+    identity: Option<&dyn InstanceIdentity>,
+    feedback_type: FeedbackType,
+    message: String,
+    contact: Option<String>,
+) -> Result<(), FeedbackError> {
+    if !enabled(config) {
+        return Err(FeedbackError::Disabled);
+    }
+    if message.trim().is_empty() {
+        return Err(FeedbackError::BlankMessage);
+    }
+    if message.len() > MAX_MESSAGE_BYTES {
+        return Err(FeedbackError::MessageTooLong);
+    }
+    let input = FeedbackInput {
+        feedback_type: Some(feedback_type.as_str().to_owned()),
+        message: Some(message),
+        contact: contact.filter(|contact| !contact.trim().is_empty()),
+    };
+    send(config, identity, input).await?;
+    Ok(())
 }

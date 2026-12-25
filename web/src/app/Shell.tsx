@@ -7,6 +7,7 @@ import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
 import { PairingModal } from "../features/remote_access/PairingModal";
 import { PairingContext } from "../features/remote_access/pairing";
+import { FeedbackModal } from "../features/system/FeedbackModal";
 import { useT } from "../i18n";
 import { type User, useMe } from "./auth";
 import { ChangelogBanner, useChangelogNotice } from "./changelogNotice";
@@ -179,7 +180,7 @@ export function Shell() {
     [router],
   );
 
-  // The dialog lives here because the drawer and the page can both go away
+  // The dialogs live here because the drawer and the page can both go away
   // under it.
   const [pairing, setPairing] = useState(false);
   const openPairing = useCallback(() => {
@@ -189,6 +190,18 @@ export function Shell() {
     setPairing(true);
   }, []);
   const closePairing = useCallback(() => setPairing(false), []);
+  const [feedback, setFeedback] = useState(false);
+  const openFeedback = useCallback(() => {
+    if (drawer.current) {
+      drawer.current.checked = false;
+    }
+    // The account menu stays open while it holds the focus.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setFeedback(true);
+  }, []);
+  const closeFeedback = useCallback(() => setFeedback(false), []);
   const pairingNotice = useCallback((text: string) => flash("info", text), []);
 
   // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
@@ -256,6 +269,7 @@ export function Shell() {
             flags={flags}
             pluginPages={pluginPages}
             unreadNotes={changelogNotice !== null}
+            onFeedback={openFeedback}
           />
         </div>
       </div>
@@ -267,6 +281,7 @@ export function Shell() {
         onClose={closePairing}
         onNotice={pairingNotice}
       />
+      {feedback && <FeedbackModal onClose={closeFeedback} />}
       <FlashGroup />
     </PairingContext>
   );

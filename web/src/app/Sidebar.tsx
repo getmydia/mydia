@@ -233,20 +233,21 @@ function displayName(user: User): string {
 /**
  * The account chip pinned to the bottom of the sidebar
  * (`SidebarComponents.account_menu/1`). Its menu opens upward and holds the
- * personal pages, the theme switcher, What's new and Log out.
+ * personal pages, the theme switcher, What's new, Send feedback and Log out.
  *
  * SIMPLIFIED(shell): Elixir also shows "Install app" (PWA, hidden until the
- * browser offers it) and "Send feedback" while `Mydia.Feedback` is enabled;
- * the SPA has no PWA and no feedback slice.
+ * browser offers it); the SPA has no PWA.
  */
 function AccountMenu({
   me,
   flags,
   unreadNotes,
+  onFeedback,
 }: {
   me: User;
   flags: ShellFlags;
   unreadNotes: boolean;
+  onFeedback: () => void;
 }) {
   const t = useT();
   const current = useCurrentPath();
@@ -336,6 +337,14 @@ function AccountMenu({
                 {unreadNotes && <span className="badge badge-primary badge-xs">{t("New")}</span>}
               </AppLink>
             </li>
+            {flags.feedback_enabled && (
+              <li>
+                <button type="button" id="user-menu-feedback" onClick={onFeedback}>
+                  <HeroIcon name="hero-chat-bubble-left-right" className="w-4 h-4" />{" "}
+                  {t("Send feedback")}
+                </button>
+              </li>
+            )}
           </ul>
 
           <div className="my-1 border-t border-base-content/10"></div>
@@ -368,12 +377,14 @@ export function Sidebar({
   flags,
   pluginPages = [],
   unreadNotes = false,
+  onFeedback,
 }: {
   me: User;
   counts: NavCounts;
   flags: ShellFlags;
   pluginPages?: PluginPageLink[];
   unreadNotes?: boolean;
+  onFeedback: () => void;
 }) {
   const t = useT();
   const admin = atLeast(me.role, "admin");
@@ -513,7 +524,7 @@ export function Sidebar({
 
       {flags.player_enabled && <PairButton />}
 
-      <AccountMenu me={me} flags={flags} unreadNotes={unreadNotes} />
+      <AccountMenu me={me} flags={flags} unreadNotes={unreadNotes} onFeedback={onFeedback} />
     </aside>
   );
 }
