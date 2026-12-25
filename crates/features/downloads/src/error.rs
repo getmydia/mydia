@@ -16,6 +16,10 @@ pub enum DownloadsError {
     Invalid(String),
     #[error("{0}")]
     Conflict(String),
+    /// This release cannot be grabbed, whatever the client's state; another
+    /// one may be.
+    #[error("{0}")]
+    Release(String),
     #[error("{0}")]
     Unavailable(String),
     #[error("{0}")]
@@ -33,6 +37,10 @@ impl DownloadsError {
 
     pub fn conflict(message: impl Into<String>) -> Self {
         Self::Conflict(message.into())
+    }
+
+    pub fn release(message: impl Into<String>) -> Self {
+        Self::Release(message.into())
     }
 
     pub fn unavailable(message: impl Into<String>) -> Self {
@@ -86,7 +94,7 @@ impl Classify for DownloadsError {
         match self {
             Self::NotFound(_) => ErrorKind::NotFound,
             Self::Invalid(_) => ErrorKind::Invalid,
-            Self::Conflict(_) => ErrorKind::Conflict,
+            Self::Conflict(_) | Self::Release(_) => ErrorKind::Conflict,
             Self::Unavailable(_) => ErrorKind::Unavailable,
             Self::Internal(_) => ErrorKind::Internal,
         }

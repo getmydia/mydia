@@ -3,6 +3,7 @@
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcMicros};
+use mydia_indexers::model::SearchResult;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, PaginatorTrait as _,
     QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
@@ -74,6 +75,39 @@ pub fn fallback_guid(indexer: Option<&str>, title: Option<&str>, size: Option<i6
         let _ = write!(out, "{byte:02x}");
     }
     out
+}
+
+/// A search result's own guid (else its fallback) and the fallback key.
+fn result_guids(result: &SearchResult) -> (String, String) {
+    let fallback = fallback_guid(
+        Some(result.indexer.as_str()),
+        Some(result.title.as_str()),
+        Some(result.size),
+    );
+    let guid = result
+        .guid
+        .as_deref()
+        .filter(|guid| !guid.is_empty())
+        .map_or_else(|| fallback.clone(), str::to_owned);
+    (guid, fallback)
+}
+
+/// Whether a download row came from this release: the same torrent, or the
+/// same listing of the same indexer.
+pub(crate) fn row_is_release(
+    row: &downloads::Model,
+    result: &SearchResult,
+    info_hash: Option<&str>,
+) -> bool {
+    if info_hash.is_some() && download_info_hash(row).as_deref() == info_hash {
+        return true;
+    }
+    let Ok((indexer, guid)) = extract_download_key(row) else {
+        return false;
+    };
+    let (own, fallback) = result_guids(result);
+    normalize_indexer(&indexer) == normalize_indexer(&result.indexer)
+        && (guid == own || guid == fallback)
 }
 
 pub fn info_hash_from_url(url: Option<&str>) -> Option<String> {
@@ -213,6 +247,35 @@ impl Downloads {
         };
         let inserted = active.insert(self.db.conn()).await?;
         ReleaseBlacklistView::try_from(inserted)
+    }
+
+    /// Bans a search result under its own key and info hash. A failed write is
+    /// logged and ignored: the grab is refused either way. `opts` carries the
+    /// expiry only.
+    pub(crate) async fn ban_result(
+        &self,
+        result: &SearchResult,
+        info_hash: Option<String>,
+        failure_reason: &str,
+        opts: BanOptions,
+    ) {
+        let (guid, fallback) = result_guids(result);
+        let opts = BanOptions {
+            info_hash,
+            fallback_guid: Some(fallback),
+            ..opts
+        };
+        if let Err(error) = self
+            .add_blacklist(&result.indexer, &guid, &result.title, failure_reason, &opts)
+            .await
+        {
+            tracing::warn!(
+                indexer = %result.indexer,
+                title = %result.title,
+                %error,
+                "Could not blacklist release"
+            );
+        }
     }
 
     /// `Blacklists.blacklisted?/2`: active ban for normalized `(indexer, guid)`,

@@ -29,7 +29,7 @@ use uuid::Uuid;
 use crate::backoff::{BackoffInfo, SearchBackoffs};
 use crate::grab_delay::GrabDecision;
 use crate::hooks::{
-    DownloadGrab, GrabTarget, ReleaseBlacklist, UpgradeFinalize, UpgradeGrabTarget,
+    AutoGrabError, DownloadGrab, GrabTarget, ReleaseBlacklist, UpgradeFinalize, UpgradeGrabTarget,
 };
 use crate::ranking::{self, RankedResult, RankingOptions};
 use crate::search_events::{self, EventTarget};
@@ -668,6 +668,10 @@ fn state_events(state: &AppState) -> &EventBus {
     &state.events
 }
 
+/// How many releases one search tries to grab. Each can cost a minute when the
+/// client looks for a torrent nobody shares.
+const MAX_GRAB_ATTEMPTS: usize = 3;
+
 /// Search one target and apply blacklist, ranking, grab delay and backoff.
 #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
 async fn search_and_grab(
@@ -772,19 +776,13 @@ async fn search_and_grab(
         }
         results = filtered;
     }
-    if let Some(blacklist) = state.services.get::<dyn ReleaseBlacklist>() {
-        results = blacklist
-            .reject(results)
-            .await
-            .map_err(|e| format!("release blacklist filtering failed: {e}"))?;
-    } else {
-        tracing::debug!("ReleaseBlacklist hook is not registered; blacklist filtering skipped");
-    }
+    let results = reject_blacklisted(state, results).await?;
     let results_count = results.len();
+    let mut grab_failed = false;
 
     // The upgrade path's candidate filter runs here, after blacklist
     // rejection and before ranking (`process_search_results/5`).
-    let candidates = match &ctx.upgrade_filter {
+    let mut candidates = match &ctx.upgrade_filter {
         Some(filter) => filter.filter(results),
         None => results,
     };
@@ -804,145 +802,249 @@ async fn search_and_grab(
     })
     .await;
 
-    let (decision, _ranked) = selection::select_release(
-        candidates.clone(),
-        &ranking_opts,
-        now,
-        ctx.args.bypass_delay,
-    );
+    // Elixir tried the best release only, so one that could not be grabbed
+    // was chosen again by every search.
+    for _ in 0..MAX_GRAB_ATTEMPTS {
+        let (decision, _ranked) = selection::select_release(
+            candidates.clone(),
+            &ranking_opts,
+            now,
+            ctx.args.bypass_delay,
+        );
+        let best = match decision {
+            GrabDecision::None => break,
+            GrabDecision::Wait { until, best } => {
+                defer_grab(state, ctx, &target, until, &best, results_count).await;
+                return Ok(SearchAttempt::Deferred);
+            }
+            GrabDecision::Grab(best) => best,
+        };
+        announce_selected(
+            state,
+            ctx,
+            &target,
+            &best,
+            results_count,
+            &candidates,
+            &ranking_opts,
+        );
+        match grab_release(state, ctx, &target, &best, results_count).await? {
+            Ok(()) => {
+                if ctx.record_backoff {
+                    reset_backoff(state_events(state), &backoffs, &target, ctx).await;
+                }
+                tally.grabbed.fetch_add(1, Ordering::Relaxed);
+                return Ok(SearchAttempt::Grabbed);
+            }
+            // Only a season under way covers its episodes; for the other
+            // reasons they are searched one by one.
+            Err(AutoGrabError::NotNeeded(reason)) => {
+                return Ok(if reason == "duplicate_download" {
+                    SearchAttempt::Duplicate
+                } else {
+                    SearchAttempt::NoResults
+                });
+            }
+            // Another release would fail the same way, and backing off would
+            // keep the item waiting long after the client is back.
+            Err(AutoGrabError::Unavailable(_)) => return Ok(SearchAttempt::NoResults),
+            Err(AutoGrabError::Release(_)) => {
+                grab_failed = true;
+                candidates.retain(|result| !same_release(result, &best.result));
+                // Drops the failed release's copies on other indexers too.
+                candidates = reject_blacklisted(state, candidates).await?;
+            }
+        }
+    }
 
-    match decision {
-        GrabDecision::None => {
-            tracing::warn!(
-                media_item_id = %ctx.media.id,
-                title = %ctx.media.title,
-                total_results = results_count,
-                "No suitable results after ranking"
-            );
-            if ctx.record_backoff {
-                record_failure(
-                    state_events(state),
-                    &backoffs,
-                    &target,
-                    ctx,
-                    "all_filtered",
-                    now,
-                )
-                .await;
-            }
-            let mut metadata = Map::new();
-            metadata.insert("query".to_owned(), json!(ctx.query));
-            metadata.insert("results_count".to_owned(), json!(results_count));
-            metadata.insert(
-                "filter_stats".to_owned(),
-                ranking::build_filter_stats(&candidates, &ranking_opts),
-            );
-            if let Some(season_number) = ctx.season_number {
-                metadata.insert("season_number".to_owned(), json!(season_number));
-            }
-            if let Some(search_type) = ctx.search_type {
-                metadata.insert("search_type".to_owned(), json!(search_type));
-            }
-            search_events::search_filtered_out(
+    if grab_failed {
+        if ctx.record_backoff {
+            record_failure(
                 state_events(state),
+                &backoffs,
                 &target,
-                Value::Object(metadata),
-            );
-            Ok(SearchAttempt::NoResults)
+                ctx,
+                "grab_failed",
+                now,
+            )
+            .await;
         }
-        GrabDecision::Wait { until, best } => {
-            defer_grab(state, ctx, &target, until, &best, results_count).await;
-            Ok(SearchAttempt::Deferred)
-        }
-        GrabDecision::Grab(best) => {
+        return Ok(SearchAttempt::NoResults);
+    }
+
+    tracing::warn!(
+        media_item_id = %ctx.media.id,
+        title = %ctx.media.title,
+        total_results = results_count,
+        "No suitable results after ranking"
+    );
+    if ctx.record_backoff {
+        record_failure(
+            state_events(state),
+            &backoffs,
+            &target,
+            ctx,
+            "all_filtered",
+            now,
+        )
+        .await;
+    }
+    let mut metadata = Map::new();
+    metadata.insert("query".to_owned(), json!(ctx.query));
+    metadata.insert("results_count".to_owned(), json!(results_count));
+    metadata.insert(
+        "filter_stats".to_owned(),
+        ranking::build_filter_stats(&candidates, &ranking_opts),
+    );
+    if let Some(season_number) = ctx.season_number {
+        metadata.insert("season_number".to_owned(), json!(season_number));
+    }
+    if let Some(search_type) = ctx.search_type {
+        metadata.insert("search_type".to_owned(), json!(search_type));
+    }
+    search_events::search_filtered_out(state_events(state), &target, Value::Object(metadata));
+    Ok(SearchAttempt::NoResults)
+}
+
+/// Drops blacklisted releases (`reject_blacklisted/2`).
+async fn reject_blacklisted(
+    state: &AppState,
+    results: Vec<crate::model::SearchResult>,
+) -> Result<Vec<crate::model::SearchResult>, String> {
+    let Some(blacklist) = state.services.get::<dyn ReleaseBlacklist>() else {
+        tracing::debug!("ReleaseBlacklist hook is not registered; blacklist filtering skipped");
+        return Ok(results);
+    };
+    blacklist
+        .reject(results)
+        .await
+        .map_err(|e| format!("release blacklist filtering failed: {e}"))
+}
+
+/// Whether two results are the same listing of one indexer.
+fn same_release(a: &crate::model::SearchResult, b: &crate::model::SearchResult) -> bool {
+    a.download_url == b.download_url
+        || (a.indexer == b.indexer && a.guid.is_some() && a.guid == b.guid)
+}
+
+/// Logs the chosen release and publishes `search.completed`.
+fn announce_selected(
+    state: &AppState,
+    ctx: &SearchContext<'_>,
+    target: &EventTarget<'_>,
+    best: &RankedResult,
+    results_count: usize,
+    candidates: &[crate::model::SearchResult],
+    ranking_opts: &RankingOptions,
+) {
+    tracing::info!(
+        media_item_id = %ctx.media.id,
+        title = %ctx.media.title,
+        result_title = %best.result.title,
+        score = best.score,
+        breakdown = ?best.breakdown,
+        "Selected best result"
+    );
+    let mut metadata = Map::new();
+    metadata.insert("query".to_owned(), json!(ctx.query));
+    metadata.insert("results_count".to_owned(), json!(results_count));
+    metadata.insert("selected_release".to_owned(), json!(best.result.title));
+    metadata.insert("score".to_owned(), json!(best.score));
+    metadata.insert(
+        "breakdown".to_owned(),
+        serde_json::to_value(&best.breakdown).unwrap_or(Value::Null),
+    );
+    metadata.extend(selection::audio_event_fields(ranking_opts));
+    if let Some(search_type) = ctx.search_type {
+        metadata.insert("search_type".to_owned(), json!(search_type));
+    }
+    if let Some(season_number) = ctx.season_number {
+        metadata.insert("season_number".to_owned(), json!(season_number));
+    }
+    if let Some(count) = ctx.episodes_included {
+        metadata.insert("episodes_included".to_owned(), json!(count));
+    }
+    if ctx.include_all_results {
+        metadata.insert(
+            "all_results".to_owned(),
+            ranking::build_filter_stats(candidates, ranking_opts),
+        );
+    }
+    search_events::search_completed(state_events(state), target, Value::Object(metadata));
+}
+
+/// Hands the chosen release to `downloads`, logging and publishing
+/// `download.failed` when it could not be grabbed. The outer error is a
+/// missing hook.
+async fn grab_release(
+    state: &AppState,
+    ctx: &SearchContext<'_>,
+    target: &EventTarget<'_>,
+    best: &RankedResult,
+    results_count: usize,
+) -> Result<Result<(), AutoGrabError>, String> {
+    let grab = state
+        .services
+        .get::<dyn DownloadGrab>()
+        .ok_or_else(|| "DownloadGrab hook is not registered".to_owned())?;
+    let mut grab_target = ctx.grab_target.clone();
+    if let Some(filter) = &ctx.upgrade_filter
+        && let Some(upgrade) = grab_target.upgrade_target.as_mut()
+    {
+        upgrade.reason = filter.reason(&best.result);
+    }
+    let outcome = grab.initiate(&best.result, &grab_target).await;
+    let reason = match &outcome {
+        Ok(()) => return Ok(outcome),
+        Err(AutoGrabError::NotNeeded(reason)) => {
             tracing::info!(
                 media_item_id = %ctx.media.id,
                 title = %ctx.media.title,
                 result_title = %best.result.title,
-                score = best.score,
-                breakdown = ?best.breakdown,
-                "Selected best result"
+                %reason,
+                "Nothing to grab"
             );
-            let mut metadata = Map::new();
-            metadata.insert("query".to_owned(), json!(ctx.query));
-            metadata.insert("results_count".to_owned(), json!(results_count));
-            metadata.insert("selected_release".to_owned(), json!(best.result.title));
-            metadata.insert("score".to_owned(), json!(best.score));
-            metadata.insert(
-                "breakdown".to_owned(),
-                serde_json::to_value(&best.breakdown).unwrap_or(Value::Null),
-            );
-            metadata.extend(selection::audio_event_fields(&ranking_opts));
-            if let Some(search_type) = ctx.search_type {
-                metadata.insert("search_type".to_owned(), json!(search_type));
-            }
-            if let Some(season_number) = ctx.season_number {
-                metadata.insert("season_number".to_owned(), json!(season_number));
-            }
-            if let Some(count) = ctx.episodes_included {
-                metadata.insert("episodes_included".to_owned(), json!(count));
-            }
-            if ctx.include_all_results {
-                metadata.insert(
-                    "all_results".to_owned(),
-                    ranking::build_filter_stats(&candidates, &ranking_opts),
-                );
-            }
-            search_events::search_completed(state_events(state), &target, Value::Object(metadata));
-
-            let grab = state
-                .services
-                .get::<dyn DownloadGrab>()
-                .ok_or_else(|| "DownloadGrab hook is not registered".to_owned())?;
-            let mut grab_target = ctx.grab_target.clone();
-            if let Some(filter) = &ctx.upgrade_filter
-                && let Some(upgrade) = grab_target.upgrade_target.as_mut()
-            {
-                upgrade.reason = filter.reason(&best.result);
-            }
-            match grab.initiate(&best.result, &grab_target).await {
-                Ok(()) => {
-                    if ctx.record_backoff {
-                        reset_backoff(state_events(state), &backoffs, &target, ctx).await;
-                    }
-                    tally.grabbed.fetch_add(1, Ordering::Relaxed);
-                    Ok(SearchAttempt::Grabbed)
-                }
-                Err(reason) => {
-                    tracing::error!(
-                        media_item_id = %ctx.media.id,
-                        title = %ctx.media.title,
-                        result_title = %best.result.title,
-                        %reason,
-                        "Failed to initiate download"
-                    );
-                    let mut failure_metadata = Map::new();
-                    failure_metadata.insert("query".to_owned(), json!(ctx.query));
-                    failure_metadata.insert("results_count".to_owned(), json!(results_count));
-                    failure_metadata
-                        .insert("selected_release".to_owned(), json!(best.result.title));
-                    failure_metadata.insert("score".to_owned(), json!(best.score));
-                    if let Some(season_number) = ctx.season_number {
-                        failure_metadata.insert("season_number".to_owned(), json!(season_number));
-                    }
-                    if let Some(search_type) = ctx.search_type {
-                        failure_metadata.insert("search_type".to_owned(), json!(search_type));
-                    }
-                    search_events::download_initiation_failed(
-                        state_events(state),
-                        &target,
-                        &reason,
-                        Value::Object(failure_metadata),
-                    );
-                    Ok(if reason.contains("duplicate_download") {
-                        SearchAttempt::Duplicate
-                    } else {
-                        SearchAttempt::NoResults
-                    })
-                }
-            }
+            return Ok(outcome);
         }
+        Err(AutoGrabError::Release(reason)) => {
+            tracing::warn!(
+                media_item_id = %ctx.media.id,
+                title = %ctx.media.title,
+                result_title = %best.result.title,
+                %reason,
+                "Release could not be grabbed, trying the next one"
+            );
+            reason
+        }
+        Err(AutoGrabError::Unavailable(reason)) => {
+            tracing::error!(
+                media_item_id = %ctx.media.id,
+                title = %ctx.media.title,
+                result_title = %best.result.title,
+                %reason,
+                "Failed to initiate download"
+            );
+            reason
+        }
+    };
+    let mut metadata = Map::new();
+    metadata.insert("query".to_owned(), json!(ctx.query));
+    metadata.insert("results_count".to_owned(), json!(results_count));
+    metadata.insert("selected_release".to_owned(), json!(best.result.title));
+    metadata.insert("score".to_owned(), json!(best.score));
+    if let Some(season_number) = ctx.season_number {
+        metadata.insert("season_number".to_owned(), json!(season_number));
     }
+    if let Some(search_type) = ctx.search_type {
+        metadata.insert("search_type".to_owned(), json!(search_type));
+    }
+    search_events::download_initiation_failed(
+        state_events(state),
+        target,
+        reason,
+        Value::Object(metadata),
+    );
+    Ok(outcome)
 }
 
 fn movie_query(item: &ApiItem) -> String {

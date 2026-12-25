@@ -188,6 +188,44 @@ impl Library {
         Ok(rows.into_iter().map(|id| id.0).collect())
     }
 
+    /// Whether the item has files that turned out to be extras: imported as
+    /// the film, then marked by their length or by the operator. Extras found
+    /// by the scanner (trailers and the like) do not count. Trashed ones do.
+    pub async fn has_demoted_files(&self, media_item_id: Uuid) -> Result<bool, LibraryError> {
+        let found = media_files::Entity::find()
+            .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .filter(media_files::Column::ExtraKind.is_not_null())
+            .filter(media_files::Column::ExtraSource.is_in(["duration", "operator"]))
+            .one(self.db.conn())
+            .await?;
+        Ok(found.is_some())
+    }
+
+    /// Whether one of those extras came from this torrent, also when its
+    /// download row is gone.
+    pub async fn torrent_left_an_extra(
+        &self,
+        media_item_id: Uuid,
+        info_hash: &str,
+    ) -> Result<bool, LibraryError> {
+        let client_id = json_text(
+            self.db.backend(),
+            Expr::col((media_files::Entity, media_files::Column::Metadata)),
+            &["download_client_id"],
+        );
+        let found = media_files::Entity::find()
+            .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .filter(media_files::Column::ExtraKind.is_not_null())
+            .filter(media_files::Column::ExtraSource.is_in(["duration", "operator"]))
+            .filter(client_id.is_in([
+                info_hash.to_ascii_lowercase(),
+                info_hash.to_ascii_uppercase(),
+            ]))
+            .one(self.db.conn())
+            .await?;
+        Ok(found.is_some())
+    }
+
     /// `DownloadImports.count_imported_files_by_download/1`: untrashed
     /// imported files per download id. Downloads with no imported files are
     /// absent from the map.

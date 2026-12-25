@@ -257,7 +257,13 @@ In rough order of how often each is the real cause:
    for the item, or the year was more than one off.
 7. **It was in another audio language.** A release marked as a dub loses to one in
    the original language unless you chose that dub's language.
-8. **It was blocklisted** after a previous download built from it failed.
+8. **It was blocked** after a previous attempt at it failed: nobody was sharing
+   the torrent, its files were already on the download volume, or the download
+   turned out to hold a short extra instead of the film. The search then tries
+   the next two releases before giving up. Blocked releases are listed under
+   Release Blacklist in the admin area, where you can unblock them; a dead
+   torrent gets another chance after a day. A download client that is down, or a
+   VPN that is not connected, never blocks a release.
 
 Notice what is not on that list. Indexer priority is not a factor; indexers are
 queried concurrently and their priority number does not weight their results.

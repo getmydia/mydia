@@ -45,6 +45,16 @@ fn ordered_read_at(
     (elapsed <= bound).then_some(requested_at)
 }
 
+/// How long an add or a listing waits. rqbit answers both only once it has the
+/// torrent's metadata; the `metadata_wait_ms` option can only lower it.
+fn metadata_wait(config: &AdapterConfig) -> std::time::Duration {
+    config
+        .setting_u64("metadata_wait_ms")
+        .map_or(http::TIMEOUT, |ms| {
+            std::time::Duration::from_millis(ms).min(http::TIMEOUT)
+        })
+}
+
 fn endpoint(config: &AdapterConfig, path: &str) -> String {
     format!("{}{path}", config.base_url())
 }
@@ -84,6 +94,8 @@ fn api_error_from(reply: &mydia_net::RawReply) -> ClientError {
         ClientError::not_found(message)
     } else if kind == Some("unauthorized") || reply.status == 401 {
         ClientError::authentication_failed(message)
+    } else if message.contains("allow_overwrite") {
+        ClientError::FileExists(message)
     } else {
         ClientError::api_error(message)
     }
@@ -418,10 +430,23 @@ impl DownloadClient for Rqbit {
                 "application/x-bittorrent"
             }),
         );
+        request.timeout = metadata_wait(config);
         for (key, value) in add_query(opts, is_url) {
             request = request.query(key, value);
         }
-        let reply = send(config, request).await?;
+        let reply = match send(config, request).await {
+            // rqbit answers an add only once it has the magnet's metadata, so
+            // a timeout of a client that still answers is the torrent's.
+            Err(ClientError::Timeout(_))
+                if matches!(input, TorrentInput::Magnet(_))
+                    && self.test_connection(config).await.is_ok() =>
+            {
+                return Err(ClientError::NoMetadata(
+                    "nobody answered with the torrent's file list in time".to_owned(),
+                ));
+            }
+            reply => reply?,
+        };
         if !(200..300).contains(&reply.status) {
             return Err(api_error_from(&reply));
         }
@@ -574,6 +599,7 @@ impl DownloadClient for Rqbit {
         request = request
             .query("is_url", is_url.to_string())
             .query("list_only", "true".to_owned());
+        request.timeout = metadata_wait(config);
         let reply = send(config, request).await?;
         if !(200..300).contains(&reply.status) {
             return Err(api_error_from(&reply));
