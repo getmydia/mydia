@@ -965,16 +965,16 @@ fn invalid_release_reason(result: &SearchResult) -> Option<&'static str> {
     None
 }
 
-/// The indexers whose last automatic search dropped every release it found.
+/// The ids of the definitions whose last automatic search dropped every release it found.
 static DROPPING_ALL: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
-/// Records whether an indexer's search dropped everything; whether that is news.
-fn dropping_all_changed(indexer_name: &str, dropping: bool) -> bool {
-    let mut names = DROPPING_ALL.lock().unwrap_or_else(PoisonError::into_inner);
+/// Records whether a definition's search dropped everything; whether that is news.
+fn dropping_all_changed(definition_id: &str, dropping: bool) -> bool {
+    let mut ids = DROPPING_ALL.lock().unwrap_or_else(PoisonError::into_inner);
     if dropping {
-        names.insert(indexer_name.to_owned())
+        ids.insert(definition_id.to_owned())
     } else {
-        names.remove(indexer_name)
+        ids.remove(definition_id)
     }
 }
 
@@ -988,6 +988,7 @@ fn dropping_all_changed(indexer_name: &str, dropping: bool) -> bool {
 fn drop_invalid_releases(
     results: Vec<SearchResult>,
     interactive: bool,
+    definition_id: &str,
     indexer_name: &str,
 ) -> Vec<SearchResult> {
     if interactive {
@@ -1004,7 +1005,7 @@ fn drop_invalid_releases(
         }
     }
     if !kept.is_empty() {
-        dropping_all_changed(indexer_name, false);
+        dropping_all_changed(definition_id, false);
     }
     if dropped.is_empty() {
         return kept;
@@ -1026,7 +1027,7 @@ fn drop_invalid_releases(
         .collect::<Vec<_>>()
         .join(", ");
     let dropped_count = dropped.len();
-    if dropped_count == total && dropping_all_changed(indexer_name, true) {
+    if dropped_count == total && dropping_all_changed(definition_id, true) {
         tracing::warn!(
             "{indexer_name} dropped all {total} releases ({summary}) as invalid outside a manual search; the definition's category mappings may be stale"
         );
@@ -1073,9 +1074,10 @@ fn apply_search_filters(results: Vec<SearchResult>, opts: &SearchOptions) -> Vec
 pub(crate) fn filter_results(
     results: Vec<SearchResult>,
     opts: &SearchOptions,
+    definition_id: &str,
     indexer_name: &str,
 ) -> Vec<SearchResult> {
-    let results = drop_invalid_releases(results, opts.interactive, indexer_name);
+    let results = drop_invalid_releases(results, opts.interactive, definition_id, indexer_name);
     apply_search_filters(results, opts)
 }
 
@@ -1176,7 +1178,7 @@ async fn search_defined_until(
     )?;
     if results.is_empty() || paths.len() <= 1 {
         return Ok(SearchOutcome {
-            results: filter_results(results, opts, &config.name),
+            results: filter_results(results, opts, &definition.id, &config.name),
             promoted_link,
             flaresolverr_required,
             logged_out: false,
@@ -1251,7 +1253,7 @@ async fn search_defined_until(
         }
     }
     Ok(SearchOutcome {
-        results: filter_results(results, opts, &config.name),
+        results: filter_results(results, opts, &definition.id, &config.name),
         promoted_link,
         flaresolverr_required,
         logged_out: false,

@@ -13,6 +13,7 @@ use std::sync::{Arc, LazyLock};
 use chrono::{Duration, NaiveDate};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::Clock;
+use mydia_core::error::{Classify, ErrorKind};
 use mydia_core::error_report::{ErrorReport, ErrorReporter, StackFrame, catch_panic};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
@@ -873,6 +874,15 @@ pub(crate) enum RefreshError {
     TitleGone(String),
     #[error("{0}")]
     Failed(String),
+}
+
+impl Classify for RefreshError {
+    fn kind(&self) -> ErrorKind {
+        match self {
+            Self::TitleGone(_) => ErrorKind::NotFound,
+            Self::Failed(_) => ErrorKind::Internal,
+        }
+    }
 }
 
 impl RefreshError {

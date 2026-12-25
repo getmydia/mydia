@@ -1112,7 +1112,7 @@ fn cardigann_template_and_filters() {
 fn category_mapping_matches_elixir_examples() {
     assert_eq!(
         category::categories_for_type("movies"),
-        vec![2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070]
+        vec![2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080]
     );
     assert_eq!(category::category_name(3040), "Audio/Lossless");
     assert_eq!(category::category_name(1080), "Console/PS3");
@@ -1152,7 +1152,30 @@ fn category_mapping_matches_elixir_examples() {
         category::map_site_category_desc_to_torznab(Some("anime"), &mappings),
         Some(5070)
     );
-    assert_eq!(category::all_categories().len(), 48 + 23);
+    // An entry whose Torznab name is unknown does not hide a later usable one.
+    let unknown_first = [
+        category::CategoryMappingEntry {
+            id: Some("films".to_owned()),
+            cat: Some("Movies/Nowhere".to_owned()),
+            desc: None,
+        },
+        category::CategoryMappingEntry {
+            id: Some("Films".to_owned()),
+            cat: Some("Movies".to_owned()),
+            desc: None,
+        },
+    ];
+    assert_eq!(
+        category::map_site_category_to_torznab("films", &unknown_first),
+        Some(2000)
+    );
+    let catalog = category::all_categories();
+    assert_eq!(catalog.len(), 49 + 23);
+    assert!(
+        catalog
+            .iter()
+            .any(|entry| entry.id == 2080 && entry.name == "Movies/WEB-DL")
+    );
 }
 
 #[test]
@@ -1499,6 +1522,19 @@ async fn a_search_that_drops_everything_warns_once_until_it_recovers() {
     assert_eq!(search().await, (1, 0), "a partial drop is no warning");
     *page.lock().unwrap() = unmapped;
     assert_eq!(search().await, (0, 1));
+
+    // Another definition with the same name has its own state.
+    let mut twin = parsed.clone();
+    twin.id = "warntwin".to_owned();
+    let (_, log) = common::capture_logs(search_defined(
+        &net,
+        &twin,
+        &config,
+        "valid",
+        &SearchOptions::default(),
+    ))
+    .await;
+    assert!(log.contains("WARN") && log.contains("Warn Once dropped all"));
 }
 
 #[tokio::test]

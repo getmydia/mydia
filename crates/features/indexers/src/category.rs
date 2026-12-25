@@ -107,6 +107,7 @@ pub fn categories_for_type(library_type: &str) -> Vec<i32> {
             MOVIES_BLURAY,
             MOVIES_3D,
             MOVIES_DVD,
+            MOVIES_WEBDL,
         ],
         "series" => vec![
             TV,
@@ -288,20 +289,21 @@ pub struct CategoryMappingEntry {
 }
 
 /// `CategoryMapping.map_site_category_to_torznab/2`. A site category compares
-/// without regard to case, as in Prowlarr's `MapTrackerCatToNewznab`.
+/// without regard to case, as in Prowlarr's `MapTrackerCatToNewznab`, and an
+/// entry with an unknown Torznab name is passed over, as Prowlarr never adds it.
 pub fn map_site_category_to_torznab(
     site_category_id: &str,
     mappings: &[CategoryMappingEntry],
 ) -> Option<i32> {
     let site_id_int = site_category_id.trim().parse::<i32>().ok();
-    let mapping = mappings.iter().find(|mapping| {
-        let Some(id) = mapping.id.as_deref() else {
-            return false;
-        };
-        id.to_lowercase() == site_category_id.to_lowercase()
-            || site_id_int.is_some_and(|n| id.parse::<i32>().ok() == Some(n))
-    })?;
-    mapping.cat.as_deref().and_then(category_id_from_name)
+    mappings.iter().find_map(|mapping| {
+        let id = mapping.id.as_deref()?;
+        let matches = id.to_lowercase() == site_category_id.to_lowercase()
+            || site_id_int.is_some_and(|n| id.parse::<i32>().ok() == Some(n));
+        matches
+            .then(|| mapping.cat.as_deref().and_then(category_id_from_name))
+            .flatten()
+    })
 }
 
 /// `CategoryMapping.map_site_category_desc_to_torznab/2`.
@@ -342,6 +344,7 @@ pub fn all_categories() -> Vec<CategoryInfo> {
         MOVIES_BLURAY,
         MOVIES_3D,
         MOVIES_DVD,
+        MOVIES_WEBDL,
         AUDIO,
         AUDIO_MP3,
         AUDIO_VIDEO,
