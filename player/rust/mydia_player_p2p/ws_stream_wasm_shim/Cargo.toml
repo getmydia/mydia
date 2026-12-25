@@ -50,3 +50,7 @@ allow_attributes = "warn"
 # Needless work, from the nursery group.
 needless_collect = "warn"
 redundant_clone = "warn"
+
+# Its own workspace root, so cargo never walks up into the enclosing crate or,
+# from a worktree nested in another checkout, into that checkout's workspace.
+[workspace]
