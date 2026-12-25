@@ -15779,6 +15779,10 @@ msgstr ""
 msgid "The VPN is set up on Admin, Settings."
 msgstr ""
 
+#: web/src/features/settings/SettingsPage.tsx
+msgid "The address Mydia listens on. Change it with the LISTEN_ADDRESS environment variable, then restart Mydia."
+msgstr ""
+
 #: web/src/features/system/healthAlerts.tsx
 msgid "The built-in VPN is not working"
 msgstr ""
@@ -15922,6 +15926,10 @@ msgstr[1] ""
 msgid "The plugin store has no plugins yet."
 msgstr ""
 
+#: web/src/features/settings/SettingsPage.tsx
+msgid "The port Mydia listens on. Change it with the PORT environment variable, or server.port in the config file, then restart Mydia."
+msgstr ""
+
 #: web/src/features/library/detail/PosterPicker.tsx
 msgid "The poster could not be saved."
 msgstr ""
@@ -16043,7 +16051,7 @@ msgid "These files will be skipped"
 msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx
-msgid "These rows name a setting that no longer exists, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe."
+msgid "These rows name a setting that no longer exists or can't be changed here, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe."
 msgstr ""
 
 #: web/src/features/media_servers/PluginServers.tsx

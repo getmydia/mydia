@@ -67,7 +67,7 @@ mod tests {
             ("server.port", &["PORT"], "int", Some("4000"), "server"),
             (
                 "server.host",
-                &["HOST"],
+                &["LISTEN_ADDRESS", "PHX_IP"],
                 "string",
                 Some("0.0.0.0"),
                 "server",
@@ -851,7 +851,9 @@ mod tests {
                 (*env, *kind, *default, *category),
                 "{key}"
             );
-            assert_eq!(def.editable, !key.starts_with("database."), "{key}");
+            let boot_only =
+                key.starts_with("database.") || ["server.port", "server.host"].contains(key);
+            assert_eq!(def.editable, !boot_only, "{key}");
             assert_eq!(def.db_over_env, *key == "crash_reporting.enabled", "{key}");
             if let Some(raw) = def.default {
                 assert!(def.default_value().is_some(), "{key}: default {raw} parses");

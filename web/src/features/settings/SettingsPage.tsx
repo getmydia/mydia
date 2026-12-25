@@ -156,7 +156,7 @@ export function SettingsPage() {
             <h3 className="font-bold">{t("Some saved settings are not being applied")}</h3>
             <p className="text-sm">
               {t(
-                "These rows name a setting that no longer exists, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe.",
+                "These rows name a setting that no longer exists or can't be changed here, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe.",
               )}
             </p>
             <ul className="mt-3 space-y-2">
@@ -166,7 +166,7 @@ export function SettingsPage() {
                   id={`invalid-config-setting-${item.key.replaceAll(".", "-")}`}
                   className="flex items-center justify-between gap-3"
                 >
-                  <span className="font-mono text-sm">{item.reason}</span>
+                  <span className="font-mono text-sm">{serverText(item.reason)}</span>
                   <RowAction
                     id={`delete-invalid-config-setting-${item.key.replaceAll(".", "-")}`}
                     icon="trash"
@@ -345,6 +345,12 @@ function HwaccelRow({ hwaccel }: { hwaccel: components["schemas"]["HardwareTrans
 
 /** `Labels.description/1`, by msgid. */
 const DESCRIPTIONS: Record<string, Msgid> = {
+  "server.port": msgid(
+    "The port Mydia listens on. Change it with the PORT environment variable, or server.port in the config file, then restart Mydia.",
+  ),
+  "server.host": msgid(
+    "The address Mydia listens on. Change it with the LISTEN_ADDRESS environment variable, then restart Mydia.",
+  ),
   "auth.oidc_default_role": msgid(
     "Role given to an account created by its first SSO sign-in when the identity provider's roles or groups claims grant none. Existing accounts keep their role. Admin is not offered: it would make everyone at the identity provider an admin.",
   ),
