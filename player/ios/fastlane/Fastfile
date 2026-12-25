@@ -44,6 +44,49 @@ platform :ios do
       changelog: testflight_changelog,
       notify_external_testers: distribute_ext
     )
+
+    # fastlane stops waiting once a build leaves PROCESSING, and FAILED and
+    # INVALID count as that. An internal-only upload would then succeed with a
+    # build Apple refused, and release.yml would publish on it.
+    ipa = lane_context[SharedValues::IPA_OUTPUT_PATH]
+    version = FastlaneCore::IpaFileAnalyser.fetch_app_version(ipa)
+    number = FastlaneCore::IpaFileAnalyser.fetch_app_build(ipa)
+    bundle_id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+    app = Spaceship::ConnectAPI::App.find(bundle_id)
+    UI.user_error!("No App Store Connect app for #{bundle_id}") unless app
+
+    build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: number).first
+    state = build&.processing_state
+    unless state == Spaceship::ConnectAPI::Build::ProcessingState::VALID
+      UI.user_error!("App Store Connect did not accept build #{version} (#{number}): #{state || 'not found'}")
+    end
+  end
+
+  # A release uploads for internal testers only while it is a draft, and runs
+  # this once it is published. The build is named exactly: "latest" could be an
+  # on-demand or refresh build uploaded since.
+  #
+  # skip_waiting_for_build_processing must stay unset. With it, fastlane returns
+  # success without distributing a build internal testers already have.
+  desc "Distribute an uploaded build to the external TestFlight groups"
+  lane :distribute do
+    app_store_connect_api_key(
+      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_ISSUER_ID"],
+      key_content: ENV["APP_STORE_CONNECT_API_KEY_CONTENT"],
+      is_key_content_base64: true
+    )
+
+    upload_to_testflight(
+      distribute_only: true,
+      app_platform: "ios",
+      app_version: ENV.fetch("TESTFLIGHT_APP_VERSION"),
+      build_number: ENV.fetch("TESTFLIGHT_BUILD_NUMBER"),
+      distribute_external: true,
+      groups: testflight_groups,
+      changelog: testflight_changelog,
+      notify_external_testers: true
+    )
   end
 
   desc "Write the highest build number ever uploaded to HIGHEST_BUILD_NUMBER_PATH"

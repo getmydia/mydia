@@ -100,13 +100,16 @@ check.call("an unreadable number raises", raised, true)
 # comments. notify_external_testers is what releases an approved build to
 # external testers. While it was false every build waited at "Approved", and the
 # public links closed once the last released build expired (#746). It must stay
-# wired to distribute_ext (defaulting to true for external distribution).
+# wired to distribute_ext (defaulting to true for external distribution) in the
+# upload lane, and on in the lane that distributes a release once published.
 fastfile = File.read(File.join(File.dirname(File.expand_path(ARGV[0])), "Fastfile"))
 code = fastfile.lines.reject { |l| l.lstrip.start_with?("#") }.join
 check.call("the Fastfile sets distribute_external",
-           code.scan(/distribute_external:\s*(\w+)/).flatten, ["distribute_ext"])
+           code.scan(/distribute_external:\s*(\w+)/).flatten, ["distribute_ext", "true"])
 check.call("the Fastfile notifies external testers",
-           code.scan(/notify_external_testers:\s*(\w+)/).flatten, ["distribute_ext"])
+           code.scan(/notify_external_testers:\s*(\w+)/).flatten, ["distribute_ext", "true"])
+check.call("no lane skips the processing wait",
+           code.include?("skip_waiting_for_build_processing"), false)
 
 if failures.empty?
   puts "ios fastlane metadata: all cases pass"

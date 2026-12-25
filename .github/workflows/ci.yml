@@ -220,6 +220,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./scripts/tests/ci-android-stamp-test.sh
 
+      - name: Assert when a release moves the floating image tags
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/release-float-tags-test.sh
+
+      - name: Assert a release reaches nobody before it is published
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/release-publish-order-test.sh
+
       # Here and not in the server's lint job, which a change to player/ skips:
       # the budget covers the player's and the plugins' crates too.
       - name: No new oversized Rust functions
