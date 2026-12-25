@@ -264,6 +264,34 @@ async fn resolve_def_uses_the_def_default_and_db_over_env() {
     }
 }
 
+#[tokio::test]
+async fn read_only_ignores_stored_rows_and_env_only_the_yaml_file_too() {
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        insert(t.db(), "x.addr", "stored").await;
+        let read_only = SettingDef::new("x.addr", "general", "Address", SettingKind::String)
+            .env(&["X_ADDR"])
+            .default("fallback")
+            .read_only();
+        let env_only = read_only.clone().env_only();
+
+        let (o, _d) = opts("x:\n  addr: file\n", &[]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve_def(&read_only);
+        assert_eq!((r.value, r.source), (Some(json!("file")), Source::Yaml));
+        let r = cfg.resolve_def(&env_only);
+        assert_eq!(
+            (r.value, r.source),
+            (Some(json!("fallback")), Source::Default)
+        );
+
+        let (o, _d) = opts("x:\n  addr: file\n", &[("X_ADDR", "env")]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve_def(&env_only);
+        assert_eq!((r.value, r.source), (Some(json!("env")), Source::Env));
+    }
+}
+
 #[test]
 fn registry_rejects_duplicate_keys() {
     assert!(SettingsRegistry::new(vec![def("a.b"), def("a.b")]).is_err());

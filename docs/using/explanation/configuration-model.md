@@ -122,9 +122,10 @@ and it is the price of the feature.
 
 **Not every setting can honour it, and some never will.** The port, the
 listening address and the choice of database are fixed when the server starts,
-so the database layer has no say in them. The Settings page still lists the port
-and host. A value saved there is stored but does not move the server: use `PORT`
-and `PHX_IP`.
+so the database layer has no say in them. The Settings page shows the port and
+address in use but does not let you edit them: use `PORT` and `PHX_IP`. A value
+saved there by an older release is ignored and listed at the top of the page,
+where you can delete it.
 
 **Validation has to be forgiving.** The merged configuration is validated before
 the server starts, which means a validation failure is a boot failure.

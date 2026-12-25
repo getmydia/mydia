@@ -142,11 +142,10 @@ notes = "Boot refuses an unset key or one shorter than 32 characters after trimm
 id = "config:server.host"
 status = "verified"
 evidence = [
-    "mydia-config::integration::bootstrap::defaults_match_elixir",
-    "mydia-config::integration::bootstrap::server_defaults_type",
     "mydia-config::sections::tests::listen_ip_reads_phx_ip_like_runtime_exs",
+    "mydia-server::integration::settings_api::listener_settings_are_read_only_and_ignore_stored_rows",
 ]
-notes = "The schema field and HOST env; the TCP listener binds on PHX_IP like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot)."
+notes = "The TCP listener binds on PHX_IP like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot). Deviation: Elixir's schema field, which nothing there binds, is dropped. The setting shows PHX_IP's value read-only, and HOST, server.host in the YAML file and a stored row are ignored."
 
 [[entry]]
 id = "config:server.port"
@@ -154,7 +153,9 @@ status = "verified"
 evidence = [
     "mydia-config::integration::bootstrap::defaults_match_elixir",
     "mydia-config::integration::bootstrap::invalid_port_names_key_and_source",
+    "mydia-server::integration::settings_api::listener_settings_are_read_only_and_ignore_stored_rows",
 ]
+notes = "Deviation: read-only in the admin UI and the API, and a stored row is ignored. Elixir stores one that never moves the listener."
 
 [[entry]]
 id = "config:server.secret_key_base"

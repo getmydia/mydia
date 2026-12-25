@@ -22,6 +22,9 @@ pub trait Section: serde::de::DeserializeOwned + Serialize + Default {
     /// `(ENV_VAR, "dotted.key")` pairs. When several variables map to the same
     /// key, the one listed first wins.
     const ENV: &'static [(&'static str, &'static str)];
+    /// Dotted keys fixed before the database is read, whose `config_settings`
+    /// rows never apply.
+    const BOOT_KEYS: &'static [&'static str] = &[];
 
     /// A value with every field populated, whose field types guide parsing
     /// raw strings from the environment and the overlay (`"12"` becomes a
@@ -77,12 +80,12 @@ fn parse_dotted_ipv4(value: &str) -> Option<IpAddr> {
     Some(IpAddr::V4(Ipv4Addr::from(octets)))
 }
 
-/// HTTP server settings. Defaults and variables match Elixir's `Mydia.Config.Schema.Server`.
+/// HTTP server settings. Defaults and variables match Elixir's `Mydia.Config.Schema.Server`,
+/// without its `host`, which nothing reads: the listen address is [`listen_ip`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServerConfig {
     pub port: u16,
-    pub host: String,
     pub url_scheme: String,
     pub url_host: String,
     pub secret_key_base: Option<String>,
@@ -93,7 +96,6 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             port: 4000,
-            host: "0.0.0.0".to_owned(),
             url_scheme: "http".to_owned(),
             url_host: "localhost".to_owned(),
             secret_key_base: None,
@@ -108,13 +110,15 @@ impl Section for ServerConfig {
     // first and URL_HOST second, so URL_HOST wins (loader.ex `load_server_env`).
     const ENV: &'static [(&'static str, &'static str)] = &[
         ("PORT", "server.port"),
-        ("HOST", "server.host"),
         ("URL_SCHEME", "server.url_scheme"),
         ("URL_HOST", "server.url_host"),
         ("PHX_HOST", "server.url_host"),
         ("SECRET_KEY_BASE", "server.secret_key_base"),
         ("GUARDIAN_SECRET_KEY", "server.guardian_secret_key"),
     ];
+    // The listener binds the bootstrap port. A stored one would only put a
+    // port nothing listens on into the links built from this section.
+    const BOOT_KEYS: &'static [&'static str] = &["server.port"];
 
     fn validate_field(key: &str, raw: &str) -> Result<(), String> {
         if key == "url_scheme" && !is_url_scheme(raw) {

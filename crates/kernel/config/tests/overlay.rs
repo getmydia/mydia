@@ -68,20 +68,19 @@ async fn overlay_overrides_yaml_but_not_env() {
         let t = TestDb::migrated(backend).await;
         insert(t.db(), "server.url_host", "overlay.example").await;
         insert(t.db(), "server.port", "4300").await;
-        let yaml = "server:\n  url_host: yaml.example\n  port: 4100\n  host: 127.0.0.1\n";
+        let yaml = "server:\n  url_host: yaml.example\n  port: 4100\n";
 
         let (o, _d) = opts(yaml, &[]);
         let cfg = load(&o, t.db()).await.unwrap();
         let s: ServerConfig = cfg.section().unwrap();
         assert_eq!(s.url_host, "overlay.example", "{backend:?}");
-        assert_eq!(s.port, 4300, "numeric overlay value, {backend:?}");
-        assert_eq!(s.host, "127.0.0.1", "yaml still applies, {backend:?}");
+        assert_eq!(s.port, 4100, "a stored port never applies, {backend:?}");
 
         let (o, _d) = opts(yaml, &[("URL_HOST", "env.example")]);
         let cfg = load(&o, t.db()).await.unwrap();
         let s: ServerConfig = cfg.section().unwrap();
         assert_eq!(s.url_host, "env.example", "{backend:?}");
-        assert_eq!(s.port, 4300, "{backend:?}");
+        assert_eq!(s.port, 4100, "{backend:?}");
     }
 }
 

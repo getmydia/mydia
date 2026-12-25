@@ -57,7 +57,6 @@ fn defaults_match_elixir() {
     let (o, _d) = opts(None, &[]);
     let b = load_bootstrap(&o).unwrap();
     assert_eq!(b.server.port, 4000);
-    assert_eq!(b.server.host, "0.0.0.0");
     assert_eq!(b.server.url_scheme, "http");
     assert_eq!(b.server.url_host, "localhost");
     assert_eq!(b.server.secret_key_base, None);
@@ -92,7 +91,6 @@ fn yaml_overrides_defaults() {
     let (o, _d) = opts(Some("server:\n  port: 4100\n"), &[]);
     let b = load_bootstrap(&o).unwrap();
     assert_eq!(b.server.port, 4100);
-    assert_eq!(b.server.host, "0.0.0.0");
 }
 
 #[test]

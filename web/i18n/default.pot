@@ -15779,6 +15779,10 @@ msgstr ""
 msgid "The VPN is set up on Admin, Settings."
 msgstr ""
 
+#: web/src/features/settings/SettingsPage.tsx
+msgid "The address Mydia listens on. Change it with the PHX_IP environment variable, then restart Mydia."
+msgstr ""
+
 #: web/src/features/system/healthAlerts.tsx
 msgid "The built-in VPN is not working"
 msgstr ""
@@ -15920,6 +15924,10 @@ msgstr[1] ""
 
 #: web/src/features/plugins/PluginDescription.tsx
 msgid "The plugin store has no plugins yet."
+msgstr ""
+
+#: web/src/features/settings/SettingsPage.tsx
+msgid "The port Mydia listens on. Change it with the PORT environment variable, or server.port in the config file, then restart Mydia."
 msgstr ""
 
 #: web/src/features/library/detail/PosterPicker.tsx

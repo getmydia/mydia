@@ -262,7 +262,10 @@ async fn general_lists_categories_with_sources() {
         let host = row(&res.body, "server.host");
         assert_eq!(host["value"], "0.0.0.0");
         assert_eq!(host["source"], "default");
-        assert_eq!(host["editable"], true);
+        assert_eq!(host["editable"], false);
+
+        let url_host = row(&res.body, "server.url_host");
+        assert_eq!(url_host["editable"], true);
 
         let local = row(&res.body, "auth.local_enabled");
         assert_eq!(local["value"], true);
@@ -320,6 +323,78 @@ async fn one_setting_is_shown_with_its_effective_value_and_source() {
     }
 }
 
+/// The listener is fixed at boot, so a stored port or address never applies:
+/// the page shows what the server listens on and refuses to store another.
+#[tokio::test]
+async fn listener_settings_are_read_only_and_ignore_stored_rows() {
+    for backend in backends() {
+        let app = App::new(backend, &[("PHX_IP", "127.0.0.1"), ("HOST", "10.0.0.9")]).await;
+        let cookie = app.admin().await;
+        app.insert_row("server.port", "5000", "server").await;
+        app.insert_row("server.host", "10.0.0.1", "server").await;
+        // The write reloads the config, so the rows above are read.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/server.url_host",
+                Some(json!({"value": "media.example"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        let port = row(&general.body, "server.port");
+        assert_eq!(
+            (&port["value"], &port["source"], &port["editable"]),
+            (&json!(4000), &json!("default"), &json!(false)),
+            "{backend:?}"
+        );
+        let host = row(&general.body, "server.host");
+        assert_eq!(
+            (&host["value"], &host["source"], &host["editable"]),
+            (
+                &json!("127.0.0.1"),
+                &json!("environment_variable"),
+                &json!(false)
+            ),
+            "{backend:?}"
+        );
+        let server: mydia_config::ServerConfig = app.state.config.current().section().unwrap();
+        assert_eq!(server.port, 4000, "links use the real port, {backend:?}");
+
+        // The leftover rows are listed for removal.
+        let invalid: Vec<&str> = general.body["invalid"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["reason"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            invalid,
+            [
+                "server.host: set via the PHX_IP environment variable, not the database",
+                "server.port: set via the PORT environment variable, not the database",
+            ],
+            "{backend:?}"
+        );
+
+        for key in ["server.port", "server.host"] {
+            let res = app
+                .call(
+                    "PUT",
+                    &format!("/api/v1/settings/general/{key}"),
+                    Some(json!({"value": "5001"})),
+                    &cookie,
+                )
+                .await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn put_rejects_env_controlled_key_with_elixir_message() {
     for backend in backends() {
@@ -359,7 +434,7 @@ async fn put_rejects_env_controlled_key_with_elixir_message() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/settings/general/server.host",
+                "/api/v1/settings/general/server.url_host",
                 Some(json!({"value": ""})),
                 &cookie,
             )
@@ -639,14 +714,14 @@ async fn unknown_elixir_rows_are_left_alone() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/settings/general/server.host",
+                "/api/v1/settings/general/server.url_host",
                 Some(json!({"value": "127.0.0.1"})),
                 &cookie,
             )
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         let res = app
-            .call("DELETE", "/api/v1/config/server.host", None, &cookie)
+            .call("DELETE", "/api/v1/config/server.url_host", None, &cookie)
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         // Registered now, so the delete removes the row and reloads; only
@@ -690,7 +765,9 @@ async fn invalid_registered_row_is_listed_and_deletable() {
         );
 
         // A valid row is not deletable through this endpoint, nor an unknown one.
-        let other = app.insert_row("server.host", "h.example", "server").await;
+        let other = app
+            .insert_row("server.url_host", "h.example", "server")
+            .await;
         for missing in [other, Uuid::new_v4()] {
             let res = app
                 .call(
@@ -714,13 +791,13 @@ async fn invalid_registered_row_is_listed_and_deletable() {
         assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
         assert_eq!(
             app.row_keys().await,
-            vec!["server.host".to_owned(), "vpn.provider".to_owned()]
+            vec!["server.url_host".to_owned(), "vpn.provider".to_owned()]
         );
         let general = app
             .call("GET", "/api/v1/settings/general", None, &cookie)
             .await;
         assert_eq!(general.body["invalid"], json!([]));
-        assert_eq!(row(&general.body, "server.host")["value"], "h.example");
+        assert_eq!(row(&general.body, "server.url_host")["value"], "h.example");
     }
 }
 
@@ -932,7 +1009,7 @@ async fn legacy_config_get_put_delete_shapes() {
         // Put: validation, env, unknown key, create, update.
         for body in [json!({}), json!({"value": ""})] {
             let res = app
-                .call("PUT", "/api/v1/config/server.host", Some(body), &cookie)
+                .call("PUT", "/api/v1/config/server.url_host", Some(body), &cookie)
                 .await;
             assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
             assert_eq!(
@@ -985,7 +1062,7 @@ async fn legacy_config_get_put_delete_shapes() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/config/server.host",
+                "/api/v1/config/server.url_host",
                 Some(json!({"value": "127.0.0.1", "description": "loopback"})),
                 &cookie,
             )
@@ -996,7 +1073,7 @@ async fn legacy_config_get_put_delete_shapes() {
             "Configuration setting created successfully"
         );
         let data = &res.body["data"];
-        assert_eq!(data["key"], "server.host");
+        assert_eq!(data["key"], "server.url_host");
         assert_eq!(data["value"], "127.0.0.1");
         assert_eq!(data["category"], "server");
         assert_eq!(data["description"], "loopback");
@@ -1011,7 +1088,7 @@ async fn legacy_config_get_put_delete_shapes() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/config/server.host",
+                "/api/v1/config/server.url_host",
                 Some(json!({"value": "0.0.0.0"})),
                 &cookie,
             )
@@ -1025,31 +1102,31 @@ async fn legacy_config_get_put_delete_shapes() {
             "kept when omitted"
         );
         let res = app
-            .call("GET", "/api/v1/config/server.host", None, &cookie)
+            .call("GET", "/api/v1/config/server.url_host", None, &cookie)
             .await;
         assert_eq!(res.body["data"]["source"], "database");
         assert_eq!(res.body["data"]["value"], "0.0.0.0");
-        assert_eq!(res.body["data"]["default_value"], "0.0.0.0");
+        assert_eq!(res.body["data"]["default_value"], "localhost");
 
         // Delete: the value after the reload.
         app.call(
             "PUT",
-            "/api/v1/config/server.host",
+            "/api/v1/config/server.url_host",
             Some(json!({"value": "10.0.0.1"})),
             &cookie,
         )
         .await;
         let res = app
-            .call("DELETE", "/api/v1/config/server.host", None, &cookie)
+            .call("DELETE", "/api/v1/config/server.url_host", None, &cookie)
             .await;
         assert_eq!(res.status, StatusCode::OK);
         assert_eq!(
             res.body,
             json!({"message": "Database override removed, setting will use YAML config or default",
-                   "key": "server.host", "new_value": "0.0.0.0", "new_source": "yaml_or_default"})
+                   "key": "server.url_host", "new_value": "localhost", "new_source": "yaml_or_default"})
         );
         let res = app
-            .call("DELETE", "/api/v1/config/server.host", None, &cookie)
+            .call("DELETE", "/api/v1/config/server.url_host", None, &cookie)
             .await;
         assert_eq!(res.status, StatusCode::NOT_FOUND);
         assert_eq!(
@@ -1104,7 +1181,7 @@ async fn legacy_put_records_no_actor_like_elixir() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/config/server.host",
+                "/api/v1/config/server.url_host",
                 Some(put("10.0.0.1")),
                 &cookie,
             )
@@ -1112,7 +1189,7 @@ async fn legacy_put_records_no_actor_like_elixir() {
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         assert_eq!(res.body["data"]["updated_by_id"], Value::Null);
         let res = app
-            .call("GET", "/api/v1/config/server.host", None, &cookie)
+            .call("GET", "/api/v1/config/server.url_host", None, &cookie)
             .await;
         assert_eq!(res.body["data"]["updated_by_id"], Value::Null);
 
@@ -1121,21 +1198,21 @@ async fn legacy_put_records_no_actor_like_elixir() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/settings/general/server.host",
+                "/api/v1/settings/general/server.url_host",
                 Some(put("10.0.0.2")),
                 &cookie,
             )
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         let res = app
-            .call("GET", "/api/v1/config/server.host", None, &cookie)
+            .call("GET", "/api/v1/config/server.url_host", None, &cookie)
             .await;
         let actor = res.body["data"]["updated_by_id"].clone();
         assert!(actor.is_string(), "{}", res.body);
         let res = app
             .call(
                 "PUT",
-                "/api/v1/config/server.host",
+                "/api/v1/config/server.url_host",
                 Some(put("10.0.0.3")),
                 &cookie,
             )
@@ -1289,18 +1366,18 @@ async fn non_admin_is_403() {
             ("GET", "/api/v1/settings/general".into(), None),
             (
                 "PUT",
-                "/api/v1/settings/general/server.host".into(),
+                "/api/v1/settings/general/server.url_host".into(),
                 Some(json!({"value": "x"})),
             ),
             ("DELETE", format!("/api/v1/settings/invalid/{id}"), None),
             ("GET", "/api/v1/config".into(), None),
-            ("GET", "/api/v1/config/server.host".into(), None),
+            ("GET", "/api/v1/config/server.url_host".into(), None),
             (
                 "PUT",
-                "/api/v1/config/server.host".into(),
+                "/api/v1/config/server.url_host".into(),
                 Some(json!({"value": "x"})),
             ),
-            ("DELETE", "/api/v1/config/server.host".into(), None),
+            ("DELETE", "/api/v1/config/server.url_host".into(), None),
             ("POST", "/api/v1/config/test-connection".into(), None),
             ("GET", "/admin/config".into(), None),
             ("GET", "/admin/config/users".into(), None),
@@ -1332,7 +1409,7 @@ async fn boots_with_an_unusable_row_and_deletes_it() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/settings/general/server.host",
+                "/api/v1/settings/general/server.url_host",
                 Some(json!({"value": "127.0.0.1"})),
                 &cookie,
             )
@@ -1355,8 +1432,8 @@ async fn boots_with_an_unusable_row_and_deletes_it() {
             .section::<mydia_config::ServerConfig>()
             .unwrap();
         assert_eq!(
-            (server.port, server.host.as_str(), server.url_host.as_str()),
-            (4000, "127.0.0.1", "media.example")
+            (server.port, server.url_host.as_str()),
+            (4000, "media.example")
         );
 
         let res = app

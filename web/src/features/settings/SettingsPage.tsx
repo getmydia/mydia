@@ -345,6 +345,12 @@ function HwaccelRow({ hwaccel }: { hwaccel: components["schemas"]["HardwareTrans
 
 /** `Labels.description/1`, by msgid. */
 const DESCRIPTIONS: Record<string, Msgid> = {
+  "server.port": msgid(
+    "The port Mydia listens on. Change it with the PORT environment variable, or server.port in the config file, then restart Mydia.",
+  ),
+  "server.host": msgid(
+    "The address Mydia listens on. Change it with the PHX_IP environment variable, then restart Mydia.",
+  ),
   "auth.oidc_default_role": msgid(
     "Role given to an account created by its first SSO sign-in when the identity provider's roles or groups claims grant none. Existing accounts keep their role. Admin is not offered: it would make everyone at the identity provider an admin.",
   ),

@@ -440,6 +440,10 @@ impl Layers {
             let Some(rest) = key.strip_prefix(&prefix) else {
                 continue;
             };
+            if S::BOOT_KEYS.contains(&key.as_str()) {
+                skipped.push(format!("`{key}`: fixed at startup, never read from here"));
+                continue;
+            }
             let value = match coerce(template, rest, raw) {
                 Ok(value) => value,
                 Err(expected) => {
@@ -641,14 +645,22 @@ mod overlay_tests {
         }
     }
 
-    fn skipped(l: &Layers) -> (Dict, Vec<String>) {
-        let template = Value::serialize(ServerConfig::type_template()).unwrap();
-        let base = Figment::new().merge(Serialized::default(
-            ServerConfig::KEY,
-            ServerConfig::default(),
-        ));
-        let env = l.env_dict::<ServerConfig>(&template).unwrap_or_default();
-        let (overlay, messages) = l.overlay_dict::<ServerConfig>(&template, &base, &env);
+    /// A section with an integer a stored row may set.
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Sample {
+        count: u16,
+    }
+
+    impl Section for Sample {
+        const KEY: &'static str = "sample";
+        const ENV: &'static [(&'static str, &'static str)] = &[];
+    }
+
+    fn skipped<S: Section>(l: &Layers) -> (Dict, Vec<String>) {
+        let template = Value::serialize(S::type_template()).unwrap();
+        let base = Figment::new().merge(Serialized::default(S::KEY, S::default()));
+        let env = l.env_dict::<S>(&template).unwrap_or_default();
+        let (overlay, messages) = l.overlay_dict::<S>(&template, &base, &env);
         (overlay.unwrap_or_default(), messages)
     }
 
@@ -656,21 +668,21 @@ mod overlay_tests {
     fn unusable_row_messages_never_contain_the_value() {
         let l = layers(
             &[
-                ("server.port", "SECRET-not-a-port"),
-                ("server.url_host", "ok.example"),
+                ("sample.count", "SECRET-not-a-number"),
+                ("sample.other", "ok"),
             ],
             &[],
         );
-        let (dict, messages) = skipped(&l);
+        let (dict, messages) = skipped::<Sample>(&l);
         assert_eq!(messages.len(), 1, "{messages:?}");
-        assert!(messages[0].contains("server.port"), "{messages:?}");
+        assert!(messages[0].contains("sample.count"), "{messages:?}");
         assert!(!messages[0].contains("SECRET"), "{messages:?}");
-        assert!(dict.contains_key("server"));
+        assert!(dict.contains_key("sample"));
 
         // Casts as an integer but does not fit a u16: the figment error would
         // quote the value; the message must not.
-        let l = layers(&[("server.port", "987654")], &[]);
-        let (_, messages) = skipped(&l);
+        let l = layers(&[("sample.count", "987654")], &[]);
+        let (_, messages) = skipped::<Sample>(&l);
         assert_eq!(messages.len(), 1, "{messages:?}");
         assert!(!messages[0].contains("987654"), "{messages:?}");
         assert!(messages[0].contains("integer"), "{messages:?}");
@@ -680,7 +692,7 @@ mod overlay_tests {
     fn no_row_warnings_when_the_other_layers_already_fail() {
         // PORT casts to an integer but is out of range, so the base fails.
         let l = layers(&[("server.url_host", "ok.example")], &[("PORT", "70000")]);
-        let (dict, messages) = skipped(&l);
+        let (dict, messages) = skipped::<ServerConfig>(&l);
         assert!(messages.is_empty(), "{messages:?}");
         assert!(dict.is_empty());
         assert!(l.section::<ServerConfig>().is_err());
