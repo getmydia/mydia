@@ -76,11 +76,13 @@ pub fn default_config_file<S: BuildHasher>(env: &HashMap<String, String, S>) -> 
     select_config_file(named.map(Path::new), Path::new("config/config.yml"))
 }
 
-/// Only a named file known to be missing gives way to `fallback`: one that
-/// cannot be checked stays selected, so reading it reports why.
+/// A named file gives way to `fallback` only when it is known to be missing
+/// and the fallback is not: a file that cannot be checked is still selected,
+/// so reading it reports why.
 fn select_config_file(named: Option<&Path>, fallback: &Path) -> PathBuf {
+    let missing = |path: &Path| matches!(path.try_exists(), Ok(false));
     match named {
-        Some(path) if !matches!(path.try_exists(), Ok(false)) || !fallback.exists() => path,
+        Some(path) if !missing(path) || missing(fallback) => path,
         _ => fallback,
     }
     .to_owned()
@@ -723,8 +725,6 @@ mod overlay_tests {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, reason = "test code")]
-
     use super::select_config_file;
 
     #[test]
@@ -745,12 +745,14 @@ mod tests {
     /// directory without search permission cannot.
     #[cfg(unix)]
     #[test]
-    fn a_named_config_file_that_cannot_be_checked_stays_selected() {
+    fn a_config_file_that_cannot_be_checked_is_still_selected() {
         let dir = tempfile::tempdir().unwrap();
-        let fallback = dir.path().join("fallback.yml");
-        std::fs::write(&fallback, "").unwrap();
-        let named = fallback.join("config.yml");
-        assert!(named.try_exists().is_err());
-        assert_eq!(select_config_file(Some(&named), &fallback), named);
+        let file = dir.path().join("file.yml");
+        std::fs::write(&file, "").unwrap();
+        let unreadable = file.join("config.yml");
+        assert!(unreadable.try_exists().is_err());
+        assert_eq!(select_config_file(Some(&unreadable), &file), unreadable);
+        let missing = dir.path().join("missing.yml");
+        assert_eq!(select_config_file(Some(&missing), &unreadable), unreadable);
     }
 }
