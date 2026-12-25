@@ -946,11 +946,13 @@ jobs:
   # reach them. Skipped when publish waived a failed docker-merge.
   docker-float:
     name: Docker / Floating tags
-    # One at a time per class, so an older release cannot read the release list,
-    # stall, and then write its tags over a newer one's.
+    # One at a time, so an older release cannot read the release list, stall, and
+    # then write its tags over a newer one's. Without queue: max a third release
+    # would cancel the one waiting, and its tags would never move.
     concurrency:
-      group: docker-float-${{ needs.prepare.outputs.is_prerelease }}
+      group: docker-float
       cancel-in-progress: false
+      queue: max
     if: ${{ !cancelled() && needs.publish.result == 'success' && needs.docker-merge.result == 'success' && !inputs.dry_run }}
     needs:
       - prepare
