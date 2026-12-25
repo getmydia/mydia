@@ -3729,7 +3729,7 @@
 </code></pre></div>
 <h2 id="https-configuration">HTTPS Configuration</h2>
 <p>Set your public hostname. SSL termination is handled by your reverse proxy.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">PHX_HOST</span><span class="o">=</span>mydia.example.com
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">URL_HOST</span><span class="o">=</span>mydia.example.com
 </code></pre></div>
 <p>Links that Mydia hands out, such as the calendar feed and stream links, use the
 address you opened Mydia at. For that your proxy has to pass on the <code>Host</code> header,
@@ -3742,8 +3742,8 @@ you also open Mydia over plain http, for example by its IP address: signing in
 there would stop working.</p>
 <div class="admonition warning">
 <p class="admonition-title">OIDC login expects https</p>
-<p>The OIDC redirect URI is always <code>https://{PHX_HOST}/auth/oidc/callback</code>, whatever
-<code>URL_SCHEME</code> says, with <code>URL_HOST</code> in place of <code>PHX_HOST</code> when both are set. If you serve Mydia over plain http, set <code>OIDC_REDIRECT_URI</code>: see
+<p>The OIDC redirect URI is always <code>https://{URL_HOST}/auth/oidc/callback</code>, whatever
+<code>URL_SCHEME</code> says. If you serve Mydia over plain http, set <code>OIDC_REDIRECT_URI</code>: see
 <a href="../sso-oidc/#redirect-uri">SSO / OIDC</a>.</p>
 </div>
 <h2 id="live-updates">Live Updates</h2>

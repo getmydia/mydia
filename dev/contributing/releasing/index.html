@@ -3374,6 +3374,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#when-10-becomes-latest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When 1.0 becomes :latest
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-server-downloads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3780,6 +3791,17 @@
     <span class="md-ellipsis">
       
         Cutting a release
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-10-becomes-latest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When 1.0 becomes :latest
       
     </span>
   </a>
@@ -4215,6 +4237,13 @@ dispatch again. See "The Windows libmpv is a current shinchiro build" in
 <code>player/docs/packaging.md</code>.</p>
 <p>For a stable release it then deploys versioned documentation and the hosted web
 player (<code>web.mydia.dev</code>). Prereleases skip both.</p>
+<h3 id="when-10-becomes-latest">When 1.0 becomes <code>:latest</code></h3>
+<p>The Compose file in the README and on mydia.dev (<code>site/src/data/compose.ts</code>, with
+its test and <code>Install.astro</code>) runs <code>:latest</code>. While that is 0.21 it has to use the
+deprecated <code>SECRET_KEY_BASE</code>, <code>GUARDIAN_SECRET_KEY</code> and <code>PHX_HOST</code>, because 0.21
+reads nothing else for the secrets. Once 1.0 is published, change them to
+<code>SECRET_KEY</code>, <code>JWT_SECRET_KEY</code> and <code>URL_HOST</code>, drop the README's note about the new
+names, and delete this section.</p>
 <h3 id="the-server-downloads">The server downloads</h3>
 <table>
 <thead>

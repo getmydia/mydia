@@ -2093,6 +2093,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#deprecated-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecated Names
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4184,6 +4195,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#deprecated-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecated Names
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4217,12 +4239,12 @@
 </thead>
 <tbody>
 <tr>
-<td><code>SECRET_KEY_BASE</code></td>
+<td><code>SECRET_KEY</code></td>
 <td>Secret that signs cookies, sign-in state and stream links</td>
 <td>Generate with: <code>openssl rand -base64 48</code></td>
 </tr>
 <tr>
-<td><code>GUARDIAN_SECRET_KEY</code></td>
+<td><code>JWT_SECRET_KEY</code></td>
 <td>JWT signing key for authentication</td>
 <td>Generate with: <code>openssl rand -base64 48</code></td>
 </tr>
@@ -4231,8 +4253,10 @@
 <p>Both must be set to a non-empty value of at least 32 characters, and Mydia
 refuses to start otherwise with an error naming the variable. Set-but-blank
 counts as unset. The commands above produce 64 characters.
-<code>GUARDIAN_SECRET_KEY</code> is required in its own right and is never inherited from
-<code>SECRET_KEY_BASE</code>.</p>
+<code>JWT_SECRET_KEY</code> is required in its own right and is never inherited from
+<code>SECRET_KEY</code>.</p>
+<p>Before 1.0 these were <code>SECRET_KEY_BASE</code> and <code>GUARDIAN_SECRET_KEY</code>. See
+<a href="#deprecated-names">Deprecated Names</a>.</p>
 <h2 id="container-configuration">Container Configuration</h2>
 <table>
 <thead>
@@ -4286,8 +4310,8 @@ counts as unset. The commands above produce 64 characters.
 </thead>
 <tbody>
 <tr>
-<td><code>PHX_HOST</code></td>
-<td>Public hostname for the application. <code>URL_HOST</code> is the same setting and wins when both are set</td>
+<td><code>URL_HOST</code></td>
+<td>Public hostname for the application</td>
 <td><code>localhost</code></td>
 </tr>
 <tr>
@@ -4301,7 +4325,7 @@ counts as unset. The commands above produce 64 characters.
 <td><code>4443</code></td>
 </tr>
 <tr>
-<td><code>PHX_IP</code></td>
+<td><code>LISTEN_ADDRESS</code></td>
 <td>Address the HTTP and HTTPS servers listen on: <code>0.0.0.0</code> (every IPv4 address), <code>::</code> (IPv6 and IPv4) or one IPv4 address, such as <code>127.0.0.1</code>. Mydia refuses to start on anything else</td>
 <td><code>0.0.0.0</code></td>
 </tr>
@@ -4312,10 +4336,10 @@ counts as unset. The commands above produce 64 characters.
 </tr>
 </tbody>
 </table>
-<p><code>HOST</code> does not change the listening address. Use <code>PHX_IP</code>.</p>
+<p><code>HOST</code> does not change the listening address. Use <code>LISTEN_ADDRESS</code>.</p>
 <div class="admonition warning">
 <p class="admonition-title">URL_SCHEME does not change the OIDC redirect URI</p>
-<p>The OIDC redirect URI is always <code>https://{PHX_HOST}/auth/oidc/callback</code>
+<p>The OIDC redirect URI is always <code>https://{URL_HOST}/auth/oidc/callback</code>
 regardless of what you set here. If you serve Mydia over plain http, set
 <code>OIDC_REDIRECT_URI</code> explicitly. See
 <a href="../../how-to/sso-oidc/#redirect-uri">SSO / OIDC</a>.</p>
@@ -5711,12 +5735,12 @@ incompatible 4K file would otherwise ask of it. Also settable under <strong>Admi
 <td>-</td>
 </tr>
 <tr>
-<td><code>OBAN_POLL_INTERVAL</code></td>
+<td><code>JOBS_POLL_INTERVAL</code></td>
 <td>How often due background jobs are picked up, in milliseconds</td>
 <td><code>1000</code></td>
 </tr>
 <tr>
-<td><code>OBAN_MAX_AGE_DAYS</code></td>
+<td><code>JOBS_MAX_AGE_DAYS</code></td>
 <td>Days finished background jobs are kept</td>
 <td><code>7</code></td>
 </tr>
@@ -5724,6 +5748,58 @@ incompatible 4K file would otherwise ask of it. Also settable under <strong>Admi
 </table>
 <p>See <a href="../../how-to/backup-restore/">Backing Up and Restoring</a> for what the automatic backup does, where it writes, and what it does not protect you from.</p>
 <p>See <a href="../configuration/#configuration-precedence">Configuration</a> for how these variables interact with database settings and the YAML config file.</p>
+<h2 id="deprecated-names">Deprecated Names</h2>
+<p>Some variables were named after parts of the server that Mydia used before 1.0.
+They have new names. The old ones are deprecated, but they keep working and there
+is no plan to remove them, so an existing setup needs no change.</p>
+<div class="admonition warning">
+<p class="admonition-title">Check for a <code>SECRET_KEY</code> or <code>JWT_SECRET_KEY</code> you already set</p>
+<p>If the container already gets one of these for something else, for example from a
+shared <code>.env</code> file, Mydia now uses it instead of the old name. A different
+<code>SECRET_KEY</code> stops authenticator codes from working, and a different
+<code>JWT_SECRET_KEY</code> signs everyone out. Remove it, or give it the value of the old
+variable, before you upgrade.</p>
+</div>
+<table>
+<thead>
+<tr>
+<th>Deprecated</th>
+<th>Use instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SECRET_KEY_BASE</code></td>
+<td><code>SECRET_KEY</code></td>
+</tr>
+<tr>
+<td><code>GUARDIAN_SECRET_KEY</code></td>
+<td><code>JWT_SECRET_KEY</code></td>
+</tr>
+<tr>
+<td><code>PHX_HOST</code></td>
+<td><code>URL_HOST</code></td>
+</tr>
+<tr>
+<td><code>PHX_IP</code></td>
+<td><code>LISTEN_ADDRESS</code></td>
+</tr>
+<tr>
+<td><code>OBAN_POLL_INTERVAL</code></td>
+<td><code>JOBS_POLL_INTERVAL</code></td>
+</tr>
+<tr>
+<td><code>OBAN_MAX_AGE_DAYS</code></td>
+<td><code>JOBS_MAX_AGE_DAYS</code></td>
+</tr>
+</tbody>
+</table>
+<p>To switch, rename the variable and keep its value: with the same secrets, sign-ins
+and authenticator codes carry on working. When both names are set, the new one
+wins unless it is empty. Mydia lists the deprecated names it is using in the log when it starts.</p>
+<p>Mydia 0.21 and earlier, and 1.0.0-beta.1, read only the old names, apart from
+<code>URL_HOST</code>. Keep the old names for as long as you might go back to one of those
+versions.</p>
 
 
 

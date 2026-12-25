@@ -3798,8 +3798,8 @@ turn two-factor authentication off for them from <strong>Admin &gt; System &gt; 
 shield icon on their row). With no other admin available, use the command line:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>reset-2fa<span class="w"> </span>&lt;username&gt;
 </code></pre></div>
-<p>The authenticator secret is encrypted with a key derived from <code>SECRET_KEY_BASE</code>.
-Changing <code>SECRET_KEY_BASE</code> stops authenticator codes from working; recovery
+<p>The authenticator secret is encrypted with a key derived from <code>SECRET_KEY</code>.
+Changing <code>SECRET_KEY</code> stops authenticator codes from working; recovery
 codes keep working, and the user can set two-factor authentication up again.</p>
 <p>SSO users do not see this option. Their identity provider handles second factors.</p>
 <h3 id="passkeys">Passkeys</h3>

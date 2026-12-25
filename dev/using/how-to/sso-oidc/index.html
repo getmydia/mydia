@@ -4175,10 +4175,9 @@ in with its password first and use <strong>Link SSO account</strong> from Profil
 <li><code>email</code> - User email address</li>
 </ul>
 <h2 id="redirect-uri">Redirect URI</h2>
-<p>If you do not set one, Mydia derives the redirect URI from <code>PHX_HOST</code> (or
-<code>URL_HOST</code>, the same setting, which wins when both are set), always with https on
-the default port:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>https://{PHX_HOST}/auth/oidc/callback
+<p>If you do not set one, Mydia derives the redirect URI from <code>URL_HOST</code> (or
+its deprecated name <code>PHX_HOST</code>), always with https on the default port:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>https://{URL_HOST}/auth/oidc/callback
 </code></pre></div>
 <p><code>URL_SCHEME</code> and <code>PORT</code> do not enter into it: the scheme is always <code>https</code>.</p>
 <div class="admonition warning">
@@ -4220,7 +4219,7 @@ proxy that terminates TLS is the better answer where you have the choice.</p>
 <ol>
 <li>Check cookie settings</li>
 <li>Verify HTTPS configuration</li>
-<li>Check <code>PHX_HOST</code> (or <code>URL_HOST</code>, which wins when both are set) matches your domain</li>
+<li>Check <code>URL_HOST</code> (or its deprecated name <code>PHX_HOST</code>) matches your domain</li>
 </ol>
 <h2 id="testing">Testing</h2>
 <p>Verify the setup end to end before you rely on it:</p>

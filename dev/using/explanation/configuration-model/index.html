@@ -3697,7 +3697,7 @@ and it is the price of the feature.</p>
 listening address and the choice of database are fixed when the server starts,
 so the database layer has no say in them. The Settings page still lists the port
 and host. A value saved there is stored but does not move the server: use <code>PORT</code>
-and <code>PHX_IP</code>.</p>
+and <code>LISTEN_ADDRESS</code>.</p>
 <p><strong>Validation has to be forgiving.</strong> The merged configuration is validated before
 the server starts, which means a validation failure is a boot failure.
 That is the right place for validation, but it makes rejecting a bad value

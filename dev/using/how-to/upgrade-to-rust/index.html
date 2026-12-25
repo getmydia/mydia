@@ -3640,6 +3640,11 @@ your dump into a second database first, and give the copy its name:</p>
 </code></pre></div>
 <p>Keep <code>SECRET_KEY_BASE</code> and <code>GUARDIAN_SECRET_KEY</code> unchanged. Two-factor secrets
 are encrypted with the first, and signed-in devices are recognized by the second.</p>
+<p>The Rust server also has <a href="../../reference/environment-variables/#deprecated-names">new names</a>
+for these and a few other variables. The old names keep working, and 0.21 reads
+only them, so leave them as they are while you might still go back. If the
+container already gets a <code>SECRET_KEY</code> or <code>JWT_SECRET_KEY</code> meant for something else,
+remove it first: it would win over the old name.</p>
 <h2 id="switch">Switch</h2>
 <p>Change only the image (<code>master-pg</code> with PostgreSQL), then pull and start:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/getmydia/mydia:master</span>
