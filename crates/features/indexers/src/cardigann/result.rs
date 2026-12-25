@@ -1470,7 +1470,10 @@ fn map_category(row: &BTreeMap<String, String>, definition: &ParsedDefinition) -
     let mapped = if raw.is_empty() {
         None
     } else if !mappings.is_empty() {
-        map_site_category_to_torznab(raw, mappings)
+        // Prowlarr splits the value and keeps every category; a result here
+        // holds one, so the first mapped one it is.
+        raw.split(',')
+            .find_map(|site| map_site_category_to_torznab(site.trim(), mappings))
             .or_else(|| Some(i32::try_from(parse_integer(raw).unwrap_or(0)).unwrap_or(0)))
     } else {
         Some(i32::try_from(parse_integer(raw).unwrap_or(0)).unwrap_or(0))

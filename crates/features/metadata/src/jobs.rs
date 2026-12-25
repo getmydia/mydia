@@ -13,6 +13,7 @@ use std::sync::{Arc, LazyLock};
 use chrono::{Duration, NaiveDate};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::Clock;
+use mydia_core::error::{Classify, ErrorKind};
 use mydia_core::error_report::{ErrorReport, ErrorReporter, StackFrame, catch_panic};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
@@ -33,6 +34,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::content_rating;
+use crate::error::MetadataError;
 use crate::options::{FetchOptions, SeasonOptions, SeasonOrder};
 use crate::service::{Metadata, default_append_to_response};
 use crate::title_match;
@@ -847,7 +849,7 @@ async fn fetch_season_episodes(
     season_number: i32,
     tvdb_season_id: Option<i64>,
     original_language: Option<&str>,
-) -> Result<Vec<ProviderEpisode>, crate::error::MetadataError> {
+) -> Result<Vec<ProviderEpisode>, MetadataError> {
     metadata.invalidate_season(provider_id, i64::from(season_number), None, tvdb_season_id);
     let season = metadata
         .fetch_season(
@@ -861,6 +863,60 @@ async fn fetch_season_episodes(
         )
         .await?;
     Ok(season_to_episodes(&season, i64::from(season_number)))
+}
+
+/// Why one item's refresh failed.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum RefreshError {
+    /// The provider answered that it has no such title, which asking again
+    /// does not change.
+    #[error("{0}")]
+    TitleGone(String),
+    #[error("{0}")]
+    Failed(String),
+}
+
+impl Classify for RefreshError {
+    fn kind(&self) -> ErrorKind {
+        match self {
+            Self::TitleGone(_) => ErrorKind::NotFound,
+            Self::Failed(_) => ErrorKind::Internal,
+        }
+    }
+}
+
+impl RefreshError {
+    fn fetching(item: &media_items::Model, title: Ref, error: &MetadataError) -> Self {
+        if matches!(error, MetadataError::NotFound(_)) {
+            warn_title_gone(item, title);
+            Self::TitleGone(error.to_string())
+        } else {
+            Self::Failed(error.to_string())
+        }
+    }
+}
+
+/// Deviation from Elixir, which retries a deleted title like an outage: a job
+/// whose title is gone is cancelled, not failed. A cancelled job is not tried
+/// again and not reported as an application error, and `/admin/jobs` keeps
+/// the reason.
+impl From<RefreshError> for Outcome {
+    fn from(error: RefreshError) -> Self {
+        match error {
+            RefreshError::TitleGone(reason) => Self::Cancel(reason),
+            RefreshError::Failed(reason) => Self::Error(reason),
+        }
+    }
+}
+
+fn warn_title_gone(item: &media_items::Model, title: Ref) {
+    tracing::warn!(
+        media_item_id = %item.id.0,
+        title = %item.title,
+        provider = ?title.provider,
+        provider_id = title.id,
+        "The metadata provider has no such title any more; keeping the stored metadata"
+    );
 }
 
 /// `Mydia.Jobs.MetadataRefresh`.
@@ -899,9 +955,12 @@ impl MetadataRefreshWorker {
         fetch_episodes: bool,
         recover_by_title: bool,
         force: bool,
-    ) -> Result<usize, String> {
+    ) -> Result<usize, RefreshError> {
         let Some(kind) = MediaKind::parse(&item.r#type) else {
-            return Err(format!("unsupported media type {}", item.r#type));
+            return Err(RefreshError::Failed(format!(
+                "unsupported media type {}",
+                item.r#type
+            )));
         };
 
         let resolved = match resolve_provider(item) {
@@ -913,20 +972,21 @@ impl MetadataRefreshWorker {
         };
 
         let Some((provider_id, provider)) = resolved else {
-            return Err("missing_provider_id".to_owned());
+            return Err(RefreshError::Failed("missing_provider_id".to_owned()));
         };
 
         let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
+        let title = Ref {
+            provider,
+            id: provider_id,
+        };
         // `Refresh.fetch/5` calls uncached `Metadata.fetch_by_ref/3`, so a
         // manual or scheduled refresh inside the hour never reads a warm
         // details cache.
         let fetched = self
             .metadata
             .fetch_by_ref(
-                Ref {
-                    provider,
-                    id: provider_id,
-                },
+                title,
                 &FetchOptions {
                     media_type: Some(kind),
                     append_to_response: Some(default_append_to_response(kind)),
@@ -935,7 +995,7 @@ impl MetadataRefreshWorker {
                 },
             )
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| RefreshError::fetching(item, title, &e))?;
 
         let content_rating_age = content_rating::min_age(fetched.content_rating.as_deref());
         let year = fetched.year.or_else(|| {
@@ -985,7 +1045,7 @@ impl MetadataRefreshWorker {
                 },
             )
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| RefreshError::Failed(e.to_string()))?;
 
         let mut episode_count = 0usize;
         if fetch_episodes && kind == MediaKind::TvShow {
@@ -1119,7 +1179,7 @@ impl MetadataRefreshWorker {
         };
         match self.refresh_one(&item, fetch_episodes, true, false).await {
             Ok(_) => Outcome::Ok,
-            Err(reason) => Outcome::Error(reason),
+            Err(error) => error.into(),
         }
     }
 
@@ -1148,7 +1208,11 @@ impl MetadataRefreshWorker {
                 self.reporter.as_ref(),
                 METADATA_REFRESH.name,
                 item.id.0,
-                self.refresh_one(item, true, true, false),
+                async {
+                    self.refresh_one(item, true, true, false)
+                        .await
+                        .map_err(|error| error.to_string())
+                },
             )
             .await
             {
@@ -1593,6 +1657,12 @@ impl Worker for ContentRatingFetchWorker {
                             }
                         }
                     }
+                    // As final as an answer without a rating (Elixir counts
+                    // it as a relay error, so one deleted title fails every
+                    // pass).
+                    Err(MetadataError::NotFound(_)) => {
+                        warn_title_gone(item, Ref::tmdb(i64::from(tmdb_id)));
+                    }
                     Err(reason) => {
                         tracing::warn!(
                             media_item_id = %item.id.0,
@@ -1749,14 +1819,15 @@ impl EpisodeFetchWorker {
         provider_id: i64,
     ) -> Result<usize, Outcome> {
         let season_order = item.season_order.as_deref().and_then(SeasonOrder::parse);
+        let show = Ref {
+            provider,
+            id: provider_id,
+        };
         // `EpisodeSync` fetches the show through uncached `Metadata.fetch_by_ref/3`.
         let fetched = match self
             .metadata
             .fetch_by_ref(
-                Ref {
-                    provider,
-                    id: provider_id,
-                },
+                show,
                 &FetchOptions {
                     media_type: Some(MediaKind::TvShow),
                     append_to_response: Some(default_append_to_response(MediaKind::TvShow)),
@@ -1767,7 +1838,7 @@ impl EpisodeFetchWorker {
             .await
         {
             Ok(m) => m,
-            Err(e) => return Err(Outcome::Error(e.to_string())),
+            Err(e) => return Err(RefreshError::fetching(item, show, &e).into()),
         };
 
         // Every season the show lists is fetched, specials (season 0) included.

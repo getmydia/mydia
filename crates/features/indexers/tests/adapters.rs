@@ -1112,7 +1112,7 @@ fn cardigann_template_and_filters() {
 fn category_mapping_matches_elixir_examples() {
     assert_eq!(
         category::categories_for_type("movies"),
-        vec![2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070]
+        vec![2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080]
     );
     assert_eq!(category::category_name(3040), "Audio/Lossless");
     assert_eq!(category::category_name(1080), "Console/PS3");
@@ -1122,6 +1122,11 @@ fn category_mapping_matches_elixir_examples() {
     assert_eq!(category::category_id_from_name("Movies/HD"), Some(2040));
     assert_eq!(category::category_id_from_name("TV/WebDL"), Some(5010));
     assert_eq!(category::category_id_from_name("PC/Games"), Some(4050));
+    // Prowlarr's names that Elixir's table lacks.
+    assert_eq!(category::category_id_from_name("Movies/WEB-DL"), Some(2080));
+    assert_eq!(category::category_name(2080), "Movies/WEB-DL");
+    assert_eq!(category::category_id_from_name("Books/Mags"), Some(7040));
+    assert_eq!(category::category_id_from_name("XXX/Other"), Some(6070));
     assert_eq!(category::category_id_from_name("Unknown"), None);
     let mappings = vec![
         category::CategoryMappingEntry {
@@ -1147,7 +1152,30 @@ fn category_mapping_matches_elixir_examples() {
         category::map_site_category_desc_to_torznab(Some("anime"), &mappings),
         Some(5070)
     );
-    assert_eq!(category::all_categories().len(), 48 + 23);
+    // An entry whose Torznab name is unknown does not hide a later usable one.
+    let unknown_first = [
+        category::CategoryMappingEntry {
+            id: Some("films".to_owned()),
+            cat: Some("Movies/Nowhere".to_owned()),
+            desc: None,
+        },
+        category::CategoryMappingEntry {
+            id: Some("Films".to_owned()),
+            cat: Some("Movies".to_owned()),
+            desc: None,
+        },
+    ];
+    assert_eq!(
+        category::map_site_category_to_torznab("films", &unknown_first),
+        Some(2000)
+    );
+    let catalog = category::all_categories();
+    assert_eq!(catalog.len(), 49 + 23);
+    assert!(
+        catalog
+            .iter()
+            .any(|entry| entry.id == 2080 && entry.name == "Movies/WEB-DL")
+    );
 }
 
 #[test]
@@ -1455,6 +1483,58 @@ async fn cardigann_search_drops_invalid_releases_unless_interactive() {
     .await
     .unwrap();
     assert_eq!(interactive.results.len(), 3);
+}
+
+/// An indexer whose releases are all dropped says so once, not on every
+/// search, and again only after it returned something in between.
+#[tokio::test]
+async fn a_search_that_drops_everything_warns_once_until_it_recovers() {
+    let unmapped = INVALID_ROWS_PAGE.replace(r#"<td class="cat">10</td>"#, "<td>none</td>");
+    let page = Arc::new(Mutex::new(unmapped.clone()));
+    let answer = page.clone();
+    let server = FakeServer::start(FakeServer::handler(move |_| {
+        common::xml_response(200, answer.lock().unwrap().clone())
+    }))
+    .await;
+    let yaml = cardigann_simple_yaml(&server.base, "warnonce", "search/{{ .Keywords }}", "", "");
+    let parsed = cardigann::parse_definition(&yaml).unwrap();
+    let net = Client::direct();
+    let config = CardigannConfig::new("Warn Once", None);
+    let search = async || {
+        let (found, log) = common::capture_logs(search_defined(
+            &net,
+            &parsed,
+            &config,
+            "valid",
+            &SearchOptions::default(),
+        ))
+        .await;
+        let warnings = log
+            .lines()
+            .filter(|line| line.contains("WARN") && line.contains("Warn Once dropped"))
+            .count();
+        (found.unwrap().results.len(), warnings)
+    };
+
+    assert_eq!(search().await, (0, 1));
+    assert_eq!(search().await, (0, 0));
+    INVALID_ROWS_PAGE.clone_into(&mut page.lock().unwrap());
+    assert_eq!(search().await, (1, 0), "a partial drop is no warning");
+    *page.lock().unwrap() = unmapped;
+    assert_eq!(search().await, (0, 1));
+
+    // Another definition with the same name has its own state.
+    let mut twin = parsed.clone();
+    twin.id = "warntwin".to_owned();
+    let (_, log) = common::capture_logs(search_defined(
+        &net,
+        &twin,
+        &config,
+        "valid",
+        &SearchOptions::default(),
+    ))
+    .await;
+    assert!(log.contains("WARN") && log.contains("Warn Once dropped all"));
 }
 
 #[tokio::test]

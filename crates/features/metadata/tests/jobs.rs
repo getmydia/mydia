@@ -1368,6 +1368,87 @@ async fn content_rating_fetch_and_age_backfill_walk_unrated_items_and_retry_rela
     }
 }
 
+/// A title its provider deleted: the relay's 404 is a definite answer, so the
+/// jobs neither retry nor fail, and the item keeps what is stored.
+#[tokio::test]
+async fn a_title_the_provider_deleted_is_not_a_transient_failure() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let gone = Uuid::new_v4();
+        let gone_show = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let stored = json!({"provider_id": "990001", "overview": "A lighthouse."}).to_string();
+        let blank = json!({"provider_id": "603"}).to_string();
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata_source, metadata, monitored, inserted_at, updated_at) \
+                 VALUES ('{gone}', 'movie', 'Copper Lantern', 990001, 'tmdb', '{stored}', TRUE, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+                 VALUES ('{gone_show}', 'tv_show', 'Harbor Lights', 990002, 'tvdb', FALSE, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata_source, metadata, monitored, inserted_at, updated_at) \
+                 VALUES ('{other}', 'movie', 'Paper Lanterns', 603, 'tmdb', '{blank}', TRUE, '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+
+        // The rating pass skips the deleted title and fills the other one.
+        let ratings = ContentRatingFetchWorker::new(env.metadata(), env.library());
+        let pass = dummy_job(CONTENT_RATING_FETCH.name, json!({"delay_ms": 0}), json!({}));
+        assert_eq!(ratings.perform(&pass).await, Outcome::Ok);
+        let item = env
+            .library()
+            .item_for(&system_principal(), other)
+            .await
+            .unwrap();
+        assert!(item.content_rating_age.is_some());
+
+        let refresh =
+            MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        let one = |id: Uuid| {
+            dummy_job(
+                METADATA_REFRESH.name,
+                json!({"media_item_id": id.to_string()}),
+                json!({}),
+            )
+        };
+        assert_eq!(
+            refresh.perform(&one(gone)).await,
+            Outcome::Cancel("Media not found: 990001".to_owned())
+        );
+        let episodes =
+            EpisodeFetchWorker::new(env.metadata(), env.library(), env.state.events.clone());
+        assert_eq!(
+            episodes.perform(&one(gone_show)).await,
+            Outcome::Cancel("TVDB series not found: 990002".to_owned())
+        );
+        let item = env
+            .library()
+            .item_for(&system_principal(), gone)
+            .await
+            .unwrap();
+        assert_eq!(item.title, "Copper Lantern");
+        assert_eq!(item.tmdb_id, Some(990_001));
+        assert!(item.metadata.unwrap().contains("A lighthouse."));
+
+        // An outage, a rate limit or a dead relay still fails, to be retried.
+        for status in [429, 500, 503] {
+            env.relay.fail("/tmdb/movies/990001", status);
+            assert!(
+                matches!(refresh.perform(&one(gone)).await, Outcome::Error(_)),
+                "{status}"
+            );
+            assert!(
+                matches!(ratings.perform(&pass).await, Outcome::Error(_)),
+                "{status}"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn episode_fetch_discards_missing_or_movie_fetches_seasons_and_checks_pending() {
     for backend in backends() {
