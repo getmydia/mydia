@@ -39,7 +39,8 @@ use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use mydia_indexers::IndexersFeature;
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput};
 use mydia_indexers::hooks::{
-    DownloadGrab, FilePreviewError, GrabError, GrabTarget, ManualSearchDownloads, TrackerGrabCounts,
+    AutoGrabError, DownloadGrab, FilePreviewError, GrabError, GrabTarget, ManualSearchDownloads,
+    TrackerGrabCounts,
 };
 use mydia_indexers::model::{
     BlockingDownload, GrabDownload, ManualFilePreview, ManualGrabInput, ManualGrabOutcome,
@@ -556,7 +557,11 @@ struct FakeGrab {
 
 #[async_trait]
 impl DownloadGrab for FakeGrab {
-    async fn initiate(&self, _result: &SearchResult, _target: &GrabTarget) -> Result<(), String> {
+    async fn initiate(
+        &self,
+        _result: &SearchResult,
+        _target: &GrabTarget,
+    ) -> Result<(), AutoGrabError> {
         Ok(())
     }
 

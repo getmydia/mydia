@@ -60,7 +60,7 @@ pub mod upgrade_hooks;
 
 pub use error::IndexerError;
 pub use hooks::{
-    DownloadGrab, GrabError, GrabTarget, ManualSearchDownloads, ReleaseBlacklist,
+    AutoGrabError, DownloadGrab, GrabError, GrabTarget, ManualSearchDownloads, ReleaseBlacklist,
     TrackerGrabCounts, TrackerGrabRecency, UpgradeFinalize,
 };
 pub use model::{

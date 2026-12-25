@@ -37,12 +37,24 @@ pub enum ClientError {
     InvalidTorrent(String),
     #[error("{0}")]
     DuplicateTorrent(String),
+    /// A magnet's file list could not be found in time while the client was
+    /// answering: nobody is sharing the torrent.
+    #[error("{0}")]
+    NoMetadata(String),
+    /// The torrent's files are already on disk and the client does not own
+    /// them.
+    #[error("{0}")]
+    FileExists(String),
     #[error("{0}")]
     InsufficientSpace(String),
     #[error("{0}")]
     InvalidConfig(String),
     #[error("{0}")]
     ApiError(String),
+    /// The client answered but can take nothing at the moment, whatever the
+    /// release: a request, slot or quota limit, or a disk it cannot write to.
+    #[error("{0}")]
+    Limited(String),
     #[error("{0}")]
     NetworkError(String),
     #[error("{0}")]
@@ -66,6 +78,10 @@ impl ClientError {
 
     pub fn api_error(message: impl Into<String>) -> Self {
         Self::ApiError(message.into())
+    }
+
+    pub fn limited(message: impl Into<String>) -> Self {
+        Self::Limited(message.into())
     }
 
     pub fn authentication_failed(message: impl Into<String>) -> Self {
@@ -108,9 +124,11 @@ impl ClientError {
             Self::NotFound(_) => "Not found",
             Self::InvalidTorrent(_) => "Invalid torrent",
             Self::DuplicateTorrent(_) => "Duplicate torrent",
+            Self::NoMetadata(_) => "No metadata",
+            Self::FileExists(_) => "File exists",
             Self::InsufficientSpace(_) => "Insufficient space",
             Self::InvalidConfig(_) => "Invalid config",
-            Self::ApiError(_) => "Api error",
+            Self::ApiError(_) | Self::Limited(_) => "Api error",
             Self::NetworkError(_) => "Network error",
             Self::ParseError(_) => "Parse error",
             Self::Unsupported(_) => "Unsupported",
@@ -124,12 +142,16 @@ impl Classify for ClientError {
         match self {
             Self::NotFound(_) => ErrorKind::NotFound,
             Self::InvalidTorrent(_) | Self::InvalidConfig(_) => ErrorKind::Invalid,
-            Self::DuplicateTorrent(_) | Self::InsufficientSpace(_) => ErrorKind::Conflict,
+            Self::DuplicateTorrent(_) | Self::FileExists(_) | Self::InsufficientSpace(_) => {
+                ErrorKind::Conflict
+            }
             Self::AuthenticationFailed(_)
+            | Self::NoMetadata(_)
             | Self::ConnectionFailed(_)
             | Self::Timeout(_)
             | Self::NetworkError(_)
-            | Self::ApiError(_) => ErrorKind::Unavailable,
+            | Self::ApiError(_)
+            | Self::Limited(_) => ErrorKind::Unavailable,
             Self::ParseError(_) | Self::Unsupported(_) => ErrorKind::Internal,
         }
     }

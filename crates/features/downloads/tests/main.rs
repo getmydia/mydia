@@ -88,3 +88,6 @@ mod untracked;
 
 #[path = "upgrades.rs"]
 mod upgrades;
+
+#[path = "settled_releases.rs"]
+mod settled_releases;

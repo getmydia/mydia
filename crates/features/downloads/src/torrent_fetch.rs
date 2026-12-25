@@ -17,7 +17,7 @@ use mydia_indexers::service::IndexersService;
 use mydia_net::{Client, Method, RawReply, RawRequest};
 use regex::Regex;
 
-use crate::blacklist::{BanOptions, normalize_indexer};
+use crate::blacklist::BanOptions;
 use crate::clients::torrent_hash;
 use crate::error::DownloadsError;
 use crate::model::{Protocol, TorrentInput};
@@ -542,38 +542,12 @@ impl Downloads {
             banned_indexer = %ban.indexer,
             "Blocked grab: infohash is blacklisted"
         );
-        let fallback = crate::blacklist::fallback_guid(
-            Some(result.indexer.as_str()),
-            Some(result.title.as_str()),
-            Some(result.size),
-        );
-        let guid = result
-            .guid
-            .as_deref()
-            .filter(|guid| !guid.is_empty())
-            .map_or_else(|| fallback.clone(), str::to_owned);
         let opts = BanOptions {
             expires_at: Some(ban.expires_at),
-            info_hash: Some(hash),
-            fallback_guid: Some(fallback),
             ..BanOptions::default()
         };
-        if let Err(error) = self
-            .add_blacklist(
-                &normalize_indexer(&result.indexer),
-                &guid,
-                &result.title,
-                &ban.failure_reason,
-                &opts,
-            )
-            .await
-        {
-            tracing::warn!(
-                indexer = %result.indexer,
-                %error,
-                "Could not record the ban under this indexer"
-            );
-        }
-        Err(DownloadsError::conflict("blacklisted"))
+        self.ban_result(result, Some(hash), &ban.failure_reason, opts)
+            .await;
+        Err(DownloadsError::release("blacklisted"))
     }
 }

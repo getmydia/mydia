@@ -188,6 +188,70 @@ impl Library {
         Ok(rows.into_iter().map(|id| id.0).collect())
     }
 
+    /// Whether this release brought the item an extra and no film: a file
+    /// imported as the film, then marked by its length or by the operator, and
+    /// no other that is still known, trashed ones included. A file is the
+    /// release's when one of `download_ids` imported it, or by its torrent once
+    /// the download row is gone. Extras found by the scanner (trailers and the
+    /// like) do not count.
+    pub async fn release_left_only_extras(
+        &self,
+        media_item_id: Uuid,
+        download_ids: &[Uuid],
+        info_hash: Option<&str>,
+    ) -> Result<bool, LibraryError> {
+        let provenance = |key| {
+            json_text(
+                self.db.backend(),
+                Expr::col((media_files::Entity, media_files::Column::Metadata)),
+                &[key],
+            )
+        };
+        let hashes = info_hash
+            .into_iter()
+            .flat_map(|hash| [hash.to_ascii_lowercase(), hash.to_ascii_uppercase()]);
+        let files: Vec<(Option<String>, Option<String>)> = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::ExtraKind)
+            .column(media_files::Column::ExtraSource)
+            .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
+            .filter(
+                provenance("imported_from_download_id")
+                    .is_in(download_ids.iter().map(Uuid::to_string))
+                    .or(provenance("download_client_id").is_in(hashes)),
+            )
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        let demoted = |source: Option<&str>| matches!(source, Some("duration" | "operator"));
+        Ok(files.iter().all(|(kind, _)| kind.is_some())
+            && files.iter().any(|(_, source)| demoted(source.as_deref())))
+    }
+
+    /// Of `episode_ids`, those without a file of their own, in the order given.
+    pub async fn episodes_without_file(
+        &self,
+        episode_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, LibraryError> {
+        let mut have = self.episodes_with_version_file(episode_ids).await?;
+        let keys = episode_ids.iter().copied().map(DbUuid);
+        let direct: Vec<Option<DbUuid>> = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::EpisodeId)
+            .filter(media_files::Column::TrashedAt.is_null())
+            .filter(media_files::Column::ExtraKind.is_null())
+            .filter(media_files::Column::EpisodeId.is_in(keys))
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        have.extend(direct.into_iter().flatten().map(|id| id.0));
+        Ok(episode_ids
+            .iter()
+            .copied()
+            .filter(|id| !have.contains(id))
+            .collect())
+    }
+
     /// `DownloadImports.count_imported_files_by_download/1`: untrashed
     /// imported files per download id. Downloads with no imported files are
     /// absent from the map.

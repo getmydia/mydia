@@ -60,11 +60,39 @@ pub trait ReleaseBlacklist: Send + Sync {
     async fn reject(&self, results: Vec<SearchResult>) -> Result<Vec<SearchResult>, String>;
 }
 
+/// Why an automatic grab did not start a download, which decides what the
+/// search does next. Each carries the reason text.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AutoGrabError {
+    /// The target needs no grab now: its download is under way, waits for the
+    /// operator, or it already has files. Nothing failed.
+    #[error("{0}")]
+    NotNeeded(String),
+    /// This release's torrent is downloading for another title or episode, or
+    /// belongs to an old download that is still listed.
+    /// Nothing failed, and another release may be grabbed.
+    #[error("{0}")]
+    InUse(String),
+    /// This release could not be grabbed; another one may be.
+    #[error("{0}")]
+    Release(String),
+    /// Nothing can be grabbed at the moment (no client, client unreachable,
+    /// VPN not ready, disk full). It says nothing about the release.
+    #[error("{0}")]
+    Unavailable(String),
+}
+
 /// Initiate a download for the best ranked result
 /// (`Mydia.Downloads.initiate_download/2`).
 #[async_trait]
 pub trait DownloadGrab: Send + Sync {
-    async fn initiate(&self, result: &SearchResult, target: &GrabTarget) -> Result<(), String>;
+    /// The implementation bans a release it finds unusable, so that later
+    /// searches filter it out through [`ReleaseBlacklist`].
+    async fn initiate(
+        &self,
+        result: &SearchResult,
+        target: &GrabTarget,
+    ) -> Result<(), AutoGrabError>;
 
     /// A manual grab from the manual search dialog (`Downloads.grab_async/2`):
     /// creates the optimistic client-less download row with `manual: true`

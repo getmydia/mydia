@@ -30,7 +30,7 @@ use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_indexers::IndexersFeature;
 use mydia_indexers::backoff::SearchBackoffs;
 use mydia_indexers::configs::{ConfigStore, IndexerConfigInput};
-use mydia_indexers::hooks::{DownloadGrab, FilePreviewError, GrabError, GrabTarget};
+use mydia_indexers::hooks::{AutoGrabError, DownloadGrab, FilePreviewError, GrabError, GrabTarget};
 use mydia_indexers::jobs::{
     self, MOVIE_SEARCH, SearchLimits, TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
 };
@@ -124,7 +124,11 @@ struct RecordingGrab {
 
 #[async_trait]
 impl DownloadGrab for RecordingGrab {
-    async fn initiate(&self, result: &SearchResult, target: &GrabTarget) -> Result<(), String> {
+    async fn initiate(
+        &self,
+        result: &SearchResult,
+        target: &GrabTarget,
+    ) -> Result<(), AutoGrabError> {
         self.calls
             .lock()
             .unwrap()

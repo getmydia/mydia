@@ -180,8 +180,9 @@ pub(crate) fn download_initiation_failed(
 ) {
     let reason = match reason {
         "no_clients_configured" => "No download clients configured",
-        "duplicate_download" => "Download already exists",
-        "already_have_files" => "Files already exist",
+        "only_extras" => "The release only had an extra in it, not the film",
+        "already_imported" => "Already imported, without the missing episode",
+        "blacklisted" => "The release is blocked",
         "no_suitable_client" => "No suitable download client found",
         other => other.strip_prefix("client_error: ").unwrap_or(other),
     };

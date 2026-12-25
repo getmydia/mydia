@@ -35,8 +35,8 @@ use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput}
 use mydia_indexers::definitions::{self, Definitions};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
 use mydia_indexers::hooks::{
-    DownloadGrab, FilePreviewError, GrabError, GrabTarget, ReleaseBlacklist, TrackerGrabCounts,
-    UpgradeFinalize,
+    AutoGrabError, DownloadGrab, FilePreviewError, GrabError, GrabTarget, ReleaseBlacklist,
+    TrackerGrabCounts, UpgradeFinalize,
 };
 use mydia_indexers::jobs::{
     self, CARDIGANN_HEALTH_CHECK, DEFINITION_SYNC, INDEXER_STATS_CLEANUP, MOVIE_SEARCH,
@@ -630,7 +630,11 @@ struct RecordingGrab {
 
 #[async_trait::async_trait]
 impl DownloadGrab for RecordingGrab {
-    async fn initiate(&self, result: &SearchResult, target: &GrabTarget) -> Result<(), String> {
+    async fn initiate(
+        &self,
+        result: &SearchResult,
+        target: &GrabTarget,
+    ) -> Result<(), AutoGrabError> {
         self.calls
             .lock()
             .unwrap()
@@ -1095,21 +1099,33 @@ impl ReleaseBlacklist for RecordingBlacklist {
     }
 }
 
+/// Answers the releases named in `failures` with their error and grabs the
+/// rest.
+#[derive(Default)]
 struct FailingGrab {
-    reason: String,
+    failures: Vec<(&'static str, AutoGrabError)>,
+    calls: Mutex<Vec<String>>,
 }
 
 #[async_trait::async_trait]
 impl DownloadGrab for FailingGrab {
-    async fn initiate(&self, _result: &SearchResult, _target: &GrabTarget) -> Result<(), String> {
-        Err(self.reason.clone())
+    async fn initiate(
+        &self,
+        result: &SearchResult,
+        _target: &GrabTarget,
+    ) -> Result<(), AutoGrabError> {
+        self.calls.lock().unwrap().push(result.title.clone());
+        self.failures
+            .iter()
+            .find(|(title, _)| result.title == *title)
+            .map_or(Ok(()), |(_, error)| Err(error.clone()))
     }
 
     async fn initiate_manual(
         &self,
         _request: &ManualGrabInput,
     ) -> Result<ManualGrabOutcome, GrabError> {
-        Err(GrabError::Conflict(self.reason.clone()))
+        Err(GrabError::Internal("never grabbed manually".to_owned()))
     }
 
     async fn file_choice_available(&self) -> bool {
@@ -1295,7 +1311,11 @@ async fn automatic_search_filters_blacklist_and_emits_download_failed_on_grab_er
             let hook: Arc<dyn ReleaseBlacklist> = blacklist.clone();
             services.insert(hook).unwrap();
             let hook: Arc<dyn DownloadGrab> = Arc::new(FailingGrab {
-                reason: "duplicate_download".to_owned(),
+                failures: vec![(
+                    "The Matrix 1999 1080p WEB-DL x264",
+                    AutoGrabError::Unavailable("no_clients_configured".to_owned()),
+                )],
+                ..FailingGrab::default()
             });
             services.insert(hook).unwrap();
         });
@@ -1337,12 +1357,169 @@ async fn automatic_search_filters_blacklist_and_emits_download_failed_on_grab_er
             .unwrap();
         assert_eq!(failed.category, "downloads");
         assert_eq!(failed.severity.as_str(), "error");
-        assert_eq!(failed.metadata["error_reason"], "Download already exists");
-        assert_eq!(failed.metadata["error_message"], "Download already exists");
+        assert_eq!(
+            failed.metadata["error_reason"],
+            "No download clients configured"
+        );
+        assert_eq!(
+            failed.metadata["error_message"],
+            "No download clients configured"
+        );
         assert_eq!(
             failed.metadata["selected_release"],
             "The Matrix 1999 1080p WEB-DL x264"
         );
+    }
+}
+
+const HARBOR_BLURAY: &str = "Glass Harbor 2021 1080p BluRay x264";
+const HARBOR_720: &str = "Glass Harbor 2021 720p BluRay x264";
+
+/// One hourly sweep over a movie with four releases, of which `HARBOR_BLURAY`
+/// then `HARBOR_720` rank best, against a client answering with `failures`.
+async fn sweep_with_failures(
+    backend: mydia_db::Backend,
+    failures: Vec<(&'static str, AutoGrabError)>,
+) -> (
+    Vec<String>,
+    Vec<ActivityRecord>,
+    Option<(i32, Option<String>)>,
+) {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(
+            200,
+            torznab_xml(&[
+                (HARBOR_BLURAY, "first", 900, None),
+                (HARBOR_720, "second", 800, None),
+                ("Glass Harbor 2021 1080p WEB-DL x264", "third", 700, None),
+                ("Glass Harbor 2021 720p WEB-DL x264", "fourth", 600, None),
+            ]),
+        )
+    }))
+    .await;
+    let env = common::test_env(backend, &[], "").await;
+    create_jackett(&env, &server.base).await;
+    let movie_id = Uuid::new_v4();
+    insert_media_item_year(env.db.db(), movie_id, "movie", "Glass Harbor", 2021, true).await;
+    let grab = Arc::new(FailingGrab {
+        failures,
+        ..FailingGrab::default()
+    });
+    let (state, events) = build_state_with(&env, |services, _| {
+        let hook: Arc<dyn DownloadGrab> = grab.clone();
+        services.insert(hook).unwrap();
+    });
+    let mut activity = events.subscribe::<ActivityRecord>();
+    let worker = jobs::workers(&state)
+        .into_iter()
+        .find(|w| w.def().name == MOVIE_SEARCH.name)
+        .unwrap();
+    let outcome = worker
+        .perform(&job(MOVIE_SEARCH.name, json!({"mode": "all_monitored"})))
+        .await;
+    assert_eq!(outcome, mydia_jobs::Outcome::Ok);
+    let backoff = SearchBackoffs::new(env.db.db().clone())
+        .get("movie", movie_id, None)
+        .await
+        .unwrap()
+        .map(|row| (row.failure_count, row.last_failure_reason));
+    let calls = grab.calls.lock().unwrap().clone();
+    (calls, drain_activity(&mut activity), backoff)
+}
+
+fn failed_releases(records: &[ActivityRecord]) -> Vec<&str> {
+    records
+        .iter()
+        .filter(|record| record.kind == "download.failed")
+        .filter_map(|record| record.metadata["selected_release"].as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_release_that_cannot_be_grabbed_gives_way_to_the_next() {
+    for backend in backends() {
+        let dead = AutoGrabError::Release("client_error: No metadata: timed out".to_owned());
+        let (calls, records, backoff) =
+            sweep_with_failures(backend, vec![(HARBOR_BLURAY, dead)]).await;
+        assert_eq!(calls, [HARBOR_BLURAY, HARBOR_720], "{backend:?}");
+        assert_eq!(failed_releases(&records), [HARBOR_BLURAY]);
+        assert_eq!(backoff, None);
+    }
+}
+
+#[tokio::test]
+async fn a_search_whose_releases_all_fail_stops_after_three_and_backs_off() {
+    for backend in backends() {
+        let dead = || AutoGrabError::Release("only_extras".to_owned());
+        let (calls, records, backoff) = sweep_with_failures(
+            backend,
+            vec![
+                (HARBOR_BLURAY, dead()),
+                (HARBOR_720, dead()),
+                ("Glass Harbor 2021 1080p WEB-DL x264", dead()),
+                ("Glass Harbor 2021 720p WEB-DL x264", dead()),
+            ],
+        )
+        .await;
+        assert_eq!(calls.len(), 3, "{backend:?}: {calls:?}");
+        assert_eq!(failed_releases(&records).len(), 3);
+        assert_eq!(backoff, Some((1, Some("grab_failed".to_owned()))));
+        assert!(
+            !records
+                .iter()
+                .any(|record| record.kind == "search.filtered_out"),
+            "{records:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_download_under_way_is_not_reported_as_a_failure() {
+    for backend in backends() {
+        let tracked = AutoGrabError::NotNeeded("already_tracked".to_owned());
+        let (calls, records, backoff) =
+            sweep_with_failures(backend, vec![(HARBOR_BLURAY, tracked)]).await;
+        assert_eq!(calls, [HARBOR_BLURAY], "{backend:?}");
+        assert!(failed_releases(&records).is_empty(), "{records:?}");
+        assert_eq!(backoff, None);
+    }
+}
+
+#[tokio::test]
+async fn a_release_in_use_for_another_title_gives_way_without_a_failure() {
+    for backend in backends() {
+        let in_use = || AutoGrabError::InUse("downloading_for_another_title".to_owned());
+        let (calls, records, backoff) =
+            sweep_with_failures(backend, vec![(HARBOR_BLURAY, in_use())]).await;
+        assert_eq!(calls, [HARBOR_BLURAY, HARBOR_720], "{backend:?}");
+        assert!(failed_releases(&records).is_empty(), "{records:?}");
+        assert_eq!(backoff, None);
+
+        let (calls, records, backoff) = sweep_with_failures(
+            backend,
+            vec![
+                (HARBOR_BLURAY, in_use()),
+                (HARBOR_720, in_use()),
+                ("Glass Harbor 2021 1080p WEB-DL x264", in_use()),
+                ("Glass Harbor 2021 720p WEB-DL x264", in_use()),
+            ],
+        )
+        .await;
+        assert_eq!(calls.len(), 3, "{backend:?}: {calls:?}");
+        assert!(failed_releases(&records).is_empty(), "{records:?}");
+        assert_eq!(backoff, None);
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_is_down_costs_the_movie_nothing() {
+    for backend in backends() {
+        let down = AutoGrabError::Unavailable("client_error: Connection failed: VPN".to_owned());
+        let (calls, records, backoff) =
+            sweep_with_failures(backend, vec![(HARBOR_BLURAY, down)]).await;
+        assert_eq!(calls, [HARBOR_BLURAY], "{backend:?}");
+        assert_eq!(failed_releases(&records), [HARBOR_BLURAY]);
+        assert_eq!(backoff, None);
     }
 }
 

@@ -124,7 +124,7 @@ pub(crate) fn status_error(reply: &RawReply, context: &str) -> ClientError {
         return ClientError::not_found("Torrent not found");
     }
     if status == 429 {
-        return ClientError::api_error(format!("{context}: rate-limited"));
+        return ClientError::limited(format!("{context}: rate-limited"));
     }
     if (500..600).contains(&status) {
         return ClientError::network_error(format!("{context}: HTTP {status}"));
