@@ -4796,14 +4796,9 @@ mod relay_map_tests {
     }
 }
 
-#[cfg(all(test, feature = "host"))]
+#[cfg(test)]
+#[cfg(feature = "host")]
 mod stray_packet_tests {
-    #![allow(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        reason = "test: a setup or assertion failure must fail the test"
-    )]
-
     use super::*;
     use iroh::endpoint::TransportError;
     use std::net::{Ipv4Addr, SocketAddr};
