@@ -76,6 +76,21 @@ async fn send(
     http::send(authed(config, request)).await
 }
 
+/// The system's codes for a file that exists already: Unix, then Windows.
+const FILE_EXISTS: [u32; 3] = [17, 80, 183];
+/// Its codes for a disk that takes no file at all: an I/O error (Unix) or
+/// access denied (Windows), permission denied, disk full, read-only (Unix),
+/// disk full (Windows).
+const DISK_UNUSABLE: [u32; 5] = [5, 13, 28, 30, 112];
+
+/// rqbit's message ends with the I/O error behind it, whose text depends on
+/// the system and its language but whose code does not.
+fn has_os_error(message: &str, codes: &[u32]) -> bool {
+    codes
+        .iter()
+        .any(|code| message.ends_with(&format!("(os error {code})")))
+}
+
 fn api_error_from(reply: &mydia_net::RawReply) -> ClientError {
     let body = reply.json();
     let kind = body
@@ -94,8 +109,10 @@ fn api_error_from(reply: &mydia_net::RawReply) -> ClientError {
         ClientError::not_found(message)
     } else if kind == Some("unauthorized") || reply.status == 401 {
         ClientError::authentication_failed(message)
-    } else if message.contains("allow_overwrite") {
+    } else if message.contains("allow_overwrite") && has_os_error(&message, &FILE_EXISTS) {
         ClientError::FileExists(message)
+    } else if has_os_error(&message, &DISK_UNUSABLE) {
+        ClientError::limited(message)
     } else {
         ClientError::api_error(message)
     }

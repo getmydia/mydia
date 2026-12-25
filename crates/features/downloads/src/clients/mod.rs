@@ -51,6 +51,10 @@ pub enum ClientError {
     InvalidConfig(String),
     #[error("{0}")]
     ApiError(String),
+    /// The client answered but can take nothing at the moment, whatever the
+    /// release: a request, slot or quota limit, or a disk it cannot write to.
+    #[error("{0}")]
+    Limited(String),
     #[error("{0}")]
     NetworkError(String),
     #[error("{0}")]
@@ -74,6 +78,10 @@ impl ClientError {
 
     pub fn api_error(message: impl Into<String>) -> Self {
         Self::ApiError(message.into())
+    }
+
+    pub fn limited(message: impl Into<String>) -> Self {
+        Self::Limited(message.into())
     }
 
     pub fn authentication_failed(message: impl Into<String>) -> Self {
@@ -120,7 +128,7 @@ impl ClientError {
             Self::FileExists(_) => "File exists",
             Self::InsufficientSpace(_) => "Insufficient space",
             Self::InvalidConfig(_) => "Invalid config",
-            Self::ApiError(_) => "Api error",
+            Self::ApiError(_) | Self::Limited(_) => "Api error",
             Self::NetworkError(_) => "Network error",
             Self::ParseError(_) => "Parse error",
             Self::Unsupported(_) => "Unsupported",
@@ -142,7 +150,8 @@ impl Classify for ClientError {
             | Self::ConnectionFailed(_)
             | Self::Timeout(_)
             | Self::NetworkError(_)
-            | Self::ApiError(_) => ErrorKind::Unavailable,
+            | Self::ApiError(_)
+            | Self::Limited(_) => ErrorKind::Unavailable,
             Self::ParseError(_) | Self::Unsupported(_) => ErrorKind::Internal,
         }
     }

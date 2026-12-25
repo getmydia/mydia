@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcMicros};
 use mydia_indexers::model::SearchResult;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, PaginatorTrait as _,
-    QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
+    ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, NotSet,
+    PaginatorTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
 };
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -76,6 +76,14 @@ pub fn fallback_guid(indexer: Option<&str>, title: Option<&str>, size: Option<i6
     }
     out
 }
+
+/// Ban reason: the release was imported for a film and left only an extra.
+pub(crate) const ONLY_EXTRAS: &str = "only_extras";
+/// Ban reason: the release was imported and lacked the episodes wanted.
+pub(crate) const ALREADY_IMPORTED: &str = "already_imported";
+/// Reason of an expired row that bans nothing: an admin lifted one of the two
+/// bans above. It is not listed, and is gone once the release is grabbed.
+const UNBLOCKED: &str = "unblocked";
 
 /// A search result's own guid (else its fallback) and the fallback key.
 fn result_guids(result: &SearchResult) -> (String, String) {
@@ -199,6 +207,22 @@ impl Downloads {
         failure_reason: &str,
         opts: &BanOptions,
     ) -> Result<ReleaseBlacklistView, DownloadsError> {
+        self.write_ban(indexer, guid, title, failure_reason, opts, false)
+            .await
+    }
+
+    /// Writes the ban of `(indexer, guid)` in one transaction. With
+    /// `keep_longer`, an active ban that lasts at least as long stays as it is,
+    /// so nothing automatic shortens the one an admin made permanent.
+    async fn write_ban(
+        &self,
+        indexer: &str,
+        guid: &str,
+        title: &str,
+        failure_reason: &str,
+        opts: &BanOptions,
+        keep_longer: bool,
+    ) -> Result<ReleaseBlacklistView, DownloadsError> {
         if indexer.trim().is_empty() {
             return Err(DownloadsError::invalid("indexer can't be blank"));
         }
@@ -214,39 +238,44 @@ impl Downloads {
             .map(str::to_owned);
         let now = self.now();
         let expires_at = self.resolve_expiry(opts);
-        let existing = release_blacklist::Entity::find()
+        let lock = self.db.backend() == mydia_db::Backend::Postgres;
+        let query = release_blacklist::Entity::find()
             .filter(release_blacklist::Column::Indexer.eq(&indexer))
-            .filter(release_blacklist::Column::Guid.eq(guid))
-            .one(self.db.conn())
-            .await?;
-        if let Some(row) = existing {
-            let mut active = sea_orm::IntoActiveModel::into_active_model(row);
-            active.title = Set(title.to_owned());
-            active.failure_reason = Set(failure_reason.to_owned());
-            active.expires_at = Set(expires_at.map(UtcMicros::new));
-            active.inserted_at = Set(UtcMicros::new(now));
-            if let Some(info_hash) = info_hash {
-                active.info_hash = Set(Some(info_hash));
-            }
-            if let Some(fallback) = fallback {
-                active.fallback_guid = Set(Some(fallback));
-            }
-            let updated = active.update(self.db.conn()).await?;
-            return ReleaseBlacklistView::try_from(updated);
-        }
-        let active = release_blacklist::ActiveModel {
-            id: Set(DbUuid(Uuid::new_v4())),
+            .filter(release_blacklist::Column::Guid.eq(guid));
+        let query = if lock { query.lock_exclusive() } else { query };
+        let mut active = release_blacklist::ActiveModel {
+            id: NotSet,
             indexer: Set(indexer),
             guid: Set(guid.to_owned()),
             title: Set(title.to_owned()),
             failure_reason: Set(failure_reason.to_owned()),
             expires_at: Set(expires_at.map(UtcMicros::new)),
             inserted_at: Set(UtcMicros::new(now)),
-            info_hash: Set(info_hash),
-            fallback_guid: Set(fallback),
+            info_hash: info_hash.map_or(NotSet, |hash| Set(Some(hash))),
+            fallback_guid: fallback.map_or(NotSet, |guid| Set(Some(guid))),
         };
-        let inserted = active.insert(self.db.conn()).await?;
-        ReleaseBlacklistView::try_from(inserted)
+        let written: release_blacklist::Model = self
+            .db
+            .write_txn_with(|txn| {
+                Box::pin(async move {
+                    let Some(row) = query.one(txn).await? else {
+                        active.id = Set(DbUuid(Uuid::new_v4()));
+                        return Ok::<_, DownloadsError>(active.insert(txn).await?);
+                    };
+                    let lasts_longer = match (row.expires_at.as_ref(), expires_at) {
+                        (None, _) => true,
+                        (Some(_), None) => false,
+                        (Some(old), Some(new)) => old.get() > now && old.get() >= new,
+                    };
+                    if keep_longer && lasts_longer {
+                        return Ok(row);
+                    }
+                    active.id = Set(row.id);
+                    Ok(active.update(txn).await?)
+                })
+            })
+            .await?;
+        ReleaseBlacklistView::try_from(written)
     }
 
     /// Bans a search result under its own key and info hash. A failed write is
@@ -266,7 +295,14 @@ impl Downloads {
             ..opts
         };
         if let Err(error) = self
-            .add_blacklist(&result.indexer, &guid, &result.title, failure_reason, &opts)
+            .write_ban(
+                &result.indexer,
+                &guid,
+                &result.title,
+                failure_reason,
+                &opts,
+                true,
+            )
             .await
         {
             tracing::warn!(
@@ -324,8 +360,9 @@ impl Downloads {
         limit: u64,
         offset: u64,
     ) -> Result<Vec<ReleaseBlacklistView>, DownloadsError> {
-        let mut query =
-            release_blacklist::Entity::find().order_by_desc(release_blacklist::Column::InsertedAt);
+        let mut query = release_blacklist::Entity::find()
+            .filter(release_blacklist::Column::FailureReason.ne(UNBLOCKED))
+            .order_by_desc(release_blacklist::Column::InsertedAt);
         if let Some(reason) = failure_reason.filter(|r| !r.is_empty()) {
             query = query.filter(release_blacklist::Column::FailureReason.eq(reason));
         }
@@ -344,7 +381,8 @@ impl Downloads {
         &self,
         failure_reason: Option<&str>,
     ) -> Result<u64, DownloadsError> {
-        let mut query = release_blacklist::Entity::find();
+        let mut query = release_blacklist::Entity::find()
+            .filter(release_blacklist::Column::FailureReason.ne(UNBLOCKED));
         if let Some(reason) = failure_reason.filter(|r| !r.is_empty()) {
             query = query.filter(release_blacklist::Column::FailureReason.eq(reason));
         }
@@ -354,6 +392,7 @@ impl Downloads {
     /// `Blacklists.list_failure_reasons/0`.
     pub async fn list_blacklist_failure_reasons(&self) -> Result<Vec<String>, DownloadsError> {
         let rows = release_blacklist::Entity::find()
+            .filter(release_blacklist::Column::FailureReason.ne(UNBLOCKED))
             .all(self.db.conn())
             .await?;
         let mut reasons: Vec<String> = rows.into_iter().map(|row| row.failure_reason).collect();
@@ -362,15 +401,65 @@ impl Downloads {
         Ok(reasons)
     }
 
-    /// `Blacklists.remove/1`.
+    /// `Blacklists.remove/1`. A ban a search would write again from what the
+    /// library shows leaves an [`UNBLOCKED`] row behind, so that the release is
+    /// grabbed once more.
     pub async fn remove_blacklist(&self, id: Uuid) -> Result<(), DownloadsError> {
-        let result = release_blacklist::Entity::delete_by_id(DbUuid(id))
-            .exec(self.db.conn())
-            .await?;
-        if result.rows_affected == 0 {
-            return Err(DownloadsError::not_found("Blacklist row"));
+        let row = release_blacklist::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+            .filter(|row| row.failure_reason != UNBLOCKED)
+            .ok_or_else(|| DownloadsError::not_found("Blacklist row"))?;
+        if [ONLY_EXTRAS, ALREADY_IMPORTED].contains(&row.failure_reason.as_str()) {
+            let mut active = sea_orm::IntoActiveModel::into_active_model(row);
+            active.failure_reason = Set(UNBLOCKED.to_owned());
+            active.expires_at = Set(Some(UtcMicros::new(self.now())));
+            active.update(self.db.conn()).await?;
+        } else {
+            release_blacklist::Entity::delete_by_id(DbUuid(id))
+                .exec(self.db.conn())
+                .await?;
         }
         Ok(())
+    }
+
+    /// The rows an admin left by unblocking this release.
+    fn unblocked_rows(result: &SearchResult, info_hash: Option<&str>) -> Condition {
+        let (guid, fallback) = result_guids(result);
+        let listing = Condition::all()
+            .add(release_blacklist::Column::Indexer.eq(normalize_indexer(&result.indexer)))
+            .add(release_blacklist::Column::Guid.is_in([guid, fallback]));
+        let release = Condition::any().add(listing).add_option(
+            info_hash.map(|hash| release_blacklist::Column::InfoHash.eq(normalize_info_hash(hash))),
+        );
+        Condition::all()
+            .add(release_blacklist::Column::FailureReason.eq(UNBLOCKED))
+            .add(release)
+    }
+
+    /// Whether an admin unblocked this release and it was not grabbed since.
+    pub(crate) async fn unblocked(
+        &self,
+        result: &SearchResult,
+        info_hash: Option<&str>,
+    ) -> Result<bool, DownloadsError> {
+        let found = release_blacklist::Entity::find()
+            .filter(Self::unblocked_rows(result, info_hash))
+            .one(self.db.conn())
+            .await?;
+        Ok(found.is_some())
+    }
+
+    /// The release was grabbed: from now on its outcome counts again.
+    pub(crate) async fn use_up_unblock(&self, result: &SearchResult, download: &downloads::Model) {
+        let info_hash = download_info_hash(download);
+        if let Err(error) = release_blacklist::Entity::delete_many()
+            .filter(Self::unblocked_rows(result, info_hash.as_deref()))
+            .exec(self.db.conn())
+            .await
+        {
+            tracing::warn!(title = %result.title, %error, "Could not clear a release's unblock");
+        }
     }
 
     /// `Blacklists.block_forever/1`: clear `expires_at`.
@@ -392,6 +481,7 @@ impl Downloads {
     pub async fn cleanup_expired_blacklist(&self) -> Result<u64, DownloadsError> {
         let now = self.now();
         let rows = release_blacklist::Entity::find()
+            .filter(release_blacklist::Column::FailureReason.ne(UNBLOCKED))
             .all(self.db.conn())
             .await?;
         let mut deleted = 0u64;
@@ -420,7 +510,14 @@ impl Downloads {
         let mut opts = download_ban_opts(download);
         opts.ttl_days = ttl_days;
         if let Err(error) = self
-            .add_blacklist(&indexer, &guid, &download.title, failure_reason, &opts)
+            .write_ban(
+                &indexer,
+                &guid,
+                &download.title,
+                failure_reason,
+                &opts,
+                true,
+            )
             .await
         {
             tracing::warn!(

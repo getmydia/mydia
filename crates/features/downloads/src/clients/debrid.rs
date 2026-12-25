@@ -82,7 +82,7 @@ fn acquire(config: &AdapterConfig, provider: Provider) -> Result<(), ClientError
     if rate_limiter::acquire(provider, api_key, provider.rate_limit_budget()) {
         Ok(())
     } else {
-        Err(ClientError::api_error("rate-limited by debrid provider"))
+        Err(ClientError::limited("rate-limited by debrid provider"))
     }
 }
 
@@ -139,7 +139,7 @@ fn status_from_reply(reply: &mydia_net::RawReply, provider: Provider) -> ClientE
             ClientError::authentication_failed(format!("{} rejected the API key", provider.label()))
         }
         404 => ClientError::not_found("Resource not found"),
-        429 => ClientError::api_error(format!("{} rate-limited", provider.label())),
+        429 => ClientError::limited(format!("{} rate-limited", provider.label())),
         503 => ClientError::network_error(format!("{} upstream unavailable", provider.label())),
         status if status >= 500 => {
             ClientError::network_error(format!("{} upstream error {status}", provider.label()))
@@ -169,7 +169,7 @@ fn rd_error_from_reply(reply: &mydia_net::RawReply) -> ClientError {
     match status {
         401 => return ClientError::authentication_failed("RD auth failed"),
         403 => return ClientError::authentication_failed("RD access forbidden"),
-        429 => return ClientError::api_error("rate-limited"),
+        429 => return ClientError::limited("rate-limited"),
         404 => return ClientError::not_found("RD resource not found"),
         503 => return ClientError::network_error("RD upstream unavailable"),
         _ => {}
@@ -177,10 +177,10 @@ fn rd_error_from_reply(reply: &mydia_net::RawReply) -> ClientError {
 
     match code {
         Some(9 | 14) => ClientError::authentication_failed("RD permission denied"),
-        Some(21) => ClientError::api_error("RD active slot limit"),
-        Some(23 | 36) => ClientError::api_error("RD quota exhausted"),
+        Some(21) => ClientError::limited("RD active slot limit"),
+        Some(23 | 36) => ClientError::limited("RD quota exhausted"),
         Some(33) => ClientError::DuplicateTorrent("RD duplicate".to_owned()),
-        Some(34 | 5) => ClientError::api_error("RD rate-limited"),
+        Some(34 | 5) => ClientError::limited("RD rate-limited"),
         Some(35) => ClientError::invalid_torrent("RD infringing"),
         Some(25) => ClientError::network_error("RD network error"),
         _ if status >= 500 => ClientError::network_error(format!("RD upstream error {status}")),
@@ -464,7 +464,7 @@ fn wrap_ad(body: &Value) -> Result<Value, ClientError> {
                 }
                 "MAGNET_INVALID_ID" => Err(ClientError::not_found("AD magnet not found")),
                 "MAGNET_TOO_MANY_ACTIVE" | "MAGNET_TOO_MANY" => {
-                    Err(ClientError::api_error("AD slot limit"))
+                    Err(ClientError::limited("AD slot limit"))
                 }
                 _ => Err(ClientError::api_error(format!("AD error: {code}"))),
             }
@@ -709,11 +709,11 @@ fn wrap_pm(body: &Value) -> Result<Value, ClientError> {
                 "service_unsupported" => {
                     Err(ClientError::invalid_torrent("PM service unsupported"))
                 }
-                "account_limit_reached" => Err(ClientError::api_error("PM account limit")),
+                "account_limit_reached" => Err(ClientError::limited("PM account limit")),
                 "service_limit_reached" | "service_down" => {
-                    Err(ClientError::api_error("PM provider unavailable"))
+                    Err(ClientError::limited("PM provider unavailable"))
                 }
-                "rate_limit_reached" => Err(ClientError::api_error("PM rate limited")),
+                "rate_limit_reached" => Err(ClientError::limited("PM rate limited")),
                 _ => Err(ClientError::api_error(format!("PM error: {code}"))),
             }
         }
@@ -884,7 +884,7 @@ fn wrap_tb(body: &Value) -> Result<Value, ClientError> {
                 "PLAN_RESTRICTED_FEATURE" | "MONTHLY_LIMIT" => {
                     Err(ClientError::authentication_failed("TB plan limit"))
                 }
-                "ACTIVE_LIMIT" => Err(ClientError::api_error("TB active limit")),
+                "ACTIVE_LIMIT" => Err(ClientError::limited("TB active limit")),
                 "DOWNLOAD_TOO_LARGE" => Err(ClientError::invalid_torrent("TB download too large")),
                 "DATABASE_ERROR" | "UNKNOWN_ERROR" | "DOWNLOAD_SERVER_ERROR" => {
                     Err(ClientError::network_error("TB upstream error"))

@@ -28,7 +28,7 @@ use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, S
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use crate::blacklist::{self, BanOptions};
+use crate::blacklist::{self, ALREADY_IMPORTED, BanOptions, ONLY_EXTRAS};
 use crate::clients::{AdapterConfig, ClientError, DownloadClient, adapter_for};
 use crate::disk_guard::{self, BuiltInDisk};
 use crate::entities::downloads;
@@ -295,26 +295,54 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
 /// How long a release nobody shares stays out of searches, as one that stalled.
 const NO_METADATA_BAN_DAYS: i64 = 1;
 
-/// Whether `row` was grabbed for what `options` asks for. A season pack counts
-/// only when it was already grabbed for every episode asked for now.
-fn same_target(row: &downloads::Model, options: &InitiateDownloadOptions) -> bool {
-    if let Some(episode_id) = options.episode_id {
-        return row.episode_id == Some(DbUuid(episode_id));
-    }
-    let Some(pack) = &options.season_pack else {
-        return row.episode_id.is_none();
-    };
-    let metadata = blacklist::download_metadata(row);
-    let had: HashSet<Uuid> = metadata
-        .get("episode_ids")
+/// Download metadata: the episodes a download was grabbed for that had no file
+/// when its import finished.
+pub(crate) const MISSING_EPISODES: &str = "episodes_without_file";
+
+fn episode_ids(metadata: &Value, key: &str) -> Vec<Uuid> {
+    metadata
+        .get(key)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|id| id.as_str().and_then(|id| Uuid::parse_str(id).ok()))
-        .collect();
-    metadata.get("season_number").and_then(Value::as_i64) == Some(i64::from(pack.season_number))
-        && !pack.episode_ids.is_empty()
-        && pack.episode_ids.iter().all(|id| had.contains(id))
+        .collect()
+}
+
+/// The episodes a download was grabbed for: its own, or its season pack's.
+pub(crate) fn grabbed_episodes(row: &downloads::Model, metadata: &Value) -> Vec<Uuid> {
+    row.episode_id.map_or_else(
+        || episode_ids(metadata, "episode_ids"),
+        |episode| vec![episode.0],
+    )
+}
+
+/// The episodes a grab is for; empty for a film.
+fn wanted_episodes(options: &InitiateDownloadOptions) -> Vec<Uuid> {
+    match (options.episode_id, &options.season_pack) {
+        (Some(episode), _) => vec![episode],
+        (None, Some(pack)) => pack.episode_ids.clone(),
+        (None, None) => Vec::new(),
+    }
+}
+
+/// Whether `row` was grabbed for everything `options` asks for.
+fn same_target(row: &downloads::Model, options: &InitiateDownloadOptions) -> bool {
+    let grabbed = grabbed_episodes(row, &blacklist::download_metadata(row));
+    let wanted = wanted_episodes(options);
+    if wanted.is_empty() {
+        return grabbed.is_empty() && options.season_pack.is_none();
+    }
+    wanted.iter().all(|id| grabbed.contains(id))
+}
+
+/// Whether the import of `row` is known to have left every episode `options`
+/// asks for without a file. One it brought and somebody deleted since does not
+/// count.
+fn never_had(row: &downloads::Model, options: &InitiateDownloadOptions) -> bool {
+    let missing = episode_ids(&blacklist::download_metadata(row), MISSING_EPISODES);
+    let wanted = wanted_episodes(options);
+    !wanted.is_empty() && wanted.iter().all(|id| missing.contains(id))
 }
 
 fn library_error(error: &mydia_library::LibraryError) -> DownloadsError {
@@ -445,7 +473,7 @@ fn created(presence: &Presence, client_id: &str) -> bool {
 
 /// `Download.occupying/1`: imported, client-failed and terminally failed rows
 /// no longer occupy their target.
-fn occupying(row: &downloads::Model) -> bool {
+pub(crate) fn occupying(row: &downloads::Model) -> bool {
     row.imported_at.is_none()
         && row.error_message.is_none()
         && (row.import_failed_at.is_none() || row.import_next_retry_at.is_some())
@@ -823,6 +851,7 @@ impl Downloads {
             }
         };
 
+        self.use_up_unblock(result, &download).await;
         self.emit_download_initiated(&download, options).await;
         Ok(download)
     }
@@ -897,6 +926,8 @@ impl Downloads {
             "Adding to download client"
         );
 
+        // Peers are known only when the file list was found.
+        let listed_files = add_options.initial_peers.is_some();
         let presence = presence(adapter, &self.adapter_config(&client), &input).await;
         let info_hash = crate::clients::torrent_hash::prepared_info_hash(&input);
         let client_id = match adapter
@@ -904,6 +935,14 @@ impl Downloads {
             .await
         {
             Ok(client_id) => client_id,
+            // The file list was found a moment ago, so the torrent is shared
+            // and the client is what was slow.
+            Err(ClientError::NoMetadata(message)) if listed_files => {
+                return Err(DownloadsError::unavailable(format!(
+                    "client_error: {}",
+                    ClientError::Timeout(message).labelled()
+                )));
+            }
             Err(error) => {
                 return Err(self
                     .client_refusal(&error, result, options, info_hash)
@@ -982,6 +1021,7 @@ impl Downloads {
             ClientError::ConnectionFailed(_)
             | ClientError::AuthenticationFailed(_)
             | ClientError::Timeout(_)
+            | ClientError::Limited(_)
             | ClientError::InsufficientSpace(_)
             | ClientError::InvalidConfig(_)
             | ClientError::NetworkError(_) => return DownloadsError::unavailable(message),
@@ -1006,9 +1046,11 @@ impl Downloads {
     /// - its import failed and waits for the operator (`import_failed`);
     /// - it was imported for this very target, which still wants a file: a
     ///   film's file turned out to be an extra (`only_extras`), or the episode
-    ///   was not in it (`already_imported`). Both ban the release.
+    ///   was not in it (`already_imported`). Both ban the release, unless an
+    ///   admin unblocked it: then it is grabbed once more.
     ///
-    /// A release whose imported files were deleted since is grabbed again.
+    /// A release whose imported files were deleted since is grabbed again, and
+    /// so is one whose import did not note which episodes it lacked.
     async fn refuse_settled_release(
         &self,
         input: &TorrentInput,
@@ -1051,36 +1093,32 @@ impl Downloads {
         }) {
             return Err(DownloadsError::conflict("import_failed"));
         }
-        let imported: Vec<Uuid> = earlier
-            .iter()
-            .filter(|row| row.imported_at.is_some())
-            .map(|row| row.id.0)
-            .collect();
-
-        let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        let mut imported = earlier.iter().filter(|row| row.imported_at.is_some());
         let reason = if options.episode_id.is_none() && options.season_pack.is_none() {
-            let only_extras = if imported.is_empty() {
-                match &info_hash {
-                    Some(hash) => library.torrent_left_an_extra(media_item_id, hash).await,
-                    None => Ok(false),
-                }
-            } else {
-                library.has_demoted_files(media_item_id).await
-            };
-            if !only_extras.map_err(|error| library_error(&error))? {
-                return Ok(());
-            }
-            "only_extras"
-        } else {
-            let files = library
-                .count_imported_files_by_download(&imported)
+            let ids: Vec<Uuid> = imported.map(|row| row.id.0).collect();
+            let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+            if !library
+                .release_left_an_extra(media_item_id, &ids, info_hash.as_deref())
                 .await
-                .map_err(|error| library_error(&error))?;
-            if files.is_empty() {
+                .map_err(|error| library_error(&error))?
+            {
                 return Ok(());
             }
-            "already_imported"
+            ONLY_EXTRAS
+        } else {
+            let Some(row) = imported.find(|row| never_had(row, options)) else {
+                return Ok(());
+            };
+            // The episode may be among the files the operator has to match, so
+            // the release is passed over but not banned.
+            if row.match_status.as_deref() == Some("unresolved_files") {
+                return Err(DownloadsError::release("unresolved_files"));
+            }
+            ALREADY_IMPORTED
         };
+        if self.unblocked(result, info_hash.as_deref()).await? {
+            return Ok(());
+        }
         tracing::info!(
             indexer = %result.indexer,
             title = %result.title,
@@ -1561,25 +1599,8 @@ impl Downloads {
         match self.create_download(new_download).await {
             Ok(download) => Ok(download),
             Err(error) if unique_client_violation(&error) => {
-                let stale = downloads::Entity::find()
-                    .filter(downloads::Column::DownloadClient.eq(client_name))
-                    .filter(downloads::Column::DownloadClientId.eq(client_id))
-                    .one(self.db.conn())
-                    .await?;
-                let Some(stale) = stale else {
-                    return Err(error);
-                };
-                if occupying(&stale) {
-                    return Err(error);
-                }
-                tracing::warn!(
-                    client = %client_name,
-                    %client_id,
-                    download_id = %stale.id.0,
-                    "Unique constraint on download_client_id, deleting stale record and retrying"
-                );
-                self.delete_download(stale.id.0).await?;
-                self.create_download(retry).await
+                self.replace_finished_download(retry, client_name, client_id)
+                    .await
             }
             Err(error) => Err(error),
         }

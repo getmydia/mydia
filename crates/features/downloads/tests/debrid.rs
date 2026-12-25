@@ -503,11 +503,11 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
             r#"{"error":"forbidden"}"#,
             ClientError::AuthenticationFailed("RD access forbidden".to_owned()),
         ),
-        (429, "", ClientError::ApiError("rate-limited".to_owned())),
+        (429, "", ClientError::Limited("rate-limited".to_owned())),
         (
             429,
             r#"{"error_code":34}"#,
-            ClientError::ApiError("rate-limited".to_owned()),
+            ClientError::Limited("rate-limited".to_owned()),
         ),
         (
             404,
@@ -547,17 +547,17 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
         (
             400,
             r#"{"error_code":21}"#,
-            ClientError::ApiError("RD active slot limit".to_owned()),
+            ClientError::Limited("RD active slot limit".to_owned()),
         ),
         (
             400,
             r#"{"error_code":23}"#,
-            ClientError::ApiError("RD quota exhausted".to_owned()),
+            ClientError::Limited("RD quota exhausted".to_owned()),
         ),
         (
             400,
             r#"{"error_code":36}"#,
-            ClientError::ApiError("RD quota exhausted".to_owned()),
+            ClientError::Limited("RD quota exhausted".to_owned()),
         ),
         (
             400,
@@ -572,12 +572,12 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
         (
             400,
             r#"{"error_code":34}"#,
-            ClientError::ApiError("RD rate-limited".to_owned()),
+            ClientError::Limited("RD rate-limited".to_owned()),
         ),
         (
             400,
             r#"{"error_code":5}"#,
-            ClientError::ApiError("RD rate-limited".to_owned()),
+            ClientError::Limited("RD rate-limited".to_owned()),
         ),
         (
             400,

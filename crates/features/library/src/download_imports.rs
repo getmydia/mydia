@@ -188,42 +188,63 @@ impl Library {
         Ok(rows.into_iter().map(|id| id.0).collect())
     }
 
-    /// Whether the item has files that turned out to be extras: imported as
-    /// the film, then marked by their length or by the operator. Extras found
-    /// by the scanner (trailers and the like) do not count. Trashed ones do.
-    pub async fn has_demoted_files(&self, media_item_id: Uuid) -> Result<bool, LibraryError> {
+    /// Whether a file of the item that this release brought turned out to be an
+    /// extra: imported as the film, then marked by its length or by the
+    /// operator. The file is the release's when one of `download_ids` imported
+    /// it, or by its torrent once the download row is gone. Extras found by the
+    /// scanner (trailers and the like) do not count. Trashed files do.
+    pub async fn release_left_an_extra(
+        &self,
+        media_item_id: Uuid,
+        download_ids: &[Uuid],
+        info_hash: Option<&str>,
+    ) -> Result<bool, LibraryError> {
+        let provenance = |key| {
+            json_text(
+                self.db.backend(),
+                Expr::col((media_files::Entity, media_files::Column::Metadata)),
+                &[key],
+            )
+        };
+        let hashes = info_hash
+            .into_iter()
+            .flat_map(|hash| [hash.to_ascii_lowercase(), hash.to_ascii_uppercase()]);
         let found = media_files::Entity::find()
             .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
             .filter(media_files::Column::ExtraKind.is_not_null())
             .filter(media_files::Column::ExtraSource.is_in(["duration", "operator"]))
+            .filter(
+                provenance("imported_from_download_id")
+                    .is_in(download_ids.iter().map(Uuid::to_string))
+                    .or(provenance("download_client_id").is_in(hashes)),
+            )
             .one(self.db.conn())
             .await?;
         Ok(found.is_some())
     }
 
-    /// Whether one of those extras came from this torrent, also when its
-    /// download row is gone.
-    pub async fn torrent_left_an_extra(
+    /// Of `episode_ids`, those without a file of their own, in the order given.
+    pub async fn episodes_without_file(
         &self,
-        media_item_id: Uuid,
-        info_hash: &str,
-    ) -> Result<bool, LibraryError> {
-        let client_id = json_text(
-            self.db.backend(),
-            Expr::col((media_files::Entity, media_files::Column::Metadata)),
-            &["download_client_id"],
-        );
-        let found = media_files::Entity::find()
-            .filter(media_files::Column::MediaItemId.eq(DbUuid(media_item_id)))
-            .filter(media_files::Column::ExtraKind.is_not_null())
-            .filter(media_files::Column::ExtraSource.is_in(["duration", "operator"]))
-            .filter(client_id.is_in([
-                info_hash.to_ascii_lowercase(),
-                info_hash.to_ascii_uppercase(),
-            ]))
-            .one(self.db.conn())
+        episode_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, LibraryError> {
+        let mut have = self.episodes_with_version_file(episode_ids).await?;
+        let keys = episode_ids.iter().copied().map(DbUuid);
+        let direct: Vec<Option<DbUuid>> = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::EpisodeId)
+            .filter(media_files::Column::TrashedAt.is_null())
+            .filter(media_files::Column::ExtraKind.is_null())
+            .filter(media_files::Column::EpisodeId.is_in(keys))
+            .into_tuple()
+            .all(self.db.conn())
             .await?;
-        Ok(found.is_some())
+        have.extend(direct.into_iter().flatten().map(|id| id.0));
+        Ok(episode_ids
+            .iter()
+            .copied()
+            .filter(|id| !have.contains(id))
+            .collect())
     }
 
     /// `DownloadImports.count_imported_files_by_download/1`: untrashed

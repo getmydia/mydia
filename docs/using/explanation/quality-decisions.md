@@ -261,9 +261,10 @@ In rough order of how often each is the real cause:
    the torrent, its files were already on the download volume, or the download
    turned out to hold a short extra instead of the film. The search then tries
    the next two releases before giving up. Blocked releases are listed under
-   Release Blacklist in the admin area, where you can unblock them; a dead
-   torrent gets another chance after a day. A download client that is down, or a
-   VPN that is not connected, never blocks a release.
+   Release Blacklist in the admin area. Unblock one and searches may take it
+   again; if it fails the same way, it is blocked again. A dead torrent gets
+   another chance after a day. A download client that is down or at its limit, or
+   a VPN that is not connected, never blocks a release.
 
 Notice what is not on that list. Indexer priority is not a factor; indexers are
 queried concurrently and their priority number does not weight their results.

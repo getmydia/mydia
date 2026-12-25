@@ -7,15 +7,17 @@ use std::path::Path;
 use async_trait::async_trait;
 use chrono::TimeDelta;
 use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_library::Library;
 use mydia_library::hooks::{
     DownloadImportComplete, DownloadImportFailure, DownloadImporter, DownloadRecord,
     DownloadSourceFile,
 };
 use sea_orm::{DatabaseTransaction, EntityTrait as _, Set};
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::entities::downloads;
+use crate::grab::MISSING_EPISODES;
 use crate::model::ClientConfig;
 use crate::path_mapping::suggestion_attrs;
 use crate::service::Downloads;
@@ -226,6 +228,44 @@ impl DownloadsImporter {
     }
 }
 
+impl DownloadsImporter {
+    /// The metadata to store with an import, noting the episodes the download
+    /// was grabbed for that still have no file: the release did not have them,
+    /// so a search need not grab it for them again (`refuse_settled_release`).
+    /// `None` leaves the row's metadata as it is.
+    async fn with_missing_episodes(
+        &self,
+        row: &downloads::Model,
+        metadata: Option<Value>,
+    ) -> Option<Value> {
+        let current = crate::blacklist::download_metadata(row);
+        let targets = crate::grab::grabbed_episodes(row, &current);
+        let library = Library::new(
+            self.downloads.db.clone(),
+            self.downloads.clock.clone(),
+            self.downloads.events.clone(),
+        );
+        let missing = match library.episodes_without_file(&targets).await {
+            Ok(missing) => missing,
+            Err(error) => {
+                tracing::warn!(download_id = %row.id.0, %error, "Could not note the episodes a download did not have");
+                Vec::new()
+            }
+        };
+        if missing.is_empty() && current.get(MISSING_EPISODES).is_none() {
+            return metadata;
+        }
+        let mut metadata = metadata.unwrap_or(current);
+        let object = metadata.as_object_mut()?;
+        if missing.is_empty() {
+            object.remove(MISSING_EPISODES);
+        } else {
+            object.insert(MISSING_EPISODES.to_owned(), json!(missing));
+        }
+        Some(metadata)
+    }
+}
+
 #[async_trait]
 impl DownloadImporter for DownloadsImporter {
     async fn get_download(&self, download_id: Uuid) -> Result<Option<DownloadRecord>, String> {
@@ -385,7 +425,10 @@ impl DownloadImporter for DownloadsImporter {
         let had_failure = row.import_failed_at.is_some();
         let imported_at = UtcSeconds::new(update.imported_at);
         let match_status = update.match_status;
-        let metadata = update.metadata.map(|m| m.to_string());
+        let metadata = self
+            .with_missing_episodes(&row, update.metadata)
+            .await
+            .map(|m| m.to_string());
         let clear_retry = update.clear_retry && had_failure;
         let updated = self
             .downloads

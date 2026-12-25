@@ -20,10 +20,13 @@ use axum::routing::post;
 use axum::{Json, Router};
 use common::{Ctx, ctx, spawn_router};
 use mydia_db::harness::{backends, execute_all};
+use mydia_downloads::DownloadsImporter;
 use mydia_downloads::grab::DownloadsGrab;
+use mydia_downloads::history::NewDownload;
 use mydia_downloads::model::ClientConfigInput;
 use mydia_indexers::hooks::{AutoGrabError, DownloadGrab as _, GrabTarget};
 use mydia_indexers::model::SearchResult;
+use mydia_library::hooks::{DownloadImportComplete, DownloadImporter as _};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -36,7 +39,12 @@ const TITLE: &str = "Glass Harbor 2021 1080p WEB-DL x264";
 enum Add {
     Accepts,
     FileOnDisk,
+    /// It cannot write to its download folder.
+    DiskRefuses,
+    /// Neither the file list nor the add of a magnet is answered.
     NeverAnswers,
+    /// The file list is found, but the add is never answered.
+    ListsOnly,
 }
 
 #[derive(Clone)]
@@ -72,11 +80,19 @@ async fn torrents(
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({
                 "error_kind": "internal_error",
-                "human_readable": "error adding torrent: error creating a new file (because allow_overwrite = false) \"/downloads/readme.mkv\""
+                "human_readable": "error adding torrent: error creating a new file (because allow_overwrite = false) \"/downloads/readme.mkv\": File exists (os error 17)"
             })),
         )
             .into_response(),
-        Add::NeverAnswers => std::future::pending().await,
+        Add::DiskRefuses => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "error_kind": "internal_error",
+                "human_readable": "error adding torrent: error creating a new file (because allow_overwrite = false) \"/downloads/readme.mkv\": Permission denied (os error 13)"
+            })),
+        )
+            .into_response(),
+        Add::NeverAnswers | Add::ListsOnly => std::future::pending().await,
     }
 }
 
@@ -150,11 +166,20 @@ async fn episode(ctx: &Ctx, show: Uuid, number: i32) -> Uuid {
 
 /// A media file the download `row` imported. `extra` is its `extra_source`.
 async fn imported_file(ctx: &Ctx, owner: (&str, Uuid), row: Uuid, extra: Option<&str>) {
+    imported_file_of(ctx, owner, (row, HASH), extra).await;
+}
+
+async fn imported_file_of(
+    ctx: &Ctx,
+    owner: (&str, Uuid),
+    (row, client_id): (Uuid, &str),
+    extra: Option<&str>,
+) {
     let id = Uuid::new_v4();
     let metadata = json!({
         "imported_from_download_id": row,
         "download_client": "rqbit-main",
-        "download_client_id": HASH,
+        "download_client_id": client_id,
     });
     let (kind, source) = extra.map_or_else(
         || ("NULL".to_owned(), "NULL".to_owned()),
@@ -169,6 +194,22 @@ async fn imported_file(ctx: &Ctx, owner: (&str, Uuid), row: Uuid, extra: Option<
         )],
     )
     .await;
+}
+
+/// The end of an import, which notes the episodes it left without a file.
+async fn finish_import(ctx: &Ctx, row: Uuid, match_status: Option<&str>) {
+    DownloadsImporter::new(ctx.service.clone())
+        .record_import_success(
+            row,
+            DownloadImportComplete {
+                imported_at: mydia_core::clock::Clock::now(&*ctx.clock),
+                match_status: match_status.map(str::to_owned),
+                metadata: None,
+                clear_retry: true,
+            },
+        )
+        .await
+        .unwrap();
 }
 
 async fn mark(ctx: &Ctx, row: Uuid, column: &str) {
@@ -279,8 +320,16 @@ async fn a_release_whose_imported_file_was_deleted_is_grabbed_again() {
         grab(&ctx, &movie_target(movie)).await.unwrap();
         let row = only_row(&ctx).await;
         mark(&ctx, row, "imported_at").await;
-        // A trailer the scanner found says nothing about the release.
-        imported_file(&ctx, ("media_item_id", movie), Uuid::new_v4(), Some("path")).await;
+        // A trailer the scanner found says nothing about the release, nor does
+        // an extra another one left.
+        imported_file(&ctx, ("media_item_id", movie), row, Some("path")).await;
+        imported_file_of(
+            &ctx,
+            ("media_item_id", movie),
+            (Uuid::new_v4(), "another-torrent"),
+            Some("duration"),
+        )
+        .await;
 
         assert_eq!(
             grab(&ctx, &movie_target(movie)).await,
@@ -307,8 +356,15 @@ async fn an_episode_the_release_did_not_have_bans_it() {
         };
         grab(&ctx, &single).await.unwrap();
         let row = only_row(&ctx).await;
-        mark(&ctx, row, "imported_at").await;
         imported_file(&ctx, ("episode_id", other), row, None).await;
+        finish_import(&ctx, row, Some("unresolved_files")).await;
+        assert_eq!(
+            grab(&ctx, &single).await,
+            release_error("unresolved_files"),
+            "{backend:?}"
+        );
+        assert_eq!(ban(&ctx).await, None, "the episode may be among them");
+        finish_import(&ctx, row, None).await;
 
         assert_eq!(
             grab(&ctx, &single).await,
@@ -321,7 +377,7 @@ async fn an_episode_the_release_did_not_have_bans_it() {
 }
 
 #[tokio::test]
-async fn a_season_pack_is_refused_only_for_episodes_it_was_grabbed_for() {
+async fn a_season_pack_is_refused_only_for_episodes_it_never_had() {
     for backend in backends() {
         let ctx = ctx(backend).await;
         let client = rqbit(&ctx, Add::Accepts).await;
@@ -336,22 +392,137 @@ async fn a_season_pack_is_refused_only_for_episodes_it_was_grabbed_for() {
         };
         grab(&ctx, &pack(vec![first, second])).await.unwrap();
         let row = only_row(&ctx).await;
-        mark(&ctx, row, "imported_at").await;
         imported_file(&ctx, ("episode_id", first), row, None).await;
+        finish_import(&ctx, row, None).await;
 
         // The third episode was never asked of it, so the pack may have it.
         grab(&ctx, &pack(vec![third])).await.unwrap();
         assert_eq!(client.adds(), 2, "{backend:?}");
         let row = only_row(&ctx).await;
-        mark(&ctx, row, "imported_at").await;
-        imported_file(&ctx, ("episode_id", second), row, None).await;
+        imported_file(&ctx, ("episode_id", third), row, None).await;
+        finish_import(&ctx, row, None).await;
+
+        // It had the third; a deleted file is worth another grab, whatever
+        // else the pack left in the library.
+        execute_all(
+            ctx.db.db(),
+            &[&format!(
+                "DELETE FROM media_files WHERE episode_id = '{third}'"
+            )],
+        )
+        .await;
+        grab(&ctx, &pack(vec![second, third])).await.unwrap();
+        assert_eq!(client.adds(), 3, "{backend:?}");
+        let row = only_row(&ctx).await;
+        imported_file(&ctx, ("episode_id", third), row, None).await;
+        finish_import(&ctx, row, None).await;
 
         assert_eq!(
-            grab(&ctx, &pack(vec![third])).await,
+            grab(&ctx, &pack(vec![second])).await,
             release_error("already_imported"),
             "{backend:?}"
         );
-        assert_eq!(client.adds(), 2);
+        assert_eq!(client.adds(), 3);
+    }
+}
+
+#[tokio::test]
+async fn a_finished_download_is_only_replaced_as_a_whole() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        rqbit(&ctx, Add::Accepts).await;
+        let movie = item(&ctx, "movie").await;
+        grab(&ctx, &movie_target(movie)).await.unwrap();
+        let row = only_row(&ctx).await;
+        let replacement = |owner: Uuid| NewDownload {
+            media_item_id: Some(owner),
+            title: TITLE.to_owned(),
+            download_client: Some("rqbit-main".to_owned()),
+            download_client_id: Some(HASH.to_owned()),
+            ..NewDownload::default()
+        };
+        let replace = |owner| {
+            ctx.service
+                .replace_finished_download(replacement(owner), "rqbit-main", HASH)
+        };
+
+        // Still under way, or under way again by the time it is replaced.
+        let refused = replace(movie).await.unwrap_err();
+        assert_eq!(refused.to_string(), "already_tracked", "{backend:?}");
+
+        mark(&ctx, row, "imported_at").await;
+        let deleted_title = Uuid::new_v4();
+        assert!(replace(deleted_title).await.is_err(), "{backend:?}");
+        assert_eq!(only_row(&ctx).await, row, "a failed insert keeps the row");
+
+        let new = replace(movie).await.unwrap();
+        assert_eq!(only_row(&ctx).await, new.id.0);
+    }
+}
+
+#[tokio::test]
+async fn an_unblocked_release_is_grabbed_once_more() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let client = rqbit(&ctx, Add::Accepts).await;
+        let movie = item(&ctx, "movie").await;
+        let earlier = Uuid::new_v4();
+        imported_file(&ctx, ("media_item_id", movie), earlier, Some("duration")).await;
+        let target = movie_target(movie);
+        assert_eq!(grab(&ctx, &target).await, release_error("only_extras"));
+        let banned = ctx.service.list_blacklist(None, 10, 0).await.unwrap();
+
+        ctx.service.remove_blacklist(banned[0].id).await.unwrap();
+        assert_eq!(ban(&ctx).await, None, "{backend:?}");
+        assert_eq!(ctx.service.count_blacklist(None).await.unwrap(), 0);
+        let reasons = ctx.service.list_blacklist_failure_reasons().await.unwrap();
+        assert_eq!(reasons, Vec::<String>::new());
+        assert!(ctx.service.remove_blacklist(banned[0].id).await.is_err());
+        // The nightly cleanup does not take the permission away.
+        ctx.service.cleanup_expired_blacklist().await.unwrap();
+        grab(&ctx, &target).await.unwrap();
+        assert_eq!(client.adds(), 1, "{backend:?}");
+
+        // The film is an extra again, so the release is banned again.
+        mark(&ctx, only_row(&ctx).await, "imported_at").await;
+        assert_eq!(grab(&ctx, &target).await, release_error("only_extras"));
+        assert_eq!(ban(&ctx).await.as_deref(), Some("only_extras"));
+        assert_eq!(client.adds(), 1);
+    }
+}
+
+#[tokio::test]
+async fn an_automatic_ban_never_shortens_a_longer_one() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        rqbit(&ctx, Add::FileOnDisk).await;
+        let movie = item(&ctx, "movie").await;
+        let _ = grab(&ctx, &movie_target(movie)).await;
+        let first = ctx.service.list_blacklist(None, 10, 0).await.unwrap();
+        ctx.service
+            .block_blacklist_forever(first[0].id)
+            .await
+            .unwrap();
+
+        // Automatic writes under the same key: the download of the release is
+        // given up after the admin blocked it.
+        let row = ctx
+            .service
+            .create_download(NewDownload {
+                indexer: Some("TestIndexer".to_owned()),
+                title: TITLE.to_owned(),
+                metadata: Some(json!({"guid": "guid-1"})),
+                ..NewDownload::default()
+            })
+            .await
+            .unwrap();
+        ctx.service
+            .blacklist_download(&row, "no_peers", Some(1))
+            .await;
+        let kept = ctx.service.list_blacklist(None, 10, 0).await.unwrap();
+        assert_eq!(kept.len(), 1, "{backend:?}");
+        assert_eq!(kept[0].expires_at, None, "{backend:?}");
+        assert_eq!(kept[0].failure_reason, "files_already_on_disk");
     }
 }
 
@@ -409,6 +580,36 @@ async fn a_release_whose_files_are_already_on_disk_is_banned() {
             "{backend:?}: {refused:?}"
         );
         assert_eq!(ban(&ctx).await.as_deref(), Some("files_already_on_disk"));
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_cannot_write_to_its_disk_bans_nothing() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        rqbit(&ctx, Add::DiskRefuses).await;
+        let movie = item(&ctx, "movie").await;
+        let refused = grab(&ctx, &movie_target(movie)).await;
+        assert!(
+            matches!(&refused, Err(AutoGrabError::Unavailable(reason)) if reason.contains("os error 13")),
+            "{backend:?}: {refused:?}"
+        );
+        assert_eq!(ban(&ctx).await, None);
+    }
+}
+
+#[tokio::test]
+async fn a_magnet_whose_files_were_listed_is_not_banned_for_a_slow_add() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        rqbit(&ctx, Add::ListsOnly).await;
+        let movie = item(&ctx, "movie").await;
+        let refused = grab(&ctx, &movie_target(movie)).await;
+        assert!(
+            matches!(&refused, Err(AutoGrabError::Unavailable(reason)) if reason.starts_with("client_error: Timeout")),
+            "{backend:?}: {refused:?}"
+        );
+        assert_eq!(ban(&ctx).await, None);
     }
 }
 

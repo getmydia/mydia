@@ -9,8 +9,8 @@ use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_library::Library;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    Set,
+    ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, EntityTrait as _, QueryFilter as _,
+    QueryOrder as _, QuerySelect as _, Set,
 };
 use serde_json::Value;
 use tokio::sync::Semaphore;
@@ -478,6 +478,17 @@ impl Downloads {
         if new.title.trim().is_empty() {
             return Err(DownloadsError::invalid("title can't be blank"));
         }
+        let inserted = self.insert_download(self.db.conn(), new).await?;
+        self.announce_created(&inserted);
+        Ok(inserted)
+    }
+
+    /// Inserts the row on `conn`, without publishing anything.
+    async fn insert_download(
+        &self,
+        conn: &impl ConnectionTrait,
+        new: NewDownload,
+    ) -> Result<downloads::Model, DownloadsError> {
         let now = UtcSeconds::new(self.now());
         let active = downloads::ActiveModel {
             id: Set(DbUuid(Uuid::new_v4())),
@@ -517,7 +528,7 @@ impl Downloads {
             path_mapping_local_prefix: Set(None),
             path_mapping_searched_at: Set(None),
         };
-        let inserted = active.insert(self.db.conn()).await.map_err(|error| {
+        active.insert(conn).await.map_err(|error| {
             // The unique `(download_client, download_client_id)` pair.
             if matches!(
                 error.sql_err(),
@@ -527,15 +538,58 @@ impl Downloads {
             } else {
                 error.into()
             }
-        })?;
+        })
+    }
+
+    fn announce_created(&self, row: &downloads::Model) {
         self.events
-            .publish(crate::events::DownloadStarted::from_row(
-                &inserted, "started",
-            ));
+            .publish(crate::events::DownloadStarted::from_row(row, "started"));
         self.events
-            .publish(crate::events::DownloadUpdated::from_row(
-                &inserted, "created",
-            ));
+            .publish(crate::events::DownloadUpdated::from_row(row, "created"));
+    }
+
+    /// Creates a download in place of the finished one that holds its client
+    /// id. One transaction, so a failed insert keeps the old row, and one that
+    /// is under way again by now is refused as `already_tracked`.
+    pub async fn replace_finished_download(
+        &self,
+        new: NewDownload,
+        client_name: &str,
+        client_id: &str,
+    ) -> Result<downloads::Model, DownloadsError> {
+        let lock = self.db.backend() == mydia_db::Backend::Postgres;
+        let query = downloads::Entity::find()
+            .filter(downloads::Column::DownloadClient.eq(client_name))
+            .filter(downloads::Column::DownloadClientId.eq(client_id));
+        let query = if lock { query.lock_exclusive() } else { query };
+        let this = self.clone();
+        let (old, inserted) = self
+            .db
+            .write_txn_with(|txn| {
+                Box::pin(async move {
+                    let old = query.one(txn).await?;
+                    if let Some(old) = &old {
+                        if crate::grab::occupying(old) {
+                            return Err(DownloadsError::conflict("already_tracked"));
+                        }
+                        downloads::Entity::delete_by_id(old.id).exec(txn).await?;
+                    }
+                    let inserted = this.insert_download(txn, new).await?;
+                    Ok((old, inserted))
+                })
+            })
+            .await?;
+        if let Some(old) = old {
+            tracing::info!(
+                client = %client_name,
+                %client_id,
+                download_id = %old.id.0,
+                "Replaced the finished download of a torrent grabbed again"
+            );
+            self.events
+                .publish(crate::events::DownloadUpdated::from_row(&old, "removed"));
+        }
+        self.announce_created(&inserted);
         Ok(inserted)
     }
 
