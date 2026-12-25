@@ -483,6 +483,9 @@ async fn an_unblocked_release_is_grabbed_once_more() {
         let reasons = ctx.service.list_blacklist_failure_reasons().await.unwrap();
         assert_eq!(reasons, Vec::<String>::new());
         assert!(ctx.service.remove_blacklist(banned[0].id).await.is_err());
+        // Nor can a page opened earlier turn it into a hidden permanent block.
+        let forever = ctx.service.block_blacklist_forever(banned[0].id).await;
+        assert!(forever.is_err(), "{backend:?}");
         // The nightly cleanup does not take the permission away.
         ctx.service.cleanup_expired_blacklist().await.unwrap();
         grab(&ctx, &target).await.unwrap();

@@ -475,6 +475,7 @@ impl Downloads {
         let row = release_blacklist::Entity::find_by_id(DbUuid(id))
             .one(self.db.conn())
             .await?
+            .filter(|row| row.failure_reason != UNBLOCKED)
             .ok_or_else(|| DownloadsError::not_found("Blacklist row"))?;
         let mut active = sea_orm::IntoActiveModel::into_active_model(row);
         active.expires_at = Set(None);
@@ -492,7 +493,9 @@ impl Downloads {
         let mut deleted = 0u64;
         for row in rows {
             if row.expires_at.as_ref().is_some_and(|at| at.get() <= now) {
+                // Again on the write: an admin may have unblocked it meanwhile.
                 let result = release_blacklist::Entity::delete_by_id(row.id)
+                    .filter(release_blacklist::Column::FailureReason.ne(UNBLOCKED))
                     .exec(self.db.conn())
                     .await?;
                 deleted += result.rows_affected;
