@@ -94,6 +94,19 @@ pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     StatusCode::NOT_FOUND.into_response()
 }
 
+/// `/service-worker.js`: the worker that removes the one the Elixir web UI
+/// installed. Keep serving it: a browser may come back after any time.
+pub async fn retired_service_worker() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, NO_CACHE),
+        ],
+        include_str!("service-worker.js"),
+    )
+        .into_response()
+}
+
 /// Paths of every embedded file, for tests.
 pub fn embedded_paths() -> Vec<String> {
     Dist::iter().map(std::borrow::Cow::into_owned).collect()
