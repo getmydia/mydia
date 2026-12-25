@@ -349,11 +349,19 @@ fn relaxed_url_validation(config: &AdapterConfig) -> bool {
         parsed.host_str().is_some_and(|host| {
             let trimmed = host.trim_start_matches('[').trim_end_matches(']');
             trimmed.eq_ignore_ascii_case("localhost")
-                || trimmed
-                    .parse::<IpAddr>()
-                    .is_ok_and(|ip| !mydia_net::gate::public_ip(ip))
+                || trimmed.parse::<IpAddr>().is_ok_and(own_network)
         })
     })
+}
+
+/// Whether `ip` belongs to this machine or its local network, where a
+/// provider can only be the operator's own. Narrower than "not public": a
+/// carrier-grade NAT address, say, keeps the checks on its links.
+fn own_network(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+    }
 }
 
 async fn validate_download_url(config: &AdapterConfig, raw: &str) -> Result<String, ClientError> {
@@ -886,6 +894,13 @@ mod tests {
             let error = validate_download_url(&strict, url).await.unwrap_err();
             assert_eq!(error.message(), "private/link-local host refused", "{url}");
         }
+
+        let carrier = adapter_config(Some("http://100.64.0.1:4321"));
+        assert!(
+            validate_download_url(&carrier, "http://127.0.0.1:5678/file.bin")
+                .await
+                .is_err()
+        );
 
         let local = adapter_config(Some("http://127.0.0.1:4321"));
         let url = validate_download_url(&local, "http://127.0.0.1:5678/file.bin")

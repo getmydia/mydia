@@ -966,7 +966,7 @@ async fn boot_refuses_unusable_declarations() {
             "public_key",
         ),
         (
-            vec![("IROH_RELAY_URL", "http://relay.example")],
+            vec![("IROH_RELAY_URL", "http://u:hunter2@relay.example")],
             "https URLs",
         ),
     ] {

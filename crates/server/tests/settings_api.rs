@@ -1517,10 +1517,25 @@ async fn deleting_an_override_that_hides_an_unusable_value_keeps_it() {
         Arc::new(FixedClock::new(DateTime::<Utc>::UNIX_EPOCH)),
     );
     settings.delete_override("proxy.url").await.unwrap_err();
-    let row = config_settings::Entity::find()
-        .one(db.db().conn())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(row.value.as_deref(), Some("http://proxy.example:3128"));
+    let stored = || async {
+        config_settings::Entity::find()
+            .one(db.db().conn())
+            .await
+            .unwrap()
+            .unwrap()
+            .value
+    };
+    assert_eq!(stored().await.as_deref(), Some("http://proxy.example:3128"));
+
+    // Putting the row back never erases a write that arrived meanwhile.
+    for port in 4000..4010 {
+        let url = format!("http://proxy.example:{port}");
+        let (deleted, written) = tokio::join!(
+            settings.delete_override("proxy.url"),
+            settings.upsert("proxy.url", &url, None)
+        );
+        deleted.unwrap_err();
+        written.unwrap();
+        assert_eq!(stored().await, Some(url));
+    }
 }

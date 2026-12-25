@@ -147,6 +147,7 @@ impl Settings {
         raw: &str,
         actor: Option<Uuid>,
     ) -> Result<Resolved, SettingsError> {
+        let _writing = self.config.lock_writes().await;
         let def = self.writable(key)?;
         let raw = def.normalized(raw);
         let parsed = validate(def, &raw).map_err(|reason| SettingsError::InvalidValue {
@@ -178,6 +179,7 @@ impl Settings {
         description: Option<String>,
         category_for_new: &str,
     ) -> Result<(bool, StoredRow), SettingsError> {
+        let _writing = self.config.lock_writes().await;
         let def = self.writable(key)?;
         let raw = def.normalized(raw);
         validate(def, &raw).map_err(|reason| SettingsError::InvalidValue {
@@ -197,6 +199,7 @@ impl Settings {
     /// Removes the stored row of a registered key and reloads, returning the
     /// value the key falls back to.
     pub async fn delete_override(&self, key: &str) -> Result<Resolved, SettingsError> {
+        let _writing = self.config.lock_writes().await;
         let def = self.registry.get(key).ok_or(SettingsError::NoOverride)?;
         if let Some(env) = self.env_controlled(def) {
             return Err(SettingsError::EnvControlled {
@@ -243,6 +246,7 @@ impl Settings {
         let Some((first, _)) = changes.first() else {
             return Ok(());
         };
+        let _writing = self.config.lock_writes().await;
         let mut writes = Vec::with_capacity(changes.len());
         let mut normalized = Vec::with_capacity(changes.len());
         // Each rule sees every change, so a value and the ones it needs (a VPN
@@ -387,6 +391,7 @@ impl Settings {
     /// Deletes one row [`invalid_rows`](Self::invalid_rows) lists, and
     /// reloads. Any other id is `InvalidRowNotFound`.
     pub async fn delete_invalid(&self, id: Uuid) -> Result<(), SettingsError> {
+        let _writing = self.config.lock_writes().await;
         let row = config_settings::Entity::find_by_id(DbUuid(id))
             .one(self.db.conn())
             .await?

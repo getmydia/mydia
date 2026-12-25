@@ -82,8 +82,21 @@ fn acquire(config: &AdapterConfig, provider: Provider) -> Result<(), ClientError
     if rate_limiter::acquire(provider, api_key, provider.rate_limit_budget()) {
         Ok(())
     } else {
-        Err(ClientError::api_error("rate-limited by debrid provider"))
+        Err(rate_limited())
     }
+}
+
+async fn acquire_waiting(config: &AdapterConfig, provider: Provider) -> Result<(), ClientError> {
+    let api_key = config.api_key().unwrap_or("");
+    if rate_limiter::acquire_waiting(provider, api_key, provider.rate_limit_budget()).await {
+        Ok(())
+    } else {
+        Err(rate_limited())
+    }
+}
+
+fn rate_limited() -> ClientError {
+    ClientError::api_error("rate-limited by debrid provider")
 }
 
 fn api_key(config: &AdapterConfig) -> Result<&str, ClientError> {
@@ -1079,7 +1092,9 @@ async fn list_jobs(
         Provider::RealDebrid => {
             let mut jobs = Vec::new();
             for id in ids {
-                acquire(config, Provider::RealDebrid)?;
+                // One request per job, so a long list needs several windows.
+                // A caller that cannot wait bounds the listing itself.
+                acquire_waiting(config, Provider::RealDebrid).await?;
                 match rd_job(config, id).await {
                     Ok(job) => jobs.push(job),
                     Err(ClientError::NotFound(_) | ClientError::InvalidTorrent(_)) => {}

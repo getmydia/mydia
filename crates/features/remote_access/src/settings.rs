@@ -75,16 +75,18 @@ pub fn relay_urls(config: &Config) -> Result<Vec<String>, String> {
         return Err("remote_access.relay_urls must be a list of https URLs".to_owned());
     }
     let urls = list_of(resolved.value.as_ref());
-    let bad: Vec<&str> = urls
+    // By position: a URL can hold a password, and this ends up in the log.
+    let bad: Vec<String> = urls
         .iter()
-        .map(String::as_str)
-        .filter(|u| !relay_url_ok(u))
+        .enumerate()
+        .filter(|(_, url)| !relay_url_ok(url))
+        .map(|(index, _)| format!("#{}", index + 1))
         .collect();
     if bad.is_empty() {
         return Ok(urls);
     }
     let message = format!(
-        "remote_access.relay_urls must be https URLs: {}",
+        "remote_access.relay_urls must be https URLs, unlike entry {}",
         bad.join(", ")
     );
     if resolved.source == Source::Database {

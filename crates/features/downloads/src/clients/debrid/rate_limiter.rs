@@ -25,6 +25,24 @@ pub(super) fn acquire(provider: Provider, api_key: &str, budget: (usize, Duratio
     acquire_at(Instant::now(), provider, api_key, budget)
 }
 
+/// Like [`acquire`], but waits for a slot, up to two windows. For a batch that
+/// needs more requests than one window holds.
+pub(super) async fn acquire_waiting(
+    provider: Provider,
+    api_key: &str,
+    budget: (usize, Duration),
+) -> bool {
+    let (_, window) = budget;
+    let give_up = Instant::now() + window * 2;
+    while !acquire(provider, api_key, budget) {
+        if Instant::now() >= give_up {
+            return false;
+        }
+        tokio::time::sleep(window / 60).await;
+    }
+    true
+}
+
 fn acquire_at(now: Instant, provider: Provider, api_key: &str, budget: (usize, Duration)) -> bool {
     let (requests, window) = budget;
     if requests == 0 || window.is_zero() {
@@ -62,6 +80,15 @@ mod tests {
         assert!(!acquire(Provider::Premiumize, &first, budget));
         assert!(acquire(Provider::Premiumize, &second, budget));
         assert!(acquire(Provider::RealDebrid, &first, budget));
+    }
+
+    #[tokio::test]
+    async fn a_batch_larger_than_the_budget_crosses_windows() {
+        let key = unique_key("batch");
+        let budget = (2, Duration::from_millis(60));
+        for _ in 0..5 {
+            assert!(acquire_waiting(Provider::RealDebrid, &key, budget).await);
+        }
     }
 
     #[test]

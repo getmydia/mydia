@@ -189,8 +189,8 @@ async fn relay_urls_reject_http() {
     )
     .await;
     let error = relay_urls(&env).unwrap_err();
-    assert!(error.contains("http://plain.example"), "{error}");
-    assert!(!error.contains("https://ok.example"), "{error}");
+    assert!(error.contains("entry #2"), "{error}");
+    assert!(!error.contains("plain.example"), "{error}");
     // ...and the relay list never uses it.
     let dir = tempfile::tempdir().unwrap();
     let (relays, source) = resolve_with_source(
