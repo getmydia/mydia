@@ -4200,6 +4200,11 @@ workflow tells you about it rather than absorbing it silently.</p>
 <p>The workflow builds the Docker image for both architectures, builds and signs the player for Android, iOS, macOS, Windows and
 Linux, packs the server for Linux, macOS and Windows, uploads the assets to the
 draft, and publishes it.</p>
+<p>Nothing reaches users before that. Only then does the workflow move the floating
+Docker tags (<code>latest</code> or <code>beta</code>, see "Docker tags") and hand the iOS build to the
+external TestFlight groups. If one of those jobs (<code>Docker / Floating tags</code>,
+<code>Player / iOS / Distribute</code>) fails, the release is already out: re-run the failed
+job.</p>
 <p>The Windows player bundles a GPLv3 <code>libmpv-2.dll</code>, so the workflow also adds a
 link to its source to the release notes, and refuses to publish when that
 archive is missing. After a libmpv bump whose source was not uploaded, follow
@@ -4425,13 +4430,15 @@ explicitly:</p>
 intact. Re-run the failed jobs, or fix the cause and dispatch again with the same
 version.</p>
 <p>Two things do survive a failed run. Docker images tagged <code>&lt;version&gt;</code>,
-<code>&lt;version&gt;-amd64</code> and <code>&lt;version&gt;-arm64</code> may already be in ghcr, with the floating
-tags moved to them, and the next attempt overwrites them. And an iOS build may
-already be in TestFlight. The build number comes from the version, so a new dispatch
+<code>&lt;version&gt;-amd64</code> and <code>&lt;version&gt;-arm64</code> may already be in ghcr, and the next attempt
+overwrites them. The floating tags have not moved. And an iOS build may
+already be in TestFlight, for internal testers only. The build number comes from the version, so a new dispatch
 of the same version builds the same number, which App Store Connect rejects. When the iOS
 job succeeded and another job failed, re-run the failed jobs instead of dispatching
 again. When the iOS job itself failed after the upload, such as on a timeout waiting
-for processing, a re-run is rejected too: dispatch with <code>-f allow_missing=ios</code>.</p>
+for processing, a re-run is rejected too: dispatch with <code>-f allow_missing=ios</code>, and
+once the release is published add the build to its external groups by hand in App
+Store Connect.</p>
 <h2 id="releasing-021x">Releasing 0.21.x</h2>
 <p>The Elixir server's patch releases come from the <code>elixir</code> branch and its own
 <code>release.yml</code>, with the notes in <code>priv/changelog/</code> there. Pin the draft to a
@@ -4625,8 +4632,10 @@ user documentation, which is why it carries stable despite the name. The
 <code>Pre-release</code> group is a superset rather than prereleases alone, so a tester
 there receives a stable release as an ordinary update instead of sitting on a
 beta until the next cycle opens.</p>
-<p><code>release.yml</code> picks the groups from <code>is_prerelease</code> and passes them to
-<code>player-ios.yml</code>, which both it and the refresh cron call.</p>
+<p><code>release.yml</code> and the refresh cron both build with <code>player-ios.yml</code>. A release
+uploads for internal testers only, and its <code>ios-distribute</code> job adds that build to
+the groups, picked from <code>is_prerelease</code>, once the release is published. The cron
+rebuilds a release that is already out, so it distributes as it uploads.</p>
 <h3 id="the-refresh-cron">The refresh cron</h3>
 <p>TestFlight deletes a build 90 days after upload, and the installed app then
 refuses to launch. The <code>Beta</code> group is topped up only by stable releases, and
