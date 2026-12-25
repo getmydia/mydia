@@ -46,6 +46,33 @@ platform :ios do
     )
   end
 
+  # A release uploads for internal testers only while it is a draft, and runs
+  # this once it is published. The build is named exactly: "latest" could be an
+  # on-demand or refresh build uploaded since.
+  #
+  # skip_waiting_for_build_processing must stay unset. With it, fastlane returns
+  # success without distributing a build internal testers already have.
+  desc "Distribute an uploaded build to the external TestFlight groups"
+  lane :distribute do
+    app_store_connect_api_key(
+      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_ISSUER_ID"],
+      key_content: ENV["APP_STORE_CONNECT_API_KEY_CONTENT"],
+      is_key_content_base64: true
+    )
+
+    upload_to_testflight(
+      distribute_only: true,
+      app_platform: "ios",
+      app_version: ENV.fetch("TESTFLIGHT_APP_VERSION"),
+      build_number: ENV.fetch("TESTFLIGHT_BUILD_NUMBER"),
+      distribute_external: true,
+      groups: testflight_groups,
+      changelog: testflight_changelog,
+      notify_external_testers: true
+    )
+  end
+
   desc "Write the highest build number ever uploaded to HIGHEST_BUILD_NUMBER_PATH"
   lane :highest_build_number do
     app_store_connect_api_key(

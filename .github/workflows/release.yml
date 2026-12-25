@@ -494,11 +494,8 @@ jobs:
       - name: Create multi-arch manifest
         id: merge
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
           SUFFIX: ${{ matrix.tag_suffix }}
         run: |
           set -euo pipefail
@@ -509,70 +506,19 @@ jobs:
           # would start on an empty SQLite database.
           SOURCES="${IMAGE}:${VERSION}-amd64 ${IMAGE}:${VERSION}-arm64"
 
-          # The exact version tag is always applied. Floating tags are only
-          # applied when this release is the newest of its class, so that
-          # patching an older line (v0.11.2 after v0.12.0) cannot drag
-          # :latest, :0 and :0.11 backwards onto the older build. The same
-          # applies to :beta against other prereleases.
-          #
-          # Only Mydia's own `vX.Y.Z` tags count. This repository also
-          # publishes the metadata-relay under `metadata-relay-vX.Y.Z`, and
-          # `ltrimstr("v")` leaves that prefix intact, so an unfiltered list
-          # hands `sort -V` a string beginning with a letter. That sorts above
-          # every numeric version, which made v0.13.0 look older than
-          # metadata-relay-v0.9.0 and silently skipped :latest, :0.13 and :0.
-          #
-          # The pattern requires all three numeric components so it admits only
-          # what `sort -V` can order sensibly. A trailing prerelease suffix
-          # still matches, since `test` is not anchored at the end. `[.]` is
-          # used rather than an escaped dot to keep the expression readable
-          # through the YAML, shell and jq quoting layers.
-          if [ "$IS_PRERELEASE" = "true" ]; then
-            CLASS="prerelease"
-            NEWEST=$(gh release list --repo "$REPO" --limit 100 \
-              --json tagName,isDraft,isPrerelease \
-              --jq '[.[] | select(.isDraft == false and .isPrerelease == true) | .tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+")) | ltrimstr("v")] | .[]' \
-              | sort -V | tail -n1)
-          else
-            CLASS="stable"
-            NEWEST=$(gh release list --repo "$REPO" --limit 100 \
-              --json tagName,isDraft,isPrerelease \
-              --jq '[.[] | select(.isDraft == false and .isPrerelease == false) | .tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+")) | ltrimstr("v")] | .[]' \
-              | sort -V | tail -n1)
-          fi
-
-          # This release is not published yet, so it is absent from the list
-          # above. It is the newest when it sorts strictly after everything
-          # already published in its class.
-          IS_NEWEST=true
-          if [ -n "$NEWEST" ]; then
-            HIGHEST=$(printf '%s\n%s\n' "$VERSION" "$NEWEST" | sort -V | tail -n1)
-            if [ "$HIGHEST" != "$VERSION" ]; then
-              IS_NEWEST=false
-            fi
-          fi
-
-          TAGS="-t ${IMAGE}:${VERSION}${SUFFIX}"
-          if [ "$IS_NEWEST" != "true" ]; then
-            echo "::warning::${VERSION} is older than the newest published ${CLASS} release (${NEWEST}). Applying only :${VERSION}${SUFFIX} and skipping the floating tags so they keep pointing at ${NEWEST}."
-            echo "- \`${SUFFIX:-sqlite}\`: applied \`${VERSION}${SUFFIX}\` only; floating tags left on \`${NEWEST}\`" >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$IS_PRERELEASE" = "true" ]; then
-            TAGS="${TAGS} -t ${IMAGE}:beta${SUFFIX}"
-          else
-            MAJOR_MINOR=$(echo "$VERSION" | grep -oE '^[0-9]+\.[0-9]+')
-            MAJOR=$(echo "$VERSION" | grep -oE '^[0-9]+')
-            TAGS="${TAGS} -t ${IMAGE}:${MAJOR_MINOR}${SUFFIX} -t ${IMAGE}:${MAJOR}${SUFFIX} -t ${IMAGE}:latest${SUFFIX}"
-          fi
+          # Only the version tag. The release is still a draft here, so the
+          # floating tags wait for docker-float.
+          TAG="${IMAGE}:${VERSION}${SUFFIX}"
 
           if [ "$SUFFIX" = "-pg" ]; then
             printf 'ARG TARGETARCH\nFROM %s-${TARGETARCH}\nENV DATABASE_TYPE=postgres\n' "${IMAGE}:${VERSION}" |
-              docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push ${TAGS} -
+              docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push --tag "$TAG" -
           else
-            docker buildx imagetools create ${TAGS} ${SOURCES}
+            docker buildx imagetools create --tag "$TAG" ${SOURCES}
           fi
 
           # Get the merged manifest digest for attestation
-          DIGEST=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}${SUFFIX}" --format '{{.Manifest.Digest}}')
+          DIGEST=$(docker buildx imagetools inspect "$TAG" --format '{{.Manifest.Digest}}')
           echo "digest=${DIGEST}" >> $GITHUB_OUTPUT
 
       - name: Generate attestation
@@ -610,11 +556,11 @@ jobs:
       sha: ${{ needs.prepare.outputs.sha }}
       version: ${{ needs.prepare.outputs.version }}
       version_code: ${{ needs.prepare.outputs.version_code }}
-      # A prerelease reaches only the pre-release group. A stable release
-      # reaches both, so a pre-release tester receives it as an ordinary update
-      # instead of sitting on a beta until the next cycle opens. The names are
-      # matched exactly: "Pre-release" carries a hyphen and a capital P.
-      groups: ${{ needs.prepare.outputs.is_prerelease == 'true' && 'Pre-release' || 'Beta,Pre-release' }}
+      # Internal testers only: the release is still a draft. This uploads the
+      # build and waits for Apple to process it, so a build Apple rejects still
+      # blocks publish. ios-distribute sends it to the external groups.
+      distribute_external: false
+      groups: ''
       notes: ${{ needs.prepare.outputs.testflight_notes }}
       dry_run: ${{ inputs.dry_run }}
     secrets:
@@ -994,6 +940,97 @@ jobs:
             --repo "$REPO"
 
           echo "Released: https://github.com/${REPO}/releases/tag/${TAG} (${SHA})"
+
+  # :latest, :MAJOR and :MAJOR.MINOR, or :beta. After publish, because servers
+  # follow these tags: a release that a failed platform holds back must not
+  # reach them. Skipped when publish waived a failed docker-merge.
+  docker-float:
+    name: Docker / Floating tags
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.docker-merge.result == 'success' && !inputs.dry_run }}
+    needs:
+      - prepare
+      - docker-merge
+      - publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout release scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Move the floating tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+        run: scripts/release-float-tags.sh "$IMAGE" "$VERSION" "$IS_PRERELEASE"
+
+  # The external TestFlight groups, after publish for the same reason. Skipped
+  # when nothing was uploaded: iOS was waived, or the credentials are absent.
+  ios-distribute:
+    name: Player / iOS / Distribute
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.player-ios.result == 'success' && needs.player-ios.outputs.uploaded == 'true' && !inputs.dry_run }}
+    needs:
+      - prepare
+      - player-ios
+      - publish
+    # App Store Connect API calls only, so no Mac is needed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Ruby for Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+          working-directory: player/ios
+
+      - name: Distribute to the external groups
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          FASTLANE_OPT_OUT_USAGE: '1'
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TESTFLIGHT_BUILD_NUMBER: ${{ needs.player-ios.outputs.build_number }}
+          # A prerelease reaches only the pre-release group. A stable release
+          # reaches both, so a pre-release tester receives it as an ordinary
+          # update instead of sitting on a beta until the next cycle opens. The
+          # names are matched exactly: "Pre-release" carries a hyphen and a
+          # capital P.
+          TESTFLIGHT_GROUPS: ${{ needs.prepare.outputs.is_prerelease == 'true' && 'Pre-release' || 'Beta,Pre-release' }}
+          TESTFLIGHT_CHANGELOG_PATH: ${{ runner.temp }}/testflight-notes.txt
+          NOTES: ${{ needs.prepare.outputs.testflight_notes }}
+        working-directory: player/ios
+        run: |
+          set -euo pipefail
+          printf '%s' "$NOTES" > "$TESTFLIGHT_CHANGELOG_PATH"
+          # player-ios.yml strips the prerelease suffix the same way.
+          export TESTFLIGHT_APP_VERSION="${VERSION%%-*}"
+          bundle exec fastlane distribute
 
   # Milestones and "Fixed in" comments on the issues this release closes.
   # Runs after publish, so a failure here never holds the release back.
