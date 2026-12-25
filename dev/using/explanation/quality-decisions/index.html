@@ -4115,7 +4115,18 @@ shown for your information and do not change the score.</p>
    for the item, or the year was more than one off.</li>
 <li><strong>It was in another audio language.</strong> A release marked as a dub loses to one in
    the original language unless you chose that dub's language.</li>
-<li><strong>It was blocklisted</strong> after a previous download built from it failed.</li>
+<li><strong>It was blocked</strong> after a previous attempt at it failed: nobody was sharing
+   the torrent, its files were already on the download volume, or the download
+   turned out to hold a short extra instead of the film. The search then tries
+   the next two releases before giving up. Blocked releases are listed under
+   Release Blacklist in the admin area. Unblock one and searches may take it
+   again; if it fails the same way, it is blocked again. A dead torrent gets
+   another chance after a day. A download client that is down or at its limit, or
+   a VPN that is not connected, never blocks a release.</li>
+<li><strong>Its old download is still listed.</strong> When you delete the files of a release
+   Mydia downloaded before, searches do not take the same release again while
+   that download is in the list, even if you unblocked it. They go on to the
+   next best one. Clear the old download, or grab the release by hand.</li>
 </ol>
 <p>Notice what is not on that list. Indexer priority is not a factor; indexers are
 queried concurrently and their priority number does not weight their results.
