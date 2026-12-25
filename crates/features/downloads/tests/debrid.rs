@@ -452,6 +452,7 @@ fn rd_error_config(base_url: &str, api_key: String) -> AdapterConfig {
         incomplete_grace_minutes: None,
         built_in: None,
         indexer_client: Some(mydia_net::Client::direct()),
+        other_client: Some(mydia_net::Client::direct()),
     }
 }
 

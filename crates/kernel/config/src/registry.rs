@@ -71,6 +71,11 @@ pub struct SettingDef {
     /// `update_change` in a settings changeset, such as a VPN provider
     /// trimmed and lowercased).
     pub normalize: Option<NormalizeRule>,
+    /// A setting whose value in the environment or the YAML file turns this
+    /// boolean on while no layer sets it (`FLARESOLVERR_URL` alone enables
+    /// `FlareSolverr`). A value saved in the database does not: there the admin
+    /// UI shows both settings and saves what was chosen.
+    pub on_when_declared: Option<&'static SettingDef>,
 }
 
 /// See [`SettingDef::validate`].
@@ -102,6 +107,7 @@ impl SettingDef {
             unconsumed: None,
             validate: None,
             normalize: None,
+            on_when_declared: None,
         }
     }
 
@@ -172,6 +178,13 @@ impl SettingDef {
     #[must_use]
     pub const fn normalize_with(mut self, rule: fn(&str) -> String) -> Self {
         self.normalize = Some(rule);
+        self
+    }
+
+    /// See [`SettingDef::on_when_declared`].
+    #[must_use]
+    pub const fn on_when_declared(mut self, other: &'static SettingDef) -> Self {
+        self.on_when_declared = Some(other);
         self
     }
 
@@ -416,10 +429,26 @@ impl Config {
             };
         }
         let mut resolved = self.resolve(def.key, &def.kind, def.env);
+        if resolved.source == Source::Default
+            && def
+                .on_when_declared
+                .is_some_and(|other| self.declared(other))
+        {
+            resolved.value = Some(Json::Bool(true));
+        }
         if resolved.source == Source::Default && resolved.value.is_none() {
             resolved.value = def.default_value();
         }
         resolved
+    }
+
+    /// Whether the environment or the YAML file gives `def` a non-empty value.
+    fn declared(&self, def: &SettingDef) -> bool {
+        let resolved = self.resolve_def(def);
+        matches!(resolved.source, Source::Env | Source::Yaml)
+            && resolved
+                .value
+                .is_some_and(|value| value.as_str().is_none_or(|text| !text.trim().is_empty()))
     }
 
     /// The effective value of a registered setting with its kind's shape: an

@@ -47,6 +47,7 @@ use mydia_plugins::kv;
 use mydia_plugins::logs::{self, NewLog};
 use mydia_plugins::page::{UndoError, WriteOutcome};
 use mydia_plugins::runtime::{ContractVersion, GuestCall, GuestCallResult, GuestRuntime, Handler};
+use mydia_plugins::service::GuestCallOptions;
 use mydia_plugins::shelves::{self, ShelfFillOutcome};
 use mydia_plugins::{host_functions::HostContext, service::PluginsService};
 use sea_orm::{ActiveModelTrait as _, Set};
@@ -61,6 +62,9 @@ struct FakeRuntimeState {
     running: HashSet<String>,
     calls: Vec<GuestCall>,
     responses: VecDeque<GuestCallResult>,
+    /// While set, page calls and shelf fills stay in the guest until it has a
+    /// permit for them.
+    hold_pages: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 #[derive(Default)]
@@ -102,8 +106,16 @@ impl GuestRuntime for FakeRuntime {
     }
 
     async fn call(&self, call: GuestCall) -> Result<GuestCallResult, PluginError> {
+        let page = matches!(call.handler, Handler::OnHttp | Handler::FillShelf);
+        let hold = {
+            let mut state = self.state.lock().unwrap();
+            state.calls.push(call);
+            state.hold_pages.clone().filter(|_| page)
+        };
+        if let Some(hold) = hold {
+            hold.acquire().await.unwrap().forget();
+        }
         let mut state = self.state.lock().unwrap();
-        state.calls.push(call);
         Ok(state
             .responses
             .pop_front()
@@ -1990,6 +2002,235 @@ async fn report_sync_run_records_a_media_server_sync_run() {
             .unwrap_err();
         assert_eq!(err.kind, PluginErrorType::NotFound);
         assert_eq!(err.message, "no plugin instance for this invocation");
+    }
+}
+
+fn media_file_imported() -> Value {
+    json!({
+        "event": {
+            "id": Uuid::new_v4().to_string(),
+            "category": "media",
+            "type": "media_file.imported",
+            "actor_type": "job",
+            "actor_id": "media_import",
+            "resource_type": "media_item",
+            "resource_id": Uuid::new_v4().to_string(),
+            "severity": "info",
+            "metadata": {
+                "file_path": "Harbor.Lights.2021.1080p.x264.mkv",
+                "resolution": "1080p",
+                "codec": "x264",
+                "size": 11,
+                "media_title": "Harbor Lights",
+                "media_type": "movie",
+            },
+            "inserted_at": "2026-01-01T00:00:00Z",
+        }
+    })
+}
+
+#[tokio::test]
+async fn an_imported_file_reaches_the_bundled_plex_plugin() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        f.service.register_plugins().await;
+        let instance = instances::create(
+            f.db_conn(),
+            "plex",
+            instances::InstanceChanges {
+                name: Some("Living room".to_owned()),
+                ..instances::InstanceChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+        f.service.start_dispatcher();
+        f.events.publish(RawEnvelope(media_file_imported()));
+        // Plex is a durable plugin: its event waits in a delivery job.
+        let mut queued = Vec::new();
+        for _ in 0..200 {
+            queued = delivery_jobs(f.db_conn()).await;
+            if !queued.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        f.service.stop_dispatcher();
+        assert_eq!(queued.len(), 1, "{backend:?}: {queued:?}");
+        let args = &queued[0];
+        assert_eq!(args["slug"], "plex");
+        assert_eq!(args["instance_id"], instance.id.to_string());
+
+        let outcome = f
+            .service
+            .deliver_notification(
+                "plex",
+                args["instance_id"].as_str(),
+                args["payload"].clone(),
+            )
+            .await;
+        assert_eq!(outcome, mydia_jobs::Outcome::Ok, "{backend:?}");
+        let state = f.runtime.state.lock().unwrap();
+        assert_eq!(state.calls.len(), 1, "{backend:?}");
+        let call = &state.calls[0];
+        assert_eq!(call.slug, "plex");
+        assert_eq!(call.instance_id, Some(instance.id));
+        assert_eq!(call.payload["event"], "media_file.imported");
+        assert_eq!(call.payload["metadata"]["media_title"], "Harbor Lights");
+    }
+}
+
+/// The arguments of the queued `Notifier.Delivery` jobs.
+async fn delivery_jobs(db: &Db) -> Vec<Value> {
+    use sea_orm::ConnectionTrait as _;
+
+    let rows = db
+        .conn()
+        .query_all_raw(sea_orm::Statement::from_string(
+            db.conn().get_database_backend(),
+            "SELECT CAST(args AS TEXT) AS args FROM oban_jobs \
+             WHERE worker = 'Mydia.Plugins.Notifier.Delivery'",
+        ))
+        .await
+        .unwrap();
+    rows.iter()
+        .map(|row| serde_json::from_str(&row.try_get::<String>("", "args").unwrap()).unwrap())
+        .collect()
+}
+
+/// A plugin with a page and a shelf, whose page calls and fills stay in the
+/// guest until the returned semaphore has permits.
+async fn held_page_plugin(f: &Fixture, slug: &str) -> Arc<tokio::sync::Semaphore> {
+    let mut manifest = shelf_manifest(slug);
+    manifest["capabilities"]["surfaces:page"] = json!(true);
+    manifest["page"] = json!({"title": "Test Page", "icon": "hero-film"});
+    f.service
+        .install_sideload(manifest, b"fake-wasm".to_vec(), true, None)
+        .await
+        .unwrap();
+    let hold = Arc::new(tokio::sync::Semaphore::new(0));
+    f.runtime.state.lock().unwrap().hold_pages = Some(hold.clone());
+    hold
+}
+
+async fn call_as(
+    service: &PluginsService,
+    slug: &str,
+    handler: Handler,
+) -> Result<GuestCallResult, PluginError> {
+    let opts = GuestCallOptions {
+        acting_user_id: Some(Uuid::new_v4()),
+        ..GuestCallOptions::default()
+    };
+    service.call_guest(slug, handler, json!({}), opts).await
+}
+
+#[tokio::test]
+async fn pages_and_fills_leave_one_pool_worker_for_events() {
+    let f = fixture(
+        mydia_db::Backend::Sqlite,
+        Some("plugins:\n  pool_size: 3\n"),
+    )
+    .await;
+    let slug = "slots-plugin";
+    let hold = held_page_plugin(&f, slug).await;
+    let mut held = Vec::new();
+    for handler in [Handler::OnHttp, Handler::FillShelf] {
+        let service = f.service.clone();
+        held.push(tokio::spawn(async move {
+            call_as(&service, slug, handler).await
+        }));
+    }
+    wait_for_calls(&f, 2).await;
+
+    // Both slots of a pool of three are taken: other users' calls wait two
+    // seconds and give up, while an event still runs.
+    let began = std::time::Instant::now();
+    let (page, fill, event) = tokio::join!(
+        call_as(&f.service, slug, Handler::OnHttp),
+        call_as(&f.service, slug, Handler::FillShelf),
+        f.service.call_guest(
+            slug,
+            Handler::OnEvent,
+            json!({"event": "media_item.added"}),
+            GuestCallOptions::default()
+        ),
+    );
+    assert_eq!(page.unwrap_err().kind, PluginErrorType::Busy);
+    assert_eq!(fill.unwrap_err().kind, PluginErrorType::Busy);
+    assert!(began.elapsed() >= std::time::Duration::from_secs(2));
+    event.unwrap();
+
+    // A slot that comes free while a call waits is taken.
+    let service = f.service.clone();
+    let waiting = tokio::spawn(async move { call_as(&service, slug, Handler::OnHttp).await });
+    hold.add_permits(3);
+    waiting.await.unwrap().unwrap();
+    for call in held {
+        call.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_pool_of_one_still_serves_a_page() {
+    let f = fixture(
+        mydia_db::Backend::Sqlite,
+        Some("plugins:\n  pool_size: 1\n"),
+    )
+    .await;
+    let slug = "one-slot-plugin";
+    let hold = held_page_plugin(&f, slug).await;
+    hold.add_permits(1);
+    call_as(&f.service, slug, Handler::OnHttp).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_delivery_is_logged_as_a_warning() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        let slug = "delivery-plugin";
+        f.service
+            .install_sideload(
+                basic_manifest(slug, json!({})),
+                b"fake-wasm".to_vec(),
+                true,
+                None,
+            )
+            .await
+            .unwrap();
+        for delivered in [true, false] {
+            f.runtime.push(GuestCallResult::Json(
+                json!({"delivered": delivered, "status": if delivered { 204 } else { 502 }}),
+            ));
+            f.service
+                .call_guest(
+                    slug,
+                    Handler::OnEvent,
+                    json!({"event": "media_item.added"}),
+                    GuestCallOptions::default(),
+                )
+                .await
+                .unwrap();
+        }
+        let lines: Vec<(String, String)> = logs::recent(f.db_conn(), slug, None, None, 10)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|log| Some((log.level, log.message?)))
+            .filter(|(_, message)| !message.starts_with("invoke "))
+            .collect();
+        assert!(
+            lines.iter().any(|(level, message)| level == "info"
+                && message.starts_with("on-event ok")
+                && message.ends_with("delivered=true status=204")),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|(level, message)| level == "warn"
+                && message.starts_with("on-event not delivered")
+                && message.ends_with("status=502")),
+            "{lines:?}"
+        );
     }
 }
 

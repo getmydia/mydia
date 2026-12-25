@@ -12,7 +12,7 @@
 
 use std::time::{Duration, Instant};
 
-use mydia_config::{Config, SettingDef, SettingKind};
+use mydia_config::{Config, ConfigError, SettingDef, SettingKind, Source};
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
 use url::Url;
@@ -163,6 +163,34 @@ fn category_enabled(config: &Config, category: Egress) -> bool {
         ),
         _ => true,
     }
+}
+
+/// Refuses a `proxy.url` from the environment or the YAML file that cannot be
+/// used: ignoring it would send the traffic it was meant to carry direct. The
+/// message never carries the URL, which may hold credentials. A stored row was
+/// checked when it was saved, and a standard proxy variable is another
+/// program's setting, so neither stops the server.
+pub fn validate_declared(config: &Config) -> Result<(), ConfigError> {
+    let resolved = config.resolve_def(&URL);
+    if !matches!(resolved.source, Source::Env | Source::Yaml) {
+        return Ok(());
+    }
+    let Some(raw) = present(resolved.value.as_ref().and_then(Value::as_str)) else {
+        return Ok(());
+    };
+    parse_url(&raw)
+        .map(|_| ())
+        .map_err(|error| ConfigError::Section {
+            section: "proxy".to_owned(),
+            message: format!(
+                "`proxy.url`{} {}",
+                resolved
+                    .env_var
+                    .map(|var| format!(" (environment variable {var})"))
+                    .unwrap_or_default(),
+                error.reason()
+            ),
+        })
 }
 
 impl ProxyRule {

@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use chrono::SecondsFormat;
 use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_events::activity::{ActivityRecord, Severity};
 use regex::Regex;
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::{Map, Value, json};
@@ -18,7 +19,7 @@ use super::ImportArgs;
 use super::content_probe;
 use super::failure::ImportError;
 use super::paths;
-use crate::entities::{episodes, media_file_episodes, media_files};
+use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::hooks::{DownloadImporter, DownloadSourceFile};
 use crate::maintenance::dirs::join_storage;
 use crate::maintenance::namer::{self, QualityInfo};
@@ -591,6 +592,7 @@ async fn create_media_file_record(
             return Err(ImportError::DatabaseError);
         }
     };
+    publish_file_imported(lib, ctx, episode, &saved).await;
     if let Some(episode_id) = saved.episode_id {
         ensure_episode_link(lib, saved.id, episode_id, now).await?;
     }
@@ -603,6 +605,50 @@ async fn create_media_file_record(
         "Created media file record"
     );
     Ok(saved)
+}
+
+/// `Events.file_imported/4`, which Elixir defined and never called. Published
+/// for a new row only, so a retry that finds the file already imported, or an
+/// early import followed by the full one, reports each file once.
+async fn publish_file_imported(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    episode: Option<&episodes::Model>,
+    file: &media_files::Model,
+) {
+    let show = match (&ctx.item, episode.or(ctx.episode.as_ref())) {
+        (None, Some(episode)) => media_items::Entity::find_by_id(episode.media_item_id)
+            .one(lib.db.conn())
+            .await
+            .ok()
+            .flatten(),
+        _ => None,
+    };
+    let Some(item) = ctx.item.as_ref().or(show.as_ref()) else {
+        return;
+    };
+    let file_path = file
+        .relative_path
+        .as_deref()
+        .and_then(|path| path.rsplit('/').next())
+        .unwrap_or("unknown");
+    lib.events.publish(ActivityRecord {
+        category: "media".to_owned(),
+        kind: "media_file.imported".to_owned(),
+        actor_type: Some("job".to_owned()),
+        actor_id: Some("media_import".to_owned()),
+        resource_type: Some("media_item".to_owned()),
+        resource_id: Some(item.id.0),
+        severity: Severity::Info,
+        metadata: json!({
+            "file_path": file_path,
+            "resolution": file.resolution,
+            "codec": file.codec,
+            "size": file.size,
+            "media_title": item.title,
+            "media_type": item.r#type,
+        }),
+    });
 }
 
 pub(crate) async fn import_file_to_destination(
@@ -826,10 +872,7 @@ async fn episode_lookup(
         .map_err(|_| ImportError::DatabaseError)
 }
 
-pub(crate) async fn refresh_episodes_once(
-    lib: &Library,
-    show: &crate::entities::media_items::Model,
-) {
+pub(crate) async fn refresh_episodes_once(lib: &Library, show: &media_items::Model) {
     let Some(lookup) = &lib.metadata else {
         tracing::warn!("Episode lookup unavailable; cannot refresh episodes");
         return;
@@ -870,9 +913,7 @@ pub(crate) async fn refresh_episodes_once(
     }
 }
 
-fn resolve_refresh_provider(
-    item: &crate::entities::media_items::Model,
-) -> Option<(&'static str, i64)> {
+fn resolve_refresh_provider(item: &media_items::Model) -> Option<(&'static str, i64)> {
     let source = item.metadata_source.as_deref();
     if source == Some("tmdb")
         && let Some(id) = item.tmdb_id

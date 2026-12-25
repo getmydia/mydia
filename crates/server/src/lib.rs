@@ -55,7 +55,7 @@ pub const JOBS_SHUTDOWN_GRACE: Duration = Duration::from_secs(15);
 pub const HTTP_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 
 /// Shortest accepted `server.guardian_secret_key`, after trimming.
-const MIN_GUARDIAN_SECRET_LEN: usize = 32;
+const MIN_SECRET_LEN: usize = 32;
 
 /// Why the server could not start.
 #[derive(Debug, thiserror::Error)]
@@ -211,7 +211,7 @@ pub async fn run(
 }
 
 /// Boots the server with `features`: bootstrap config (refusing a missing or
-/// short guardian secret), database and migrations, full config, settings
+/// short secret), database and migrations, full config, settings
 /// registry, each feature's `provide`, state, each feature's `start` and
 /// `after_start`, the job engine (every feature's `workers` and `cron`; boot
 /// reset, then the queues), router, bind. Serves until `shutdown` resolves,
@@ -233,7 +233,7 @@ pub async fn run_with(
     } else {
         tracing::info!(%config_file, "no config file; using the environment and saved settings");
     }
-    check_guardian_secret(&bootstrap.server)?;
+    check_secrets(&bootstrap.server)?;
     let ip = mydia_config::listen_ip(&opts.env).map_err(BootError::BindIp)?;
     let https_port = https_port(&opts.env)?;
     let player_enabled = match mydia_streaming::player_switch::parse(
@@ -262,6 +262,7 @@ pub async fn run_with(
     let validators: Vec<ConfigValidator> = features
         .iter()
         .flat_map(|feature| feature.config_validators())
+        .chain([mydia_net::validate_proxy as ConfigValidator])
         .collect();
     let loaded = load_with_validators(&opts, &db, &validators).await?;
     let config = ConfigHandle::new_with_validators(loaded, opts, validators);
@@ -445,6 +446,7 @@ pub async fn run_with(
         if let Some(channel) = admin_channel {
             channel.stop().await;
         }
+        state.db.close().await;
         served
     });
     Ok(BoundServer {
@@ -617,23 +619,33 @@ async fn start_jobs(
     Ok(engine)
 }
 
-/// Elixir refuses to start in production without a guardian secret of at
-/// least 32 characters; so do we. The value is never echoed.
-fn check_guardian_secret(server: &ServerConfig) -> Result<(), ConfigError> {
-    let len = server
-        .guardian_secret_key
-        .as_deref()
-        .map_or(0, |s| s.trim().chars().count());
-    if len >= MIN_GUARDIAN_SECRET_LEN {
-        return Ok(());
-    }
-    Err(ConfigError::Section {
-        section: "server".to_owned(),
-        message: format!(
-            "`server.guardian_secret_key` (environment variable GUARDIAN_SECRET_KEY) must be set \
-             to at least {MIN_GUARDIAN_SECRET_LEN} characters"
+/// Elixir refuses to start in production unless both secrets have at least 32
+/// characters; so do we. The values are never echoed.
+fn check_secrets(server: &ServerConfig) -> Result<(), ConfigError> {
+    for (key, variable, value) in [
+        (
+            "server.secret_key_base",
+            "SECRET_KEY_BASE",
+            &server.secret_key_base,
         ),
-    })
+        (
+            "server.guardian_secret_key",
+            "GUARDIAN_SECRET_KEY",
+            &server.guardian_secret_key,
+        ),
+    ] {
+        let len = value.as_deref().map_or(0, |s| s.trim().chars().count());
+        if len < MIN_SECRET_LEN {
+            return Err(ConfigError::Section {
+                section: "server".to_owned(),
+                message: format!(
+                    "`{key}` (environment variable {variable}) must be set to at least \
+                     {MIN_SECRET_LEN} characters"
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn log_started(

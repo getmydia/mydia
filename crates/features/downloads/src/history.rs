@@ -741,7 +741,7 @@ impl Downloads {
                 .filter_map(|d| d.download_client_id.clone())
                 .collect();
             let client_type = config.client_type;
-            let adapter_config = config.adapter_config();
+            let adapter_config = self.adapter_config(config);
             let limit = bounded.then_some(self.status_wait);
             let permits = Arc::clone(&permits);
             tasks.spawn(async move {

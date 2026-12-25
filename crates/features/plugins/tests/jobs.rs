@@ -469,7 +469,10 @@ async fn notifier_delivery_worker_delivers_and_cancels() {
             slug,
             json!({
                 "capabilities": {"events:subscribe": ["media_item.added"]},
-                "delivery": "durable"
+                "delivery": "durable",
+                "settings_schema": [
+                    {"key": "webhook_url", "type": "url", "label": "Webhook URL", "required": true}
+                ]
             }),
         );
         f.service

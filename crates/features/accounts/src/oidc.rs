@@ -96,6 +96,19 @@ impl OidcConfig {
             && (self.issuer.is_some() || self.discovery_document_uri.is_some())
     }
 
+    /// Logs the configuration at boot, without the secret, so a mismatch
+    /// with the identity provider can be read from the log (`runtime.exs`).
+    pub fn log(&self, server: &mydia_config::ServerConfig) {
+        if self.configured() {
+            tracing::info!(
+                issuer = self.expected_issuer().as_deref().unwrap_or_default(),
+                client_id = self.client_id.as_deref().unwrap_or_default(),
+                redirect_uri = %self.redirect_uri(server, "oidc"),
+                "OIDC sign-in is configured"
+            );
+        }
+    }
+
     fn discovery_url(&self) -> Option<String> {
         if let Some(uri) = &self.discovery_document_uri {
             return Some(uri.clone());

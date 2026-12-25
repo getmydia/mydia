@@ -421,19 +421,15 @@ fn ntfy_request(
 
     let mut headers = vec![
         ("content-type", string("text/plain")),
-        ("title", string(&sanitize_header(title))),
+        ("title", string(&encode_header(&sanitize_header(title)))),
     ];
 
     push_setting_header(&mut headers, config, "ntfy_priority", "priority", |v| {
         v.to_string()
     });
-    push_setting_header(
-        &mut headers,
-        config,
-        "ntfy_tags",
-        "tags",
-        ToString::to_string,
-    );
+    push_setting_header(&mut headers, config, "ntfy_tags", "tags", |v| {
+        encode_header(&sanitize_header(v))
+    });
     push_setting_header(&mut headers, config, "ntfy_token", "authorization", |v| {
         format!("Bearer {v}")
     });
@@ -466,6 +462,54 @@ fn push_setting_header<'a>(
 // client also rejects control characters in header values.
 fn sanitize_header(value: &str) -> String {
     value.chars().filter(|c| *c != '\r' && *c != '\n').collect()
+}
+
+// The most UTF-8 bytes in one encoded word: RFC 2047 caps a word at 75
+// characters, and 45 bytes make 60 in base64, plus 12 of `=?UTF-8?B?` and `?=`.
+const ENCODED_WORD_BYTES: usize = 45;
+
+// Header values are ASCII, so other text goes as RFC 2047 encoded words, which
+// ntfy decodes (https://docs.ntfy.sh/publish/). A reader drops the space between
+// two encoded words. No word splits a character.
+fn encode_header(value: &str) -> String {
+    if value.is_ascii() {
+        return value.to_string();
+    }
+    let mut words = vec![String::new()];
+    for c in value.chars() {
+        if words
+            .last()
+            .is_some_and(|word| word.len() + c.len_utf8() > ENCODED_WORD_BYTES)
+        {
+            words.push(String::new());
+        }
+        if let Some(word) = words.last_mut() {
+            word.push(c);
+        }
+    }
+    let encoded: Vec<String> = words
+        .iter()
+        .map(|word| format!("=?UTF-8?B?{}?=", base64(word.as_bytes())))
+        .collect();
+    encoded.join(" ")
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let byte = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
+        let bits = byte(0) << 16 | byte(1) << 8 | byte(2);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                let index = (bits >> (18 - 6 * i)) & 63;
+                out.push(char::from(ALPHABET[index as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 // ── Custom target (templated webhook) ───────────────────────────────────────
@@ -1064,6 +1108,41 @@ mod tests {
             .and_then(as_str)
             .unwrap()
             .starts_with("Quill Onyx requested"));
+    }
+
+    fn ntfy_title(title: &str) -> String {
+        let e = object(vec![
+            ("event", string("media_item.added")),
+            ("metadata", object(vec![("title", string(title))])),
+        ]);
+        let req = build_request(&e, None, "ntfy", "https://ntfy.example.test/topic");
+        let headers = get(&req, "headers").unwrap();
+        get(headers, "title").and_then(as_str).unwrap().to_string()
+    }
+
+    #[test]
+    fn ntfy_title_is_ascii_and_encoded_only_when_needed() {
+        assert_eq!(ntfy_title("Harbor Lights"), "Harbor Lights");
+        assert_eq!(ntfy_title("Café Rouge"), "=?UTF-8?B?Q2Fmw6kgUm91Z2U=?=");
+        // Every padding length.
+        assert_eq!(ntfy_title("é"), "=?UTF-8?B?w6k=?=");
+        assert_eq!(ntfy_title("éa"), "=?UTF-8?B?w6lh?=");
+        assert_eq!(ntfy_title("éab"), "=?UTF-8?B?w6lhYg==?=");
+    }
+
+    #[test]
+    fn ntfy_long_titles_split_into_words_at_characters() {
+        // 20 characters of 3 bytes: 15 fill the first word.
+        let title = ntfy_title(&"\u{65e5}".repeat(20));
+        let words: Vec<&str> = title.split(' ').collect();
+        assert_eq!(
+            words,
+            [
+                format!("=?UTF-8?B?{}?=", "5pel".repeat(15)),
+                format!("=?UTF-8?B?{}?=", "5pel".repeat(5)),
+            ]
+        );
+        assert!(words.iter().all(|word| word.len() <= 75));
     }
 
     #[test]

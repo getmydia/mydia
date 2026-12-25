@@ -1,6 +1,6 @@
-// Canonical Mydia plugin contract — the single source of truth both the Elixir
-// host (via Wasmex.Components.ComponentServer) and the Rust guest SDK (via
-// wit-bindgen) generate bindings from. The package version IS the ABI version:
+// Canonical Mydia plugin contract — the single source of truth both the
+// server (crates/features/plugins, which links it with wasmtime) and the Rust
+// guest SDK (which generates bindings from it with wit-bindgen) follow. The package version IS the ABI version:
 // wasmtime's component linker type-checks imports at instantiation and refuses a
 // mismatch, so a guest built against a newer contract than the host provides
 // fails to instantiate. Evolve additively (new records / variant cases / option

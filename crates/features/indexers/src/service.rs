@@ -1369,7 +1369,7 @@ impl IndexersService {
         self.record_event(event).await;
     }
 
-    /// Telemetry for a target killed at the deadline (`outcome: :deadline`,
+    /// The search event of a target killed at the deadline (`outcome: :deadline`,
     /// no `http_requests`, like Elixir's `Task.async_stream` exit branch).
     async fn record_timeout_event(
         &self,

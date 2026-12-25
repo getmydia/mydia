@@ -914,33 +914,112 @@ async fn boot_runs_provide_then_start_and_mounts_browser_and_legacy_routes() {
 }
 
 #[tokio::test]
-async fn boot_refuses_short_guardian_secret() {
+async fn boot_refuses_short_secrets() {
     let db = TestDb::empty(Backend::Sqlite).await;
-    for secret in [
-        None,
-        Some("x".repeat(31)),
-        Some(format!("  {}  ", "x".repeat(31))),
+    for (variable, key) in [
+        ("GUARDIAN_SECRET_KEY", "server.guardian_secret_key"),
+        ("SECRET_KEY_BASE", "server.secret_key_base"),
     ] {
-        let mut opts = options(&db);
-        match &secret {
-            Some(secret) => opts
-                .env
-                .insert("GUARDIAN_SECRET_KEY".to_owned(), secret.clone()),
-            None => opts.env.remove("GUARDIAN_SECRET_KEY"),
-        };
-        let err = run(opts, std::future::ready(()))
-            .await
-            .expect_err("a short guardian secret must be refused");
-        assert!(matches!(err, BootError::Config(_)), "{err:?}");
-        let message = err.to_string();
-        assert!(message.contains("server.guardian_secret_key"), "{message}");
-        if let Some(secret) = secret {
-            assert!(
-                !message.contains(secret.trim()),
-                "echoes the secret: {message}"
-            );
+        for secret in [
+            None,
+            Some("x".repeat(31)),
+            Some(format!("  {}  ", "x".repeat(31))),
+        ] {
+            let mut opts = options(&db);
+            match &secret {
+                Some(secret) => opts.env.insert(variable.to_owned(), secret.clone()),
+                None => opts.env.remove(variable),
+            };
+            let err = run(opts, std::future::ready(()))
+                .await
+                .expect_err("a short secret must be refused");
+            assert!(matches!(err, BootError::Config(_)), "{err:?}");
+            let message = err.to_string();
+            assert!(message.contains(key), "{message}");
+            assert!(message.contains(variable), "{message}");
+            if let Some(secret) = secret {
+                assert!(
+                    !message.contains(secret.trim()),
+                    "echoes the secret: {message}"
+                );
+            }
         }
     }
+}
+
+/// Each would otherwise be dropped with a warning: the proxy's traffic would
+/// go direct, and the plugin catalogs or relays would be missing.
+#[tokio::test]
+async fn boot_refuses_unusable_declarations() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    for (env, expected) in [
+        (
+            vec![("MYDIA_PROXY_URL", "socks5://u:hunter2@proxy.example:1080")],
+            "MYDIA_PROXY_URL",
+        ),
+        (
+            vec![("MYDIA_PROXY_URL", "http://proxy.example:99999")],
+            "proxy.url",
+        ),
+        (
+            vec![("PLUGINS_SOURCE_1_URL", "https://plugins.example/index.json")],
+            "public_key",
+        ),
+        (
+            vec![("IROH_RELAY_URL", "http://relay.example")],
+            "https URLs",
+        ),
+    ] {
+        let err = run(options_with(&db, &env), std::future::ready(()))
+            .await
+            .expect_err("an unusable declaration must be refused");
+        assert!(matches!(err, BootError::Config(_)), "{err:?}");
+        let message = err.to_string();
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+    }
+}
+
+/// An unusable standard proxy variable is not Mydia's setting.
+#[tokio::test]
+async fn boot_ignores_an_unusable_system_proxy() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let (server, tx) = start_with(&db, &[("HTTPS_PROXY", "socks5://proxy.example:1080")]).await;
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+/// The documented backup copies `mydia.db` alone after a stop, so nothing may
+/// be left in the write-ahead log.
+#[tokio::test]
+async fn a_clean_stop_leaves_the_database_in_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("mydia.db");
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(
+        fresh_install_options(dir.path(), Some(&db_path)),
+        async move {
+            let _ = rx.await;
+        },
+    )
+    .await
+    .unwrap();
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+
+    let wal = dir.path().join("mydia.db-wal");
+    assert!(
+        std::fs::metadata(&wal).map_or(0, |meta| meta.len()) == 0,
+        "the write-ahead log still holds data"
+    );
+    let copy = dir.path().join("copy.db");
+    std::fs::copy(&db_path, &copy).unwrap();
+    let copied = open_backup(&copy).await;
+    copied
+        .conn()
+        .execute_unprepared("SELECT count(*) FROM users")
+        .await
+        .expect("the copied file holds the schema");
 }
 
 #[tokio::test]

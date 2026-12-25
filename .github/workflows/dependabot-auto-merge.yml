@@ -47,9 +47,9 @@ on:
   workflow_run:
     workflows:
       - Cardigann guest
-      - Cardigann precompiled guest
       - CI
       - CI / Docker
+      - CI / NixOS
       - CI / Platforms
       - CI / Player AppImage
       - CI / Relay

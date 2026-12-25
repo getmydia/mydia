@@ -129,9 +129,7 @@ function IndexerForm({
       ? ""
       : String(existing.rate_limit),
   );
-  // IndexerDetail omits min_post_age_minutes, so an edit leaves it unchanged (the
-  // backend keeps the stored value when the field is null).
-  const [minPostAge, setMinPostAge] = useState("");
+  const [minPostAge, setMinPostAge] = useState(String(existing?.min_post_age_minutes ?? ""));
   const [selectedIndexerIds, setSelectedIndexerIds] = useState<string[]>(
     existing?.indexer_ids ?? [],
   );

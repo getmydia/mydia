@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use mydia_db::types::{DbUuid, UtcMicros, UtcSeconds};
+use mydia_net::gate::{AddressPolicy, GateError};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::{Value, json};
@@ -364,14 +365,16 @@ async fn validate_download_url(config: &AdapterConfig, raw: &str) -> Result<Stri
     if parsed.scheme() != "https" {
         return Err(ClientError::api_error("non-HTTPS URL refused"));
     }
-    let port = parsed.port_or_known_default().unwrap_or(443);
-    if private_host(host, port).await {
+    if private_host(&config.other_net()?, &parsed, host).await {
         return Err(ClientError::api_error("private/link-local host refused"));
     }
     Ok(parsed.to_string())
 }
 
-async fn private_host(host: &str, port: u16) -> bool {
+/// Whether `host` is, or resolves to, a private address. The name is looked up
+/// where the download will go (through the VPN when it carries the request); a
+/// failed lookup passes, and the download itself then fails.
+async fn private_host(net: &mydia_net::Client, url: &url::Url, host: &str) -> bool {
     let trimmed = host.trim_start_matches('[').trim_end_matches(']');
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("localhost") || trimmed == "::1" {
         return true;
@@ -379,10 +382,10 @@ async fn private_host(host: &str, port: u16) -> bool {
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
         return !is_public_ip(ip);
     }
-    match tokio::net::lookup_host((trimmed, port)).await {
-        Ok(addrs) => addrs.into_iter().any(|addr| !is_public_ip(addr.ip())),
-        Err(_) => false,
-    }
+    matches!(
+        net.resolve(url, AddressPolicy::PublicOnly).await,
+        Err(GateError::Blocked(_))
+    )
 }
 
 fn is_public_ip(ip: IpAddr) -> bool {
@@ -689,7 +692,7 @@ async fn stream_all(
         let filename = safe_filename(&name_hint);
         let final_path = directory.join(filename);
         let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-        stream_one(&url, &part_path, &final_path, state, downloads).await?;
+        stream_one(config, &url, &part_path, &final_path, state, downloads).await?;
     }
     Ok(())
 }
@@ -742,6 +745,7 @@ fn safe_filename(name: &str) -> String {
 }
 
 async fn stream_one(
+    config: &AdapterConfig,
     url: &str,
     part_path: &Path,
     final_path: &Path,
@@ -752,7 +756,9 @@ async fn stream_one(
     if state.cancel.load(Ordering::SeqCst) {
         return Err(StepError::Cancelled);
     }
-    let client = mydia_net::Client::direct();
+    let client = config
+        .other_net()
+        .map_err(|error| StepError::Failed(error.message()))?;
     let total = client
         .download_to_file_resume(url, part_path, offset, STREAM_TIMEOUT, STREAM_MAX_BYTES)
         .await
@@ -849,6 +855,7 @@ mod tests {
             download_directory: None,
             incomplete_grace_minutes: None,
             indexer_client: None,
+            other_client: Some(mydia_net::Client::direct()),
             built_in: None,
         }
     }

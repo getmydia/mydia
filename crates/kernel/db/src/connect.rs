@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
-use sea_orm::{ConnectOptions, Database, DatabaseConnection};
+use sea_orm::{ConnectOptions, ConnectionTrait as _, Database, DatabaseConnection};
 
 use crate::DbError;
 
@@ -149,6 +149,9 @@ fn percent_decode(text: &str) -> String {
 /// SQLite busy timeout, pinned. Matches Elixir's `busy_timeout: 30_000`.
 const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long [`Db::close`] waits, well inside the 10 s `docker stop` allows.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
+
 /// A pooled connection to the configured backend. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct Db {
@@ -165,6 +168,31 @@ impl Db {
     /// Which backend this pool talks to.
     pub fn backend(&self) -> Backend {
         self.backend
+    }
+
+    /// Closes the pool, waiting at most [`CLOSE_TIMEOUT`] for connections
+    /// still in use. On SQLite this folds the write-ahead log back into the
+    /// database file and removes the `-wal` and `-shm` sidecars, so a stopped
+    /// server's database is one file that can be copied. The checkpoint runs
+    /// first because a connection that is never returned would keep the last
+    /// close, and with it SQLite's own checkpoint, from happening.
+    pub async fn close(&self) {
+        let close = async {
+            if self.backend == Backend::Sqlite
+                && let Err(error) = self
+                    .conn
+                    .execute_unprepared("PRAGMA wal_checkpoint(TRUNCATE)")
+                    .await
+            {
+                tracing::warn!(%error, "Could not fold the write-ahead log into the database");
+            }
+            if let Err(error) = self.conn.clone().close().await {
+                tracing::warn!(%error, "Could not close the database");
+            }
+        };
+        if tokio::time::timeout(CLOSE_TIMEOUT, close).await.is_err() {
+            tracing::warn!("Database connections were still in use at shutdown");
+        }
     }
 }
 

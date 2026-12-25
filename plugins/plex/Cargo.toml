@@ -48,3 +48,6 @@ allow_attributes = "warn"
 # Needless work, from the nursery group.
 needless_collect = "warn"
 redundant_clone = "warn"
+
+# Its own workspace, also in a worktree nested in another checkout.
+[workspace]

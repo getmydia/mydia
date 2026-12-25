@@ -3,7 +3,7 @@
 //! has no settings-page label for either key, so each is labelled with the
 //! key itself, as `Labels.label/1` falls back.
 
-use mydia_config::{Config, SettingDef, SettingKind, Source};
+use mydia_config::{Config, ConfigError, SettingDef, SettingKind, Source};
 use serde_json::Value;
 use url::Url;
 
@@ -85,6 +85,16 @@ pub fn relay_urls(config: &Config) -> Result<Vec<String>, String> {
     } else {
         Err(message)
     }
+}
+
+/// Refuses a declared relay that is not an `https` URL at config load.
+pub fn validate_relay_urls(config: &Config) -> Result<(), ConfigError> {
+    relay_urls(config)
+        .map(|_| ())
+        .map_err(|message| ConfigError::Section {
+            section: "remote_access".to_owned(),
+            message: format!("{message} (IROH_RELAY_URL or the YAML file)"),
+        })
 }
 
 /// The layered `remote_access.relay_urls` as configured, unchecked

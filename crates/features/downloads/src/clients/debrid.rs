@@ -233,12 +233,20 @@ fn clean_detail(value: Option<Value>) -> Option<String> {
     helpers::sanitize_failure_detail(Some(&text))
 }
 
+/// A provider API request, through the `other` egress category.
+async fn api_send(
+    config: &AdapterConfig,
+    request: RawRequest,
+) -> Result<mydia_net::RawReply, ClientError> {
+    http::send_with(&config.other_net()?, request).await
+}
+
 // ── Real-Debrid ────────────────────────────────────────────────────────────
 
 async fn rd_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> {
     let url = format!("{}/user", Provider::RealDebrid.base_url(config));
     let request = auth_headers(config, http::request(Method::Get, url))?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::RealDebrid));
     }
@@ -267,7 +275,7 @@ async fn rd_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                 http::TIMEOUT,
             )
             .raw_body(body, Some("application/x-www-form-urlencoded"));
-            let reply = http::send(auth_headers(config, request)?).await?;
+            let reply = api_send(config, auth_headers(config, request)?).await?;
             if !matches!(reply.status, 200 | 201) {
                 return Err(status_from_reply(&reply, Provider::RealDebrid));
             }
@@ -287,7 +295,7 @@ async fn rd_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                 http::TIMEOUT,
             )
             .raw_body(select_body, Some("application/x-www-form-urlencoded"));
-            let reply = http::send(auth_headers(config, select)?).await?;
+            let reply = api_send(config, auth_headers(config, select)?).await?;
             if !matches!(reply.status, 200 | 204) {
                 return Err(status_from_reply(&reply, Provider::RealDebrid));
             }
@@ -300,7 +308,7 @@ async fn rd_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                 http::TIMEOUT,
             )
             .raw_body(bytes.clone(), Some("application/x-bittorrent"));
-            let reply = http::send(auth_headers(config, request)?).await?;
+            let reply = api_send(config, auth_headers(config, request)?).await?;
             if !(200..300).contains(&reply.status) {
                 return Err(status_from_reply(&reply, Provider::RealDebrid));
             }
@@ -320,7 +328,7 @@ async fn rd_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                 http::TIMEOUT,
             )
             .raw_body(select_body, Some("application/x-www-form-urlencoded"));
-            let reply = http::send(auth_headers(config, select)?).await?;
+            let reply = api_send(config, auth_headers(config, select)?).await?;
             if !matches!(reply.status, 200 | 204) {
                 return Err(status_from_reply(&reply, Provider::RealDebrid));
             }
@@ -371,7 +379,7 @@ async fn rd_job(config: &AdapterConfig, id: &str) -> Result<ProviderJob, ClientE
         Provider::RealDebrid.base_url(config)
     );
     let request = auth_headers(config, http::request(Method::Get, url))?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::RealDebrid));
     }
@@ -385,7 +393,7 @@ async fn rd_delete(config: &AdapterConfig, id: &str) -> Result<(), ClientError> 
         Provider::RealDebrid.base_url(config)
     );
     let request = auth_headers(config, http::request(Method::Delete, url))?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     match reply.status {
         200 | 204 | 404 => Ok(()),
         _ => Err(status_from_reply(&reply, Provider::RealDebrid)),
@@ -428,7 +436,7 @@ fn wrap_ad(body: &Value) -> Result<Value, ClientError> {
 async fn ad_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> {
     let url = format!("{}/v4/user", Provider::AllDebrid.base_url(config));
     let request = auth_headers(config, http::request(Method::Get, url))?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::AllDebrid));
     }
@@ -460,7 +468,7 @@ async fn ad_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                 http::TIMEOUT,
             )
             .raw_body(body, Some("application/x-www-form-urlencoded"));
-            let reply = http::send(auth_headers(config, request)?).await?;
+            let reply = api_send(config, auth_headers(config, request)?).await?;
             if reply.status != 200 {
                 return Err(status_from_reply(&reply, Provider::AllDebrid));
             }
@@ -487,7 +495,7 @@ async fn ad_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                 http::TIMEOUT,
             )
             .raw_body(body, Some(content_type.as_str()));
-            let reply = http::send(auth_headers(config, request)?).await?;
+            let reply = api_send(config, auth_headers(config, request)?).await?;
             if reply.status != 200 {
                 return Err(status_from_reply(&reply, Provider::AllDebrid));
             }
@@ -574,7 +582,7 @@ async fn ad_job(config: &AdapterConfig, id: &str) -> Result<ProviderJob, ClientE
     let body = http::form_body(&[("id", id.to_owned())]);
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(body, Some("application/x-www-form-urlencoded"));
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::AllDebrid));
     }
@@ -600,7 +608,7 @@ async fn ad_list_jobs(
     );
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(Vec::new(), Some("application/x-www-form-urlencoded"));
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::AllDebrid));
     }
@@ -631,7 +639,7 @@ async fn ad_delete(config: &AdapterConfig, id: &str) -> Result<(), ClientError> 
     let body = http::form_body(&[("id", id.to_owned())]);
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(body, Some("application/x-www-form-urlencoded"));
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::AllDebrid));
     }
@@ -676,7 +684,7 @@ fn wrap_pm(body: &Value) -> Result<Value, ClientError> {
 async fn pm_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> {
     let url = format!("{}/account/info", Provider::Premiumize.base_url(config));
     let request = auth_headers(config, http::request(Method::Get, url))?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
@@ -712,7 +720,7 @@ async fn pm_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                 .raw_body(body, Some(content_type.as_str()))
         }
     };
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
@@ -772,7 +780,7 @@ fn pm_parse_job(transfer: &Value) -> ProviderJob {
 async fn pm_transfers(config: &AdapterConfig) -> Result<Vec<Value>, ClientError> {
     let url = format!("{}/transfer/list", Provider::Premiumize.base_url(config));
     let request = auth_headers(config, http::request(Method::Get, url))?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
@@ -807,7 +815,7 @@ async fn pm_delete(config: &AdapterConfig, id: &str) -> Result<(), ClientError> 
     let body = http::form_body(&[("id", id.to_owned())]);
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(body, Some("application/x-www-form-urlencoded"));
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
@@ -854,7 +862,7 @@ async fn tb_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> 
         config,
         http::request(Method::Get, url).query("settings", "true"),
     )?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::TorBox));
     }
@@ -883,7 +891,7 @@ async fn tb_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
     };
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(body, Some(content_type.as_str()));
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::TorBox));
     }
@@ -955,7 +963,7 @@ async fn tb_job(config: &AdapterConfig, id: &str) -> Result<ProviderJob, ClientE
             .query("id", id)
             .query("bypass_cache", "true"),
     )?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::TorBox));
     }
@@ -976,7 +984,7 @@ async fn tb_list_jobs(
         config,
         http::request(Method::Get, url).query("bypass_cache", "true"),
     )?;
-    let reply = http::send(request).await?;
+    let reply = api_send(config, request).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::TorBox));
     }
@@ -1009,7 +1017,7 @@ async fn tb_delete(config: &AdapterConfig, id: &str) -> Result<(), ClientError> 
         json!({ "torrent_id": torrent_id, "operation": "delete" }),
         http::TIMEOUT,
     );
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::TorBox));
     }
@@ -1145,7 +1153,7 @@ async fn rd_download_urls(
             http::TIMEOUT,
         )
         .raw_body(body, Some("application/x-www-form-urlencoded"));
-        let reply = http::send(auth_headers(config, request)?).await?;
+        let reply = api_send(config, auth_headers(config, request)?).await?;
         if reply.status != 200 {
             return Err(status_from_reply(&reply, Provider::RealDebrid));
         }
@@ -1177,7 +1185,7 @@ async fn ad_download_urls(
     let body = http::form_body(&[("id[]", job.provider_id.clone())]);
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(body, Some("application/x-www-form-urlencoded"));
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::AllDebrid));
     }
@@ -1204,7 +1212,7 @@ async fn pm_item_details(config: &AdapterConfig, file_id: &Value) -> Result<Valu
         format!("{}/item/details", Provider::Premiumize.base_url(config)),
     )
     .query("id", id);
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
@@ -1222,7 +1230,7 @@ async fn pm_folder_urls(
         format!("{}/folder/list", Provider::Premiumize.base_url(config)),
     )
     .query("id", id);
-    let reply = http::send(auth_headers(config, request)?).await?;
+    let reply = api_send(config, auth_headers(config, request)?).await?;
     if reply.status != 200 {
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
@@ -1394,8 +1402,8 @@ impl DownloadClient for Debrid {
         let input = match input {
             TorrentInput::Url(url) if !url.starts_with("magnet:") => {
                 // A release's .torrent link is indexer traffic (Elixir
-                // `Egress.get(:indexers, ..)`); the provider API calls stay
-                // on the direct client.
+                // `Egress.get(:indexers, ..)`); the provider API calls use
+                // the `other` category.
                 let reply =
                     http::send_with(&config.indexer_net()?, http::request(Method::Get, url))
                         .await?;

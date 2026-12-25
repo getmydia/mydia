@@ -21,11 +21,11 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use mydia_cardigann_engine::ticker::{Ticker, Ticking};
 use serde_json::{Map, Value, json};
 use wasmtime::component::types::ComponentFunc;
 use wasmtime::component::{Component, ResourceTable, Type, Val};
@@ -41,7 +41,6 @@ use crate::runtime::{
 use crate::service::PluginsService;
 
 const HOST_NAMESPACE: &str = "mydia:plugin/host@1.8.0";
-const EPOCH_TICK_MS: u64 = 10;
 
 const HOST_FUNCTIONS: &[&str] = &[
     "http-request",
@@ -82,8 +81,7 @@ pub struct WasmtimeRuntime {
     plugins: RwLock<HashMap<String, RunningPlugin>>,
     service: OnceLock<Weak<PluginsService>>,
     pools: Mutex<HashMap<String, Arc<tokio::sync::Semaphore>>>,
-    ticker: Mutex<Option<tokio::task::JoinHandle<()>>>,
-    ticker_started: AtomicBool,
+    ticker: Ticker,
 }
 
 struct RunningPlugin {
@@ -98,6 +96,8 @@ struct HostState {
     wasi: WasiCtx,
     table: ResourceTable,
     limits: StoreLimits,
+    /// The epoch clock runs while a store, and so guest code, can.
+    _ticking: Ticking,
 }
 
 impl WasiView for HostState {
@@ -112,19 +112,6 @@ impl WasiView for HostState {
 impl HostState {
     fn snapshot(&self) -> (Option<Arc<PluginsService>>, HostContext, bool) {
         (self.service.clone(), self.ctx.clone(), self.with_origin)
-    }
-}
-
-impl Drop for WasmtimeRuntime {
-    fn drop(&mut self) {
-        if let Some(handle) = self
-            .ticker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
-            handle.abort();
-        }
     }
 }
 
@@ -144,34 +131,17 @@ impl WasmtimeRuntime {
         wasmtime_wasi::p2::add_to_linker_async(&mut linker)
             .expect("wasmtime-wasi preview 2 bindings link cleanly");
         define_host_imports(&mut linker).expect("dynamic host imports define cleanly");
+        let ticked = engine.clone();
+        let ticker = Ticker::start(move || ticked.increment_epoch())
+            .expect("the epoch clock's thread starts");
         Arc::new(Self {
             engine,
             linker,
             plugins: RwLock::new(HashMap::new()),
             service: OnceLock::new(),
             pools: Mutex::new(HashMap::new()),
-            ticker: Mutex::new(None),
-            ticker_started: AtomicBool::new(false),
+            ticker,
         })
-    }
-
-    fn ensure_ticker(&self) {
-        if self.ticker_started.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let engine = self.engine.clone();
-        let handle = tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(EPOCH_TICK_MS));
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                interval.tick().await;
-                engine.increment_epoch();
-            }
-        });
-        *self
-            .ticker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
     }
 
     fn running_plugin(&self, slug: &str) -> Option<(Component, ContractVersion)> {
@@ -229,7 +199,6 @@ impl GuestRuntime for WasmtimeRuntime {
 
     #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn call(&self, call: GuestCall) -> Result<GuestCallResult, PluginError> {
-        self.ensure_ticker();
         let Some((component, contract)) = self.running_plugin(&call.slug) else {
             return Err(PluginError::not_found(format!(
                 "plugin {} is not running",
@@ -289,6 +258,7 @@ impl GuestRuntime for WasmtimeRuntime {
             wasi: WasiCtxBuilder::new().build(),
             table: ResourceTable::new(),
             limits,
+            _ticking: self.ticker.call(),
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|state: &mut HostState| &mut state.limits);
@@ -296,11 +266,18 @@ impl GuestRuntime for WasmtimeRuntime {
         let timeout = Duration::from_millis(call.timeout_ms.max(1));
         let deadline = Instant::now() + timeout;
         store.set_epoch_deadline(1);
+        // A guest that never calls the host yields here, so it holds neither the
+        // worker thread nor a shutdown. Tokio's yield, not wasmtime's `Yield`:
+        // that one is polled again many times before the runtime looks at timers
+        // and sockets.
         store.epoch_deadline_callback(move |_state| {
             if Instant::now() >= deadline {
                 Ok(UpdateDeadline::Interrupt)
             } else {
-                Ok(UpdateDeadline::Continue(1))
+                Ok(UpdateDeadline::YieldCustom(
+                    1,
+                    Box::pin(tokio::task::yield_now()),
+                ))
             }
         });
         let fuel = if call.fuel_enabled {
@@ -369,7 +346,7 @@ impl GuestRuntime for WasmtimeRuntime {
             }
         };
         if let Err(error) = call_result {
-            if start.elapsed() >= timeout {
+            if Instant::now() >= deadline {
                 return Err(PluginError::new(
                     PluginErrorType::Timeout,
                     format!("invocation timed out after {}ms", call.timeout_ms),

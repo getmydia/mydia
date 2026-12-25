@@ -99,7 +99,7 @@ impl Downloads {
         };
         match adapter
             .remove_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(&config),
                 client_id,
                 crate::model::RemoveOptions { delete_files },
             )
@@ -209,7 +209,7 @@ impl Downloads {
         let read_status = guarded || config.client_type.seed_aware();
         let status = if read_status {
             match adapter
-                .get_status(&config.adapter_config(), client_id)
+                .get_status(&self.adapter_config(config), client_id)
                 .await
             {
                 Ok(status) => Some(status),
@@ -250,7 +250,7 @@ impl Downloads {
         }
         match adapter
             .remove_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(config),
                 client_id,
                 crate::model::RemoveOptions { delete_files: true },
             )

@@ -1,0 +1,27 @@
+# Spin test fixture. Every handler runs a busy loop that never returns and
+# never calls the host, so only the host's deadline can end it.
+#
+# Built to wasm32-wasip2 and checked in at ../../fixtures/spin_fixture.wasm:
+#   cargo build --release --target wasm32-wasip2 \
+#     --manifest-path crates/features/plugins/tests/fixture-crates/spin_fixture/Cargo.toml
+[package]
+name = "spin_fixture"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mydia-plugin-sdk = { path = "../../../../../shared/mydia_plugin_sdk" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
+
+# Its own workspace: the root manifest's `exclude` does not reach a crate below
+# a member (crates/features/plugins).
+[workspace]
