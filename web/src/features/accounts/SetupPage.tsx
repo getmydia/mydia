@@ -3,10 +3,11 @@ import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { api } from "../../api/client";
 import { signedIn, useBootstrap } from "../../app/auth";
+import { copyText } from "../../app/clipboard";
 import { useT } from "../../i18n";
 import { serverText } from "../../i18n/serverMessages";
 import { AuthCard } from "./AuthCard";
-import { Field } from "./kit";
+import { Field, HeroIcon } from "./kit";
 import { authErrorMessage, errorCode, errorMessage } from "./messages";
 
 type Mode = "custom" | "random";
@@ -24,6 +25,7 @@ export function SetupPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [generated, setGenerated] = useState<string | null>(null);
+  const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -76,14 +78,32 @@ export function SetupPage() {
           <label className="label" htmlFor="generated-password">
             <span className="label-text font-medium">{t("Your Admin Password")}</span>
           </label>
-          <input
-            type="text"
-            id="generated-password"
-            className="input input-bordered w-full font-mono"
-            readOnly
-            value={generated}
-            onFocus={(e) => e.target.select()}
-          />
+          <div className="flex gap-2">
+            <input
+              type="text"
+              id="generated-password"
+              className="input input-bordered w-full font-mono"
+              readOnly
+              value={generated}
+              onFocus={(e) => e.target.select()}
+            />
+            <button
+              type="button"
+              className="btn btn-square btn-outline"
+              title={t("Copy password")}
+              aria-label={t("Copy password")}
+              onClick={async () => setCopy((await copyText(generated)) ? "copied" : "failed")}
+            >
+              <HeroIcon name={copy === "copied" ? "check" : "clipboard"} className="w-5 h-5" />
+            </button>
+          </div>
+          <span className="label-text-alt" aria-live="polite">
+            {copy === "copied"
+              ? t("Copied")
+              : copy === "failed"
+                ? t("Could not copy. Select the password and copy it yourself.")
+                : null}
+          </span>
         </div>
         <div className="card-actions mt-6 justify-end">
           <button

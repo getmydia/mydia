@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { copyText } from "../../app/clipboard";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
@@ -353,7 +354,7 @@ function CreatedKeyModal({ plainKey, onDone }: { plainKey: string; onDone: () =>
           type="button"
           className="btn join-item"
           title={t("Copy key")}
-          onClick={() => void navigator.clipboard?.writeText(plainKey)}
+          onClick={() => void copyText(plainKey)}
         >
           <HeroIcon name="clipboard-document" className="w-4 h-4" />
         </button>

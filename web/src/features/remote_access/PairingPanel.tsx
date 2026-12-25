@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
+import { copyText } from "../../app/clipboard";
 import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
 import { Hero } from "../small_admin/Hero";
@@ -196,9 +197,10 @@ export function PairingPanel({ pairing }: { pairing: Pairing }) {
                 type="button"
                 className="btn btn-ghost btn-sm btn-square"
                 title={t("Copy code")}
-                onClick={() => {
-                  void navigator.clipboard?.writeText(claim.code);
-                  onNotice(t("Code copied to clipboard"));
+                onClick={async () => {
+                  if (await copyText(claim.code)) {
+                    onNotice(t("Code copied to clipboard"));
+                  }
                 }}
               >
                 <Hero name="clipboard-document" className="w-4 h-4 opacity-50" />

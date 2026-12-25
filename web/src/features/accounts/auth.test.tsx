@@ -491,6 +491,13 @@ test("setup_random_password_shown_once", async () => {
     password_mode: "random",
   });
 
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  fireEvent.click(screen.getByRole("button", { name: "Copy password" }));
+  expect(await screen.findByText("Copied")).toBeInTheDocument();
+  expect(writeText).toHaveBeenCalledWith("Gen3rated-Passw0rd-xyzAB");
+  Reflect.deleteProperty(navigator, "clipboard");
+
   fireEvent.click(screen.getByRole("button", { name: "Continue to Mydia" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   expect(screen.queryByDisplayValue("Gen3rated-Passw0rd-xyzAB")).not.toBeInTheDocument();

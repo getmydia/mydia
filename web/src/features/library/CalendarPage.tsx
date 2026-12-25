@@ -4,6 +4,7 @@ import { type AnchorHTMLAttributes, type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { canEditMedia, useMe } from "../../app/auth";
+import { copyText } from "../../app/clipboard";
 import { backdropUrl, posterUrl, stillUrl } from "../../app/media";
 import { useTimeZone } from "../../app/timeDisplay";
 import { flash as toastFlash } from "../../components/Flash";
@@ -676,10 +677,7 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
                 id="feed-copy"
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(url);
-                  setCopied(true);
-                }}
+                onClick={async () => setCopied(await copyText(url))}
               >
                 {copied ? t("Copied") : t("Copy")}
               </button>
