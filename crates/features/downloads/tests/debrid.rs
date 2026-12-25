@@ -703,15 +703,15 @@ async fn a_listing_over_the_request_budget_gives_up_at_once() {
 
 #[tokio::test]
 async fn a_real_debrid_torrent_that_does_not_start_is_removed() {
-    let deleted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let seen = std::sync::Arc::clone(&deleted);
+    let deleted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::clone(&deleted);
     let answers = Router::new().fallback(move |uri: axum::http::Uri| {
-        let seen = std::sync::Arc::clone(&seen);
+        let seen = Arc::clone(&seen);
         async move {
             match uri.path() {
                 "/torrents/addMagnet" => (StatusCode::CREATED, r#"{"id":"job-1"}"#),
                 "/torrents/delete/job-1" => {
-                    seen.store(true, std::sync::atomic::Ordering::SeqCst);
+                    seen.store(true, Ordering::SeqCst);
                     (StatusCode::NO_CONTENT, "")
                 }
                 _ => (StatusCode::SERVICE_UNAVAILABLE, "{}"),
@@ -724,5 +724,5 @@ async fn a_real_debrid_torrent_that_does_not_start_is_removed() {
         .add_torrent(&config, input, &AddOptions::default())
         .await;
     assert!(added.is_err());
-    assert!(deleted.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(deleted.load(Ordering::SeqCst));
 }
