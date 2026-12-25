@@ -43,6 +43,8 @@ enum Add {
     DiskRefuses,
     /// Neither the file list nor the add of a magnet is answered.
     NeverAnswers,
+    /// The file list is refused at once, and the add is never answered.
+    ListFails,
     /// The file list is found, but the add is never answered.
     ListsOnly,
 }
@@ -64,6 +66,9 @@ async fn torrents(
     Query(query): Query<HashMap<String, String>>,
 ) -> Response {
     if query.contains_key("list_only") {
+        if matches!(state.add, Add::ListFails) {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
         if matches!(state.add, Add::NeverAnswers) {
             std::future::pending::<()>().await;
         }
@@ -92,7 +97,7 @@ async fn torrents(
             })),
         )
             .into_response(),
-        Add::NeverAnswers | Add::ListsOnly => std::future::pending().await,
+        Add::NeverAnswers | Add::ListFails | Add::ListsOnly => std::future::pending().await,
     }
 }
 
@@ -342,7 +347,7 @@ async fn a_release_whose_imported_file_was_deleted_is_grabbed_again() {
 }
 
 #[tokio::test]
-async fn an_episode_the_release_did_not_have_bans_it() {
+async fn a_release_without_the_episode_is_passed_over() {
     for backend in backends() {
         let ctx = ctx(backend).await;
         let client = rqbit(&ctx, Add::Accepts).await;
@@ -371,7 +376,7 @@ async fn an_episode_the_release_did_not_have_bans_it() {
             release_error("already_imported"),
             "{backend:?}"
         );
-        assert_eq!(ban(&ctx).await.as_deref(), Some("already_imported"));
+        assert_eq!(ban(&ctx).await, None, "it may bring back the other one");
         assert_eq!(client.adds(), 1);
     }
 }
@@ -543,6 +548,44 @@ async fn a_torrent_downloading_for_another_title_is_left_alone() {
             )),
             "{backend:?}"
         );
+        assert_eq!(only_row(&ctx).await, row);
+        assert_eq!(client.adds(), 1);
+        assert_eq!(ban(&ctx).await, None);
+    }
+}
+
+#[tokio::test]
+async fn a_torrent_about_to_be_removed_is_not_grabbed_again() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let client = rqbit(&ctx, Add::Accepts).await;
+        let movie = item(&ctx, "movie").await;
+        grab(&ctx, &movie_target(movie)).await.unwrap();
+        let row = only_row(&ctx).await;
+        mark(&ctx, row, "imported_at").await;
+        mark(&ctx, row, "removal_requested_at").await;
+
+        assert_eq!(
+            grab(&ctx, &movie_target(movie)).await,
+            Err(AutoGrabError::InUse("being_removed".to_owned())),
+            "{backend:?}"
+        );
+        // Asked for after the check, while the client was adding the torrent.
+        let replaced = ctx
+            .service
+            .replace_finished_download(
+                NewDownload {
+                    media_item_id: Some(movie),
+                    title: TITLE.to_owned(),
+                    download_client: Some("rqbit-main".to_owned()),
+                    download_client_id: Some(HASH.to_owned()),
+                    ..NewDownload::default()
+                },
+                "rqbit-main",
+                HASH,
+            )
+            .await;
+        assert_eq!(replaced.unwrap_err().to_string(), "being_removed");
         assert_eq!(only_row(&ctx).await, row);
         assert_eq!(client.adds(), 1);
         assert_eq!(ban(&ctx).await, None);
@@ -748,10 +791,13 @@ async fn a_client_that_cannot_write_to_its_disk_bans_nothing() {
 }
 
 #[tokio::test]
-async fn a_magnet_whose_files_were_listed_is_not_banned_for_a_slow_add() {
-    for backend in backends() {
+async fn a_slow_add_does_not_ban_a_magnet_the_client_answered_for() {
+    for (backend, add) in backends()
+        .into_iter()
+        .flat_map(|backend| [(backend, Add::ListsOnly), (backend, Add::ListFails)])
+    {
         let ctx = ctx(backend).await;
-        rqbit(&ctx, Add::ListsOnly).await;
+        rqbit(&ctx, add).await;
         let movie = item(&ctx, "movie").await;
         let refused = grab(&ctx, &movie_target(movie)).await;
         assert!(

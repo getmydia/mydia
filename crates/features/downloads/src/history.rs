@@ -569,6 +569,9 @@ impl Downloads {
                 Box::pin(async move {
                     let old = query.one(txn).await?;
                     if let Some(old) = &old {
+                        if old.removal_requested_at.is_some() {
+                            return Err(DownloadsError::conflict(crate::grab::BEING_REMOVED));
+                        }
                         if crate::grab::occupying(old) {
                             return Err(DownloadsError::conflict("already_tracked"));
                         }

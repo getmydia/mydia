@@ -111,7 +111,7 @@ fn api_error_from(reply: &mydia_net::RawReply) -> ClientError {
         ClientError::authentication_failed(message)
     } else if message.contains("allow_overwrite") && has_os_error(&message, &FILE_EXISTS) {
         ClientError::FileExists(message)
-    } else if has_os_error(&message, &DISK_UNUSABLE) {
+    } else if reply.status == 429 || has_os_error(&message, &DISK_UNUSABLE) {
         ClientError::limited(message)
     } else {
         ClientError::api_error(message)

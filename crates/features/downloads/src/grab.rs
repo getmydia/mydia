@@ -28,7 +28,7 @@ use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, S
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use crate::blacklist::{self, ALREADY_IMPORTED, BanOptions, ONLY_EXTRAS};
+use crate::blacklist::{self, BanOptions, ONLY_EXTRAS};
 use crate::clients::{AdapterConfig, ClientError, DownloadClient, adapter_for};
 use crate::disk_guard::{self, BuiltInDisk};
 use crate::entities::downloads;
@@ -283,7 +283,9 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
         {
             AutoGrabError::NotNeeded(message)
         }
-        DownloadsError::Conflict(_) if message == IN_USE => AutoGrabError::InUse(message),
+        DownloadsError::Conflict(_) if message == IN_USE || message == BEING_REMOVED => {
+            AutoGrabError::InUse(message)
+        }
         // The tracker refused or lost the torrent file. That may pass, so the
         // release is not banned, but another one may be had meanwhile.
         DownloadsError::Unavailable(_) if message.starts_with("download_failed: ") => {
@@ -295,6 +297,8 @@ fn auto_grab_error(error: &DownloadsError) -> AutoGrabError {
 
 /// Refusal of a torrent that is downloading for another title or episode.
 const IN_USE: &str = "downloading_for_another_title";
+/// Refusal of a torrent whose download somebody asked to remove.
+pub(crate) const BEING_REMOVED: &str = "being_removed";
 
 /// How long a release nobody shares stays out of searches, as one that stalled.
 const NO_METADATA_BAN_DAYS: i64 = 1;
@@ -879,13 +883,13 @@ impl Downloads {
         item: Option<&ApiItem>,
         terms: Option<&TrackerTerms>,
     ) -> Result<ClientAdd, DownloadsError> {
-        let (prepared, selection, peers, listed) = match &options.file_choice {
+        let (prepared, selection, peers, listed, list_unanswered) = match &options.file_choice {
             None => {
                 let prepared = self.prepare_add(result, options, item).await?;
-                let (selection, peers, listed) = self
+                let (selection, peers, listed, unanswered) = self
                     .select_files(&prepared, result, options, library, item)
                     .await;
-                (prepared, selection, peers, listed)
+                (prepared, selection, peers, listed, unanswered)
             }
             Some(choice) => {
                 let preview = self
@@ -900,7 +904,7 @@ impl Downloads {
                     listed,
                     ..
                 } = (*preview).clone();
-                (prepared, Some(selection), Some(peers), listed)
+                (prepared, Some(selection), Some(peers), listed, false)
             }
         };
         let PreparedAdd {
@@ -936,8 +940,6 @@ impl Downloads {
             "Adding to download client"
         );
 
-        // Peers are known only when the file list was found.
-        let listed_files = add_options.initial_peers.is_some();
         let presence = presence(adapter, &self.adapter_config(&client), &input).await;
         let info_hash = crate::clients::torrent_hash::prepared_info_hash(&input);
         let client_id = match adapter
@@ -945,9 +947,9 @@ impl Downloads {
             .await
         {
             Ok(client_id) => client_id,
-            // The file list was found a moment ago, so the torrent is shared
-            // and the client is what was slow.
-            Err(ClientError::NoMetadata(message)) if listed_files => {
+            // The client answered for the file list a moment ago, with the list
+            // or an error, so it is what was slow.
+            Err(ClientError::NoMetadata(message)) if !list_unanswered => {
                 return Err(DownloadsError::unavailable(format!(
                     "client_error: {}",
                     ClientError::Timeout(message).labelled()
@@ -1050,6 +1052,8 @@ impl Downloads {
 
     /// Refuses a torrent the client is downloading: `already_tracked` when that
     /// is for what `options` asks for, so nothing is needed, else [`IN_USE`].
+    /// One about to be removed is refused too: the removal would take the new
+    /// download's torrent and files.
     async fn refuse_tracked(
         &self,
         client_name: &str,
@@ -1061,6 +1065,9 @@ impl Downloads {
             .filter(downloads::Column::DownloadClientId.is_in(client_ids))
             .all(self.db.conn())
             .await?;
+        if tracked.iter().any(|row| row.removal_requested_at.is_some()) {
+            return Err(DownloadsError::conflict(BEING_REMOVED));
+        }
         let active: Vec<_> = tracked.iter().filter(|row| occupying(row)).collect();
         if active.is_empty() {
             return Ok(());
@@ -1083,9 +1090,9 @@ impl Downloads {
     /// - its torrent is downloading already (`refuse_tracked`);
     /// - its import failed and waits for the operator (`import_failed`);
     /// - it was imported for this very target, which still wants a file: a
-    ///   film's file turned out to be an extra (`only_extras`), or the episode
-    ///   was not in it (`already_imported`). Both ban the release, unless an
-    ///   admin unblocked it: then it is grabbed once more.
+    ///   film's file turned out to be an extra (`only_extras`), which bans the
+    ///   release unless an admin unblocked it, or the episode was not in it
+    ///   (`already_imported`), which does not.
     ///
     /// A release whose imported files were deleted since is grabbed again, and
     /// so is one whose import did not note which episodes it lacked.
@@ -1127,45 +1134,45 @@ impl Downloads {
             return Err(DownloadsError::conflict("import_failed"));
         }
         let mut imported = earlier.iter().filter(|row| row.imported_at.is_some());
-        let reason = if options.episode_id.is_none() && options.season_pack.is_none() {
-            let ids: Vec<Uuid> = imported.map(|row| row.id.0).collect();
-            let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
-            if !library
-                .release_left_only_extras(media_item_id, &ids, info_hash.as_deref())
-                .await
-                .map_err(|error| library_error(&error))?
-            {
-                return Ok(());
-            }
-            ONLY_EXTRAS
-        } else {
+        if options.episode_id.is_some() || options.season_pack.is_some() {
             let Some(row) = imported.find(|row| never_had(row, options)) else {
                 return Ok(());
             };
-            // The episode may be among the files the operator has to match, so
-            // the release is passed over but not banned.
-            if row.match_status.as_deref() == Some("unresolved_files") {
-                return Err(DownloadsError::release("unresolved_files"));
-            }
-            ALREADY_IMPORTED
-        };
-        if self.unblocked(result, info_hash.as_deref()).await? {
+            // Passed over but not banned: the same release may be what brings
+            // back another episode, and the operator may still find this one
+            // among the files left to match.
+            return Err(DownloadsError::release(
+                if row.match_status.as_deref() == Some("unresolved_files") {
+                    "unresolved_files"
+                } else {
+                    "already_imported"
+                },
+            ));
+        }
+        let ids: Vec<Uuid> = imported.map(|row| row.id.0).collect();
+        let library = Library::new(self.db.clone(), self.clock.clone(), self.events.clone());
+        if !library
+            .release_left_only_extras(media_item_id, &ids, info_hash.as_deref())
+            .await
+            .map_err(|error| library_error(&error))?
+            || self.unblocked(result, info_hash.as_deref()).await?
+        {
             return Ok(());
         }
         tracing::info!(
             indexer = %result.indexer,
             title = %result.title,
-            reason,
-            "Refusing a release that was imported without filling its target"
+            "Refusing a release that brought only an extra"
         );
-        self.ban_result(result, info_hash, reason, BanOptions::default())
+        self.ban_result(result, info_hash, ONLY_EXTRAS, BanOptions::default())
             .await;
-        Err(DownloadsError::release(reason))
+        Err(DownloadsError::release(ONLY_EXTRAS))
     }
 
     /// `Queue.ClientSelection.select_files/6`: lists a torrent's files and
     /// decides which ones to download. Any failure means "add every file":
-    /// the selection is an optimisation, never a reason to refuse a grab.
+    /// the selection is an optimisation, never a reason to refuse a grab. The
+    /// last value says that the client did not answer in time.
     async fn select_files(
         &self,
         prepared: &PreparedAdd,
@@ -1177,6 +1184,7 @@ impl Downloads {
         Option<WantedFiles>,
         Option<Vec<String>>,
         Vec<TorrentFileEntry>,
+        bool,
     ) {
         let PreparedAdd {
             input,
@@ -1185,7 +1193,7 @@ impl Downloads {
             ..
         } = prepared;
         if !torrent_input_matches(input, *download_type) {
-            return (None, None, Vec::new());
+            return (None, None, Vec::new(), false);
         }
         match adapter_for(client.client_type)
             .list_torrent_files(&self.adapter_config(client), input.clone())
@@ -1199,16 +1207,21 @@ impl Downloads {
                     }
                     None => None,
                 };
-                (selection, Some(listing.peers), listing.files)
+                (selection, Some(listing.peers), listing.files, false)
             }
-            Err(ClientError::Unsupported(_)) => (None, None, Vec::new()),
+            Err(ClientError::Unsupported(_)) => (None, None, Vec::new(), false),
             Err(error) => {
                 tracing::warn!(
                     title = %result.title,
                     %error,
                     "Could not list torrent files; adding every file"
                 );
-                (None, None, Vec::new())
+                (
+                    None,
+                    None,
+                    Vec::new(),
+                    matches!(error, ClientError::Timeout(_)),
+                )
             }
         }
     }

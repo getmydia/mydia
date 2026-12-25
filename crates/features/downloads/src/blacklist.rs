@@ -79,10 +79,8 @@ pub fn fallback_guid(indexer: Option<&str>, title: Option<&str>, size: Option<i6
 
 /// Ban reason: the release was imported for a film and left only an extra.
 pub(crate) const ONLY_EXTRAS: &str = "only_extras";
-/// Ban reason: the release was imported and lacked the episodes wanted.
-pub(crate) const ALREADY_IMPORTED: &str = "already_imported";
-/// Reason of an expired row that bans nothing: an admin lifted one of the two
-/// bans above. It is not listed, and is gone once the release is grabbed.
+/// Reason of an expired row that bans nothing: an admin lifted the ban above.
+/// It is not listed, and is gone once the release is grabbed.
 const UNBLOCKED: &str = "unblocked";
 
 /// A search result's own guid (else its fallback) and the fallback key.
@@ -267,7 +265,10 @@ impl Downloads {
                         (Some(_), None) => false,
                         (Some(old), Some(new)) => old.get() > now && old.get() >= new,
                     };
-                    if keep_longer && lasts_longer {
+                    // Lifted by an admin while the refusal was being decided.
+                    let lifted = row.failure_reason == UNBLOCKED
+                        && matches!(&active.failure_reason, Set(new) if new == ONLY_EXTRAS);
+                    if keep_longer && (lasts_longer || lifted) {
                         return Ok(row);
                     }
                     active.id = Set(row.id);
@@ -410,7 +411,7 @@ impl Downloads {
             .await?
             .filter(|row| row.failure_reason != UNBLOCKED)
             .ok_or_else(|| DownloadsError::not_found("Blacklist row"))?;
-        if [ONLY_EXTRAS, ALREADY_IMPORTED].contains(&row.failure_reason.as_str()) {
+        if row.failure_reason == ONLY_EXTRAS {
             let mut active = sea_orm::IntoActiveModel::into_active_model(row);
             active.failure_reason = Set(UNBLOCKED.to_owned());
             active.expires_at = Set(Some(UtcMicros::new(self.now())));
