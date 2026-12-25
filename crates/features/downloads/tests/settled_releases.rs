@@ -20,6 +20,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use common::{Ctx, ctx, spawn_router};
 use mydia_db::harness::{backends, execute_all};
+use mydia_downloads::blacklist::BanOptions;
 use mydia_downloads::grab::{DownloadsGrab, InitiateDownloadOptions};
 use mydia_downloads::history::NewDownload;
 use mydia_downloads::model::ClientConfigInput;
@@ -486,6 +487,18 @@ async fn an_unblocked_release_is_grabbed_once_more() {
         // Nor can a page opened earlier turn it into a hidden permanent block.
         let forever = ctx.service.block_blacklist_forever(banned[0].id).await;
         assert!(forever.is_err(), "{backend:?}");
+        // Nor can anyone write a block that would not be listed.
+        let hidden = ctx
+            .service
+            .add_blacklist(
+                "TestIndexer",
+                "guid-2",
+                TITLE,
+                "unblocked",
+                &BanOptions::default(),
+            )
+            .await;
+        assert!(hidden.is_err(), "{backend:?}");
         // The nightly cleanup does not take the permission away.
         ctx.service.cleanup_expired_blacklist().await.unwrap();
         grab(&ctx, &target).await.unwrap();

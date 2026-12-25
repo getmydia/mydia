@@ -205,6 +205,9 @@ impl Downloads {
         failure_reason: &str,
         opts: &BanOptions,
     ) -> Result<ReleaseBlacklistView, DownloadsError> {
+        if failure_reason == UNBLOCKED {
+            return Err(DownloadsError::invalid("failure_reason is reserved"));
+        }
         self.write_ban(indexer, guid, title, failure_reason, opts, false)
             .await
     }
@@ -472,14 +475,24 @@ impl Downloads {
         &self,
         id: Uuid,
     ) -> Result<ReleaseBlacklistView, DownloadsError> {
-        let row = release_blacklist::Entity::find_by_id(DbUuid(id))
+        let missing = || DownloadsError::not_found("Blacklist row");
+        // In one statement, so an unblock at the same moment is not undone.
+        let changed = release_blacklist::Entity::update_many()
+            .col_expr(
+                release_blacklist::Column::ExpiresAt,
+                sea_orm::sea_query::Expr::value(None::<UtcMicros>),
+            )
+            .filter(release_blacklist::Column::Id.eq(DbUuid(id)))
+            .filter(release_blacklist::Column::FailureReason.ne(UNBLOCKED))
+            .exec(self.db.conn())
+            .await?;
+        if changed.rows_affected == 0 {
+            return Err(missing());
+        }
+        let updated = release_blacklist::Entity::find_by_id(DbUuid(id))
             .one(self.db.conn())
             .await?
-            .filter(|row| row.failure_reason != UNBLOCKED)
-            .ok_or_else(|| DownloadsError::not_found("Blacklist row"))?;
-        let mut active = sea_orm::IntoActiveModel::into_active_model(row);
-        active.expires_at = Set(None);
-        let updated = active.update(self.db.conn()).await?;
+            .ok_or_else(missing)?;
         ReleaseBlacklistView::try_from(updated)
     }
 
@@ -493,9 +506,10 @@ impl Downloads {
         let mut deleted = 0u64;
         for row in rows {
             if row.expires_at.as_ref().is_some_and(|at| at.get() <= now) {
-                // Again on the write: an admin may have unblocked it meanwhile.
+                // Only as it was read: it may be unblocked or renewed by now.
                 let result = release_blacklist::Entity::delete_by_id(row.id)
-                    .filter(release_blacklist::Column::FailureReason.ne(UNBLOCKED))
+                    .filter(release_blacklist::Column::FailureReason.eq(row.failure_reason))
+                    .filter(release_blacklist::Column::ExpiresAt.eq(row.expires_at))
                     .exec(self.db.conn())
                     .await?;
                 deleted += result.rows_affected;
