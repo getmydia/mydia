@@ -214,12 +214,17 @@ impl Downloads {
         Client::for_category(Egress::Indexers, &self.config.current())
     }
 
-    /// A client config's adapter connection details with the indexer egress
-    /// client attached for adapters that may still fetch an indexer URL.
+    /// A client config's adapter connection details with the egress clients
+    /// attached: `indexers` for adapters that may still fetch an indexer URL,
+    /// `other` for the debrid providers' internet APIs.
     #[must_use]
     pub fn adapter_config(&self, config: &ClientConfig) -> AdapterConfig {
         let mut adapter = config.adapter_config();
         adapter.indexer_client = Some(self.indexer_net());
+        if config.client_type == ClientType::Debrid {
+            adapter.other_client =
+                Some(Client::for_category(Egress::Other, &self.config.current()));
+        }
         adapter
     }
 
@@ -237,7 +242,7 @@ impl Downloads {
         config: &ClientConfig,
         client_id: &str,
     ) -> Result<DownloadStatus, ClientError> {
-        let adapter_config = config.adapter_config();
+        let adapter_config = self.adapter_config(config);
         if config.client_type == ClientType::Debrid {
             return crate::clients::debrid::debrid_status(self, &adapter_config, client_id).await;
         }

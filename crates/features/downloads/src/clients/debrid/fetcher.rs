@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use mydia_db::types::{DbUuid, UtcMicros, UtcSeconds};
+use mydia_net::gate::{AddressPolicy, GateError};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::{Value, json};
@@ -188,6 +189,7 @@ pub(crate) async fn apply_debrid_fetch(
             && let Some(row) = download
             && !downloads.debrid.is_running(row.id.0)
             && metadata_save_path(Some(row)).is_none()
+            && still_unfetched(downloads, row.id.0).await
         {
             claim_debrid_fetch(downloads, config, &adapter_config, job, row).await;
         }
@@ -233,6 +235,19 @@ async fn download_by_client_id(downloads: &Downloads, client_id: &str) -> Option
         Err(error) => {
             tracing::debug!(client_id, %error, "Could not load the debrid download row");
             None
+        }
+    }
+}
+
+/// Reads the row again: a listing can take minutes, and a fetch that finished
+/// meanwhile must not start over.
+async fn still_unfetched(downloads: &Downloads, id: Uuid) -> bool {
+    match downloads.get_download(id).await {
+        Ok(Some(row)) => metadata_save_path(Some(&row)).is_none(),
+        Ok(None) => false,
+        Err(error) => {
+            tracing::warn!(download_id = %id, %error, "Could not reload a download");
+            false
         }
     }
 }
@@ -348,9 +363,19 @@ fn relaxed_url_validation(config: &AdapterConfig) -> bool {
         parsed.host_str().is_some_and(|host| {
             let trimmed = host.trim_start_matches('[').trim_end_matches(']');
             trimmed.eq_ignore_ascii_case("localhost")
-                || trimmed.parse::<IpAddr>().is_ok_and(|ip| !is_public_ip(ip))
+                || trimmed.parse::<IpAddr>().is_ok_and(own_network)
         })
     })
+}
+
+/// Whether `ip` belongs to this machine or its local network, where a
+/// provider can only be the operator's own. Narrower than "not public": a
+/// carrier-grade NAT address, say, keeps the checks on its links.
+fn own_network(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+    }
 }
 
 async fn validate_download_url(config: &AdapterConfig, raw: &str) -> Result<String, ClientError> {
@@ -364,52 +389,35 @@ async fn validate_download_url(config: &AdapterConfig, raw: &str) -> Result<Stri
     if parsed.scheme() != "https" {
         return Err(ClientError::api_error("non-HTTPS URL refused"));
     }
-    let port = parsed.port_or_known_default().unwrap_or(443);
-    if private_host(host, port).await {
-        return Err(ClientError::api_error("private/link-local host refused"));
-    }
+    public_host(&config.other_net()?, &parsed, host).await?;
     Ok(parsed.to_string())
 }
 
-async fn private_host(host: &str, port: u16) -> bool {
+/// Refuses a `host` that is, or resolves to, a private address. The name is
+/// looked up where the download will go (through the VPN when it carries the
+/// request). One that does not resolve here is refused too, since a proxy
+/// could still resolve it to a private address.
+async fn public_host(
+    net: &mydia_net::Client,
+    url: &url::Url,
+    host: &str,
+) -> Result<(), ClientError> {
+    let refused = || ClientError::api_error("private/link-local host refused");
     let trimmed = host.trim_start_matches('[').trim_end_matches(']');
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("localhost") || trimmed == "::1" {
-        return true;
+        return Err(refused());
     }
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
-        return !is_public_ip(ip);
+        return if mydia_net::gate::public_ip(ip) {
+            Ok(())
+        } else {
+            Err(refused())
+        };
     }
-    match tokio::net::lookup_host((trimmed, port)).await {
-        Ok(addrs) => addrs.into_iter().any(|addr| !is_public_ip(addr.ip())),
-        Err(_) => false,
-    }
-}
-
-fn is_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, _, _] = v4.octets();
-            if v4.is_unspecified() || v4.is_broadcast() || v4.is_loopback() || v4.is_link_local() {
-                return false;
-            }
-            if a == 0 || a == 10 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168) {
-                return false;
-            }
-            true
-        }
-        IpAddr::V6(v6) => {
-            if v6.is_unspecified() || v6.is_loopback() {
-                return false;
-            }
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_public_ip(IpAddr::V4(mapped));
-            }
-            let first = v6.segments()[0];
-            if (first & 0xFE00) == 0xFC00 || (first & 0xFFC0) == 0xFE80 {
-                return false;
-            }
-            true
-        }
+    match net.resolve(url, AddressPolicy::PublicOnly).await {
+        Ok(_) => Ok(()),
+        Err(GateError::Blocked(_)) => Err(refused()),
+        Err(error) => Err(ClientError::connection_failed(error.to_string())),
     }
 }
 
@@ -689,7 +697,7 @@ async fn stream_all(
         let filename = safe_filename(&name_hint);
         let final_path = directory.join(filename);
         let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-        stream_one(&url, &part_path, &final_path, state, downloads).await?;
+        stream_one(config, &url, &part_path, &final_path, state, downloads).await?;
     }
     Ok(())
 }
@@ -742,6 +750,7 @@ fn safe_filename(name: &str) -> String {
 }
 
 async fn stream_one(
+    config: &AdapterConfig,
     url: &str,
     part_path: &Path,
     final_path: &Path,
@@ -752,7 +761,9 @@ async fn stream_one(
     if state.cancel.load(Ordering::SeqCst) {
         return Err(StepError::Cancelled);
     }
-    let client = mydia_net::Client::direct();
+    let client = config
+        .other_net()
+        .map_err(|error| StepError::Failed(error.message()))?;
     let total = client
         .download_to_file_resume(url, part_path, offset, STREAM_TIMEOUT, STREAM_MAX_BYTES)
         .await
@@ -849,21 +860,61 @@ mod tests {
             download_directory: None,
             incomplete_grace_minutes: None,
             indexer_client: None,
+            other_client: Some(mydia_net::Client::direct()),
             built_in: None,
         }
+    }
+
+    /// Listed without the folder, the download would finish with files missing.
+    #[tokio::test]
+    async fn a_nested_folder_that_cannot_be_listed_fails_the_lookup() {
+        use axum::extract::RawQuery;
+        let router = axum::Router::new().fallback(|RawQuery(query): RawQuery| async move {
+            axum::Json(if query.is_some_and(|query| query.contains("root")) {
+                json!({"status": "success", "content": [
+                    {"type": "file", "link": "https://files.example.test/a"},
+                    {"type": "folder", "id": "inner"},
+                ]})
+            } else {
+                json!({"status": "error", "message": "try again"})
+            })
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        let mut config = adapter_config(None);
+        config.connection_settings = json!({"provider": "premiumize", "base_url": base});
+        super::super::pm_folder_urls(&config, &json!("root"))
+            .await
+            .unwrap_err();
     }
 
     #[tokio::test]
     async fn validates_download_urls_unless_the_provider_base_is_local() {
         let strict = adapter_config(Some("https://api.real-debrid.com/rest/1.0"));
+        // A proxy might still resolve a name that does not resolve here.
+        validate_download_url(&strict, "https://hoster.invalid/file")
+            .await
+            .unwrap_err();
         let error = validate_download_url(&strict, "http://hoster.example/file")
             .await
             .unwrap_err();
         assert_eq!(error.message(), "non-HTTPS URL refused");
-        let error = validate_download_url(&strict, "https://169.254.169.254/secret")
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), "private/link-local host refused");
+        for url in [
+            "https://169.254.169.254/secret",
+            "https://100.100.100.200/secret",
+            "https://240.0.0.1/secret",
+        ] {
+            let error = validate_download_url(&strict, url).await.unwrap_err();
+            assert_eq!(error.message(), "private/link-local host refused", "{url}");
+        }
+
+        let carrier = adapter_config(Some("http://100.64.0.1:4321"));
+        assert!(
+            validate_download_url(&carrier, "http://127.0.0.1:5678/file.bin")
+                .await
+                .is_err()
+        );
 
         let local = adapter_config(Some("http://127.0.0.1:4321"));
         let url = validate_download_url(&local, "http://127.0.0.1:5678/file.bin")

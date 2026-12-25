@@ -236,8 +236,9 @@ id = "job:Mydia.Plugins.Notifier.Delivery"
 status = "verified"
 evidence = [
   "mydia-plugins::integration::jobs::notifier_delivery_worker_delivers_and_cancels",
+  "mydia-plugins::integration::platform::an_imported_file_reaches_the_bundled_plex_plugin",
 ]
-notes = "Worker implemented (durable delivery payload with config.webhook_url, cancellation for missing instance/slug or no webhook_url); the Oban execution path is exercised with a guest-runtime double returning delivered=true, cancellation paths, and the config injection. The default WasmtimeRuntime executes guest components; no test POSTs a webhook through a bundled notifier guest."
+notes = "Worker implemented (durable delivery payload with config.webhook_url, cancellation for missing instance/slug or no webhook_url); the Oban execution path is exercised with a guest-runtime double returning delivered=true, cancellation paths, and the config injection. Deviation: Elixir cancels every durable delivery without config.webhook_url and retries any result but delivered=true, so its Plex plugin never receives an event; here only a plugin whose settings_schema has webhook_url needs it, and only delivered=false or an error is retried. The default WasmtimeRuntime executes guest components; no test POSTs a webhook through a bundled notifier guest."
 
 [[entry]]
 id = "page:/admin/plugins"

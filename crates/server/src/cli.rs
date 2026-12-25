@@ -288,9 +288,14 @@ pub(crate) fn absolute_path(path: &Path) -> PathBuf {
 /// Runs one `mydia user` subcommand.
 pub async fn run_user_command(opts: LoadOptions, command: UserCommand) -> Result<(), CliFailure> {
     let (db, _config) = boot(&opts).await?;
-    let accounts = accounts(&db);
+    let result = user_command(&accounts(&db), command).await;
+    db.close().await;
+    result
+}
+
+async fn user_command(accounts: &Accounts, command: UserCommand) -> Result<(), CliFailure> {
     match command {
-        UserCommand::List { role } => list_users(&accounts, role).await,
+        UserCommand::List { role } => list_users(accounts, role).await,
         UserCommand::Add {
             first,
             username,
@@ -308,15 +313,15 @@ pub async fn run_user_command(opts: LoadOptions, command: UserCommand) -> Result
                 }
                 None => (None, first),
             };
-            add_user(&accounts, email, username, password, role, display_name).await
+            add_user(accounts, email, username, password, role, display_name).await
         }
-        UserCommand::Delete { identifier } => delete_user(&accounts, &identifier).await,
+        UserCommand::Delete { identifier } => delete_user(accounts, &identifier).await,
         UserCommand::ResetPassword {
             identifier,
             password,
-        } => reset_password(&accounts, &identifier, password).await,
-        UserCommand::SetRole { identifier, role } => set_role(&accounts, &identifier, &role).await,
-        UserCommand::Reset2fa { identifier } => reset_2fa(&accounts, &identifier).await,
+        } => reset_password(accounts, &identifier, password).await,
+        UserCommand::SetRole { identifier, role } => set_role(accounts, &identifier, &role).await,
+        UserCommand::Reset2fa { identifier } => reset_2fa(accounts, &identifier).await,
     }
 }
 
@@ -597,9 +602,21 @@ async fn install_plugin(
         clock: Arc::new(SystemClock),
         config,
     };
+    let result = install_offline(&ctx, manifest_map, wasm, approve, source_url).await;
+    ctx.db.close().await;
+    result
+}
+
+async fn install_offline(
+    ctx: &ProvideCtx,
+    manifest_map: serde_json::Value,
+    wasm: Vec<u8>,
+    approve: bool,
+    source_url: Option<String>,
+) -> Result<(), CliFailure> {
     let mut services = ServicesBuilder::default();
     PluginsFeature
-        .provide(&ctx, &mut services)
+        .provide(ctx, &mut services)
         .map_err(CliFailure::Message)?;
     let built = services.build();
     let service = built
@@ -626,7 +643,7 @@ async fn install_plugin(
 
 fn print_installed_inactive() {
     out(format_args!(
-        "Installed inactive. Approve its capabilities in Admin > Plugins."
+        "Installed inactive. Approve its capabilities in Admin > System > Plugins."
     ));
 }
 

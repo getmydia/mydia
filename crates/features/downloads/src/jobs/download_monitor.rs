@@ -886,6 +886,7 @@ impl Worker for DownloadMonitor {
             .downloads
             .list_downloads_with_status(&ListDownloads {
                 filter: Some("all".to_owned()),
+                background: true,
                 ..ListDownloads::default()
             })
             .await

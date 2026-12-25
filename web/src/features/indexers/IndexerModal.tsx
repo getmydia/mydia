@@ -61,6 +61,7 @@ export function IndexerModal({
   const detail = useQuery({
     ...indexerDetailQuery(indexerId ?? ""),
     enabled: indexerId !== null,
+    refetchOnMount: "always",
   });
 
   const icon = indexerId === null ? "hero-plus-circle" : "hero-pencil-square";
@@ -68,7 +69,9 @@ export function IndexerModal({
   const subtitle =
     indexerId === null ? t("Configure a new search indexer") : t("Update indexer settings");
 
-  if (indexerId !== null && detail.isPending) {
+  // The form starts from what the server holds now, never from the answer cached
+  // before the last save: it sends every field back, blank ones as `null`.
+  if (indexerId !== null && !detail.isFetchedAfterMount) {
     return (
       <Modal id="indexer-modal" icon={icon} title={title} subtitle={subtitle} onClose={onClose}>
         <div className="flex justify-center py-8">
@@ -129,9 +132,7 @@ function IndexerForm({
       ? ""
       : String(existing.rate_limit),
   );
-  // IndexerDetail omits min_post_age_minutes, so an edit leaves it unchanged (the
-  // backend keeps the stored value when the field is null).
-  const [minPostAge, setMinPostAge] = useState("");
+  const [minPostAge, setMinPostAge] = useState(String(existing?.min_post_age_minutes ?? ""));
   const [selectedIndexerIds, setSelectedIndexerIds] = useState<string[]>(
     existing?.indexer_ids ?? [],
   );

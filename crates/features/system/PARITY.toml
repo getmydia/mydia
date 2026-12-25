@@ -181,14 +181,24 @@ notes = "Reports `Mydia.System.app_version/0` (`BUILD_VERSION`, `0.0.0-dev` when
 
 [[entry]]
 id = "route:GET /metrics"
-status = "ported"
+status = "verified"
 evidence = [
     "mydia-system::integration::browser::metrics_disabled_returns_404",
     "mydia-system::integration::browser::metrics_enabled_matches_elixir_exact_env_strings",
     "mydia-system::integration::browser::metrics_enabled_exports_prometheus_text_on_both_backends",
     "mydia-system::integration::browser::metrics_exports_oban_job_duration_and_failures_like_elixir",
+    "mydia-system::integration::metrics::gauges_of_other_slices_are_exported_like_elixir",
+    "mydia-system::integration::metrics::indexer_calls_are_exported_like_elixir",
+    "mydia-system::integration::metrics::http_requests_are_timed_by_route_pattern",
+    "mydia-library::integration::metrics::library_metrics_count_items_episodes_and_untrashed_files",
+    "mydia-downloads::integration::metrics::download_counts_derive_the_state_of_what_is_not_imported",
+    "mydia-downloads::integration::metrics::clients_up_reports_cached_health_by_name_and_never_checks",
+    "mydia-streaming::integration::dashboard::session_metrics_count_direct_and_remux_sessions",
+    "mydia-streaming::integration::dashboard::session_metrics_count_hls_sessions_by_mode",
+    "mydia-indexers::integration::cardigann_engine::a_deadline_is_recorded_for_the_engine_that_ran",
+    "mydia-server::integration::boot::metrics_carry_every_slices_series",
 ]
-notes = "SIMPLIFIED: serves mydia_uptime_seconds, mydia_build_info, mydia_vm_memory_bytes (VmRSS as kind=total), and mydia_oban_jobs (zero-filled across all 16 queues and 4 pending states) in Prometheus 0.0.4 text format when MYDIA_METRICS_ENABLED is exactly `true`, `1`, `yes` or `on` (untrimmed, case-sensitive, as runtime.exs) and MYDIA_CLI_MODE is not exactly `true`, returning 404 otherwise; the Oban job duration histogram (mydia_oban_job_duration_milliseconds, with Elixir's job buckets and Peep's `le` labels) and failure counter (mydia_oban_job_failures_total) are exported from the jobs engine's in-process recorder, while HTTP, library, downloads, streaming, and indexer metrics require a shared kernel metrics registry or cross-slice hooks. The `mydia_build_info` version label is the same app version (`server_version`), not the crate version."
+notes = "Prometheus 0.0.4 text when MYDIA_METRICS_ENABLED is exactly `true`, `1`, `yes` or `on` (untrimmed, case-sensitive, as runtime.exs) and MYDIA_CLI_MODE is not exactly `true`, 404 otherwise. Every series of `Mydia.Metrics.Definitions` keeps its name, type, labels, buckets and Peep's `le` spelling, except those without a counterpart here: mydia_vm_run_queue_length, mydia_vm_process_count, the mydia_vm_memory_bytes kinds other than `total` (which is the process's resident memory) and mydia_liveview_mounts_total. Deviations: gauges are computed for each scrape instead of by 15 s and 60 s pollers (client health is the cached result, never a check), so a family whose query fails is absent from that scrape instead of keeping its last value; an HTTP request is timed until its response starts, not until a streamed body ends; a 500 is counted, where a raising Elixir action was not; the SPA's pages and assets come from the router's fallback and are not counted, where LiveView pages were routes; a non-standard HTTP method is labelled `unknown`. The `mydia_build_info` version label is the app version (`server_version`), not the crate version."
 
 [[entry]]
 id = "table:error_tracker_errors"

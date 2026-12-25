@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use crate::error::{IndexerError, RateLimitSource};
+use crate::metrics::CallRecorder;
 use crate::model::PausedIndexer;
 use crate::service::IndexersService;
 
@@ -160,6 +161,7 @@ pub struct RuntimeState {
     clock: Arc<dyn Clock>,
     health: Arc<Mutex<HealthInner>>,
     rate: Arc<Mutex<RateInner>>,
+    pub(crate) calls: Arc<CallRecorder>,
 }
 
 impl RuntimeState {
@@ -168,6 +170,7 @@ impl RuntimeState {
             clock,
             health: Arc::new(Mutex::new(HealthInner::default())),
             rate: Arc::new(Mutex::new(RateInner::default())),
+            calls: Arc::default(),
         }
     }
 

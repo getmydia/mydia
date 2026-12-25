@@ -63,6 +63,27 @@ fn typed_string(config: &Config, def: &mydia_config::SettingDef) -> Option<Strin
         .filter(|v| !v.is_empty())
 }
 
+/// `raw` without the parts of a URL that can hold a credential: the user and
+/// password, the query and the fragment.
+fn loggable(raw: &str) -> String {
+    let Ok(mut url) = url::Url::parse(raw) else {
+        return "(not a URL)".to_owned();
+    };
+    if url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+    {
+        // As written: the provider compares it character by character.
+        return raw.to_owned();
+    }
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    url.set_query(None);
+    url.set_fragment(None);
+    url.to_string()
+}
+
 impl OidcConfig {
     /// Reads every `auth.oidc_*` setting through its registered definition.
     pub fn from_config(config: &Config) -> Self {
@@ -94,6 +115,19 @@ impl OidcConfig {
         self.client_id.is_some()
             && self.client_secret.is_some()
             && (self.issuer.is_some() || self.discovery_document_uri.is_some())
+    }
+
+    /// Logs the configuration at boot, without the secret, so a mismatch
+    /// with the identity provider can be read from the log (`runtime.exs`).
+    pub fn log(&self, server: &mydia_config::ServerConfig) {
+        if self.configured() {
+            tracing::info!(
+                issuer = %loggable(self.expected_issuer().as_deref().unwrap_or_default()),
+                client_id = self.client_id.as_deref().unwrap_or_default(),
+                redirect_uri = %loggable(&self.redirect_uri(server, "oidc")),
+                "OIDC sign-in is configured"
+            );
+        }
     }
 
     fn discovery_url(&self) -> Option<String> {
@@ -735,8 +769,8 @@ impl OidcService {
             && metadata.issuer != expected
         {
             tracing::warn!(
-                expected = %expected,
-                found = %metadata.issuer,
+                expected = %loggable(&expected),
+                found = %loggable(&metadata.issuer),
                 "OIDC discovery issuer mismatch"
             );
             return Err(OidcError::ProviderUnavailable);
@@ -1726,6 +1760,20 @@ impl Accounts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn logged_urls_hold_no_credentials() {
+        assert_eq!(
+            loggable("https://user:hunter2@id.example.test/realm?key=hunter2#x"),
+            "https://id.example.test/realm"
+        );
+        // Without a trailing slash added.
+        assert_eq!(
+            loggable("https://id.example.test"),
+            "https://id.example.test"
+        );
+        assert_eq!(loggable("hunter2"), "(not a URL)");
+    }
 
     #[test]
     fn username_slugs_match_elixir() {

@@ -74,7 +74,7 @@ impl Downloads {
         let Some((config, adapter)) = self.client_for_name(name).await? else {
             return Err(TorrentFilesError::Unsupported);
         };
-        let config = config.adapter_config();
+        let config = self.adapter_config(&config);
         let files = adapter.torrent_files(&config, client_id).await?;
         if files.is_empty() {
             return Ok(SelectionOutcome::Waiting);

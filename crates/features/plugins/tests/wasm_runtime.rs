@@ -187,6 +187,7 @@ const SECRET: &str = "test-guardian-secret-key-0123456789abcdef";
 const HOST_FNS: &[u8] = include_bytes!("fixtures/host_fns_fixture.wasm");
 const PAGE: &[u8] = include_bytes!("fixtures/page_fixture.wasm");
 const HOST_V15: &[u8] = include_bytes!("fixtures/host_v15_fixture.wasm");
+const SPIN: &[u8] = include_bytes!("fixtures/spin_fixture.wasm");
 const SHELF_V17: &[u8] = include_bytes!("fixtures/shelf_fixture_v17.wasm");
 
 struct SvcFixture {
@@ -215,12 +216,19 @@ fn basic_manifest(slug: &str, extra: Value) -> Value {
 }
 
 async fn service_fixture(backend: mydia_db::Backend) -> SvcFixture {
+    service_fixture_env(backend, &[]).await
+}
+
+async fn service_fixture_env(backend: mydia_db::Backend, extra: &[(&str, &str)]) -> SvcFixture {
     let test_db = TestDb::migrated(backend).await;
-    let env = HashMap::from([
+    let mut env = HashMap::from([
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
         ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
         ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
     ]);
+    for (key, value) in extra {
+        env.insert((*key).to_owned(), (*value).to_owned());
+    }
     let opts = LoadOptions {
         config_file: std::path::PathBuf::from("/nonexistent/mydia-plugins-config.yml"),
         env,
@@ -664,6 +672,106 @@ async fn page_invocation_times_out_when_guest_sleeps_past_deadline() {
     assert!(started.elapsed() < std::time::Duration::from_secs(2));
 }
 
+fn spin_call(timeout_ms: u64) -> GuestCall {
+    let event = json!({"event": "media_item.added", "metadata": {}});
+    let mut call = call("spin", Handler::OnEvent, event, 64 * 1024 * 1024);
+    call.timeout_ms = timeout_ms;
+    call
+}
+
+/// Runs `f` on its own thread, so a call that never comes back fails the test
+/// instead of hanging it.
+fn finishes_within(limit: std::time::Duration, f: impl FnOnce() + Send + 'static) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        f();
+        let _ = tx.send(());
+    });
+    match rx.recv_timeout(limit) {
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("still running after {limit:?}"),
+        // A disconnect is a panic in `f`, which `join` reports.
+        _ => worker.join().unwrap(),
+    }
+}
+
+/// The first guest call of the process spins without ever calling the host. The
+/// runtime has one worker thread, so the guest is stopped only by a clock that
+/// needs no worker, and the other task runs only if the guest yields.
+#[test]
+fn a_guest_that_spins_on_its_first_call_is_stopped_and_yields_to_other_tasks() {
+    finishes_within(std::time::Duration::from_secs(20), || {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let runtime = WasmtimeRuntime::new();
+                runtime.start_plugin("spin", SPIN).await.unwrap();
+                let spinning = tokio::spawn({
+                    let runtime = runtime.clone();
+                    async move { runtime.call(spin_call(1_000)).await }
+                });
+                let neighbour = tokio::spawn(async {
+                    for _ in 0..5 {
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                    std::time::Instant::now()
+                });
+                let error = spinning.await.unwrap().unwrap_err();
+                let stopped = std::time::Instant::now();
+                assert_eq!(error.kind, PluginErrorType::Timeout, "{error}");
+                assert!(
+                    neighbour.await.unwrap() < stopped,
+                    "the guest held the worker thread"
+                );
+            });
+    });
+}
+
+/// The spin fixture calls no host function, so it has no `host` import to read
+/// the contract from.
+#[test]
+fn the_contract_is_detected_without_a_host_import() {
+    assert_eq!(ContractVersion::detect(SPIN), ContractVersion::V18);
+    assert_eq!(ContractVersion::detect(SHELF_V17), ContractVersion::V17);
+    for (bytes, contract) in [
+        (
+            &b"..mydia:plugin/handler@1.6.0#fill-shelf"[..],
+            ContractVersion::V16,
+        ),
+        (b"mydia:plugin/types@1.2.0", ContractVersion::V12),
+        // Not a version of this contract, or cut short.
+        (b"mydia:plugin/host@9.9.9", ContractVersion::V10),
+        (b"mydia:plugin/host@1.8", ContractVersion::V10),
+        (b"mydia:plugin/ 1.8.0", ContractVersion::V10),
+        (b"mydia:plugin/", ContractVersion::V10),
+        (b"", ContractVersion::V10),
+    ] {
+        assert_eq!(ContractVersion::detect(bytes), contract, "{bytes:?}");
+    }
+}
+
+/// Dropping the tokio runtime, as the server does on exit, waits for running
+/// tasks to yield: a spinning guest with minutes left must not hold it.
+#[test]
+fn shutdown_does_not_wait_for_a_spinning_guest() {
+    finishes_within(std::time::Duration::from_secs(20), || {
+        let tokio = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        tokio.block_on(async {
+            let runtime = WasmtimeRuntime::new();
+            runtime.start_plugin("spin", SPIN).await.unwrap();
+            tokio::spawn(async move { runtime.call(spin_call(600_000)).await });
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        });
+        drop(tokio);
+    });
+}
+
 const BUNDLED_PLEX: &[u8] = include_bytes!("../bundled/plex.wasm");
 const BUNDLED_SIMKL: &[u8] = include_bytes!("../bundled/simkl_sync.wasm");
 const BUNDLED_WEBHOOK: &[u8] = include_bytes!("../bundled/webhook_notifier.wasm");
@@ -684,5 +792,59 @@ async fn embedded_bundled_plugins_compile_and_run_in_the_host() {
         runtime.start_plugin(slug, bytes).await.unwrap();
         assert!(runtime.running(slug));
         assert_eq!(runtime.contract_version(slug), Some(contract));
+    }
+}
+
+/// The bundled notifier publishes to ntfy through the proxy, which records the
+/// request the network would have seen.
+#[tokio::test]
+async fn the_bundled_notifier_delivers_a_title_outside_ascii_to_ntfy() {
+    use axum::http::{HeaderMap, StatusCode};
+
+    for backend in backends() {
+        let (tx, mut seen) = tokio::sync::mpsc::unbounded_channel::<(HeaderMap, String)>();
+        let proxy = axum::Router::new().fallback(move |headers: HeaderMap, body: String| {
+            let _ = tx.send((headers, body));
+            async { StatusCode::OK }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, proxy).await.unwrap() });
+
+        let f = service_fixture_env(backend, &[("MYDIA_PROXY_URL", &proxy_url)]).await;
+        let slug = "webhook-notifier";
+        let manifest: Value =
+            serde_json::from_str(include_str!("../bundled/webhook_notifier.json")).unwrap();
+        f.service
+            .install_sideload(manifest, BUNDLED_WEBHOOK.to_vec(), true, None)
+            .await
+            .unwrap();
+        let settings = json!({"target": "ntfy", "webhook_url": "http://8.8.8.8:8080/topic"});
+        f.service
+            .update_settings(slug, settings.as_object().unwrap().clone())
+            .await
+            .unwrap();
+        let result = f
+            .service
+            .call_guest(
+                slug,
+                Handler::OnEvent,
+                json!({
+                    "event": "media_item.added",
+                    "metadata": {"title": "Café Rouge"},
+                    "config": settings,
+                }),
+                guest_opts(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            result,
+            GuestCallResult::Json(json!({"delivered": true, "status": 200})),
+            "{backend:?}"
+        );
+        let (headers, body) = seen.recv().await.unwrap();
+        assert_eq!(headers["title"], "=?UTF-8?B?Q2Fmw6kgUm91Z2U=?=");
+        assert_eq!(body, "Added to library");
     }
 }

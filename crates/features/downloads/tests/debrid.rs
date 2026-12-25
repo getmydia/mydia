@@ -452,6 +452,7 @@ fn rd_error_config(base_url: &str, api_key: String) -> AdapterConfig {
         incomplete_grace_minutes: None,
         built_in: None,
         indexer_client: Some(mydia_net::Client::direct()),
+        other_client: Some(mydia_net::Client::direct()),
     }
 }
 
@@ -642,4 +643,86 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
             .unwrap_err();
         assert_eq!(error, expected, "HTTP {status} body {body:?}");
     }
+}
+
+/// A provider nobody can reach says nothing about its downloads: an empty list
+/// would report every one of them as gone.
+#[tokio::test]
+async fn an_unreachable_real_debrid_fails_the_listing() {
+    let adapter = adapter_for(ClientType::Debrid);
+    let opts = mydia_downloads::model::ListOptions {
+        tracked_ids: vec!["job-1".to_owned()],
+        ..Default::default()
+    };
+    let unreachable = rd_error_config("http://127.0.0.1:9", "unreachable-key".to_owned());
+    let error = adapter
+        .list_torrents(&unreachable, &opts)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ClientError::ConnectionFailed(_)), "{error}");
+
+    for (status, body) in [
+        (StatusCode::UNAUTHORIZED, "{}"),
+        (StatusCode::TOO_MANY_REQUESTS, "{}"),
+        (StatusCode::OK, "<html>maintenance</html>"),
+    ] {
+        let refuses = Router::new().fallback(move || async move { (status, body) });
+        let config = rd_error_config(&spawn_router(refuses).await, format!("refused-{status}"));
+        assert!(
+            adapter.list_torrents(&config, &opts).await.is_err(),
+            "{status}"
+        );
+    }
+
+    let answers = Router::new().fallback(|| async { StatusCode::NOT_FOUND });
+    let known = rd_error_config(&spawn_router(answers).await, "answers-key".to_owned());
+    assert!(
+        adapter
+            .list_torrents(&known, &opts)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// Only the background monitor may wait for the provider's next window.
+#[tokio::test]
+async fn a_listing_over_the_request_budget_gives_up_at_once() {
+    let job = r#"{"id":"job","status":"downloading","progress":10}"#;
+    let answers = Router::new().fallback(move || async move { job });
+    let config = rd_error_config(&spawn_router(answers).await, "busy-key".to_owned());
+    let opts = mydia_downloads::model::ListOptions {
+        tracked_ids: (0..250).map(|n| format!("job-{n}")).collect(),
+        ..Default::default()
+    };
+    let listing = adapter_for(ClientType::Debrid)
+        .list_torrents(&config, &opts)
+        .await;
+    assert!(matches!(listing, Err(ClientError::Timeout(_))));
+}
+
+#[tokio::test]
+async fn a_real_debrid_torrent_that_does_not_start_is_removed() {
+    let deleted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::clone(&deleted);
+    let answers = Router::new().fallback(move |uri: axum::http::Uri| {
+        let seen = Arc::clone(&seen);
+        async move {
+            match uri.path() {
+                "/torrents/addMagnet" => (StatusCode::CREATED, r#"{"id":"job-1"}"#),
+                "/torrents/delete/job-1" => {
+                    seen.store(true, Ordering::SeqCst);
+                    (StatusCode::NO_CONTENT, "")
+                }
+                _ => (StatusCode::SERVICE_UNAVAILABLE, "{}"),
+            }
+        }
+    });
+    let config = rd_error_config(&spawn_router(answers).await, "start-key".to_owned());
+    let input = TorrentInput::Magnet("magnet:?xt=urn:btih:0".to_owned());
+    let added = adapter_for(ClientType::Debrid)
+        .add_torrent(&config, input, &AddOptions::default())
+        .await;
+    assert!(added.is_err());
+    assert!(deleted.load(Ordering::SeqCst));
 }

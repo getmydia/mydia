@@ -428,6 +428,7 @@ impl ClientConfig {
             download_directory: self.download_directory.clone(),
             incomplete_grace_minutes: Some(self.incomplete_grace_minutes),
             indexer_client: None,
+            other_client: None,
             built_in: self.built_in.clone(),
         }
     }

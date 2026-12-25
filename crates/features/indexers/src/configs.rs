@@ -189,6 +189,19 @@ impl IndexerConfigView {
 }
 
 /// Create/update body for an indexer configuration.
+/// Deserializes `null` as `Some(None)` and an omitted field as `None`.
+#[expect(
+    clippy::option_option,
+    reason = "tri-state field: omitted, null, value"
+)]
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[schema(as = IndexerConfigInput)]
 pub struct IndexerConfigInput {
@@ -201,10 +214,16 @@ pub struct IndexerConfigInput {
     pub api_key: Option<String>,
     pub indexer_ids: Option<Vec<String>>,
     pub categories: Option<Vec<String>>,
-    pub rate_limit: Option<i32>,
+    /// Omitted keeps the stored limit; `null` clears it.
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    #[schema(value_type = Option<i32>)]
+    pub rate_limit: Option<Option<i32>>,
     pub connection_settings: Option<Value>,
     pub env_name: Option<String>,
-    pub min_post_age_minutes: Option<i32>,
+    /// Omitted keeps the stored age; `null` clears it.
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    #[schema(value_type = Option<i32>)]
+    pub min_post_age_minutes: Option<Option<i32>>,
 }
 
 /// Accepted mutation fields in the Elixir `IndexerConfig.changeset/2`.
@@ -235,10 +254,10 @@ impl From<IndexerConfigInput> for IndexerConfigChanges {
             api_key: input.api_key,
             indexer_ids: input.indexer_ids,
             categories: input.categories,
-            rate_limit: input.rate_limit,
+            rate_limit: input.rate_limit.flatten(),
             connection_settings: input.connection_settings,
             env_name: input.env_name,
-            min_post_age_minutes: input.min_post_age_minutes,
+            min_post_age_minutes: input.min_post_age_minutes.flatten(),
         }
     }
 }
@@ -1053,10 +1072,16 @@ impl ConfigStore {
             api_key: existing.api_key.clone(),
             indexer_ids: existing.indexer_ids.as_ref().map(|a| a.items().to_vec()),
             categories: existing.categories.as_ref().map(|a| a.items().to_vec()),
-            rate_limit: existing.rate_limit,
+            rate_limit: match input.rate_limit {
+                Some(None) => None,
+                _ => existing.rate_limit,
+            },
             connection_settings: Some(parse_json_value(existing.connection_settings.as_deref())),
             env_name: existing.env_name.clone(),
-            min_post_age_minutes: existing.min_post_age_minutes,
+            min_post_age_minutes: match input.min_post_age_minutes {
+                Some(None) => None,
+                _ => existing.min_post_age_minutes,
+            },
         };
         let changes = validate_changes(Some(&base), &input.into(), false)?;
         let name = changes.name.clone().unwrap_or_default();

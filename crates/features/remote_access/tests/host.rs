@@ -185,11 +185,15 @@ async fn relay_urls_reject_http() {
     // From the environment an http entry is an error, as Elixir refuses to boot.
     let env = config(
         &db,
-        &[("IROH_RELAY_URL", "https://ok.example,http://plain.example")],
+        &[(
+            "IROH_RELAY_URL",
+            "https://ok.example,http://u:hunter2@plain.example",
+        )],
     )
     .await;
     let error = relay_urls(&env).unwrap_err();
     assert!(error.contains("http://plain.example"), "{error}");
+    assert!(!error.contains("hunter2"), "{error}");
     assert!(!error.contains("https://ok.example"), "{error}");
     // ...and the relay list never uses it.
     let dir = tempfile::tempdir().unwrap();

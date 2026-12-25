@@ -15,7 +15,7 @@
 
 use crate::common;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -51,6 +51,7 @@ use mydia_quality::{
     CustomFormatInput, ProfileFormatScore, QualityDirectory, QualityProfileInput,
     QualityProfileView, QualityService, QualityStandards,
 };
+use mydia_system::hooks::{IndexerCallLabels, IndexerMetricsSource as _};
 use sea_orm::{ActiveModelTrait as _, ConnectionTrait as _, EntityTrait as _, Set};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -918,6 +919,21 @@ async fn service_search_all_reads_indexer_and_records_stats() {
             .await
             .unwrap();
         assert_eq!(response.indexers_searched, 0);
+
+        // The one search that ran is counted, on the shared recorder.
+        let shared = state.services.get::<IndexersService>().unwrap();
+        let calls = shared.indexer_calls();
+        let labels = IndexerCallLabels {
+            engine: "none".to_owned(),
+            indexer_name: "Fake".to_owned(),
+            kind: "search".to_owned(),
+        };
+        assert_eq!(
+            calls.totals,
+            BTreeMap::from([((labels.clone(), "ok".to_owned()), 1)])
+        );
+        assert_eq!(calls.durations.len(), 1);
+        assert_eq!(calls.durations[&labels].count, 1);
     }
 }
 
