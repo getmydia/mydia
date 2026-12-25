@@ -82,21 +82,37 @@ fn acquire(config: &AdapterConfig, provider: Provider) -> Result<(), ClientError
     if rate_limiter::acquire(provider, api_key, provider.rate_limit_budget()) {
         Ok(())
     } else {
-        Err(rate_limited())
+        Err(ClientError::api_error("rate-limited by debrid provider"))
     }
 }
 
-async fn acquire_waiting(config: &AdapterConfig, provider: Provider) -> Result<(), ClientError> {
-    let api_key = config.api_key().unwrap_or("");
-    if rate_limiter::acquire_waiting(provider, api_key, provider.rate_limit_budget()).await {
-        Ok(())
-    } else {
-        Err(rate_limited())
-    }
+/// What a listing does when the request budget runs out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WhenLimited {
+    /// Waits for the next window. For background work only: a list of a few
+    /// hundred jobs takes minutes.
+    Wait,
+    /// Fails with [`ClientError::Timeout`], so that a page shows the last
+    /// known status instead of waiting.
+    GiveUp,
 }
 
-fn rate_limited() -> ClientError {
-    ClientError::api_error("rate-limited by debrid provider")
+impl WhenLimited {
+    async fn acquire(self, config: &AdapterConfig, provider: Provider) -> Result<(), ClientError> {
+        let api_key = config.api_key().unwrap_or("");
+        let budget = provider.rate_limit_budget();
+        let acquired = match self {
+            Self::Wait => rate_limiter::acquire_waiting(provider, api_key, budget).await,
+            Self::GiveUp => rate_limiter::acquire(provider, api_key, budget),
+        };
+        if acquired {
+            Ok(())
+        } else {
+            Err(ClientError::Timeout(
+                "rate-limited by debrid provider".to_owned(),
+            ))
+        }
+    }
 }
 
 fn api_key(config: &AdapterConfig) -> Result<&str, ClientError> {
@@ -301,18 +317,7 @@ async fn rd_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                         .or_else(|| v.as_i64().map(|n| n.to_string()))
                 })
                 .ok_or_else(|| ClientError::not_found("RD resource not found"))?;
-            let select_body = http::form_body(&[("files", "all".to_owned())]);
-            let select = RawRequest::method(
-                Method::Post,
-                format!("{base}/torrents/selectFiles/{id}"),
-                http::TIMEOUT,
-            )
-            .raw_body(select_body, Some("application/x-www-form-urlencoded"));
-            let reply = api_send(config, auth_headers(config, select)?).await?;
-            if !matches!(reply.status, 200 | 204) {
-                return Err(status_from_reply(&reply, Provider::RealDebrid));
-            }
-            Ok(id)
+            rd_start(config, id).await
         }
         TorrentInput::File(bytes) => {
             let request = RawRequest::method(
@@ -334,20 +339,42 @@ async fn rd_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<Strin
                         .or_else(|| v.as_i64().map(|n| n.to_string()))
                 })
                 .ok_or_else(|| ClientError::parse_error("Unexpected RD addTorrent response"))?;
-            let select_body = http::form_body(&[("files", "all".to_owned())]);
-            let select = RawRequest::method(
-                Method::Post,
-                format!("{base}/torrents/selectFiles/{id}"),
-                http::TIMEOUT,
-            )
-            .raw_body(select_body, Some("application/x-www-form-urlencoded"));
-            let reply = api_send(config, auth_headers(config, select)?).await?;
-            if !matches!(reply.status, 200 | 204) {
-                return Err(status_from_reply(&reply, Provider::RealDebrid));
-            }
-            Ok(id)
+            rd_start(config, id).await
         }
     }
+}
+
+/// Selects every file of the accepted torrent `id`, which starts it. When that
+/// fails the torrent is removed again: the caller never learns its id, so it
+/// would stay in the account with nothing tracking it.
+async fn rd_start(config: &AdapterConfig, id: String) -> Result<String, ClientError> {
+    if let Err(error) = rd_select_files(config, &id).await {
+        if let Err(cleanup) = rd_delete(config, &id).await {
+            tracing::warn!(%id, error = %cleanup, "Could not remove a Real-Debrid torrent that did not start");
+        }
+        return Err(error);
+    }
+    Ok(id)
+}
+
+async fn rd_select_files(config: &AdapterConfig, id: &str) -> Result<(), ClientError> {
+    let request = RawRequest::method(
+        Method::Post,
+        format!(
+            "{}/torrents/selectFiles/{id}",
+            Provider::RealDebrid.base_url(config)
+        ),
+        http::TIMEOUT,
+    )
+    .raw_body(
+        http::form_body(&[("files", "all".to_owned())]),
+        Some("application/x-www-form-urlencoded"),
+    );
+    let reply = api_send(config, auth_headers(config, request)?).await?;
+    if !matches!(reply.status, 200 | 204) {
+        return Err(status_from_reply(&reply, Provider::RealDebrid));
+    }
+    Ok(())
 }
 
 fn rd_parse_job(id: &str, body: &Value) -> ProviderJob {
@@ -1087,14 +1114,14 @@ async fn list_jobs(
     config: &AdapterConfig,
     provider: Provider,
     ids: &[String],
+    limited: WhenLimited,
 ) -> Result<Vec<ProviderJob>, ClientError> {
     match provider {
         Provider::RealDebrid => {
             let mut jobs = Vec::new();
             for id in ids {
                 // One request per job, so a long list needs several windows.
-                // A caller that cannot wait bounds the listing itself.
-                acquire_waiting(config, Provider::RealDebrid).await?;
+                limited.acquire(config, Provider::RealDebrid).await?;
                 match rd_job(config, id).await {
                     Ok(job) => jobs.push(job),
                     Err(ClientError::NotFound(_) | ClientError::InvalidTorrent(_)) => {}
@@ -1387,14 +1414,15 @@ pub(crate) async fn get_provider_job(
 pub(crate) async fn list_provider_jobs(
     config: &AdapterConfig,
     ids: &[String],
+    limited: WhenLimited,
 ) -> Result<Vec<ProviderJob>, ClientError> {
     let provider = Provider::parse(config)?;
     api_key(config)?;
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    acquire(config, provider)?;
-    list_jobs(config, provider, ids).await
+    limited.acquire(config, provider).await?;
+    list_jobs(config, provider, ids, limited).await
 }
 
 #[async_trait]
@@ -1462,7 +1490,7 @@ impl DownloadClient for Debrid {
         config: &AdapterConfig,
         opts: &ListOptions,
     ) -> Result<Vec<DownloadStatus>, ClientError> {
-        let jobs = list_provider_jobs(config, &opts.tracked_ids).await?;
+        let jobs = list_provider_jobs(config, &opts.tracked_ids, WhenLimited::GiveUp).await?;
         Ok(jobs.iter().map(ProviderJob::status).collect())
     }
 
