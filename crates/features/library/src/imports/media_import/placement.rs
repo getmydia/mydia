@@ -158,12 +158,13 @@ async fn copy_or_move_file(
     dest: &str,
     args: &ImportArgs,
     expected_size: Option<i64>,
+    library_root: &str,
 ) -> Result<(), ImportError> {
     let opts = PlaceOpts {
         use_hardlinks: args.use_hardlinks,
         fallback: FallbackMode::Copy,
         remove_source_after_hardlink: false,
-        confine_to: None,
+        confine_to: Some(library_root),
         expected_size: expected_size.and_then(|s| u64::try_from(s).ok()),
     };
     organizer::place_file(&lib.storage(), source, dest, opts)
@@ -474,7 +475,15 @@ async fn import_into_free_destination(
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
     let size = source_size(lib, file).await?.unwrap_or(0);
-    copy_or_move_file(lib, &file.path, dest_path, args, Some(size)).await?;
+    copy_or_move_file(
+        lib,
+        &file.path,
+        dest_path,
+        args,
+        Some(size),
+        &library_path.path,
+    )
+    .await?;
     create_media_file_record(lib, ctx, dest_path, size, episode, library_path).await
 }
 
@@ -610,7 +619,7 @@ async fn place_conflicting_file(
         }
         ConflictPath::New(path) => {
             tracing::info!(dest = %dest_path, new_path = %path, "File conflict, using unique name");
-            copy_or_move_file(lib, &file.path, &path, args, Some(size)).await?;
+            copy_or_move_file(lib, &file.path, &path, args, Some(size), &library_path.path).await?;
             create_media_file_record(lib, ctx, &path, size, episode, library_path).await
         }
     }

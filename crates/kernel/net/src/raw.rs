@@ -42,7 +42,8 @@ pub struct RawRequest {
     /// validated-address pinning).
     pub resolve: Option<(String, SocketAddr)>,
     /// Fail with [`crate::NetError::TooLarge`] once the body exceeds this
-    /// many bytes, instead of buffering it whole.
+    /// many bytes, instead of buffering it whole. `None` is the client's own
+    /// limit, 128 MiB.
     pub max_bytes: Option<usize>,
 }
 

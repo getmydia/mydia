@@ -10,8 +10,8 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use super::{
-    AccountsAuthenticator, KEY_MAX, KEY_WINDOW, LOGIN_IP_MAX, LOGIN_USERNAME_MAX, LOGIN_WINDOW,
-    PENDING_TTL, username_bucket,
+    ARGON2_PERMITS, AccountsAuthenticator, KEY_MAX, KEY_WINDOW, LOGIN_IP_MAX, LOGIN_USERNAME_MAX,
+    LOGIN_WINDOW, PENDING_TTL, username_bucket,
 };
 use crate::AccountsError;
 use crate::crypto::jwt::{ACCESS_TTL, JwtError};
@@ -301,9 +301,25 @@ impl AccountsAuthenticator {
         if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
             return Err(PlayerAuthError::RefreshRateLimited);
         }
-        let verified = match self.devices() {
-            Some(devices) => devices.verify_device_token(device_token).await,
-            None => Ok(None),
+        // Each check runs Argon2 (64 MiB) for every paired device, for a
+        // caller nobody knows yet: bounded with the API keys' checks, and the
+        // bucket is read again after the wait, so a burst sent before its
+        // first failure was counted does not get past the limit.
+        let verified = {
+            let Ok(_permit) = ARGON2_PERMITS.acquire().await else {
+                return Err(PlayerAuthError::RefreshFailed);
+            };
+            if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
+                return Err(PlayerAuthError::RefreshRateLimited);
+            }
+            let verified = match self.devices() {
+                Some(devices) => devices.verify_device_token(device_token).await,
+                None => Ok(None),
+            };
+            if !matches!(verified, Ok(Some(_))) {
+                self.limiter.record_failure(&bucket, KEY_WINDOW);
+            }
+            verified
         };
         match verified {
             Ok(Some((device_id, user_id))) => {
@@ -314,13 +330,9 @@ impl AccountsAuthenticator {
                 }
                 Ok(RefreshedAccess { token, expires_at })
             }
-            Ok(None) => {
-                self.limiter.record_failure(&bucket, KEY_WINDOW);
-                Err(PlayerAuthError::InvalidDeviceToken)
-            }
+            Ok(None) => Err(PlayerAuthError::InvalidDeviceToken),
             Err(error) => {
                 tracing::warn!(%error, "failed to refresh an access token");
-                self.limiter.record_failure(&bucket, KEY_WINDOW);
                 Err(PlayerAuthError::RefreshFailed)
             }
         }

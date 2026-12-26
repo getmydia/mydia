@@ -2867,7 +2867,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Searches configured indexers (`/search` page and manual search). */
+        /**
+         * Searches configured indexers (`/search` page and manual search). A caller
+         *     who may not grab a release gets the results without their links, and an
+         *     opaque id in place of `download_url`: the links carry the indexer's API key
+         *     or passkey.
+         */
         get: operations["indexers_search"];
         put?: never;
         post?: never;
@@ -16089,6 +16094,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     accounts_update_preferences: {
@@ -22719,7 +22733,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Guest or readonly user, or missing CSRF header */
+            /** @description Guest or readonly user, a title outside the caller's content restrictions, or missing CSRF header */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22784,7 +22798,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Guest or readonly user, or missing CSRF header */
+            /** @description Guest or readonly user, a title outside the caller's content restrictions, or missing CSRF header */
             403: {
                 headers: {
                     [name: string]: unknown;

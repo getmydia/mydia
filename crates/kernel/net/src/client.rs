@@ -18,6 +18,10 @@ use crate::gate::{self, AddressPolicy, GateError, Target};
 use crate::proxy::{self, Egress, ProxyRule};
 use crate::vpn;
 
+/// The largest body buffered in memory for a caller that sets no limit of its
+/// own, so a hostile or broken server cannot use up the memory.
+const DEFAULT_MAX_BODY: usize = 128 * 1024 * 1024;
+
 /// `BUILD_VERSION` at compile time, `0.0.0-dev` when unset or empty.
 const BUILD_VERSION: Option<&str> = option_env!("BUILD_VERSION");
 
@@ -449,10 +453,7 @@ impl Client {
         if !status.is_success() {
             return Err(NetError::Status(status.as_u16()));
         }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| NetError::Request(describe(e)))?;
+        let bytes = read_body(response, DEFAULT_MAX_BODY).await?;
         serde_json::from_slice(&bytes).map_err(|e| NetError::Decode(e.to_string()))
     }
 
@@ -465,10 +466,8 @@ impl Client {
         if !status.is_success() {
             return Err(NetError::Status(status.as_u16()));
         }
-        response
-            .text()
-            .await
-            .map_err(|e| NetError::Request(describe(e)))
+        let bytes = read_body(response, DEFAULT_MAX_BODY).await?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     /// `GET url`, expecting a 2xx body, for a caller that processes it while it
@@ -589,10 +588,7 @@ impl Client {
             .send(inner.post(url).json(body).timeout(timeout))
             .await?;
         let status = response.status().as_u16();
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| NetError::Request(describe(e)))?;
+        let bytes = read_body(response, DEFAULT_MAX_BODY).await?;
         let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
         Ok(JsonReply { status, body })
     }
@@ -673,32 +669,37 @@ impl Client {
         } else if let Some(json) = &request.json {
             builder = builder.json(json);
         }
-        let mut response = self.send(builder).await?;
+        let response = self.send(builder).await?;
         let status = response.status().as_u16();
         let headers = response
             .headers()
             .iter()
             .filter_map(|(k, v)| Some((k.as_str().to_owned(), v.to_str().ok()?.to_owned())))
             .collect();
-        let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| NetError::Request(describe(e)))?
-        {
-            if let Some(max_bytes) = request.max_bytes
-                && body.len() + chunk.len() > max_bytes
-            {
-                return Err(NetError::TooLarge(max_bytes));
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let body = read_body(response, request.max_bytes.unwrap_or(DEFAULT_MAX_BODY)).await?;
         Ok(crate::raw::RawReply {
             status,
             headers,
             body,
         })
     }
+}
+
+/// Buffers the body of `response`, failing with [`NetError::TooLarge`] once
+/// it exceeds `max_bytes`.
+async fn read_body(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, NetError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| NetError::Request(describe(e)))?
+    {
+        if body.len() + chunk.len() > max_bytes {
+            return Err(NetError::TooLarge(max_bytes));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// Reads `response` into `file`, failing with [`NetError::TooLarge`] once

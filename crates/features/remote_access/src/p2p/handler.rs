@@ -2,6 +2,7 @@
 //! answer through the host ([`P2pHandler`]).
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::StreamExt as _;
@@ -222,11 +223,45 @@ impl HlsSink for HlsResponder {
 
 /// Writes `reply` on the stream: the header, then the body, then the end
 /// (the core ends a file range itself). A peer that went away is logged,
-/// never an error.
+/// never an error. One that does not read is given up on: a short answer,
+/// which is all a peer without a valid token gets, within
+/// [`SHORT_REPLY_TIMEOUT`], and a stream's header within [`HEADER_TIMEOUT`].
 pub(crate) async fn write(sink: &dyn HlsSink, stream_id: String, reply: HlsReply) {
-    if let Err(error) = sink.send_header(stream_id.clone(), reply.header).await {
-        tracing::debug!("Failed to send HLS header: {error}");
-        return;
+    if matches!(reply.body, HlsBody::Bytes(_)) {
+        let sent = tokio::time::timeout(
+            SHORT_REPLY_TIMEOUT,
+            write_reply(sink, stream_id.clone(), reply),
+        );
+        if sent.await.is_err() {
+            give_up(sink, stream_id).await;
+        }
+    } else {
+        write_reply(sink, stream_id, reply).await;
+    }
+}
+
+/// How long a whole short reply (an error) may take to be read.
+const SHORT_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long a stream's header may take to be read. Longer: another stream the
+/// player has paused can hold up the connection.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Resets a stream its peer does not read, without waiting on the peer again.
+async fn give_up(sink: &dyn HlsSink, stream_id: String) {
+    tracing::debug!("The peer does not read its HLS stream, giving up on it");
+    let _ = tokio::time::timeout(Duration::from_secs(1), sink.abort(stream_id)).await;
+}
+
+async fn write_reply(sink: &dyn HlsSink, stream_id: String, reply: HlsReply) {
+    let header = sink.send_header(stream_id.clone(), reply.header);
+    match tokio::time::timeout(HEADER_TIMEOUT, header).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::debug!("Failed to send HLS header: {error}");
+            return;
+        }
+        Err(_) => return give_up(sink, stream_id).await,
     }
     let result = match reply.body {
         HlsBody::Bytes(bytes) => {

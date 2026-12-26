@@ -241,6 +241,14 @@ pub fn public_ip(ip: IpAddr) -> bool {
                 || (segs[0] & 0xFFC0) == 0xFE80
                 || (segs[0] & 0xFF00) == 0xFF00
                 || (segs[0] == 0x2001 && segs[1] == 0x0DB8)
+                // Site-local (deprecated), and the ranges that carry an IPv4
+                // address a transition router would unwrap: IPv4-compatible,
+                // local-use NAT64, Teredo and 6to4.
+                || (segs[0] & 0xFFC0) == 0xFEC0
+                || segs[..6] == [0; 6]
+                || (segs[0] == 0x0064 && segs[1] == 0xFF9B)
+                || (segs[0] == 0x2001 && segs[1] == 0)
+                || segs[0] == 0x2002
             {
                 return false;
             }

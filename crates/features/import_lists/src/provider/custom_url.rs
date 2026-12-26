@@ -49,6 +49,7 @@ async fn fetch_with_redirects(
         validate_url(&current, allow_private).await?;
         let req = RawRequest::get(&current, REQUEST_TIMEOUT)
             .header("accept", "application/json")
+            .max_bytes(MAX_RESPONSE_BYTES)
             .no_redirects();
         let reply = net
             .raw(req)

@@ -2,10 +2,12 @@
 //! (`Mydia.Indexers.SearchResult`, `Mydia.Indexers.Structs.TrackerTerms`).
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use chrono::{DateTime, Utc};
 use mydia_quality::ParsedQuality;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -188,6 +190,27 @@ impl SearchResult {
             nzb_grabs: None,
             guid: None,
             terms: None,
+        }
+    }
+
+    /// Removes every link of the release: they carry the indexer's API key or
+    /// passkey, which only a caller who may grab it needs. `download_url`
+    /// becomes an id, as clients tell results apart by it.
+    pub(crate) fn withhold_links(&mut self) {
+        let digest = Sha256::digest(&self.download_url);
+        self.download_url = digest[..16]
+            .iter()
+            .fold("release:".to_owned(), |mut id, b| {
+                let _ = write!(id, "{b:02x}");
+                id
+            });
+        self.info_url = None;
+        self.guid = None;
+        for source in &mut self.sources {
+            source.info_url = None;
+        }
+        if let Some(metadata) = &mut self.metadata {
+            metadata.source_download_url = None;
         }
     }
 

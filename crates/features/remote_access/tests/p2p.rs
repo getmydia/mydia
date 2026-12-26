@@ -409,9 +409,10 @@ fn strategies(v: &Value) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn graphql_over_p2p_has_no_complexity_limit() {
+async fn graphql_over_p2p_has_no_complexity_limit_for_a_signed_in_peer() {
     for backend in backends() {
         let env = Env::new(backend).await;
+        let (_, token) = env.user(&[]).await;
         let fields: Vec<String> = (0..250).map(|i| format!("f{i}: __typename")).collect();
         let query = format!("{{ {} }}", fields.join(" "));
 
@@ -433,7 +434,15 @@ async fn graphql_over_p2p_has_no_complexity_limit() {
             "{backend:?}"
         );
 
-        let response = env.graphql(&query, None, &peer(None)).await;
+        // And to a peer that has not signed in.
+        let response = decode(&env.graphql(&query, None, &peer(None)).await);
+        assert_eq!(
+            response["errors"][0]["message"],
+            "Operation is too complex: complexity is 250 and maximum is 200",
+            "{backend:?}"
+        );
+
+        let response = env.graphql(&query, Some(&token), &peer(None)).await;
         assert_eq!(response.errors, None, "{backend:?}");
         let data: Value = serde_json::from_str(response.data.as_deref().unwrap()).unwrap();
         assert_eq!(data.as_object().unwrap().len(), 250);

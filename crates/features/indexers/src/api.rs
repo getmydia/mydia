@@ -536,7 +536,7 @@ pub(crate) async fn refresh_indexers(
 )]
 pub(crate) async fn get_indexer(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     let svc = service(&state);
@@ -568,7 +568,12 @@ pub(crate) async fn get_indexer(
             categories: record.categories,
             rate_limit: record.rate_limit,
             min_post_age_minutes: record.min_post_age_minutes,
-            connection_settings: record.connection_settings,
+            // Free-form, so an operator may have put a secret in it.
+            connection_settings: if user.is_admin() {
+                record.connection_settings
+            } else {
+                json!({})
+            },
             health,
             rate_limit_stats: stats,
             consecutive_failures: failures,
@@ -733,7 +738,10 @@ pub(crate) async fn retest_paused_indexers(
     }
 }
 
-/// Searches configured indexers (`/search` page and manual search).
+/// Searches configured indexers (`/search` page and manual search). A caller
+/// who may not grab a release gets the results without their links, and an
+/// opaque id in place of `download_url`: the links carry the indexer's API key
+/// or passkey.
 #[utoipa::path(
     get,
     path = "/search",
@@ -747,7 +755,7 @@ pub(crate) async fn retest_paused_indexers(
 )]
 pub(crate) async fn search(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    CurrentUser(principal): CurrentUser,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<SearchAllResult>, ApiError> {
     let q = query.q.unwrap_or_default();
@@ -796,7 +804,14 @@ pub(crate) async fn search(
             options.indexer_ids = Some(ids);
         }
     }
-    Ok(Json(service(&state).search_all(&q, &options).await?))
+    let mut found = service(&state).search_all(&q, &options).await?;
+    if !principal.can_edit_media() {
+        found
+            .results
+            .iter_mut()
+            .for_each(SearchResult::withhold_links);
+    }
+    Ok(Json(found))
 }
 
 /// Profile-aware manual search from the media detail page

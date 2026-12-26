@@ -90,6 +90,23 @@ pub enum MydiaRequest {
     PeerFiles(PeerFilesRequest),
 }
 
+impl MydiaRequest {
+    /// The variant's name, for logs.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Ping => "Ping",
+            Self::Pairing(_) => "Pairing",
+            Self::ReadMedia(_) => "ReadMedia",
+            Self::GraphQL(_) => "GraphQL",
+            Self::HlsStream(_) => "HlsStream",
+            Self::Custom(_) => "Custom",
+            Self::RemoteControl(_) => "RemoteControl",
+            Self::PeerSync(_) => "PeerSync",
+            Self::PeerFiles(_) => "PeerFiles",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PairingRequest {
     pub claim_code: String,
@@ -1294,6 +1311,9 @@ enum InternalMessage {
         attempt: u64,
         result: Result<Connection, String>,
     },
+    /// A peer that dialed this host finished its handshake.
+    #[cfg(feature = "host")]
+    Accepted(Connection),
 }
 
 /// Everything waiting on one peer's in-flight connect.
@@ -1504,6 +1524,9 @@ async fn run_event_loop(
 
     let mut running = true;
 
+    #[cfg(feature = "host")]
+    let handshakes = Arc::new(tokio::sync::Semaphore::new(MAX_HANDSHAKES));
+
     let ctx = LoopCtx {
         endpoint: &endpoint,
         address_hints: &address_hints,
@@ -1556,11 +1579,8 @@ async fn run_event_loop(
                 }
 
                 Some(incoming) = endpoint.accept() => {
-                    unless_shutdown(
-                        &mut shutdown_rx,
-                        accept_inbound(incoming, &mut connected_peers, &ctx),
-                    )
-                    .await
+                    spawn_accept(incoming, &handshakes, internal_tx.clone());
+                    true
                 }
 
                 cmd = cmd_rx.recv() => {
@@ -1610,20 +1630,30 @@ async fn run_event_loop(
                     .await
                 }
 
-                Some(InternalMessage::DialFinished { node_id, attempt, result }) = internal_rx.recv() => {
-                    unless_shutdown(
-                        &mut shutdown_rx,
-                        handle_dial_finished(
-                            node_id,
-                            attempt,
-                            result,
-                            &mut connected_peers,
-                            &mut dials,
-                            &ctx,
-                        ),
-                    )
-                    .await
-                }
+                Some(message) = internal_rx.recv() => match message {
+                    InternalMessage::DialFinished { node_id, attempt, result } => {
+                        unless_shutdown(
+                            &mut shutdown_rx,
+                            handle_dial_finished(
+                                node_id,
+                                attempt,
+                                result,
+                                &mut connected_peers,
+                                &mut dials,
+                                &ctx,
+                            ),
+                        )
+                        .await
+                    }
+                    InternalMessage::Accepted(conn) => {
+                        let peer_id = conn.remote_id().to_string();
+                        unless_shutdown(
+                            &mut shutdown_rx,
+                            register_connection(conn, peer_id, &mut connected_peers, &ctx),
+                        )
+                        .await
+                    }
+                },
             };
         }
 
@@ -2153,16 +2183,50 @@ fn is_stray_packet(error: &ConnectionError) -> bool {
     )
 }
 
-/// Accept one inbound connection and start serving it.
+/// How long an inbound connection may take to finish its handshake.
+#[cfg(feature = "host")]
+const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Inbound handshakes in progress at once; more are refused.
+#[cfg(feature = "host")]
+const MAX_HANDSHAKES: usize = 256;
+
+/// Runs one inbound handshake in its own task, which hands the connection to
+/// the event loop when it is done. The loop never waits for it: a stranger
+/// that starts a handshake and stops would otherwise hold up every command
+/// and every other peer.
 ///
 /// Host role only. A browser endpoint has nothing listening, so a client build
 /// has no accept arm at all rather than one that never fires.
 #[cfg(feature = "host")]
-async fn accept_inbound(
+fn spawn_accept(
     incoming: Incoming,
-    connected_peers: &mut HashMap<String, PeerConnections>,
-    ctx: &LoopCtx<'_>,
+    handshakes: &Arc<tokio::sync::Semaphore>,
+    internal_tx: mpsc::Sender<InternalMessage>,
 ) {
+    let Ok(permit) = handshakes.clone().try_acquire_owned() else {
+        tracing::warn!("Refused a connection: too many handshakes in progress");
+        incoming.refuse();
+        return;
+    };
+    runtime::spawn(async move {
+        let remote_addr = incoming.remote_addr();
+        let accepted = runtime::time::timeout(HANDSHAKE_TIMEOUT, accept_inbound(incoming)).await;
+        drop(permit);
+        match accepted {
+            Ok(Some(conn)) => {
+                let _ = internal_tx.send(InternalMessage::Accepted(conn)).await;
+            }
+            Ok(None) => {}
+            Err(_) => tracing::warn!("Handshake with {remote_addr:?} timed out"),
+        }
+    });
+}
+
+/// Completes the handshake of one inbound connection; `None`, logged, when it
+/// fails or speaks another protocol.
+#[cfg(feature = "host")]
+async fn accept_inbound(incoming: Incoming) -> Option<Connection> {
     // Paired with the client's "Dial to ... connected in" line, this splits a
     // launch's connect time between the relay path and the handshake here.
     let started = runtime::time::Instant::now();
@@ -2170,7 +2234,7 @@ async fn accept_inbound(
     let accepted = incoming.accept();
     if matches!(&accepted, Err(e) if is_stray_packet(e)) {
         tracing::debug!("Ignored a stray packet from {remote_addr:?}");
-        return;
+        return None;
     }
     tracing::info!("Incoming connection from {remote_addr:?}");
 
@@ -2182,7 +2246,7 @@ async fn accept_inbound(
                 started.elapsed().as_millis(),
                 e
             );
-            return;
+            return None;
         }
     };
 
@@ -2195,13 +2259,13 @@ async fn accept_inbound(
                 started.elapsed().as_millis(),
                 e
             );
-            return;
+            return None;
         }
     };
 
     if alpn.as_slice() != ALPN {
         tracing::warn!("Unknown ALPN: {:?}", alpn);
-        return;
+        return None;
     }
 
     // Complete the connection
@@ -2213,18 +2277,17 @@ async fn accept_inbound(
                 started.elapsed().as_millis(),
                 e
             );
-            return;
+            return None;
         }
     };
 
-    let peer_id = conn.remote_id().to_string();
     tracing::info!(
         "Accepted connection from {} in {}ms",
-        peer_id,
+        conn.remote_id(),
         started.elapsed().as_millis()
     );
 
-    register_connection(conn, peer_id, connected_peers, ctx).await;
+    Some(conn)
 }
 
 #[cfg(feature = "host")]
@@ -3075,7 +3138,9 @@ async fn handle_connection(
                 #[cfg(feature = "host")]
                 let decode_ms = duration_ms(t0.elapsed()) - request_read_ms;
 
-                tracing::debug!("Received request from {}: {:?}", peer_id, request);
+                // The kind only: requests carry access tokens, claim codes and
+                // passwords.
+                tracing::debug!("Received {} request from {}", request.kind(), peer_id);
 
                 // For Ping requests, respond immediately, whatever state the
                 // host app is in. This is what the client's stall probe

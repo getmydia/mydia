@@ -839,3 +839,17 @@ async fn skipped_get_paths_are_not_cached() {
     assert_eq!(cache_control(&resp), "private, no-store");
     assert!(relay.state.cache.get("GET:/health:").await.is_none());
 }
+
+#[tokio::test]
+async fn a_private_route_is_not_cached_under_a_doubled_slash_either() {
+    let routes = test_routes().route("/backup/v1/vaults/{id}", get(forward));
+    let relay = TestRelay::with_routes(&[], routes).await;
+    relay
+        .upstream
+        .on("GET", "/backup/v1/vaults/1", 200, r#"{"private":true}"#);
+    for _ in 0..2 {
+        let resp = relay.get("//backup/v1/vaults/1").await;
+        assert_eq!(resp.status, StatusCode::OK);
+    }
+    assert_eq!(calls(&relay, "/backup/v1/vaults/1"), 2);
+}

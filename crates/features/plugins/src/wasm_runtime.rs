@@ -11,7 +11,7 @@
 //! * the guest's exports are addressed by the detected contract version's
 //!   interface name (`mydia:plugin/handler@1.x.0`, `mydia:plugin/page@1.x.0`).
 //! * each invocation gets a fresh `Store` and component instance, a memory
-//!   limiter (`StoreLimits`), a locked-down WASI preview 2 context (no stdio,
+//!   limiter ([`MemoryBudget`]), a locked-down WASI preview 2 context (no stdio,
 //!   env, preopens, or HTTP), and wall-clock timeout enforced with epoch
 //!   interruption and an outer async timeout.
 //!
@@ -29,7 +29,7 @@ use mydia_cardigann_engine::ticker::{Ticker, Ticking};
 use serde_json::{Map, Value, json};
 use wasmtime::component::types::ComponentFunc;
 use wasmtime::component::{Component, ResourceTable, Type, Val};
-use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
+use wasmtime::{Config, Engine, ResourceLimiter, Store, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::error::{PluginError, PluginErrorType};
@@ -95,9 +95,48 @@ struct HostState {
     with_origin: bool,
     wasi: WasiCtx,
     table: ResourceTable,
-    limits: StoreLimits,
+    memory: MemoryBudget,
     /// The epoch clock runs while a store, and so guest code, can.
     _ticking: Ticking,
+}
+
+/// The memory one call may use, over all its memories and tables together:
+/// `StoreLimits` would allow each of them the whole limit.
+struct MemoryBudget {
+    left: usize,
+}
+
+impl MemoryBudget {
+    fn grant(&mut self, bytes: usize) -> bool {
+        match self.left.checked_sub(bytes) {
+            Some(left) => {
+                self.left = left;
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+impl ResourceLimiter for MemoryBudget {
+    fn memory_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        Ok(self.grant(desired.saturating_sub(current)))
+    }
+
+    fn table_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        let elements = desired.saturating_sub(current);
+        Ok(self.grant(elements.saturating_mul(size_of::<usize>())))
+    }
 }
 
 impl WasiView for HostState {
@@ -250,18 +289,17 @@ impl GuestRuntime for WasmtimeRuntime {
         ctx.session_id = call.session_id.clone();
 
         let memory_limit = usize::try_from(call.memory_limit_bytes).unwrap_or(usize::MAX);
-        let limits = StoreLimitsBuilder::new().memory_size(memory_limit).build();
         let state = HostState {
             service,
             ctx,
             with_origin: contract >= ContractVersion::V15,
             wasi: WasiCtxBuilder::new().build(),
             table: ResourceTable::new(),
-            limits,
+            memory: MemoryBudget { left: memory_limit },
             _ticking: self.ticker.call(),
         };
         let mut store = Store::new(&self.engine, state);
-        store.limiter(|state: &mut HostState| &mut state.limits);
+        store.limiter(|state: &mut HostState| &mut state.memory);
 
         let timeout = Duration::from_millis(call.timeout_ms.max(1));
         let deadline = Instant::now() + timeout;
@@ -1289,4 +1327,20 @@ fn host_error_result_default(_ty: &Type) -> Val {
             "unexpected host function result type".to_owned(),
         ))),
     )))))
+}
+
+#[cfg(test)]
+mod memory_budget_tests {
+    use super::{MemoryBudget, ResourceLimiter as _};
+
+    #[test]
+    fn every_memory_and_table_of_a_call_shares_one_limit() {
+        let mut budget = MemoryBudget { left: 100 };
+        assert!(budget.memory_growing(0, 60, None).unwrap());
+        // A second memory, which `StoreLimits` would give its own 100.
+        assert!(!budget.memory_growing(0, 60, None).unwrap());
+        assert!(budget.memory_growing(60, 90, None).unwrap());
+        assert!(!budget.table_growing(0, 2, None).unwrap());
+        assert!(budget.table_growing(0, 1, None).unwrap());
+    }
 }

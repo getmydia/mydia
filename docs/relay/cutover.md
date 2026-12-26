@@ -121,11 +121,17 @@ On SIGTERM the relay stops accepting connections, lets in-flight requests finish
 
 ## Operational differences to know
 
-From the ledger rulings; none changes the wire contract.
+From the ledger rulings; only the abuse limits change the wire contract.
 
 - **TVDB at boot (R21).** As in Elixir, the relay exits 1 when its first TVDB login fails (Kubernetes restarts it), so a TVDB outage blocks boot. Kept on purpose for cutover; see the backlog below.
 - **TVDB 401s (R41).** A 401 from TVDB is refreshed and retried once (Elixir retried without a bound), requests that hit a 401 together share one login, and at most one scheduled token refresh waits (Elixir added a timer per refresh). Clients see the same answers.
 - **Redis (I2, R25).** Each Redis command has a 250 ms timeout; after a connection failure or a timeout Redis is skipped for 2 s and the in-memory fallback answers, so a Redis outage or hang costs a request at most about 250 ms every 2 s. Pairing falls back to memory where Elixir answered 500 or 404; a claim stored in memory during a Redis blip stays found after Redis recovers, and a claim deleted while Redis could not take the `DEL` stays deleted. Memory is per process: a second replica would not see those claims (one replica today).
+- **Abuse limits.** Rust refuses what let one caller hurt the others: a
+  rate limit keeps its own window (R44: Elixir's one-minute checks lift every
+  hourly limit), a crash report over 256 KiB is a 413, a `node_addr` over 8 KiB
+  is refused as `sealed` is, `/`, `.` and `..` in a path id no longer reach
+  other TMDB, TVDB, MusicBrainz or Open Library endpoints, and a private route
+  asked for with doubled slashes is not cached.
 - **Upstream `Retry-After` (R43).** A 429 or 503 asking for more than 10 s is answered at once, as if retries ran out; Req would wait as long as asked.
 - **Request bodies.** As Bandit, a request body must arrive at 1 000 000 bytes per 15 s or the request ends with a bare 408. A client that goes away mid-request no longer cancels a player-log ingest or a backup slot write half way: both finish.
 - **Upstream overrides.** `RELAY_UPSTREAM_*` are for tests and the replay. In prod the relay logs a WARN at boot for each one set, naming it without its value.
@@ -139,5 +145,4 @@ From the ledger rulings; none changes the wire contract.
 Known gaps kept for cutover (faithful to Elixir, or a deliberate cut). Fix them once Rust is the only relay.
 
 - **R21: a TVDB login failure at boot exits the relay.** With the liveness probe and Keel, a TVDB outage during a rollout CrashLoops the relay and takes TMDB proxying, pairing and backups down with it. Make the first login non-fatal: start without a token, answer TVDB routes as "not running" (500) until a login succeeds, and retry on the 5 minute refresh schedule.
-- **R44: the rate limiter prunes every identity with the caller's window.** `ops/rate_limit.rs` (as `rate_limiter.ex` at the pin) drops every entry older than the current check's window, so any 1-minute check (pairing, player logs, crashes) deletes the hour-old entries of the hourly backup limits (`backup:vault:*` 600/h, `backup:create`, `backup:lookup`). Those limits then behave like "N since the last 1-minute check", which is nearly unlimited under real traffic, and each check scans every identity under one lock. Fix with one table per window, or by pruning only the identity being checked.
 - **R29: the relay's own exceptions are not stored in ErrorTracker.** Elixir recorded its own 500-raising exceptions in `error_tracker_*`, so they appeared in `/errors`; Rust answers the same 500 but only logs them with `tracing`. Record them as ErrorTracker errors and occurrences (kind, reason, a Rust backtrace in place of the BEAM stacktrace) so `/errors` covers the relay again.

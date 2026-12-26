@@ -1422,3 +1422,34 @@ async fn manual_grab_endpoint_creates_through_hook_and_maps_errors_and_validatio
         assert_eq!(response["error"]["code"], "internal");
     }
 }
+
+/// A guest may look, but gets no link: it would carry the indexer's API key.
+#[tokio::test]
+async fn manual_search_withholds_the_links_from_callers_who_may_not_grab() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(
+            200,
+            torznab_xml(&[
+                ("The Matrix 1999 1080p WEB-DL x264", "one", 20),
+                ("The Matrix 1999 720p WEB-DL x264", "two", 10),
+            ]),
+        )
+    }))
+    .await;
+    let app = TestApp::new(backends()[0], TestHooks::default()).await;
+    app.create_jackett(&server.base, "Jackett").await;
+    let body = || Some(json!({"query": "The Matrix"}));
+    for token in ["guest-token", "readonly-token"] {
+        let (status, events) = app.manual_search_events(Some(token), body()).await;
+        assert_eq!(status, StatusCode::OK);
+        let sent = serde_json::to_string(&events).unwrap();
+        assert!(!sent.contains("example.test"), "{sent}");
+        let rows = events.last().unwrap()["response"]["results"].clone();
+        let id = |row: usize| rows[row]["result"]["download_url"].as_str().unwrap();
+        assert!(id(0).starts_with("release:"), "{rows}");
+        assert_ne!(id(0), id(1), "clients tell rows apart by it");
+    }
+    let (_, response) = app.call_manual_search(Some("user-token"), body()).await;
+    let link = response["results"][0]["result"]["download_url"].clone();
+    assert!(link.as_str().unwrap().starts_with("http"), "{response}");
+}

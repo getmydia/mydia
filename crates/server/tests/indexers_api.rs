@@ -519,6 +519,26 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
             Some("2000,2010,2020,2030,2040,2045,2050,2060,2070,2080")
         );
 
+        // The links carry the indexer's API key, so only those who may grab
+        // a release get them.
+        assert!(
+            results[0]["download_url"]
+                .as_str()
+                .unwrap()
+                .starts_with("http")
+        );
+        let looker = app.session("looker", Role::Guest).await;
+        let res = app
+            .call("GET", "/api/v1/indexers/search?q=Matrix", None, &looker)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let hidden = &res.body["results"][0];
+        assert_eq!(hidden["title"], "Matrix.1999.1080p.BluRay.x264");
+        let id = hidden["download_url"].as_str().unwrap();
+        assert!(id.starts_with("release:"), "{id}");
+        assert_eq!(hidden["guid"], Value::Null);
+        assert!(!hidden.to_string().contains("http"), "{hidden}");
+
         // Empty query short-circuits.
         let res = app
             .call("GET", "/api/v1/indexers/search?q=", None, &user)
@@ -620,8 +640,9 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         let summaries = res.body[&indexer_id].as_array().unwrap();
-        assert_eq!(summaries[0]["attempts"], 1);
-        assert_eq!(summaries[0]["successes"], 1);
+        // The user's search and the guest's.
+        assert_eq!(summaries[0]["attempts"], 2);
+        assert_eq!(summaries[0]["successes"], 2);
         assert_eq!(summaries[0]["avg_results"], 1.0);
         let res = app
             .call(
@@ -1050,5 +1071,28 @@ async fn indexers_api_admin_page_support_routes() {
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         assert_eq!(res.body["status"], "unhealthy");
         assert_eq!(res.body["error"], "Not a valid http(s) URL");
+    }
+}
+
+/// A download client reads a link that is no URL as a path on its own host.
+#[tokio::test]
+async fn a_grab_takes_only_http_https_and_magnet_links() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let user = app.session("user", Role::User).await;
+        for link in ["/etc/passwd", "file:///etc/passwd", "C:\\secret.torrent"] {
+            let res = app
+                .call(
+                    "POST",
+                    "/api/v1/indexers/grab",
+                    Some(json!({"result": {
+                        "title": "Movie", "size": 1, "download_url": link, "indexer": "x",
+                    }})),
+                    &user,
+                )
+                .await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{link}");
+            assert!(res.body.to_string().contains("http, https or magnet"));
+        }
     }
 }

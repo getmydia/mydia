@@ -206,6 +206,11 @@ impl Event for SessionEnded {
     }
 }
 
+/// HLS sessions one user may have at once. Each runs an ffmpeg, and an idle
+/// one lives for 30 minutes, so without a limit one account (or one media
+/// token) could start an encoder for every file it can see.
+pub const MAX_USER_SESSIONS: usize = 8;
+
 type Key = (Uuid, Uuid);
 type Gate = tokio::sync::Mutex<()>;
 
@@ -343,9 +348,26 @@ impl HlsManager {
             registry.by_key.insert(key, session.id);
             registry.by_id.insert(session.id, Arc::clone(&session));
         }
+        self.end_excess(user_id, session.id).await;
         self.events.publish(SessionStarted { id: session.id });
         crate::playback::publish_started(&self.events, user_id, &session.file);
         Ok(info(&session, true))
+    }
+
+    /// Ends the user's least recently used sessions over
+    /// [`MAX_USER_SESSIONS`], never `newest`.
+    async fn end_excess(&self, user_id: Uuid, newest: Uuid) {
+        let mut others: Vec<Arc<HlsSession>> = lock(&self.registry)
+            .by_id
+            .values()
+            .filter(|s| s.user_id == user_id && s.id != newest)
+            .cloned()
+            .collect();
+        others.sort_by_key(|s| s.idle_for());
+        for session in others.iter().skip(MAX_USER_SESSIONS - 1) {
+            tracing::info!(session_id = %session.id, %user_id, "ending an HLS session: the user has too many");
+            self.end_session(session).await;
+        }
     }
 
     /// Builds a session: its directory, plan, job row and first encoder.

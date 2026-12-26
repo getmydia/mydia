@@ -694,3 +694,23 @@ async fn proxy_rate_limit_covers_the_tmdb_routes() {
     let resp = relay.get("/tmdb/movies/301").await;
     assert_eq!(resp.status, StatusCode::TOO_MANY_REQUESTS);
 }
+
+#[tokio::test]
+async fn a_path_id_cannot_reach_another_tmdb_endpoint() {
+    let relay = relay().await;
+    for path in [
+        "/tmdb/movies/..%2Fauthentication%2Fguest_session%2Fnew",
+        "/tmdb/movies/%2E%2E",
+        "/tmdb/tv/shows/1/..%2F..%2F..%2Faccount",
+    ] {
+        relay.get(path).await;
+    }
+    let seen = seen(&relay);
+    assert!(!seen.is_empty());
+    for url in seen {
+        assert!(
+            url.starts_with("/movie/") || url.starts_with("/tv/1/season/"),
+            "{url}"
+        );
+    }
+}

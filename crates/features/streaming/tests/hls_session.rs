@@ -37,7 +37,7 @@ use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_streaming::entities::transcode_jobs;
 use mydia_streaming::hls::args::PlaylistMode;
 use mydia_streaming::hls::manager::{
-    HlsManager, HlsMode, SEGMENT_WAIT, SessionEnded, SessionOpts, Timeouts,
+    HlsManager, HlsMode, MAX_USER_SESSIONS, SEGMENT_WAIT, SessionEnded, SessionOpts, Timeouts,
 };
 use mydia_streaming::{StreamingError, StreamingFeature};
 use mydia_subtitles::Subtitles;
@@ -1478,4 +1478,29 @@ fn set_dir_modified(dir: &std::path::Path, time: SystemTime) {
     #[cfg(not(windows))]
     let handle = std::fs::File::open(dir).unwrap();
     handle.set_modified(time).unwrap();
+}
+
+#[tokio::test]
+async fn a_users_oldest_sessions_end_over_the_limit() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    let env = Env::new(backends()[0], Timeouts::default()).await;
+    let (p, other) = (env.user().await, env.user().await);
+    let first_file = env.movie_file().await;
+    let file = env.playable(&p, first_file).await;
+    let theirs = env.hls.start(&other, &file, full(0)).await.unwrap();
+    let first = env.hls.start(&p, &file, full(0)).await.unwrap();
+    let mut started = Vec::new();
+    for _ in 0..MAX_USER_SESSIONS {
+        let next = env.movie_file().await;
+        let file = env.playable(&p, next).await;
+        started.push(env.hls.start(&p, &file, full(0)).await.unwrap().id);
+    }
+    // One over: the least recently used is gone, the rest and the other
+    // user's are not.
+    assert!(env.hls.get(&p, first.id).is_none());
+    assert!(started.iter().all(|id| env.hls.get(&p, *id).is_some()));
+    assert!(env.hls.get(&other, theirs.id).is_some());
+    env.hls.stop_all().await;
 }

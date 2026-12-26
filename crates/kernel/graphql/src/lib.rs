@@ -10,6 +10,7 @@ pub mod context;
 pub mod cursor;
 pub mod errors;
 pub mod executor;
+mod expansion;
 pub mod guard;
 pub mod node_id;
 pub mod scalars;

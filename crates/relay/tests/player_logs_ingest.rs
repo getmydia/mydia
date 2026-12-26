@@ -1461,3 +1461,21 @@ async fn an_accepted_batch_is_stored_even_when_the_client_goes_away() {
         .unwrap();
     assert_eq!(reports.len(), 1);
 }
+
+#[tokio::test]
+async fn an_oversized_crash_report_is_not_stored() {
+    let relay = TestRelay::new().await;
+    let report = |size: usize| {
+        json!({
+            "error_type": "RuntimeError",
+            "error_message": "x".repeat(size),
+            "stacktrace": [],
+        })
+        .to_string()
+    };
+    let (large, small) = (report(300 * 1024), report(10));
+    let resp = post_json(&relay, "/crashes/report", large).await;
+    assert_eq!(resp.status, StatusCode::PAYLOAD_TOO_LARGE);
+    let resp = post_json(&relay, "/crashes/report", small).await;
+    assert_eq!(resp.status, StatusCode::CREATED);
+}

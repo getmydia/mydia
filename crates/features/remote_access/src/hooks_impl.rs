@@ -116,7 +116,10 @@ impl DeviceDirectory for Directory {
     /// `find_or_create_login_device/1`: the user's row for this
     /// `client_device_id`, else a new one whose token hash nobody holds the
     /// preimage of. A concurrent first login that loses the insert race
-    /// returns the winner's row.
+    /// returns the winner's row. A revoked row is not reused (Elixir reuses
+    /// it, and serves its tokens): it gives up its `client_device_id` and
+    /// stays revoked, so a new sign-in works while every token issued to the
+    /// revoked device stays refused.
     async fn login_device(
         &self,
         user_id: Uuid,
@@ -132,7 +135,18 @@ impl DeviceDirectory for Directory {
             .await
             .map_err(|e| e.to_string())?
         {
-            return Ok(device.id.0);
+            if device.revoked_at.is_none() {
+                return Ok(device.id.0);
+            }
+            remote_devices::Entity::update_many()
+                .col_expr(
+                    remote_devices::Column::ClientDeviceId,
+                    Expr::value(None::<String>),
+                )
+                .filter(remote_devices::Column::Id.eq(device.id))
+                .exec(self.db.conn())
+                .await
+                .map_err(|e| e.to_string())?;
         }
         let token = unusable_token();
         let token_hash = blocking(move || api_key::hash(&token)).await?;
@@ -187,10 +201,16 @@ impl DeviceDirectory for Directory {
         })
     }
 
-    /// `verify_device_token/1`: Argon2 against every non-revoked device.
+    /// `verify_device_token/1`: Argon2 against every non-revoked paired
+    /// device. A value that is no device token, and the rows of password
+    /// sign-ins (whose token nobody holds), cost no hashing.
     async fn verify_device_token(&self, token: &str) -> Result<Option<(Uuid, Uuid)>, String> {
+        if !STANDARD_NO_PAD.decode(token).is_ok_and(|t| t.len() == 32) {
+            return Ok(None);
+        }
         let devices: Vec<(Uuid, Uuid, String)> = remote_devices::Entity::find()
             .filter(remote_devices::Column::RevokedAt.is_null())
+            .filter(remote_devices::Column::ClientDeviceId.is_null())
             .all(self.db.conn())
             .await
             .map_err(|e| e.to_string())?

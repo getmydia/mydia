@@ -499,35 +499,6 @@ async fn executor_handle_runs_p2p_without_complexity_limit() {
         let app = App::new(backend).await;
         let executor = app.executor();
         let big = aliased_hellos("Big", 201);
-
-        let resp = executor
-            .execute(
-                async_graphql::Request::new(&big),
-                None,
-                Source::P2p {
-                    connection: PeerConnection::Relay,
-                },
-                None,
-            )
-            .await;
-        assert!(resp.errors.is_empty(), "{backend:?}: {:?}", resp.errors);
-
-        let resp = executor
-            .execute(
-                async_graphql::Request::new(&big),
-                None,
-                Source::Http {
-                    ip: "127.0.0.1".parse().unwrap(),
-                },
-                None,
-            )
-            .await;
-        assert_eq!(
-            resp.errors[0].message,
-            "Operation Big is too complex: complexity is 201 and maximum is 200"
-        );
-
-        // The principal it is given is the caller; errors are Absinthe's.
         let user = app.user("alice").await;
         let principal = mydia_core::auth::Principal::new(
             user,
@@ -536,6 +507,38 @@ async fn executor_handle_runs_p2p_without_complexity_limit() {
             None,
             mydia_core::auth::AuthMethod::Bearer,
         );
+
+        let resp = executor
+            .execute(
+                async_graphql::Request::new(&big),
+                Some(principal.clone()),
+                Source::P2p {
+                    connection: PeerConnection::Relay,
+                },
+                None,
+            )
+            .await;
+        assert!(resp.errors.is_empty(), "{backend:?}: {:?}", resp.errors);
+
+        // Everyone else has it, a peer that has not signed in included.
+        for source in [
+            Source::Http {
+                ip: "127.0.0.1".parse().unwrap(),
+            },
+            Source::P2p {
+                connection: PeerConnection::Relay,
+            },
+        ] {
+            let resp = executor
+                .execute(async_graphql::Request::new(&big), None, source, None)
+                .await;
+            assert_eq!(
+                resp.errors[0].message,
+                "Operation Big is too complex: complexity is 201 and maximum is 200"
+            );
+        }
+
+        // The principal it is given is the caller; errors are Absinthe's.
         let resp = executor
             .execute(
                 async_graphql::Request::new("{ secret }"),
