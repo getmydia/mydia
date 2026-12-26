@@ -1185,7 +1185,11 @@ void main() {
         afterStream: true,
         store: InMemoryPlaybackProgressStore(),
       );
-      expect(downloads.playback, ['begin movie-2', 'end movie-2']);
+      expect(downloads.playback, [
+        'begin movie-2',
+        'opened movie-2',
+        'end movie-2',
+      ]);
 
       _container = null;
       _containerTearDownRegistered = false;
@@ -1197,6 +1201,7 @@ void main() {
       );
       expect(downloads.playback, [
         'begin movie-2',
+        'opened movie-2',
         'watched movie-2',
         'end movie-2',
       ]);

@@ -128,7 +128,7 @@ tries it again whenever something is deleted, a setting changes, a player lets
 go of a download, or the app resumes. A smaller task behind it may go first.
 
 - Claims run one at a time (`_exclusive`), or two starts would both be admitted
-  on the same free bytes. Never await a claim from inside another.
+  on the same free bytes. Whatever waited for its turn reads the task again. Never await a claim from inside another.
 - A size is often only learnt once the fetch starts, and a transcode's grows,
   so `_runTask` measures again with each saved progress. A task that no longer
   fits goes back to `queued` with its bytes kept.
@@ -142,10 +142,17 @@ Auto cleanup (off by default) deletes finished downloads to make room. It only
 takes ones **watched to the end**, in the order of the chosen policy, and only
 when that is enough for the waiting task. It never takes:
 
-- one a player holds (`beginPlayback` until `endPlayback`). Opening a download
-  also makes it unwatched again until it is played to the end once more;
-- one of a collection that is still synced (`syncKey`), which the next sync
-  would fetch straight back.
+- one a player holds (`beginPlayback`, before it even looks for the file, until
+  `endPlayback`). Playing it here also makes it unwatched again (`markOpened`)
+  until it is played to the end once more; casting it does not;
+- one of a collection that is still synced (`syncKeys`, one per collection that
+  wants it), which the next sync would fetch straight back.
+
+Each item is checked again right before its file is deleted, since any of this
+can change while an earlier one is. A file that cannot be deleted keeps its
+record and still counts. Every task write goes through `_saveTask`, which keeps
+the `syncKeys` a running download's own copy of the task knows nothing of, and
+a finished download's two rows are saved together, so no check counts it twice.
 
 `watched` is what this device's player saw of the local copy, not the server's
 watched state, so downloads from before it was recorded count as unwatched.

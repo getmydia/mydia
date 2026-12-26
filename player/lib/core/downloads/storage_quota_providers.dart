@@ -118,11 +118,19 @@ Future<StorageQuotaStatus> storageQuotaStatus(Ref ref) async {
   // Watched for their changes. The numbers come from the service, which holds
   // downloads to them: it counts partial files, and the ones of sources that
   // are hidden while the app is locked.
-  await ref.watch(storageUsageProvider.future);
-  final settings = await ref.watch(storageSettingsProvider.future);
-  await ref.watch(downloadQueueProvider.future);
-  await ref.watch(failedDownloadsProvider.future);
-  final manager = await ref.watch(downloadManagerProvider.future);
+  // All watched before the first await: the screen may close during it, and a
+  // disposed ref cannot watch.
+  final settingsLoad = ref.watch(storageSettingsProvider.future);
+  final managerLoad = ref.watch(downloadManagerProvider.future);
+  await Future.wait<Object?>([
+    settingsLoad,
+    managerLoad,
+    ref.watch(storageUsageProvider.future),
+    ref.watch(downloadQueueProvider.future),
+    ref.watch(failedDownloadsProvider.future),
+  ]);
+  final settings = await settingsLoad;
+  final manager = await managerLoad;
   final usage = await manager.storageUsage();
 
   return StorageQuotaStatus(
@@ -146,7 +154,12 @@ Future<StorageQuotaStatus> storageQuotaStatus(Ref ref) async {
 /// Every cleanup the service made by itself. Watched by the app shell, which
 /// says what was deleted.
 @riverpod
-Stream<StorageCleanup> storageCleanups(Ref ref) async* {
+Stream<({int serial, StorageCleanup removed})> storageCleanups(Ref ref) async* {
   final manager = await ref.watch(downloadManagerProvider.future);
-  yield* manager.cleanups;
+  // Numbered, since two that deleted the same amount would otherwise be equal
+  // and the second would not reach the listener.
+  var serial = 0;
+  yield* manager.cleanups.map(
+    (removed) => (serial: serial++, removed: removed),
+  );
 }

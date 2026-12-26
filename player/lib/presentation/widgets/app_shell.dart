@@ -801,7 +801,7 @@ class _AppShellState extends ConsumerState<AppShell>
     ref.watch(orphanDownloadSweepProvider);
     if (isDownloadSupported) {
       ref.listen(storageCleanupsProvider, (_, next) {
-        final removed = next.value;
+        final removed = next.value?.removed;
         if (removed == null) return;
         showToast(
           context,

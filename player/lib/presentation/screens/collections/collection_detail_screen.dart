@@ -447,27 +447,42 @@ class _CollectionDownloadButtonState
     if (source == null) return;
     setState(() => _isSyncing = true);
 
+    final sourceId = widget.sourceId.value;
+    final collectionId = widget.collectionId;
+    final name = _getCollectionName();
+    final save = ref.read(saveCollectionSyncProvider);
+    final remove = ref.read(removeCollectionSyncProvider);
+    final wasSynced = ref.read(
+      isCollectionSyncedProvider(sourceId, collectionId).future,
+    );
+
     try {
       final manager = await ref.read(downloadManagerProvider.future);
-      final items = await allCollectionItems(source, widget.collectionId);
-      final result = await syncCollectionItems(
-        source: source,
-        items: items,
-        optionId: optionId,
-        manager: manager,
-        queue: manager.getActiveDownloads(),
-        metadataFor: summaryDownloadMetadata,
-        syncKey: collectionSyncKey(widget.sourceId.value, widget.collectionId),
-      );
-
-      // Save sync config
-      final save = ref.read(saveCollectionSyncProvider);
+      final items = await allCollectionItems(source, collectionId);
+      final alreadySynced = await wasSynced;
+      // Before the first download: automatic cleanup only spares downloads of
+      // collections that are saved as synced.
       await save(
-        sourceId: widget.sourceId.value,
-        collectionId: widget.collectionId,
-        name: _getCollectionName(),
+        sourceId: sourceId,
+        collectionId: collectionId,
+        name: name,
         resolution: optionId,
       );
+      final CollectionSyncResult result;
+      try {
+        result = await syncCollectionItems(
+          source: source,
+          items: items,
+          optionId: optionId,
+          manager: manager,
+          queue: manager.getActiveDownloads(),
+          metadataFor: summaryDownloadMetadata,
+          syncKey: collectionSyncKey(sourceId, collectionId),
+        );
+      } catch (_) {
+        if (!alreadySynced) await remove(sourceId, collectionId);
+        rethrow;
+      }
 
       if (!mounted) return;
 

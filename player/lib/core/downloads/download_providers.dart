@@ -52,6 +52,16 @@ Future<DownloadDatabase> downloadDatabase(Ref ref) async {
 Future<DownloadService> downloadManager(Ref ref) async {
   final database = await ref.watch(downloadDatabaseProvider.future);
   final service = getDownloadService();
+
+  // Everything is loaded before the service is set up. The app shell asks for
+  // it at startup, so the app may be gone by the time a load finishes, and a
+  // disposed ref can neither read nor listen.
+  if (!ref.mounted) return service;
+  final downloadSettings = await ref.read(downloadSettingsProvider.future);
+  if (!ref.mounted) return service;
+  final storageSettings = await ref.read(storageSettingsProvider.future);
+  if (!ref.mounted) return service;
+
   service.setDatabase(database);
 
   // Read the settings once, then listen for later changes. Watching would make
@@ -66,7 +76,7 @@ Future<DownloadService> downloadManager(Ref ref) async {
     );
   }
 
-  pushSettings(await ref.read(downloadSettingsProvider.future));
+  pushSettings(downloadSettings);
   ref.listen(downloadSettingsProvider, (_, next) {
     final settings = next.value;
     if (settings != null) pushSettings(settings);
@@ -77,7 +87,7 @@ Future<DownloadService> downloadManager(Ref ref) async {
   void pushStorage(StorageSettings settings) =>
       service.applyStorageSettings(settings);
 
-  pushStorage(await ref.read(storageSettingsProvider.future));
+  pushStorage(storageSettings);
   ref.listen(storageSettingsProvider, (_, next) {
     final settings = next.value;
     if (settings != null) pushStorage(settings);

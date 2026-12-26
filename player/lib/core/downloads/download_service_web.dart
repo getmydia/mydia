@@ -141,7 +141,10 @@ class _WebDownloadService implements DownloadService {
   Future<StorageCleanup> deleteAllDownloads() async => (count: 0, bytes: 0);
 
   @override
-  Future<void> beginPlayback(ItemRef ref) async {}
+  void beginPlayback(ItemRef ref) {}
+
+  @override
+  Future<void> markOpened(ItemRef ref) async {}
 
   @override
   Future<void> markWatched(ItemRef ref) async {}

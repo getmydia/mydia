@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:player/core/downloads/download_providers.dart';
 import 'package:player/core/downloads/download_queue_providers.dart';
+import 'package:player/core/downloads/storage_quota_providers.dart';
 import 'package:player/domain/models/download.dart';
 import 'package:player/domain/models/download_request.dart';
 import 'package:player/domain/models/download_settings.dart';
+import 'package:player/domain/models/storage_settings.dart';
 import 'package:player/core/sources/source.dart';
 import 'package:player/core/sources/sources_providers.dart';
 import 'package:player/core/sources/store/source_records.dart';
@@ -110,6 +112,43 @@ void main() {
       );
     },
   );
+
+  // The app shell asks for the service at startup, so the app can be torn down
+  // while it is still being set up. The error would surface in the zone, not
+  // on the future, and fail whatever runs then.
+  for (final late in ['database', 'download settings', 'storage settings']) {
+    test('disposing while the $late load is quiet', () async {
+      final gate = Completer<void>();
+      Future<T> load<T>(String name, T value) async {
+        if (name == late) await gate.future;
+        return value;
+      }
+
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        final container = ProviderContainer(
+          overrides: [
+            downloadDatabaseProvider.overrideWith(
+              (ref) => load('database', database),
+            ),
+            downloadSettingsProvider.overrideWith(
+              (ref) => load('download settings', const DownloadSettings()),
+            ),
+            storageSettingsProvider.overrideWith(
+              (ref) => load('storage settings', const StorageSettings()),
+            ),
+          ],
+        );
+        // What the app shell listens to.
+        container.listen(storageCleanupsProvider, (_, _) {});
+        await pumpEventQueue();
+        container.dispose();
+        gate.complete();
+        await pumpEventQueue();
+      }, (error, _) => errors.add(error));
+      expect(errors, isEmpty);
+    });
+  }
 
   test('the downloaded state of an item follows the database', () async {
     final container = makeContainer();

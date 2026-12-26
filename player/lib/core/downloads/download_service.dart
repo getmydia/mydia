@@ -112,15 +112,20 @@ abstract class DownloadService {
   /// Deletes every finished download.
   Future<StorageCleanup> deleteAllDownloads();
 
-  /// The local copy of [ref] was opened in the player: it cannot be cleaned
-  /// up until the matching [endPlayback].
-  Future<void> beginPlayback(ItemRef ref);
+  /// The player means to use the local copy of [ref]: it cannot be cleaned up
+  /// until the matching [endPlayback].
+  void beginPlayback(ItemRef ref);
+
+  /// The local copy of [ref] is being played, so it counts as unwatched until
+  /// [markWatched].
+  Future<void> markOpened(ItemRef ref);
 
   /// The local copy of [ref] was watched to the end, so it may be cleaned up.
   Future<void> markWatched(ItemRef ref);
   void endPlayback(ItemRef ref);
 
-  /// Marks the download of [ref] as part of the synced collection [syncKey].
+  /// Marks the download of [ref] as part of the synced collection [syncKey],
+  /// besides any it already belongs to.
   Future<void> keepForCollection(ItemRef ref, String syncKey);
 
   /// Find tasks that claim to be active but have no loop driving them, and

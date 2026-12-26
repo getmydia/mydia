@@ -1991,6 +1991,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           : (await ref.read(downloadManagerProvider.future))
                 .getDownloaded(_session.item);
       if (!_isCurrentLoad(gen)) return;
+      // From here on, so that cleanup cannot delete the file between finding
+      // it and opening it.
+      if (downloadedMedia != null) _holdDownload();
 
       // In offline mode, only downloaded content can be played
       if (isOfflineMode) {
@@ -2023,7 +2026,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _isDirectPlay = true;
 
         _isDownloadedSource = true;
-        _holdDownload();
         try {
           _progressStore = await ref.read(playbackProgressStoreProvider.future);
         } catch (e) {
@@ -2066,10 +2068,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           fileId: widget.fileId,
           loadGeneration: gen,
         )) {
+          _releaseDownloadOf(gen);
           return;
         }
         if (!_isCurrentLoad(gen)) return;
 
+        _noteDownloadOpened();
         await _openPlayerAndStart(
           offlinePath,
           {},
@@ -2107,7 +2111,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _isDirectPlay = true;
 
           _isDownloadedSource = true;
-          _holdDownload();
           try {
             _progressStore = await ref.read(
               playbackProgressStoreProvider.future,
@@ -2157,10 +2160,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             fileId: widget.fileId,
             loadGeneration: gen,
           )) {
+            _releaseDownloadOf(gen);
             return;
           }
           if (!_isCurrentLoad(gen)) return;
 
+          _noteDownloadOpened();
           await _openPlayerAndStart(
             localPath,
             {},
@@ -2170,6 +2175,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           return;
         }
         debugPrint('Downloaded file not found, falling back to streaming');
+        _releaseDownload();
       }
 
       // Online mode: the session sets up its own transport and progress.
@@ -3989,19 +3995,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
-  /// Resolve the actual file path for a downloaded media file.
-  ///
-  /// The stored path may not match the actual location due to a bug where
-  /// the previous download backend received a full absolute path as a relative
-  /// directory, causing doubled paths. This tries the stored path first,
-  /// then checks alternative locations.
+  /// Keeps the downloaded copy from being cleaned up while this screen may
+  /// play it.
   void _holdDownload() {
     final downloads = ref.read(downloadManagerProvider).value;
     if (downloads == null) return;
     _releaseDownload();
     final item = _session.item;
     _heldDownload = (downloads: downloads, item: item);
-    unawaited(downloads.beginPlayback(item));
+    downloads.beginPlayback(item);
+  }
+
+  /// The downloaded copy itself is about to play, here and not on a cast
+  /// target.
+  void _noteDownloadOpened() {
+    final held = _heldDownload;
+    if (held != null) unawaited(held.downloads.markOpened(held.item));
   }
 
   void _releaseDownload() {
@@ -4009,6 +4018,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _heldDownload = null;
     _heldDownloadWatched = false;
     held?.downloads.endPlayback(held.item);
+  }
+
+  /// Lets go of the copy load [gen] held, unless a newer load holds its own.
+  void _releaseDownloadOf(int gen) {
+    if (_isCurrentLoad(gen)) _releaseDownload();
   }
 
   /// Notes that the downloaded copy was watched to the end. Measured here and
@@ -4026,6 +4040,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(held.downloads.markWatched(held.item));
   }
 
+  /// Resolve the actual file path for a downloaded media file.
+  ///
+  /// The stored path may not match the actual location due to a bug where
+  /// the previous download backend received a full absolute path as a relative
+  /// directory, causing doubled paths. This tries the stored path first,
+  /// then checks alternative locations.
   Future<String?> _resolveDownloadedFilePath(String storedPath) async {
     // Try the stored path first
     if (await file_utils.fileExists(storedPath)) {

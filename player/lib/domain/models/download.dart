@@ -173,10 +173,10 @@ class DownloadTask {
   @HiveField(39)
   final String? thumbnailPath;
 
-  /// The synced collection this download belongs to, as the key of its sync
-  /// entry. Null when it was not made for one.
+  /// Every synced collection this download belongs to, as the keys of their
+  /// sync entries. One that is no longer synced may still be listed.
   @HiveField(40)
-  final String? syncKey;
+  final List<String>? syncKeys;
 
   /// Whether the task is held back, or stopped, for want of space.
   bool get isWaitingForStorage =>
@@ -234,7 +234,7 @@ class DownloadTask {
     this.posterPath,
     this.backdropPath,
     this.thumbnailPath,
-    this.syncKey,
+    this.syncKeys,
   });
 
   /// Every writer sets [sourceId]. A record without one predates accounts, so
@@ -337,7 +337,7 @@ class DownloadTask {
     String? posterPath,
     String? backdropPath,
     String? thumbnailPath,
-    String? syncKey,
+    List<String>? syncKeys,
     bool clearTranscodeJobId = false,
     bool clearError = false,
   }) {
@@ -384,7 +384,7 @@ class DownloadTask {
       posterPath: posterPath ?? this.posterPath,
       backdropPath: backdropPath ?? this.backdropPath,
       thumbnailPath: thumbnailPath ?? this.thumbnailPath,
-      syncKey: syncKey ?? this.syncKey,
+      syncKeys: syncKeys ?? this.syncKeys,
     );
   }
 
@@ -533,9 +533,9 @@ class DownloadedMedia {
   @HiveField(29)
   final bool watched;
 
-  /// The synced collection it belongs to; see [DownloadTask.syncKey].
+  /// The synced collections it belongs to; see [DownloadTask.syncKeys].
   @HiveField(30)
-  final String? syncKey;
+  final List<String>? syncKeys;
 
   const DownloadedMedia({
     required this.id,
@@ -568,7 +568,7 @@ class DownloadedMedia {
     this.thumbnailPath,
     this.lastPlayedAt,
     this.watched = false,
-    this.syncKey,
+    this.syncKeys,
   });
 
   /// This record with the given fields replaced; nothing else changes.
@@ -577,7 +577,7 @@ class DownloadedMedia {
     String? filePath,
     DateTime? lastPlayedAt,
     bool? watched,
-    String? syncKey,
+    List<String>? syncKeys,
   }) => DownloadedMedia(
     id: id,
     mediaId: mediaId,
@@ -609,7 +609,7 @@ class DownloadedMedia {
     thumbnailPath: thumbnailPath,
     lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
     watched: watched ?? this.watched,
-    syncKey: syncKey ?? this.syncKey,
+    syncKeys: syncKeys ?? this.syncKeys,
   );
 
   /// This record with its saved artwork paths replaced; nothing else changes.
@@ -648,7 +648,7 @@ class DownloadedMedia {
     thumbnailPath: thumbnailPath,
     lastPlayedAt: lastPlayedAt,
     watched: watched,
-    syncKey: syncKey,
+    syncKeys: syncKeys,
   );
 
   /// Every writer sets [sourceId]. A record without one predates accounts, so
@@ -710,7 +710,7 @@ class DownloadedMedia {
       posterPath: task.posterPath,
       backdropPath: task.backdropPath,
       thumbnailPath: task.thumbnailPath,
-      syncKey: task.syncKey,
+      syncKeys: task.syncKeys,
     );
   }
 }

@@ -97,8 +97,11 @@ class FakeDownloadService extends Fake implements DownloadService {
   final playback = <String>[];
 
   @override
-  Future<void> beginPlayback(ItemRef ref) async =>
-      playback.add('begin ${ref.externalId}');
+  void beginPlayback(ItemRef ref) => playback.add('begin ${ref.externalId}');
+
+  @override
+  Future<void> markOpened(ItemRef ref) async =>
+      playback.add('opened ${ref.externalId}');
 
   @override
   Future<void> markWatched(ItemRef ref) async =>

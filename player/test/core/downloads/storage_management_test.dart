@@ -72,7 +72,7 @@ void main() {
         sourceId: _ref(id).sourceId.value,
         watched: watched,
         lastPlayedAt: playedDay == null ? null : DateTime(2026, 2, playedDay),
-        syncKey: syncKey,
+        syncKeys: syncKey == null ? null : [syncKey],
       ),
     );
   }
@@ -281,7 +281,7 @@ void main() {
     test('waits for a download that is playing', () async {
       await have('playing');
       limit(150, cleanup: true);
-      await service().beginPlayback(_ref('playing'));
+      service().beginPlayback(_ref('playing'));
       await service().markWatched(_ref('playing'));
       final task = await service().start(_request('new', size: 100));
       await settle();
@@ -295,7 +295,9 @@ void main() {
 
     test('opening a watched download again keeps it', () async {
       await have('seen', watched: true);
-      await service().beginPlayback(_ref('seen'));
+      service().beginPlayback(_ref('seen'));
+      expect(harness.database.getMediaFor(_ref('seen'))!.watched, isTrue);
+      await service().markOpened(_ref('seen'));
       service().endPlayback(_ref('seen'));
       final media = harness.database.getMediaFor(_ref('seen'))!;
       expect(media.watched, isFalse);
@@ -311,6 +313,78 @@ void main() {
       expect(kept(), {'seen2', 'unseen'});
     });
 
+    test(
+      'keeps an item two collections share while either is synced',
+      () async {
+        await have('shared', watched: true);
+        await service().keepForCollection(_ref('shared'), 'a');
+        await service().keepForCollection(_ref('shared'), 'b');
+        final active = {'a', 'b'};
+        service().setSyncedCollections(active.contains);
+        active.remove('b');
+        expect(await service().removeWatchedDownloads(), (count: 0, bytes: 0));
+        active.remove('a');
+        expect(await service().removeWatchedDownloads(), (
+          count: 1,
+          bytes: 100,
+        ));
+      },
+    );
+
+    test('a collection that claims a running download keeps it', () async {
+      harness.resolver.gate = Completer<void>();
+      final task = await service().start(_request('new', size: 100));
+      await service().keepForCollection(_ref('new'), 'k');
+      harness.resolver.gate!.complete();
+      await harness.waitForStatus(task.id, 'completed');
+      expect(harness.database.getMediaFor(_ref('new'))!.syncKeys, ['k']);
+      expect(harness.database.getTask(task.id)!.syncKeys, ['k']);
+    });
+
+    test('looks again before each deletion', () async {
+      for (final id in ['a', 'synced', 'reopened', 'held']) {
+        await have(id, watched: true);
+      }
+      // All four were chosen; the other three change once the first is gone.
+      final changes = harness.database.watchMedia().first.then((_) {
+        final synced = service().keepForCollection(_ref('synced'), 'k');
+        service().beginPlayback(_ref('reopened'));
+        final opened = service().markOpened(_ref('reopened'));
+        service().endPlayback(_ref('reopened'));
+        service().beginPlayback(_ref('held'));
+        return Future.wait([synced, opened]);
+      });
+      expect(await service().removeWatchedDownloads(), (count: 1, bytes: 100));
+      await changes;
+      expect(kept(), {'synced', 'reopened', 'held'});
+    });
+
+    test('a file that cannot be deleted stays listed and counted', () async {
+      await have('stuck', watched: true);
+      await have('seen', watched: true);
+      final path = '${harness.downloadDir.path}/stuck.mp4';
+      // A file nobody can delete, whoever runs the test.
+      await harness.database.saveMedia(
+        harness.database
+            .getMediaFor(_ref('stuck'))!
+            .copyWith(filePath: '/proc/version'),
+      );
+      addTearDown(() => File(path).delete());
+      expect(await service().removeWatchedDownloads(), (count: 1, bytes: 100));
+      expect(kept(), {'stuck'});
+      expect((await service().storageUsage()).usedBytes, 100);
+    }, skip: Platform.isLinux ? false : 'needs /proc');
+
+    test('needs enough for the limit and the device before deleting', () async {
+      await have('seen', watched: true);
+      limit(200, cleanup: true);
+      free = deviceReserveBytes - 1000;
+      final task = await service().start(_request('new', size: 150));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(kept(), {'seen'});
+    });
+
     test('removing watched downloads by hand leaves the rest', () async {
       await have('seen', watched: true);
       await have('unseen');
@@ -318,6 +392,59 @@ void main() {
       expect(await service().removeWatchedDownloads(), (count: 1, bytes: 100));
       expect(kept(), {'unseen'});
     });
+  });
+
+  test('a finishing download is never counted twice', () async {
+    final seen = <int>[];
+    void note(_) {
+      var used = 0;
+      for (final m in harness.database.getAllMedia()) {
+        used += m.fileSize;
+      }
+      for (final t in harness.database.getAllTasks()) {
+        if (t.status != 'completed') used += t.downloadedBytes ?? 0;
+      }
+      seen.add(used);
+    }
+
+    final subs = [
+      harness.database.watchMedia().listen(note),
+      harness.database.watchTasks().listen(note),
+    ];
+    final task = await service().start(_request('new', size: 100));
+    await harness.waitForStatus(task.id, 'completed');
+    await settle();
+    expect(seen, isNotEmpty);
+    expect(seen.every((used) => used <= 100), isTrue, reason: '$seen');
+    for (final sub in subs) {
+      await sub.cancel();
+    }
+  });
+
+  test('recovery leaves a download paused while it waited its turn', () async {
+    await harness.database.saveTask(
+      DownloadTask(
+        id: 'orphan',
+        mediaId: 'orphan',
+        title: 'orphan',
+        quality: '720p',
+        status: 'interrupted',
+        fileSize: 100,
+        createdAt: DateTime(2026),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      await have('seen$i', watched: true);
+    }
+    // Holds the lock for long enough that the sweep has picked the task and
+    // waits.
+    final removal = service().removeWatchedDownloads();
+    final sweep = service().recoverStuckDownloads();
+    await harness.database.watchMedia().skip(5).first;
+    await service().pauseDownload('orphan');
+    await Future.wait([removal, sweep]);
+    await settle();
+    expect(harness.database.getTask('orphan')!.status, 'paused');
   });
 
   group('the device', () {

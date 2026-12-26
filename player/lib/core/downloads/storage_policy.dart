@@ -52,7 +52,8 @@ class StorageUsage {
   int get usedBytes => completedBytes + partialBytes;
 }
 
-/// Why a download does not fit, and how much has to go before it would.
+/// Why a download does not fit, and how much has to go before it would. When
+/// both the limit and the device are short, [bytes] covers the larger lack.
 class StorageGap {
   const StorageGap(this.code, this.bytes);
 
@@ -118,6 +119,7 @@ StorageGap? storageGap({
   required StorageSettings settings,
   required int? freeBytes,
 }) {
+  StorageGap? overLimit;
   final others = tasks.where((t) => t.id != task.id && _holdsPartial(t));
 
   if (settings.hasLimit) {
@@ -131,7 +133,9 @@ StorageGap? storageGap({
       committed += _isRunning(other) ? _wholeSize(other) : _onDisk(other);
     }
     final over = committed + need - limit;
-    if (over > 0) return StorageGap(DownloadFailureCode.storageLimit, over);
+    if (over > 0) {
+      overLimit = StorageGap(DownloadFailureCode.storageLimit, over);
+    }
   }
 
   if (freeBytes != null) {
@@ -140,9 +144,14 @@ StorageGap? storageGap({
       needed += _remaining(other);
     }
     final over = needed - freeBytes;
-    if (over > 0) return StorageGap(DownloadFailureCode.deviceFull, over);
+    if (over > (overLimit?.bytes ?? 0)) {
+      return StorageGap(
+        overLimit?.code ?? DownloadFailureCode.deviceFull,
+        over,
+      );
+    }
   }
-  return null;
+  return overLimit;
 }
 
 /// One downloaded item with every copy of it.

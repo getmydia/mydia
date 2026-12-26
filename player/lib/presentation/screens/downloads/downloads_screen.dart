@@ -1762,7 +1762,7 @@ class _StorageSettingsSheetState extends ConsumerState<_StorageSettingsSheet> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
     final manager = await ref.read(downloadManagerProvider.future);
     final removed = await delete(manager);
