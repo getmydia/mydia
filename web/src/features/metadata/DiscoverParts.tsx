@@ -530,6 +530,7 @@ export function DiscoverDetailModal({
   actions,
   ignore,
   extraActions,
+  replaceActions = false,
   recommendations,
   onSelect,
   onOpenPerson,
@@ -543,6 +544,8 @@ export function DiscoverDetailModal({
   ignore?: IgnoreControls;
   /** Buttons after the add and ignore ones, for the list the title was opened from. */
   extraActions?: ReactNode;
+  /** Whether `extraActions` stand in for the add and ignore buttons (`TrendingDetailModal`'s `:actions` slot). */
+  replaceActions?: boolean;
   recommendations: Item[];
   /** Moves the dialog on to a recommended title. */
   onSelect: (item: Item) => void;
@@ -657,16 +660,18 @@ export function DiscoverDetailModal({
                 id="trending-detail-modal-actions"
                 className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto"
               >
-                <ItemActions
-                  item={item}
-                  actions={actions}
-                  ignored={ignored}
-                  onUnignore={() => ignore?.onUnignore(item)}
-                  unignoreId="detail-unignore"
-                  className=""
-                  large
-                />
-                {ignore && !item.library_item_id && !ignored && (
+                {!replaceActions && (
+                  <ItemActions
+                    item={item}
+                    actions={actions}
+                    ignored={ignored}
+                    onUnignore={() => ignore?.onUnignore(item)}
+                    unignoreId="detail-unignore"
+                    className=""
+                    large
+                  />
+                )}
+                {!replaceActions && ignore && !item.library_item_id && !ignored && (
                   <button
                     id="detail-ignore"
                     type="button"

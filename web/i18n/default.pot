@@ -1990,7 +1990,6 @@ msgstr ""
 
 #: web/src/features/requests/AdminRequestsPage.tsx
 #: web/src/features/requests/RequestsPage.tsx
-#: web/src/features/requests/requestUi.tsx
 msgid "Admin notes: %{notes}"
 msgstr ""
 
@@ -2457,6 +2456,7 @@ msgid "Applying…"
 msgstr ""
 
 #: web/src/features/requests/AdminRequestsPage.tsx
+#: web/src/features/requests/requestUi.tsx
 msgid "Approve"
 msgstr ""
 
@@ -12315,7 +12315,6 @@ msgstr ""
 
 #: web/src/features/requests/AdminRequestsPage.tsx
 #: web/src/features/requests/RequestsPage.tsx
-#: web/src/features/requests/requestUi.tsx
 msgid "Reason: %{reason}"
 msgstr ""
 
@@ -12454,6 +12453,7 @@ msgstr ""
 
 #: web/src/features/quality/QualityProfileModal.tsx
 #: web/src/features/requests/AdminRequestsPage.tsx
+#: web/src/features/requests/requestUi.tsx
 msgid "Reject"
 msgstr ""
 
@@ -13049,12 +13049,7 @@ msgid "Requested by %{name} on %{date}"
 msgstr ""
 
 #: web/src/features/requests/RequestsPage.tsx
-#: web/src/features/requests/requestUi.tsx
 msgid "Requested on %{date}"
-msgstr ""
-
-#: web/src/features/requests/requestUi.tsx
-msgid "Requester Notes"
 msgstr ""
 
 #: web/src/features/metadata/DiscoverParts.tsx
