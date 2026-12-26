@@ -39,6 +39,9 @@ class CollectionSyncResult {
 /// A movie is started directly. A show is walked season by season through
 /// the source. [optionId] is one the source offered for these items, and
 /// [queue] is what is already queued, so nothing is queued twice.
+///
+/// Every item, downloaded before or now, is marked as part of [syncKey], so
+/// automatic cleanup does not delete what the next sync would fetch again.
 Future<CollectionSyncResult> syncCollectionItems({
   required MediaSource source,
   required List<ItemSummary> items,
@@ -46,6 +49,7 @@ Future<CollectionSyncResult> syncCollectionItems({
   required DownloadService manager,
   required List<DownloadTask> queue,
   required DownloadMetadata Function(ItemSummary item) metadataFor,
+  required String syncKey,
 }) async {
   var moviesQueued = 0, episodesQueued = 0, skipped = 0, failed = 0;
 
@@ -54,6 +58,7 @@ Future<CollectionSyncResult> syncCollectionItems({
       case ItemKind.movie:
         if (manager.isDownloaded(item.ref) ||
             queue.any((t) => t.matches(item.ref))) {
+          await manager.keepForCollection(item.ref, syncKey);
           skipped++;
           continue;
         }
@@ -70,6 +75,7 @@ Future<CollectionSyncResult> syncCollectionItems({
             ),
           );
           moviesQueued++;
+          await manager.keepForCollection(item.ref, syncKey);
         } catch (e) {
           debugPrint('Failed to queue download for movie ${item.title}: $e');
           failed++;
@@ -82,6 +88,7 @@ Future<CollectionSyncResult> syncCollectionItems({
               season: season.ref,
               manager: manager,
               optionId: optionId,
+              syncKey: syncKey,
               metadataFor: (episode) => metadataFor(episode).withShow(
                 showId: item.ref.externalId,
                 showTitle: item.title,

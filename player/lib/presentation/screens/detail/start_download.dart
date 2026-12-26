@@ -44,7 +44,7 @@ Future<void> startItemDownload(
   if (option == null || !context.mounted) return;
 
   try {
-    await manager.start(
+    final task = await manager.start(
       DownloadRequest(
         ref: item,
         optionId: option.resolution,
@@ -54,13 +54,21 @@ Future<void> startItemDownload(
             (option.estimatedSize > 0 ? option.estimatedSize : null),
       ),
     );
-    if (context.mounted) {
+    if (!context.mounted) return;
+    final failure = task.failure;
+    if (task.isWaitingForStorage && failure != null) {
       showToast(
         context,
-        context.l10n.detailDownloadStarted,
-        kind: ToastKind.success,
+        context.l10n.downloadFailureText(failure),
+        kind: ToastKind.error,
       );
+      return;
     }
+    showToast(
+      context,
+      context.l10n.detailDownloadStarted,
+      kind: ToastKind.success,
+    );
   } catch (e) {
     if (context.mounted) {
       showToast(

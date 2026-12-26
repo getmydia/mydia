@@ -1,0 +1,373 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:player/core/downloads/device_space.dart';
+import 'package:player/core/downloads/download_service.dart';
+import 'package:player/core/downloads/storage_policy.dart';
+import 'package:player/domain/models/download.dart';
+import 'package:player/domain/models/download_failure.dart';
+import 'package:player/domain/models/download_plan.dart';
+import 'package:player/domain/models/download_request.dart';
+import 'package:player/domain/models/storage_settings.dart';
+import 'package:player/domain/sources/item.dart';
+
+import '../../test_utils/mydia_test_source.dart';
+import 'download_test_harness.dart';
+
+ItemRef _ref(String id) => testMydiaRef(ItemKind.movie, id);
+
+DownloadRequest _request(String id, {int? size}) => DownloadRequest(
+  ref: _ref(id),
+  optionId: '720p',
+  expectedBytes: size,
+  metadata: DownloadMetadata(title: id, mediaType: MediaType.movie),
+);
+
+void main() {
+  late DownloadHarness harness;
+  int? free;
+
+  Future<void> make({int body = 100}) async {
+    harness = await makeHarness(body: Uint8List(body), freeSpace: () => free);
+  }
+
+  setUp(() async {
+    free = null;
+    await make();
+  });
+  tearDown(() async => harness.dispose());
+
+  DownloadService service() => harness.service;
+
+  void limit(int? bytes, {bool cleanup = false, String policy = 'byDate'}) =>
+      service().applyStorageSettings(
+        StorageSettings(
+          maxStorageBytes: bytes,
+          autoCleanupEnabled: cleanup,
+          cleanupPolicyValue: policy,
+        ),
+      );
+
+  Future<void> have(
+    String id, {
+    int size = 100,
+    bool watched = false,
+    int day = 1,
+    int? playedDay,
+    String? syncKey,
+  }) async {
+    final path = '${harness.downloadDir.path}/$id.mp4';
+    await File(path).writeAsBytes(Uint8List(size));
+    await harness.database.saveMedia(
+      DownloadedMedia(
+        id: 'media-$id',
+        mediaId: id,
+        title: id,
+        quality: '720p',
+        filePath: path,
+        fileSize: size,
+        downloadedAt: DateTime(2026, 1, day),
+        sourceId: _ref(id).sourceId.value,
+        watched: watched,
+        lastPlayedAt: playedDay == null ? null : DateTime(2026, 2, playedDay),
+        syncKey: syncKey,
+      ),
+    );
+  }
+
+  Set<String> kept() =>
+      harness.database.getAllMedia().map((m) => m.mediaId).toSet();
+
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 100));
+
+  void expectWaiting(String id, DownloadFailureCode code) {
+    final task = harness.database.getTask(id)!;
+    expect(task.status, 'queued');
+    expect(task.failure?.code, code);
+    expect(task.isWaitingForStorage, isTrue);
+  }
+
+  group('the storage limit', () {
+    test('holds back a download that would go over it', () async {
+      await have('old');
+      limit(150);
+      final task = await service().start(_request('new', size: 100));
+      await settle();
+
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(harness.adapter.requests, isEmpty);
+      expect((await service().storageUsage()).waitingCount, 1);
+    });
+
+    test('lets it go on once space is freed', () async {
+      await have('old');
+      limit(150);
+      final task = await service().start(_request('new', size: 100));
+      await service().deleteDownload(_ref('old'));
+
+      await harness.waitForStatus(task.id, 'completed');
+      expect(harness.database.getTask(task.id)!.error, isNull);
+    });
+
+    test('lets it go on once the limit is raised', () async {
+      await have('old');
+      limit(150);
+      final task = await service().start(_request('new', size: 100));
+      limit(200);
+      await harness.waitForStatus(task.id, 'completed');
+    });
+
+    test('counts downloads that are still running', () async {
+      harness.resolver.gate = Completer<void>();
+      limit(150);
+      final first = await service().start(_request('a', size: 100));
+      final second = await service().start(_request('b', size: 100));
+
+      expect(first.status, 'downloading');
+      expectWaiting(second.id, DownloadFailureCode.storageLimit);
+      harness.resolver.gate!.complete();
+    });
+
+    test('does not admit two at once started together', () async {
+      harness.resolver.gate = Completer<void>();
+      limit(150);
+      final tasks = await Future.wait([
+        service().start(_request('a', size: 100)),
+        service().start(_request('b', size: 100)),
+      ]);
+      expect(tasks.map((t) => t.status), ['downloading', 'queued']);
+      harness.resolver.gate!.complete();
+    });
+
+    test('lets a smaller download pass one that does not fit', () async {
+      await have('old');
+      limit(200);
+      final big = await service().start(_request('big', size: 150));
+      final small = await service().start(_request('small', size: 100));
+      await harness.waitForStatus(small.id, 'completed');
+      expectWaiting(big.id, DownloadFailureCode.storageLimit);
+    });
+
+    test('says when a file can never fit, and cleans nothing for it', () async {
+      await have('seen', watched: true);
+      limit(150, cleanup: true);
+      final task = await service().start(_request('huge', size: 500));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageTooLarge);
+      expect(kept(), {'seen'});
+    });
+
+    test('stops one whose size was unknown when it started', () async {
+      await have('old');
+      limit(150);
+      final task = await service().start(_request('new'));
+      expect(task.status, 'downloading');
+      await harness.waitForStatus(task.id, 'queued');
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(harness.adapter.requests, hasLength(1));
+
+      limit(null);
+      await harness.waitForStatus(task.id, 'completed');
+      expect(harness.database.getMediaFor(_ref('new'))!.fileSize, 100);
+    });
+
+    test('applies to a paused download that is resumed', () async {
+      harness.resolver.gate = Completer<void>();
+      final task = await service().start(_request('new', size: 100));
+      await service().pauseDownload(task.id);
+      await have('old');
+      limit(150);
+      await settle();
+      await service().resumeDownload(task.id);
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      harness.resolver.gate!.complete();
+    });
+
+    test('counts what an unfinished download has on disk', () async {
+      await harness.database.saveTask(
+        DownloadTask(
+          id: 'half',
+          mediaId: 'half',
+          title: 'half',
+          quality: '720p',
+          status: 'paused',
+          fileSize: 100,
+          downloadedBytes: 40,
+          createdAt: DateTime(2026),
+        ),
+      );
+      final usage = await service().storageUsage();
+      expect(usage.usedBytes, 40);
+      expect(usage.queuedBytes, 60);
+    });
+  });
+
+  group('auto cleanup', () {
+    test('off, deletes nothing', () async {
+      await have('seen', watched: true);
+      limit(150);
+      final task = await service().start(_request('new', size: 100));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(kept(), {'seen'});
+    });
+
+    test('deletes watched downloads, oldest first, only as needed', () async {
+      await have('seen2', watched: true, day: 2, playedDay: 1);
+      await have('seen1', watched: true, day: 1, playedDay: 2);
+      await have('unseen', day: 1);
+      limit(300, cleanup: true);
+      final events = <StorageCleanup>[];
+      final sub = service().cleanups.listen(events.add);
+      final task = await service().start(_request('new', size: 100));
+      await harness.waitForStatus(task.id, 'completed');
+
+      expect(kept(), {'seen2', 'unseen', 'new'});
+      expect(
+        File('${harness.downloadDir.path}/seen1.mp4').existsSync(),
+        isFalse,
+      );
+      expect(events, [(count: 1, bytes: 100)]);
+      await sub.cancel();
+    });
+
+    test('goes by last played under the other policy', () async {
+      await have('seen2', watched: true, day: 2, playedDay: 1);
+      await have('seen1', watched: true, day: 1, playedDay: 2);
+      limit(200, cleanup: true, policy: 'lru');
+      final task = await service().start(_request('new', size: 100));
+      await harness.waitForStatus(task.id, 'completed');
+      expect(kept(), {'seen1', 'new'});
+    });
+
+    test('never deletes an unwatched download', () async {
+      await have('unseen');
+      limit(150, cleanup: true);
+      final task = await service().start(_request('new', size: 100));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(kept(), {'unseen'});
+    });
+
+    test('deletes nothing when that would still not be enough', () async {
+      await have('seen', size: 10, watched: true);
+      await have('unseen');
+      limit(150, cleanup: true);
+      final task = await service().start(_request('new', size: 100));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(kept(), {'seen', 'unseen'});
+    });
+
+    test('keeps a synced collection while it is synced', () async {
+      await have('synced', watched: true, syncKey: 'k');
+      var active = true;
+      service().setSyncedCollections((key) => key == 'k' && active);
+      limit(150, cleanup: true);
+      final task = await service().start(_request('new', size: 100));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+
+      active = false;
+      await service().resumeDownload(task.id);
+      await harness.waitForStatus(task.id, 'completed');
+      expect(kept(), {'new'});
+    });
+
+    test('waits for a download that is playing', () async {
+      await have('playing');
+      limit(150, cleanup: true);
+      await service().beginPlayback(_ref('playing'));
+      await service().markWatched(_ref('playing'));
+      final task = await service().start(_request('new', size: 100));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(kept(), {'playing'});
+
+      service().endPlayback(_ref('playing'));
+      await harness.waitForStatus(task.id, 'completed');
+      expect(kept(), {'new'});
+    });
+
+    test('opening a watched download again keeps it', () async {
+      await have('seen', watched: true);
+      await service().beginPlayback(_ref('seen'));
+      service().endPlayback(_ref('seen'));
+      final media = harness.database.getMediaFor(_ref('seen'))!;
+      expect(media.watched, isFalse);
+      expect(media.lastPlayedAt, harness.clock.now);
+    });
+
+    test('trims to a limit that was lowered', () async {
+      await have('seen1', watched: true, day: 1);
+      await have('seen2', watched: true, day: 2);
+      await have('unseen');
+      limit(200, cleanup: true);
+      await settle();
+      expect(kept(), {'seen2', 'unseen'});
+    });
+
+    test('removing watched downloads by hand leaves the rest', () async {
+      await have('seen', watched: true);
+      await have('unseen');
+      expect((await service().storageUsage()).watchedBytes, 100);
+      expect(await service().removeWatchedDownloads(), (count: 1, bytes: 100));
+      expect(kept(), {'unseen'});
+    });
+  });
+
+  group('the device', () {
+    test('holds a download it has no room for, until it has', () async {
+      free = deviceReserveBytes + 50;
+      final task = await service().start(_request('new', size: 100));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.deviceFull);
+
+      free = deviceReserveBytes + 100;
+      // The sweep that runs when the app resumes.
+      await service().recoverStuckDownloads();
+      await harness.waitForStatus(task.id, 'completed');
+    });
+
+    test('a write to a full disk pauses the download and says why', () async {
+      final path = '${harness.downloadDir.path}/full.mp4';
+      await Link(path).create('/dev/full');
+      await harness.database.saveTask(
+        DownloadTask(
+          id: 'full',
+          mediaId: 'full',
+          title: 'full',
+          quality: '720p',
+          status: 'paused',
+          filePath: path,
+          createdAt: DateTime(2026),
+        ),
+      );
+      harness.resolver.plan = (_) =>
+          const DirectFile(url: testFileUrl, extension: 'mp4');
+      await service().resumeDownload('full');
+      await settle();
+      final task = harness.database.getTask('full')!;
+      expect(task.status, 'paused');
+      expect(task.failure?.code, DownloadFailureCode.deviceFull);
+      expect(harness.adapter.requests, hasLength(1));
+    }, skip: Platform.isLinux ? false : 'needs /dev/full');
+
+    test('free space matches what df reports', () async {
+      final dir = harness.downloadDir.path;
+      final df = await Process.run('df', ['-B1', '--output=avail', dir]);
+      final expected = int.parse('${df.stdout}'.trim().split('\n').last);
+      final actual = deviceFreeBytes(dir)!;
+      expect((actual - expected).abs(), lessThan(1 << 30));
+      expect(deviceFreeBytes('$dir/missing'), isNull);
+    }, skip: Platform.isLinux ? false : 'needs GNU df');
+  });
+
+  test('the switch that never worked does not turn cleanup on', () {
+    expect(StorageSettings.defaultSettings.autoCleanupEnabled, isFalse);
+  });
+}

@@ -139,6 +139,9 @@ extension AppFormatters on AppLocalizations {
       DownloadFailureCode.jobGone => downloadsFailureJobGone,
       DownloadFailureCode.signInExpired => sourceErrorUnauthorized,
       DownloadFailureCode.itemGone => sourceErrorNotFound,
+      DownloadFailureCode.storageLimit => downloadsWaitingLimit,
+      DownloadFailureCode.storageTooLarge => downloadsWaitingTooLarge,
+      DownloadFailureCode.deviceFull => downloadsWaitingDevice,
       DownloadFailureCode.unknown => failure.detail ?? downloadsFailedFallback,
     };
   }

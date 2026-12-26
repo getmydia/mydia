@@ -26,6 +26,7 @@ import '../../domain/sources/source_error.dart';
 import '../../l10n/l10n.dart';
 import '../sources/source.dart';
 import '../storage/app_hive.dart';
+import 'device_space.dart';
 import 'download_notification_service.dart';
 import 'download_notification_text.dart';
 import 'download_recovery.dart';
@@ -33,6 +34,7 @@ import 'download_service.dart';
 import 'download_job_service.dart';
 import 'download_speed_tracker.dart';
 import 'range_fetch.dart';
+import 'storage_policy.dart';
 
 /// Downloads are fully supported on native platforms.
 const bool isDownloadSupported = true;
@@ -53,10 +55,12 @@ DownloadService createNativeDownloadService({
   HttpClientAdapter? httpAdapter,
   Future<String> Function()? downloadDirectory,
   DateTime Function()? clock,
+  int? Function(String directory) freeSpace = deviceFreeBytes,
 }) => _NativeDownloadService(
   httpAdapter: httpAdapter,
   downloadDirectory: downloadDirectory,
   clock: clock,
+  freeSpace: freeSpace,
 );
 
 /// Get the native download database implementation.
@@ -210,12 +214,15 @@ class _NativeDownloadService implements DownloadService {
   );
   final Future<String> Function()? _downloadDirectoryOverride;
   final DateTime Function() _clock;
+  final int? Function(String directory) _readFreeSpace;
 
   _NativeDownloadService({
     HttpClientAdapter? httpAdapter,
     Future<String> Function()? downloadDirectory,
     DateTime Function()? clock,
-  }) : _downloadDirectoryOverride = downloadDirectory,
+    required int? Function(String directory) freeSpace,
+  }) : _readFreeSpace = freeSpace,
+       _downloadDirectoryOverride = downloadDirectory,
        _clock = clock ?? DateTime.now {
     if (httpAdapter != null) {
       _dio.httpClientAdapter = httpAdapter;
@@ -260,6 +267,260 @@ class _NativeDownloadService implements DownloadService {
     _maxConcurrentDownloads = maxConcurrentDownloads;
     _autoStartQueued = autoStartQueued;
     if (_autoStartQueued) _processQueue();
+  }
+
+  // Storage management
+
+  StorageSettings _storage = StorageSettings.defaultSettings;
+  bool Function(String syncKey) _isSyncActive = (_) => true;
+
+  /// Items open in the player, with how many players hold each: the next
+  /// screen can open an item before the last one lets go of it.
+  final Map<ItemRef, int> _inUse = {};
+  final StreamController<StorageCleanup> _cleanupController =
+      StreamController<StorageCleanup>.broadcast();
+
+  /// The downloads directory once known, for reading the free space.
+  String? _spaceDirectory;
+
+  /// Everything that claims a slot or space runs one at a time through here,
+  /// so two downloads can never both be admitted on the same free bytes.
+  Future<void> _admission = Future.value();
+
+  Future<T> _exclusive<T>(Future<T> Function() body) {
+    final run = _admission.then((_) => body());
+    _admission = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  @override
+  void applyStorageSettings(StorageSettings settings) {
+    _storage = settings;
+    _runInBackground(() async {
+      await _pathsReady;
+      await _exclusive(_trimToLimit);
+      await _processQueue();
+    }(), 'apply storage settings');
+  }
+
+  @override
+  void setSyncedCollections(bool Function(String syncKey) isActive) {
+    _isSyncActive = isActive;
+  }
+
+  @override
+  Stream<StorageCleanup> get cleanups => _cleanupController.stream;
+
+  int? _freeBytes() {
+    final directory = _spaceDirectory;
+    return directory == null ? null : _readFreeSpace(directory);
+  }
+
+  Future<void> _findSpaceDirectory() async {
+    if (_spaceDirectory != null) return;
+    try {
+      _spaceDirectory = await _getDownloadDirectory();
+    } catch (e) {
+      debugPrint('[DownloadService] No downloads directory: $e');
+    }
+  }
+
+  /// Watched downloads that may go without asking.
+  List<RemovableDownload> _removable({ItemRef? except}) => removableDownloads(
+    media: _database?.getAllMedia() ?? const [],
+    policy: _storage.cleanupPolicy,
+    isProtected: (m) {
+      final syncKey = m.syncKey;
+      return _inUse.keys.any(m.matches) ||
+          (except != null && m.matches(except)) ||
+          (syncKey != null && _isSyncActive(syncKey));
+    },
+  );
+
+  StorageGap? _gapFor(DownloadTask task) => storageGap(
+    task: task,
+    media: _database!.getAllMedia(),
+    tasks: _database!.getAllTasks(),
+    settings: _storage,
+    freeBytes: _freeBytes(),
+  );
+
+  /// Why [task] has to wait, or null when there is room for it, deleting
+  /// watched downloads first when the viewer allows that. Runs inside
+  /// [_exclusive].
+  Future<DownloadFailure?> _makeRoom(DownloadTask task) async {
+    await _findSpaceDirectory();
+    var gap = _gapFor(task);
+    if (gap != null &&
+        gap.code != DownloadFailureCode.storageTooLarge &&
+        _storage.autoCleanupEnabled) {
+      // Twice, because the limit can hide a device that is short as well.
+      for (var pass = 0; pass < 2 && gap != null; pass++) {
+        final chosen = chooseRemovals(
+          _removable(except: task.itemRef),
+          gap.bytes,
+        );
+        if (chosen.isEmpty) break;
+        await _removeWatched(chosen);
+        gap = _gapFor(task);
+      }
+    }
+    return gap?.failure;
+  }
+
+  /// Brings finished downloads back under a limit that was just lowered.
+  Future<void> _trimToLimit() async {
+    if (_database == null || _disposed) return;
+    if (!_storage.autoCleanupEnabled || !_storage.hasLimit) return;
+    final over = _measure().usedBytes - _storage.maxStorageBytes!;
+    if (over <= 0) return;
+    await _removeWatched(chooseRemovals(_removable(), over, partial: true));
+  }
+
+  Future<void> _removeWatched(List<RemovableDownload> items) async {
+    final removed = await _deleteItems(items);
+    if (removed.count > 0 && !_cleanupController.isClosed) {
+      _cleanupController.add(removed);
+    }
+  }
+
+  Future<StorageCleanup> _deleteItems(List<RemovableDownload> items) async {
+    var count = 0, bytes = 0;
+    for (final item in items) {
+      // It may have been opened while an earlier one was being deleted.
+      if (_inUse.containsKey(item.ref)) continue;
+      await _deleteItem(item.ref);
+      count++;
+      bytes += item.bytes;
+    }
+    return (count: count, bytes: bytes);
+  }
+
+  @override
+  Future<StorageUsage> storageUsage() async {
+    await _findSpaceDirectory();
+    return _measure();
+  }
+
+  StorageUsage _measure() => measureStorage(
+    media: _database?.getAllMedia() ?? const [],
+    tasks: _database?.getAllTasks() ?? const [],
+    watchedBytes: _removable().fold(0, (sum, item) => sum + item.bytes),
+    freeBytes: _freeBytes(),
+  );
+
+  @override
+  Future<StorageCleanup> removeWatchedDownloads() async {
+    final removed = await _exclusive(() => _deleteItems(_removable()));
+    _runInBackground(_processQueue(), 'process queue');
+    return removed;
+  }
+
+  @override
+  Future<StorageCleanup> deleteAllDownloads() async {
+    if (_database == null) return (count: 0, bytes: 0);
+    final media = _database!.getAllMedia();
+    final items = {for (final m in media) m.itemRef};
+    for (final ref in items) {
+      await _deleteItem(ref);
+    }
+    _runInBackground(_processQueue(), 'process queue');
+    return (
+      count: items.length,
+      bytes: media.fold(0, (sum, m) => sum + m.fileSize),
+    );
+  }
+
+  Future<void> _updateMedia(
+    ItemRef ref,
+    DownloadedMedia Function(DownloadedMedia) change,
+  ) async {
+    final db = _database;
+    if (db == null || _disposed) return;
+    for (final media in db.getAllMedia().where((m) => m.matches(ref))) {
+      await db.saveMedia(change(media));
+    }
+  }
+
+  @override
+  Future<void> beginPlayback(ItemRef ref) {
+    _inUse.update(ref, (n) => n + 1, ifAbsent: () => 1);
+    // Unwatched again until it is played to the end this time too.
+    return _updateMedia(
+      ref,
+      (m) => m.copyWith(lastPlayedAt: _clock(), watched: false),
+    );
+  }
+
+  @override
+  Future<void> markWatched(ItemRef ref) =>
+      _updateMedia(ref, (m) => m.copyWith(watched: true));
+
+  @override
+  void endPlayback(ItemRef ref) {
+    final holders = (_inUse[ref] ?? 0) - 1;
+    if (holders > 0) {
+      _inUse[ref] = holders;
+      return;
+    }
+    _inUse.remove(ref);
+    // A watched download is now free to go for one that is waiting.
+    if (!_disposed) _runInBackground(_processQueue(), 'process queue');
+  }
+
+  @override
+  Future<void> keepForCollection(ItemRef ref, String syncKey) async {
+    final db = _database;
+    if (db == null) return;
+    for (final task in db.getAllTasks()) {
+      if (!task.matches(ref) || task.syncKey == syncKey) continue;
+      await db.saveTask(task.copyWith(syncKey: syncKey));
+    }
+    for (final media in db.getAllMedia()) {
+      if (!media.matches(ref) || media.syncKey == syncKey) continue;
+      await db.saveMedia(media.copyWith(syncKey: syncKey));
+    }
+  }
+
+  /// Saves [next] as running when there is a slot and room for it, else as
+  /// queued with the reason. The only way a task becomes running. Null when
+  /// its row changed meanwhile (a pause, a cancel), whose word stands. Runs
+  /// inside [_exclusive].
+  Future<DownloadTask?> _claim(
+    DownloadTask next, {
+    required bool waitForSlot,
+  }) async {
+    final db = _database!;
+    final before = db.getTask(next.id)?.status;
+    final lackedSpace = next.failure?.isStorage ?? false;
+
+    DownloadTask claimed;
+    if (waitForSlot && !hasAvailableSlots()) {
+      claimed = next.copyWith(status: 'queued', clearError: lackedSpace);
+    } else {
+      final block = await _makeRoom(next);
+      if (_disposed || db.getTask(next.id)?.status != before) return null;
+      if (block != null) {
+        final error = block.encode();
+        // Already waiting for this: a save would only stir the listeners.
+        if (next.status == 'queued' &&
+            next.error == error &&
+            identical(db.getTask(next.id), next)) {
+          return next;
+        }
+        claimed = next.copyWith(status: 'queued', error: error);
+      } else {
+        // Claimed as downloading so the loop holds its slot from the start.
+        claimed = next.copyWith(
+          status: 'downloading',
+          lastProgressAt: _clock(),
+          clearError: lackedSpace,
+        );
+      }
+    }
+    await db.saveTask(claimed);
+    _emit(claimed);
+    return claimed;
   }
 
   /// Get the number of currently active downloads.
@@ -317,28 +578,32 @@ class _NativeDownloadService implements DownloadService {
     // Clean up any cancelled tokens before checking slots
     await _reapCancelledTokens();
 
-    while (hasAvailableSlots()) {
-      // Get queued tasks sorted by creation date (FIFO)
-      // Only pick up 'queued' tasks - 'transcoding' tasks are already actively
-      // managed by _runTask and should not be restarted.
-      final queuedTasks =
-          _database!.getAllTasks().where((t) => t.status == 'queued').toList()
-            ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    await _exclusive(() async {
+      // Waiting for space; a smaller one behind them may still fit.
+      final held = <String>{};
+      while (!_disposed && hasAvailableSlots()) {
+        // Get queued tasks sorted by creation date (FIFO)
+        // Only pick up 'queued' tasks - 'transcoding' tasks are already
+        // actively managed by _runTask and should not be restarted.
+        final queuedTasks =
+            _database!
+                .getAllTasks()
+                .where((t) => t.status == 'queued' && !held.contains(t.id))
+                .toList()
+              ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
-      if (queuedTasks.isEmpty) break;
+        if (queuedTasks.isEmpty) break;
 
-      // Start the first queued task
-      final task = queuedTasks.first;
-      // Claimed as downloading so the loop holds its slot from the start;
-      // otherwise a slow resolve lets this loop launch every queued task.
-      final pendingTask = task.copyWith(
-        status: 'downloading',
-        lastProgressAt: _clock(),
-      );
-      await _database!.saveTask(pendingTask);
-
-      _runInBackground(_runTask(pendingTask), 'download ${pendingTask.id}');
-    }
+        // Start the first queued task
+        final task = queuedTasks.first;
+        final claimed = await _claim(task, waitForSlot: true);
+        if (claimed == null || claimed.status != 'downloading') {
+          held.add(task.id);
+          continue;
+        }
+        _runInBackground(_runTask(claimed), 'download ${claimed.id}');
+      }
+    });
   }
 
   /// Runs a long-lived task without blocking the caller. Each of these methods
@@ -594,6 +859,10 @@ class _NativeDownloadService implements DownloadService {
     } finally {
       _sweepInFlight = false;
     }
+    // Space may have been freed outside the app since the last look.
+    if (_database!.getAllTasks().any((t) => t.isWaitingForStorage)) {
+      _runInBackground(_processQueue(), 'process queue');
+    }
   }
 
   Future<void> _applyRecovery(DownloadTask task, RecoveryAction action) async {
@@ -619,14 +888,20 @@ class _NativeDownloadService implements DownloadService {
         await restartDownload(task.id);
 
       case RecoveryAction.resume:
-        // Claimed as downloading so the loop holds its slot from the start.
-        final claimed = task.copyWith(
-          status: 'downloading',
-          recoveryAttempts: task.recoveryAttempts + 1,
-          lastProgressAt: _clock(),
+        final claimed = await _exclusive(
+          () => _claim(
+            task.copyWith(recoveryAttempts: task.recoveryAttempts + 1),
+            waitForSlot: false,
+          ),
         );
-        await _database!.saveTask(claimed);
-        _emit(claimed);
+        if (claimed == null) return;
+        if (claimed.status != 'downloading') {
+          // Waiting for space is not a failed attempt.
+          await _database!.saveTask(
+            claimed.copyWith(recoveryAttempts: task.recoveryAttempts),
+          );
+          return;
+        }
 
         // Not awaited, so the sweep is not held for a whole transfer.
         _runInBackground(
@@ -767,6 +1042,14 @@ class _NativeDownloadService implements DownloadService {
       // Combine all valid paths
       final validPaths = {...validCompletedPaths, ...activeTaskPaths};
 
+      // A failed task's partial goes below, so it no longer takes up space.
+      for (final task in _database!.getAllTasks()) {
+        if (task.status != 'failed' || (task.downloadedBytes ?? 0) == 0) {
+          continue;
+        }
+        await _database!.saveTask(task.copyWith(downloadedBytes: 0));
+      }
+
       // List all files in download directory and delete orphans
       await for (final entity in downloadDir.list()) {
         if (entity is File) {
@@ -839,7 +1122,10 @@ class _NativeDownloadService implements DownloadService {
   Future<DownloadTask> start(DownloadRequest request) async {
     if (_database == null) throw StateError('Database not initialized');
     await _reapCancelledTokens();
+    return _exclusive(() => _startExclusive(request));
+  }
 
+  Future<DownloadTask> _startExclusive(DownloadRequest request) async {
     // One task per item: a second would fetch the same file twice and, for a
     // transcode, share its server job, so cancelling one kills the other.
     for (final existing in _database!.getAllTasks()) {
@@ -852,7 +1138,7 @@ class _NativeDownloadService implements DownloadService {
           _emit(queued);
           return queued;
         }
-        await resumeDownload(existing.id);
+        await _resumeExclusive(existing.id);
         return _database!.getTask(existing.id) ?? existing;
       }
       // This start is the retry of one that failed.
@@ -860,7 +1146,6 @@ class _NativeDownloadService implements DownloadService {
     }
 
     final m = request.metadata;
-    final shouldQueue = !hasAvailableSlots();
     final now = DateTime.now();
     final task = DownloadTask(
       id:
@@ -890,14 +1175,12 @@ class _NativeDownloadService implements DownloadService {
       fileSize: request.expectedBytes,
       createdAt: now,
       lastProgressAt: _clock(),
-      // Counts against the concurrency limit from the first moment, so a
-      // bulk start cannot overrun it before the loops report in.
-      status: shouldQueue ? 'queued' : 'downloading',
     );
-    await _database!.saveTask(task);
-    _emit(task);
-    if (!shouldQueue) _runInBackground(_runTask(task), 'download ${task.id}');
-    return task;
+    final claimed = await _claim(task, waitForSlot: true) ?? task;
+    if (claimed.status == 'downloading') {
+      _runInBackground(_runTask(claimed), 'download ${claimed.id}');
+    }
+    return claimed;
   }
 
   /// Runs [task] from wherever it stands to done: resolve the plan, see a
@@ -929,6 +1212,14 @@ class _NativeDownloadService implements DownloadService {
       current = next;
       await _database!.saveTask(next);
       _emit(next);
+    }
+
+    // The size is often only learnt here, and a transcode's keeps growing, so
+    // what was admitted is measured again as it becomes known.
+    Future<void> ensureRoom() async {
+      if (superseded() || _gapFor(current) == null) return;
+      final block = await _exclusive(() async => _makeRoom(current));
+      if (block != null && !superseded()) throw _OutOfRoom(block);
     }
 
     // Progress saves are throttled, so a task that leaves the fetch loop by a
@@ -1078,6 +1369,7 @@ class _NativeDownloadService implements DownloadService {
       );
       final disk = File(path);
       diskFile = disk;
+      await ensureRoom();
 
       var reResolved = false;
       const maxTransientRetries = 3;
@@ -1113,6 +1405,7 @@ class _NativeDownloadService implements DownloadService {
                 recoveryAttempts: 0,
               ),
             );
+            await ensureRoom();
           }
 
           final result = await fetchRange(
@@ -1223,14 +1516,39 @@ class _NativeDownloadService implements DownloadService {
         fileSize: size,
         completedAt: DateTime.now(),
       );
-      await _database!.saveTask(done);
+      // The media row first, so the bytes are counted at every moment and
+      // whoever sees the task completed finds its download.
       await _database!.saveMedia(DownloadedMedia.fromTask(done));
+      await _database!.saveTask(done);
 
       _emit(done);
 
       // Best-effort, and deliberately not awaited: the download is already on
       // disk and must not be delayed or failed by an image fetch.
       unawaited(_saveArtwork(done));
+    } on _OutOfRoom catch (e) {
+      // Queued with its bytes kept: it goes on from them once there is room.
+      await save(
+        await withDiskProgress(
+          current.copyWith(status: 'queued', error: e.failure.encode()),
+        ),
+      );
+    } on FileSystemException catch (e) {
+      // Paused, not queued, when the device is full: free space cannot be
+      // read everywhere, and the queue would run into the same wall at once.
+      final full = isDiskFull(e);
+      await save(
+        await withDiskProgress(
+          current.copyWith(
+            status: full ? 'paused' : 'failed',
+            error:
+                (full
+                        ? const DownloadFailure(DownloadFailureCode.deviceFull)
+                        : DownloadFailure.text(e.osError?.message ?? e.message))
+                    .encode(),
+          ),
+        ),
+      );
     } on _ParkTask catch (e) {
       final before = attemptsBeforeClaim;
       await save(
@@ -1330,8 +1648,10 @@ class _NativeDownloadService implements DownloadService {
     _speedTracker.clearTask(taskId);
 
     // Re-read: a progress tick may have landed since the read above.
-    final pausedTask = (_database!.getTask(taskId) ?? task).copyWith(
+    final latest = _database!.getTask(taskId) ?? task;
+    final pausedTask = latest.copyWith(
       status: 'paused',
+      clearError: latest.failure?.isStorage ?? false,
     );
     await _database!.saveTask(pausedTask);
     _emit(pausedTask);
@@ -1343,16 +1663,21 @@ class _NativeDownloadService implements DownloadService {
   @override
   Future<void> resumeDownload(String taskId) async {
     if (_database == null) return;
+    await _exclusive(() => _resumeExclusive(taskId));
+  }
 
+  Future<void> _resumeExclusive(String taskId) async {
     final task = _database!.getTask(taskId);
-    if (task == null || !_resumableStatuses.contains(task.status)) return;
+    if (task == null) return;
+    // A task waiting for space can be tried again by hand, which is the only
+    // way on when queued downloads do not start by themselves.
+    if (!_resumableStatuses.contains(task.status) &&
+        !task.isWaitingForStorage) {
+      return;
+    }
 
-    final resumed = task.copyWith(
-      status: 'downloading',
-      lastProgressAt: _clock(),
-    );
-    await _database!.saveTask(resumed);
-    _emit(resumed);
+    final resumed = await _claim(task, waitForSlot: false);
+    if (resumed == null || resumed.status != 'downloading') return;
     _runInBackground(_runTask(resumed), 'resume $taskId');
   }
 
@@ -1475,7 +1800,6 @@ class _NativeDownloadService implements DownloadService {
       }
     }
 
-    final queue = queueWhenFull && !hasAvailableSlots();
     final cleared = task.copyWith(
       progress: 0.0,
       transcodeProgress: 0.0,
@@ -1487,20 +1811,24 @@ class _NativeDownloadService implements DownloadService {
       clearFilePath: true,
       clearTranscodeJobId: true,
       isProgressive: false,
-      // Holds its slot from the first moment, like start().
-      status: queue ? 'queued' : 'downloading',
     );
 
-    await _database!.saveTask(cleared);
-    _emit(cleared);
-    if (queue) return;
-    _runInBackground(_runTask(cleared), 'restart $taskId');
+    final claimed = await _exclusive(
+      () => _claim(cleared, waitForSlot: queueWhenFull),
+    );
+    if (claimed == null || claimed.status != 'downloading') return;
+    _runInBackground(_runTask(claimed), 'restart $taskId');
   }
 
   @override
   Future<void> deleteDownload(ItemRef ref) async {
     if (_database == null) return;
+    await _deleteItem(ref);
+    // A download waiting for space may fit now.
+    _runInBackground(_processQueue(), 'process queue');
+  }
 
+  Future<void> _deleteItem(ItemRef ref) async {
     // Every copy: an item can have more than one from before start() refused
     // a second download of it.
     final copies = _database!
@@ -1553,6 +1881,7 @@ class _NativeDownloadService implements DownloadService {
     for (final task in failedTasks) {
       await _dismissFailed(task);
     }
+    _runInBackground(_processQueue(), 'process queue');
 
     return failedTasks.length;
   }
@@ -1770,6 +2099,7 @@ class _NativeDownloadService implements DownloadService {
     _notificationProgressSub?.cancel();
     _notificationService.stopService();
     _progressController.close();
+    _cleanupController.close();
   }
 }
 
@@ -1824,6 +2154,13 @@ class _ParkTask implements Exception {
   /// False when the park says nothing about the download itself (its source
   /// is unreachable), so the sweep's claim is handed back.
   final bool countsAsAttempt;
+}
+
+/// The task outgrew the space there is. Stops the fetch from inside its
+/// progress callback.
+class _OutOfRoom implements FetchStopped {
+  const _OutOfRoom(this.failure);
+  final DownloadFailure failure;
 }
 
 /// The task cannot finish. [permanent] stops the sweep retrying it.

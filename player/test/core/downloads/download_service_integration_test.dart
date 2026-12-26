@@ -6,11 +6,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:player/core/downloads/download_service_native.dart';
-import 'package:player/core/downloads/storage_quota_providers.dart';
 import 'package:player/domain/models/download.dart';
 import 'package:player/domain/models/download_plan.dart';
 import 'package:player/domain/models/download_request.dart';
-import 'package:player/domain/models/storage_settings.dart';
 import 'package:player/domain/sources/item.dart';
 
 import 'download_test_harness.dart';
@@ -378,7 +376,7 @@ void main() {
     expect(paths.where((path) => File(path).existsSync()), isEmpty);
   });
 
-  test('a storage cleanup counts every copy it removes', () async {
+  test('deleting everything counts every copy it removes', () async {
     for (final (i, item) in ['twice', 'other', 'twice', 'kept'].indexed) {
       await harness.database.saveMedia(
         DownloadedMedia(
@@ -394,13 +392,10 @@ void main() {
       );
     }
 
-    final freed = await StorageCleanupService(
-      harness.database,
-      harness.service,
-    ).cleanup(targetBytes: 30, policy: CleanupPolicy.byDate);
+    final removed = await harness.service.deleteAllDownloads();
 
-    expect(freed, 30);
-    expect(harness.database.getAllMedia().map((m) => m.mediaId), ['kept']);
+    expect(removed, (count: 3, bytes: 40));
+    expect(harness.database.getAllMedia(), isEmpty);
   });
 
   group('when the app container moved', () {

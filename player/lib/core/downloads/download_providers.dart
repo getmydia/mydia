@@ -3,15 +3,18 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../domain/models/download.dart';
 import '../../domain/models/download_settings.dart';
+import '../../domain/models/storage_settings.dart';
 import '../../domain/sources/item.dart';
 import '../../domain/sources/source_error.dart';
 import '../sources/capabilities.dart';
 import '../sources/source.dart';
 import '../sources/sources_providers.dart';
+import 'collection_sync_providers.dart';
 import 'download_service.dart';
 import 'download_speed_tracker.dart';
 
 import 'download_queue_providers.dart';
+import 'storage_quota_providers.dart';
 
 part 'download_providers.g.dart';
 
@@ -68,6 +71,24 @@ Future<DownloadService> downloadManager(Ref ref) async {
     final settings = next.value;
     if (settings != null) pushSettings(settings);
   });
+
+  // Before the resolver, which starts queued downloads: none may start
+  // without the limit. Read and listened to for the same reason as above.
+  void pushStorage(StorageSettings settings) =>
+      service.applyStorageSettings(settings);
+
+  pushStorage(await ref.read(storageSettingsProvider.future));
+  ref.listen(storageSettingsProvider, (_, next) {
+    final settings = next.value;
+    if (settings != null) pushStorage(settings);
+  });
+
+  // Until the box has loaded, every collection counts as synced: keeping a
+  // download too long is harmless, deleting one is not.
+  service.setSyncedCollections(
+    (key) =>
+        ref.read(collectionSyncBoxProvider).value?.containsKey(key) ?? true,
+  );
 
   // ref.read inside the closure is deliberate. Watching sources would rebuild
   // this keep-alive provider and dispose the service, cancelling every download.

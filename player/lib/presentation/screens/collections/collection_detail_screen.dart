@@ -457,6 +457,7 @@ class _CollectionDownloadButtonState
         manager: manager,
         queue: manager.getActiveDownloads(),
         metadataFor: summaryDownloadMetadata,
+        syncKey: collectionSyncKey(widget.sourceId.value, widget.collectionId),
       );
 
       // Save sync config

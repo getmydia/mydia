@@ -87,6 +87,13 @@ class _RecordingService extends Fake implements DownloadService {
   @override
   bool isDownloaded(ItemRef ref) => downloaded.contains(ref.externalId);
 
+  /// Item id to the sync key it was marked with.
+  final kept = <String, String>{};
+
+  @override
+  Future<void> keepForCollection(ItemRef ref, String syncKey) async =>
+      kept[ref.externalId] = syncKey;
+
   @override
   Future<DownloadTask> start(DownloadRequest request) async {
     requests.add(request);
@@ -185,6 +192,7 @@ void main() {
         manager: service,
         queue: const [],
         metadataFor: summaryDownloadMetadata,
+        syncKey: 'sync-key',
       );
 
       expect(result.moviesQueued, 1);
@@ -200,6 +208,11 @@ void main() {
       ]);
       expect(service.requests.every((r) => r.optionId == '720p'), isTrue);
       expect(source.childCalls, ['s1', 'se1', 'se2']);
+      // The one that was already here too: cleanup must leave it alone.
+      expect(service.kept, {
+        for (final id in ['m1', 'm2', 'e11', 'e12', 'e21', 'e22'])
+          id: 'sync-key',
+      });
     },
   );
 
@@ -213,6 +226,7 @@ void main() {
       manager: service,
       queue: const [],
       metadataFor: summaryDownloadMetadata,
+      syncKey: 'sync-key',
     );
 
     expect((result.moviesQueued, result.episodesQueued), (1, 3));
@@ -243,6 +257,7 @@ void main() {
       manager: service,
       queue: [queued],
       metadataFor: summaryDownloadMetadata,
+      syncKey: 'sync-key',
     );
 
     expect((result.moviesQueued, result.skipped), (1, 1));
@@ -259,6 +274,7 @@ void main() {
       manager: service,
       queue: const [],
       metadataFor: summaryDownloadMetadata,
+      syncKey: 'sync-key',
     );
 
     final metadata = service.requests.first.metadata;
@@ -276,6 +292,7 @@ void main() {
       manager: _RecordingService(),
       queue: const [],
       metadataFor: summaryDownloadMetadata,
+      syncKey: 'sync-key',
     );
 
     expect(

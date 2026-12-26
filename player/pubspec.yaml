@@ -78,6 +78,7 @@ dependencies:
   # itself. Plain Dart rather than a Flutter plugin, so it adds no platform
   # channel and no build step, and it is only constructed inside the sandbox.
   dbus: ^0.8.1
+  ffi: ^2.1.0
   path_provider: ^2.1.6
   dart_cast: 0.8.1
   bonsoir: ^7.1.6

@@ -4185,10 +4185,6 @@
     "@downloadsSettingsCleanupPolicy": {
         "description": "Label of the dropdown that picks which downloads auto cleanup deletes first."
     },
-    "downloadsSettingsCleanUpNow": "Očisti odmah",
-    "@downloadsSettingsCleanUpNow": {
-        "description": "Button in storage settings that deletes all downloaded media after a confirmation."
-    },
     "playerLoadFailed": "Učitavanje videa nije uspjelo",
     "@playerLoadFailed": {
         "description": "Heading of the player's error screen, above the reason playback could not start."

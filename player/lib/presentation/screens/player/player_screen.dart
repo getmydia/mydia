@@ -83,6 +83,7 @@ import '../../../core/cast/cast_providers.dart';
 import '../../../core/cast/cast_session_manager.dart';
 import '../../../core/cast/cast_target.dart';
 import '../../../core/downloads/download_providers.dart';
+import '../../../core/downloads/download_service.dart' show DownloadService;
 import '../../../l10n/l10n.dart';
 import '../../widgets/glass/osd_glass.dart';
 import '../../widgets/resume_dialog.dart';
@@ -550,6 +551,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// writes locally for; streaming playback writes straight to the server,
   /// which is reachable by definition.
   bool _isDownloadedSource = false;
+
+  /// The downloaded copy this screen holds, so storage cleanup leaves it
+  /// alone. Kept with its service because `dispose` cannot read a provider.
+  ({DownloadService downloads, ItemRef item})? _heldDownload;
+  bool _heldDownloadWatched = false;
 
   /// Captured in [initState] rather than read from `dispose()`: by the time
   /// `dispose()` runs the widget's element may already be defunct, and
@@ -1907,6 +1913,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // Each load branch sets these again; a load that stops early (an error
     // before its branch) must not keep the previous file's answer.
     _isDownloadedSource = false;
+    _releaseDownload();
     _progressStore = null;
     _progressService?.dispose();
     _progressService = null;
@@ -2016,6 +2023,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _isDirectPlay = true;
 
         _isDownloadedSource = true;
+        _holdDownload();
         try {
           _progressStore = await ref.read(playbackProgressStoreProvider.future);
         } catch (e) {
@@ -2099,6 +2107,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _isDirectPlay = true;
 
           _isDownloadedSource = true;
+          _holdDownload();
           try {
             _progressStore = await ref.read(
               playbackProgressStoreProvider.future,
@@ -3986,6 +3995,37 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// the previous download backend received a full absolute path as a relative
   /// directory, causing doubled paths. This tries the stored path first,
   /// then checks alternative locations.
+  void _holdDownload() {
+    final downloads = ref.read(downloadManagerProvider).value;
+    if (downloads == null) return;
+    _releaseDownload();
+    final item = _session.item;
+    _heldDownload = (downloads: downloads, item: item);
+    unawaited(downloads.beginPlayback(item));
+  }
+
+  void _releaseDownload() {
+    final held = _heldDownload;
+    _heldDownload = null;
+    _heldDownloadWatched = false;
+    held?.downloads.endPlayback(held.item);
+  }
+
+  /// Notes that the downloaded copy was watched to the end. Measured here and
+  /// not by the progress service, which is absent while offline.
+  void _noteDownloadWatched(Player player) {
+    final held = _heldDownload;
+    if (held == null || _heldDownloadWatched) return;
+    final duration = _timeline.resolveDuration(player.state.duration);
+    if (duration <= Duration.zero) return;
+    final position = _timeline.toReal(player.state.position);
+    if (position.inMilliseconds / duration.inMilliseconds < kWatchedThreshold) {
+      return;
+    }
+    _heldDownloadWatched = true;
+    unawaited(held.downloads.markWatched(held.item));
+  }
+
   Future<String?> _resolveDownloadedFilePath(String storedPath) async {
     // Try the stored path first
     if (await file_utils.fileExists(storedPath)) {
@@ -4676,6 +4716,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     )) {
       _upNext.onPositionTick(creditsKnown: hasCreditsSegment(segments));
     }
+
+    _noteDownloadWatched(player);
 
     final isWatched = _progressService?.isWatched(player) == true;
     if (isWatched) {
@@ -6685,6 +6727,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // `whenComplete` (not `then`) so a failing save still lets the
     // invalidation run instead of it being silently dropped.
     _saveProgress().whenComplete(_invalidateAfterPlayback);
+    _releaseDownload();
 
     // Terminate HLS session on server to stop FFmpeg (fire and forget)
     _stopVerification();

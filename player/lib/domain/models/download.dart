@@ -173,6 +173,16 @@ class DownloadTask {
   @HiveField(39)
   final String? thumbnailPath;
 
+  /// The synced collection this download belongs to, as the key of its sync
+  /// entry. Null when it was not made for one.
+  @HiveField(40)
+  final String? syncKey;
+
+  /// Whether the task is held back, or stopped, for want of space.
+  bool get isWaitingForStorage =>
+      (status == 'queued' || status == 'paused') &&
+      (failure?.isStorage ?? false);
+
   /// [error] decoded: why the task failed or stopped, null when it did not.
   /// Rows from before failures were typed hold a plain sentence and decode as
   /// [DownloadFailureCode.unknown] with that sentence as the detail.
@@ -224,6 +234,7 @@ class DownloadTask {
     this.posterPath,
     this.backdropPath,
     this.thumbnailPath,
+    this.syncKey,
   });
 
   /// Every writer sets [sourceId]. A record without one predates accounts, so
@@ -326,6 +337,7 @@ class DownloadTask {
     String? posterPath,
     String? backdropPath,
     String? thumbnailPath,
+    String? syncKey,
     bool clearTranscodeJobId = false,
     bool clearError = false,
   }) {
@@ -372,6 +384,7 @@ class DownloadTask {
       posterPath: posterPath ?? this.posterPath,
       backdropPath: backdropPath ?? this.backdropPath,
       thumbnailPath: thumbnailPath ?? this.thumbnailPath,
+      syncKey: syncKey ?? this.syncKey,
     );
   }
 
@@ -511,6 +524,19 @@ class DownloadedMedia {
   @HiveField(27)
   final String? thumbnailPath;
 
+  /// When this copy was last opened in the player.
+  @HiveField(28)
+  final DateTime? lastPlayedAt;
+
+  /// Whether this copy was watched to the end the last time it was opened.
+  /// Only such a download may be deleted to make room for another.
+  @HiveField(29)
+  final bool watched;
+
+  /// The synced collection it belongs to; see [DownloadTask.syncKey].
+  @HiveField(30)
+  final String? syncKey;
+
   const DownloadedMedia({
     required this.id,
     required this.mediaId,
@@ -540,40 +566,51 @@ class DownloadedMedia {
     this.posterPath,
     this.backdropPath,
     this.thumbnailPath,
+    this.lastPlayedAt,
+    this.watched = false,
+    this.syncKey,
   });
 
-  /// This record under another source; nothing else changes.
-  DownloadedMedia copyWith({String? sourceId, String? filePath}) =>
-      DownloadedMedia(
-        id: id,
-        mediaId: mediaId,
-        title: title,
-        quality: quality,
-        filePath: filePath ?? this.filePath,
-        fileSize: fileSize,
-        mediaType: mediaType,
-        posterUrl: posterUrl,
-        downloadedAt: downloadedAt,
-        overview: overview,
-        runtime: runtime,
-        genres: genres,
-        rating: rating,
-        backdropUrl: backdropUrl,
-        year: year,
-        contentRating: contentRating,
-        seasonNumber: seasonNumber,
-        episodeNumber: episodeNumber,
-        showId: showId,
-        showTitle: showTitle,
-        showPosterUrl: showPosterUrl,
-        thumbnailUrl: thumbnailUrl,
-        airDate: airDate,
-        sourceId: sourceId ?? this.sourceId,
-        itemKind: itemKind,
-        posterPath: posterPath,
-        backdropPath: backdropPath,
-        thumbnailPath: thumbnailPath,
-      );
+  /// This record with the given fields replaced; nothing else changes.
+  DownloadedMedia copyWith({
+    String? sourceId,
+    String? filePath,
+    DateTime? lastPlayedAt,
+    bool? watched,
+    String? syncKey,
+  }) => DownloadedMedia(
+    id: id,
+    mediaId: mediaId,
+    title: title,
+    quality: quality,
+    filePath: filePath ?? this.filePath,
+    fileSize: fileSize,
+    mediaType: mediaType,
+    posterUrl: posterUrl,
+    downloadedAt: downloadedAt,
+    overview: overview,
+    runtime: runtime,
+    genres: genres,
+    rating: rating,
+    backdropUrl: backdropUrl,
+    year: year,
+    contentRating: contentRating,
+    seasonNumber: seasonNumber,
+    episodeNumber: episodeNumber,
+    showId: showId,
+    showTitle: showTitle,
+    showPosterUrl: showPosterUrl,
+    thumbnailUrl: thumbnailUrl,
+    airDate: airDate,
+    sourceId: sourceId ?? this.sourceId,
+    itemKind: itemKind,
+    posterPath: posterPath,
+    backdropPath: backdropPath,
+    thumbnailPath: thumbnailPath,
+    lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
+    watched: watched ?? this.watched,
+    syncKey: syncKey ?? this.syncKey,
+  );
 
   /// This record with its saved artwork paths replaced; nothing else changes.
   DownloadedMedia withArtwork({
@@ -609,6 +646,9 @@ class DownloadedMedia {
     posterPath: posterPath,
     backdropPath: backdropPath,
     thumbnailPath: thumbnailPath,
+    lastPlayedAt: lastPlayedAt,
+    watched: watched,
+    syncKey: syncKey,
   );
 
   /// Every writer sets [sourceId]. A record without one predates accounts, so
@@ -670,6 +710,7 @@ class DownloadedMedia {
       posterPath: task.posterPath,
       backdropPath: task.backdropPath,
       thumbnailPath: task.thumbnailPath,
+      syncKey: task.syncKey,
     );
   }
 }

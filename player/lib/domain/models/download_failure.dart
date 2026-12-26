@@ -46,6 +46,15 @@ enum DownloadFailureCode {
   /// The item is gone from the server.
   itemGone,
 
+  /// It would take the downloads over the storage limit.
+  storageLimit,
+
+  /// It is larger than the whole storage limit.
+  storageTooLarge,
+
+  /// The device has no room for it.
+  deviceFull,
+
   /// Nothing more is known; detail is whatever text there was, shown as is.
   unknown,
 }
@@ -82,6 +91,15 @@ class DownloadFailure {
   final String? detail;
   final SourceErrorKind? sourceKind;
   final SourceFault? fault;
+
+  /// Whether the download only lacks space, so it can go on once there is
+  /// some.
+  bool get isStorage => switch (code) {
+    DownloadFailureCode.storageLimit ||
+    DownloadFailureCode.storageTooLarge ||
+    DownloadFailureCode.deviceFull => true,
+    _ => false,
+  };
 
   static const _prefix = 'dlf:';
 

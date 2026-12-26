@@ -4,7 +4,6 @@ library;
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../domain/models/download.dart';
 import '../../domain/models/storage_settings.dart';
 import 'download_providers.dart';
 import 'download_service.dart';
@@ -58,10 +57,19 @@ class StorageQuotaStatus {
   final int remainingBytes;
   final StorageSettings settings;
 
-  /// Estimated total size of currently downloading tasks.
+  /// Free space on the device, or null where it cannot be read.
+  final int? freeBytes;
+
+  /// What removing the watched downloads would free.
+  final int watchedBytes;
+
+  /// Downloads held back because there is no room for them.
+  final int waitingCount;
+
+  /// What the running downloads still have to fetch.
   final int inProgressBytes;
 
-  /// Estimated total size of queued/pending tasks.
+  /// What the queued, paused and interrupted downloads still have to fetch.
   final int queuedBytes;
 
   const StorageQuotaStatus({
@@ -72,12 +80,19 @@ class StorageQuotaStatus {
     required this.isFull,
     required this.remainingBytes,
     required this.settings,
+    this.freeBytes,
+    this.watchedBytes = 0,
+    this.waitingCount = 0,
     this.inProgressBytes = 0,
     this.queuedBytes = 0,
   });
 
   /// Total projected bytes when all downloads complete.
   int get projectedBytes => usedBytes + inProgressBytes + queuedBytes;
+
+  /// Format the device's free space for display, or null when unknown.
+  String? get freeDisplay =>
+      freeBytes != null ? StorageSettings.formatBytes(freeBytes!) : null;
 
   /// Format used bytes for display.
   String get usedDisplay => StorageSettings.formatBytes(usedBytes);
@@ -100,111 +115,38 @@ class StorageQuotaStatus {
 /// Provider for storage quota status.
 @riverpod
 Future<StorageQuotaStatus> storageQuotaStatus(Ref ref) async {
-  final usedBytes = await ref.watch(storageUsageProvider.future);
+  // Watched for their changes. The numbers come from the service, which holds
+  // downloads to them: it counts partial files, and the ones of sources that
+  // are hidden while the app is locked.
+  await ref.watch(storageUsageProvider.future);
   final settings = await ref.watch(storageSettingsProvider.future);
-  final activeTasks = await ref.watch(downloadQueueProvider.future);
-
-  // Calculate in-progress and queued bytes from active tasks
-  int inProgressBytes = 0;
-  int queuedBytes = 0;
-
-  for (final task in activeTasks) {
-    final size = task.fileSize ?? 0;
-    if (task.status == 'downloading' || task.status == 'transcoding') {
-      inProgressBytes += size;
-    } else if (task.status == 'pending' || task.status == 'queued') {
-      queuedBytes += size;
-    }
-  }
+  await ref.watch(downloadQueueProvider.future);
+  await ref.watch(failedDownloadsProvider.future);
+  final manager = await ref.watch(downloadManagerProvider.future);
+  final usage = await manager.storageUsage();
 
   return StorageQuotaStatus(
-    usedBytes: usedBytes,
+    usedBytes: usage.usedBytes,
     maxBytes: settings.maxStorageBytes,
-    usagePercentage: settings.usagePercentage(usedBytes),
-    isWarningExceeded: settings.isWarningThresholdExceeded(usedBytes),
-    isFull: settings.isStorageFull(usedBytes),
-    remainingBytes: settings.remainingBytes(usedBytes),
+    usagePercentage: settings.usagePercentage(usage.usedBytes),
+    isWarningExceeded:
+        usage.waitingCount > 0 ||
+        settings.isWarningThresholdExceeded(usage.usedBytes),
+    isFull: settings.isStorageFull(usage.usedBytes),
+    remainingBytes: settings.remainingBytes(usage.usedBytes),
     settings: settings,
-    inProgressBytes: inProgressBytes,
-    queuedBytes: queuedBytes,
+    freeBytes: usage.freeBytes,
+    watchedBytes: usage.watchedBytes,
+    waitingCount: usage.waitingCount,
+    inProgressBytes: usage.downloadingBytes,
+    queuedBytes: usage.queuedBytes,
   );
 }
 
-/// Storage cleanup service.
-class StorageCleanupService {
-  final DownloadDatabase _database;
-  final DownloadService _downloadService;
-
-  StorageCleanupService(this._database, this._downloadService);
-
-  /// Clean up downloads to free up space.
-  ///
-  /// [targetBytes] - Target number of bytes to free up
-  /// [policy] - Cleanup policy (byDate or lru)
-  ///
-  /// Returns the number of bytes freed.
-  Future<int> cleanup({
-    required int targetBytes,
-    required CleanupPolicy policy,
-  }) async {
-    final downloads = _database.getAllMedia();
-    if (downloads.isEmpty) return 0;
-
-    // Sort by policy
-    final sorted = List<DownloadedMedia>.from(downloads);
-    if (policy == CleanupPolicy.byDate) {
-      // Oldest first
-      sorted.sort((a, b) => a.downloadedAt.compareTo(b.downloadedAt));
-    } else {
-      // LRU - currently same as by date since we don't track access time
-      // In a real implementation, you'd track last access time
-      sorted.sort((a, b) => a.downloadedAt.compareTo(b.downloadedAt));
-    }
-
-    int freedBytes = 0;
-    // Deleting an item removes every copy of it, so each is taken once.
-    for (final item in {for (final d in sorted) d.itemRef}) {
-      if (freedBytes >= targetBytes) break;
-
-      await _downloadService.deleteDownload(item);
-      for (final copy in sorted) {
-        if (copy.itemRef == item) freedBytes += copy.fileSize;
-      }
-    }
-
-    return freedBytes;
-  }
-
-  /// Get total bytes that can be cleaned up (all downloaded media).
-  int getTotalCleanableBytes() {
-    return _database.getTotalStorageUsed();
-  }
-}
-
-/// Provider for storage cleanup service.
+/// Every cleanup the service made by itself. Watched by the app shell, which
+/// says what was deleted.
 @riverpod
-Future<StorageCleanupService> storageCleanupService(Ref ref) async {
-  final database = await ref.watch(downloadDatabaseProvider.future);
-  final downloadService = await ref.watch(downloadManagerProvider.future);
-  return StorageCleanupService(database, downloadService);
-}
-
-/// Perform automatic cleanup if needed.
-@riverpod
-Future<int> performAutoCleanup(Ref ref, int requiredBytes) async {
-  final settings = await ref.read(storageSettingsProvider.future);
-  if (!settings.autoCleanupEnabled || !settings.hasLimit) {
-    return 0;
-  }
-
-  final status = await ref.read(storageQuotaStatusProvider.future);
-  final bytesToFree = (status.usedBytes + requiredBytes) - status.maxBytes!;
-
-  if (bytesToFree <= 0) return 0;
-
-  final cleanupService = await ref.read(storageCleanupServiceProvider.future);
-  return cleanupService.cleanup(
-    targetBytes: bytesToFree,
-    policy: settings.cleanupPolicy,
-  );
+Stream<StorageCleanup> storageCleanups(Ref ref) async* {
+  final manager = await ref.watch(downloadManagerProvider.future);
+  yield* manager.cleanups;
 }

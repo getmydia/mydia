@@ -92,6 +92,20 @@ class FakeDownloadService extends Fake implements DownloadService {
 
   @override
   DownloadedMedia? getDownloaded(ItemRef ref) => downloaded;
+
+  /// Every hold, watched mark and release, in order.
+  final playback = <String>[];
+
+  @override
+  Future<void> beginPlayback(ItemRef ref) async =>
+      playback.add('begin ${ref.externalId}');
+
+  @override
+  Future<void> markWatched(ItemRef ref) async =>
+      playback.add('watched ${ref.externalId}');
+
+  @override
+  void endPlayback(ItemRef ref) => playback.add('end ${ref.externalId}');
 }
 
 /// Captures the [CastLaunchRequest] handed to `startCast` instead of routing

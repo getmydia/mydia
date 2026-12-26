@@ -107,6 +107,50 @@ Rules that are easy to break:
 Interrupted tasks resume from the recovery sweep (launch, app resume and the
 watchdog tick), not on their own.
 
+## Storage
+
+`storage_policy.dart` holds the rules as pure functions; the service applies
+them. `_claim` is the only way a task becomes running, and it asks `_makeRoom`
+first, so a start, a resume, a retry, the recovery sweep and the queue are all
+held to the same two limits:
+
+- **The viewer's limit** (`StorageSettings.maxStorageBytes`). Finished
+  downloads, what unfinished ones have on disk and the whole size of running
+  ones must stay under it.
+- **The device.** `deviceReserveBytes` stays free after everything running has
+  finished. `deviceFreeBytes` reads the free space on Linux, Android and
+  Windows. It answers null on iOS and macOS, where `statvfs` leaves out the
+  space the system purges on demand, so there only a failed write tells.
+
+A task that does not fit is saved as `queued` with a storage `DownloadFailure`
+(`isWaitingForStorage`), which the cards and the storage card show. The queue
+tries it again whenever something is deleted, a setting changes, a player lets
+go of a download, or the app resumes. A smaller task behind it may go first.
+
+- Claims run one at a time (`_exclusive`), or two starts would both be admitted
+  on the same free bytes. Never await a claim from inside another.
+- A size is often only learnt once the fetch starts, and a transcode's grows,
+  so `_runTask` measures again with each saved progress. A task that no longer
+  fits goes back to `queued` with its bytes kept.
+- A write that fails because the disk is full pauses the task instead of
+  queueing it: where free space cannot be read the queue would hit the same
+  wall at once. `fetchRange` passes `FileSystemException` on for this, and
+  reports the first error, since closing the file after it only says
+  "File closed".
+
+Auto cleanup (off by default) deletes finished downloads to make room. It only
+takes ones **watched to the end**, in the order of the chosen policy, and only
+when that is enough for the waiting task. It never takes:
+
+- one a player holds (`beginPlayback` until `endPlayback`). Opening a download
+  also makes it unwatched again until it is played to the end once more;
+- one of a collection that is still synced (`syncKey`), which the next sync
+  would fetch straight back.
+
+`watched` is what this device's player saw of the local copy, not the server's
+watched state, so downloads from before it was recorded count as unwatched.
+The app shell says what a cleanup deleted (`storageCleanupsProvider`).
+
 ## Records
 
 `DownloadTask` and `DownloadedMedia` (`domain/models/download.dart`) carry

@@ -25,6 +25,13 @@ class _RecordingService extends Fake implements DownloadService {
   @override
   bool isDownloaded(ItemRef ref) => false;
 
+  /// Item id to the sync key it was marked with.
+  final kept = <String, String>{};
+
+  @override
+  Future<void> keepForCollection(ItemRef ref, String syncKey) async =>
+      kept[ref.externalId] = syncKey;
+
   @override
   Future<DownloadTask> start(DownloadRequest request) async {
     requests.add(request);
