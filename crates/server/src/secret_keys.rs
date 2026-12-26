@@ -21,6 +21,9 @@ use crate::admin_channel::atomic_write;
 /// Holds the generated keys, in the data root.
 const FILE_NAME: &str = "secrets.json";
 
+/// Locked while keys are generated; always empty.
+const LOCK_NAME: &str = "secrets.json.lock";
+
 /// Shortest accepted key, after trimming.
 const MIN_SECRET_LEN: usize = 32;
 
@@ -149,6 +152,7 @@ fn resolve(
     missing: Missing,
 ) -> Result<(), SecretKeysError> {
     let path = data_root.join(FILE_NAME);
+    let _lock = (missing == Missing::Generate).then(|| lock(data_root));
     let mut saved = read(&path)?;
     let mut generated = false;
     for (variable, set, saved) in [
@@ -187,6 +191,17 @@ fn resolve(
         );
     }
     Ok(())
+}
+
+/// Makes the server and a CLI command that start together on a new install
+/// agree on one set of keys; held until the file is dropped. A file system
+/// without locks (some network shares) goes without.
+fn lock(data_root: &Path) -> Option<std::fs::File> {
+    let locked = std::fs::File::create(data_root.join(LOCK_NAME))
+        .and_then(|file| file.lock().map(|()| file));
+    locked
+        .inspect_err(|error| tracing::debug!(%error, "cannot lock the secret keys file"))
+        .ok()
 }
 
 /// The saved keys; none when there is no file.
@@ -347,6 +362,29 @@ mod tests {
             assert!(matches!(error, SecretKeysError::Invalid { .. }), "{error}");
             assert!(!error.to_string().contains(&short));
             assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        }
+    }
+
+    #[test]
+    fn processes_starting_together_agree_on_the_keys() {
+        for _ in 0..20 {
+            let dir = TempDir::new().unwrap();
+            let start = std::sync::Barrier::new(4);
+            let envs: Vec<Env> = std::thread::scope(|scope| {
+                let runs: Vec<_> = (0..4)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            start.wait();
+                            generate(&dir, &unset())
+                        })
+                    })
+                    .collect();
+                runs.into_iter().map(|run| run.join().unwrap()).collect()
+            });
+            for env in &envs {
+                assert_eq!(env[SECRET_KEY], saved(&dir)["secret_key"]);
+                assert_eq!(env[JWT_SECRET_KEY], saved(&dir)["jwt_secret_key"]);
+            }
         }
     }
 

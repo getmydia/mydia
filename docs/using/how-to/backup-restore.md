@@ -89,9 +89,12 @@ See [Updating Mydia](update-mydia.md) for the upgrade itself.
 Unless you set `SECRET_KEY` and `JWT_SECRET_KEY` yourself, Mydia generated them and
 keeps them in `secrets.json` in the config folder. Back that file up with the
 database, on PostgreSQL too, and keep the copy private: whoever has it can sign in
-as anyone. Without these keys Mydia refuses to start on a restored database, because
-new ones would sign everyone out and stop authenticator codes from working. See
-[Secret Keys](../reference/environment-variables.md#secret-keys).
+as anyone. See [Secret Keys](../reference/environment-variables.md#secret-keys).
+
+Always restore the file together with the database, over any `secrets.json` that is
+already there: a fresh install writes its own. With other keys everyone is signed out
+and authenticator codes stop working. With no keys at all, Mydia refuses to start on a
+database that has users.
 
 If the keys are lost for good, set both variables to
 [new values](../reference/environment-variables.md#secret-keys). Everyone then signs
@@ -136,7 +139,7 @@ docker compose stop mydia
 # Replace the database file with the backup
 cp /path/to/backup/mydia_20240101.db /path/to/config/mydia.db
 
-# Only if secrets.json is missing from the config folder
+# Replace the secret keys too. Skip this if your backup has no such file
 cp -p /path/to/backup/secrets.json /path/to/config/
 
 # Remove any leftover write-ahead log, or SQLite will replay it over your restore
@@ -168,8 +171,8 @@ were trying to undo.
 
 ### PostgreSQL
 
-Copy `secrets.json` from the config folder as well (see
-[The secret keys](#the-secret-keys)).
+Copy `secrets.json` from the config folder as well, and put it back when you restore,
+replacing the one that is there (see [The secret keys](#the-secret-keys)).
 
 ```bash
 # Backup

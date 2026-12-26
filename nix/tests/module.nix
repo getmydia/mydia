@@ -177,6 +177,7 @@ pkgs.testers.nixosTest {
     with subtest("the CLI creates a user who can sign in"):
         create_user_and_sign_in(machine)
         machine.fail("sudo -u nobody mydia-cli user list")
+        machine.fail("find /var/lib/mydia -name secrets.json | grep .")
 
     with subtest("the web player is served to a signed-in user"):
         machine.succeed(
