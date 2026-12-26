@@ -201,6 +201,9 @@ class SourceWatcher<T> implements CacheWatcher {
     }
   }
 
+  /// The fetch under way, if any. Never completes with an error.
+  Future<void>? get running => _inFlight;
+
   /// Fetches now. Always honoured; this is the user's refresh.
   ///
   /// A refetch that arrives mid-fetch does not join it: the running request

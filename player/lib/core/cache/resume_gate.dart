@@ -16,7 +16,10 @@ class ResumeGate {
 
   DateTime? _pausedAt;
 
-  void onPaused(DateTime at) => _pausedAt = at;
+  /// The first report of an absence is the one that counts. A phone reports
+  /// `hidden` again on its way back (paused, hidden, inactive, resumed), and
+  /// taking that one would measure every absence as no time at all.
+  void onPaused(DateTime at) => _pausedAt ??= at;
 
   /// Returns whether the app was backgrounded long enough to invalidate.
   /// Consumes the pause, so a repeated resume does not re-trigger.

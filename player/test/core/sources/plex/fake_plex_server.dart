@@ -25,6 +25,9 @@ class FakePlexServer {
   /// Set to make the show answer without an `OnDeck` entry.
   bool nothingOnDeck = false;
 
+  /// Set to answer the on-deck episode as an object, not a list of one.
+  bool onDeckAsObject = false;
+
   /// What an episode's `Marker` list holds when asked with
   /// `includeMarkers=1`.
   List<Map<String, dynamic>> markers = [];
@@ -237,7 +240,7 @@ class FakePlexServer {
               'summary': 'Two lighthouses, one keeper.',
               if (q['includeOnDeck'] == '1' && !nothingOnDeck)
                 'OnDeck': {
-                  'Metadata': [_episode(2)],
+                  'Metadata': onDeckAsObject ? _episode(2) : [_episode(2)],
                 },
             },
           ],
@@ -252,6 +255,7 @@ class FakePlexServer {
               'ratingKey': '301',
               'type': 'season',
               'title': 'Season 1',
+              'parentTitle': 'Harbour Lights',
               'index': 1,
               'leafCount': 2,
               'viewedLeafCount': 1,

@@ -23,7 +23,6 @@ import '../../presentation/screens/all_servers/all_servers_grid_screen.dart';
 import '../../presentation/screens/all_servers/all_servers_listing_screen.dart';
 import '../../presentation/screens/all_servers/all_servers_search_screen.dart';
 import '../../presentation/screens/filter/filter_screen.dart';
-import '../../presentation/screens/sources/source_library_screen.dart';
 import '../../presentation/screens/detail/detail_links.dart' show SourceListing;
 import '../../presentation/screens/calendar/calendar_screen.dart';
 import '../../presentation/screens/collections/collections_screen.dart';
@@ -689,16 +688,7 @@ GoRouter appRouter(Ref ref) {
               scope: OneServer(SourceId(state.pathParameters['sourceId']!)),
             ),
           ),
-          GoRoute(
-            path: '/s/:sourceId/library/:libraryId',
-            name: 'source_library',
-            builder: (context, state) => SourceLibraryScreen(
-              library: LibraryRef(
-                sourceId: SourceId(state.pathParameters['sourceId']!),
-                id: state.pathParameters['libraryId']!,
-              ),
-            ),
-          ),
+          sourceLibraryRoute(),
           sourceCollectionRoute(),
           sourceItemRoute(),
           // Movie and show pages (which seasons and episodes open) sit in the

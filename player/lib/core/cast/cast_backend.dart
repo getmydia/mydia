@@ -53,6 +53,9 @@ class CastMediaRequest {
   final Duration? startPosition;
   final List<CastSubtitleTrack> subtitles;
 
+  /// The one of [subtitles] to start with, or null for none.
+  final CastSubtitleTrack? selectedSubtitle;
+
   /// Set only for Mydia targets. Chromecast and DLNA ignore it and use [url].
   final MydiaContentRef? contentRef;
 
@@ -64,6 +67,7 @@ class CastMediaRequest {
     this.imageUrl,
     this.startPosition,
     this.subtitles = const [],
+    this.selectedSubtitle,
     this.contentRef,
   });
 }

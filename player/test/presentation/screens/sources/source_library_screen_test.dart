@@ -408,6 +408,23 @@ void main() {
     expect(fake.browseCalls.first.$1.descending, isFalse);
   });
 
+  testWidgets('a direction chosen without a sort is remembered too', (
+    tester,
+  ) async {
+    final storage = MockAuthStorage();
+    var fake = FakeMediaSource();
+    await pumpLibrary(tester, fake, storage: storage);
+    await tester.tap(find.byKey(const Key('source-sort-direction')));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox());
+    fake = FakeMediaSource();
+    await tester.pumpWidget(_libraryApp(fake, storage: storage));
+    await tester.pumpAndSettle();
+    expect(fake.browseCalls.first.$1.sortId, isNull);
+    expect(fake.browseCalls.first.$1.descending, isTrue);
+  });
+
   testWidgets('a saved filter ignores the remembered sort', (tester) async {
     final storage = MockAuthStorage();
     await SettingsService(storage: storage)
@@ -506,6 +523,38 @@ void main() {
     // A drag this long keeps loading until the end; the first follow-up
     // call resumes after the first page.
     expect(fake.browseCalls[1].$2?.value, '60');
+  });
+
+  testWidgets('keeps loading until the window is full', (tester) async {
+    final fake = FakeMediaSource(movieCount: 130);
+    await tester.binding.setSurfaceSize(const Size(3840, 14000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_libraryApp(fake));
+    await tester.pumpAndSettle();
+
+    // Nothing to scroll: every page fits.
+    expect(fake.browseCalls.map((c) => c.$2?.value), [null, '60', '120']);
+  });
+
+  testWidgets('pull to refresh starts over after paging', (tester) async {
+    final fake = FakeMediaSource(movieCount: 130);
+    await pumpLibrary(tester, fake);
+    final grid = find.descendant(
+      of: find.byType(GridView),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(grid, const Offset(0, -20000));
+    await tester.pumpAndSettle();
+    tester.state<ScrollableState>(grid).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    fake.browseCalls.clear();
+
+    unawaited(
+      tester.state<RefreshIndicatorState>(find.byType(RefreshIndicator)).show(),
+    );
+    await tester.pumpAndSettle();
+    expect(fake.browseCalls.map((c) => c.$2), [null]);
+    expect(find.byKey(const ValueKey('source-poster-m1')), findsOneWidget);
   });
 
   testWidgets('sort and filter come from the library', (tester) async {

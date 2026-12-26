@@ -19,6 +19,7 @@ import '../../../domain/sources/item.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/browse_grid.dart';
 import '../../widgets/browse_scaffold.dart';
+import '../../widgets/load_more_listener.dart';
 import '../../widgets/source_artwork.dart';
 import '../detail/detail_links.dart';
 
@@ -59,6 +60,7 @@ class SourceListingScreen extends ConsumerWidget {
     this.emptyIcon,
     this.emptySubtitle,
     this.onLoadMore,
+    this.onRefresh,
     this.posterFor,
   });
 
@@ -84,6 +86,10 @@ class SourceListingScreen extends ConsumerWidget {
   /// Set by a paged listing; called as the grid nears its end.
   final VoidCallback? onLoadMore;
 
+  /// Pull-to-refresh. Null refetches [queryKey]; a paged listing passes its
+  /// own, since a paged list declines that.
+  final Future<void> Function()? onRefresh;
+
   /// Builds a poster other than the plain one that opens the item.
   final ListingPosterBuilder? posterFor;
 
@@ -94,8 +100,9 @@ class SourceListingScreen extends ConsumerWidget {
       title: title,
       queryKeys: [queryKey],
       actions: sourceSearchActions(context, sourceId),
-      onRefresh: () =>
-          ref.read(invalidatorProvider).invalidate([queryKey.target]),
+      onRefresh:
+          onRefresh ??
+          () => ref.read(invalidatorProvider).invalidate([queryKey.target]),
       body: (context, scrollTopPadding) => items.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
@@ -108,11 +115,9 @@ class SourceListingScreen extends ConsumerWidget {
               subtitle: emptySubtitle,
             );
           }
-          return NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n.metrics.extentAfter < 800) onLoadMore?.call();
-              return false;
-            },
+          return LoadMoreListener(
+            revision: list,
+            onLoadMore: () => onLoadMore?.call(),
             child: BrowseGrid(
               itemCount: list.length,
               itemId: (index) => list[index].ref,

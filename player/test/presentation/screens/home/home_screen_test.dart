@@ -385,6 +385,26 @@ void main() {
       expect(find.byKey(cardKey(fake, 'e2')), findsNothing);
     });
 
+    testWidgets('a removed series comes back once it is played again', (
+      t,
+    ) async {
+      final fake = FakeResumingSource();
+      final resuming = fake.resuming;
+      await pumpHome(t, [fake], scope: const OneServer(fakeSourceId));
+      await t.longPress(find.byKey(cardKey(fake, 'e2')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('home-continue-remove')));
+      await t.pumpAndSettle();
+      expect(find.byKey(cardKey(fake, 'e2')), findsNothing);
+
+      fake.resuming = resuming;
+      await ProviderScope.containerOf(t.element(find.byType(HomeScreen)))
+          .read(invalidatorProvider)
+          .invalidate(SourceRules.watchedChanged(fake.id));
+      await t.pumpAndSettle();
+      expect(find.byKey(cardKey(fake, 'e2')), findsOneWidget);
+    });
+
     testWidgets('a refused remove shows a toast and brings the card back', (
       t,
     ) async {

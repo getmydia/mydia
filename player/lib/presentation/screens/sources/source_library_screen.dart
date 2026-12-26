@@ -5,8 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/cache/invalidation_target.dart';
-import '../../../core/cache/watcher_registry.dart';
 import '../../../core/focus/focus_memory.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/layout/dock_insets.dart';
@@ -30,6 +28,7 @@ import '../../../core/sources/files/peer_files_sources.dart'
     show refreshPeerFilesSources;
 import '../../widgets/files/files_scan_banner.dart';
 import '../../widgets/browse_scaffold.dart';
+import '../../widgets/load_more_listener.dart';
 import '../../widgets/source_artwork.dart';
 import '../detail/detail_links.dart';
 import 'source_browse_providers.dart';
@@ -65,9 +64,10 @@ String _encodeSort(BrowseQuery query) =>
 BrowseQuery? _decodeSort(String? raw) {
   if (raw == null) return null;
   final split = raw.lastIndexOf('|');
-  if (split <= 0) return null;
+  if (split < 0) return null;
   return BrowseQuery(
-    sortId: raw.substring(0, split),
+    // Empty when only the direction was chosen.
+    sortId: split == 0 ? null : raw.substring(0, split),
     descending: switch (raw.substring(split + 1)) {
       'desc' => true,
       'asc' => false,
@@ -88,9 +88,13 @@ class SourceLibraryScreen extends ConsumerStatefulWidget {
     this.icon,
     this.actions = const [],
     this.canSaveAsFilter = true,
+    this.filterId,
   });
 
   final LibraryRef library;
+
+  /// The saved filter this screen shows, null for the library itself.
+  final String? filterId;
 
   /// False where the screen supplies its own save menu, as a saved filter does.
   final bool canSaveAsFilter;
@@ -127,6 +131,12 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
   /// query wins and is never stored.
   bool get _remembers => widget.initialQuery == null;
 
+  NotifierProvider<LibraryQueryNotifier, BrowseQuery> get _queryProvider =>
+      libraryQueryProvider((
+        library: widget.library,
+        filterId: widget.filterId,
+      ));
+
   String get _sortKey =>
       '${widget.library.sourceId.value}/${widget.library.id}';
 
@@ -158,9 +168,8 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
       if (!mounted) return;
       _seeded = true;
       final initial = _seed;
-      final notifier = ref.read(libraryQueryProvider(widget.library).notifier);
-      if (initial != null &&
-          ref.read(libraryQueryProvider(widget.library)) == _defaultQuery) {
+      final notifier = ref.read(_queryProvider.notifier);
+      if (initial != null && ref.read(_queryProvider) == _defaultQuery) {
         notifier.set(initial);
       }
     });
@@ -182,15 +191,14 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
     }
     if (!mounted) return;
     if (answered) _cache.putIfAbsent(_sortKey, () => stored);
-    if (stored != null &&
-        ref.read(libraryQueryProvider(widget.library)) == _defaultQuery) {
-      ref.read(libraryQueryProvider(widget.library).notifier).set(stored);
+    if (stored != null && ref.read(_queryProvider) == _defaultQuery) {
+      ref.read(_queryProvider.notifier).set(stored);
     }
     setState(() => _loadingSort = false);
   }
 
   Future<void> _setQuery(BrowseQuery query) async {
-    ref.read(libraryQueryProvider(widget.library).notifier).set(query);
+    ref.read(_queryProvider.notifier).set(query);
     if (!_remembers) return;
     _cache[_sortKey] = query;
     try {
@@ -250,7 +258,7 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
         value.where((l) => l.ref == library).firstOrNull,
       _ => null,
     };
-    final query = _effective(ref.watch(libraryQueryProvider(library)));
+    final query = _effective(ref.watch(_queryProvider));
     // Only what is fetched is grouped: the stored query stays the viewer's
     // sort and filters.
     final listed = query.copyWith(groupCollections: true);
@@ -359,7 +367,7 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
         // so the browse below reads the new copy.
         await refreshPeerFilesSources(ref.read, [library.sourceId]);
         if (!mounted) return;
-        await ref.read(invalidatorProvider).invalidate([key.target]);
+        await ref.read(sourcePagesProvider(pages).notifier).refresh();
       },
       body: (context, scrollTopPadding) => _withScanBanner(
         scrollTopPadding,
@@ -370,13 +378,10 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
                 : context.l10n.sourcesLibraryEmptyMovies,
             icon: isShows ? Icons.live_tv_rounded : Icons.movie_filter_rounded,
           ),
-          AsyncData(:final value) => NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n.metrics.extentAfter < 800) {
-                ref.read(sourcePagesProvider(pages).notifier).loadMore();
-              }
-              return false;
-            },
+          AsyncData(:final value) => LoadMoreListener(
+            revision: value.items,
+            onLoadMore: () =>
+                ref.read(sourcePagesProvider(pages).notifier).loadMore(),
             child: isList
                 ? _ItemList(
                     items: value.items,

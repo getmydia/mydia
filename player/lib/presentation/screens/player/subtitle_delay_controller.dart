@@ -75,6 +75,10 @@ class SubtitleDelayController {
   /// reproduce, which an `mk_`-prefixed id is not.
   int _nudgeMs = 0;
 
+  /// Changes whenever a track is picked, the same one again included, so a
+  /// save can tell whether [_nudgeMs] still holds the nudge it is saving.
+  int _selection = 0;
+
   /// Feeds the subtitle sheet's delay row. A `ValueNotifier`, not a plain
   /// field: the delay row lives inside a modal bottom sheet, a different
   /// route from the screen's own build method, so a `setState` there would
@@ -146,7 +150,10 @@ class SubtitleDelayController {
   /// change. Without it the body is taken to carry the offset stored now.
   Future<void> onTrackChanged({bool keepNudge = false, int? bakedMs}) async {
     final track = selectedTrack();
-    if (!keepNudge) _nudgeMs = 0;
+    if (!keepNudge) {
+      _nudgeMs = 0;
+      _selection++;
+    }
     _bakedMs = track != null && bakedMs != null
         ? bakedMs
         : bakedSubtitleOffsetMs(track: track, offsets: _offsets);
@@ -224,8 +231,8 @@ class SubtitleDelayController {
   /// Persists the current nudge, replacing whatever offset the server had
   /// stored for this track.
   ///
-  /// `storedOffsetMs` (via [_offsets]) absorbs the nudge and
-  /// `nudgeMs` resets, which leaves [effectiveSubtitleDelayMs] at exactly
+  /// `storedOffsetMs` (via [_offsets]) absorbs the nudge and `nudgeMs` keeps
+  /// only what the viewer changed while the request ran, which leaves [effectiveSubtitleDelayMs] at exactly
   /// the same value -- see that function's dartdoc. Nothing refetches,
   /// nothing flickers, and the displayed number does not jump.
   ///
@@ -248,6 +255,7 @@ class SubtitleDelayController {
     if (!canPersist()) return;
 
     final total = (_offsets[track.id] ?? 0) + _nudgeMs;
+    final selection = _selection;
 
     final WriteOutcome outcome;
     _savesUnderWay++;
@@ -280,10 +288,14 @@ class SubtitleDelayController {
       // picked a different track while this request was in flight. An
       // unconditional reset here would wipe out a nudge already in
       // progress for a track this save was never about.
+      final shownMs = (_offsets[track.id] ?? 0) + _nudgeMs;
       _offsets = {..._offsets, track.id: total};
       onChanged();
       if (selectedTrack()?.id == track.id) {
-        _nudgeMs = 0;
+        // What the viewer sees now stays put: a nudge or a reset made while
+        // the request ran is not part of what was saved. After the track was
+        // picked again the nudge started over, so nothing is left to keep.
+        _nudgeMs = selection == _selection ? shownMs - total : 0;
         onChanged();
         await sync();
       }

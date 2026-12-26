@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../domain/models/download.dart';
@@ -233,11 +234,29 @@ List<DownloadTask> _getFailedTasks(DownloadDatabase database) {
     ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 }
 
+/// Counts changes to the finished downloads. Emits nothing until the first.
+final _downloadedMediaChangesProvider = StreamProvider.autoDispose<int>((
+  ref,
+) async* {
+  final database = await ref.watch(downloadDatabaseProvider.future);
+  var changes = 0;
+  await for (final _ in database.watchMedia()) {
+    yield ++changes;
+  }
+});
+
+/// Reads the answer again once a download finishes or is deleted.
+void _rereadOnMediaChange(Ref ref) =>
+    ref.listen(_downloadedMediaChangesProvider, (_, next) {
+      if (next is AsyncData) ref.invalidateSelf();
+    });
+
 @riverpod
 Future<bool> isItemDownloaded(Ref ref, ItemRef item) async {
   if (!isDownloadSupported) {
     return false;
   }
+  _rereadOnMediaChange(ref);
 
   final manager = await ref.watch(downloadManagerProvider.future);
   return manager.isDownloaded(item);
@@ -248,6 +267,7 @@ Future<DownloadedMedia?> downloadedItem(Ref ref, ItemRef item) async {
   if (!isDownloadSupported) {
     return null;
   }
+  _rereadOnMediaChange(ref);
 
   final manager = await ref.watch(downloadManagerProvider.future);
   return manager.getDownloaded(item);

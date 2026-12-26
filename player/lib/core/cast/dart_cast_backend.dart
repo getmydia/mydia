@@ -428,15 +428,19 @@ class DartCastBackend implements CastBackend {
   Future<void> disconnect() async {
     _cancelSubscriptions();
 
+    // Forgotten first: a newer connect may store its own session while this
+    // one is still closing.
+    final session = _session;
+    _session = null;
+    _connectedDevice = null;
+
     try {
-      await _session?.disconnect();
+      await session?.disconnect();
     } catch (e) {
       debugPrint('[DartCastBackend] Ignoring disconnect error: $e');
     }
 
-    _session?.dispose();
-    _session = null;
-    _connectedDevice = null;
+    session?.dispose();
   }
 
   @override
@@ -457,16 +461,12 @@ class DartCastBackend implements CastBackend {
           // tracks) maps onto dc.CastMedia.subtitles below.
           imageUrl: request.imageUrl,
           startPosition: request.startPosition,
-          subtitles: request.subtitles
-              .map(
-                (track) => dc.CastSubtitle(
-                  url: track.url,
-                  label: track.label,
-                  language: track.language,
-                  format: 'vtt',
-                ),
-              )
-              .toList(),
+          subtitles: request.subtitles.map(_subtitleFor).toList(),
+          // A Chromecast shows none without it.
+          defaultSubtitle: switch (request.selectedSubtitle) {
+            final track? => _subtitleFor(track),
+            null => null,
+          },
         ),
       );
     } on dc.CastException catch (e) {
@@ -494,16 +494,17 @@ class DartCastBackend implements CastBackend {
   @override
   Future<void> selectSubtitle(CastSubtitleTrack? track) {
     return _requireSession().setSubtitle(
-      track == null
-          ? null
-          : dc.CastSubtitle(
-              url: track.url,
-              label: track.label,
-              language: track.language,
-              format: 'vtt',
-            ),
+      track == null ? null : _subtitleFor(track),
     );
   }
+
+  static dc.CastSubtitle _subtitleFor(CastSubtitleTrack track) =>
+      dc.CastSubtitle(
+        url: track.url,
+        label: track.label,
+        language: track.language,
+        format: 'vtt',
+      );
 
   @override
   Stream<CastPlaybackState> get stateStream => _states.stream;

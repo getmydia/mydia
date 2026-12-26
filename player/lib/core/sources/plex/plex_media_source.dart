@@ -323,11 +323,14 @@ class PlexMediaSource extends MediaSource
     final list = body['Metadata'] as List? ?? const [];
     if (list.isEmpty || list.first is! Map) return null;
     final onDeck = (list.first as Map)['OnDeck'];
-    final metadata = onDeck is Map ? onDeck['Metadata'] : null;
-    if (metadata is! List || metadata.isEmpty || metadata.first is! Map) {
-      return null;
-    }
-    return plexSummary(id, (metadata.first as Map).cast<String, dynamic>());
+    // One episode, which arrives either on its own or as a list of one.
+    final episode = switch (onDeck is Map ? onDeck['Metadata'] : null) {
+      [final Map<dynamic, dynamic> first, ...] => first,
+      final Map<dynamic, dynamic> only => only,
+      _ => null,
+    };
+    if (episode == null) return null;
+    return plexSummary(id, episode.cast<String, dynamic>());
   }
 
   @override
