@@ -19,13 +19,23 @@ scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # exports are built against it (see scripts/devenv-exports).
 base="$CLAUDE_ENV_FILE.mydia-base"
 env -0 >"$base"
-file="$("$scripts/devenv-exports" "$root" "$base")" || {
+
+# A cloud session's container has no devenv: install it in the background. The
+# snippet below loads the environment once scripts/cloud-setup has built it.
+pending=""
+if [ "${CLAUDE_CODE_REMOTE-}" = true ] && ! command -v devenv >/dev/null && command -v nix >/dev/null; then
+  mkdir -p "$root/.devenv"
+  setsid -f "$scripts/cloud-setup" "$root" "$base" >"$root/.devenv/cloud-setup.log" 2>&1 </dev/null
+  pending=1
+fi
+
+[ -n "$pending" ] || file="$("$scripts/devenv-exports" "$root" "$base")" || {
   echo "mydia: agent-env: the devenv environment is not loaded (see AGENTS.md, \"Dev environment\")" >&2
   exit 0
 }
 
 {
-  printf 'source %q\n' "$file"
+  [ -n "$pending" ] || printf 'source %q\n' "$file"
   printf '__mydia_base=%q\n' "$base"
   cat <<'SNIPPET'
 # A command run in another worktree than the session started in gets that
@@ -44,6 +54,11 @@ fi
 unset __mydia_r __mydia_f __mydia_pg __mydia_base
 SNIPPET
 } >>"$CLAUDE_ENV_FILE"
+
+if [ -n "$pending" ]; then
+  echo "devenv is installing in the background (a few minutes; log: .devenv/cloud-setup.log). Until it finishes, cargo-nextest, Postgres and the git hooks are missing: before building, testing or committing, wait with: flock .devenv/cloud-setup.lock true. For Postgres, run scripts/cloud-postgres, not devenv up."
+  exit 0
+fi
 
 # shellcheck disable=SC1090
 source "$file"

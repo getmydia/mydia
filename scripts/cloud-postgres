@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Starts the dev shell's Postgres on MYDIA_PG_PORT in a cloud session. Those run
+# as root, which Postgres refuses, so `devenv up -d postgres` cannot start it;
+# this runs it as `nobody`. The data is disposable.
+set -euo pipefail
+
+: "${MYDIA_PG_PORT:?the dev environment is not loaded}"
+bin="$(dirname "$(readlink -f "$(command -v postgres)")")"
+data="/var/tmp/mydia-pg-$MYDIA_PG_PORT"
+as() { setpriv --reuid=nobody --regid=nogroup --clear-groups "$@"; }
+
+cd /
+[ -d "$data" ] || install -d -o nobody -g nogroup -m 700 "$data"
+[ -f "$data/PG_VERSION" ] || as "$bin/initdb" -D "$data" -U postgres -A trust -E UTF8 >/dev/null
+as "$bin/pg_ctl" -D "$data" -w -l "$data/log" \
+  -o "-p $MYDIA_PG_PORT -h 127.0.0.1 -k $data -c fsync=off -c max_connections=500" start
