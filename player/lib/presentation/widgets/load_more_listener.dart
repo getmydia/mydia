@@ -5,19 +5,21 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// Scrolling alone is not enough to go by: a page that fits the window has
 /// nothing to scroll, so this also looks when the list is laid out and when
-/// [itemCount] grows. A failed load leaves the count as it was, so it is not
+/// [revision] changes. A failed load must leave that equal, so that it is not
 /// repeated until the viewer scrolls again.
 class LoadMoreListener extends StatefulWidget {
   const LoadMoreListener({
     super.key,
-    required this.itemCount,
+    required this.revision,
     required this.onLoadMore,
     required this.child,
   });
 
   static const double threshold = 800;
 
-  final int itemCount;
+  /// Changes with the items shown: the list itself where a failed load keeps
+  /// the instance.
+  final Object revision;
 
   /// Called often: it must ignore calls while a page loads or none is left.
   final VoidCallback onLoadMore;
@@ -43,7 +45,7 @@ class _LoadMoreListenerState extends State<LoadMoreListener> {
   @override
   void didUpdateWidget(LoadMoreListener old) {
     super.didUpdateWidget(old);
-    if (widget.itemCount == old.itemCount) return;
+    if (widget.revision == old.revision) return;
     // A page that fits the window too leaves the scroll metrics as they
     // were, so no notification follows it.
     WidgetsBinding.instance.addPostFrameCallback((_) {

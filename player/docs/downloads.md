@@ -40,8 +40,9 @@ Rules that are easy to break:
 - Starting, queued and resumed tasks are claimed as `downloading` before the
   loop runs, so they hold a concurrency slot at once, and `lastProgressAt` is
   refreshed so a slow resolve does not eat the stall window.
-- One task per item: starting an item that is already active resumes its task,
-  and starting one that failed replaces it. Two tasks for one transcode would
+- One task per item: starting an item that is already active resumes its task
+  (or queues it when every slot is taken), and starting one that failed
+  replaces it. Two tasks for one transcode would
   share its server job, and cancelling either would kill both. Records from
   before this rule can hold several copies, so `deleteDownload` removes all.
 - Retrying a failed task queues it when every slot is taken; Restart, which

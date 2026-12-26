@@ -200,8 +200,10 @@ void main() {
         platform.at(300, playing: false);
         service.start(player, mediaType: 'movie', mediaId: 'x');
         async.elapse(const Duration(seconds: 10));
+        final failed = positions().length;
         server.unreachable = false;
         async.elapse(const Duration(seconds: 10));
+        expect(positions().length, greaterThan(failed));
         expect(positions().last, 300);
         final sentAfterRecovery = positions().length;
         async.elapse(const Duration(seconds: 30));

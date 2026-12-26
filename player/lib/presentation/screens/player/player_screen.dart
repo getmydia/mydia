@@ -6968,10 +6968,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (previous == false && next == true) {
         _stopVerification();
         _stopStatsCollector();
-        unawaited(_saveProgress());
-        // Disposed now, not on exit: a reporter's "stopped" carries the
-        // position it last saw, which must not follow the cast's own.
-        _progressService?.dispose();
+        // Let go of now, not on exit: a reporter's "stopped" carries the
+        // position it last saw, which must not follow the cast's own. The
+        // save still needs it, and a disposed reporter sends nothing.
+        final reporter = _progressService?..stopSync();
+        unawaited(_saveProgress().whenComplete(() => reporter?.dispose()));
         _progressService = null;
         _handedToCast = true;
       }

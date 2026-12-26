@@ -363,12 +363,15 @@ class StashMediaSource extends MediaSource
 
   @override
   Future<void> setWatched(ItemRef ref, bool watched) async {
+    if (!watched) {
+      await client.query(stashResetPlayCount, {'id': ref.externalId});
+      return;
+    }
+    final played = await client.query(stashAddPlay, {'id': ref.externalId});
+    _requireResult(played, 'sceneAddPlay');
     // Adding a play leaves the resume point, and with it the scene in
-    // Continue Watching.
-    if (watched) await removeFromContinueWatching(ref);
-    await client.query(watched ? stashAddPlay : stashResetPlayCount, {
-      'id': ref.externalId,
-    });
+    // Continue Watching. Second, so a refused play does not lose it.
+    await removeFromContinueWatching(ref);
   }
 
   @override
@@ -394,8 +397,13 @@ class StashMediaSource extends MediaSource
   /// A zero resume point drops the scene from [continueWatching]. Works on
   /// every Stash the source supports; `sceneResetActivity` needs 0.27.
   @override
-  Future<void> removeFromContinueWatching(ItemRef ref) =>
-      client.query(stashSaveActivity, {'id': ref.externalId, 'resume_time': 0});
+  Future<void> removeFromContinueWatching(ItemRef ref) async {
+    final saved = await client.query(stashSaveActivity, {
+      'id': ref.externalId,
+      'resume_time': 0,
+    });
+    _requireResult(saved, 'sceneSaveActivity');
+  }
 
   @override
   Future<ArtworkRequest?> artwork(ArtworkRef art, {required int width}) async {

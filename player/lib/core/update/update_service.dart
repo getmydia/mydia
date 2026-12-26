@@ -42,14 +42,17 @@ class UpdateService {
     if (platform == null) return null;
 
     var entry = !force && await _isRateLimited()
-        ? await _lastEntry(track)
+        ? await _lastEntry(track, platform)
         : null;
     if (entry == null) {
       entry = await _client.fetch(track: track, platform: platform);
-      // Nothing is recorded for a failed request, so the next launch asks
-      // again.
-      if (entry == null) return null;
-      await _record(track, entry);
+      if (entry == null) {
+        // Failed, or withdrawn: the client does not say which. Forgetting the
+        // last answer suits both, since the next launch then asks again.
+        await _storage.delete(key: _lastEntryKey);
+        return null;
+      }
+      await _record(track, platform, entry);
     }
 
     if (VersionComparator.isNewer(currentVersion, entry.version)) {
@@ -76,23 +79,37 @@ class UpdateService {
     return elapsed.inHours < _checkIntervalHours;
   }
 
-  /// The feed's last answer, or null when there is none for [track].
-  Future<FeedEntry?> _lastEntry(UpdateTrack track) async {
+  /// The feed's last answer, or null when there is none for [track] and
+  /// [platform]. The platform changes when an AppImage and a tarball install
+  /// share a profile.
+  Future<FeedEntry?> _lastEntry(UpdateTrack track, String platform) async {
     final stored = await _storage.read(key: _lastEntryKey);
     if (stored == null) return null;
     try {
       final json = jsonDecode(stored);
-      if (json is! Map || json['track'] != track.wireName) return null;
+      if (json is! Map ||
+          json['track'] != track.wireName ||
+          json['platform'] != platform) {
+        return null;
+      }
       return FeedEntry.fromJson(json['entry']);
     } on FormatException {
       return null;
     }
   }
 
-  Future<void> _record(UpdateTrack track, FeedEntry entry) async {
+  Future<void> _record(
+    UpdateTrack track,
+    String platform,
+    FeedEntry entry,
+  ) async {
     await _storage.write(
       key: _lastEntryKey,
-      value: jsonEncode({'track': track.wireName, 'entry': entry.toJson()}),
+      value: jsonEncode({
+        'track': track.wireName,
+        'platform': platform,
+        'entry': entry.toJson(),
+      }),
     );
     await _storage.write(
       key: _lastCheckKey,

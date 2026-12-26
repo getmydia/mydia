@@ -397,6 +397,24 @@ void main() {
       expect(h.jobService.cancelCount, 0);
     });
 
+    test('is dropped when the download is cancelled while paused', () async {
+      await setUpJob();
+      final gate = h.jobService.prepareGate = Completer<void>();
+      final task = await h.service.start(
+        _request(testMydiaRef(ItemKind.movie, '7')),
+      );
+      await settle();
+      await h.service.pauseDownload(task.id);
+      gate.complete();
+      await settle();
+      expect(h.jobService.cancelCount, 0);
+      expect(h.database.getTask(task.id)!.status, 'paused');
+
+      await h.service.cancelDownload(task.id);
+      await settle();
+      expect(h.jobService.cancelCount, 1);
+    });
+
     test('is dropped when the download is cancelled meanwhile', () async {
       await setUpJob();
       final gate = h.jobService.prepareGate = Completer<void>();
@@ -437,6 +455,26 @@ void main() {
       await h.service.start(_request());
       await h.waitForStatus(first.id, 'completed');
       expect(h.database.getAllTasks(), hasLength(1));
+    });
+
+    test('a start of a paused one waits for a free slot', () async {
+      final h = await makeHarness(body: body);
+      addTearDown(h.dispose);
+      h.service.applySettings(maxConcurrentDownloads: 1, autoStartQueued: true);
+      final gate = h.resolver.gate = Completer<void>();
+      final paused = await h.service.start(_request());
+      await h.service.pauseDownload(paused.id);
+      final other = await h.service.start(
+        _request(testMydiaRef(ItemKind.movie, 'other')),
+      );
+
+      final again = await h.service.start(_request());
+      expect(again.id, paused.id);
+      expect(again.status, 'queued');
+
+      gate.complete();
+      await h.waitForStatus(other.id, 'completed');
+      await h.waitForStatus(paused.id, 'completed');
     });
 
     test('a start replaces the one that failed', () async {

@@ -379,7 +379,7 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
             icon: isShows ? Icons.live_tv_rounded : Icons.movie_filter_rounded,
           ),
           AsyncData(:final value) => LoadMoreListener(
-            itemCount: value.items.length,
+            revision: value.items,
             onLoadMore: () =>
                 ref.read(sourcePagesProvider(pages).notifier).loadMore(),
             child: isList

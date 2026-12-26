@@ -413,8 +413,11 @@ class _NativeDownloadService implements DownloadService {
         final backdrop = await moved(task.backdropPath);
         final thumbnail = await moved(task.thumbnailPath);
         if ((file ?? poster ?? backdrop ?? thumbnail) == null) continue;
+        // Read again: it may have changed, or been deleted, meanwhile.
+        final current = db.getTask(task.id);
+        if (current == null) continue;
         await db.saveTask(
-          (db.getTask(task.id) ?? task).copyWith(
+          current.copyWith(
             filePath: file,
             posterPath: poster,
             backdropPath: backdrop,
@@ -428,6 +431,7 @@ class _NativeDownloadService implements DownloadService {
         final backdrop = await moved(media.backdropPath);
         final thumbnail = await moved(media.thumbnailPath);
         if ((file ?? poster ?? backdrop ?? thumbnail) == null) continue;
+        if (db.getMedia(media.id) == null) continue;
         await db.saveMedia(
           media
               .copyWith(filePath: file)
@@ -841,6 +845,13 @@ class _NativeDownloadService implements DownloadService {
     for (final existing in _database!.getAllTasks()) {
       if (!existing.matches(request.ref)) continue;
       if (DownloadStatusSets.active.contains(existing.status)) {
+        final needsSlot = _resumableStatuses.contains(existing.status);
+        if (needsSlot && !hasAvailableSlots()) {
+          final queued = existing.copyWith(status: 'queued');
+          await _database!.saveTask(queued);
+          _emit(queued);
+          return queued;
+        }
         await resumeDownload(existing.id);
         return _database!.getTask(existing.id) ?? existing;
       }
@@ -1012,6 +1023,11 @@ class _NativeDownloadService implements DownloadService {
             final now = _database!.getTask(task.id);
             if (now == null || now.status == 'cancelled') {
               await dropJob(snap.jobId);
+            } else if (now.status == 'paused' && snap.error == null) {
+              // So that cancelling it while paused can cancel the job too.
+              await _database!.saveTask(
+                now.copyWith(transcodeJobId: snap.jobId),
+              );
             }
             return;
           }
@@ -1317,13 +1333,14 @@ class _NativeDownloadService implements DownloadService {
     _runInBackground(_processQueue(), 'process queue');
   }
 
+  static const _resumableStatuses = {'paused', 'interrupted', 'stalled'};
+
   @override
   Future<void> resumeDownload(String taskId) async {
     if (_database == null) return;
 
     final task = _database!.getTask(taskId);
-    const resumable = {'paused', 'interrupted', 'stalled'};
-    if (task == null || !resumable.contains(task.status)) return;
+    if (task == null || !_resumableStatuses.contains(task.status)) return;
 
     final resumed = task.copyWith(
       status: 'downloading',

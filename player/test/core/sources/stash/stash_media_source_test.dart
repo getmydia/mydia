@@ -185,7 +185,7 @@ void main() {
     final b = build();
     const ref = ItemRef(sourceId: sid, kind: ItemKind.video, externalId: '2');
     await b.source.as<WatchedState>()!.setWatched(ref, true);
-    expect(b.server.operations.last.$1, 'AddPlay');
+    expect(b.server.operations.map((o) => o.$1), ['AddPlay', 'SaveActivity']);
     await b.source.as<WatchedState>()!.setWatched(ref, false);
     expect(b.server.operations.last.$1, 'ResetPlayCount');
   });
@@ -238,6 +238,28 @@ void main() {
       );
     },
   );
+
+  test('a refused play keeps the resume point', () async {
+    final b = build();
+    const ref = ItemRef(sourceId: sid, kind: ItemKind.video, externalId: '2');
+    b.server.emptyMutationAnswers = true;
+    await expectLater(
+      b.source.as<WatchedState>()!.setWatched(ref, true),
+      throwsA(isA<SourceException>()),
+    );
+    expect(b.server.operations.map((o) => o.$1), ['AddPlay']);
+  });
+
+  test('a refused reset is not reported as a removal', () async {
+    final b = build();
+    b.server.saveActivityAnswer = false;
+    await expectLater(
+      b.source.removeFromContinueWatching(
+        const ItemRef(sourceId: sid, kind: ItemKind.video, externalId: '2'),
+      ),
+      throwsA(isA<SourceException>()),
+    );
+  });
 
   test('a false sceneSaveActivity is not a confirmed save', () async {
     final b = build();

@@ -116,7 +116,7 @@ class SourceListingScreen extends ConsumerWidget {
             );
           }
           return LoadMoreListener(
-            itemCount: list.length,
+            revision: list,
             onLoadMore: () => onLoadMore?.call(),
             child: BrowseGrid(
               itemCount: list.length,

@@ -19,9 +19,12 @@ class ContinueWatchingDismissals {
 
   /// [items] without the dismissed ones. An accepted dismissal is over once a
   /// list arrives without its card, so a title played again afterwards shows.
-  List<ItemSummary> visible(List<ItemSummary> items) {
-    final listed = {for (final item in items) item.dismissRef};
-    _accepted.removeWhere((key, done) => done && !listed.contains(key));
+  ///
+  /// [listed] is every card the servers list, for a row that shows only some:
+  /// a card past its limit has not left the list.
+  List<ItemSummary> visible(List<ItemSummary> items, {Set<ItemRef>? listed}) {
+    listed ??= {for (final item in items) item.dismissRef};
+    _accepted.removeWhere((key, done) => done && !listed!.contains(key));
     return [
       for (final item in items)
         if (!_accepted.containsKey(item.dismissRef)) item,

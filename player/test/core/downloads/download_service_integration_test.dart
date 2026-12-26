@@ -6,9 +6,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:player/core/downloads/download_service_native.dart';
+import 'package:player/core/downloads/storage_quota_providers.dart';
 import 'package:player/domain/models/download.dart';
 import 'package:player/domain/models/download_plan.dart';
 import 'package:player/domain/models/download_request.dart';
+import 'package:player/domain/models/storage_settings.dart';
 import 'package:player/domain/sources/item.dart';
 
 import 'download_test_harness.dart';
@@ -376,6 +378,31 @@ void main() {
     expect(paths.where((path) => File(path).existsSync()), isEmpty);
   });
 
+  test('a storage cleanup counts every copy it removes', () async {
+    for (final (i, item) in ['twice', 'other', 'twice', 'kept'].indexed) {
+      await harness.database.saveMedia(
+        DownloadedMedia(
+          id: 'm$i',
+          mediaId: item,
+          title: item,
+          quality: '720p',
+          filePath: '${harness.downloadDir.path}/m$i.mp4',
+          fileSize: 10,
+          mediaType: 'movie',
+          downloadedAt: DateTime(2026, 1, i + 1),
+        ),
+      );
+    }
+
+    final freed = await StorageCleanupService(
+      harness.database,
+      harness.service,
+    ).cleanup(targetBytes: 30, policy: CleanupPolicy.byDate);
+
+    expect(freed, 30);
+    expect(harness.database.getAllMedia().map((m) => m.mediaId), ['kept']);
+  });
+
   group('when the app container moved', () {
     // An iOS update moves the container: the files are in the new downloads
     // directory while every record still names the old one.
@@ -425,6 +452,28 @@ void main() {
       expect(File(here('x.mp4.poster.jpg')).existsSync(), isTrue);
       expect(File(here('part.mp4')).existsSync(), isTrue);
       expect(File(here('orphan.mp4')).existsSync(), isFalse);
+    });
+
+    test('a record deleted meanwhile stays deleted', () async {
+      await File(here('x.mp4')).writeAsBytes(const [1]);
+      await harness.database.saveMedia(
+        DownloadedMedia(
+          id: 'x',
+          mediaId: 'x',
+          title: 'Moved',
+          quality: '720p',
+          filePath: before('x.mp4'),
+          fileSize: 1,
+          mediaType: 'movie',
+          downloadedAt: DateTime(2026),
+        ),
+      );
+
+      harness.service.setDatabase(harness.database);
+      await harness.database.deleteMedia('x');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(harness.database.getMedia('x'), isNull);
     });
   });
 

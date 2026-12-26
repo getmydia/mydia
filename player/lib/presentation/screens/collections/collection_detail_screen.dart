@@ -195,7 +195,7 @@ class CollectionDetailScreen extends ConsumerWidget {
                           return _buildEmptyState(context);
                         }
                         return LoadMoreListener(
-                          itemCount: items.length,
+                          revision: items,
                           onLoadMore: ref.read(provider.notifier).loadMore,
                           child: _buildGridView(context, items, gridTop),
                         );

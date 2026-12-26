@@ -724,6 +724,7 @@ class CastSessionManager {
       await _leaveOtherBackend(
         backend,
         stop: _lastRequest != null && _current?.mediaInfo != null,
+        generation: generation,
       );
     }
 
@@ -869,20 +870,41 @@ class CastSessionManager {
     );
   }
 
+  /// Whether [backend] is, as far as it can tell, still on the item this app
+  /// loaded. A Mydia target can have been given something else since, by its
+  /// own viewer or another device.
+  bool _stillPlaysOurs(CastBackend backend) {
+    final snapshot = _snapshotFrom(backend);
+    final playing = snapshot?.episodeId ?? snapshot?.mediaItemId;
+    if (playing == null) return true;
+    return switch (_lastRequest?.content) {
+      final MydiaCastContent ours => ours.mediaId == playing,
+      _ => false,
+    };
+  }
+
   /// Lets go of the receiver held by a backend other than [next].
   ///
   /// [stop] is for media this app loaded; whatever an adopted receiver was
   /// already playing carries on, as with [detach]. Best effort and bounded:
   /// a receiver that has gone away must not hold up the next one.
+  ///
+  /// Ends early once [generation] is superseded: the newer call may have put
+  /// a receiver of its own on that backend.
   Future<void> _leaveOtherBackend(
     CastBackend next, {
     required bool stop,
+    required int generation,
   }) async {
     final previous = _backend;
     if (identical(previous, next) || previous.connectedDevice == null) return;
 
     _cancelSubscriptions();
-    for (final leave in [if (stop) previous.stop, previous.disconnect]) {
+    for (final leave in [
+      if (stop && _stillPlaysOurs(previous)) previous.stop,
+      previous.disconnect,
+    ]) {
+      if (generation != _connectGeneration) return;
       try {
         await leave().timeout(const Duration(seconds: 3));
       } catch (e) {
@@ -1037,7 +1059,7 @@ class CastSessionManager {
 
     // Before the connect: from here on the session shown is the new one,
     // whether or not it succeeds.
-    await _leaveOtherBackend(backend, stop: loadedHere);
+    await _leaveOtherBackend(backend, stop: loadedHere, generation: generation);
     if (generation != _connectGeneration) return;
 
     try {

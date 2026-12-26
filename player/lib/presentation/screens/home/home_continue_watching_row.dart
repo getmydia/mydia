@@ -56,7 +56,10 @@ class _HomeContinueWatchingRowState
 
   @override
   Widget build(BuildContext context) {
-    final items = _dismissals.visible(widget.rows.continueWatching);
+    final items = _dismissals.visible(
+      widget.rows.continueWatching,
+      listed: widget.rows.continueWatchingListed,
+    );
     if (items.isEmpty) return const SizedBox.shrink();
     return SourcePosterRow(
       key: const Key('home-continue-watching'),

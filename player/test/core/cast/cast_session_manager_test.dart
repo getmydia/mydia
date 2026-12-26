@@ -2702,6 +2702,48 @@ void main() {
       expect(mydia.connectedDevice, isNull);
     });
 
+    test('leaves one that was given something else since', () async {
+      final mydia = FakeMydiaCastBackend();
+      final manager = buildManagerWithBackends(
+        chromecast: FakeCastBackend(),
+        mydia: mydia,
+        sessions: FakeStreamingSessionService(),
+      );
+      addTearDown(manager.dispose);
+      await manager.startCast(device: target, request: launch);
+      mydia.lastSnapshot = _snapshot(mediaItemId: 'movie-of-theirs');
+
+      await manager.startCast(device: device, request: launch);
+      expect(mydia.stopCallCount, 0);
+      expect(mydia.connectedDevice, isNull);
+    });
+
+    test('a slow handover does not disconnect a newer receiver', () async {
+      const third = CastDevice(
+        id: 'node-den',
+        name: 'Den',
+        protocol: CastProtocolKind.mydia,
+        metadata: {'nodeId': 'node-den'},
+      );
+      final mydia = _SlowStopBackend();
+      final manager = buildManagerWithBackends(
+        chromecast: FakeCastBackend(),
+        mydia: mydia,
+        sessions: FakeStreamingSessionService(),
+      );
+      addTearDown(manager.dispose);
+      await manager.startCast(device: target, request: launch);
+
+      final leaving = manager.startCast(device: device, request: launch);
+      await mydia.stopping.future;
+      await manager.startCast(device: third, request: launch);
+      mydia.stopped.complete();
+      await leaving;
+
+      expect(manager.currentSession?.device.id, 'node-den');
+      expect(mydia.connectedDevice?.id, 'node-den');
+    });
+
     test('leaves an adopted one playing', () async {
       final chromecast = FakeCastBackend();
       final mydia = FakeCastBackend();
@@ -3960,4 +4002,15 @@ void main() {
       },
     );
   });
+}
+
+class _SlowStopBackend extends FakeCastBackend {
+  final stopping = Completer<void>();
+  final stopped = Completer<void>();
+
+  @override
+  Future<void> stop() async {
+    stopping.complete();
+    await stopped.future;
+  }
 }

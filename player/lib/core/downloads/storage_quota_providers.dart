@@ -162,11 +162,14 @@ class StorageCleanupService {
     }
 
     int freedBytes = 0;
-    for (final download in sorted) {
+    // Deleting an item removes every copy of it, so each is taken once.
+    for (final item in {for (final d in sorted) d.itemRef}) {
       if (freedBytes >= targetBytes) break;
 
-      await _downloadService.deleteDownload(download.itemRef);
-      freedBytes += download.fileSize;
+      await _downloadService.deleteDownload(item);
+      for (final copy in sorted) {
+        if (copy.itemRef == item) freedBytes += copy.fileSize;
+      }
     }
 
     return freedBytes;

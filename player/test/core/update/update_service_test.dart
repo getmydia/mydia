@@ -160,4 +160,39 @@ void main() {
     );
     expect(update?.version, '0.16.0');
   });
+
+  test('an update the feed no longer lists is not offered again', () async {
+    final client = _FakeFeedClient(_entry('0.16.0'));
+    final service = UpdateService(client: client);
+    Future<Object?> check({bool force = false}) => service.checkForUpdate(
+      currentVersion: '0.15.0',
+      track: UpdateTrack.stable,
+      force: force,
+    );
+    await check();
+    client._entry = null;
+    expect(await check(force: true), isNull);
+    expect(await check(), isNull);
+  });
+
+  test('an answer stored for another platform is not used', () async {
+    final client = _FakeFeedClient(_entry('0.16.0'));
+    final service = UpdateService(client: client);
+    await service.checkForUpdate(
+      currentVersion: '0.15.0',
+      track: UpdateTrack.stable,
+    );
+    const storage = FlutterSecureStorage();
+    final stored = (await storage.read(key: 'update_last_entry'))!;
+    await storage.write(
+      key: 'update_last_entry',
+      value: stored.replaceFirst('"platform":"linux"', '"platform":"other"'),
+    );
+
+    await service.checkForUpdate(
+      currentVersion: '0.15.0',
+      track: UpdateTrack.stable,
+    );
+    expect(client.calls, 2);
+  });
 }

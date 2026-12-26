@@ -347,7 +347,8 @@ through `SourcePagesNotifier.refresh` instead, which starts over from page 1.
 
 Lists load their next page through `LoadMoreListener`, which also looks when
 the list is laid out: a first page that fits a large window has nothing to
-scroll.
+scroll. It looks again when `revision` changes, so a failed load must leave
+that equal, or it is retried without end.
 
 The source detail notifiers ignore an error from a provider that was
 disposed or rebuilt mid-load, but only when the build itself is stale: an

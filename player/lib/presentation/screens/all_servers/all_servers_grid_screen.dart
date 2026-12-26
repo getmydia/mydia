@@ -102,7 +102,8 @@ class AllServersGridScreen extends ConsumerWidget {
                 child: CircularProgressIndicator(),
               ),
               _ => LoadMoreListener(
-                itemCount: items.length,
+                // Every load answers a new list, a failed one too.
+                revision: (items.length, state.sort, grid.isLoading),
                 onLoadMore: notifier.loadMore,
                 child: BrowseGrid(
                   // The Column above already reserved the bar's height.
