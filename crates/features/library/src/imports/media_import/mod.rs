@@ -574,11 +574,15 @@ impl Library {
         args: &ImportArgs,
     ) -> Result<(), ImportError> {
         let partial_pack = placement::detect_partial_pack(ctx, &success.delivered_episodes);
+        // The metadata written below is based on this row: the one read before
+        // the import would put back an older list of unresolved files.
         let updated_download = importer
             .get_download(ctx.download.id)
             .await
-            .ok()
-            .flatten()
+            .map_err(|error| {
+                tracing::warn!(download_id = %ctx.download.id, %error, "Failed to read the download back");
+                ImportError::DatabaseError
+            })?
             .unwrap_or_else(|| ctx.download.clone());
         // Decided by this attempt: the flag and list on the row may be those
         // of an earlier one whose files are resolved by now.

@@ -1509,7 +1509,17 @@ async fn an_import_is_retried_when_its_unresolved_files_could_not_be_stored() {
         assert!(matches!(e.full_import(id, 1).await, Outcome::Error(_)));
         assert!(e.importer.state.lock().unwrap().successes.is_empty());
 
-        e.importer.state.lock().unwrap().fail_unresolved_files = false;
+        // Stored, but the row they are on cannot be read back.
+        {
+            let mut state = e.importer.state.lock().unwrap();
+            state.fail_unresolved_files = false;
+            state.fail_reread = true;
+        }
+        let outcome = e.full_import(id, 1).await;
+        assert!(matches!(outcome, Outcome::Error(_)), "{backend:?}");
+        assert!(e.importer.state.lock().unwrap().successes.is_empty());
+
+        e.importer.state.lock().unwrap().fail_reread = false;
         assert_eq!(e.full_import(id, 2).await, Outcome::Ok, "{backend:?}");
         assert_eq!(e.placed().await.len(), 1);
         let state = e.importer.state.lock().unwrap();
