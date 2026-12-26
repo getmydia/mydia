@@ -378,6 +378,8 @@ export function Sidebar({
   const t = useT();
   const admin = atLeast(me.role, "admin");
   const health = useHealthAlerts(admin);
+  // The user can take the player shortcuts out (Profile, "Hide the player").
+  const showPlayer = flags.player_enabled && me.preferences?.hide_player !== true;
   return (
     <aside className="flex flex-col w-64 h-full bg-base-300">
       <div
@@ -391,7 +393,7 @@ export function Sidebar({
               <span className="sr-only">Mydia</span> <Wordmark className="h-7 w-auto" />
             </h1>
           </div>
-          {flags.player_enabled && (
+          {showPlayer && (
             <a
               id="sidebar-player-link"
               href="/player"
@@ -511,7 +513,7 @@ export function Sidebar({
 
       {admin && <RunningJobs jobs={counts.jobs} />}
 
-      {flags.player_enabled && <PairButton />}
+      {showPlayer && <PairButton />}
 
       <AccountMenu me={me} flags={flags} unreadNotes={unreadNotes} />
     </aside>

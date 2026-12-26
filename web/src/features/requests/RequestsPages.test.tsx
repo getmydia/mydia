@@ -446,6 +446,81 @@ test("admin_approve_modal_prefers_admin_library_path_preference", async () => {
   );
 });
 
+test("admin_approve_modal_follows_add_defaults_and_names_libraries", async () => {
+  const r1 = sampleRequest();
+  const admin = user("admin");
+  const library = (id: string, name: string | null, path: string) => ({
+    id,
+    name,
+    path,
+    type: "movies",
+    default_for_movies: id === "lp01",
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/accounts/me": {
+        body: {
+          ...admin,
+          preferences: {
+            ...admin.preferences,
+            add_monitored: false,
+            add_quality_profile_id: "qp02",
+          },
+        },
+      },
+      "GET /api/v1/requests": { body: [r1] },
+      "GET /api/v1/requests/stats": {
+        body: { total: 1, pending: 1, approved: 0, rejected: 0, users: [] },
+      },
+      "GET /api/v1/settings/library-paths": {
+        body: [
+          library("lp01", "Films", "/media/films"),
+          library("lp02", null, "/media/unnamed"),
+          library("lp03", "Kids", "/media/kids"),
+          library("lp04", "Kids", "/mnt/kids"),
+        ],
+      },
+      "GET /api/v1/quality/profiles": {
+        body: [
+          { id: "qp01", name: "HD-1080p", is_default: true },
+          { id: "qp02", name: "UHD-4K", is_default: false },
+        ],
+      },
+      [`POST /api/v1/requests/${r1.id}/approve`]: { body: { ...r1, status: "approved" } },
+    }),
+  );
+
+  renderRequestsApp("/admin/requests");
+  await screen.findAllByRole("button", { name: "Approve" });
+  const row = document.getElementById(`request-${r1.id}`)!;
+  fireEvent.click(within(row).getByRole("button", { name: "Approve" }));
+  const dialog = await screen.findByRole("dialog");
+  const select = await within(dialog).findByLabelText(/^Library/);
+  await waitFor(() => expect(select).toHaveValue("lp01"));
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual([
+    "Select a library...",
+    "Films",
+    "/media/unnamed",
+    "Kids (/media/kids)",
+    "Kids (/mnt/kids)",
+  ]);
+  await waitFor(() => expect(within(dialog).getByLabelText("Quality Profile")).toHaveValue("qp02"));
+  expect(within(dialog).getByRole("checkbox", { name: /^Monitor this movie/ })).not.toBeChecked();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Approve & Add to Library" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.path.includes("/approve"))?.body).toMatchObject({
+      library_path_id: "lp01",
+      quality_profile_id: "qp02",
+      monitored: false,
+    }),
+  );
+});
+
 test("admin_approve_modal_sends_season_monitoring_and_search_on_add", async () => {
   const r1 = sampleRequest({
     title: "Severance",
