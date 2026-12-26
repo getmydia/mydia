@@ -364,17 +364,25 @@ class _NativeDownloadService implements DownloadService {
     required bool Function() wanted,
   }) async {
     await _findSpaceDirectory();
-    var gap = _gapFor(task);
-    if (gap != null &&
+    // Asked again before each deletion: the limit may be raised, or space
+    // freed elsewhere, during an earlier one.
+    bool cleanupHelps(StorageGap? gap) =>
+        gap != null &&
         gap.code != DownloadFailureCode.storageTooLarge &&
-        _storage.autoCleanupEnabled &&
-        _isListed(task.source)) {
+        _isListed(task.source);
+
+    var gap = _gapFor(task);
+    if (gap != null && _storage.autoCleanupEnabled && cleanupHelps(gap)) {
       final chosen = chooseRemovals(
         _removable(except: task.itemRef),
         gap.bytes,
       );
       if (chosen.isNotEmpty) {
-        await _removeWatched(chosen, except: task.itemRef, wanted: wanted);
+        await _removeWatched(
+          chosen,
+          except: task.itemRef,
+          wanted: () => wanted() && cleanupHelps(_gapFor(task)),
+        );
         gap = _gapFor(task);
       }
     }
@@ -384,10 +392,15 @@ class _NativeDownloadService implements DownloadService {
   /// Brings finished downloads back under a limit that was just lowered.
   Future<void> _trimToLimit() async {
     if (_database == null || _disposed) return;
-    if (!_storage.autoCleanupEnabled || !_storage.hasLimit) return;
-    final over = _measure().usedBytes - _storage.maxStorageBytes!;
-    if (over <= 0) return;
-    await _removeWatched(chooseRemovals(_removable(), over, partial: true));
+    if (!_storage.autoCleanupEnabled) return;
+    int over() => _storage.hasLimit
+        ? _measure().usedBytes - _storage.maxStorageBytes!
+        : 0;
+    if (over() <= 0) return;
+    await _removeWatched(
+      chooseRemovals(_removable(), over(), partial: true),
+      wanted: () => over() > 0,
+    );
   }
 
   /// Auto cleanup, which stops as soon as the viewer turns it off.
@@ -1954,6 +1967,12 @@ class _NativeDownloadService implements DownloadService {
     if (copies.isEmpty) {
       throw StateError('Media not found');
     }
+    // Only the tasks there are now: with the record gone, the item can be
+    // downloaded again while the old file is still being deleted.
+    final tasks = [
+      for (final task in _database!.getAllTasks())
+        if (task.matches(ref)) task.id,
+    ];
 
     var bytes = 0;
     var complete = true;
@@ -1982,9 +2001,8 @@ class _NativeDownloadService implements DownloadService {
     if (!complete && keepStuck) return (complete: false, bytes: bytes);
 
     // Also remove any associated tasks
-    final tasks = _database!.getAllTasks().where((t) => t.matches(ref));
-    for (final task in tasks) {
-      await _database!.deleteTask(task.id);
+    for (final id in tasks) {
+      await _database!.deleteTask(id);
     }
     return (complete: complete, bytes: bytes);
   }

@@ -154,11 +154,12 @@ before it starts any download (`keepDownloadedMembers`).
 
 Each copy is checked again right before it is deleted, since any of this can
 change while an earlier one is, and so can the download that needs the room: a
-paused or cancelled one deletes nothing more, and neither does turning auto
-cleanup off. A download whose own source is not listed deletes nothing, since it
-could not run. The record goes before the file,
-so nothing finds a download that is on its way out. A file that cannot be deleted keeps its
-record and still counts. Every task write goes through `_saveTask`, which keeps
+paused or cancelled one deletes nothing more. It also stops once auto cleanup is
+turned off or there is room anyway. A download whose own source is not listed
+deletes nothing, since it could not run. The record goes before the file, so
+nothing finds a download that is on its way out, and only the tasks there were
+at the start go with it, so the item can be downloaded again meanwhile. A file
+that cannot be deleted keeps its record and still counts. Every task write goes through `_saveTask`, which keeps
 the `syncKeys` a running download's own copy of the task knows nothing of, and
 a finished download's two rows are saved together, so no check counts it twice.
 

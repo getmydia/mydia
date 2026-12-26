@@ -445,6 +445,33 @@ void main() {
       expect(kept(), hasLength(2));
     });
 
+    test('stops once the limit is raised', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await have(id, watched: true);
+      }
+      final raised = harness.database.watchMedia().first.then(
+        (_) => limit(1000, cleanup: true),
+      );
+      limit(50, cleanup: true);
+      await raised;
+      await settle();
+      expect(kept(), hasLength(2));
+    });
+
+    test('stops once the waiting download fits', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await have(id, watched: true);
+      }
+      limit(400, cleanup: true);
+      final raised = harness.database.watchMedia().first.then(
+        (_) => limit(1000, cleanup: true),
+      );
+      final task = await service().start(_request('new', size: 400));
+      await raised;
+      await harness.waitForStatus(task.id, 'completed');
+      expect(kept(), hasLength(3));
+    });
+
     test('deletes nothing for a download that is not listed', () async {
       await have('seen', watched: true);
       const hidden = SourceId('hidden');
@@ -525,6 +552,20 @@ void main() {
       expect(await service().removeWatchedDownloads(), (count: 1, bytes: 100));
       expect(kept(), {'unseen'});
     });
+  });
+
+  test('an item downloaded again while it is deleted keeps its task', () async {
+    await have('a');
+    harness.resolver.gate = Completer<void>();
+    final again = harness.database.watchMedia().first.then(
+      (_) => service().start(_request('a', size: 100)),
+    );
+    await service().deleteDownload(_ref('a'));
+    final task = await again;
+    await settle();
+    expect(harness.database.getTask(task.id)?.status, 'downloading');
+    harness.resolver.gate!.complete();
+    await harness.waitForStatus(task.id, 'completed');
   });
 
   test('a finishing download is never counted twice', () async {
