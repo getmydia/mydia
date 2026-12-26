@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::importer::{list_files_recursive, shared_download_root};
+use crate::importer::list_files_recursive;
 use crate::service::Downloads;
 
 /// Where a listing comes from.
@@ -312,11 +312,7 @@ impl Downloads {
         else {
             return Ok(None);
         };
-        let shared = shared_download_root(save_path, Some(&root))
-            || shared_download_root(
-                &self.rewrite_path(save_path).await?,
-                Some(&self.rewrite_path(&root).await?),
-            );
+        let shared = self.is_download_root(save_path, Some(&root)).await?;
         Ok((!shared).then(|| save_path.to_owned()))
     }
 

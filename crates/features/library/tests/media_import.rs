@@ -609,6 +609,34 @@ async fn an_import_that_cannot_be_recorded_fails_and_keeps_the_torrent() {
     }
 }
 
+/// Neither is a verdict about the files: one waits for them, the other asks
+/// again.
+#[tokio::test]
+async fn an_unfetched_download_waits_and_unreadable_settings_are_retried() {
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, None, None));
+        let args = json!({"download_id": download_id, "partial": false});
+
+        e.importer.set_list_error("remote_fetch_pending");
+        let outcome = e.perform(args.clone(), 5, 1000).await;
+        assert_eq!(outcome, Outcome::Snooze(300), "{backend:?}");
+        assert!(e.importer.state.lock().unwrap().failures.is_empty());
+
+        // The fifth attempt, past the third that ends a "client removed".
+        e.importer.set_list_error("database_error");
+        let outcome = e.perform(args.clone(), 5, 1000).await;
+        assert_eq!(outcome, Outcome::Error(":database_error".into()));
+        e.importer.state.lock().unwrap().consumes_error = Some("database_error".into());
+        let outcome = e.perform(args, 5, 1000).await;
+        assert_eq!(outcome, Outcome::Error(":database_error".into()));
+        let state = e.importer.state.lock().unwrap();
+        assert_eq!(state.failures.len(), 2, "{backend:?}");
+        assert!(state.failures.iter().all(|(_, failure)| !failure.terminal));
+    }
+}
+
 /// An early import a stopped server left `executing` runs nowhere, so the full
 /// import must not wait for it.
 #[tokio::test]

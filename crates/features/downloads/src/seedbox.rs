@@ -176,11 +176,23 @@ fn row_metadata(row: &downloads::Model) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-fn local_save_path(row: &downloads::Model) -> Option<String> {
-    row_metadata(row)
+/// Whether finished downloads of this client are fetched from its host.
+pub(crate) fn fetches_remotely(config: &ClientConfig) -> bool {
+    remote_fetch_config(config).is_some()
+}
+
+/// The local copy of a fetched download: a `save_path` that [`finalize`] wrote,
+/// which ends in the download's id. Any other one is the client's own, stored
+/// when a torrent was adopted, and says nothing about a copy on this host.
+pub(crate) fn fetched_path(metadata: Option<&Value>, download_id: Uuid) -> Option<String> {
+    metadata?
         .get("save_path")
         .and_then(Value::as_str)
-        .filter(|path| !path.is_empty())
+        .filter(|path| {
+            Path::new(path)
+                .file_name()
+                .is_some_and(|name| name.to_str() == Some(download_id.to_string().as_str()))
+        })
         .map(str::to_owned)
 }
 
@@ -217,12 +229,15 @@ impl Downloads {
             let Some(status) = torrents.get_mut(&id) else {
                 continue;
             };
-            if let Some(local_save_path) = local_save_path(row) {
-                status.save_path = local_save_path;
-            } else if !matches!(
+            // A finished torrent stopped in the client is as complete as a
+            // seeding one: the monitor would start its import.
+            let finished = matches!(
                 status.state,
                 DownloadState::Completed | DownloadState::Seeding
-            ) {
+            ) || (status.state == DownloadState::Paused && status.progress >= 100.0);
+            if let Some(local_path) = fetched_path(Some(&row_metadata(row)), row.id.0) {
+                status.save_path = local_path;
+            } else if !finished {
                 // Remote torrent still downloading/paused: keep its status.
             } else if row.import_failed_at.is_some() {
                 status.state = DownloadState::Error;
@@ -940,7 +955,23 @@ mod tests {
                 title: "Local".to_owned(),
                 download_client: Some("qbit".to_owned()),
                 download_client_id: Some("local".to_owned()),
-                metadata: Some(json!({"save_path": "/local/done"})),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let fetched = format!("/local/{}", local.id.0);
+        let metadata = json!({"save_path": fetched}).to_string();
+        let local = service
+            .update_download(local, |active| active.metadata = Set(Some(metadata)))
+            .await
+            .unwrap();
+        // Adopted from the client, stopped there after it finished.
+        let adopted = service
+            .create_download(crate::history::NewDownload {
+                title: "Adopted".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("adopted".to_owned()),
+                metadata: Some(json!({"save_path": "/remote/adopted"})),
                 ..Default::default()
             })
             .await
@@ -1004,6 +1035,9 @@ mod tests {
             "local".to_owned(),
             status("local", DownloadState::Completed, "/remote/local"),
         );
+        let mut stopped = status("adopted", DownloadState::Paused, "/remote/adopted");
+        stopped.progress = 100.0;
+        torrents.insert("adopted".to_owned(), stopped);
         torrents.insert(
             "failed".to_owned(),
             status("failed", DownloadState::Seeding, "/remote/failed"),
@@ -1026,8 +1060,9 @@ mod tests {
         );
         service.apply_remote_fetch(&config, &mut torrents, &rows);
 
-        assert_eq!(torrents["local"].save_path, "/local/done");
+        assert_eq!(torrents["local"].save_path, fetched);
         assert_eq!(torrents["local"].state, DownloadState::Completed);
+        assert_eq!(torrents["adopted"].state, DownloadState::Queued);
         assert_eq!(torrents["failed"].state, DownloadState::Error);
         // max_concurrent_transfers 0 suppresses the claim but still holds the
         // torrent in queued until a slot exists.
@@ -1041,7 +1076,7 @@ mod tests {
         assert_eq!(torrents["running"].downloaded, 50);
         assert_eq!(torrents["running"].progress, 25.0);
         assert_eq!(service.seedbox.count_running("qbit"), 1);
-        let _ = (local, downloading);
+        let _ = (local, adopted, downloading);
     }
 
     struct FakeRemote {

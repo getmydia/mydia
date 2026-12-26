@@ -211,12 +211,16 @@ impl DownloadMonitor {
         if row.removal_requested_at.is_some() || row.error_message.is_some() {
             return;
         }
-        // Re-derive the client config state against the live configuration.
-        let configs = self
-            .downloads
-            .list_client_configs()
-            .await
-            .unwrap_or_default();
+        // Re-derive the client config state against the live configuration. When
+        // it cannot be read, nothing says the client is gone: the next poll
+        // asks again.
+        let configs = match self.downloads.list_client_configs().await {
+            Ok(configs) => configs,
+            Err(error) => {
+                tracing::warn!(download_id = %id, %error, "Could not read the download clients");
+                return;
+            }
+        };
         let client_name = row.download_client.clone();
         let config_state = client_name.as_deref().and_then(|name| {
             configs

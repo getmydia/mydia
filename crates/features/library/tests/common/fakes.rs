@@ -22,6 +22,7 @@ pub struct FakeState {
     pub files: Vec<DownloadSourceFile>,
     pub list_error: Option<String>,
     pub consumes: bool,
+    pub consumes_error: Option<String>,
     pub removed_from_client: bool,
     /// Whether the row was already marked imported when the torrent was removed.
     pub removed_after_import: bool,
@@ -86,8 +87,9 @@ impl DownloadImporter for FakeImporter {
         Ok(state.files.clone())
     }
 
-    async fn consumes_source(&self, _download: &DownloadRecord) -> bool {
-        self.state.lock().unwrap().consumes
+    async fn consumes_source(&self, _download: &DownloadRecord) -> Result<bool, String> {
+        let state = self.state.lock().unwrap();
+        state.consumes_error.clone().map_or(Ok(state.consumes), Err)
     }
 
     async fn record_import_success(
@@ -154,8 +156,8 @@ impl DownloadImporter for FakeImporter {
         Ok(())
     }
 
-    async fn map_path(&self, path: &str) -> String {
-        path.to_owned()
+    async fn map_path(&self, path: &str) -> Result<String, String> {
+        Ok(path.to_owned())
     }
 
     async fn remove_from_client(&self, _download: &DownloadRecord) -> Result<(), String> {

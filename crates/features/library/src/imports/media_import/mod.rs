@@ -37,6 +37,7 @@ pub const MEDIA_IMPORT: WorkerDef = WorkerDef::new("Mydia.Jobs.MediaImport")
     );
 
 const PARTIAL_WAIT_SECONDS: u64 = 30;
+const REMOTE_FETCH_WAIT_SECONDS: u64 = 300;
 const MAX_SNOOZE_COUNT: i64 = 12;
 const SNOOZE_INTERVAL_SECONDS: i64 = 300;
 
@@ -174,6 +175,12 @@ fn parse_list_error(error: &str) -> ImportError {
     }
     if error == "no_files" {
         return ImportError::NoFiles;
+    }
+    if error == "database_error" {
+        return ImportError::DatabaseError;
+    }
+    if error == "remote_fetch_pending" {
+        return ImportError::RemoteFetchPending;
     }
     if let Some(rest) = error.strip_prefix("scoped_files_missing:") {
         return ImportError::ScopedFilesMissing(rest.parse::<usize>().unwrap_or(0));
@@ -362,9 +369,22 @@ impl Library {
         attempt: i32,
     ) -> Outcome {
         let mut run_args = args.clone();
-        run_args.move_source = importer.consumes_source(&ctx.download).await;
-        match self.import_download(importer, ctx, &run_args).await {
+        let result = match importer.consumes_source(&ctx.download).await {
+            Ok(consumes) => {
+                run_args.move_source = consumes;
+                self.import_download(importer, ctx, &run_args).await
+            }
+            Err(error) => Err(parse_list_error(&error)),
+        };
+        match result {
             Ok(()) => Outcome::Ok,
+            Err(ImportError::RemoteFetchPending) => {
+                tracing::info!(
+                    download_id = %ctx.download.id,
+                    "Media import waiting for the files to be fetched"
+                );
+                Outcome::Snooze(REMOTE_FETCH_WAIT_SECONDS)
+            }
             Err(error) => {
                 let terminal = error.is_terminal(attempt);
                 self.record_import_failure(importer, ctx, &error, attempt, terminal)

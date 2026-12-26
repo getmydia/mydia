@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use axum::Json;
+use axum::routing::get;
 use common::{ctx, ctx_with_env, job_rows, make_job};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::backends;
@@ -107,7 +109,7 @@ async fn lists_files_maps_paths_and_reads_record_fields() {
         assert_eq!(files.len(), 1, "{backend:?}");
         assert_eq!(files[0].size, Some(5));
         assert!(files[0].path.ends_with("movie.2030.1080p.mkv"));
-        assert!(!importer.consumes_source(&record).await);
+        assert!(!importer.consumes_source(&record).await.unwrap());
 
         // A path mapping rewrites the listed save path.
         ctx.service
@@ -117,7 +119,7 @@ async fn lists_files_maps_paths_and_reads_record_fields() {
             })
             .await
             .unwrap();
-        let mapped = importer.map_path("/remote/downloads/bh-1").await;
+        let mapped = importer.map_path("/remote/downloads/bh-1").await.unwrap();
         assert_eq!(
             mapped,
             format!(
@@ -193,6 +195,214 @@ async fn missing_client_and_unsafe_save_path_errors() {
             .unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].size, Some(3));
+    }
+}
+
+/// A database that does not answer is not a client that was removed, nor a path
+/// without a mapping: the import must fail and run again.
+#[tokio::test]
+async fn database_errors_are_not_taken_for_missing_settings() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let completed = tempfile::tempdir().unwrap();
+        let completed = completed.path().display().to_string();
+        let client = blackhole(&ctx, "Blackhole", &completed, false, None).await;
+        let row = ctx
+            .service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Harbor Lights".to_owned(),
+                download_client: Some(client),
+                download_client_id: Some("bh-1".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let record = importer.get_download(row.id.0).await.unwrap().unwrap();
+
+        execute_all(
+            ctx.db.db(),
+            &["ALTER TABLE path_mapping_configs RENAME TO path_mapping_configs_gone"],
+        )
+        .await;
+        let error = importer.map_path("/remote/bh-1").await.unwrap_err();
+        assert_eq!(error, "database_error", "{backend:?}");
+
+        execute_all(
+            ctx.db.db(),
+            &["ALTER TABLE download_client_configs RENAME TO download_client_configs_gone"],
+        )
+        .await;
+        for error in [
+            importer.list_download_files(&record, None).await.err(),
+            importer.consumes_source(&record).await.err(),
+            importer.get_download(row.id.0).await.err(),
+        ] {
+            assert_eq!(error.as_deref(), Some("database_error"), "{backend:?}");
+        }
+    }
+}
+
+/// A qBittorrent whose one torrent has no folder of its own, so its content
+/// path is the shared `save_path`; `files` is its answer about the names.
+async fn rootless_qbittorrent(save_path: &str, files: Option<serde_json::Value>) -> i32 {
+    let info = json!([{
+        "hash": "torrent-1",
+        "name": "Harbor Lights",
+        "state": "stalledUP",
+        "progress": 1.0,
+        "save_path": save_path,
+        "content_path": save_path,
+    }]);
+    let app = axum::Router::new()
+        .route(
+            "/api/v2/torrents/info",
+            get(move || async move { Json(info) }),
+        )
+        .route(
+            "/api/v2/torrents/files",
+            get(move || async move {
+                files
+                    .map(Json)
+                    .ok_or(axum::http::StatusCode::SERVICE_UNAVAILABLE)
+            }),
+        );
+    port_of(&common::spawn_router(app).await)
+}
+
+fn port_of(url: &str) -> i32 {
+    i32::from(url::Url::parse(url).unwrap().port().unwrap())
+}
+
+/// A download of `client_id` in a client at `port`, as the importer sees it.
+async fn record_in_client(
+    ctx: &common::Ctx,
+    input: ClientConfigInput,
+    metadata: serde_json::Value,
+) -> mydia_library::hooks::DownloadRecord {
+    let config = ctx.service.create_client_config(input).await.unwrap();
+    let row = ctx
+        .service
+        .create_download(mydia_downloads::history::NewDownload {
+            title: "Harbor Lights".to_owned(),
+            download_client: Some(config.name),
+            download_client_id: Some("torrent-1".to_owned()),
+            metadata: Some(metadata),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let importer = DownloadsImporter::new(ctx.service.clone());
+    importer.get_download(row.id.0).await.unwrap().unwrap()
+}
+
+fn torrent_client(name: &str, client_type: &str, port: i32) -> ClientConfigInput {
+    ClientConfigInput {
+        name: Some(name.to_owned()),
+        client_type: Some(client_type.to_owned()),
+        host: Some("127.0.0.1".to_owned()),
+        port: Some(port),
+        api_key: Some("key".to_owned()),
+        ..ClientConfigInput::default()
+    }
+}
+
+/// Never the other downloads that share the folder.
+#[tokio::test]
+async fn a_torrent_without_a_folder_imports_only_its_own_files() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let shared = tempfile::tempdir().unwrap();
+        for name in ["harbor.lights.mkv", "someone.elses.mkv"] {
+            std::fs::write(shared.path().join(name), b"abc").unwrap();
+        }
+        let root = mydia_core::paths::to_stored(shared.path());
+
+        let names = json!([{"name": "harbor.lights.mkv"}]);
+        let port = rootless_qbittorrent(&root, Some(names)).await;
+        let input = torrent_client("QB", "qbittorrent", port);
+        let record = record_in_client(&ctx, input, json!({})).await;
+        let files = importer.list_download_files(&record, None).await.unwrap();
+        let files: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(files, [format!("{root}/harbor.lights.mkv")], "{backend:?}");
+
+        // Without the names there is no telling them apart, so it is retried.
+        let port = rootless_qbittorrent(&root, None).await;
+        let input = torrent_client("QB down", "qbittorrent", port);
+        let record = record_in_client(&ctx, input, json!({})).await;
+        let error = importer.list_download_files(&record, Some(&root)).await;
+        assert_eq!(error.unwrap_err(), "client_error", "{backend:?}");
+
+        // Any client that answers with its download root is refused, whether it
+        // calls it the content or the save path.
+        for base_path in ["", root.as_str()] {
+            let (folder, base) = (root.clone(), base_path.to_owned());
+            let answer = move |body: String| async move {
+                let torrent = [
+                    ("d.hash", "torrent-1"),
+                    ("d.directory", folder.as_str()),
+                    ("d.base_path", base.as_str()),
+                ];
+                let rows = common::rtorrent_multicall(&body, &[&torrent]);
+                format!(
+                    "<methodResponse><params><param><value>{rows}</value></param></params></methodResponse>"
+                )
+            };
+            let app = axum::Router::new().route("/RPC2", axum::routing::post(answer));
+            let port = port_of(&common::spawn_router(app).await);
+            let name = format!("RT {}", base_path.len());
+            let input = ClientConfigInput {
+                download_directory: Some(root.clone()),
+                ..torrent_client(&name, "rtorrent", port)
+            };
+            let record = record_in_client(&ctx, input, json!({})).await;
+            let error = importer.list_download_files(&record, None).await;
+            assert_eq!(
+                error.unwrap_err(),
+                format!("save_path_is_download_root:{root}"),
+                "{backend:?} base path {base_path:?}"
+            );
+        }
+    }
+}
+
+/// With seedbox fetching the client names paths on the seedbox. The import
+/// reads the fetched copy, and waits until there is one.
+#[tokio::test]
+async fn a_fetched_download_is_imported_from_its_local_copy() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let local = tempfile::tempdir().unwrap();
+        let root = mydia_core::paths::to_stored(local.path());
+        let input = ClientConfigInput {
+            download_directory: Some(root.clone()),
+            connection_settings: Some(json!({"remote_fetch": {
+                "enabled": true, "host": "seedbox.local", "username": "me",
+                "auth_method": "password", "password": "x",
+            }})),
+            // Nothing answers there: the local copy does not need the client.
+            ..torrent_client("Seedbox", "qbittorrent", 1)
+        };
+        // Adopted from the client: the save path is the seedbox's.
+        let metadata = json!({"save_path": "/home/me/downloads"});
+        let mut record = record_in_client(&ctx, input, metadata).await;
+        let error = importer.list_download_files(&record, None).await;
+        assert_eq!(error.unwrap_err(), "remote_fetch_pending", "{backend:?}");
+
+        let folder = local.path().join(record.id.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("harbor.lights.mkv"), b"abc").unwrap();
+        let fetched = format!("{root}/{}", record.id);
+        record.metadata = Some(json!({"save_path": fetched}));
+        let files = importer.list_download_files(&record, None).await.unwrap();
+        let files: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(
+            files,
+            [format!("{fetched}/harbor.lights.mkv")],
+            "{backend:?}"
+        );
     }
 }
 
@@ -473,7 +683,7 @@ async fn job_folder_client_and_download_directory_records() {
             record.download_directory.as_deref(),
             Some(temp.path().display().to_string().as_str())
         );
-        assert!(importer.consumes_source(&record).await);
+        assert!(importer.consumes_source(&record).await.unwrap());
     }
 }
 
