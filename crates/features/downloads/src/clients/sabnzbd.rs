@@ -111,13 +111,20 @@ fn map_priority_value(value: &Value) -> Option<String> {
     }
 }
 
+/// `SABnzbd`'s `Status` constants (`sabnzbd/constants.py`). `Error` makes the
+/// monitor blacklist the release and delete the download, so only a failed or
+/// deleted job is one, and a state this list does not know is work in progress.
 fn parse_state(status: &str) -> DownloadState {
     match status {
-        "Downloading" | "Fetching" | "Queued" => DownloadState::Downloading,
+        "Downloading" | "Fetching" | "Queued" | "Grabbing" | "Propagating" | "Idle" => {
+            DownloadState::Downloading
+        }
         "Paused" => DownloadState::Paused,
         "Completed" => DownloadState::Completed,
-        "Verifying" | "Repairing" | "Extracting" | "Moving" => DownloadState::Checking,
-        _ => DownloadState::Error,
+        "Failed" | "Deleted" => DownloadState::Error,
+        // Checking, QuickCheck, Verifying, Repairing, Extracting, Moving and
+        // Running (the user's script).
+        _ => DownloadState::Checking,
     }
 }
 
@@ -354,15 +361,16 @@ impl DownloadClient for Sabnzbd {
         items.extend(list_history_items(config).await?);
         let allowed = |item: &Value| -> bool {
             let status = item.get("status").and_then(Value::as_str).unwrap_or("");
+            let state = parse_state(status);
             match opts.filter.as_deref() {
                 None | Some("all") => true,
-                Some("downloading") => matches!(status, "Downloading" | "Fetching" | "Queued"),
-                Some("paused") => status == "Paused",
-                Some("completed") => status == "Completed",
-                Some("active") => matches!(
-                    status,
-                    "Downloading" | "Fetching" | "Verifying" | "Repairing"
-                ),
+                Some("downloading") => state == DownloadState::Downloading,
+                Some("paused") => state == DownloadState::Paused,
+                Some("completed") => state == DownloadState::Completed,
+                Some("active") => {
+                    status != "Queued"
+                        && matches!(state, DownloadState::Downloading | DownloadState::Checking)
+                }
                 _ => true,
             }
         };
@@ -444,5 +452,44 @@ fn nzo_id_from(body: &Value, context: &str) -> Result<String, ClientError> {
         Err(ClientError::api_error(format!("{context}: {error}")))
     } else {
         Err(ClientError::api_error("Invalid response from SABnzbd"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_failed_or_deleted_job_is_an_error() {
+        let of = |statuses: &[&str], state| {
+            for status in statuses {
+                assert_eq!(parse_state(status), state, "{status}");
+            }
+        };
+        of(
+            &[
+                "Downloading",
+                "Fetching",
+                "Queued",
+                "Grabbing",
+                "Propagating",
+            ],
+            DownloadState::Downloading,
+        );
+        of(
+            &[
+                "Checking",
+                "QuickCheck",
+                "Verifying",
+                "Repairing",
+                "Extracting",
+                "Moving",
+                "Running",
+                "A state of a later version",
+            ],
+            DownloadState::Checking,
+        );
+        of(&["Completed"], DownloadState::Completed);
+        of(&["Failed", "Deleted"], DownloadState::Error);
     }
 }

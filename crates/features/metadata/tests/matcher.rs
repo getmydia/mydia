@@ -615,3 +615,165 @@ async fn metadata_lookup_searches_with_year_fallback_filters_and_fetches_seasons
         ));
     }
 }
+
+/// Matches `paths` under `root` against local items `(type, title, year,
+/// tmdb_id)` and returns each file's provider id, with the relay to count
+/// lookups.
+async fn match_paths(
+    backend: mydia_db::Backend,
+    root: &str,
+    kind: &str,
+    items: &[(&str, &str, i32, i64)],
+    paths: &[&str],
+) -> (Vec<Option<String>>, FakeRelay) {
+    let test_db = TestDb::migrated(backend).await;
+    let relay = FakeRelay::start().await;
+    let cfg = config(&test_db, Some(&relay), &[]).await;
+    let clock = Arc::new(FixedClock::new(now()));
+    let metadata = Metadata::new(test_db.db().clone(), clock.clone(), cfg);
+    let library = Library::new(test_db.db().clone(), clock, EventBus::new(16));
+    for (kind, title, year, tmdb_id) in items {
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "INSERT INTO media_items (id, type, title, year, tmdb_id, metadata_source, \
+                 inserted_at, updated_at) VALUES ('{}', '{kind}', '{title}', {year}, {tmdb_id}, \
+                 'tmdb', '{TS}', '{TS}')",
+                Uuid::new_v4()
+            )],
+        )
+        .await;
+    }
+    let candidates: Vec<OutstandingCandidate> = paths
+        .iter()
+        .map(|path| OutstandingCandidate {
+            id: Uuid::new_v4(),
+            relative_path: (*path).to_owned(),
+            absolute_path: format!("{root}/{path}"),
+            media_type: None,
+        })
+        .collect();
+    let results = BatchMatcher::new(MetadataMatcher::new(metadata, library))
+        .match_candidates(
+            &lp(Uuid::new_v4(), root, kind, None),
+            &candidates,
+            Some(Provider::Tmdb),
+        )
+        .await;
+    let ids = results
+        .into_iter()
+        .map(|result| result.ok().map(|found| found.provider_id))
+        .collect();
+    (ids, relay)
+}
+
+fn some(ids: &[&str]) -> Vec<Option<String>> {
+    ids.iter().map(|id| Some((*id).to_owned())).collect()
+}
+
+#[tokio::test]
+async fn different_films_in_one_folder_match_on_their_own() {
+    let items = [
+        ("movie", "Quiet Harbor", 1990, 11),
+        ("movie", "Night Ferry", 2001, 12),
+        ("movie", "Paper Lantern", 1977, 13),
+        ("movie", "Paper Lantern", 2018, 14),
+        ("movie", "Harbor", 1984, 15),
+        ("movie", "Harbor Returns", 1997, 16),
+    ];
+    for backend in backends() {
+        let (ids, _) = match_paths(
+            backend,
+            "/movies",
+            "movies",
+            &items,
+            &[
+                // A collection folder, with two versions of one film.
+                "Action/Quiet Harbor (1990).mkv",
+                "Action/Night Ferry (2001).mkv",
+                "Action/Quiet.Harbor.1990.2160p.mkv",
+                // A film and its remake in folders of the same name.
+                "Paper Lantern (1977)/Paper Lantern (1977).mkv",
+                "Paper Lantern (2018)/Paper Lantern (2018).mkv",
+                // A sequel in a folder below the first film's.
+                "Harbor/Harbor (1984)/Harbor (1984).mkv",
+                "Harbor/Harbor Returns (1997)/Harbor Returns (1997).mkv",
+            ],
+        )
+        .await;
+        assert_eq!(
+            ids,
+            some(&["11", "12", "11", "13", "14", "15", "16"]),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn different_shows_in_one_folder_match_on_their_own() {
+    let items = [
+        ("tv_show", "Quiet Harbor", 1987, 21),
+        ("tv_show", "Quiet Harbor", 2004, 22),
+        ("tv_show", "Harbor", 1984, 23),
+        ("tv_show", "Harbor Returns", 1997, 24),
+        ("tv_show", "Night Ferry", 2001, 25),
+    ];
+    for backend in backends() {
+        let (ids, _) = match_paths(
+            backend,
+            "/tv",
+            "series",
+            &items,
+            &[
+                "Quiet Harbor (1987)/Season 01/Quiet.Harbor.S01E01.mkv",
+                "Quiet Harbor (2004)/Season 01/Quiet.Harbor.S01E01.mkv",
+                "Harbor/Season 01/Harbor.S01E01.mkv",
+                "Harbor/Harbor Returns (1997)/Season 01/Harbor.Returns.S01E01.mkv",
+                "Recorded/Harbor.S01E02.mkv",
+                "Recorded/Night.Ferry.S01E02.mkv",
+            ],
+        )
+        .await;
+        assert_eq!(
+            ids,
+            some(&["21", "22", "23", "24", "23", "25"]),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_seasons_of_a_show_share_one_lookup() {
+    for backend in backends() {
+        let (ids, relay) = match_paths(
+            backend,
+            "/tv",
+            "series",
+            &[],
+            &[
+                "Quiet Harbor (2008)/Season 01/Quiet.Harbor.S01E01.1080p.mkv",
+                "Quiet Harbor (2008)/Season 01/Quiet Harbor - S01E02 - The Storm.mkv",
+                "Quiet Harbor (2008)/Season 02/S02E01.mkv",
+                "Quiet Harbor (2008)/Specials/Quiet.Harbor.S00E01.mkv",
+            ],
+        )
+        .await;
+        assert_eq!(ids.len(), 4);
+        assert!(ids.iter().all(Option::is_some), "{backend:?} {ids:?}");
+        assert_eq!(
+            ids.iter().collect::<std::collections::HashSet<_>>().len(),
+            1
+        );
+        let searches = relay.hits("/tmdb/tv/search").len();
+        let (alone, single) = match_paths(
+            backend,
+            "/tv",
+            "series",
+            &[],
+            &["Quiet Harbor (2008)/Season 01/Quiet.Harbor.S01E01.1080p.mkv"],
+        )
+        .await;
+        assert_eq!(alone, ids[..1], "{backend:?}");
+        assert_eq!(searches, single.hits("/tmdb/tv/search").len());
+    }
+}

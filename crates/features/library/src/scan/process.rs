@@ -22,7 +22,7 @@ use uuid::Uuid;
 use super::anchor::anchor_for;
 use super::events::{ScanCompleted, ScanFailed, ScanStarted};
 use super::parse::{self, episode_identity, type_compatible};
-use super::walk::{self, Changes, FoundFile, WalkError, absolute, relative};
+use super::walk::{self, Changes, FoundFile, WalkError, Walked, absolute, relative};
 use super::{CandidateMatcher, OutstandingCandidate, ScanSummary};
 use crate::Library;
 use crate::entities::{import_candidates, media_file_episodes, media_files};
@@ -82,6 +82,31 @@ fn trashed_path(metadata: Option<&str>) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|p| !p.is_empty())
         .map(str::to_owned)
+}
+
+/// The rows a walk shows to be missing: none when it found no file at all, and
+/// none at or below a path it could not read.
+fn known_missing(
+    mut not_found: Vec<media_files::Model>,
+    walked: &Walked,
+    root: &str,
+) -> Vec<media_files::Model> {
+    if !not_found.is_empty() && walked.files.is_empty() {
+        tracing::warn!(library_path = %root, "Scan found no files; marking none missing");
+        return Vec::new();
+    }
+    if !walked.unreadable.is_empty() {
+        tracing::warn!(
+            library_path = %root,
+            unreadable = walked.unreadable.len(),
+            "Scan could not read some paths; marking nothing below them missing"
+        );
+        not_found.retain(|row| {
+            let rel = row.relative_path.as_deref().unwrap_or_default();
+            !walked.hides(&absolute(root, rel))
+        });
+    }
+    not_found
 }
 
 impl Scanner {
@@ -167,7 +192,7 @@ impl Scanner {
         )
         .await;
 
-        let found = if lp.path.starts_with("s3://") {
+        let walked = if lp.path.starts_with("s3://") {
             let Some(lib) = &self.lib else {
                 return Err(self
                     .scan_failed(
@@ -182,7 +207,10 @@ impl Scanner {
                 Err(error) => return Err(self.scan_failed(lp, error.message).await),
             };
             match walk::scan_s3(&location, &lp.path).await {
-                Ok(found) => found,
+                Ok(files) => Walked {
+                    files,
+                    unreadable: Vec::new(),
+                },
                 Err(error) => return Err(self.scan_failed(lp, error.message).await),
             }
         } else {
@@ -191,7 +219,7 @@ impl Scanner {
                 .await
                 .unwrap_or_else(|e| Err(WalkError::Other(e.to_string())));
             match walked {
-                Ok(found) => found,
+                Ok(walked) => walked,
                 Err(WalkError::NotFound) => {
                     return Err(self
                         .scan_failed(lp, format!("Library path does not exist: {}", lp.path))
@@ -218,7 +246,7 @@ impl Scanner {
 
         // Sidecar adoption (EDL commercial breaks, then subtitles) runs after
         // media files are upserted, because it needs their rows to attach to.
-        match self.process(lp, &found).await {
+        match self.process(lp, &walked).await {
             Ok(summary) => {
                 if let Some(lib) = &self.lib
                     && let Some(id) = updatable(&lp.id)
@@ -261,8 +289,9 @@ impl Scanner {
     async fn process(
         &self,
         lp: &LibraryPathData,
-        found: &[FoundFile],
+        walked: &Walked,
     ) -> Result<ScanSummary, ScanError> {
+        let found = walked.files.as_slice();
         let lp_uuid = updatable(&lp.id);
         let all = match lp_uuid {
             Some(id) => {
@@ -295,16 +324,11 @@ impl Scanner {
 
         let library_paths = self.library_paths().await?;
 
-        let deleted_files = if !deleted_files.is_empty() && found.is_empty() {
-            tracing::warn!(library_path = %lp.path, "Scan found no files; marking none missing");
-            Vec::new()
-        } else {
-            deleted_files
-        };
+        let deleted_files = known_missing(deleted_files, walked, &lp.path);
         let (deleted_files, new_files) = self
             .relink_within(deleted_files, new_files, &library_paths)
             .await;
-        self.trash_missing(&deleted_files, &lp.path).await?;
+        let deleted_files = self.trash_missing(&deleted_files, &lp.path).await;
 
         let (restored, unknown) = self
             .partition_and_restore(new_files.clone(), lp, &trashed_by_path)
@@ -319,7 +343,10 @@ impl Scanner {
                 tracing::warn!(library_path_id = %lp.id, "Skipping import candidate reap: scan found no files on disk");
                 0
             }
-            Some(id) => self.delete_missing_candidates(id, &on_disk).await?,
+            Some(id) => {
+                self.delete_missing_candidates(id, &lp.path, &on_disk, walked)
+                    .await?
+            }
             None => 0,
         };
 
@@ -341,7 +368,7 @@ impl Scanner {
         let summary = ScanSummary {
             new_files: new_files.len(),
             modified_files: modified_files.len(),
-            deleted_files: deleted_files.len(),
+            deleted_files,
             auto_linked: auto_promoted,
             restored,
             reaped_candidates: reaped,
@@ -388,18 +415,16 @@ impl Scanner {
     /// `Relink.Scan.trash_missing/1` (`Trash.trash_media_file(reason:
     /// :missing, move: false)`): a row whose file is absent is stamped
     /// trashed as `missing` (metadata `trashed_missing: true`); a file that
-    /// is back on disk leaves its row active.
-    async fn trash_missing(
-        &self,
-        missing: &[media_files::Model],
-        root: &str,
-    ) -> Result<(), ScanError> {
+    /// is back on disk, or that storage does not answer for, leaves its row
+    /// active. Returns how many were trashed.
+    async fn trash_missing(&self, missing: &[media_files::Model], root: &str) -> usize {
         let now = UtcSeconds::new(self.now());
+        let mut trashed = 0;
         for row in missing {
             if let Some(rel) = &row.relative_path
-                && self.stored_exists(root, rel).await
+                && !self.missing(&absolute(root, rel)).await
             {
-                tracing::info!(media_file_id = %row.id.0, "A file the scan called missing is back on disk; leaving it in place");
+                tracing::info!(media_file_id = %row.id.0, "A file the scan called missing may be on disk; leaving it in place");
                 continue;
             }
             let mut meta: Map<String, Value> =
@@ -411,11 +436,14 @@ impl Scanner {
             model.trashed_reason = Set(Some("missing".to_owned()));
             model.metadata = Set(Some(Value::Object(meta).to_string()));
             model.updated_at = Set(now);
-            if let Err(error) = model.update(self.db.conn()).await {
-                tracing::error!(media_file_id = %row.id.0, %error, "Failed to trash a media file missing from disk");
+            match model.update(self.db.conn()).await {
+                Ok(_) => trashed += 1,
+                Err(error) => {
+                    tracing::error!(media_file_id = %row.id.0, %error, "Failed to trash a media file missing from disk");
+                }
             }
         }
-        Ok(())
+        trashed
     }
 
     /// `partition_and_restore/3`: a new path where a trashed row of this
@@ -440,7 +468,7 @@ impl Scanner {
             // so a trash copy that still exists stays in place and the row keeps
             // its `trashed_path`; otherwise the trash state is dropped.
             let copy_kept = match trashed_path(row.metadata.as_deref()) {
-                Some(copy) => self.stored_path_exists(&copy).await,
+                Some(copy) => !self.missing(&copy).await,
                 None => false,
             };
             let mut model: media_files::ActiveModel = row.clone().into();
@@ -530,7 +558,7 @@ impl Scanner {
             }
             let is_gone =
                 if row.trashed_at.is_some() && row.trashed_reason.as_deref() == Some("missing") {
-                    !self.present(&row, &roots).await
+                    self.not_present(&row, &roots).await
                 } else {
                     self.absent(&row, &roots).await
                 };
@@ -596,32 +624,25 @@ impl Scanner {
         }
     }
 
-    /// Whether `root`/`rel` exists (a local file or an S3 object).
-    async fn stored_exists(&self, root: &str, rel: &str) -> bool {
-        if root.starts_with("s3://") {
-            let Some(lib) = &self.lib else {
-                return false;
-            };
-            let Ok(source) = lib.storage().source(root, rel).await else {
-                return false;
-            };
-            source.exists().await
-        } else {
-            tokio::fs::try_exists(absolute(root, rel))
-                .await
-                .unwrap_or(false)
-        }
-    }
-
-    /// Whether a stored path (absolute local or `s3://`) exists.
-    async fn stored_path_exists(&self, path: &str) -> bool {
+    /// Whether nothing is at a stored path (absolute local or `s3://`). Only a
+    /// definite not-found says so; a permission or I/O error, or a storage
+    /// outage, does not.
+    async fn missing(&self, path: &str) -> bool {
         if path.starts_with("s3://") {
             let Some(lib) = &self.lib else {
                 return false;
             };
-            lib.storage().path_exists(path).await
-        } else {
-            tokio::fs::try_exists(path).await.unwrap_or(false)
+            return match lib.storage().at(path).await {
+                Ok(source) => source.stat().await.is_err_and(|error| error.is_not_found()),
+                Err(error) => error.is_not_found(),
+            };
+        }
+        match tokio::fs::metadata(mydia_core::paths::to_native(path)).await {
+            Ok(_) => false,
+            Err(error) => matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ),
         }
     }
 
@@ -658,14 +679,16 @@ impl Scanner {
                 .unwrap_or(true)
     }
 
-    async fn present(&self, row: &media_files::Model, roots: &HashMap<Uuid, String>) -> bool {
+    /// Whether the file of a row trashed as missing is still gone. A row whose
+    /// library is no longer configured has no place to be at.
+    async fn not_present(&self, row: &media_files::Model, roots: &HashMap<Uuid, String>) -> bool {
         let (Some(root), Some(rel)) = (
             row.library_path_id.and_then(|l| roots.get(&l.0)),
             &row.relative_path,
         ) else {
-            return false;
+            return true;
         };
-        self.stored_exists(root, rel).await
+        self.missing(&absolute(root, rel)).await
     }
 
     /// `Relink.relink_all/2` in one transaction, each relink in a
@@ -760,7 +783,9 @@ impl Scanner {
     async fn delete_missing_candidates(
         &self,
         lp: Uuid,
+        root: &str,
         on_disk: &[String],
+        walked: &Walked,
     ) -> Result<u64, ScanError> {
         let on_disk: HashSet<&str> = on_disk.iter().map(String::as_str).collect();
         let rows: Vec<(DbUuid, String)> = import_candidates::Entity::find()
@@ -773,7 +798,9 @@ impl Scanner {
             .await?;
         let missing: Vec<DbUuid> = rows
             .into_iter()
-            .filter(|(_, rel)| !on_disk.contains(rel.as_str()))
+            .filter(|(_, rel)| {
+                !on_disk.contains(rel.as_str()) && !walked.hides(&absolute(root, rel))
+            })
             .map(|(id, _)| id)
             .collect();
         let mut deleted = 0;

@@ -576,7 +576,7 @@ pub(crate) async fn blockers(
     let mut videos: Vec<String> = entries
         .iter()
         .map(|entry| dirs::join_storage(&folder.absolute, &entry.relative_path))
-        .filter(|path| foreign_video(path, dirs::basename(path)) && !skip.contains(path))
+        .filter(|path| foreign_video(path, &folder.absolute) && !skip.contains(path))
         .collect();
     videos.sort();
     videos.truncate(BLOCKER_LIMIT - found.len());
@@ -637,9 +637,12 @@ async fn has_blockers(lib: &Library, folder: &Folder) -> bool {
 }
 
 /// `SampleDetector` exclusion applied to disk blockers: a video that is a
-/// sample, trailer or extra is not something that keeps a folder.
-fn foreign_video(path: &str, name: &str) -> bool {
-    video_file(Path::new(name)) && !crate::imports::media_import::placement::sample_or_extra(path)
+/// sample, trailer or extra is not something that keeps the folder `root`.
+/// Only names below `root` mark one: a library kept under a folder called
+/// `other` holds films.
+fn foreign_video(path: &str, root: &str) -> bool {
+    video_file(Path::new(path))
+        && !crate::imports::media_import::listing::sample_or_extra(path, root)
 }
 
 /// Result of [`finish_folder`] (`ItemFolders.finish/1`).
@@ -757,7 +760,7 @@ async fn disk_blockers(root: &str, skip: &HashSet<String>, limit: usize) -> Vec<
             break;
         }
         if !is_dir {
-            if foreign_video(&path, dirs::basename(&path)) && !skip.contains(&path) {
+            if foreign_video(&path, root) && !skip.contains(&path) {
                 found.push((path, false));
             }
             continue;

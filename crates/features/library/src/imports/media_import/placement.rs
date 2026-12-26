@@ -1,39 +1,33 @@
-//! `Mydia.Jobs.MediaImport.Discovery`, `FileImport`, `Placement` and
-//! `Records`: filtering downloaded files, resolving their episode targets,
+//! `Mydia.Jobs.MediaImport.FileImport`, `Placement` and `Records`: resolving
+//! the episode targets of downloaded files,
 //! organizing them into the library, creating `media_files` rows, conflict
 //! handling, placement metadata and source cleanup.
 
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::LazyLock;
 
 use chrono::SecondsFormat;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::activity::{ActivityRecord, Severity};
-use regex::Regex;
-use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
+use sea_orm::sea_query::Query;
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, Set,
+};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::ImportArgs;
-use super::content_probe;
 use super::failure::ImportError;
+use super::listing::Listing;
 use super::paths;
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
+use crate::episode_links::add_episode_links;
 use crate::hooks::{DownloadImporter, DownloadSourceFile};
 use crate::maintenance::dirs::join_storage;
 use crate::maintenance::namer::{self, QualityInfo};
 use crate::maintenance::organizer::{self, FallbackMode, PlaceOpts};
 use crate::storage::is_s3_path;
 use crate::{Library, LibraryError};
-
-/// Video extensions an import accepts (`ImportCandidates.@video_extensions`).
-pub(crate) const IMPORTABLE_EXTENSIONS: &[&str] = &[
-    ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpg", ".mpeg", ".m2ts",
-];
-
-/// Extensions whose sample detection is skipped (`SampleDetector.skip_detection?/1`).
-const SKIP_DETECTION_EXTENSIONS: &[&str] = &[".flv", ".strm", ".iso", ".img", ".m2ts"];
 
 const MAX_CONFLICT_SUFFIXES: usize = 10;
 const JOB_FOLDER_CLUTTER_DIRS: &[&str] = &[
@@ -92,264 +86,29 @@ pub(crate) enum FileOutcome {
 #[derive(Debug, Clone)]
 pub(crate) struct FileImportResult {
     pub outcome: FileOutcome,
+    /// The episodes this file covers and the library now has.
+    pub episode_ids: Vec<Uuid>,
 }
 
-#[derive(Debug, Clone)]
+impl From<FileOutcome> for FileImportResult {
+    fn from(outcome: FileOutcome) -> Self {
+        Self {
+            outcome,
+            episode_ids: Vec::new(),
+        }
+    }
+}
+
+/// An import attempt without failures.
+#[derive(Debug, Clone, Default)]
 pub(crate) struct OrganizeSuccess {
-    pub imported_files: Vec<media_files::Model>,
+    /// The episodes the library has a file of after this attempt, placed by
+    /// it or owned before.
+    pub delivered_episodes: HashSet<Uuid>,
     pub placed_sources: Vec<(String, Option<i64>)>,
     pub placement: Option<Value>,
-}
-
-fn ext_lower(path: &str) -> String {
-    Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| format!(".{}", e.to_lowercase()))
-        .unwrap_or_default()
-}
-
-pub(crate) fn importable(file: &SourceFile, library_type: &str) -> bool {
-    match library_type {
-        "movies" | "series" | "mixed" => {
-            IMPORTABLE_EXTENSIONS.contains(&ext_lower(&file.name).as_str())
-        }
-        _ => true,
-    }
-}
-
-pub(crate) fn skip_detection(path: &str) -> bool {
-    SKIP_DETECTION_EXTENSIONS.contains(&ext_lower(path).as_str())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Detection {
-    None,
-    Sample {
-        folder: Option<String>,
-        by_filename: bool,
-    },
-    Trailer {
-        folder: Option<String>,
-        by_filename: bool,
-    },
-    Extra {
-        folder: Option<String>,
-        by_filename: bool,
-    },
-}
-
-impl Detection {
-    pub(crate) fn excluded(&self) -> bool {
-        !matches!(self, Self::None)
-    }
-
-    fn reason(&self) -> Option<String> {
-        match self {
-            Self::None => None,
-            Self::Sample {
-                folder,
-                by_filename,
-            } => Some(match folder {
-                Some(name) => format!("Sample file (in {name} folder)"),
-                None if *by_filename => "Sample file (detected from filename)".into(),
-                None => "Sample file".into(),
-            }),
-            Self::Trailer {
-                folder,
-                by_filename,
-            } => Some(match folder {
-                Some(name) => format!("Trailer (in {name} folder)"),
-                None if *by_filename => "Trailer (detected from filename)".into(),
-                None => "Trailer".into(),
-            }),
-            Self::Extra {
-                folder,
-                by_filename,
-            } => Some(match folder {
-                Some(name) => format!("Extra content (in {name} folder)"),
-                None if *by_filename => "Extra content (detected from filename)".into(),
-                None => "Extra content".into(),
-            }),
-        }
-    }
-}
-
-const SAMPLE_FOLDERS: &[&str] = &["sample", "samples"];
-const TRAILER_FOLDERS: &[&str] = &["trailers", "trailer"];
-const EXTRAS_FOLDERS: &[&str] = &[
-    "behind the scenes",
-    "deleted scenes",
-    "featurettes",
-    "interviews",
-    "scenes",
-    "shorts",
-    "other",
-    "extras",
-];
-
-fn detect_folder(path: &str) -> Option<Detection> {
-    for component in path.split('/') {
-        let lower = component.to_lowercase();
-        if SAMPLE_FOLDERS.contains(&lower.as_str()) {
-            return Some(Detection::Sample {
-                folder: Some(component.to_owned()),
-                by_filename: false,
-            });
-        }
-        if TRAILER_FOLDERS.contains(&lower.as_str()) {
-            return Some(Detection::Trailer {
-                folder: Some(component.to_owned()),
-                by_filename: false,
-            });
-        }
-        if EXTRAS_FOLDERS.contains(&lower.as_str()) {
-            return Some(Detection::Extra {
-                folder: Some(component.to_owned()),
-                by_filename: false,
-            });
-        }
-    }
-    None
-}
-
-fn detect_filename(path: &str) -> Detection {
-    #[expect(clippy::expect_used, reason = "static regex is valid")]
-    static SAMPLE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[.\-_\s]sample(?:\s*\d+)?$").expect("sample pattern"));
-    #[expect(clippy::expect_used, reason = "static regex is valid")]
-    static TRAILER: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[.\-_\s]trailer(?:\s*\d+)?$").expect("trailer pattern"));
-    #[expect(clippy::expect_used, reason = "static regex is valid")]
-    static EXTRA: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"[.\-_\s](?:featurette(?:\s*\d+)?|deleted(?:\s+scenes?)?|behind\s*the\s*scenes?|interview(?:s)?|(?:bonus|extra)(?:\s*\d+)?|short(?:s)?|other|scene(?:s)?(?:\s*\d+)?)$",
-        )
-        .expect("extra pattern")
-    });
-    let filename = Path::new(path)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or(path);
-    if SAMPLE.is_match(filename) {
-        return Detection::Sample {
-            folder: None,
-            by_filename: true,
-        };
-    }
-    if TRAILER.is_match(filename) {
-        return Detection::Trailer {
-            folder: None,
-            by_filename: true,
-        };
-    }
-    if EXTRA.is_match(filename) {
-        return Detection::Extra {
-            folder: None,
-            by_filename: true,
-        };
-    }
-    Detection::None
-}
-
-pub(crate) fn detect(path: &str) -> Detection {
-    detect_folder(path).unwrap_or_else(|| detect_filename(path))
-}
-
-/// `ImportRun.sample_or_extra?/1`: a path `SampleDetector.skip_detection?/1`
-/// does not skip whose detection marks it as a sample, trailer or extra.
-pub(crate) fn sample_or_extra(path: &str) -> bool {
-    !skip_detection(path) && detect(path).excluded()
-}
-
-fn filter_extras_and_samples(files: &[SourceFile]) -> Vec<SourceFile> {
-    files
-        .iter()
-        .filter(|file| {
-            if skip_detection(&file.path) {
-                return true;
-            }
-            let detection = detect(&file.path);
-            if detection.excluded() {
-                tracing::info!(
-                    path = %file.path,
-                    reason = detection.reason().unwrap_or_default(),
-                    "Skipping extra/sample/trailer file during import"
-                );
-                false
-            } else {
-                true
-            }
-        })
-        .cloned()
-        .collect()
-}
-
-/// `ImportCandidates.build/3`. The failure-time snapshot path has no download
-/// target context in scope, so names parse untargeted, matching Elixir's
-/// fallback when a download has no bound media item.
-/// One candidate row and whether its content is worth probing.
-fn candidate(file: &SourceFile, library_type: &str) -> (Value, bool) {
-    let parsed = mydia_release_parser::parse(&file.name);
-    let skip_reason = if !importable(file, library_type) {
-        Some("not_video_extension".to_owned())
-    } else if skip_detection(&file.path) {
-        None
-    } else {
-        detect(&file.path).reason()
-    };
-    // Elixir compares `candidate["size"] >= @probe_size_floor`, where a
-    // nil size (an atom) sorts above numbers: an unknown size is probed.
-    let probe = skip_reason.as_deref() == Some("not_video_extension")
-        && file
-            .size
-            .is_none_or(|size| size >= content_probe::PROBE_SIZE_FLOOR);
-    let row = json!({
-        "path": file.path,
-        "name": file.name,
-        "size": file.size,
-        "skip_reason": skip_reason,
-        "parsed_season": parsed.season,
-        "parsed_episode": parsed.primary_episode().or_else(|| {
-            mydia_release_parser::series_pack::leading_episode(&file.name)
-        }),
-    });
-    (row, probe)
-}
-
-/// The candidate rows of a fresh folder listing, without `ffprobe` verdicts
-/// (`ImportCandidates.build_candidates/3`): the caller keeps the ones the
-/// failed import recorded.
-#[must_use]
-pub fn list_import_candidates(files: Vec<DownloadSourceFile>, library_type: &str) -> Vec<Value> {
-    files
-        .into_iter()
-        .map(|file| candidate(&SourceFile::from_hook(file), library_type).0)
-        .collect()
-}
-
-pub(crate) async fn build_candidates(files: &[SourceFile], library_type: &str) -> Value {
-    let candidates: Vec<(String, bool, Value)> = files
-        .iter()
-        .map(|file| {
-            let (row, probe) = candidate(file, library_type);
-            (file.path.clone(), probe, row)
-        })
-        .collect();
-    let probed: HashSet<String> = candidates
-        .iter()
-        .filter(|(_, probe, _)| *probe)
-        .take(content_probe::PROBE_CAP)
-        .map(|(path, _, _)| path.clone())
-        .collect();
-    let mut out = Vec::with_capacity(candidates.len());
-    for (path, _probe, mut candidate) in candidates {
-        if probed.contains(&path) {
-            candidate["probe"] = content_probe::probe(&path).await;
-        }
-        out.push(candidate);
-    }
-    Value::Array(out)
+    /// This attempt left files it could not match to an episode.
+    pub unresolved: bool,
 }
 
 async fn file_size(lib: &Library, path: &str) -> Result<Option<i64>, ImportError> {
@@ -454,30 +213,6 @@ async fn find_media_file_by_path(
         .filter(media_files::Column::TrashedAt.is_null())
         .one(lib.db.conn())
         .await?)
-}
-
-async fn ensure_episode_link(
-    lib: &Library,
-    file_id: DbUuid,
-    episode_id: DbUuid,
-    now: UtcSeconds,
-) -> Result<(), ImportError> {
-    let model = media_file_episodes::ActiveModel {
-        id: Set(DbUuid(Uuid::new_v4())),
-        media_file_id: Set(file_id),
-        episode_id: Set(episode_id),
-        inserted_at: Set(now),
-        updated_at: Set(now),
-    };
-    media_file_episodes::Entity::insert(model)
-        .on_conflict_do_nothing_on([
-            media_file_episodes::Column::MediaFileId,
-            media_file_episodes::Column::EpisodeId,
-        ])
-        .exec(lib.db.conn())
-        .await
-        .map_err(|_| ImportError::DatabaseError)?;
-    Ok(())
 }
 
 /// The media item or episode an imported file belongs to, as
@@ -605,7 +340,9 @@ async fn create_media_file_record(
         publish_file_imported(lib, item, &saved);
     }
     if let Some(episode_id) = saved.episode_id {
-        ensure_episode_link(lib, saved.id, episode_id, now).await?;
+        add_episode_links(lib.db.conn(), saved.id, &[episode_id.0], now)
+            .await
+            .map_err(|_| ImportError::DatabaseError)?;
     }
     tracing::info!(
         path,
@@ -682,8 +419,21 @@ pub(crate) async fn import_file_to_destination(
                     )
                     .await
                 } else {
-                    tracing::info!(path = %dest_path, "Reusing existing media file");
-                    Ok(existing)
+                    match reusable(lib, ctx, file, &dest_path, existing).await? {
+                        Some(existing) => Ok(existing),
+                        None => {
+                            place_conflicting_file(
+                                lib,
+                                ctx,
+                                file,
+                                &dest_path,
+                                episode,
+                                library_path,
+                                args,
+                            )
+                            .await
+                        }
+                    }
                 }
             }
             Ok(None) => {
@@ -723,9 +473,58 @@ async fn import_into_free_destination(
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
-    let size = file.size.or(file_size(lib, &file.path).await?).unwrap_or(0);
+    let size = source_size(lib, file).await?.unwrap_or(0);
     copy_or_move_file(lib, &file.path, dest_path, args, Some(size)).await?;
     create_media_file_record(lib, ctx, dest_path, size, episode, library_path).await
+}
+
+/// The library file at the destination, when it is this one. The same content
+/// (by size) is: a retry, or the release downloaded again. So is a file this
+/// download placed itself that was edited in the library since. Anything else
+/// is another release of the same name and goes beside it.
+///
+/// The returned row carries the size found on disk, which the recorded one
+/// may lag behind, so that a consumed source is removed only when the library
+/// really has its content.
+async fn reusable(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    file: &SourceFile,
+    dest_path: &str,
+    existing: media_files::Model,
+) -> Result<Option<media_files::Model>, ImportError> {
+    let size = source_size(lib, file).await?;
+    let on_disk = file_size(lib, dest_path).await?;
+    let same = size.is_some() && size == on_disk;
+    let placed_before =
+        imported_from(&existing, ctx.download.id) && (size.is_none() || size == existing.size);
+    if !same && !placed_before {
+        return Ok(None);
+    }
+    tracing::info!(path = %dest_path, "Reusing existing media file");
+    Ok(Some(media_files::Model {
+        size: on_disk,
+        ..existing
+    }))
+}
+
+async fn source_size(lib: &Library, file: &SourceFile) -> Result<Option<i64>, ImportError> {
+    match file.size {
+        Some(size) => Ok(Some(size)),
+        None => file_size(lib, &file.path).await,
+    }
+}
+
+/// Whether an import of this download created the row.
+fn imported_from(file: &media_files::Model, download_id: Uuid) -> bool {
+    file.metadata
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        .and_then(|metadata| {
+            let id = metadata.get("imported_from_download_id")?.as_str()?;
+            Uuid::parse_str(id).ok()
+        })
+        == Some(download_id)
 }
 
 #[expect(
@@ -742,7 +541,7 @@ async fn import_onto_upgrade_target(
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
-    let size = file.size.or(file_size(lib, &file.path).await?).unwrap_or(0);
+    let size = source_size(lib, file).await?.unwrap_or(0);
     match file_size(lib, dest_path).await? {
         Some(existing_size) if existing_size == size => {
             // `Upgrades.blacklist_redundant_upgrade/2`: the release imported
@@ -755,7 +554,10 @@ async fn import_onto_upgrade_target(
                 .await;
             tracing::info!(path = %dest_path, "Reusing existing upgrade target of the same size");
             tracing::info!(path = %dest_path, "Reusing existing media file");
-            Ok(existing.clone())
+            Ok(media_files::Model {
+                size: Some(size),
+                ..existing.clone()
+            })
         }
         Some(_) => {
             place_conflicting_file(lib, ctx, file, dest_path, episode, library_path, args).await
@@ -773,7 +575,7 @@ async fn handle_file_conflict(
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
-    let size = file.size.or(file_size(lib, &file.path).await?).unwrap_or(0);
+    let size = source_size(lib, file).await?.unwrap_or(0);
     match file_size(lib, dest_path).await? {
         Some(existing_size) if existing_size == size => {
             tracing::info!(path = %dest_path, "File sizes match, creating DB record");
@@ -794,10 +596,16 @@ async fn place_conflicting_file(
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
-    let size = file.size.or(file_size(lib, &file.path).await?).unwrap_or(0);
+    let size = source_size(lib, file).await?.unwrap_or(0);
     match resolve_conflict_path(lib, dest_path, size).await? {
         ConflictPath::Existing(path) => {
             tracing::info!(path = %path, "Reusing conflict copy placed by an earlier attempt");
+            if let Some(existing) = find_media_file_by_path(lib, library_path, &path).await? {
+                return Ok(media_files::Model {
+                    size: Some(size),
+                    ..existing
+                });
+            }
             create_media_file_record(lib, ctx, &path, size, episode, library_path).await
         }
         ConflictPath::New(path) => {
@@ -999,23 +807,104 @@ async fn supersede_target(
     }
 }
 
-async fn episode_has_media_file(lib: &Library, episode_id: Uuid) -> bool {
+/// The files the library has of an episode, by their primary episode or a
+/// link of a file that covers several.
+async fn episode_files(
+    lib: &Library,
+    episode_id: Uuid,
+) -> Result<Vec<media_files::Model>, ImportError> {
+    let linked = Query::select()
+        .column(media_file_episodes::Column::MediaFileId)
+        .from(media_file_episodes::Entity)
+        .and_where(media_file_episodes::Column::EpisodeId.eq(DbUuid(episode_id)))
+        .to_owned();
     media_files::Entity::find()
-        .filter(media_files::Column::EpisodeId.eq(DbUuid(episode_id)))
+        .filter(
+            Condition::any()
+                .add(media_files::Column::EpisodeId.eq(DbUuid(episode_id)))
+                .add(media_files::Column::Id.in_subquery(linked)),
+        )
         .filter(media_files::Column::TrashedAt.is_null())
         .filter(media_files::Column::ExtraKind.is_null())
-        .one(lib.db.conn())
+        .all(lib.db.conn())
         .await
-        .ok()
-        .flatten()
-        .is_some()
+        .map_err(|_| ImportError::DatabaseError)
+}
+
+/// What a season pack does with a file whose every episode the library has:
+/// `Skipped`, or `Imported` when an earlier attempt of this download placed
+/// it, so that a retry counts it and removes its consumed source. `None`
+/// when an episode still has no file. A row whose file is gone, which the
+/// next scan trashes, is none: the pack may be the only copy left.
+async fn owned_pack_file(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    file: &SourceFile,
+    episode_ids: &[Uuid],
+    library_path: &crate::hooks::LibraryPathData,
+) -> Result<Option<FileOutcome>, ImportError> {
+    let mut owned = Vec::new();
+    for episode_id in episode_ids {
+        let rows = episode_files(lib, *episode_id).await?;
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|row| Some(row.library_path_id?.0))
+            .collect();
+        let roots = lib.library_roots(&ids).await?;
+        let mut present = false;
+        for row in rows {
+            let root = row.library_path_id.and_then(|id| {
+                if id.0.to_string() == library_path.id {
+                    Some(&library_path.path)
+                } else {
+                    roots.get(&id.0)
+                }
+            });
+            let (Some(root), Some(relative)) = (root, row.relative_path.as_deref()) else {
+                continue;
+            };
+            let path = join_storage(root, relative);
+            if destination_exists(lib, &path).await? {
+                present = true;
+                owned.push((row, path));
+            }
+        }
+        if !present {
+            return Ok(None);
+        }
+    }
+    let size = source_size(lib, file).await?;
+    for (row, path) in owned {
+        let in_library = row
+            .library_path_id
+            .is_some_and(|id| id.0.to_string() == library_path.id);
+        if !in_library || !imported_from(&row, ctx.download.id) {
+            continue;
+        }
+        let on_disk = file_size(lib, &path).await?;
+        if size.is_some() && (size == on_disk || size == row.size) {
+            // The earlier attempt may have failed between the row and its links.
+            let now = UtcSeconds::new(lib.clock.now());
+            add_episode_links(lib.db.conn(), row.id, episode_ids, now)
+                .await
+                .map_err(|_| ImportError::DatabaseError)?;
+            return Ok(Some(FileOutcome::Imported(Box::new(media_files::Model {
+                size: on_disk,
+                ..row
+            }))));
+        }
+    }
+    Ok(Some(FileOutcome::Skipped))
+}
+
+/// Where a file goes and the episodes it covers, the first one its primary.
+struct Target {
+    episodes: Vec<episodes::Model>,
+    dest_dir: String,
 }
 
 enum TargetResolution {
-    Resolved {
-        episode: Option<episodes::Model>,
-        dest_dir: String,
-    },
+    Resolved(Target),
     Unresolved(UnresolvedInfo),
 }
 
@@ -1029,11 +918,117 @@ fn unresolved_info(file: &SourceFile, season: Option<i32>, episode: Option<i32>)
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    clippy::expect_used,
-    reason = "mirrors FileImport.import_file/5 inputs; item is checked above"
-)]
+/// The episodes of `numbers` the show has, in that order.
+async fn existing_episodes(
+    lib: &Library,
+    show_id: Uuid,
+    season: i32,
+    numbers: &[i32],
+) -> Result<Vec<episodes::Model>, ImportError> {
+    let mut found: Vec<episodes::Model> = Vec::new();
+    for number in numbers {
+        if let Some(episode) = episode_lookup(lib, show_id, season, *number).await?
+            && !found.iter().any(|known| known.id == episode.id)
+        {
+            found.push(episode);
+        }
+    }
+    Ok(found)
+}
+
+async fn season_dir(
+    lib: &Library,
+    show: &media_items::Model,
+    library_path: &crate::hooks::LibraryPathData,
+    episode: &episodes::Model,
+) -> Result<String, ImportError> {
+    let base = paths::series_base_path(lib, show, library_path, Some(episode)).await?;
+    let season = episode.season_number;
+    let name = match paths::season_folder_name(lib, show, library_path, &base, season).await {
+        Ok(Some(name)) => name,
+        _ => format!("Season {season:02}"),
+    };
+    Ok(join_storage(&base, &name))
+}
+
+fn is_season_pack(ctx: &super::ImportContext) -> bool {
+    ctx.download
+        .metadata
+        .as_ref()
+        .is_some_and(|metadata| metadata.get("season_pack") == Some(&Value::Bool(true)))
+}
+
+/// The season a pack was grabbed for, which its files need not name.
+fn pack_season(ctx: &super::ImportContext) -> Option<i32> {
+    let metadata = ctx.download.metadata.as_ref()?;
+    if !is_season_pack(ctx) {
+        return None;
+    }
+    i32::try_from(metadata.get("season_number")?.as_i64()?).ok()
+}
+
+async fn resolve_target(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    file: &SourceFile,
+    library_path: &crate::hooks::LibraryPathData,
+    refresh_attempted: &mut HashSet<Uuid>,
+) -> Result<TargetResolution, ImportError> {
+    let mut parsed = paths::parse_import_file(ctx, &file.name);
+    let show = ctx.item.as_ref().filter(|item| item.r#type == "tv_show");
+    let pack_season = pack_season(ctx);
+    if let Some(show) = show {
+        let first_episode = parsed.episodes.first().copied();
+        if parsed.season.is_none() && first_episode.is_some() {
+            parsed.season = match pack_season {
+                Some(season) => Some(season),
+                None => paths::show_only_season(lib, show.id.0).await?,
+            };
+        }
+        let unresolved =
+            || TargetResolution::Unresolved(unresolved_info(file, parsed.season, first_episode));
+        if let Some(season) = parsed.season {
+            if first_episode.is_none() {
+                return Ok(unresolved());
+            }
+            let mut found = existing_episodes(lib, show.id.0, season, &parsed.episodes).await?;
+            let wanted: HashSet<i32> = parsed.episodes.iter().copied().collect();
+            if pack_season.is_some()
+                && found.len() < wanted.len()
+                && refresh_attempted.insert(show.id.0)
+            {
+                refresh_episodes_once(lib, show).await;
+                found = existing_episodes(lib, show.id.0, season, &parsed.episodes).await?;
+            }
+            if let Some(primary) = found.first() {
+                let dest_dir = season_dir(lib, show, library_path, primary).await?;
+                return Ok(TargetResolution::Resolved(Target {
+                    episodes: found,
+                    dest_dir,
+                }));
+            }
+            if pack_season.is_some() {
+                return Ok(unresolved());
+            }
+        }
+        if ctx.episode.is_none() {
+            tracing::warn!(
+                download_id = %ctx.download.id,
+                file = %file.name,
+                season = ?parsed.season,
+                episode = ?first_episode,
+                "TV file resolved to no episode; leaving it unresolved"
+            );
+            return Ok(unresolved());
+        }
+    }
+    Ok(TargetResolution::Resolved(Target {
+        episodes: ctx.episode.clone().into_iter().collect(),
+        dest_dir: paths::build_destination_path(lib, ctx, library_path).await?,
+    }))
+}
+
+/// `FileImport.import_file/5`.
 async fn import_file(
     lib: &Library,
     ctx: &super::ImportContext,
@@ -1041,226 +1036,71 @@ async fn import_file(
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
     refresh_attempted: &mut HashSet<Uuid>,
-) -> FileImportResult {
-    let mut parsed = paths::parse_import_file(ctx, &file.name);
-    let metadata = topic_map(ctx.download.metadata.as_ref());
-    let is_season_pack = metadata.get("season_pack").and_then(Value::as_bool) == Some(true);
-    let season_pack_season = metadata
-        .get("season_number")
-        .and_then(Value::as_i64)
-        .and_then(|n| i32::try_from(n).ok());
-    let is_tv_show = ctx
-        .item
-        .as_ref()
-        .is_some_and(|item| item.r#type == "tv_show");
-
-    if parsed.season.is_none()
-        && !parsed.episodes.is_empty()
-        && season_pack_season.is_none()
-        && let Some(show) = ctx.item.as_ref().filter(|_| is_tv_show)
-    {
-        parsed.season = match paths::show_only_season(lib, show.id.0).await {
-            Ok(season) => season,
-            Err(error) => {
-                return FileImportResult {
-                    outcome: FileOutcome::Error(ImportError::from_library(error)),
-                };
-            }
-        };
-    }
-
-    let resolution = if is_tv_show
-        && is_season_pack
-        && season_pack_season.is_some()
-        && !parsed.episodes.is_empty()
-    {
-        let item = ctx.item.as_ref().expect("is_tv_show checked");
-        let episode_number = parsed.episodes[0];
-        let file_season = parsed.season.or(season_pack_season).unwrap_or(1);
-        let mut episode = episode_lookup(lib, item.id.0, file_season, episode_number)
-            .await
-            .unwrap_or(None);
-        if episode.is_none() && refresh_attempted.insert(item.id.0) {
-            refresh_episodes_once(lib, item).await;
-            episode = episode_lookup(lib, item.id.0, file_season, episode_number)
-                .await
-                .unwrap_or(None);
-        }
-        match episode {
-            Some(episode) => {
-                match paths::series_base_path(lib, item, library_path, Some(&episode)).await {
-                    Ok(base) => {
-                        let season_name = match paths::season_folder_name(
-                            lib,
-                            item,
-                            library_path,
-                            &base,
-                            file_season,
-                        )
-                        .await
-                        {
-                            Ok(Some(name)) => name,
-                            _ => format!("Season {file_season:02}"),
-                        };
-                        let dest_dir = join_storage(&base, &season_name);
-                        TargetResolution::Resolved {
-                            episode: Some(episode),
-                            dest_dir,
-                        }
-                    }
-                    Err(error) => {
-                        return FileImportResult {
-                            outcome: FileOutcome::Error(ImportError::from_library(error)),
-                        };
-                    }
-                }
-            }
-            None => TargetResolution::Unresolved(unresolved_info(
-                file,
-                Some(file_season),
-                Some(episode_number),
-            )),
-        }
-    } else if is_tv_show && parsed.season.is_some() && !parsed.episodes.is_empty() {
-        let item = ctx.item.as_ref().expect("is_tv_show checked");
-        let episode_number = parsed.episodes[0];
-        let season = parsed.season.unwrap_or(1);
-        let episode = episode_lookup(lib, item.id.0, season, episode_number)
-            .await
-            .unwrap_or(None);
-        if let Some(episode) = episode {
-            match paths::series_base_path(lib, item, library_path, Some(&episode)).await {
-                Ok(base) => {
-                    let season_name =
-                        match paths::season_folder_name(lib, item, library_path, &base, season)
-                            .await
-                        {
-                            Ok(Some(name)) => name,
-                            _ => format!("Season {season:02}"),
-                        };
-                    let dest_dir = join_storage(&base, &season_name);
-                    TargetResolution::Resolved {
-                        episode: Some(episode),
-                        dest_dir,
-                    }
-                }
-                Err(error) => {
-                    return FileImportResult {
-                        outcome: FileOutcome::Error(ImportError::from_library(error)),
-                    };
-                }
-            }
-        } else {
-            let dest_dir = match paths::build_destination_path(lib, ctx, library_path).await {
-                Ok(dest_dir) => dest_dir,
-                Err(error) => {
-                    return FileImportResult {
-                        outcome: FileOutcome::Error(ImportError::from_library(error)),
-                    };
-                }
-            };
-            TargetResolution::Resolved {
-                episode: ctx.episode.clone(),
-                dest_dir,
-            }
-        }
-    } else if is_tv_show && parsed.season.is_some() && parsed.episodes.is_empty() {
-        TargetResolution::Unresolved(unresolved_info(file, parsed.season, None))
-    } else if is_tv_show && let Some(episode) = ctx.episode.clone() {
-        match paths::build_destination_path(lib, ctx, library_path).await {
-            Ok(dest_dir) => TargetResolution::Resolved {
-                episode: Some(episode),
-                dest_dir,
-            },
-            Err(error) => {
-                return FileImportResult {
-                    outcome: FileOutcome::Error(ImportError::from_library(error)),
-                };
-            }
-        }
-    } else {
-        match paths::build_destination_path(lib, ctx, library_path).await {
-            Ok(dest_dir) => TargetResolution::Resolved {
-                episode: ctx.episode.clone(),
-                dest_dir,
-            },
-            Err(error) => {
-                return FileImportResult {
-                    outcome: FileOutcome::Error(ImportError::from_library(error)),
-                };
-            }
-        }
+) -> Result<FileImportResult, ImportError> {
+    let target = match resolve_target(lib, ctx, file, library_path, refresh_attempted).await? {
+        TargetResolution::Resolved(target) => target,
+        TargetResolution::Unresolved(info) => return Ok(FileOutcome::Unresolved(info).into()),
     };
-
-    let (episode, dest_dir) = match resolution {
-        TargetResolution::Unresolved(info) => {
-            return FileImportResult {
-                outcome: FileOutcome::Unresolved(info),
-            };
-        }
-        TargetResolution::Resolved {
-            episode, dest_dir, ..
-        } => (episode, dest_dir),
-    };
-
-    if is_tv_show && episode.is_none() {
-        tracing::warn!(
-            download_id = %ctx.download.id,
-            file = %file.name,
-            season = ?parsed.season,
-            episode = ?parsed.episodes.first(),
-            "TV file resolved to no episode; leaving it unresolved"
-        );
-        return FileImportResult {
-            outcome: FileOutcome::Unresolved(unresolved_info(
-                file,
-                parsed.season,
-                parsed.episodes.first().copied(),
-            )),
-        };
-    }
-
-    if is_season_pack
+    let episode_ids: Vec<Uuid> = target.episodes.iter().map(|e| e.id.0).collect();
+    if is_season_pack(ctx)
         && !upgrade_download(ctx)
-        && let Some(episode) = episode.as_ref()
-        && episode_has_media_file(lib, episode.id.0).await
+        && !episode_ids.is_empty()
+        && let Some(outcome) = owned_pack_file(lib, ctx, file, &episode_ids, library_path).await?
     {
         tracing::info!(
             download_id = %ctx.download.id,
             file = %file.name,
-            episode_id = %episode.id.0,
-            "Skipping season pack file - episode already has a media file"
+            episode_ids = ?episode_ids,
+            "Skipping season pack file - its episodes already have a media file"
         );
-        return FileImportResult {
-            outcome: FileOutcome::Skipped,
-        };
+        return Ok(FileImportResult {
+            outcome,
+            episode_ids,
+        });
     }
+    let media_file = place_and_link(lib, ctx, file, &target, library_path, args).await?;
+    Ok(FileImportResult {
+        outcome: FileOutcome::Imported(Box::new(media_file)),
+        episode_ids,
+    })
+}
 
-    match import_file_to_destination(
+/// Places the file and links it to every episode it covers, a row that was
+/// there already included.
+async fn place_and_link(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    file: &SourceFile,
+    target: &Target,
+    library_path: &crate::hooks::LibraryPathData,
+    args: &ImportArgs,
+) -> Result<media_files::Model, ImportError> {
+    let media_file = import_file_to_destination(
         lib,
         ctx,
         file,
-        episode.as_ref(),
-        &dest_dir,
+        target.episodes.first(),
+        &target.dest_dir,
         library_path,
         args,
     )
-    .await
-    {
-        Ok(media_file) => FileImportResult {
-            outcome: FileOutcome::Imported(Box::new(media_file)),
-        },
-        Err(reason) => FileImportResult {
-            outcome: FileOutcome::Error(reason),
-        },
-    }
+    .await?;
+    let episode_ids: Vec<Uuid> = target.episodes.iter().map(|e| e.id.0).collect();
+    let now = UtcSeconds::new(lib.clock.now());
+    add_episode_links(lib.db.conn(), media_file.id, &episode_ids, now)
+        .await
+        .map_err(|_| ImportError::DatabaseError)?;
+    Ok(media_file)
 }
 
+/// Stores the files left for the user to match. The import finishes as
+/// partial on the strength of that list, so a failed write is an error, which
+/// the retry gets over.
 async fn flag_unresolved_files(
     lib: &Library,
     ctx: &super::ImportContext,
     unresolved: &[UnresolvedInfo],
-) {
+) -> Result<(), ImportError> {
     let mut metadata = topic_map(ctx.download.metadata.as_ref());
     let data: Vec<Value> = unresolved
         .iter()
@@ -1277,14 +1117,15 @@ async fn flag_unresolved_files(
         .collect();
     metadata.insert("unresolved_files".into(), Value::Array(data));
     let Some(importer) = &lib.download_importer else {
-        return;
+        return Ok(());
     };
-    if let Err(error) = importer
+    importer
         .set_unresolved_files(ctx.download.id, Value::Object(metadata))
         .await
-    {
-        tracing::warn!(download_id = %ctx.download.id, %error, "Failed to flag unresolved files");
-    }
+        .map_err(|error| {
+            tracing::warn!(download_id = %ctx.download.id, %error, "Failed to flag unresolved files");
+            ImportError::DatabaseError
+        })
 }
 
 pub(crate) fn placed_sources(
@@ -1366,7 +1207,7 @@ pub(crate) fn placement_summary(
 async fn cleanup_source_file(path: &str, size: Option<i64>) {
     match tokio::fs::metadata(path).await {
         Ok(meta) => {
-            if size.is_some_and(|s| s != i64::try_from(meta.len()).unwrap_or(i64::MAX)) {
+            if size != i64::try_from(meta.len()).ok() {
                 tracing::warn!(path, "Kept consumed source: differs from library file");
                 return;
             }
@@ -1525,14 +1366,11 @@ async fn check_job_folder(
             return None;
         }
     }
-    let files = list_job_files(save_path).ok()?;
-    let left: Vec<SourceFile> = filter_extras_and_samples(
-        &files
-            .into_iter()
-            .filter(|file| importable(file, library_type))
-            .collect::<Vec<_>>(),
-    );
-    if !left.is_empty() {
+    let left = Listing {
+        files: list_job_files(save_path).ok()?,
+        root: save_path,
+    };
+    if !left.wanted(library_type).is_empty() {
         return None;
     }
     Some(save_path.to_owned())
@@ -1556,16 +1394,11 @@ pub(crate) async fn cleanup_sources(
 pub(crate) async fn organize_and_import_files(
     lib: &Library,
     ctx: &super::ImportContext,
-    files: &[SourceFile],
+    listing: &Listing<'_>,
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
 ) -> Result<OrganizeSuccess, ImportError> {
-    let by_type: Vec<SourceFile> = files
-        .iter()
-        .filter(|file| importable(file, &library_path.r#type))
-        .cloned()
-        .collect();
-    let importable_files = filter_extras_and_samples(&by_type);
+    let importable_files = listing.wanted(&library_path.r#type);
     if importable_files.is_empty() {
         tracing::warn!(
             download_id = %ctx.download.id,
@@ -1578,85 +1411,78 @@ pub(crate) async fn organize_and_import_files(
     let mut refresh_attempted = HashSet::new();
     let mut results = Vec::with_capacity(importable_files.len());
     for file in &importable_files {
-        results.push(import_file(lib, ctx, file, library_path, args, &mut refresh_attempted).await);
+        results.push(
+            import_file(lib, ctx, file, library_path, args, &mut refresh_attempted)
+                .await
+                .unwrap_or_else(|reason| FileOutcome::Error(reason).into()),
+        );
     }
 
-    let mut imported_files: Vec<media_files::Model> = Vec::new();
+    let mut placed_any = false;
+    let mut delivered_episodes = HashSet::new();
     let mut unresolved: Vec<UnresolvedInfo> = Vec::new();
     let mut errors: Vec<ImportError> = Vec::new();
     for result in &results {
+        delivered_episodes.extend(result.episode_ids.iter().copied());
         match &result.outcome {
-            FileOutcome::Imported(model) => imported_files.push((**model).clone()),
+            FileOutcome::Imported(_) => placed_any = true,
             FileOutcome::Unresolved(info) => unresolved.push(info.clone()),
             FileOutcome::Skipped => {}
             FileOutcome::Error(reason) => errors.insert(0, reason.clone()),
         }
     }
     let paths: Vec<String> = importable_files.iter().map(|f| f.path.clone()).collect();
-    let placed = placed_sources(&paths, &results);
-    let placement = placement_summary(&paths, &results, library_path, args);
 
-    if !unresolved.is_empty() && imported_files.is_empty() {
-        flag_unresolved_files(lib, ctx, &unresolved).await;
-        return Err(ImportError::AllFilesUnresolved);
-    }
+    // The unresolved files are flagged first, and stay flagged while a file
+    // that failed is retried.
     if !unresolved.is_empty() {
-        flag_unresolved_files(lib, ctx, &unresolved).await;
-        return Ok(OrganizeSuccess {
-            imported_files,
-            placed_sources: placed,
-            placement,
+        flag_unresolved_files(lib, ctx, &unresolved).await?;
+    }
+    if let Some(representative) = errors.into_iter().next() {
+        return Err(if placed_any {
+            ImportError::PartialImportReason(Box::new(representative))
+        } else {
+            representative
         });
     }
-    if imported_files.is_empty() {
-        return Err(errors
-            .into_iter()
-            .next()
-            .unwrap_or(ImportError::PartialImport));
+    if !unresolved.is_empty() && !placed_any {
+        return Err(ImportError::AllFilesUnresolved);
     }
-    if !errors.is_empty() {
-        let representative = errors
-            .into_iter()
-            .next()
-            .unwrap_or(ImportError::PartialImport);
-        return Err(ImportError::PartialImportReason(Box::new(representative)));
-    }
+    // Nothing placed and nothing left over: the library already had an
+    // episode file for each of them.
     Ok(OrganizeSuccess {
-        imported_files,
-        placed_sources: placed,
-        placement,
+        delivered_episodes,
+        placed_sources: placed_sources(&paths, &results),
+        placement: placement_summary(&paths, &results, library_path, args),
+        unresolved: !unresolved.is_empty(),
     })
 }
 
-/// `FileImport.detect_partial_pack/2`.
+/// `FileImport.detect_partial_pack/2`: fewer episodes than the pack promised.
+/// `delivered` holds the episodes its files cover, so a double episode counts
+/// twice and a file skipped because the library already had it still counts.
 pub(crate) fn detect_partial_pack(
     ctx: &super::ImportContext,
-    imported_models: &[media_files::Model],
+    delivered: &HashSet<Uuid>,
 ) -> Option<&'static str> {
     let metadata = topic_map(ctx.download.metadata.as_ref());
     let expected_count = metadata.get("episode_count").and_then(Value::as_i64)?;
-    let skipped_count = metadata
-        .get("skipped_owned_episode_ids")
-        .and_then(Value::as_array)
-        .map_or(0, |a| i64::try_from(a.len()).unwrap_or(0));
-    let expected = expected_count - skipped_count;
+    let ids = |key: &str| -> HashSet<Uuid> {
+        metadata
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| Uuid::parse_str(id.as_str()?).ok())
+            .collect()
+    };
+    let skipped = ids("skipped_owned_episode_ids");
+    let expected = expected_count - i64::try_from(skipped.len()).unwrap_or(0);
     if expected <= 0 {
         return None;
     }
-    let mut episodes: HashSet<Uuid> = imported_models
-        .iter()
-        .filter_map(|model| model.episode_id.map(|u| u.0))
-        .collect();
-    if let Some(early) = metadata
-        .get("early_imported_episode_ids")
-        .and_then(Value::as_array)
-    {
-        for id in early {
-            if let Some(parsed) = id.as_str().and_then(|s| Uuid::parse_str(s).ok()) {
-                episodes.insert(parsed);
-            }
-        }
-    }
+    let mut episodes = delivered | &ids("early_imported_episode_ids");
+    episodes.retain(|id| !skipped.contains(id));
     if i64::try_from(episodes.len()).unwrap_or(i64::MAX) < expected {
         tracing::warn!(
             download_id = %ctx.download.id,
@@ -1700,24 +1526,38 @@ pub(crate) async fn place_target(
             .to_owned(),
         size: i64::try_from(meta.len()).ok(),
     };
-    let dest_dir = if let (Some(episode), Some(item)) = (episode.as_ref(), ctx.item.as_ref()) {
-        let base = paths::series_base_path(lib, item, library_path, Some(episode)).await?;
-        let season_name =
-            paths::season_folder_name(lib, item, library_path, &base, episode.season_number)
-                .await?
-                .unwrap_or_else(|| format!("Season {:02}", episode.season_number));
-        join_storage(&base, &season_name)
-    } else {
-        paths::build_destination_path(lib, ctx, library_path).await?
+    let dest_dir = match (episode.as_ref(), ctx.item.as_ref()) {
+        (Some(episode), Some(item)) => season_dir(lib, item, library_path, episode).await?,
+        _ => paths::build_destination_path(lib, ctx, library_path).await?,
     };
-    import_file_to_destination(
-        lib,
-        ctx,
-        &file,
-        episode.as_ref(),
-        &dest_dir,
-        library_path,
-        args,
-    )
-    .await
+    let target = Target {
+        episodes: match episode {
+            Some(episode) => covered_episodes(lib, ctx, &file, episode).await?,
+            None => Vec::new(),
+        },
+        dest_dir,
+    };
+    place_and_link(lib, ctx, &file, &target, library_path, args).await
+}
+
+/// `episode`, which the file was matched to, and the other episodes its name
+/// gives. A name that does not include `episode` was overruled by the match,
+/// so it adds nothing.
+async fn covered_episodes(
+    lib: &Library,
+    ctx: &super::ImportContext,
+    file: &SourceFile,
+    episode: episodes::Model,
+) -> Result<Vec<episodes::Model>, ImportError> {
+    let parsed = paths::parse_import_file(ctx, &file.name);
+    let (show_id, season) = (episode.media_item_id.0, episode.season_number);
+    let matched = episode.id;
+    let named = parsed.season.is_none_or(|parsed| parsed == season)
+        && parsed.episodes.contains(&episode.episode_number);
+    let mut covered = vec![episode];
+    if named {
+        let others = existing_episodes(lib, show_id, season, &parsed.episodes).await?;
+        covered.extend(others.into_iter().filter(|other| other.id != matched));
+    }
+    Ok(covered)
 }

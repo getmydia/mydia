@@ -2,6 +2,7 @@
 
 pub(crate) mod content_probe;
 pub(crate) mod failure;
+pub(crate) mod listing;
 pub(crate) mod partial;
 pub(crate) mod paths;
 pub(crate) mod placement;
@@ -23,6 +24,7 @@ use crate::hooks::{
 };
 
 use failure::{ImportError, calculate_backoff};
+use listing::Listing;
 use placement::{FileImportResult, FileOutcome, OrganizeSuccess, SourceFile};
 
 /// `use Oban.Worker, queue: :default, max_attempts: 1000,
@@ -407,6 +409,27 @@ impl Library {
             .await
     }
 
+    /// The folder this listing came in: below the client's save path (the
+    /// job's, else the one recorded on the download) when it holds the files.
+    async fn listing_root(
+        importer: &dyn DownloadImporter,
+        ctx: &ImportContext,
+        files: &[SourceFile],
+        args: &ImportArgs,
+    ) -> String {
+        let recorded = ctx
+            .download
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("save_path"))
+            .and_then(Value::as_str);
+        let save_path = match args.save_path.as_deref().or(recorded) {
+            Some(path) if !path.is_empty() => Some(importer.map_path(path).await),
+            _ => None,
+        };
+        listing::download_root(files, save_path.as_deref())
+    }
+
     async fn process_import(
         &self,
         importer: &dyn DownloadImporter,
@@ -414,12 +437,13 @@ impl Library {
         files: &[SourceFile],
         args: &ImportArgs,
     ) -> Result<(), ImportError> {
+        let root = Self::listing_root(importer, ctx, files, args).await;
         let library_path = match self.resolve_import_library_path(ctx).await {
             Ok(library_path) => library_path,
             Err(error) => {
                 let result = Err(ImportError::Storage(error.to_string()));
                 return self
-                    .snapshot_candidates_on_failure(importer, result, files, ctx, "unknown")
+                    .snapshot_candidates_on_failure(importer, result, files, ctx, "unknown", &root)
                     .await;
             }
         };
@@ -432,25 +456,26 @@ impl Library {
                 let mut run_args = args.clone();
                 run_args.rename_files = library_path.auto_rename;
                 let remaining = partial::exclude_early(files.to_vec(), &ctx.download);
-                if remaining.len() == files.len() {
-                    self.do_process_import(importer, ctx, &remaining, library_path, &run_args)
-                        .await
-                } else {
-                    self.process_after_early_import(
-                        importer,
-                        ctx,
-                        remaining,
-                        library_path,
-                        &run_args,
-                    )
-                    .await
-                }
+                let early_import = remaining.len() != files.len();
+                let remaining = Listing {
+                    files: remaining,
+                    root: &root,
+                };
+                self.do_process_import(
+                    importer,
+                    ctx,
+                    &remaining,
+                    early_import,
+                    library_path,
+                    &run_args,
+                )
+                .await
             }
         };
         let library_type = library_path
             .as_ref()
             .map_or("unknown", |lp| lp.r#type.as_str());
-        self.snapshot_candidates_on_failure(importer, result, files, ctx, library_type)
+        self.snapshot_candidates_on_failure(importer, result, files, ctx, library_type, &root)
             .await
     }
 
@@ -461,11 +486,12 @@ impl Library {
         files: &[SourceFile],
         ctx: &ImportContext,
         library_type: &str,
+        root: &str,
     ) -> Result<(), ImportError> {
         if result.is_ok() {
             return result;
         }
-        let candidates = placement::build_candidates(files, library_type).await;
+        let candidates = listing::build_candidates(files, library_type, root).await;
         match importer.get_download(ctx.download.id).await {
             Ok(Some(current)) => {
                 let mut metadata = topic_map(current.metadata.as_ref());
@@ -502,74 +528,41 @@ impl Library {
         result
     }
 
+    /// `do_process_import/5`, and with `early_import` (files were placed while
+    /// the download still ran) `process_after_early_import/6`: then nothing
+    /// left to import is a finished import, not a failure.
     async fn do_process_import(
         &self,
         importer: &dyn DownloadImporter,
         ctx: &ImportContext,
-        files: &[SourceFile],
+        listing: &Listing<'_>,
+        early_import: bool,
         library_path: &crate::hooks::LibraryPathData,
         args: &ImportArgs,
     ) -> Result<(), ImportError> {
-        match placement::organize_and_import_files(self, ctx, files, library_path, args).await {
-            Ok(success) => {
-                self.finish_import_success(importer, ctx, success, library_path, args)
-                    .await
-            }
+        let result = if early_import && listing.files.is_empty() {
+            Ok(OrganizeSuccess::default())
+        } else {
+            placement::organize_and_import_files(self, ctx, listing, library_path, args).await
+        };
+        let success = match result {
+            Ok(success) => success,
+            Err(ImportError::NoImportableFiles) if early_import => OrganizeSuccess::default(),
+            Err(ImportError::AllFilesUnresolved) if early_import => OrganizeSuccess {
+                unresolved: true,
+                ..OrganizeSuccess::default()
+            },
             Err(reason) => {
                 tracing::error!(
                     download_id = %ctx.download.id,
                     reason = %reason.inspect(),
                     "Failed to import files"
                 );
-                Err(reason)
+                return Err(reason);
             }
-        }
-    }
-
-    async fn process_after_early_import(
-        &self,
-        importer: &dyn DownloadImporter,
-        ctx: &ImportContext,
-        files: Vec<SourceFile>,
-        library_path: &crate::hooks::LibraryPathData,
-        args: &ImportArgs,
-    ) -> Result<(), ImportError> {
-        if files.is_empty() {
-            return self
-                .finish_import_success(
-                    importer,
-                    ctx,
-                    OrganizeSuccess {
-                        imported_files: Vec::new(),
-                        placed_sources: Vec::new(),
-                        placement: None,
-                    },
-                    library_path,
-                    args,
-                )
-                .await;
-        }
-        match placement::organize_and_import_files(self, ctx, &files, library_path, args).await {
-            Ok(success) => {
-                self.finish_import_success(importer, ctx, success, library_path, args)
-                    .await
-            }
-            Err(ImportError::NoImportableFiles | ImportError::AllFilesUnresolved) => {
-                self.finish_import_success(
-                    importer,
-                    ctx,
-                    OrganizeSuccess {
-                        imported_files: Vec::new(),
-                        placed_sources: Vec::new(),
-                        placement: None,
-                    },
-                    library_path,
-                    args,
-                )
-                .await
-            }
-            Err(error) => Err(error),
-        }
+        };
+        self.finish_import_success(importer, ctx, success, library_path, args)
+            .await
     }
 
     async fn finish_import_success(
@@ -580,14 +573,16 @@ impl Library {
         library_path: &crate::hooks::LibraryPathData,
         args: &ImportArgs,
     ) -> Result<(), ImportError> {
-        let partial_pack = placement::detect_partial_pack(ctx, &success.imported_files);
+        let partial_pack = placement::detect_partial_pack(ctx, &success.delivered_episodes);
         let updated_download = importer
             .get_download(ctx.download.id)
             .await
             .ok()
             .flatten()
             .unwrap_or_else(|| ctx.download.clone());
-        let has_unresolved = updated_download.match_status.as_deref() == Some("unresolved_files");
+        // Decided by this attempt: the flag and list on the row may be those
+        // of an earlier one whose files are resolved by now.
+        let has_unresolved = success.unresolved;
         if !has_unresolved && let Err(error) = importer.remove_from_client(&ctx.download).await {
             tracing::warn!(
                 download_id = %ctx.download.id,
@@ -600,11 +595,12 @@ impl Library {
         } else {
             partial_pack.map(str::to_owned)
         };
-        let metadata = success.placement.as_ref().map(|placement| {
-            let mut map = topic_map(updated_download.metadata.as_ref());
-            map.insert("import_placement".into(), placement.clone());
-            Value::Object(map)
-        });
+        let mut metadata = topic_map(updated_download.metadata.as_ref());
+        let cleared = !has_unresolved && metadata.remove("unresolved_files").is_some();
+        if let Some(placement) = &success.placement {
+            metadata.insert("import_placement".into(), placement.clone());
+        }
+        let metadata = (cleared || success.placement.is_some()).then_some(Value::Object(metadata));
         let update = DownloadImportComplete {
             imported_at: self.clock.now(),
             match_status,
@@ -693,11 +689,11 @@ impl Library {
             let file_results: Vec<FileImportResult> = targets
                 .iter()
                 .zip(results)
-                .map(|(_target, result)| FileImportResult {
-                    outcome: match result {
+                .map(|(_target, result)| {
+                    FileImportResult::from(match result {
                         Ok(model) => FileOutcome::Imported(Box::new(model)),
                         Err(reason) => FileOutcome::Error(reason),
-                    },
+                    })
                 })
                 .collect();
             let target_paths: Vec<String> = targets.iter().map(|t| t.path.clone()).collect();
