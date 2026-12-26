@@ -32,6 +32,7 @@ use mydia_library::hooks::{
     LibraryPathDirectory,
 };
 use mydia_library::imports::MediaImportWorker;
+use sea_orm::Set;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -390,6 +391,24 @@ async fn a_fetched_download_is_imported_from_its_local_copy() {
         let mut record = record_in_client(&ctx, input, metadata).await;
         let error = importer.list_download_files(&record, None).await;
         assert_eq!(error.unwrap_err(), "remote_fetch_pending", "{backend:?}");
+        // A failure with a retry ahead is the import's; without one, the fetch
+        // gave up and no copy will come.
+        let now = UtcSeconds::new(chrono::Utc::now());
+        for (retry, expected) in [
+            (Some(now), "remote_fetch_pending"),
+            (None, "remote_fetch_failed"),
+        ] {
+            let row = ctx.service.get_download(record.id).await.unwrap().unwrap();
+            ctx.service
+                .update_download(row, |active| {
+                    active.import_failed_at = Set(Some(now));
+                    active.import_next_retry_at = Set(retry);
+                })
+                .await
+                .unwrap();
+            let error = importer.list_download_files(&record, None).await;
+            assert_eq!(error.unwrap_err(), expected, "{backend:?}");
+        }
 
         let folder = local.path().join(record.id.to_string());
         std::fs::create_dir_all(&folder).unwrap();

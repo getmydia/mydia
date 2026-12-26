@@ -463,21 +463,43 @@ async fn fail_download(downloads: &Downloads, download_id: Uuid, reason: &str) {
         .await;
 }
 
+/// What `path` has below `folder`; the empty folder holds every path.
+fn below<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+    if folder.is_empty() {
+        return Some(path.trim_start_matches('/'));
+    }
+    path.strip_prefix(folder)?.strip_prefix('/')
+}
+
+/// The folder whose layout the local copy keeps: the client's shared one, or
+/// the deepest that holds every path when the torrent has moved since the
+/// status named that one.
+fn layout_root(state: &FetchState, paths: &[String]) -> String {
+    let shared_folder = strip_prefix(&state.shared_folder, &state.remote_fetch);
+    let mut root = shared_folder.trim_end_matches('/');
+    if paths.iter().any(|path| below(path, root).is_none()) {
+        root = paths.first().map_or("", String::as_str);
+        while paths.iter().any(|path| below(path, root).is_none()) {
+            root = root.rsplit_once('/').map_or("", |(parent, _)| parent);
+        }
+    }
+    root.to_owned()
+}
+
 async fn transfer_all(
     remote: &dyn RemoteFs,
     state: &FetchState,
     paths: &[String],
     downloads: &Downloads,
 ) -> Result<(), String> {
-    let shared_folder = strip_prefix(&state.shared_folder, &state.remote_fetch);
+    let root = layout_root(state, paths);
     let mut fetched = HashSet::new();
     for path in paths {
-        // Several paths keep their places under the shared folder, so files of
-        // the same name in different folders stay apart. A single one is the
+        // Several paths keep their places under the folder they share, so files
+        // of the same name in different folders stay apart. A single one is the
         // whole download: a file by its name, a folder by its content.
         let place = if paths.len() > 1 {
-            path.strip_prefix(shared_folder.trim_end_matches('/'))
-                .and_then(|rest| rest.strip_prefix('/'))
+            below(path, &root)
         } else {
             None
         };
@@ -1441,6 +1463,33 @@ mod tests {
 
         assert!(local_final_path(&state, "../other.mkv").is_err());
         assert!(local_final_path(&state, "/etc/passwd").is_err());
+    }
+
+    /// The torrent moved between the status that started the fetch and the
+    /// client's file list, so no file is below the folder the status named.
+    #[tokio::test]
+    async fn files_of_a_torrent_that_moved_stay_apart() {
+        let (service, _db, _clock) = service().await;
+        let dir = tempfile::tempdir().unwrap();
+        let remote_fetch = json!({"enabled": true});
+        // Without a leading slash as a stripped `remote_path_prefix` leaves it.
+        for folder in ["/moved/", ""] {
+            let paths = [
+                format!("{folder}Season 1/Episode.mkv"),
+                format!("{folder}Season 2/Episode.mkv"),
+            ];
+            let state = fetch_state(Uuid::new_v4(), &remote_fetch, dir.path(), &paths);
+            let files: [(&str, &[u8]); 2] = [(&paths[0], b"one"), (&paths[1], b"two")];
+            let remote = FakeRemote::new(&files, &[]);
+            transfer_all(&remote, &state, &paths, &service)
+                .await
+                .unwrap();
+            let local = dir.path().join(state.download_id.to_string());
+            for (season, data) in [("Season 1", b"one"), ("Season 2", b"two")] {
+                let copy = local.join(season).join("Episode.mkv");
+                assert_eq!(std::fs::read(copy).unwrap(), data, "{folder:?}");
+            }
+        }
     }
 
     #[tokio::test]

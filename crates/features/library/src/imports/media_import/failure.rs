@@ -43,6 +43,8 @@ pub enum ImportError {
     FileNotFound,
     /// The files are still on the seedbox. Not a failure: the import waits.
     RemoteFetchPending,
+    /// The files will not come from the seedbox. The fetch recorded why.
+    RemoteFetchFailed,
     Storage(String),
     Other(String),
 }
@@ -80,6 +82,7 @@ impl ImportError {
             Self::AllFilesUnresolved => ":all_files_unresolved".into(),
             Self::FileNotFound => ":file_not_found".into(),
             Self::RemoteFetchPending => ":remote_fetch_pending".into(),
+            Self::RemoteFetchFailed => ":remote_fetch_failed".into(),
             Self::Storage(reason) | Self::Other(reason) => reason.clone(),
         }
     }
@@ -108,6 +111,7 @@ impl ImportError {
             Self::AllFilesUnresolved => "all_files_unresolved",
             Self::FileNotFound => "file_not_found",
             Self::RemoteFetchPending => "remote_fetch_pending",
+            Self::RemoteFetchFailed => "remote_fetch_failed",
             Self::Storage(_) | Self::Other(_) => return None,
         })
     }
@@ -229,6 +233,9 @@ impl ImportError {
             Self::FileNotFound => "File not found".into(),
             Self::RemoteFetchPending => {
                 "The files are still being fetched from the download client's host.".into()
+            }
+            Self::RemoteFetchFailed => {
+                "The files could not be fetched from the download client's host.".into()
             }
             Self::Storage(reason) | Self::Other(reason) => first_line(reason),
         }

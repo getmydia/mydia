@@ -294,6 +294,25 @@ impl DownloadsImporter {
 }
 
 impl DownloadsImporter {
+    /// Why there is no local copy of a download fetched from a seedbox: the
+    /// fetch is still to finish, or it gave up (as `apply_remote_fetch` reads
+    /// the row).
+    async fn missing_copy(&self, download_id: Uuid) -> Result<&'static str, String> {
+        let row = self
+            .downloads
+            .get_download(download_id)
+            .await
+            .map_err(|_| "database_error")?;
+        let gave_up = row.is_some_and(|row| {
+            row.import_failed_at.is_some() && row.import_next_retry_at.is_none()
+        });
+        Ok(if gave_up {
+            "remote_fetch_failed"
+        } else {
+            "remote_fetch_pending"
+        })
+    }
+
     /// The metadata to store with an import, noting the episodes the download
     /// was grabbed for that still have no file: the release did not have them,
     /// so a search need not grab it for them again (`refuse_settled_release`).
@@ -387,7 +406,7 @@ impl DownloadImporter for DownloadsImporter {
             // the copy on this host, once there is one.
             return match crate::seedbox::fetched_path(download.metadata.as_ref(), download.id) {
                 Some(path) => list_local(path).await,
-                None => Err("remote_fetch_pending".into()),
+                None => Err(self.missing_copy(download.id).await?.into()),
             };
         }
         let record_save_path = download

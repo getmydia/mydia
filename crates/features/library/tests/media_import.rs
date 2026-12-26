@@ -659,6 +659,11 @@ async fn an_unfetched_download_waits_and_unreadable_settings_are_retried() {
         e.importer.set_list_error("remote_fetch_pending");
         let outcome = e.perform(args.clone(), 5, 1000).await;
         assert_eq!(outcome, Outcome::Snooze(300), "{backend:?}");
+        // The fetch gave up and recorded why, which the import leaves alone.
+        e.importer.set_list_error("remote_fetch_failed");
+        let outcome = e.perform(args.clone(), 5, 1000).await;
+        let expected = Outcome::Cancel(":remote_fetch_failed".into());
+        assert_eq!(outcome, expected, "{backend:?}");
         assert!(e.importer.state.lock().unwrap().failures.is_empty());
 
         // The fifth attempt, past the third that ends a "client removed".

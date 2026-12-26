@@ -184,6 +184,9 @@ fn parse_list_error(error: &str) -> ImportError {
     if error == "remote_fetch_pending" {
         return ImportError::RemoteFetchPending;
     }
+    if error == "remote_fetch_failed" {
+        return ImportError::RemoteFetchFailed;
+    }
     if let Some(rest) = error.strip_prefix("scoped_files_missing:") {
         return ImportError::ScopedFilesMissing(rest.parse::<usize>().unwrap_or(0));
     }
@@ -387,6 +390,8 @@ impl Library {
                 );
                 Outcome::Snooze(REMOTE_FETCH_WAIT_SECONDS)
             }
+            // Recording this would replace the reason the fetch recorded.
+            Err(error @ ImportError::RemoteFetchFailed) => Outcome::Cancel(error.inspect()),
             Err(error) => {
                 let terminal = error.is_terminal(attempt);
                 self.record_import_failure(importer, ctx, &error, attempt, terminal)
