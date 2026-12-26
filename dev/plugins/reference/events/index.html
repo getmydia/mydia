@@ -3927,7 +3927,7 @@ empty.</p>
 <li>Every <code>playback.*</code> event carries an <code>origin</code> in <code>metadata</code>: <code>player</code> for a
   real client, <code>sync:&lt;provider&gt;</code> for a media-server or Trakt import, or
   <code>plugin:&lt;slug&gt;[:&lt;instance-id&gt;]</code> for a plugin write-back.</li>
-<li>The Test button on <strong>Admin &gt; System &gt; Plugins</strong> sends a made-up event of the
+<li>The Test button on <strong>Admin &gt; Plugins</strong> sends a made-up event of the
   chosen type, whatever the type, to try a handler. Its <code>metadata</code> has
   <code>"test": true</code> and a few sample fields (<code>title</code>, <code>media_type</code> and <code>year</code>; the
   requester fields too for <code>media_request.*</code>), so a handler must not count on

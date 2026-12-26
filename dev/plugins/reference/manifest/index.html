@@ -3853,6 +3853,20 @@ nothing: the grant is stored separately (see <a href="../capabilities/#grants-an
 <td><code>true</code> lets operators add several instances, each with its own settings, store, links and schedule. Any non-boolean value is rejected.</td>
 </tr>
 <tr>
+<td><code>summary</code></td>
+<td>string</td>
+<td>no</td>
+<td>none</td>
+<td>One line of at most 100 characters that says what the plugin does. Shown in the store and on Admin &gt; Plugins; without it, the start of <code>description</code> is shown. A longer one is rejected.</td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>string</td>
+<td>no</td>
+<td>the page's icon</td>
+<td>One of the <a href="#page-descriptor">page icons</a>, <code>hero-bell</code>, <code>hero-arrow-path</code> or <code>hero-server-stack</code>. An icon the server does not know is ignored, so a newer name does not stop older servers from installing the plugin.</td>
+</tr>
+<tr>
 <td><code>category</code></td>
 <td>string</td>
 <td>no</td>
@@ -4000,7 +4014,7 @@ Keys must be unique across the array.</p>
 <td><code>required</code></td>
 <td>boolean</td>
 <td>all</td>
-<td>Accepted and ignored by the settings form: the field is not marked and an empty value is not rejected. Validate in your handler. (Setup wizard fields, which a guest returns from <code>setup</code>, do enforce their own <code>required</code>.)</td>
+<td>The settings form marks the field and does not save while it is visible and empty, and an enabled plugin with such an empty setting is listed under <strong>Ready to set up</strong>. An empty secret can be saved, because the form cannot tell it from a stored one. The API does not reject an empty value, so still validate in your handler. (Setup wizard fields, which a guest returns from <code>setup</code>, do enforce their own <code>required</code>.)</td>
 </tr>
 <tr>
 <td><code>options</code></td>

@@ -3603,23 +3603,23 @@ the crate name turned into underscores.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>./dev<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>/abs/path/my_plugin.wasm<span class="w"> </span>/abs/path/manifest.json<span class="w"> </span>--approve
 </code></pre></div>
 <p><code>--approve</code> grants the capabilities the manifest declares. Without it the
-plugin installs inactive, and you approve it in <strong>Admin &gt; System &gt; Plugins</strong>.
+plugin installs inactive, and you approve it in <strong>Admin &gt; Plugins</strong>.
 Installing the same slug again replaces the bytes and manifest and clears the
 grant, so pass <code>--approve</code> each time or approve it again in the UI.</p>
 </li>
 </ol>
 <p>A running server loads the install at once.</p>
-<p>You can also install from the browser: in <strong>Admin &gt; System &gt; Plugins</strong>, click
-<strong>Browse store</strong>, then <strong>Sideload plugin</strong>, paste the manifest, choose the
-<code>.wasm</code> file, tick <strong>Approve the declared capabilities now</strong> and click
-<strong>Sideload</strong>. Without the tick the plugin installs inactive, as without
+<p>You can also install from the browser: in <strong>Admin &gt; Plugins</strong>, click
+<strong>Install from file</strong>, paste the manifest, choose the <code>.wasm</code> file, tick
+<strong>Approve the declared capabilities now</strong> and click <strong>Install</strong>. Without the tick the plugin installs inactive, as without
 <code>--approve</code>.</p>
 <p><code>install</code> refuses a bundled plugin's slug. To replace those bytes, see
 <a href="#replace-a-bundled-plugins-bytes">Replace a bundled plugin's bytes</a>.</p>
 <h2 id="fire-a-test-event">Fire a test event</h2>
 <p><strong>Goal:</strong> run your handler without waiting for real activity.</p>
 <ol>
-<li>Open <strong>Admin &gt; System &gt; Plugins</strong> and click <strong>Logs</strong> on your plugin's row.</li>
+<li>Open <strong>Admin &gt; Plugins</strong> and choose <strong>Logs</strong> in the <strong>More actions</strong> menu
+   of your plugin's row.</li>
 <li>Open the <strong>Test</strong> tab.</li>
 <li>Pick an event from the list and click <strong>Run test</strong>.</li>
 </ol>
@@ -3728,7 +3728,7 @@ server boots, so this needs one-time setup:</p>
 component to that path.</p>
 </li>
 <li>
-<p>In <strong>Admin &gt; System &gt; Plugins</strong>, click <strong>Disable</strong>, then <strong>Enable</strong> on the
+<p>In <strong>Admin &gt; Plugins</strong>, click <strong>Disable</strong>, then <strong>Enable</strong> on the
    plugin. Enabling re-resolves the artifact, so the new bytes load without a
    restart.</p>
 </li>
@@ -3755,7 +3755,7 @@ such as the <code>/config</code> volume, then install them with <code>mydia-cli<
 </code></pre></div>
 <p>Paths are resolved inside the container. This runs against the live server, so
 the plugin starts without a restart. It installs inactive unless you add
-<code>--approve</code>; approve its declared capabilities in <strong>Admin &gt; System &gt; Plugins</strong>
+<code>--approve</code>; approve its declared capabilities in <strong>Admin &gt; Plugins</strong>
 otherwise. Running the command again with a new build replaces the bytes and
 manifest and clears the grant. A bundled plugin cannot be replaced this way; use
 the <a href="#replace-a-bundled-plugins-bytes">override directory</a>.</p>

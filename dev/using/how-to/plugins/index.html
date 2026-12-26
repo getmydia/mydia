@@ -1219,10 +1219,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install-a-plugin-from-the-store" class="md-nav__link">
+  <a href="#find-your-way-around" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install a plugin from the store
+        Find your way around
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install-a-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install a plugin
       
     </span>
   </a>
@@ -3555,10 +3566,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install-a-plugin-from-the-store" class="md-nav__link">
+  <a href="#find-your-way-around" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install a plugin from the store
+        Find your way around
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install-a-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install a plugin
       
     </span>
   </a>
@@ -3721,32 +3743,47 @@
 <h1 id="install-and-manage-plugins">Install and manage plugins</h1>
 <p>Plugins add features to Mydia, such as a media server connection, a watch-history
 sync, or suggestions on Home. Each one runs in a sandbox and can only do what you
-approve. You manage them in <strong>Admin &gt; System &gt; Plugins</strong>.</p>
-<h2 id="install-a-plugin-from-the-store">Install a plugin from the store</h2>
+approve. You manage them in <strong>Admin &gt; Plugins</strong>.</p>
+<h2 id="find-your-way-around">Find your way around</h2>
+<p>The page lists plugins in three groups, and leaves out the first two when they
+are empty:</p>
+<ul>
+<li><strong>Ready to set up</strong>: plugins that are on but still need something from you,
+  such as a web address or a server. Click <strong>Set up</strong>. If you do not want one,
+  choose <strong>Disable</strong> in its <strong>More actions</strong> menu (the three dots), and it moves
+  to <strong>Installed</strong>.</li>
+<li><strong>Installed</strong>: everything else on your server.</li>
+<li><strong>Available</strong>: plugins from your sources that you can add. Each card says what
+  the plugin adds, such as a page or notifications.</li>
+</ul>
+<h2 id="install-a-plugin">Install a plugin</h2>
 <ol>
-<li>Open <strong>Admin &gt; System &gt; Plugins</strong> and click <strong>Browse store</strong>.</li>
-<li>Find the plugin and click <strong>Install</strong>. Entries from a source you added
-   yourself carry a <strong>Third-party</strong> badge with the source's name. Entries already
-   on your server show <strong>Installed</strong> or <strong>Bundled</strong> instead of a button.</li>
-<li>Read the approval window. It lists what the plugin asks for in plain groups:
-   <strong>Talks to</strong> (the hosts it may contact, highlighted because that data leaves
-   your server), <strong>Can see</strong>, <strong>Can change</strong> and <strong>Adds to Mydia</strong>, followed by an
-   "Also:" line for background behavior. For a plugin from a third-party source
-   the window also warns that Mydia has not reviewed it.</li>
-<li>Click <strong>Approve &amp; activate</strong>, or <strong>Decline</strong> to stop. Approval is
+<li>Open <strong>Admin &gt; Plugins</strong>, find the plugin under <strong>Available</strong> and click
+   <strong>Install</strong>. A plugin from a source you added yourself carries a
+   <strong>Third-party</strong> badge with the source's name.</li>
+<li>Read the window. Below the description it lists what the plugin asks for in
+   plain groups: <strong>Talks to</strong> (the hosts it may contact, highlighted because that
+   data leaves your server), <strong>Can see</strong>, <strong>Can change</strong> and <strong>Adds to Mydia</strong>,
+   followed by an "Also:" line for background behavior. For a plugin from a
+   third-party source the window also warns that Mydia has not reviewed it.</li>
+<li>Click <strong>Approve &amp; install</strong>, or <strong>Decline</strong> to stop. Approval is
    all-or-nothing: the plugin cannot run until you approve, and you cannot
    approve part of the list.</li>
+<li>If the plugin needs settings or a server, that window opens next. You can
+   close it and come back later: the plugin waits under <strong>Ready to set up</strong>.</li>
+<li>A plugin that adds a page then offers a button to open it. The page is also
+   in the sidebar.</li>
 </ol>
-<p>An approved plugin appears in the list as <strong>active</strong>. If a plugin shows
-<strong>Review &amp; approve</strong> instead, it was installed without approval (for example
-with <code>mydia-cli</code>, see below); that button opens the same window.</p>
+<p>If the install fails, the window says why and you can try again.</p>
+<p>If a plugin shows <strong>Review &amp; approve</strong>, it was installed without approval (for
+example with <code>mydia-cli</code>, see below); that button opens the same window.</p>
 <p>Only the official Mydia plugin index is listed by default. To browse a
 third-party catalog, <a href="../plugin-sources/">add it as a plugin source</a>.</p>
 <h2 id="install-a-plugin-someone-sent-you-as-files">Install a plugin someone sent you as files</h2>
 <p>If you were given a <code>.wasm</code> file and a <code>manifest.json</code> rather than a store
-listing, click <strong>Browse store</strong>, then <strong>Sideload plugin</strong>. Paste the text of
+listing, click <strong>Install from file</strong> beside <strong>Plugin sources</strong>. Paste the text of
 <code>manifest.json</code> under <strong>Manifest JSON</strong>, choose the <code>.wasm</code> file and click
-<strong>Sideload</strong>.</p>
+<strong>Install</strong>.</p>
 <p>To do the same from a terminal, copy both files somewhere the container can read,
 such as the <code>/config</code> volume, and run:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>mydia<span class="w"> </span>mydia-cli<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
@@ -3761,6 +3798,9 @@ from people you trust: Mydia cannot check where a sideloaded file came from.</p>
 <p>Click <strong>Settings</strong> on the plugin's row. The fields are the plugin's own, so
 they differ from plugin to plugin.</p>
 <ul>
+<li>Fields marked with <code>*</code> have to be filled in before you can save. A secret you
+  left empty can still be saved; if the plugin needs it, the plugin stays under
+  <strong>Ready to set up</strong>.</li>
 <li>Some fields only appear once another field has a certain value. Choose the
   controlling option first.</li>
 <li>A field that shows "Set in the environment or config file. Change it there."
@@ -3787,16 +3827,12 @@ grant that role may give the plugin. Click <strong>Save permissions</strong> to 
 and read-only users cannot allow anything. People can see and revoke what they
 allowed on their own <strong>Integrations</strong> page, under <strong>Plugin permissions</strong>.</p>
 <h2 id="update-a-plugin">Update a plugin</h2>
-<p>Mydia checks every source for newer versions once a day at 07:00 UTC. A
-plugin with a newer version gets an <strong>update available</strong> badge.</p>
-<ol>
-<li>Click <strong>Browse store</strong> and find the plugin.</li>
-<li>Click <strong>Update to v</strong><em>x.y.z</em>. A plugin that is also offered by a source
-   other than the one you installed it from shows <strong>Replace</strong>, and one you
-   installed from files shows <strong>Install store version</strong>. Both switch its future
-   updates to that source.</li>
-<li>Review and approve in the window that opens, as for a new install.</li>
-</ol>
+<p>A plugin with a newer version shows <strong>Update to v</strong><em>x.y.z</em> on its row. Click it,
+then review and approve in the window that opens, as for a new install.</p>
+<p>If a source other than the one you installed a plugin from offers it too, its
+<strong>More actions</strong> menu has <strong>Replace with v</strong><em>x.y.z</em> <strong>from</strong> that source. A plugin
+you installed from files has <strong>Install store version</strong> there. Both switch its
+future updates to that source.</p>
 <h3 id="when-a-plugin-asks-for-more-than-you-approved">When a plugin asks for more than you approved</h3>
 <p>A plugin never gains permissions by itself. If a new version asks for something
 you have not approved (a new host to contact, for example), the plugin keeps
@@ -3805,7 +3841,7 @@ running on your earlier approval, the new access is denied, and its row shows a
 The window marks the newly requested items <strong>New</strong>. Click <strong>Re-approve</strong> to
 grant them, or leave it as is to keep the plugin limited.</p>
 <h2 id="check-what-a-plugin-is-doing">Check what a plugin is doing</h2>
-<p>Click <strong>Logs</strong> on the plugin's row. The window has three tabs.</p>
+<p>Choose <strong>Logs</strong> in the plugin's <strong>More actions</strong> menu. The window has three tabs.</p>
 <ul>
 <li><strong>Activity</strong> is a live log of what the plugin reports. You can search it and
   filter by level.</li>
@@ -3827,18 +3863,18 @@ it requests but was not granted.</p>
 <ul>
 <li><strong>Disable</strong> turns the plugin off and keeps its approval and settings.
   <strong>Enable</strong> turns it back on.</li>
-<li><strong>Details</strong>, then <strong>Revoke</strong>, takes away everything you approved
+<li><strong>Details</strong> in the <strong>More actions</strong> menu, then <strong>Revoke</strong>, takes away everything you approved
   and deactivates the plugin. It stays listed and needs approval again before it
   runs.</li>
-<li>The trash icon removes the plugin and its settings entirely. Plugins that ship
-  with Mydia do not have one.</li>
+<li><strong>Remove</strong> in the same menu removes the plugin and its settings entirely.
+  Plugins that ship with Mydia do not have it.</li>
 </ul>
 <p>Revoking or removing a plugin also deletes the suggestions it filled for your
 users, along with their dismissals. Disabling only hides them, and enabling the
 plugin shows them again.</p>
 <div class="admonition note">
 <p class="admonition-title">Bundled plugins</p>
-<p>Some plugins ship inside Mydia and are marked <strong>Bundled</strong> in the store. They
+<p>Some plugins ship inside Mydia and are marked <strong>Bundled</strong>. They
 cannot be removed. If you revoke one's permissions, it stops and stays off,
 but Mydia gives it back its shipped permissions the next time it starts, so
 turning it on again needs no new approval. To keep one off, <strong>Disable</strong> it.
@@ -3851,7 +3887,8 @@ a plugin once it is installed, approved and enabled, next to <strong>Jellyfin</s
 is built in.</p>
 <ol>
 <li>Install and approve the plugin as above.</li>
-<li>On <strong>Media Servers</strong>, click <strong>Add server</strong> and choose the plugin.</li>
+<li>On <strong>Media Servers</strong>, click <strong>Add server</strong> and choose the plugin. For the
+   first server, <strong>Set up</strong> on the Plugins page opens the same window.</li>
 <li>Follow the steps in the window. Each plugin asks for what it needs, such as
    an address and a sign-in.</li>
 <li>Repeat for each server. Every server is its own instance with its own
