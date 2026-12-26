@@ -6386,16 +6386,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Handle keyboard shortcuts and remote keys. The decision is
   /// [resolvePlayerKey]'s; this only reads the screen and executes it.
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    final player = _player;
-    if (player == null) {
-      return KeyEventResult.ignored;
-    }
-
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
 
-    _upNext.noteInput();
+    final player = _player;
+    if (player != null) _upNext.noteInput();
 
     final command = resolvePlayerKey(
       event,
@@ -6410,10 +6406,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         isFullscreen: _fullscreen.isFullscreen.value,
         isDesktop: PlatformFeatures.isDesktop,
         shiftPressed: HardwareKeyboard.instance.isShiftPressed,
-        volume: player.state.volume,
+        volume: player?.state.volume ?? 0,
       ),
     );
     if (command == null) return KeyEventResult.ignored;
+    // Fullscreen belongs to the screen, not the player: the next episode's
+    // screen is already fullscreen while its own player is still loading.
+    if (command is KeyToggleFullscreen) {
+      _fullscreen.toggle();
+      return KeyEventResult.handled;
+    }
+    if (command is KeyExitFullscreen) {
+      _fullscreen.exit();
+      return KeyEventResult.handled;
+    }
+    if (player == null) return KeyEventResult.ignored;
     if (command is KeyEpisodeNav) {
       return handleEpisodeNavKey(
         event,
@@ -6466,12 +6473,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       case KeyPreviousEpisode():
         _upNext.playPrevious();
       case KeyEpisodeNav():
+      case KeyToggleFullscreen():
+      case KeyExitFullscreen():
         // Answered by _handleKeyEvent before reaching here.
         break;
-      case KeyToggleFullscreen():
-        _fullscreen.toggle();
-      case KeyExitFullscreen():
-        _fullscreen.exit();
       case KeyToggleAlwaysOnTop():
         _toggleAlwaysOnTop();
       case KeyToggleScaling():

@@ -17,7 +17,10 @@
 // `fullscreen_controller_test.dart`, and that a null `onFullscreenTap` omits
 // the button, in `panel_controls_test.dart`.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +118,37 @@ void main() {
     expect(first.exitCalls, 0);
     expect(backend.exitCalls, 1);
     expect(backend.disposed, isTrue);
+  });
+
+  testWidgets('Escape and F work on the next episode while it is still '
+      'loading', (tester) async {
+    mockPathProviderDocumentsDirectory();
+    final container = buildPlayerScreenContainer(
+      // Never answers, so no player is ever created.
+      server: ScriptedMydiaTransport((_, _) => Completer<Object>().future),
+      connectionState: HarnessLink.direct(),
+      castManager: CapturingCastSessionManager(),
+      proxyService: TrackingLocalProxyService(),
+    );
+    addTearDown(container.dispose);
+    await pumpPlayerScreen(tester, container);
+    backend = _TestBackend();
+    await pumpPlayerScreen(
+      tester,
+      container,
+      screenKey: const ValueKey('next-episode'),
+    );
+    backend.onChange!(true);
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(backend.exitCalls, 1);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    expect(backend.toggleCalls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('the screen follows availability, not just fullscreen state', (
@@ -230,6 +264,7 @@ class _TestBackend implements FullscreenBackend {
   final _ObservableFlag readyNotifier = _ObservableFlag(true);
   bool disposed = false;
   int exitCalls = 0;
+  int toggleCalls = 0;
 
   @override
   FullscreenMode get mode => FullscreenMode.documentElement;
@@ -253,7 +288,7 @@ class _TestBackend implements FullscreenBackend {
   void exit() => exitCalls++;
 
   @override
-  void toggle(bool observed) {}
+  void toggle(bool observed) => toggleCalls++;
 
   @override
   void dispose() {
