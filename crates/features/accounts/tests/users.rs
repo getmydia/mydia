@@ -618,6 +618,42 @@ async fn onboarding_is_absent_for_older_accounts() {
 }
 
 #[tokio::test]
+async fn dismissed_plugin_suggestions_accepts_known_names() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let user = accounts
+            .create_user(new_user("alice", Role::Admin, None))
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(user.id).await.unwrap();
+        assert!(!prefs.contains_key("dismissed_plugin_suggestions"));
+
+        for (value, shown) in [
+            (json!(["other"]), "[\"other\"]"),
+            (json!("assistant"), "\"assistant\""),
+        ] {
+            assert_invalid(
+                accounts
+                    .update_preferences(
+                        user.id,
+                        map(json!({"dismissed_plugin_suggestions": value})),
+                    )
+                    .await,
+                "preferences",
+                &format!("invalid value for dismissed_plugin_suggestions: {shown}"),
+            );
+        }
+        let both = json!(["assistant", "webhook-notifier"]);
+        let merged = accounts
+            .update_preferences(user.id, map(json!({"dismissed_plugin_suggestions": both})))
+            .await
+            .unwrap();
+        assert_eq!(merged["dismissed_plugin_suggestions"], both);
+    }
+}
+
+#[tokio::test]
 async fn preferences_reject_bad_time_zone() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
