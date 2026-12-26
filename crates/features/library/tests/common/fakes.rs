@@ -23,6 +23,10 @@ pub struct FakeState {
     pub list_error: Option<String>,
     pub consumes: bool,
     pub removed_from_client: bool,
+    /// Whether the row was already marked imported when the torrent was removed.
+    pub removed_after_import: bool,
+    /// Recording a finished import fails, as on a locked database.
+    pub fail_import_success: bool,
     pub successes: Vec<DownloadImportComplete>,
     pub failures: Vec<(Uuid, DownloadImportFailure)>,
     pub metadata_updates: Vec<(Uuid, Value)>,
@@ -92,6 +96,9 @@ impl DownloadImporter for FakeImporter {
         update: DownloadImportComplete,
     ) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
+        if state.fail_import_success {
+            return Err("database is locked".into());
+        }
         state.successes.push(update.clone());
         if let Some(record) = state.record.as_mut()
             && record.id == download_id
@@ -152,7 +159,12 @@ impl DownloadImporter for FakeImporter {
     }
 
     async fn remove_from_client(&self, _download: &DownloadRecord) -> Result<(), String> {
-        self.state.lock().unwrap().removed_from_client = true;
+        let mut state = self.state.lock().unwrap();
+        state.removed_from_client = true;
+        state.removed_after_import = state
+            .record
+            .as_ref()
+            .is_some_and(|record| record.imported_at.is_some());
         Ok(())
     }
 
