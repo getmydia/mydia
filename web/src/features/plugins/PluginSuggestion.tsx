@@ -1,25 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-import type { User } from "../../app/auth";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { meQuery, type User } from "../../app/auth";
 import { AppLink } from "../../components/AppLink";
 import { HeroIcon } from "../../components/HeroIcon";
 import { useT } from "../../i18n";
 import { useSetupChecklist } from "../onboarding/SetupChecklist";
 import { usePreferenceSave } from "../onboarding/usePreferenceSave";
 import { installedPluginsQuery, type PluginConfig } from "./api";
-import { asStringList } from "./presentation";
-
-/**
- * The plugins Mydia suggests. The list is fixed here, never read from a
- * manifest, so a plugin source cannot advertise itself.
- */
-type Suggested = "assistant" | "webhook-notifier";
+import { asStringList, type SuggestedPlugin } from "./presentation";
 
 const dismissedBy = (user: User) => asStringList(user.preferences.dismissed_plugin_suggestions);
 
 /** Whether to suggest `slug`; never when the installed plugins cannot be read. */
 function useSuggested(
   user: User,
-  slug: Suggested,
+  slug: SuggestedPlugin,
   wanted: (plugin: PluginConfig | undefined) => boolean,
 ): boolean {
   const enabled = user.role === "admin" && !dismissedBy(user).includes(slug);
@@ -29,17 +23,22 @@ function useSuggested(
   );
 }
 
-function DismissSuggestion({ user, slug }: { user: User; slug: Suggested }) {
+function DismissSuggestion({ user, slug }: { user: User; slug: SuggestedPlugin }) {
   const t = useT();
+  const queryClient = useQueryClient();
   const save = usePreferenceSave();
+  const dismiss = async () => {
+    // The whole list is saved, so start from what another tab may have dismissed since.
+    const current =
+      (await queryClient.fetchQuery({ ...meQuery, staleTime: 0 }).catch(() => null)) ?? user;
+    save.mutate({ dismissed_plugin_suggestions: [...new Set([...dismissedBy(current), slug])] });
+  };
   return (
     <button
       type="button"
       className="btn btn-ghost btn-sm btn-square"
       aria-label={t("Dismiss")}
-      onClick={() =>
-        save.mutate({ dismissed_plugin_suggestions: [...new Set([...dismissedBy(user), slug])] })
-      }
+      onClick={() => void dismiss()}
     >
       <HeroIcon name="hero-x-mark" className="h-4 w-4" />
     </button>

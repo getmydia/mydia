@@ -38,17 +38,24 @@ fn is_empty(value: Option<&Value>) -> bool {
     }
 }
 
+/// A value as the settings form compares it, with JavaScript's `String()`: a
+/// list is its items with commas between them.
+fn form_text(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items.iter().map(form_text).collect::<Vec<_>>().join(","),
+        other => other.to_string(),
+    }
+}
+
 /// `visible_when`, as the settings form reads it: an unset value is `""`.
 fn visible(field: &Value, settings: &Map<String, Value>) -> bool {
     let Some(conditions) = field.get("visible_when").and_then(Value::as_object) else {
         return true;
     };
     conditions.iter().all(|(key, allowed)| {
-        let current = match settings.get(key) {
-            None | Some(Value::Null) => String::new(),
-            Some(Value::String(text)) => text.clone(),
-            Some(other) => other.to_string(),
-        };
+        let current = settings.get(key).map(form_text).unwrap_or_default();
         match allowed {
             Value::Array(options) => options.iter().any(|o| o.as_str() == Some(&current)),
             other => other.as_str() == Some(&current),
@@ -95,6 +102,23 @@ mod tests {
         assert!(check(&manifest, json!({}), 0));
         assert!(check(&manifest, json!({"provider": "Ollama"}), 0));
         assert!(!check(&manifest, json!({"provider": "OpenAI"}), 0));
+    }
+
+    /// The form compares a list as JavaScript's `String()` writes it.
+    #[test]
+    fn setting_that_depends_on_events() {
+        let manifest = json!({"settings_schema": [
+            {"key": "events", "type": "events"},
+            {"key": "url", "type": "url", "required": true,
+             "visible_when": {"events": "download.completed"}},
+        ]});
+        assert!(check(
+            &manifest,
+            json!({"events": ["download.completed"]}),
+            0
+        ));
+        let two = json!({"events": ["media_item.added", "download.completed"]});
+        assert!(!check(&manifest, two, 0));
     }
 
     #[test]

@@ -222,7 +222,8 @@ export function PluginSettingsModal({
     );
     if (missing) {
       setAttempted(true);
-      document.getElementById(`setting-${String(missing.key)}`)?.focus();
+      const field = document.getElementById(`settings-field-${String(missing.key)}`);
+      field?.querySelector<HTMLElement>("input, select, textarea")?.focus();
       return;
     }
     const settings: Record<string, unknown> = {};
@@ -269,8 +270,18 @@ export function PluginSettingsModal({
     if (type === "events") {
       const selected = Array.isArray(values[key]) ? (values[key] as string[]) : [];
       return (
-        <div key={key} className="fieldset" id={`settings-field-${key}`}>
-          <span className="label">{labelText}</span>
+        // biome-ignore lint/a11y/useSemanticElements: daisyUI's fieldset class sets the layout; the setting may sit in a real one
+        <div
+          key={key}
+          className="fieldset"
+          id={`settings-field-${key}`}
+          role="group"
+          aria-labelledby={`${inputId}-label`}
+          aria-describedby={missing ? `${inputId}-error` : undefined}
+        >
+          <span className="label" id={`${inputId}-label`}>
+            {labelText}
+          </span>
           <div className="filter flex-wrap">
             {subscribedEvents.map((event) => (
               <input
@@ -280,6 +291,7 @@ export function PluginSettingsModal({
                 className="btn btn-sm"
                 value={event}
                 aria-label={eventTypeTitle(event)}
+                aria-invalid={missing || undefined}
                 checked={selected.includes(event)}
                 onChange={(e) => {
                   const next = e.target.checked

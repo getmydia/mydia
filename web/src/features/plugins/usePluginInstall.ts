@@ -58,6 +58,8 @@ async function send(approval: Approval) {
 /** Reads the plugin again after a change; null when it cannot be read. */
 async function readAgain(queryClient: QueryClient, slug: string): Promise<PluginConfig | null> {
   try {
+    // A read that began before the change would answer for this one.
+    await queryClient.cancelQueries({ queryKey: pluginsKeys.installed });
     const plugins = await queryClient.fetchQuery(installedPluginsQuery);
     return plugins.find((plugin) => plugin.slug === slug) ?? null;
   } catch {
@@ -86,13 +88,19 @@ function markInstalled(queryClient: QueryClient, { item }: Approval) {
 export function usePluginInstall() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<InstallStep>({ kind: "idle" });
+  const [step, showStep] = useState<InstallStep>({ kind: "idle" });
+  /** Counts the dialogs, so that a late answer does not replace a newer one. */
+  const turn = useRef(0);
+  const setStep = (next: InstallStep) => {
+    turn.current += 1;
+    showStep(next);
+  };
   /** `isPending` turns true only at the next render, too late for a double click. */
   const sending = useRef(false);
   const close = () => setStep({ kind: "idle" });
   const say = (text: string) => showFlash({ kind: "info", text });
 
-  const finish = async (plugin: PluginConfig) => {
+  const finish = async (plugin: PluginConfig, started = turn.current) => {
     let page: PluginPageLink | undefined;
     try {
       const pages = await queryClient.fetchQuery({
@@ -103,10 +111,13 @@ export function usePluginInstall() {
     } catch {
       // The plugin works; only the shortcut to its page is missing.
     }
-    if (page) {
+    const current = turn.current === started;
+    if (page && current) {
       setStep({ kind: "ready", plugin, page });
     } else {
-      close();
+      if (current) {
+        close();
+      }
       say(t("%{name} is ready.", { name: plugin.name }));
     }
   };
@@ -177,9 +188,10 @@ export function usePluginInstall() {
       if (!saved || !plugin) {
         return;
       }
+      const closed = turn.current;
       void readAgain(queryClient, plugin.slug).then((fresh) => {
         if (fresh?.enabled && !fresh.needs_setup) {
-          return finish(fresh);
+          return finish(fresh, closed);
         }
       });
     },

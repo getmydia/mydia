@@ -507,3 +507,13 @@ export function eventTypeTitle(eventType: string): string {
   const entry = PRESENTATION[eventType];
   return entry ? t(entry.title) : eventType;
 }
+
+/**
+ * The plugins Mydia suggests. The list is fixed here, never read from a
+ * manifest, so a plugin source cannot advertise itself.
+ */
+export type SuggestedPlugin = "assistant" | "webhook-notifier";
+
+const SUGGESTED: readonly SuggestedPlugin[] = ["assistant", "webhook-notifier"];
+
+export const isSuggested = (slug: string) => SUGGESTED.some((suggested) => suggested === slug);

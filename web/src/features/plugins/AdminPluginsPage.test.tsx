@@ -7,6 +7,7 @@ import {
   declaredSource,
   findRow,
   getRow,
+  heldReply,
   installedPlugin,
   officialSource,
   queryRow,
@@ -771,6 +772,21 @@ async function openSettings(over: Record<string, unknown>) {
   };
 }
 
+test("required_events_report_what_is_missing", async () => {
+  const { dialog, save, patches } = await openSettings({
+    capabilities: { "events:subscribe": ["media_item.added"] },
+    settings: { events: [] },
+    settings_schema: [{ key: "events", label: "Events", type: "events", required: true }],
+  });
+  save();
+  const group = dialog.getByRole("group", { name: /^Events/ });
+  expect(group).toHaveAccessibleDescription("Fill this in to continue.");
+  const box = within(group).getByRole("checkbox");
+  expect(box).toHaveAttribute("aria-invalid", "true");
+  expect(box).toHaveFocus();
+  expect(patches()).toHaveLength(0);
+});
+
 test("required_fields_block_the_save", async () => {
   const { dialog, save, patches } = await openSettings({
     settings: {},
@@ -988,6 +1004,32 @@ test("logs_modal_lists_network_requests_and_tails_both_logs", async () => {
   const refusedRow = (await within(dialog).findByText("blocked.example.com/")).closest("tr")!;
   expect(refusedRow).toHaveClass("text-warning");
   expect(within(refusedRow).getByText("host_not_allowed")).toHaveClass("badge-error");
+});
+
+test("a_cancelled_source_check_leaves_nothing_behind", async () => {
+  const check = heldReply();
+  const calls = stubApi(base({ "POST /api/v1/plugins/sources/preview": check.reply }));
+  renderApp("/admin/plugins");
+  fireEvent.click(await screen.findByRole("button", { name: "Add source" }));
+  let dialog = within(screen.getByRole("dialog", { name: "Add a plugin source" }));
+  fireEvent.change(dialog.getByLabelText("Catalog URL"), {
+    target: { value: "https://plugins.example.com/index.json" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Check source" }));
+  await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+  check.send({
+    url: "https://plugins.example.com/index.json",
+    name: "Example plugins",
+    public_key: "RWQ...",
+    fingerprint: "DEF456FINGERPRINT",
+    plugin_count: 3,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  dialog = within(screen.getByRole("dialog", { name: "Add a plugin source" }));
+  expect(dialog.getByLabelText("Catalog URL")).toHaveValue("");
+  expect(dialog.queryByRole("button", { name: "Trust and add" })).not.toBeInTheDocument();
 });
 
 test("sources_add_preview_trust_and_remove_and_sideload", async () => {

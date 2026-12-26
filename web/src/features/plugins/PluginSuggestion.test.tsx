@@ -49,7 +49,7 @@ test("assistant_card_links_to_its_install_dialog", async () => {
   );
 });
 
-const PENDING = { stream: new ReadableStream<Uint8Array>({}) };
+const pending = () => ({ stream: new ReadableStream<Uint8Array>({}) });
 const EMPTY_SETUP = {
   "GET /api/v1/downloads/clients": { body: { data: [] } },
   "GET /api/v1/indexers": { body: { data: [] } },
@@ -62,7 +62,7 @@ test.each<[string, Options]>([
     "the_checklist_is_loading",
     {
       prefs: { setup_checklist_dismissed: false },
-      extra: { ...EMPTY_SETUP, "GET /api/v1/accounts/users": PENDING },
+      extra: { ...EMPTY_SETUP, "GET /api/v1/accounts/users": pending },
     },
   ],
   ["the_checklist_shows", { prefs: { setup_checklist_dismissed: false }, extra: EMPTY_SETUP }],
@@ -71,7 +71,7 @@ test.each<[string, Options]>([
   ["it_is_installed", { extra: { [PLUGINS]: { body: [installedPlugin({ slug: "assistant" })] } } }],
   ["it_was_dismissed", { prefs: { dismissed_plugin_suggestions: ["assistant"] } }],
   ["plugins_cannot_be_read", { extra: { [PLUGINS]: { status: 500, body: {} } } }],
-  ["plugins_are_loading", { extra: { [PLUGINS]: PENDING } }],
+  ["plugins_are_loading", { extra: { [PLUGINS]: pending } }],
 ])("assistant_card_hidden_while_%s", async (_name, options) => {
   open("/", options);
   await screen.findByRole("heading", { name: "Welcome to Mydia" });
@@ -128,6 +128,24 @@ test("dismissing_keeps_the_other", async () => {
     expect(savedPrefs(calls)).toEqual([
       { dismissed_plugin_suggestions: ["webhook-notifier", "assistant"] },
     ]),
+  );
+});
+
+test("dismissing_keeps_what_another_tab_dismissed", async () => {
+  const calls = open("/");
+  await waitFor(() => expect(card()).not.toBeNull());
+  // Straight to the server, as another tab would: this one does not hear of it.
+  await fetch(
+    new Request(new URL("/api/v1/accounts/me/preferences", window.location.origin), {
+      method: "PATCH",
+      body: JSON.stringify({ dismissed_plugin_suggestions: ["webhook-notifier"] }),
+    }),
+  );
+  fireEvent.click(within(card() as HTMLElement).getByRole("button", { name: "Dismiss" }));
+  await waitFor(() =>
+    expect(savedPrefs(calls).at(-1)).toEqual({
+      dismissed_plugin_suggestions: ["webhook-notifier", "assistant"],
+    }),
   );
 });
 

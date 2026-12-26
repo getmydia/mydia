@@ -1,7 +1,15 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { renderApp, stubApi } from "../../test/app";
-import { base, findRow, installedPlugin, section, store, storeItem } from "./adminFixtures";
+import {
+  base,
+  findRow,
+  heldReply,
+  installedPlugin,
+  section,
+  store,
+  storeItem,
+} from "./adminFixtures";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -180,6 +188,58 @@ test("install_survives_a_failed_refresh", async () => {
   expect(installPosts()).toHaveLength(1);
 });
 
+test("an_older_list_still_loading_does_not_hide_the_new_plugin", async () => {
+  const old = heldReply();
+  const listed = assistant({ needs_setup: true });
+  let reads = 0;
+  let installed = false;
+  server([], listed, {
+    "GET /api/v1/plugins": () => {
+      reads += 1;
+      return reads === 2 ? old.reply : { body: installed ? [listed] : [] };
+    },
+    "POST /api/v1/plugins/install": () => {
+      installed = true;
+      return { body: { status: "active", slug: "assistant" } };
+    },
+  });
+  const app = renderApp("/admin/plugins");
+  await screen.findByRole("button", { name: "Install" });
+  void app.queryClient.refetchQueries({ queryKey: ["plugins", "installed"] });
+  await waitFor(() => expect(reads).toBe(2));
+  await install("Assistant");
+  await waitFor(() => expect(installed).toBe(true));
+  old.send([]);
+  expect(await screen.findByRole("dialog", { name: "Assistant settings" })).toBeInTheDocument();
+});
+
+test("finishing_one_plugin_leaves_a_newer_dialog_open", async () => {
+  const pages = heldReply();
+  let saved = false;
+  const other = installedPlugin({ needs_setup: true });
+  const { calls } = server([], assistant(), {
+    "GET /api/v1/plugins": () => ({ body: [assistant({ needs_setup: !saved }), other] }),
+    "GET /api/v1/plugins/pages": () => (saved ? pages.reply : { body: [] }),
+    "PATCH /api/v1/plugins/assistant/settings": () => {
+      saved = true;
+      return { body: assistant() };
+    },
+  });
+  renderApp("/admin/plugins");
+  fireEvent.click(within(await findRow("Assistant")).getByRole("button", { name: "Set up" }));
+  const settings = within(screen.getByRole("dialog", { name: "Assistant settings" }));
+  fireEvent.change(settings.getByRole("textbox", { name: /^Model/ }), { target: { value: "m" } });
+  fireEvent.click(settings.getByRole("button", { name: "Save settings" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(calls.filter((call) => call.path === "/api/v1/plugins/pages").length).toBeGreaterThan(1),
+  );
+  fireEvent.click(within(await findRow("Discord")).getByRole("button", { name: "Set up" }));
+  pages.send([PAGE]);
+  expect(await screen.findByText("Assistant is ready.")).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Discord settings" })).toBeInTheDocument();
+});
+
 test("setting_up_later_also_offers_the_page", async () => {
   server([assistant({ needs_setup: true })], assistant());
   renderApp("/admin/plugins");
@@ -226,6 +286,27 @@ test("deep_link_prefers_the_official_source", async () => {
   const dialog = within(await screen.findByRole("dialog", { name: "Install Assistant" }));
   expect(dialog.queryByText(/Somebody/)).not.toBeInTheDocument();
   expect(dialog.getByText(/Mydia/)).toBeInTheDocument();
+});
+
+test.each([
+  ["assistant", false],
+  ["example", true],
+])("deep_link_to_%s_offered_only_by_another_source", async (slug, opens) => {
+  const item = storeItem({
+    slug,
+    name: "Example",
+    source_id: "s1",
+    source_name: "Example plugins",
+  });
+  server([], assistant(), { "GET /api/v1/plugins/store": store([item]) });
+  renderApp(`/admin/plugins?plugin=${slug}`);
+  if (opens) {
+    expect(await screen.findByRole("dialog", { name: "Install Example" })).toBeInTheDocument();
+  } else {
+    // Mydia's own links name this one, so nobody else may answer them.
+    expect(await screen.findByText("Could not find that plugin.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
 });
 
 test("deep_link_to_a_plugin_that_is_off_offers_to_turn_it_on", async () => {

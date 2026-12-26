@@ -167,3 +167,20 @@ export function getRow(name: string): HTMLElement {
 export async function findRow(name: string): Promise<HTMLElement> {
   return waitFor(() => getRow(name));
 }
+
+/** A reply whose body arrives when `send` is called. */
+export function heldReply() {
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stream = new ReadableStream<Uint8Array>({
+    start: (c) => {
+      controller = c;
+    },
+  });
+  return {
+    reply: { stream },
+    send: (body: unknown) => {
+      controller?.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+      controller?.close();
+    },
+  };
+}

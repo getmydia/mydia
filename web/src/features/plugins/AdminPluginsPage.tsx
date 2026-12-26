@@ -28,7 +28,7 @@ import { PluginReadyModal } from "./PluginReadyModal";
 import { PluginRow, type RowActionName } from "./PluginRow";
 import { PluginSettingsModal } from "./PluginSettingsModal";
 import { PluginSetupModal } from "./PluginSetupModal";
-import { removeConfirmText } from "./presentation";
+import { isSuggested, removeConfirmText } from "./presentation";
 import { SideloadModal } from "./SideloadModal";
 import { SourcesCard } from "./SourcesCard";
 import { type InstalledEntry, type RowOffer, sortPlugins } from "./sections";
@@ -384,9 +384,11 @@ function useDeepLink({
       return;
     }
     handled.current = slug;
-    // The official index has no source id. Another source must not take over a link to its plugin.
+    // The official index has no source id. Mydia links to the plugins it suggests by slug,
+    // and another source must not answer for those.
     const items = store.data?.catalog.filter((other) => other.slug === slug) ?? [];
-    const item = items.find((other) => !other.source_id) ?? items[0];
+    const item =
+      items.find((other) => !other.source_id) ?? (isSuggested(slug) ? undefined : items[0]);
     if (plugin) {
       onInstalled(plugin);
     } else if (item) {
