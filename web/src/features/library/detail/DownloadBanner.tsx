@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { api } from "../../../api/client";
 import { flash } from "../../../components/Flash";
 import { useT } from "../../../i18n";
+import { serverText } from "../../../i18n/serverMessages";
 import { formatEta, statusLabel } from "../../downloads/format";
 import { HeroIcon } from "../HeroIcon";
 import { type DownloadSummary, grabStatus, type ItemDownload, type SummaryItem } from "./downloads";
@@ -251,7 +252,7 @@ function downloadNote(t: T, d: ItemDownload): string {
     return t("Import failed: %{reason}", { reason: d.import_failure_reason });
   }
   if (d.import_last_error) {
-    return t("Import error: %{error}", { error: d.import_last_error });
+    return t("Import error: %{error}", { error: serverText(d.import_last_error) });
   }
   if (d.error_message) {
     return t("Error: %{message}", { message: d.error_message });
