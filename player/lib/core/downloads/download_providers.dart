@@ -42,6 +42,9 @@ bool downloadsSupported(Ref ref) {
 Future<DownloadDatabase> downloadDatabase(Ref ref) async {
   final database = getDownloadDatabase();
   await database.initialize();
+  // The app can be gone by now, and a disposed ref cannot take a callback. The
+  // boxes stay open then: Hive shares them with whoever opened them since.
+  if (!ref.mounted) return database;
   ref.onDispose(() {
     database.close();
   });

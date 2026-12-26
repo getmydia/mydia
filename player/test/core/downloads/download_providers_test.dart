@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -149,6 +150,34 @@ void main() {
       expect(errors, isEmpty);
     });
   }
+
+  test('disposing while the real database opens is quiet', () async {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final gate = Completer<void>();
+    final asked = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      if (!asked.isCompleted) asked.complete();
+      await gate.future;
+      return hiveDir.path;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final errors = <Object>[];
+    await runZonedGuarded(() async {
+      final container = ProviderContainer();
+      // What the app shell listens to.
+      container.listen(storageCleanupsProvider, (_, _) {});
+      await asked.future;
+      container.dispose();
+      gate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }, (error, _) => errors.add(error));
+    expect(errors, isEmpty);
+    // It got all the way to the guard, not stopped by an earlier failure.
+    expect(Hive.isBoxOpen('downloaded_media'), isTrue);
+  });
 
   test('the downloaded state of an item follows the database', () async {
     final container = makeContainer();
