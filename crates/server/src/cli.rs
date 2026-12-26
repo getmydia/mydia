@@ -643,7 +643,7 @@ async fn install_offline(
 
 fn print_installed_inactive() {
     out(format_args!(
-        "Installed inactive. Approve its capabilities in Admin > System > Plugins."
+        "Installed inactive. Approve its capabilities in Admin > Plugins."
     ));
 }
 

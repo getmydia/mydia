@@ -482,7 +482,7 @@ PLUGINS_SOURCE_0_PUBLIC_KEY=RWQ...
 The URL must be `https`. The public key is the minisign key, the base64 line
 starting with `RW` in the publisher's `.pub` file. (minisign 2.0 and later
 needs `-E` when generating the key to produce this kind.) Declared sources show in
-Admin > System > Plugins > Plugin sources as read-only, with a "Declared" badge.
+Admin > Plugins > Plugin sources as read-only, with a "Declared" badge.
 Mydia trusts the declared key as given, and it replaces any key previously
 pinned for that URL at startup. Removing a declaration disables the source
 rather than deleting it. A missing key or an `http` URL is a config error at

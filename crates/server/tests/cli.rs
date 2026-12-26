@@ -616,7 +616,7 @@ async fn plugin_install_and_mydia_cli_alias() {
     ));
     assert_eq!(
         out.trim(),
-        "Installed inactive. Approve its capabilities in Admin > System > Plugins."
+        "Installed inactive. Approve its capabilities in Admin > Plugins."
     );
     assert_eq!(
         query_one(
