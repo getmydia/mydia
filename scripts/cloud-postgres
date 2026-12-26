@@ -14,3 +14,7 @@ cd /
 [ -f "$data/PG_VERSION" ] || as "$bin/initdb" -D "$data" -U postgres -A trust -E UTF8 >/dev/null
 as "$bin/pg_ctl" -D "$data" -w -l "$data/log" \
   -o "-p $MYDIA_PG_PORT -h 127.0.0.1 -k $data -c fsync=off -c max_connections=500" start
+
+# The database bare `psql` opens, as in devenv.nix's initialDatabases.
+sql() { "$bin/psql" -h 127.0.0.1 -p "$MYDIA_PG_PORT" -U postgres -d postgres -Atqc "$1"; }
+[ -n "$(sql "SELECT 1 FROM pg_database WHERE datname = 'mydia_dev'")" ] || sql "CREATE DATABASE mydia_dev"

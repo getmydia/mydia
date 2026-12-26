@@ -25,7 +25,13 @@ env -0 >"$base"
 pending=""
 if [ "${CLAUDE_CODE_REMOTE-}" = true ] && ! command -v devenv >/dev/null && command -v nix >/dev/null; then
   mkdir -p "$root/.devenv"
-  setsid -f "$scripts/cloud-setup" "$root" "$base" >"$root/.devenv/cloud-setup.log" 2>&1 </dev/null
+  # cloud-setup inherits this lock, so whoever waits for it cannot get it first.
+  # Not acquired: another session's setup is running, and serves this one too.
+  exec 9>"$root/.devenv/cloud-setup.lock"
+  if flock -w 1 9; then
+    setsid -f "$scripts/cloud-setup" "$root" "$base" >"$root/.devenv/cloud-setup.log" 2>&1 </dev/null
+  fi
+  exec 9>&-
   pending=1
 fi
 
@@ -35,7 +41,12 @@ fi
 }
 
 {
-  [ -n "$pending" ] || printf 'source %q\n' "$file"
+  if [ -n "$pending" ]; then
+    printf 'if command -v devenv >/dev/null && [ -s %q ]; then source %q; fi\n' \
+      "$root/.devenv/agent-exports.sh" "$root/.devenv/agent-exports.sh"
+  else
+    printf 'source %q\n' "$file"
+  fi
   printf '__mydia_base=%q\n' "$base"
   cat <<'SNIPPET'
 # A command run in another worktree than the session started in gets that

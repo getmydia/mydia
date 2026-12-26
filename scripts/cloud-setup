@@ -7,14 +7,12 @@
 # command after this finishes. <baseline> is the session's own environment (see
 # scripts/devenv-exports).
 #
+# agent-env takes the lock and passes it on as descriptor 9, held until this exits.
 # Log: .devenv/cloud-setup.log. Wait for it: flock .devenv/cloud-setup.lock true
 set -uo pipefail
 
 root="$1" baseline="$2"
 cd "$root" || exit 1
-mkdir -p .devenv
-exec 9>.devenv/cloud-setup.lock
-flock -n 9 || exit 0
 
 # The binary caches CI uses (.github/actions/nix-shell/action.yml).
 conf=/etc/nix/nix.custom.conf
