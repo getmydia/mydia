@@ -34,6 +34,25 @@ class CollectionSyncResult {
   bool get hasNewDownloads => totalQueued > 0;
 }
 
+/// Marks every download that belongs to [items] as part of [syncKey]. Done
+/// before a sync starts any download: making room for the first one must not
+/// delete a later member.
+Future<void> keepDownloadedMembers({
+  required DownloadService manager,
+  required List<ItemSummary> items,
+  required String syncKey,
+}) async {
+  for (final media in manager.getDownloadedMedia()) {
+    final isMember = items.any(
+      (item) => item.ref.kind == ItemKind.show
+          ? media.source == item.ref.sourceId &&
+                media.showId == item.ref.externalId
+          : media.matches(item.ref),
+    );
+    if (isMember) await manager.keepForCollection(media.itemRef, syncKey);
+  }
+}
+
 /// Syncs all items in a collection for offline download.
 ///
 /// A movie is started directly. A show is walked season by season through
@@ -52,6 +71,7 @@ Future<CollectionSyncResult> syncCollectionItems({
   required String syncKey,
 }) async {
   var moviesQueued = 0, episodesQueued = 0, skipped = 0, failed = 0;
+  await keepDownloadedMembers(manager: manager, items: items, syncKey: syncKey);
 
   for (final item in items) {
     switch (item.ref.kind) {

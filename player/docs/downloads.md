@@ -148,8 +148,14 @@ when that is enough for the waiting task. It never takes:
 - one of a collection that is still synced (`syncKeys`, one per collection that
   wants it), which the next sync would fetch straight back.
 
-Each item is checked again right before its file is deleted, since any of this
-can change while an earlier one is. A file that cannot be deleted keeps its
+It also leaves alone what the Downloads screen does not list, such as a hidden
+source while the app is locked. A sync marks the members already downloaded
+before it starts any download (`keepDownloadedMembers`).
+
+Each copy is checked again right before it is deleted, since any of this can
+change while an earlier one is, and so can the download that needs the room: a
+paused or cancelled one deletes nothing more. The record goes before the file,
+so nothing finds a download that is on its way out. A file that cannot be deleted keeps its
 record and still counts. Every task write goes through `_saveTask`, which keeps
 the `syncKeys` a running download's own copy of the task knows nothing of, and
 a finished download's two rows are saved together, so no check counts it twice.

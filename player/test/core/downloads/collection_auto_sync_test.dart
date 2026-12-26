@@ -25,6 +25,9 @@ class _RecordingService extends Fake implements DownloadService {
   @override
   bool isDownloaded(ItemRef ref) => false;
 
+  @override
+  List<DownloadedMedia> getDownloadedMedia() => const [];
+
   /// Item id to the sync key it was marked with.
   final kept = <String, String>{};
 

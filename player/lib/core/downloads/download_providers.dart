@@ -99,6 +99,9 @@ Future<DownloadService> downloadManager(Ref ref) async {
     (key) =>
         ref.read(collectionSyncBoxProvider).value?.containsKey(key) ?? true,
   );
+  service.setListedSources(
+    (source) => ref.read(visibleDownloadSourcesProvider).contains(source),
+  );
 
   // ref.read inside the closure is deliberate. Watching sources would rebuild
   // this keep-alive provider and dispose the service, cancelling every download.

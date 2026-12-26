@@ -366,10 +366,76 @@ void main() {
       final changes = harness.database.watchMedia().first.then(
         (_) => service().keepForCollection(_ref('twice'), 'k'),
       );
-      expect(await service().removeWatchedDownloads(), (count: 0, bytes: 100));
+      expect(await service().removeWatchedDownloads(), (count: 1, bytes: 100));
       await changes;
       final left = harness.database.getAllMedia().single;
       expect(File(left.filePath).existsSync(), isTrue);
+    });
+
+    test('claiming a download leaves a pause made meanwhile alone', () async {
+      for (final id in ['one', 'two']) {
+        await harness.database.saveTask(
+          DownloadTask(
+            id: id,
+            mediaId: 'twice',
+            title: 'twice',
+            quality: '720p',
+            status: 'queued',
+            sourceId: _ref('twice').sourceId.value,
+            createdAt: DateTime(2026),
+          ),
+        );
+      }
+      final paused = harness.database.watchTasks().first.then((_) async {
+        for (final id in ['one', 'two']) {
+          final task = harness.database.getTask(id)!;
+          if (task.syncKeys != null) continue;
+          await harness.database.saveTask(task.copyWith(status: 'paused'));
+        }
+      });
+      await service().keepForCollection(_ref('twice'), 'k');
+      await paused;
+      final tasks = harness.database.getAllTasks();
+      expect(tasks.map((t) => t.status), unorderedEquals(['queued', 'paused']));
+      expect(tasks.every((t) => t.syncKeys!.contains('k')), isTrue);
+    });
+
+    test('nothing finds a download whose file is being deleted', () async {
+      await have('seen', watched: true);
+      final found = harness.database.watchMedia().first.then(
+        (_) => (
+          service().getDownloaded(_ref('seen')),
+          File('${harness.downloadDir.path}/seen.mp4').existsSync(),
+        ),
+      );
+      await service().removeWatchedDownloads();
+      expect(await found, (null, true));
+    });
+
+    test('stops once the download it makes room for is cancelled', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await have(id, watched: true);
+      }
+      await have('old');
+      limit(400);
+      final task = await service().start(_request('new', size: 300));
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      final cancelled = harness.database.watchMedia().first.then(
+        (_) => service().cancelDownload(task.id),
+      );
+      limit(400, cleanup: true);
+      await cancelled;
+      await settle();
+      expect(kept(), hasLength(3));
+    });
+
+    test('leaves downloads of a source that is not listed', () async {
+      await have('hidden', watched: true);
+      service().setListedSources((_) => false);
+      expect((await service().storageUsage()).watchedBytes, 0);
+      expect(await service().removeWatchedDownloads(), (count: 0, bytes: 0));
+      expect(kept(), {'hidden'});
     });
 
     test('a file that cannot be deleted stays listed and counted', () async {

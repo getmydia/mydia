@@ -129,6 +129,9 @@ class _WebDownloadService implements DownloadService {
   void setSyncedCollections(bool Function(String syncKey) isActive) {}
 
   @override
+  void setListedSources(bool Function(SourceId source) isListed) {}
+
+  @override
   Stream<StorageCleanup> get cleanups => const Stream.empty();
 
   @override

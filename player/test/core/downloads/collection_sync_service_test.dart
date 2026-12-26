@@ -81,6 +81,13 @@ class _RecordingService extends Fake implements DownloadService {
   final Set<String> downloaded;
   final requests = <DownloadRequest>[];
 
+  /// What is kept at the first start.
+  Set<String>? keptAtStart;
+  final media = <DownloadedMedia>[];
+
+  @override
+  List<DownloadedMedia> getDownloadedMedia() => media;
+
   @override
   List<DownloadTask> getActiveDownloads() => const [];
 
@@ -96,6 +103,7 @@ class _RecordingService extends Fake implements DownloadService {
 
   @override
   Future<DownloadTask> start(DownloadRequest request) async {
+    keptAtStart ??= kept.keys.toSet();
     requests.add(request);
     return DownloadTask(
       id: request.ref.externalId,
@@ -215,6 +223,40 @@ void main() {
       });
     },
   );
+
+  test('marks what is already downloaded before starting anything', () async {
+    DownloadedMedia have(ItemRef ref, {String? showId}) => DownloadedMedia(
+      id: ref.externalId,
+      mediaId: ref.externalId,
+      title: ref.externalId,
+      quality: '720p',
+      filePath: '/${ref.externalId}',
+      fileSize: 1,
+      downloadedAt: DateTime(2026),
+      sourceId: ref.sourceId.value,
+      itemKind: ref.kind.name,
+      showId: showId,
+    );
+    final service = _RecordingService(downloaded: {'m2', 'e22', 'm9'})
+      ..media.addAll([
+        have(fakeMovie(2).ref),
+        have(_episode('e22', 2, 2).ref, showId: 's1'),
+        have(fakeMovie(9).ref),
+      ]);
+
+    await syncCollectionItems(
+      source: _SeasonedSource(),
+      items: [fakeMovie(1), fakeMovie(2), fakeShow],
+      optionId: '720p',
+      manager: service,
+      queue: const [],
+      metadataFor: summaryDownloadMetadata,
+      syncKey: 'sync-key',
+    );
+
+    expect(service.requests.first.ref.externalId, 'm1');
+    expect(service.keptAtStart, {'m2', 'e22'});
+  });
 
   test('items with no file to download are skipped, not failed', () async {
     final service = _RecordingService();

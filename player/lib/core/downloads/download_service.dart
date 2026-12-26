@@ -99,6 +99,11 @@ abstract class DownloadService {
   /// again.
   void setSyncedCollections(bool Function(String syncKey) isActive);
 
+  /// Install which sources the Downloads screen lists. Watched downloads of
+  /// any other, such as a hidden one while the app is locked, are never
+  /// cleaned up: the viewer could not tell what went.
+  void setListedSources(bool Function(SourceId source) isListed);
+
   /// Every cleanup the service made by itself, so the viewer can be told.
   Stream<StorageCleanup> get cleanups;
 

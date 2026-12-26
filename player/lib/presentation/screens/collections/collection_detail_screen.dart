@@ -460,6 +460,14 @@ class _CollectionDownloadButtonState
       final manager = await ref.read(downloadManagerProvider.future);
       final items = await allCollectionItems(source, collectionId);
       final alreadySynced = await wasSynced;
+      final syncKey = collectionSyncKey(sourceId, collectionId);
+      // Before the save, which may replace a config under an older key that
+      // these downloads are still kept by.
+      await keepDownloadedMembers(
+        manager: manager,
+        items: items,
+        syncKey: syncKey,
+      );
       // Before the first download: automatic cleanup only spares downloads of
       // collections that are saved as synced.
       await save(
@@ -477,7 +485,7 @@ class _CollectionDownloadButtonState
           manager: manager,
           queue: manager.getActiveDownloads(),
           metadataFor: summaryDownloadMetadata,
-          syncKey: collectionSyncKey(sourceId, collectionId),
+          syncKey: syncKey,
         );
       } catch (_) {
         if (!alreadySynced) await remove(sourceId, collectionId);
