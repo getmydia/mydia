@@ -3,7 +3,7 @@ import { Modal } from "../accounts/adminUi";
 import { Icon } from "../system/icons";
 import type { PluginConfig } from "./api";
 import { CapabilitySummaryView } from "./CapabilitySummary";
-import { asMap, capabilitySummary } from "./presentation";
+import { asMap, capabilitySummary, pluginToggleLabel } from "./presentation";
 
 /** `ModalComponents.detail_modal/1`: granted capabilities and host grants. */
 export function PluginDetailModal({
@@ -11,11 +11,13 @@ export function PluginDetailModal({
   onClose,
   onViewLogs,
   onRevoke,
+  onEnable,
 }: {
   plugin: PluginConfig;
   onClose: () => void;
   onViewLogs: () => void;
   onRevoke: () => void;
+  onEnable: () => void;
 }) {
   const t = useT();
   const granted = asMap(plugin.granted_capabilities);
@@ -81,6 +83,16 @@ export function PluginDetailModal({
             onClick={onRevoke}
           >
             {t("Revoke")}
+          </button>
+        )}
+        {!plugin.enabled && !plugin.pending_approval && (
+          <button
+            id={`detail-enable-${plugin.slug}`}
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={onEnable}
+          >
+            {pluginToggleLabel(false)}
           </button>
         )}
         <button

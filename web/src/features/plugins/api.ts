@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { ApiFailure } from "../accounts/adminUi";
@@ -201,6 +202,12 @@ function parseActivation(body: unknown): Activation {
 export function listInstalled() {
   return unwrap(api.GET(BASE));
 }
+
+/** The installed plugins; admins only. */
+export const installedPluginsQuery = queryOptions({
+  queryKey: pluginsKeys.installed,
+  queryFn: listInstalled,
+});
 
 export function getInstalled(slug: string) {
   return unwrap(api.GET(`${BASE}/{slug}`, { params: { path: { slug } } }));

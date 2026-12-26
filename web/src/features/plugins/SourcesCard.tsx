@@ -15,16 +15,37 @@ import {
 import { HeroIcon } from "./HeroIcon";
 
 /** `AdminPluginsLive.SourcesComponent`: the official index, declared sources and UI-added ones. */
-export function SourcesCard() {
+export function SourcesCard({
+  adding,
+  onAddingChange,
+  onInstallFromFile,
+}: {
+  /** Whether the "Add a plugin source" dialog is open. */
+  adding: boolean;
+  onAddingChange: (adding: boolean) => void;
+  onInstallFromFile: () => void;
+}) {
   const t = useT();
   const queryClient = useQueryClient();
-  const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState<SourcePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<PluginSource | null>(null);
 
   const sources = useQuery({ queryKey: pluginsKeys.sources, queryFn: listSources });
+
+  // The page lists what the sources offer, so both change together.
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: pluginsKeys.sources });
+    void queryClient.invalidateQueries({ queryKey: pluginsKeys.store });
+  };
+
+  const closeAdd = () => {
+    onAddingChange(false);
+    setUrl("");
+    setPreview(null);
+    setError(null);
+  };
 
   const previewMutation = useMutation({
     mutationFn: (value: string) => previewSource(value),
@@ -42,10 +63,8 @@ export function SourcesCard() {
     mutationFn: (value: SourcePreview) =>
       addSource({ url: value.url, name: value.name, public_key: value.public_key }),
     onSuccess: () => {
-      setAdding(false);
-      setPreview(null);
-      setError(null);
-      void queryClient.invalidateQueries({ queryKey: pluginsKeys.sources });
+      closeAdd();
+      refresh();
     },
     onError: (err) => {
       setError(errorText(err, t("An error occurred")));
@@ -56,22 +75,9 @@ export function SourcesCard() {
     mutationFn: (source: PluginSource) => removeSource(source.id ?? ""),
     onSuccess: () => {
       setRemoveTarget(null);
-      void queryClient.invalidateQueries({ queryKey: pluginsKeys.sources });
+      refresh();
     },
   });
-
-  const openAdd = () => {
-    setAdding(true);
-    setUrl("");
-    setPreview(null);
-    setError(null);
-  };
-
-  const closeAdd = () => {
-    setAdding(false);
-    setPreview(null);
-    setError(null);
-  };
 
   const onCheck = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -87,12 +93,20 @@ export function SourcesCard() {
   return (
     <div id="plugin-sources">
       <AdminSection title={t("Plugin sources")} icon="globe-alt">
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            id="sideload-plugin"
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={onInstallFromFile}
+          >
+            {t("Install from file")}
+          </button>
           <button
             id="add-source"
             type="button"
             className="btn btn-sm btn-primary"
-            onClick={openAdd}
+            onClick={() => onAddingChange(true)}
           >
             <HeroIcon name="plus" className="w-4 h-4" /> {t("Add source")}
           </button>

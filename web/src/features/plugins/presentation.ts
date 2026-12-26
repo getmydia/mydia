@@ -313,6 +313,24 @@ export function originBadge(
   }
 }
 
+/** What a plugin adds to Mydia; null for a kind this version does not know. */
+export function addsLabel(kind: string): string | null {
+  switch (kind) {
+    case "page":
+      return t("Adds a page");
+    case "shelf":
+      return t("Adds a Home shelf");
+    case "notifications":
+      return t("Sends notifications");
+    case "account_sync":
+      return t("Syncs an account");
+    case "media_server":
+      return t("Connects a media server");
+    default:
+      return null;
+  }
+}
+
 export function pluginStatusLabel(enabled: boolean): string {
   return pt("plugin status", enabled ? "active" : "inactive");
 }
