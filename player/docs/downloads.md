@@ -40,6 +40,12 @@ Rules that are easy to break:
 - Starting, queued and resumed tasks are claimed as `downloading` before the
   loop runs, so they hold a concurrency slot at once, and `lastProgressAt` is
   refreshed so a slow resolve does not eat the stall window.
+- One task per item: starting an item that is already active resumes its task,
+  and starting one that failed replaces it. Two tasks for one transcode would
+  share its server job, and cancelling either would kill both. Records from
+  before this rule can hold several copies, so `deleteDownload` removes all.
+- Retrying a failed task queues it when every slot is taken; Restart, which
+  the viewer asks for one task at a time, does not.
 - Pause cancels the task's `CancelToken` first, then writes `paused`. After the
   cancel every write from the loop is a no-op (`superseded()`), so nothing can
   overwrite the status. Only active tasks pause; a finished, failed or
@@ -91,7 +97,11 @@ Rules that are easy to break:
 - Cancel writes `cancelled` and deletes the partial first, then cancels the
   server-side job without waiting, so an unreachable server cannot hang it.
 - A `DeadJobException` (the server forgot the job) is only recoverable by
-  restarting, which prepares a new job.
+  restarting, which prepares a new job. The server keeps a failed job and
+  answers every later `prepare` with it, so a failed answer is cancelled and
+  prepared once more; a ready job whose file answers 404 is cancelled too.
+- A job prepared while its task was paused or restarted is kept, since the
+  next run gets the same one. Only a cancelled task's job is dropped.
 
 Interrupted tasks resume from the recovery sweep (launch, app resume and the
 watchdog tick), not on their own.
@@ -109,6 +119,11 @@ lives in the existing `quality` field; Plex, Jellyfin and Stash always store
 Everything is looked up by `ItemRef` (source plus the server's id), through
 `getDownloaded`, `isDownloaded`, `getMediaFor` and the `matches` method on both
 record types. Never look up by the bare id: two sources can share one.
+
+Paths are stored absolute, and iOS moves the app's container on every update.
+`_relocateMovedFiles` runs at startup and points records at the current
+downloads directory when their files are there; the orphan cleanup and the
+recovery sweep wait for it (`_pathsReady`).
 
 ## Artwork
 

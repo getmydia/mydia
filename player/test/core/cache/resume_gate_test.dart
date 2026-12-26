@@ -106,6 +106,27 @@ void main() {
       expect(onResume, isFalse);
     });
 
+    test('the hidden a phone reports on its way back does not restart the '
+        'absence', () {
+      final gate = ResumeGate();
+      final back = base.add(const Duration(hours: 1));
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        applyAppLifecycleState(gate, state, base);
+      }
+      applyAppLifecycleState(gate, AppLifecycleState.hidden, back);
+      applyAppLifecycleState(gate, AppLifecycleState.inactive, back);
+
+      expect(
+        applyAppLifecycleState(gate, AppLifecycleState.resumed, back),
+        isTrue,
+      );
+    });
+
     test('hidden is treated the same as paused', () {
       final gate = ResumeGate();
 

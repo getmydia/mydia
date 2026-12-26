@@ -111,6 +111,43 @@ void main() {
     },
   );
 
+  test('the downloaded state of an item follows the database', () async {
+    final container = makeContainer();
+    final item = testMydiaRef(ItemKind.movie, 'm1');
+    final downloaded = container.listen(
+      isItemDownloadedProvider(item),
+      (_, _) {},
+    );
+    final record = container.listen(downloadedItemProvider(item), (_, _) {});
+    expect(
+      await container.read(isItemDownloadedProvider(item).future),
+      isFalse,
+    );
+    await pumpEventQueue();
+
+    await database.saveMedia(
+      DownloadedMedia(
+        id: 'd1',
+        mediaId: 'm1',
+        sourceId: item.sourceId.value,
+        title: 'Quill Harbor',
+        quality: '720p',
+        filePath: '/x.mp4',
+        fileSize: 1,
+        mediaType: 'movie',
+        downloadedAt: DateTime(2026),
+      ),
+    );
+    await pumpEventQueue();
+    expect(downloaded.read().value, isTrue);
+    expect(record.read().value?.id, 'd1');
+
+    await database.deleteMedia('d1');
+    await pumpEventQueue();
+    expect(downloaded.read().value, isFalse);
+    expect(record.read().value, isNull);
+  });
+
   test('a settings change still reaches the service', () async {
     final container = makeContainer();
 

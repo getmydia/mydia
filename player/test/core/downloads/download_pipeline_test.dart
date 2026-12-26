@@ -320,6 +320,139 @@ void main() {
     expect(h.jobService.prepareCount, 1);
   });
 
+  group('a server job', () {
+    late DownloadHarness h;
+
+    Future<void> setUpJob([DownloadJobStatus? status]) async {
+      h = await makeHarness(body: body, jobStatus: status);
+      addTearDown(h.dispose);
+      final jobPlan = h.resolver.plan;
+      h.resolver.plan = (task) => jobPlan(task.copyWith(isProgressive: true));
+    }
+
+    const ready = DownloadJobStatus(
+      jobId: 'job-2',
+      status: DownloadJobStatusType.ready,
+      progress: 1.0,
+      currentFileSize: 64,
+    );
+
+    test('that failed before is replaced, not polled again', () async {
+      await setUpJob(
+        const DownloadJobStatus(
+          jobId: 'job-1',
+          status: DownloadJobStatusType.failed,
+          progress: 0.3,
+          error: 'interrupted by restart',
+        ),
+      );
+      h.jobService.statusAfterCancel = ready;
+
+      final task = await h.service.start(
+        _request(testMydiaRef(ItemKind.movie, '7')),
+      );
+      await h.waitForStatus(task.id, 'completed');
+
+      expect(h.jobService.cancelCount, 1);
+      expect(h.database.getTask(task.id)!.transcodeJobId, 'job-2');
+    });
+
+    test('whose finished file is gone is dropped, so a retry works', () async {
+      await setUpJob();
+      h.jobService.statusAfterCancel = ready;
+      h.adapter.failWith = DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.badResponse,
+        response: Response(requestOptions: RequestOptions(), statusCode: 404),
+      );
+      final task = await h.service.start(
+        _request(testMydiaRef(ItemKind.movie, '7')),
+      );
+      await h.waitForStatus(task.id, 'failed');
+      expect(h.jobService.cancelCount, 1);
+      expect(
+        h.database.getTask(task.id)!.failure?.code,
+        DownloadFailureCode.jobGone,
+      );
+
+      h.adapter.failWith = null;
+      await h.service.retryDownload(task.id);
+      await h.waitForStatus(task.id, 'completed');
+      expect(h.database.getTask(task.id)!.transcodeJobId, 'job-2');
+    });
+
+    test('survives a pause and resume while it is prepared', () async {
+      await setUpJob();
+      final gate = h.jobService.prepareGate = Completer<void>();
+      final task = await h.service.start(
+        _request(testMydiaRef(ItemKind.movie, '7')),
+      );
+      await settle();
+      await h.service.pauseDownload(task.id);
+      await h.service.resumeDownload(task.id);
+      await settle();
+      gate.complete();
+
+      await h.waitForStatus(task.id, 'completed');
+      expect(h.jobService.cancelCount, 0);
+    });
+
+    test('is dropped when the download is cancelled meanwhile', () async {
+      await setUpJob();
+      final gate = h.jobService.prepareGate = Completer<void>();
+      final task = await h.service.start(
+        _request(testMydiaRef(ItemKind.movie, '7')),
+      );
+      await settle();
+      await h.service.cancelDownload(task.id);
+      gate.complete();
+      await settle();
+
+      expect(h.jobService.cancelCount, 1);
+    });
+  });
+
+  group('one download per item', () {
+    test('a second start returns the running one', () async {
+      final h = await makeHarness(body: body);
+      addTearDown(h.dispose);
+      final gate = h.resolver.gate = Completer<void>();
+      final first = await h.service.start(_request());
+      final second = await h.service.start(_request());
+
+      expect(second.id, first.id);
+      expect(h.database.getAllTasks(), hasLength(1));
+      gate.complete();
+      await h.waitForStatus(first.id, 'completed');
+    });
+
+    test('a start resumes the one that was paused', () async {
+      final h = await makeHarness(body: body);
+      addTearDown(h.dispose);
+      h.resolver.gate = Completer<void>();
+      final first = await h.service.start(_request());
+      await h.service.pauseDownload(first.id);
+      h.resolver.gate = null;
+
+      await h.service.start(_request());
+      await h.waitForStatus(first.id, 'completed');
+      expect(h.database.getAllTasks(), hasLength(1));
+    });
+
+    test('a start replaces the one that failed', () async {
+      final h = await makeHarness(body: body);
+      addTearDown(h.dispose);
+      h.resolver.error = const SourceException.notFound();
+      final first = await h.service.start(_request());
+      await h.waitForStatus(first.id, 'failed');
+      await settle();
+
+      final second = await h.service.start(_request());
+      await h.waitForStatus(second.id, 'failed');
+      expect(h.database.getAllTasks().map((t) => t.id), [second.id]);
+    });
+  });
+
   group('job calls that lose the connection', () {
     const transcoding = DownloadJobStatus(
       jobId: 'job-1',

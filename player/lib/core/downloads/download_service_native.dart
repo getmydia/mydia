@@ -310,6 +310,7 @@ class _NativeDownloadService implements DownloadService {
   /// Process the download queue and start next queued downloads if slots available.
 
   Future<void> _processQueue() async {
+    await _pathsReady;
     if (_resolver == null || _disposed) return;
     if (_database == null || !_autoStartQueued) return;
 
@@ -365,6 +366,7 @@ class _NativeDownloadService implements DownloadService {
   @override
   void setDatabase(DownloadDatabase database) {
     _database = database;
+    _pathsReady = _relocateMovedFiles();
 
     Future.microtask(() async {
       // The sweep runs first so files belonging to tasks it has just claimed
@@ -380,6 +382,65 @@ class _NativeDownloadService implements DownloadService {
     _notificationProgressSub = _progressController.stream.listen((_) {
       _updateForegroundService();
     });
+  }
+
+  /// Completes once stored paths point into the current downloads directory.
+  /// Whatever reads a stored path without a viewer asking waits for it.
+  Future<void> _pathsReady = Future.value();
+
+  /// Points stored paths at the current downloads directory when the file is
+  /// there and not where the record says. iOS gives the app a new container
+  /// path on every update, and the files move with it; a record left behind
+  /// reads as missing, and [cleanupOrphanedFiles] would delete its file.
+  Future<void> _relocateMovedFiles() async {
+    final db = _database;
+    if (db == null) return;
+    try {
+      final dir = await _getDownloadDirectory();
+      Future<String?> moved(String? stored) async {
+        if (stored == null) return null;
+        final here = '$dir/${stored.split(RegExp(r'[/\\]')).last}';
+        if (stored == here) return null;
+        if (await File(stored).exists() || !await File(here).exists()) {
+          return null;
+        }
+        return here;
+      }
+
+      for (final task in db.getAllTasks()) {
+        final file = await moved(task.filePath);
+        final poster = await moved(task.posterPath);
+        final backdrop = await moved(task.backdropPath);
+        final thumbnail = await moved(task.thumbnailPath);
+        if ((file ?? poster ?? backdrop ?? thumbnail) == null) continue;
+        await db.saveTask(
+          (db.getTask(task.id) ?? task).copyWith(
+            filePath: file,
+            posterPath: poster,
+            backdropPath: backdrop,
+            thumbnailPath: thumbnail,
+          ),
+        );
+      }
+      for (final media in db.getAllMedia()) {
+        final file = await moved(media.filePath);
+        final poster = await moved(media.posterPath);
+        final backdrop = await moved(media.backdropPath);
+        final thumbnail = await moved(media.thumbnailPath);
+        if ((file ?? poster ?? backdrop ?? thumbnail) == null) continue;
+        await db.saveMedia(
+          media
+              .copyWith(filePath: file)
+              .withArtwork(
+                posterPath: poster ?? media.posterPath,
+                backdropPath: backdrop ?? media.backdropPath,
+                thumbnailPath: thumbnail ?? media.thumbnailPath,
+              ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[DownloadService] Could not relocate downloads: $e');
+    }
   }
 
   @override
@@ -509,6 +570,7 @@ class _NativeDownloadService implements DownloadService {
 
   @override
   Future<void> recoverStuckDownloads() async {
+    await _pathsReady;
     if (_resolver == null || _disposed) return;
     if (_database == null || _sweepInFlight) return;
     _sweepInFlight = true;
@@ -774,6 +836,18 @@ class _NativeDownloadService implements DownloadService {
     if (_database == null) throw StateError('Database not initialized');
     await _reapCancelledTokens();
 
+    // One task per item: a second would fetch the same file twice and, for a
+    // transcode, share its server job, so cancelling one kills the other.
+    for (final existing in _database!.getAllTasks()) {
+      if (!existing.matches(request.ref)) continue;
+      if (DownloadStatusSets.active.contains(existing.status)) {
+        await resumeDownload(existing.id);
+        return _database!.getTask(existing.id) ?? existing;
+      }
+      // This start is the retry of one that failed.
+      if (existing.status == 'failed') await _dismissFailed(existing);
+    }
+
     final m = request.metadata;
     final shouldQueue = !hasAvailableSlots();
     final now = DateTime.now();
@@ -915,13 +989,29 @@ class _NativeDownloadService implements DownloadService {
       if (plan is TranscodeJob) {
         jobId = current.transcodeJobId;
         if (jobId == null) {
-          final snap = await _guardJobCall(plan.prepare);
-          if (superseded()) {
-            // Claimed while preparing: the job it created would leak.
+          final job = plan;
+          Future<void> dropJob(String id) async {
             try {
-              await plan.cancel(snap.jobId);
+              await job.cancel(id);
             } catch (_) {
               // Best effort, the server may be out of reach.
+            }
+          }
+
+          var snap = await _guardJobCall(job.prepare);
+          if (snap.error != null && !superseded()) {
+            // The server keeps a failed job and answers every later prepare
+            // with it, so it has to go before a new one can run.
+            await dropJob(snap.jobId);
+            snap = await _guardJobCall(job.prepare);
+          }
+          if (superseded()) {
+            // Cancelled while preparing: the job it created would leak. Any
+            // other claimer (a pause and resume, a restart) prepares the same
+            // item again and gets this very job.
+            final now = _database!.getTask(task.id);
+            if (now == null || now.status == 'cancelled') {
+              await dropJob(snap.jobId);
             }
             return;
           }
@@ -1050,6 +1140,16 @@ class _NativeDownloadService implements DownloadService {
           if (e.type == DioExceptionType.cancel) return;
           final code = e.response?.statusCode;
           if (code == 416 && transcodeDone) break;
+          if (code == 404 && transcodeDone && plan is TranscodeJob) {
+            // The job says ready but its output is gone. Dropped, so that a
+            // retry prepares a new one instead of getting this one back.
+            try {
+              await plan.cancel(jobId!);
+            } catch (_) {
+              // Best effort, the server may be out of reach.
+            }
+            throw const DeadJobException();
+          }
           if (code == 401 || code == 403) {
             if (reResolved) {
               throw const _TaskFailure(
@@ -1319,11 +1419,16 @@ class _NativeDownloadService implements DownloadService {
     final task = _database?.getTask(taskId);
     if (task == null) return;
     if (task.status != 'failed' && task.status != 'cancelled') return;
-    await restartDownload(taskId);
+    await _restart(taskId, queueWhenFull: true);
   }
 
   @override
-  Future<void> restartDownload(String taskId) async {
+  Future<void> restartDownload(String taskId) =>
+      _restart(taskId, queueWhenFull: false);
+
+  /// [queueWhenFull] makes the task wait its turn when every slot is taken,
+  /// so retrying a whole failed season does not start all of it at once.
+  Future<void> _restart(String taskId, {required bool queueWhenFull}) async {
     if (_database == null) return;
 
     final task = _database!.getTask(taskId);
@@ -1348,6 +1453,7 @@ class _NativeDownloadService implements DownloadService {
       }
     }
 
+    final queue = queueWhenFull && !hasAvailableSlots();
     final cleared = task.copyWith(
       progress: 0.0,
       transcodeProgress: 0.0,
@@ -1360,11 +1466,12 @@ class _NativeDownloadService implements DownloadService {
       clearTranscodeJobId: true,
       isProgressive: false,
       // Holds its slot from the first moment, like start().
-      status: 'downloading',
+      status: queue ? 'queued' : 'downloading',
     );
 
     await _database!.saveTask(cleared);
     _emit(cleared);
+    if (queue) return;
     _runInBackground(_runTask(cleared), 'restart $taskId');
   }
 
@@ -1372,16 +1479,20 @@ class _NativeDownloadService implements DownloadService {
   Future<void> deleteDownload(ItemRef ref) async {
     if (_database == null) return;
 
-    // Find the downloaded media
-    final media = _database!.getMediaFor(ref);
-    if (media == null) {
+    // Every copy: an item can have more than one from before start() refused
+    // a second download of it.
+    final copies = _database!
+        .getAllMedia()
+        .where((m) => m.matches(ref))
+        .toList();
+    if (copies.isEmpty) {
       throw StateError('Media not found');
     }
 
-    await _deleteMediaFiles(media);
-
-    // Remove from database
-    await _database!.deleteMedia(media.id);
+    for (final media in copies) {
+      await _deleteMediaFiles(media);
+      await _database!.deleteMedia(media.id);
+    }
 
     // Also remove any associated tasks
     final tasks = _database!.getAllTasks().where((t) => t.matches(ref));
@@ -1418,22 +1529,25 @@ class _NativeDownloadService implements DownloadService {
         .toList();
 
     for (final task in failedTasks) {
-      // Delete partial file if exists
-      if (task.filePath != null) {
-        final file = File(task.filePath!);
-        if (await file.exists()) {
-          try {
-            await file.delete();
-          } catch (_) {}
-        }
-      }
-      // Delete task record
-      await _database!.deleteTask(task.id);
-      // Emit a cancelled event so UI updates
-      _emit(task.copyWith(status: 'cancelled'));
+      await _dismissFailed(task);
     }
 
     return failedTasks.length;
+  }
+
+  /// Removes a failed task and what it left on disk.
+  Future<void> _dismissFailed(DownloadTask task) async {
+    if (task.filePath != null) {
+      final file = File(task.filePath!);
+      if (await file.exists()) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+    }
+    await _database!.deleteTask(task.id);
+    // Emit a cancelled event so UI updates
+    _emit(task.copyWith(status: 'cancelled'));
   }
 
   @override

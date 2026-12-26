@@ -348,6 +348,86 @@ void main() {
     });
   });
 
+  test('deleteDownload removes every copy of the item', () async {
+    final paths = [
+      for (final n in ['a', 'b']) '${harness.downloadDir.path}/$n.mp4',
+    ];
+    for (final (i, path) in paths.indexed) {
+      await File(path).writeAsBytes(const [1]);
+      await harness.database.saveMedia(
+        DownloadedMedia(
+          id: 'copy$i',
+          mediaId: 'twice',
+          title: 'Twice',
+          quality: '720p',
+          filePath: path,
+          fileSize: 1,
+          mediaType: 'movie',
+          downloadedAt: DateTime(2026),
+        ),
+      );
+    }
+
+    await harness.service.deleteDownload(
+      harness.database.getAllMedia().first.itemRef,
+    );
+
+    expect(harness.database.getAllMedia(), isEmpty);
+    expect(paths.where((path) => File(path).existsSync()), isEmpty);
+  });
+
+  group('when the app container moved', () {
+    // An iOS update moves the container: the files are in the new downloads
+    // directory while every record still names the old one.
+    String here(String name) => '${harness.downloadDir.path}/$name';
+    String before(String name) => '/old/container/downloads/$name';
+
+    test('downloads survive and their records follow them', () async {
+      for (final name in ['x.mp4', 'x.mp4.poster.jpg', 'part.mp4']) {
+        await File(here(name)).writeAsBytes(const [1, 2, 3]);
+      }
+      await File(here('orphan.mp4')).writeAsBytes(const [1]);
+      await harness.database.saveMedia(
+        DownloadedMedia(
+          id: 'x',
+          mediaId: 'x',
+          title: 'Moved',
+          quality: '720p',
+          filePath: before('x.mp4'),
+          posterPath: before('x.mp4.poster.jpg'),
+          backdropPath: before('missing.jpg'),
+          fileSize: 3,
+          mediaType: 'movie',
+          downloadedAt: DateTime(2026),
+        ),
+      );
+      await harness.database.saveTask(
+        DownloadTask(
+          id: 'part',
+          mediaId: 'part',
+          title: 'Partial',
+          quality: '720p',
+          status: 'paused',
+          filePath: before('part.mp4'),
+          createdAt: DateTime(2026),
+        ),
+      );
+
+      harness.service.setDatabase(harness.database);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      final media = harness.database.getMedia('x')!;
+      expect(media.filePath, here('x.mp4'));
+      expect(media.posterPath, here('x.mp4.poster.jpg'));
+      expect(media.backdropPath, before('missing.jpg'));
+      expect(harness.database.getTask('part')!.filePath, here('part.mp4'));
+      expect(File(here('x.mp4')).existsSync(), isTrue);
+      expect(File(here('x.mp4.poster.jpg')).existsSync(), isTrue);
+      expect(File(here('part.mp4')).existsSync(), isTrue);
+      expect(File(here('orphan.mp4')).existsSync(), isFalse);
+    });
+  });
+
   group('Offline Playback Verification', () {
     test('completed download is marked as downloaded', () async {
       const mediaId = 'offline_playback_test';
