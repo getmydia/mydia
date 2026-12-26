@@ -39,7 +39,9 @@ use crate::index;
 use crate::instances::{self, InstanceChanges, InstanceRecord, RemoteAccount};
 use crate::journal;
 use crate::logs;
+use crate::manifest;
 use crate::media_servers::{InstanceHealthView, MediaServerInstanceView, MediaServersView};
+use crate::needs_setup;
 use crate::net_gate::Endpoint;
 use crate::page::{PendingRecord, UndoError};
 use crate::service::{Activation, PluginsService};
@@ -215,6 +217,14 @@ pub struct PluginConfigView {
     pub name: String,
     pub version: Option<String>,
     pub description: Option<String>,
+    /// One line saying what the plugin does.
+    pub summary: Option<String>,
+    /// A `hero-*` icon name.
+    pub icon: Option<String>,
+    /// What it adds: `page`, `shelf`, `notifications`, `account_sync`, `media_server`.
+    pub adds: Vec<String>,
+    /// On, but missing a setting or a server it cannot work without.
+    pub needs_setup: bool,
     pub enabled: bool,
     pub priority: i32,
     pub source_url: Option<String>,
@@ -390,6 +400,12 @@ pub struct PluginStoreItem {
     pub name: String,
     pub version: String,
     pub description: Option<String>,
+    /// One line saying what the plugin does.
+    pub summary: Option<String>,
+    /// A `hero-*` icon name.
+    pub icon: Option<String>,
+    /// What it adds, named as in `PluginConfig`.
+    pub adds: Vec<String>,
     pub author: Option<String>,
     pub package_url: String,
     pub integrity: String,
@@ -694,6 +710,30 @@ fn network_hosts(granted: &Map<String, Value>, capabilities: &Value) -> Vec<Stri
         .unwrap_or_default()
 }
 
+/// What the lists show of a manifest besides its name and description.
+struct Presentation {
+    summary: Option<String>,
+    icon: Option<String>,
+    adds: Vec<String>,
+}
+
+impl Presentation {
+    fn of(manifest: Option<&Value>) -> Self {
+        let manifest = manifest.unwrap_or(&Value::Null);
+        Self {
+            summary: manifest
+                .get("summary")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            icon: manifest::display_icon(manifest).map(str::to_owned),
+            adds: manifest::adds(manifest)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        }
+    }
+}
+
 async fn config_view(
     service: &PluginsService,
     config: &ConfigRecord,
@@ -744,12 +784,21 @@ async fn config_view(
     let has_settings = (!settings_schema.is_empty() && !multi_instance) || page_writes;
     let pending_approval = capabilities.as_object().is_some_and(|m| !m.is_empty())
         && config.granted_capabilities.is_empty();
+    let presentation = Presentation::of(manifest_map);
+    let needs_setup = config.enabled
+        && !pending_approval
+        && manifest_map
+            .is_some_and(|m| needs_setup::needs_setup(m, &config.settings, instances.len()));
     Ok(PluginConfigView {
         id: config.id.to_string(),
         slug: config.slug.clone(),
         name: config.name.clone(),
         version: config.version.clone(),
         description,
+        summary: presentation.summary,
+        icon: presentation.icon,
+        adds: presentation.adds,
+        needs_setup,
         enabled: config.enabled,
         priority: config.priority,
         source_url: config.source_url.clone(),
@@ -1023,21 +1072,28 @@ async fn browse_store(
         catalog: result
             .catalog
             .into_iter()
-            .map(|item| PluginStoreItem {
-                slug: item.entry.slug.clone(),
-                name: item.entry.name.clone(),
-                version: item.entry.version.clone(),
-                description: item.entry.description.clone(),
-                author: item.entry.author.clone(),
-                package_url: item.entry.package_url.clone(),
-                integrity: item.entry.integrity.clone(),
-                source_url: item.entry.source_url.clone(),
-                source_id: item.entry.source_id.map(|u| u.to_string()),
-                source_name: item.entry.source_name.clone(),
-                manifest: item.entry.manifest.to_map(),
-                state: item.state.as_str().to_owned(),
-                installed_version: item.installed_version,
-                installed_from: item.installed_from,
+            .map(|item| {
+                let manifest = item.entry.manifest.to_map();
+                let presentation = Presentation::of(Some(&manifest));
+                PluginStoreItem {
+                    slug: item.entry.slug.clone(),
+                    name: item.entry.name.clone(),
+                    version: item.entry.version.clone(),
+                    description: item.entry.description.clone(),
+                    summary: presentation.summary,
+                    icon: presentation.icon,
+                    adds: presentation.adds,
+                    author: item.entry.author.clone(),
+                    package_url: item.entry.package_url.clone(),
+                    integrity: item.entry.integrity.clone(),
+                    source_url: item.entry.source_url.clone(),
+                    source_id: item.entry.source_id.map(|u| u.to_string()),
+                    source_name: item.entry.source_name.clone(),
+                    manifest,
+                    state: item.state.as_str().to_owned(),
+                    installed_version: item.installed_version,
+                    installed_from: item.installed_from,
+                }
             })
             .collect(),
         status: result.status.to_owned(),

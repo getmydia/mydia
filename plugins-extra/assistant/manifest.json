@@ -1,7 +1,9 @@
 {
   "slug": "assistant",
   "name": "Assistant",
-  "version": "0.6.0",
+  "version": "0.6.1",
+  "summary": "Chat with your library and get picks based on what you watch.",
+  "icon": "hero-sparkles",
   "description": "Chat with your library through the model provider you choose: OpenAI, Anthropic, OpenRouter, Google Gemini, Groq, Mistral, DeepSeek, xAI, a local Ollama or LM Studio, or any other OpenAI-compatible server. It can search, organize collections, mark things watched and add media, with every change undoable. It also suggests things to add on each person's Home page, based on what they watched. Choosing \"Allow for this session\" in the approval dialog lets later changes of that kind by the model go through without another prompt.",
   "author": "Mydia",
   "min_host_version": "0.17.0",
@@ -22,7 +24,7 @@
   "settings_schema": [
     { "key": "provider", "type": "enum", "label": "Provider",
       "options": ["Custom (OpenAI-compatible)", "OpenAI", "Anthropic", "OpenRouter", "Google Gemini", "Groq", "Mistral", "DeepSeek", "xAI", "Ollama", "LM Studio"] },
-    { "key": "base_url", "type": "url", "label": "Server URL",
+    { "key": "base_url", "type": "url", "label": "Server URL", "required": true,
       "hint": "For example http://ollama.lan:11434 or https://llm.example.com/v1",
       "grants_host": true, "allow_private": true,
       "visible_when": { "provider": ["", "Custom (OpenAI-compatible)", "Ollama", "LM Studio"] } },

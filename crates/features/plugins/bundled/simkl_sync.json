@@ -2,6 +2,8 @@
   "slug": "simkl_sync",
   "name": "Simkl Sync",
   "version": "1.1.0",
+  "summary": "Keep watched status and lists in sync with Simkl.",
+  "icon": "hero-arrow-path",
   "description": "Two-way watched-state and list sync with Simkl: pulls your Simkl history into mydia, pushes what you watch back, syncs unwatched library items to Plan to Watch, and adds Simkl Plan to Watch items to your Favorites.",
   "author": "Mydia",
   "capabilities": {

@@ -94,6 +94,9 @@ pub const PAGE_ICONS: &[&str] = &[
     "hero-tag",
 ];
 
+/// Icons a plugin may use for itself besides the page icons.
+const EXTRA_ICONS: &[&str] = &["hero-bell", "hero-arrow-path", "hero-server-stack"];
+
 pub const SHELF_PLACEMENTS: &[&str] = &["home"];
 pub const SHELF_SCOPES: &[&str] = &["user"];
 pub const MIN_SCHEDULE_INTERVAL: i64 = 5;
@@ -102,6 +105,7 @@ const SHELF_TTL_MIN: i64 = 3_600;
 const SHELF_TTL_MAX: i64 = 2_592_000;
 const MAX_SHELVES: usize = 4;
 const PAGE_TITLE_MAX: usize = 40;
+const SUMMARY_MAX: usize = 100;
 
 const CONNECTION_TYPES: &[&str] = &["oauth_device", "none"];
 const CONNECTION_METHODS: &[&str] = &["GET", "POST"];
@@ -116,6 +120,10 @@ pub struct Manifest {
     pub name: String,
     pub version: String,
     pub description: Option<String>,
+    /// One short line saying what the plugin does.
+    pub summary: Option<String>,
+    /// Absent when the manifest names an icon this server does not know.
+    pub icon: Option<String>,
     pub author: Option<String>,
     pub entrypoint: String,
     pub events: Vec<String>,
@@ -184,6 +192,8 @@ impl Manifest {
             .get("description")
             .and_then(Value::as_str)
             .map(str::to_owned);
+        let summary = validate_summary(map.get("summary"))?;
+        let icon = known_icon(map.get("icon")).map(str::to_owned);
         let author = map.get("author").and_then(Value::as_str).map(str::to_owned);
         let entrypoint = map
             .get("entrypoint")
@@ -206,6 +216,8 @@ impl Manifest {
                 .unwrap_or_default()
                 .to_owned(),
             description,
+            summary,
+            icon,
             author,
             entrypoint,
             events: subscribed,
@@ -235,6 +247,14 @@ impl Manifest {
         map.insert(
             "description".into(),
             self.description.clone().map_or(Value::Null, Value::String),
+        );
+        map.insert(
+            "summary".into(),
+            self.summary.clone().map_or(Value::Null, Value::String),
+        );
+        map.insert(
+            "icon".into(),
+            self.icon.clone().map_or(Value::Null, Value::String),
         );
         map.insert(
             "author".into(),
@@ -551,6 +571,64 @@ fn validate_surfaces(surfaces: Option<&Value>) -> Result<(), PluginError> {
             "surfaces:write must be a list of surfaces",
         )),
     }
+}
+
+/// The icon if this server ships it. An unknown one is dropped, not refused:
+/// a store may list a plugin made for a newer server.
+fn known_icon(icon: Option<&Value>) -> Option<&str> {
+    icon.and_then(Value::as_str)
+        .filter(|name| PAGE_ICONS.contains(name) || EXTRA_ICONS.contains(name))
+}
+
+/// The icon to show for a plugin: its own, else its page's.
+pub fn display_icon(manifest: &Value) -> Option<&str> {
+    known_icon(manifest.get("icon"))
+        .or_else(|| known_icon(manifest.get("page").and_then(|page| page.get("icon"))))
+}
+
+/// What a plugin adds, as fixed names the web UI puts into words.
+pub fn adds(manifest: &Value) -> Vec<&'static str> {
+    let present = |key: &str| manifest.get(key).is_some_and(|value| !value.is_null());
+    let list = |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
+    let subscribes = !list(
+        manifest
+            .get("capabilities")
+            .and_then(|c| c.get("events:subscribe")),
+    )
+    .is_empty();
+    let webhook = list(manifest.get("settings_schema"))
+        .iter()
+        .any(|field| field.get("key").and_then(Value::as_str) == Some("webhook_url"));
+    let media_server = manifest.get("category").and_then(Value::as_str) == Some("media_server");
+    [
+        ("page", present("page")),
+        ("shelf", !list(manifest.get("shelves")).is_empty()),
+        ("notifications", subscribes && webhook),
+        // A media server's connection is how it is reached, not a feature of its own.
+        ("account_sync", present("connection") && !media_server),
+        ("media_server", media_server),
+    ]
+    .into_iter()
+    .filter_map(|(name, has)| has.then_some(name))
+    .collect()
+}
+
+fn validate_summary(summary: Option<&Value>) -> Result<Option<String>, PluginError> {
+    let Some(summary) = summary.filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    summary
+        .as_str()
+        .map(str::trim)
+        .filter(|text| {
+            !text.is_empty() && text.chars().count() <= SUMMARY_MAX && !text.contains(['\n', '\r'])
+        })
+        .map(|text| Some(text.to_owned()))
+        .ok_or_else(|| {
+            PluginError::invalid_manifest(format!(
+                "summary must be one line of 1 to {SUMMARY_MAX} characters"
+            ))
+        })
 }
 
 fn validate_page(page: Option<&Value>, caps: &Map<String, Value>) -> Result<(), PluginError> {
@@ -1194,6 +1272,78 @@ mod tests {
         assert_eq!(m.entrypoint, "handle");
         assert_eq!(m.events, ["media_item.added", "download.completed"]);
         assert_eq!(m.capabilities["net:http"], json!(["discord.com"]));
+    }
+
+    #[test]
+    fn icon_and_summary_survive_the_stored_map() {
+        let mut map = valid();
+        map["icon"] = json!("hero-bell");
+        map["summary"] = json!("Posts events");
+        let manifest = Manifest::parse(&map).unwrap();
+        assert_eq!(manifest.icon.as_deref(), Some("hero-bell"));
+        assert_eq!(manifest.summary.as_deref(), Some("Posts events"));
+        let stored = Manifest::parse(&manifest.to_map()).unwrap();
+        assert_eq!(stored.icon, manifest.icon);
+        assert_eq!(stored.summary, manifest.summary);
+    }
+
+    #[test]
+    fn unknown_icon_is_ignored() {
+        for icon in [json!("hero-rocket-launch"), json!(5), Value::Null] {
+            let mut map = valid();
+            map["icon"] = icon;
+            assert_eq!(Manifest::parse(&map).unwrap().icon, None);
+        }
+    }
+
+    #[test]
+    fn summary_is_one_short_line() {
+        let mut map = valid();
+        map["summary"] = json!("é".repeat(100));
+        assert!(Manifest::parse(&map).is_ok());
+        for bad in [json!("a".repeat(101)), json!(" "), json!("a\nb"), json!(5)] {
+            map["summary"] = bad;
+            let message = Manifest::parse(&map).unwrap_err().message;
+            assert!(
+                message.contains("summary must be one line of 1 to 100 characters"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn display_icon_falls_back_to_the_page() {
+        let page = json!({"title": "Page", "icon": "hero-film"});
+        assert_eq!(
+            display_icon(&json!({"icon": "hero-bell", "page": page})),
+            Some("hero-bell")
+        );
+        assert_eq!(
+            display_icon(&json!({"icon": "hero-rocket-launch", "page": page})),
+            Some("hero-film")
+        );
+        assert_eq!(display_icon(&json!({"page": null})), None);
+    }
+
+    #[test]
+    fn adds_follow_the_manifest() {
+        let of = |text: &str| adds(&serde_json::from_str(text).unwrap());
+        assert_eq!(
+            of(include_str!(
+                "../../../../plugins-extra/assistant/manifest.json"
+            )),
+            ["page", "shelf"]
+        );
+        assert_eq!(
+            of(include_str!("../bundled/webhook_notifier.json")),
+            ["notifications"]
+        );
+        assert_eq!(
+            of(include_str!("../bundled/simkl_sync.json")),
+            ["account_sync"]
+        );
+        assert_eq!(of(include_str!("../bundled/plex.json")), ["media_server"]);
+        assert!(adds(&valid()).is_empty());
     }
 
     #[test]
