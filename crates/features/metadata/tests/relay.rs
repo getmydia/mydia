@@ -363,6 +363,9 @@ async fn fetches_a_tvdb_show_in_tmdb_shape() {
     );
     assert_eq!(m.content_rating.as_deref(), Some("TV-MA"));
     assert_eq!(m.origin_country, vec!["usa"]);
+    // TVDB has no viewer rating: TMDB's, through the cross-reference.
+    assert_eq!(m.vote_average, Some(8.9));
+    assert_eq!(m.vote_count, Some(13000));
     assert_eq!(m.number_of_seasons, Some(2), "official ordering only");
     assert_eq!(m.number_of_episodes, Some(3));
     let seasons = m.seasons.clone().unwrap();
@@ -415,6 +418,26 @@ async fn fetches_a_tvdb_show_in_tmdb_shape() {
         .map(|s| s.tvdb_season_id.unwrap())
         .collect();
     assert_eq!(numbers, vec![40001, 40002]);
+}
+
+#[tokio::test]
+async fn a_tvdb_show_without_tmdb_votes_or_answer_has_no_rating() {
+    let (_db, relay, metadata) = setup(&[]).await;
+    let mut unvoted: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/relay/tmdb/tv/shows/1396.json")).unwrap();
+    unvoted["vote_average"] = serde_json::json!(0.0);
+    unvoted["vote_count"] = serde_json::json!(0);
+    relay.answer("/tmdb/tv/shows/1396", unvoted);
+    let m = metadata.fetch(Ref::tvdb(81189), &show()).await.unwrap();
+    assert_eq!((m.vote_average, m.vote_count), (None, None));
+
+    // A TMDB failure leaves the show unrated instead of failing the fetch.
+    let (_db, relay, metadata) = setup(&[]).await;
+    relay.fail("/tmdb/tv/shows/1396", 404);
+    let m = metadata.fetch(Ref::tvdb(81189), &show()).await.unwrap();
+    assert_eq!(m.title.as_deref(), Some("Breaking Bad"));
+    assert_eq!(m.content_rating.as_deref(), Some("TV-MA"));
+    assert_eq!(m.vote_average, None);
 }
 
 #[tokio::test]

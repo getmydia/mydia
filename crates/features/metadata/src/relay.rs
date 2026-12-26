@@ -40,6 +40,14 @@ const EPISODE_TRANSLATION_CONCURRENCY: usize = 5;
 /// request plus three retries.
 pub(crate) const MAX_RETRIES: u32 = 3;
 
+/// What TMDB adds to a TVDB show's own details.
+#[derive(Debug, Clone)]
+struct TmdbRatings {
+    content_rating: Option<String>,
+    vote_average: Option<f64>,
+    vote_count: Option<i64>,
+}
+
 /// What a request produced besides a 2xx JSON body.
 enum Fail {
     Status(u16),
@@ -365,8 +373,11 @@ impl Relay {
         meta.videos = self
             .tvdb_videos(data, &preferred, &language, tmdb_id.as_deref())
             .await;
-        if meta.content_rating.is_none() {
-            meta.content_rating = self.tmdb_rating_for_tvdb(tmdb_id.as_deref()).await;
+        // TVDB has no viewer rating (its `score` is a popularity count).
+        if let Some(tmdb) = self.tmdb_ratings_for_tvdb(tmdb_id.as_deref()).await {
+            meta.content_rating = meta.content_rating.or(tmdb.content_rating);
+            meta.vote_average = tmdb.vote_average;
+            meta.vote_count = tmdb.vote_count;
         }
         Ok(meta)
     }
@@ -472,22 +483,27 @@ impl Relay {
             .unwrap_or_default()
     }
 
-    /// The TMDB certification of a TVDB show without one (cached a day).
-    async fn tmdb_rating_for_tvdb(&self, tmdb_id: Option<&str>) -> Option<String> {
+    /// The certification and viewer rating TMDB has for a TVDB show (cached
+    /// a day). Elixir takes only the certification and leaves TVDB shows
+    /// unrated. TMDB's 0 for a show nobody voted on is no rating.
+    async fn tmdb_ratings_for_tvdb(&self, tmdb_id: Option<&str>) -> Option<TmdbRatings> {
         let tmdb_id = tmdb_id?.parse::<i64>().ok()?;
         self.cache
             .fetch(
-                format!("tvdb_tmdb_rating:{tmdb_id}"),
+                format!("tvdb_tmdb_ratings:{tmdb_id}"),
                 TimeDelta::hours(24),
                 async {
                     self.fetch_tmdb(tmdb_id, MediaKind::TvShow, None, Vec::new())
                         .await
-                        .map(|m| m.content_rating)
+                        .map(|m| TmdbRatings {
+                            content_rating: m.content_rating,
+                            vote_average: m.vote_average.filter(|v| *v > 0.0),
+                            vote_count: m.vote_count.filter(|n| *n > 0),
+                        })
                 },
             )
             .await
             .ok()
-            .flatten()
     }
 
     /// `fetch_raw_seasons/2`: every ordering's season records, unfiltered.
