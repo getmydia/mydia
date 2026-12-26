@@ -23,9 +23,8 @@ use uuid::Uuid;
 use crate::client_removal::RemovalResult;
 use crate::clients::{adapter_for, helpers};
 use crate::entities::downloads;
-use crate::error::DownloadsError;
 use crate::history::ListDownloads;
-use crate::import_jobs::{is_for_download, whole_import_args};
+use crate::import_jobs::whole_import_args;
 use crate::jobs::DOWNLOAD_MONITOR;
 use crate::model::DownloadView;
 use crate::queue::RejectEvent;
@@ -555,18 +554,6 @@ impl DownloadMonitor {
         if row.removal_requested_at.is_some() {
             return;
         }
-        // An import a stopped server left behind may carry the files the
-        // operator matched by hand.
-        let args = match self.downloads.jobs.stranded_jobs(MEDIA_IMPORT.name).await {
-            Ok(jobs) => jobs
-                .into_iter()
-                .rfind(|job| is_for_download(job, id))
-                .map_or_else(|| whole_import_args(id, None), |job| job.args),
-            Err(error) => {
-                tracing::warn!(download_id = %id, %error, "Could not look for a lost import");
-                return;
-            }
-        };
         let retry_at = mydia_db::types::UtcSeconds::new(now);
         let failed_before = row.import_failed_at.is_some();
         let hours_stuck = row
@@ -578,7 +565,7 @@ impl DownloadMonitor {
         );
         let queued = self
             .downloads
-            .replace_download_job(row, &MEDIA_IMPORT, args, |active| {
+            .revive_import(row, |active| {
                 active.import_next_retry_at = Set(Some(retry_at));
                 if !failed_before {
                     active.import_failed_at = Set(Some(retry_at));
@@ -587,8 +574,9 @@ impl DownloadMonitor {
             })
             .await;
         let updated = match queued {
-            Ok(updated) => updated,
-            Err(DownloadsError::Conflict(_)) => return,
+            Ok(Some(updated)) => updated,
+            // An import the operator asked for meanwhile, or a finished one.
+            Ok(None) => return,
             Err(error) => {
                 tracing::error!(download_id = %id, %error, "Failed to restart a stuck import");
                 return;

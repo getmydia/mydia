@@ -1031,6 +1031,50 @@ async fn replacing_cancels_waiting_and_left_behind_jobs() {
     }
 }
 
+/// Runs `revive_in` for `OK` jobs with the same `id` argument.
+async fn revive(e: &common::Env, args: serde_json::Value) -> Option<mydia_jobs::Job> {
+    let jobs = e.jobs.clone();
+    let id = args["id"].clone();
+    e.db.db()
+        .write_txn(move |txn| {
+            Box::pin(async move {
+                Ok(jobs
+                    .revive_in(txn, OK.new_job(args), |job| job.args["id"] == id)
+                    .await?)
+            })
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn reviving_restarts_only_work_no_job_does() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let insert = async |job: NewJob| e.jobs.insert(job).await.unwrap().job.id;
+        // Nothing at all: the given arguments run.
+        let new = revive(&e, json!({"id": 1, "v": "default"})).await.unwrap();
+        assert_eq!(new.args["v"], "default", "{backend:?}");
+        // That job waits now, so nothing more is queued.
+        assert!(revive(&e, json!({"id": 1})).await.is_none(), "{backend:?}");
+        assert_eq!(live_ids(&e).await, [new.id], "{backend:?}");
+
+        let dead = insert(OK.new_job(json!({"id": 2, "v": "dead"}))).await;
+        let sql = format!("UPDATE oban_jobs SET state = 'executing' WHERE id = {dead}");
+        execute_all(e.db.db(), &[&sql]).await;
+        let waiting = insert(OK.new_job(json!({"id": 2, "v": "asked"})).schedule_in(60)).await;
+        assert!(revive(&e, json!({"id": 2})).await.is_none(), "{backend:?}");
+        let row = e.jobs.get(waiting).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Scheduled, "{backend:?}");
+
+        assert!(e.jobs.cancel(waiting).await.unwrap());
+        let restarted = revive(&e, json!({"id": 2, "v": "default"})).await.unwrap();
+        assert_eq!(restarted.args["v"], "dead", "{backend:?}");
+        let row = e.jobs.get(dead).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Cancelled, "{backend:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_running_job_is_known_and_never_replaced() {
     for backend in backends() {

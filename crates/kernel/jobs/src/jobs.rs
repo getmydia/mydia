@@ -1,6 +1,6 @@
 //! [`Jobs`]: inserting and cancelling jobs, usable from anywhere.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, Utc};
@@ -38,9 +38,18 @@ pub enum Replaced {
 pub(crate) struct Shared {
     wake: Mutex<HashMap<String, Arc<Notify>>>,
     /// The jobs this process claimed, from the fetch that marks them executing
-    /// until their outcome is recorded. The handle is set once `perform` runs.
-    running: Mutex<HashMap<i64, Option<AbortHandle>>>,
+    /// until their outcome is recorded.
+    running: Mutex<HashMap<i64, Running>>,
     metrics: JobMetrics,
+}
+
+/// The newest claim on a job.
+struct Running {
+    /// Shared with the [`Claim`] that made this entry, so an older claim on
+    /// the same job cannot end it.
+    token: Arc<()>,
+    /// Set once `perform` runs.
+    handle: Option<AbortHandle>,
 }
 
 impl Shared {
@@ -53,25 +62,31 @@ impl Shared {
         self.notifier(queue).notify_one();
     }
 
-    fn lock_running(&self) -> MutexGuard<'_, HashMap<i64, Option<AbortHandle>>> {
+    fn lock_running(&self) -> MutexGuard<'_, HashMap<i64, Running>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Notes that this process holds job `id`, until the claim is dropped.
     pub(crate) fn claim(self: &Arc<Self>, id: i64) -> Claim {
-        self.lock_running().insert(id, None);
+        let token = Arc::new(());
+        let entry = Running {
+            token: token.clone(),
+            handle: None,
+        };
+        self.lock_running().insert(id, entry);
         Claim {
             shared: self.clone(),
             id,
+            token,
         }
     }
 
-    pub(crate) fn track(&self, id: i64, handle: AbortHandle) {
-        self.lock_running().insert(id, Some(handle));
-    }
-
     fn abort(&self, id: i64) {
-        if let Some(Some(handle)) = self.lock_running().get(&id) {
+        if let Some(handle) = self
+            .lock_running()
+            .get(&id)
+            .and_then(|entry| entry.handle.as_ref())
+        {
             handle.abort();
         }
     }
@@ -81,11 +96,29 @@ impl Shared {
 pub(crate) struct Claim {
     shared: Arc<Shared>,
     id: i64,
+    token: Arc<()>,
+}
+
+impl Claim {
+    /// Notes the task running the job, so [`Jobs::cancel`] can stop it.
+    pub(crate) fn track(&self, handle: AbortHandle) {
+        if let Some(entry) = self.shared.lock_running().get_mut(&self.id)
+            && Arc::ptr_eq(&entry.token, &self.token)
+        {
+            entry.handle = Some(handle);
+        }
+    }
 }
 
 impl Drop for Claim {
     fn drop(&mut self) {
-        self.shared.lock_running().remove(&self.id);
+        let mut running = self.shared.lock_running();
+        if running
+            .get(&self.id)
+            .is_some_and(|entry| Arc::ptr_eq(&entry.token, &self.token))
+        {
+            running.remove(&self.id);
+        }
     }
 }
 
@@ -242,50 +275,78 @@ impl Jobs {
         job: NewJob,
         stands_for: impl Fn(&Job) -> bool,
     ) -> Result<Replaced, JobsError> {
-        let now = self.now();
-        if let Some(unique) = &job.unique {
-            dialect::advisory_xact_lock(txn, sql::unique_key(&job, unique)).await?;
-        }
-        // The rows are locked, so none starts, ends or moves between the check
-        // and the cancel.
-        let replaced: Vec<Job> = sql::lock_unfinished(txn, &job.worker)
-            .await?
-            .into_iter()
-            .filter(|row| stands_for(row))
-            .collect();
+        let replaced = lock_replaced(txn, &job, stands_for).await?;
         if let Some(running) = replaced.iter().find(|row| self.is_running(row.id)) {
             return Ok(Replaced::Running(running.clone()));
         }
-        for row in &replaced {
+        let row = self.cancel_and_insert(txn, &replaced, &job).await?;
+        Ok(Replaced::Inserted(row))
+    }
+
+    /// Restarts lost work inside the caller's transaction: when none of the
+    /// unfinished jobs of `job`'s worker that `stands_for` accepts waits or is
+    /// running, cancels the rows a stopped server left behind and inserts
+    /// `job`, with the arguments of the newest of them if there is one. `None`
+    /// means a job is there to do the work, and nothing changed. As with
+    /// [`Jobs::replace_in`], `stands_for` must accept every job that `job`'s
+    /// own unique options would match.
+    pub async fn revive_in(
+        &self,
+        txn: &DatabaseTransaction,
+        mut job: NewJob,
+        stands_for: impl Fn(&Job) -> bool,
+    ) -> Result<Option<Job>, JobsError> {
+        let left_behind = lock_replaced(txn, &job, stands_for).await?;
+        if left_behind
+            .iter()
+            .any(|row| row.state != JobState::Executing || self.is_running(row.id))
+        {
+            return Ok(None);
+        }
+        if let Some(newest) = left_behind.last() {
+            job.args = newest.args.clone();
+        }
+        let row = self.cancel_and_insert(txn, &left_behind, &job).await?;
+        Ok(Some(row))
+    }
+
+    async fn cancel_and_insert(
+        &self,
+        txn: &DatabaseTransaction,
+        replaced: &[Job],
+        job: &NewJob,
+    ) -> Result<Job, JobsError> {
+        let now = self.now();
+        for row in replaced {
             sql::cancel(txn, row.id, now).await?;
         }
-        let row = sql::insert_rows(txn, std::slice::from_ref(&job), now)
+        let row = sql::insert_rows(txn, std::slice::from_ref(job), now)
             .await?
             .pop()
             .ok_or(DbErr::RecordNotInserted)?;
         self.shared.wake(&row.queue);
-        Ok(Replaced::Inserted(row))
+        Ok(row)
     }
 
     /// The unfinished jobs of `worker` that wait or are running in this
     /// process, oldest first; `executing` rows a stopped server left behind
     /// are not among them.
     pub async fn live_jobs(&self, worker: &str) -> Result<Vec<Job>, JobsError> {
+        // A job can start or end between the query and a look at what runs, so
+        // one that ran at either moment counts.
+        let running = self.running_ids();
         let mut jobs = sql::unfinished(self.db.conn(), worker).await?;
-        jobs.retain(|job| !self.is_stranded(job));
+        jobs.retain(|job| self.is_live(job, &running));
         Ok(jobs)
     }
 
-    /// The `executing` rows of `worker` a stopped server left behind, oldest
-    /// first: the unfinished jobs [`Jobs::live_jobs`] leaves out.
-    pub async fn stranded_jobs(&self, worker: &str) -> Result<Vec<Job>, JobsError> {
-        let mut jobs = sql::unfinished(self.db.conn(), worker).await?;
-        jobs.retain(|job| self.is_stranded(job));
-        Ok(jobs)
+    fn running_ids(&self) -> HashSet<i64> {
+        self.shared.lock_running().keys().copied().collect()
     }
 
-    fn is_stranded(&self, job: &Job) -> bool {
-        job.state == JobState::Executing && !self.is_running(job.id)
+    /// Whether `job`, read after `running` was taken, waits or is running.
+    fn is_live(&self, job: &Job, running: &HashSet<i64>) -> bool {
+        job.state != JobState::Executing || running.contains(&job.id) || self.is_running(job.id)
     }
 
     /// One job by id.
@@ -303,6 +364,21 @@ impl Jobs {
     pub(crate) fn metrics(&self) -> &JobMetrics {
         &self.shared.metrics
     }
+}
+
+/// The unfinished jobs of `job`'s worker that `stands_for` accepts, oldest
+/// first, locked so that none starts, ends or moves until the transaction ends.
+async fn lock_replaced(
+    txn: &DatabaseTransaction,
+    job: &NewJob,
+    stands_for: impl Fn(&Job) -> bool,
+) -> Result<Vec<Job>, DbErr> {
+    if let Some(unique) = &job.unique {
+        dialect::advisory_xact_lock(txn, sql::unique_key(job, unique)).await?;
+    }
+    let mut rows = sql::lock_unfinished(txn, &job.worker).await?;
+    rows.retain(|row| stands_for(row));
+    Ok(rows)
 }
 
 /// The unique check and insert, on a connection inside a transaction.
@@ -328,4 +404,20 @@ async fn insert_with<C: ConnectionTrait>(
         job: row,
         conflict: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_claim_does_not_end_a_newer_one() {
+        let shared = Arc::new(Shared::default());
+        let older = shared.claim(1);
+        let newer = shared.claim(1);
+        drop(older);
+        assert!(shared.lock_running().contains_key(&1));
+        drop(newer);
+        assert!(shared.lock_running().is_empty());
+    }
 }

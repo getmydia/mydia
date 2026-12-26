@@ -486,7 +486,7 @@ async fn execute(inner: &Arc<Inner>, job: Job, claim: Claim) -> Option<JobState>
     let ran = {
         let (w, j) = (worker.clone(), job.clone());
         let mut handle = AbortOnDrop(tokio::spawn(async move { w.perform(&j).await }));
-        inner.jobs.shared.track(job.id, handle.0.abort_handle());
+        claim.track(handle.0.abort_handle());
         let result = (&mut handle.0).await;
         match result {
             Ok(outcome) => Ran::Outcome(outcome),
