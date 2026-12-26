@@ -233,8 +233,10 @@ export function FilterDrawer({
           />
         )}
         {/* On a phone the panel covers nearly the whole dialog, so the results leave the tab order
-            once it has slid in; from `sm` they stay visible behind the overlay, inert. */}
-        <div className="drawer-content flex min-h-0 flex-col max-sm:transition-[visibility] max-sm:duration-300 max-sm:peer-checked:invisible">
+            once it has slid in; from `sm` they stay visible behind the overlay, inert.
+            `col-start-1`: daisyUI's `drawer-end` puts the content in the first column only next to
+            a `drawer-toggle`, which is absent until there is something to filter. */}
+        <div className="drawer-content col-start-1 flex min-h-0 flex-col max-sm:transition-[visibility] max-sm:duration-300 max-sm:peer-checked:invisible">
           <div
             id="manual-search-results-pane"
             className="min-h-0 flex-1 overflow-y-auto"
