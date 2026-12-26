@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -10,6 +12,7 @@ import 'version_comparator.dart';
 /// Orchestrates update checking: rate-limiting, version comparison, and caching.
 class UpdateService {
   static const _lastCheckKey = 'update_last_check_timestamp';
+  static const _lastEntryKey = 'update_last_entry';
   static const _checkIntervalHours = 24;
 
   final UpdateFeedClient _client;
@@ -21,8 +24,9 @@ class UpdateService {
   UpdateService({UpdateFeedClient? client})
     : _client = client ?? UpdateFeedClient();
 
-  /// Checks for an available update on [track], respecting the 24-hour rate
-  /// limit.
+  /// Checks for an available update on [track], asking the feed at most once
+  /// every 24 hours. In between, the last answer for [track] is used, so an
+  /// update found on one launch is still offered on the next.
   ///
   /// Returns an [AppUpdate] when the feed's entry for this platform and track
   /// is newer than [currentVersion], null otherwise. Pass [force] to bypass
@@ -34,18 +38,19 @@ class UpdateService {
   }) async {
     if (kIsWeb) return null;
 
-    if (!force && await _isRateLimited()) {
-      debugPrint('[UpdateService] Rate-limited, skipping check');
-      return null;
-    }
-
     final platform = UpdateFeedClient.platformSlug();
     if (platform == null) return null;
 
-    final entry = await _client.fetch(track: track, platform: platform);
-    await _recordCheckTimestamp();
-
-    if (entry == null) return null;
+    var entry = !force && await _isRateLimited()
+        ? await _lastEntry(track)
+        : null;
+    if (entry == null) {
+      entry = await _client.fetch(track: track, platform: platform);
+      // Nothing is recorded for a failed request, so the next launch asks
+      // again.
+      if (entry == null) return null;
+      await _record(track, entry);
+    }
 
     if (VersionComparator.isNewer(currentVersion, entry.version)) {
       debugPrint(
@@ -71,7 +76,24 @@ class UpdateService {
     return elapsed.inHours < _checkIntervalHours;
   }
 
-  Future<void> _recordCheckTimestamp() async {
+  /// The feed's last answer, or null when there is none for [track].
+  Future<FeedEntry?> _lastEntry(UpdateTrack track) async {
+    final stored = await _storage.read(key: _lastEntryKey);
+    if (stored == null) return null;
+    try {
+      final json = jsonDecode(stored);
+      if (json is! Map || json['track'] != track.wireName) return null;
+      return FeedEntry.fromJson(json['entry']);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> _record(UpdateTrack track, FeedEntry entry) async {
+    await _storage.write(
+      key: _lastEntryKey,
+      value: jsonEncode({'track': track.wireName, 'entry': entry.toJson()}),
+    );
     await _storage.write(
       key: _lastCheckKey,
       value: DateTime.now().toIso8601String(),

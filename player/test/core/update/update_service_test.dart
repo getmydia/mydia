@@ -14,7 +14,7 @@ import 'package:player/core/update/update_track.dart';
 class _FakeFeedClient implements UpdateFeedClient {
   _FakeFeedClient(this._entry);
 
-  final FeedEntry? _entry;
+  FeedEntry? _entry;
   UpdateTrack? lastTrack;
   String? lastPlatform;
   int calls = 0;
@@ -120,4 +120,44 @@ void main() {
       expect(client.lastTrack, UpdateTrack.beta);
     },
   );
+
+  test('an update found today is still offered on the next launch', () async {
+    final client = _FakeFeedClient(_entry('0.16.0'));
+    Future<String?> launch(String version) async =>
+        (await UpdateService(client: client).checkForUpdate(
+          currentVersion: version,
+          track: UpdateTrack.stable,
+        ))?.version;
+
+    expect(await launch('0.15.0'), '0.16.0');
+    expect(await launch('0.15.0'), '0.16.0');
+    expect(client.calls, 1, reason: 'the second answer needs no request');
+    expect(await launch('0.16.0'), isNull, reason: 'installed meanwhile');
+  });
+
+  test('another track is asked about at once', () async {
+    final client = _FakeFeedClient(_entry('0.16.0'));
+    final service = UpdateService(client: client);
+    for (final track in [UpdateTrack.stable, UpdateTrack.beta]) {
+      await service.checkForUpdate(currentVersion: '0.15.0', track: track);
+    }
+
+    expect(client.calls, 2);
+  });
+
+  test('a check that got no answer is repeated on the next launch', () async {
+    final client = _FakeFeedClient(null);
+    final service = UpdateService(client: client);
+    await service.checkForUpdate(
+      currentVersion: '0.15.0',
+      track: UpdateTrack.stable,
+    );
+
+    client._entry = _entry('0.16.0');
+    final update = await service.checkForUpdate(
+      currentVersion: '0.15.0',
+      track: UpdateTrack.stable,
+    );
+    expect(update?.version, '0.16.0');
+  });
 }
