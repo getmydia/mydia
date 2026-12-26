@@ -689,6 +689,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -758,6 +766,118 @@
     
   
     Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using/how-to/install-portainer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on Portainer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using/how-to/install-truenas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on TrueNAS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using/how-to/install-unraid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on Unraid
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../using/how-to/install-synology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on Synology
   
 
     
@@ -4241,9 +4361,27 @@ player (<code>web.mydia.dev</code>). Prereleases skip both.</p>
 <p>The Compose file in the README and on mydia.dev (<code>site/src/data/compose.ts</code>, with
 its test and <code>Install.astro</code>) runs <code>:latest</code>. While that is 0.21 it has to use the
 deprecated <code>SECRET_KEY_BASE</code>, <code>GUARDIAN_SECRET_KEY</code> and <code>PHX_HOST</code>, because 0.21
-reads nothing else for the secrets. Once 1.0 is published, change them to
-<code>SECRET_KEY</code>, <code>JWT_SECRET_KEY</code> and <code>URL_HOST</code>, drop the README's note about the new
-names, and delete this section.</p>
+reads nothing else for the secrets. Once 1.0 is published and the documentation's
+<code>latest</code> shows it:</p>
+<ul>
+<li>In both Compose files, delete the two secret keys, which 1.0 generates itself, and
+  change <code>PHX_HOST</code> to <code>URL_HOST</code>.</li>
+<li>In the README, drop the step that generates the keys, the words that tell the reader to
+  replace the placeholders, and the note about the new names. Update the notice at the
+  top, which calls 0.21 the latest release.</li>
+<li>On the website, delete the key generator: in <code>Install.astro</code> the "Generate secret keys"
+  step, the words about pasting the keys in the step after it, the toggle, and the part of
+  the script that handles <code>#install</code> (keep the part for <code>[data-install-code]</code>, the Copy
+  button); in <code>site/src/data/</code>, <code>composeWithSecrets</code> and <code>randomSecret</code> with their tests.</li>
+<li>Find the pages that still say <code>:latest</code> is 0.21 (<code>rg '0\.21' docs/using</code>), such as
+  <code>update-mydia.md</code>, <code>upgrade-to-rust.md</code>, and the note "These steps need Mydia 1.0" in
+  the tutorial and the four platform guides, which should be deleted.</li>
+<li>Set <code>SHOW_INSTALL_PICKER</code> to <code>true</code> in <code>site/src/data/platforms.ts</code>, so that the
+  website offers the Portainer, TrueNAS, Unraid and Synology guides. Check the four
+  links first.</li>
+<li>Link the same four guides in the README, above its Compose block.</li>
+<li>Delete this section.</li>
+</ul>
 <h3 id="the-server-downloads">The server downloads</h3>
 <table>
 <thead>

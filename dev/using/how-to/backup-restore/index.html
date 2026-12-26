@@ -703,6 +703,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -775,6 +783,118 @@
     
   
     Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-portainer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on Portainer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-truenas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on TrueNAS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-unraid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on Unraid
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-synology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on Synology
   
 
     
@@ -3720,9 +3840,11 @@ is:</p>
 <h2 id="manual-backup-and-restore">Manual Backup and Restore</h2>
 <h3 id="the-secret-keys">The secret keys</h3>
 <p>Unless you set <code>SECRET_KEY</code> and <code>JWT_SECRET_KEY</code> yourself, Mydia generated them and
-keeps them in <code>secrets.json</code> in the config folder. Back that file up with the
-database, on PostgreSQL too, and keep the copy private: whoever has it can sign in
-as anyone. See <a href="../../reference/environment-variables/#secret-keys">Secret Keys</a>.</p>
+keeps them in <code>secrets.json</code> in the config folder. Without Docker, that is the data
+folder, such as <code>/var/lib/mydia</code> on Linux, <code>~/Library/Application Support/mydia</code> on
+macOS, or <code>C:\ProgramData\mydia</code> on Windows. Back that file up with the database, on
+PostgreSQL too, and keep the copy private: whoever has it can sign in as anyone.
+See <a href="../../reference/environment-variables/#secret-keys">Secret Keys</a>.</p>
 <p>Always restore the file together with the database, over any <code>secrets.json</code> that is
 already there: a fresh install writes its own. With other keys everyone is signed out
 and authenticator codes stop working. With no keys at all, Mydia refuses to start on a
