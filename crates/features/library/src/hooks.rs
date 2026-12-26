@@ -801,6 +801,10 @@ pub struct DownloadImportComplete {
 
 /// Download state and client file access for `Mydia.Jobs.MediaImport` and
 /// `Mydia.Jobs.MediaRematch`, provided by `downloads`.
+///
+/// `consumes_source`, `list_download_files` and `map_path` answer
+/// `"database_error"` when the settings behind them cannot be read, which the
+/// import retries.
 #[async_trait]
 pub trait DownloadImporter: Send + Sync {
     async fn get_download(&self, download_id: Uuid) -> Result<Option<DownloadRecord>, String>;
@@ -811,8 +815,10 @@ pub trait DownloadImporter: Send + Sync {
         save_path: Option<&str>,
     ) -> Result<Vec<DownloadSourceFile>, String>;
 
-    async fn consumes_source(&self, _download: &DownloadRecord) -> bool {
-        false
+    /// Whether the import takes the files over, because the client does not
+    /// seed them.
+    async fn consumes_source(&self, _download: &DownloadRecord) -> Result<bool, String> {
+        Ok(false)
     }
 
     async fn record_import_success(
@@ -840,8 +846,8 @@ pub trait DownloadImporter: Send + Sync {
     async fn set_unresolved_files(&self, download_id: Uuid, metadata: Value) -> Result<(), String>;
 
     /// Applies the configured path mappings to `path` (`PathMapping.rewrite/1`).
-    async fn map_path(&self, path: &str) -> String {
-        path.to_owned()
+    async fn map_path(&self, path: &str) -> Result<String, String> {
+        Ok(path.to_owned())
     }
 
     async fn remove_from_client(&self, _download: &DownloadRecord) -> Result<(), String> {

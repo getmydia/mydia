@@ -12152,6 +12152,66 @@ msgstr ""
 msgid "Re-match failed."
 msgstr ""
 
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: another file is already at the new title's place"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: no library accepts the new title's type"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the database could not be read or written (%{error})"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the destination %{path} is outside its library"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the download could not be updated (%{error})"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the download has more than one imported file"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the download has more than one title"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the download has not been imported yet"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the file could not be moved (%{error})"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the file was moved by something else meanwhile"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the file was moved to the trash meanwhile"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the file was removed from the library meanwhile"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the imported file is missing from the disk"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the imported file is no longer in the library"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
+msgid "Re-match failed: the imported file's library no longer exists"
+msgstr ""
+
 #: web/src/features/downloads/RematchDialog.tsx
 msgid "Re-match queued — the file will be moved and relinked."
 msgstr ""
@@ -16139,6 +16199,14 @@ msgstr ""
 
 #: web/src/features/downloads/seedingGoal.ts
 msgid "This download is at a ratio of %{ratio}."
+msgstr ""
+
+#: web/src/features/downloads/format.ts
+msgid "This download is being imported right now. Try again when the import has finished."
+msgstr ""
+
+#: web/src/features/downloads/format.ts
+msgid "This download is being moved to its new match right now. Try again when that has finished."
 msgstr ""
 
 #: web/src/features/downloads/FilesPanel.tsx

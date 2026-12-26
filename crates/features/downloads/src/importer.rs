@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::entities::downloads;
+use crate::error::DownloadsError;
 use crate::grab::MISSING_EPISODES;
-use crate::model::ClientConfig;
+use crate::model::{ClientConfig, ClientType};
 use crate::path_mapping::suggestion_attrs;
 use crate::service::Downloads;
 
@@ -132,7 +133,7 @@ fn expanded(path: &str) -> String {
     mydia_core::paths::expand(&stored).unwrap_or(stored)
 }
 
-pub(crate) fn shared_download_root(save_path: &str, download_root: Option<&str>) -> bool {
+fn shared_download_root(save_path: &str, download_root: Option<&str>) -> bool {
     let Some(root) = download_root.filter(|r| !r.is_empty()) else {
         return false;
     };
@@ -142,14 +143,53 @@ pub(crate) fn shared_download_root(save_path: &str, download_root: Option<&str>)
     expanded(save_path) == expanded(root)
 }
 
-fn mapped_status_paths(status: &crate::model::DownloadStatus) -> Option<Vec<String>> {
-    if let Some(files) = status.files.as_ref().filter(|f| !f.is_empty()) {
-        return Some(files.clone());
+/// How a failed query reaches the import job, which retries it. Taking it for
+/// an absent setting would end the import as "client removed", or look for the
+/// files at an unmapped path.
+fn database_error(error: &DownloadsError) -> String {
+    tracing::error!(%error, "Could not read download settings for an import");
+    "database_error".to_owned()
+}
+
+fn source_files(entries: Vec<SourceEntry>) -> Vec<DownloadSourceFile> {
+    entries
+        .into_iter()
+        .map(|entry| DownloadSourceFile {
+            path: entry.path,
+            size: entry.size,
+        })
+        .collect()
+}
+
+/// The files under `path`, which this process sees as is.
+async fn list_local(path: String) -> Result<Vec<DownloadSourceFile>, String> {
+    let entries = tokio::task::spawn_blocking(move || list_files_in_path(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.encode())?;
+    if entries.is_empty() {
+        return Err("no_files".into());
     }
-    if !status.save_path.is_empty() {
-        return Some(vec![status.save_path.clone()]);
+    Ok(source_files(entries))
+}
+
+impl Downloads {
+    /// Whether `path`, as the client reports it, is `root`, the folder every
+    /// download of that client shares: as reported or once mapped.
+    pub(crate) async fn is_download_root(
+        &self,
+        path: &str,
+        root: Option<&str>,
+    ) -> Result<bool, DownloadsError> {
+        let Some(root) = root.filter(|root| !root.is_empty()) else {
+            return Ok(false);
+        };
+        Ok(shared_download_root(path, Some(root))
+            || shared_download_root(
+                &self.rewrite_path(path).await?,
+                Some(&self.rewrite_path(root).await?),
+            ))
     }
-    None
 }
 
 #[derive(Clone)]
@@ -162,33 +202,74 @@ impl DownloadsImporter {
         Self { downloads }
     }
 
-    async fn client_config(&self, name: Option<&str>) -> Option<ClientConfig> {
-        let name = name?;
-        self.downloads
+    async fn client_config(&self, name: Option<&str>) -> Result<Option<ClientConfig>, String> {
+        let Some(name) = name else {
+            return Ok(None);
+        };
+        let configs = self
+            .downloads
             .list_client_configs()
             .await
-            .ok()
-            .and_then(|configs| configs.into_iter().find(|c| c.name == name))
+            .map_err(|error| database_error(&error))?;
+        Ok(configs.into_iter().find(|c| c.name == name))
     }
 
-    async fn rewrite(&self, path: &str) -> String {
-        match self.downloads.rewrite_path(path).await {
-            Ok(mapped) => {
-                if mapped != path {
-                    tracing::info!(reported_path = path, mapped_path = %mapped, "Applied path mapping");
-                }
-                mapped
-            }
-            Err(_) => path.to_owned(),
+    async fn rewrite(&self, path: &str) -> Result<String, String> {
+        let mapped = self
+            .downloads
+            .rewrite_path(path)
+            .await
+            .map_err(|error| database_error(&error))?;
+        if mapped != path {
+            tracing::info!(reported_path = path, mapped_path = %mapped, "Applied path mapping");
         }
+        Ok(mapped)
     }
 
-    async fn mapped_paths(&self, paths: Vec<String>) -> Vec<String> {
-        let mut out = Vec::with_capacity(paths.len());
-        for path in paths {
-            out.push(self.rewrite(&path).await);
+    /// Refuses the client's shared folder before anything under it is listed:
+    /// it holds every other download too.
+    async fn refuse_download_root(&self, path: &str, client: &ClientConfig) -> Result<(), String> {
+        let root = client.download_directory.as_deref();
+        if self
+            .downloads
+            .is_download_root(path, root)
+            .await
+            .map_err(|error| database_error(&error))?
+        {
+            return Err(format!("save_path_is_download_root:{path}"));
         }
-        out
+        Ok(())
+    }
+
+    /// The files the client names as this download's content.
+    async fn list_named_files(
+        &self,
+        download: &DownloadRecord,
+        client: &ClientConfig,
+        named: &[String],
+    ) -> Result<Vec<DownloadSourceFile>, String> {
+        let mut mapped = Vec::with_capacity(named.len());
+        for path in named {
+            self.refuse_download_root(path, client).await?;
+            mapped.push(self.rewrite(path).await?);
+        }
+        let entries = tokio::task::spawn_blocking(move || {
+            mapped
+                .iter()
+                .flat_map(|path| entry_if_exists(path))
+                .collect::<Vec<SourceEntry>>()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        if entries.is_empty() {
+            tracing::warn!(
+                download_id = %download.id,
+                listed_count = named.len(),
+                "Torrent file list resolved to no existing paths"
+            );
+            return Err(format!("scoped_files_missing:{}", named.len()));
+        }
+        Ok(source_files(entries))
     }
 
     async fn fallback_save_path(
@@ -200,31 +281,15 @@ impl DownloadsImporter {
         let Some(save_path) = save_path.filter(|p| !p.is_empty()) else {
             return Err("client_error".into());
         };
-        if shared_download_root(save_path, client.download_directory.as_deref()) {
-            return Err(format!("save_path_is_download_root:{save_path}"));
-        }
-        let mapped = self.rewrite(save_path).await;
-        let mapped_for_blocking = mapped.clone();
-        let entries = tokio::task::spawn_blocking(move || list_files_in_path(&mapped_for_blocking))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.encode())?;
-        if entries.is_empty() {
-            return Err("no_files".into());
-        }
+        self.refuse_download_root(save_path, client).await?;
+        let files = list_local(self.rewrite(save_path).await?).await?;
         tracing::info!(
             download_id = %download.id,
             save_path,
-            file_count = entries.len(),
+            file_count = files.len(),
             "Found files via save_path fallback"
         );
-        Ok(entries
-            .into_iter()
-            .map(|entry| DownloadSourceFile {
-                path: entry.path,
-                size: entry.size,
-            })
-            .collect())
+        Ok(files)
     }
 }
 
@@ -278,7 +343,7 @@ impl DownloadImporter for DownloadsImporter {
         else {
             return Ok(None);
         };
-        let config = self.client_config(row.download_client.as_deref()).await;
+        let config = self.client_config(row.download_client.as_deref()).await?;
         let metadata = row
             .metadata
             .as_deref()
@@ -314,10 +379,17 @@ impl DownloadImporter for DownloadsImporter {
         ) else {
             return Err("no_client".into());
         };
-        let Some(config) = self.client_config(Some(client_name)).await else {
+        let Some(config) = self.client_config(Some(client_name)).await? else {
             return Err("no_client".into());
         };
-        let status = self.downloads.client_status(&config, client_id).await;
+        if crate::seedbox::fetches_remotely(&config) {
+            // The client names paths on the seedbox; the files to import are
+            // the copy on this host, once there is one.
+            return match crate::seedbox::fetched_path(download.metadata.as_ref(), download.id) {
+                Some(path) => list_local(path).await,
+                None => Err("remote_fetch_pending".into()),
+            };
+        }
         let record_save_path = download
             .metadata
             .as_ref()
@@ -325,89 +397,56 @@ impl DownloadImporter for DownloadsImporter {
             .and_then(Value::as_str)
             .filter(|path| !path.is_empty());
         let fallback_path = save_path.or(record_save_path);
-        match status {
-            Ok(status) => {
-                let candidate_paths = mapped_status_paths(&status);
-                let Some(candidate_paths) = candidate_paths else {
-                    tracing::warn!(
-                        download_id = %download.id,
-                        "No save_path in client status"
-                    );
-                    return self
-                        .fallback_save_path(download, fallback_path, &config)
-                        .await;
-                };
-                if status.files.as_ref().is_some_and(|f| !f.is_empty()) {
-                    let mapped: Vec<String> = self.mapped_paths(candidate_paths).await;
-                    let mapped_clone = mapped.clone();
-                    let expanded = tokio::task::spawn_blocking(move || {
-                        mapped_clone
-                            .iter()
-                            .flat_map(|path| entry_if_exists(path))
-                            .collect::<Vec<SourceEntry>>()
-                    })
-                    .await
-                    .map_err(|e| e.to_string())?;
-                    if expanded.is_empty() {
-                        let listed = status.files.as_ref().map_or(0, Vec::len);
-                        tracing::warn!(
-                            download_id = %download.id,
-                            listed_count = listed,
-                            "Torrent file list resolved to no existing paths"
-                        );
-                        return Err(format!("scoped_files_missing:{listed}"));
-                    }
-                    return Ok(expanded
-                        .into_iter()
-                        .map(|entry| DownloadSourceFile {
-                            path: entry.path,
-                            size: entry.size,
-                        })
-                        .collect());
-                }
-                let save_path_mapped = self.rewrite(&candidate_paths[0]).await;
-                let mapped_for_blocking = save_path_mapped.clone();
-                let listed =
-                    tokio::task::spawn_blocking(move || list_files_in_path(&mapped_for_blocking))
-                        .await
-                        .map_err(|e| e.to_string())?;
-                match listed {
-                    Ok(entries) if !entries.is_empty() => Ok(entries
-                        .into_iter()
-                        .map(|entry| DownloadSourceFile {
-                            path: entry.path,
-                            size: entry.size,
-                        })
-                        .collect()),
-                    Ok(_) => Err("no_files".into()),
-                    Err(error) => {
-                        tracing::warn!(
-                            download_id = %download.id,
-                            error = %error.encode(),
-                            "Client status path listing failed, trying save_path fallback"
-                        );
-                        self.fallback_save_path(download, fallback_path, &config)
-                            .await
-                    }
-                }
-            }
+        let status = match self.downloads.client_status(&config, client_id).await {
+            Ok(status) => status,
             Err(error) => {
                 tracing::warn!(
                     download_id = %download.id,
                     %error,
                     "Client query failed, trying save_path fallback"
                 );
-                let _ = error;
+                return self
+                    .fallback_save_path(download, fallback_path, &config)
+                    .await;
+            }
+        };
+        if let Some(named) = status.files.as_deref().filter(|files| !files.is_empty()) {
+            return self.list_named_files(download, &config, named).await;
+        }
+        if config.client_type == ClientType::Qbittorrent {
+            // No content path of its own: `save_path` is the folder it shares
+            // with other torrents, and the file names could not be read.
+            tracing::warn!(download_id = %download.id, "qBittorrent named no files for a torrent");
+            return Err("client_error".into());
+        }
+        if status.save_path.is_empty() {
+            tracing::warn!(download_id = %download.id, "No save_path in client status");
+            return self
+                .fallback_save_path(download, fallback_path, &config)
+                .await;
+        }
+        self.refuse_download_root(&status.save_path, &config)
+            .await?;
+        let mapped = self.rewrite(&status.save_path).await?;
+        match list_local(mapped).await {
+            Err(error) if error != "no_files" => {
+                tracing::warn!(
+                    download_id = %download.id,
+                    %error,
+                    "Client status path listing failed, trying save_path fallback"
+                );
                 self.fallback_save_path(download, fallback_path, &config)
                     .await
             }
+            listed => listed,
         }
     }
 
-    async fn consumes_source(&self, download: &DownloadRecord) -> bool {
-        self.client_config(download.download_client.as_deref())
-            .await
-            .is_some_and(|config| config.client_type.non_seeding())
+    async fn consumes_source(&self, download: &DownloadRecord) -> Result<bool, String> {
+        let config = self
+            .client_config(download.download_client.as_deref())
+            .await?;
+        Ok(config.is_some_and(|config| config.client_type.non_seeding()))
     }
 
     async fn record_import_success(
@@ -568,7 +607,7 @@ impl DownloadImporter for DownloadsImporter {
         Ok(())
     }
 
-    async fn map_path(&self, path: &str) -> String {
+    async fn map_path(&self, path: &str) -> Result<String, String> {
         self.rewrite(path).await
     }
 
@@ -631,6 +670,9 @@ impl DownloadImporter for DownloadsImporter {
         let metadata = metadata.to_string();
         self.downloads
             .update_download_in(txn, row, |active| {
+                // The file is at its new title, so an earlier attempt's
+                // failure no longer describes the download.
+                crate::import_jobs::clear_import_failure(active);
                 active.metadata = Set(Some(metadata));
             })
             .await

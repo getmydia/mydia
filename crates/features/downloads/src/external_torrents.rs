@@ -16,6 +16,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use mydia_core::error_report::{ErrorReport, ErrorReporter, StackFrame, panic_message};
 use mydia_library::Library;
+use mydia_library::imports::MEDIA_IMPORT;
 use mydia_release_parser::{MediaType, ParsedFileInfo};
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
@@ -28,6 +29,7 @@ use crate::error::DownloadsError;
 use crate::events::ExternalScanUpdated;
 use crate::external_policy::{self, Decision};
 use crate::history::NewDownload;
+use crate::import_jobs::whole_import_args;
 use crate::model::{ClientConfig, ClientType, DownloadState, DownloadStatus, ListOptions};
 use crate::release_intake::parse_release;
 use crate::service::Downloads;
@@ -323,9 +325,9 @@ impl Downloads {
             self.forget_external_torrent(&torrent.id);
         }
         let download = created?;
-        self.enqueue_matched_import(&download, Some(&torrent.save_path))
-            .await?;
-        Ok(download)
+        let args = whole_import_args(download.id.0, Some(&torrent.save_path));
+        self.replace_download_job(download, &MEDIA_IMPORT, args, |_| {})
+            .await
     }
 
     /// `Queue.remove_external_torrent/2`: removes a torrent without a download

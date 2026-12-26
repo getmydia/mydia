@@ -362,6 +362,56 @@ async fn get_info(
     http::json_body(&reply)
 }
 
+/// The torrent's files under `save_path`, without the deselected ones.
+async fn torrent_files(
+    config: &AdapterConfig,
+    client_id: &str,
+    save_path: &str,
+) -> Result<Vec<String>, ClientError> {
+    let request = http::request(Method::Get, endpoint(config, "/api/v2/torrents/files"))
+        .query("hash", client_id);
+    let reply = send_authed(config, request).await?;
+    if !(200..300).contains(&reply.status) {
+        return Err(http::status_error(&reply, "Failed to list torrent files"));
+    }
+    let body = http::json_body(&reply)?;
+    let entries = body
+        .as_array()
+        .ok_or_else(|| ClientError::parse_error("Unexpected /torrents/files response body"))?;
+    Ok(entries
+        .iter()
+        // Priority 0 is a file that is not downloaded.
+        .filter(|entry| entry.get("priority").and_then(Value::as_i64) != Some(0))
+        .filter_map(|entry| entry.get("name").and_then(Value::as_str))
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            format!(
+                "{}/{}",
+                save_path.trim_end_matches('/'),
+                name.trim_start_matches('/')
+            )
+        })
+        .collect())
+}
+
+/// The files of a torrent that names no content path of its own: one without a
+/// top folder reports the shared save path, which must not be taken for its
+/// content. `None` when the client does not say (an unfinished magnet, a
+/// failed request).
+async fn own_files(
+    config: &AdapterConfig,
+    client_id: &str,
+    save_path: &str,
+) -> Option<Vec<String>> {
+    match torrent_files(config, client_id, save_path).await {
+        Ok(files) => (!files.is_empty()).then_some(files),
+        Err(error) => {
+            tracing::warn!(client_id, %error, "Could not list the files of a torrent without a folder");
+            None
+        }
+    }
+}
+
 /// `QBittorrent.verify_torrent_present/3`: qBittorrent answers "Ok." even when
 /// it silently drops bad input, so poll `/api/v2/torrents/info?hashes=<hash>`
 /// (Elixir default 5 attempts, 250ms apart) and fail the add when the torrent
@@ -482,7 +532,13 @@ impl DownloadClient for QBittorrent {
     ) -> Result<DownloadStatus, ClientError> {
         let body = get_info(config, vec![("hashes".to_owned(), client_id.to_owned())]).await?;
         match body.as_array().and_then(|items| items.first()) {
-            Some(torrent) => Ok(parse_torrent_status(torrent)),
+            Some(torrent) => {
+                let mut status = parse_torrent_status(torrent);
+                if status.files.is_none() && !status.save_path.is_empty() {
+                    status.files = own_files(config, client_id, &status.save_path).await;
+                }
+                Ok(status)
+            }
             None => Err(ClientError::not_found("Torrent not found")),
         }
     }
@@ -567,28 +623,7 @@ impl DownloadClient for QBittorrent {
             .and_then(Value::as_str)
             .filter(|v| !v.is_empty())
             .ok_or_else(|| ClientError::parse_error("Torrent reported no save_path"))?;
-        let request = http::request(Method::Get, endpoint(config, "/api/v2/torrents/files"))
-            .query("hash", client_id);
-        let reply = send_authed(config, request).await?;
-        if !(200..300).contains(&reply.status) {
-            return Err(http::status_error(&reply, "Failed to list torrent files"));
-        }
-        let body = http::json_body(&reply)?;
-        let entries = body
-            .as_array()
-            .ok_or_else(|| ClientError::parse_error("Unexpected /torrents/files response body"))?;
-        Ok(entries
-            .iter()
-            .filter_map(|entry| entry.get("name").and_then(Value::as_str))
-            .filter(|name| !name.is_empty())
-            .map(|name| {
-                format!(
-                    "{}/{}",
-                    save_path.trim_end_matches('/'),
-                    name.trim_start_matches('/')
-                )
-            })
-            .collect())
+        torrent_files(config, client_id, save_path).await
     }
 
     async fn set_share_limits(

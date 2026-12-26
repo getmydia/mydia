@@ -560,6 +560,153 @@ async fn movie_import_places_file_and_updates_download() {
     }
 }
 
+/// Recording the import comes before anything that lets go of the torrent, and
+/// a failure to record it fails the attempt, so the import runs again.
+#[tokio::test]
+async fn an_import_that_cannot_be_recorded_fails_and_keeps_the_torrent() {
+    for backend in backends() {
+        for targeted in [false, true] {
+            let label = format!("{backend:?} targeted: {targeted}");
+            let e = env(backend, "movies").await;
+            let fx = Fixture::new(&e.db);
+            let movie = fx
+                .insert_movie(Item::new("Harbor Lights").year(1999).library(e.lp_id))
+                .await;
+            let download_id = Uuid::new_v4();
+            e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+            e.importer.set_consumes(true);
+            let source = write_source(&e, "Harbor.Lights.1999.1080p.x264.mkv", b"video-bytes");
+            e.importer.set_files(vec![source.clone()]);
+            let mut args = json!({"download_id": download_id, "partial": false});
+            if targeted {
+                args["target_files"] = json!([{"path": source.path}]);
+            }
+
+            e.importer.state.lock().unwrap().fail_import_success = true;
+            let outcome = e.perform(args.clone(), 1, 1000).await;
+            assert!(matches!(outcome, Outcome::Error(_)), "{label}: {outcome:?}");
+            {
+                let state = e.importer.state.lock().unwrap();
+                assert!(!state.removed_from_client, "{label}");
+                assert_eq!(state.failures.len(), 1, "{label}");
+                assert!(!state.failures[0].1.terminal, "{label}");
+            }
+            assert!(std::path::Path::new(&source.path).exists(), "{label}");
+
+            // The next attempt finds the file in place and finishes.
+            e.importer.state.lock().unwrap().fail_import_success = false;
+            let outcome = e.perform(args, 2, 1000).await;
+            assert_eq!(outcome, Outcome::Ok, "{label}");
+            let state = e.importer.state.lock().unwrap();
+            assert_eq!(state.successes.len(), 1, "{label}");
+            if !targeted {
+                assert!(state.removed_after_import, "{label}");
+            }
+            drop(state);
+            let files = e.query("SELECT relative_path FROM media_files").await;
+            assert_eq!(files.len(), 1, "{label}");
+        }
+    }
+}
+
+/// The retry finds the episodes the failed attempt placed and finishes with
+/// them. An episode another download filled stays skipped.
+#[tokio::test]
+async fn a_season_pack_that_could_not_be_recorded_finishes_on_the_retry() {
+    for backend in backends() {
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = Item::new("Quiet Harbor").library(e.lp_id);
+        let show = fx.insert_show(show).await;
+        for number in 1..=2 {
+            fx.insert_episode_with(show, &Episode::new(1, number)).await;
+        }
+        let files = vec![
+            write_source(&e, "Quiet.Harbor.S01E01.1080p.mkv", b"episode-one"),
+            write_source(&e, "Quiet.Harbor.S01E02.1080p.mkv", b"episode-two!"),
+        ];
+        let pack = |id: Uuid| {
+            let mut rec = record(id, Some(show), None);
+            rec.metadata = Some(json!({"season_pack": true, "season_number": 1}));
+            rec
+        };
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(pack(download_id));
+        e.importer.set_files(files.clone());
+        let args = json!({"download_id": download_id, "partial": false});
+
+        e.importer.state.lock().unwrap().fail_import_success = true;
+        let outcome = e.perform(args.clone(), 1, 1000).await;
+        assert!(matches!(outcome, Outcome::Error(_)), "{backend:?}");
+        e.importer.state.lock().unwrap().fail_import_success = false;
+        let outcome = e.perform(args, 2, 1000).await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        assert_eq!(e.importer.state.lock().unwrap().successes.len(), 1);
+        let rows = e.query("SELECT id FROM media_files").await;
+        assert_eq!(rows.len(), 2, "{backend:?}");
+
+        let other = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(pack(other));
+        let args = json!({"download_id": other, "partial": false});
+        let outcome = e.perform(args, 1, 1000).await;
+        assert!(matches!(outcome, Outcome::Error(_)), "{backend:?}");
+        assert_eq!(e.importer.state.lock().unwrap().successes.len(), 1);
+    }
+}
+
+/// Neither is a verdict about the files: one waits for them, the other asks
+/// again.
+#[tokio::test]
+async fn an_unfetched_download_waits_and_unreadable_settings_are_retried() {
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, None, None));
+        let args = json!({"download_id": download_id, "partial": false});
+
+        e.importer.set_list_error("remote_fetch_pending");
+        let outcome = e.perform(args.clone(), 5, 1000).await;
+        assert_eq!(outcome, Outcome::Snooze(300), "{backend:?}");
+        assert!(e.importer.state.lock().unwrap().failures.is_empty());
+
+        // The fifth attempt, past the third that ends a "client removed".
+        e.importer.set_list_error("database_error");
+        let outcome = e.perform(args.clone(), 5, 1000).await;
+        assert_eq!(outcome, Outcome::Error(":database_error".into()));
+        e.importer.state.lock().unwrap().consumes_error = Some("database_error".into());
+        let outcome = e.perform(args, 5, 1000).await;
+        assert_eq!(outcome, Outcome::Error(":database_error".into()));
+        let state = e.importer.state.lock().unwrap();
+        assert_eq!(state.failures.len(), 2, "{backend:?}");
+        assert!(state.failures.iter().all(|(_, failure)| !failure.terminal));
+    }
+}
+
+/// An early import a stopped server left `executing` runs nowhere, so the full
+/// import must not wait for it.
+#[tokio::test]
+async fn a_left_behind_early_import_does_not_hold_the_full_import() {
+    for backend in backends() {
+        let e = env(backend, "movies").await;
+        let fx = Fixture::new(&e.db);
+        let movie = fx
+            .insert_movie(Item::new("Harbor Lights").year(1999).library(e.lp_id))
+            .await;
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(record(download_id, Some(movie), None));
+        let source = write_source(&e, "Harbor.Lights.1999.1080p.x264.mkv", b"video-bytes");
+        e.importer.set_files(vec![source]);
+        let early = MEDIA_IMPORT.new_job(json!({"download_id": download_id, "partial": true}));
+        let early = e.jobs.insert(early).await.unwrap().job.id;
+        let sql = format!("UPDATE oban_jobs SET state = 'executing' WHERE id = {early}");
+        execute_all(&e.db, &[&sql]).await;
+
+        let args = json!({"download_id": download_id, "partial": false});
+        assert_eq!(e.perform(args, 1, 1000).await, Outcome::Ok, "{backend:?}");
+        assert_eq!(e.importer.state.lock().unwrap().successes.len(), 1);
+    }
+}
+
 #[tokio::test]
 async fn tv_episode_resolves_and_unresolved_files_are_flagged() {
     for backend in backends() {

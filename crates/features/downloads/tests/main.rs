@@ -56,6 +56,9 @@ mod health;
 #[path = "history.rs"]
 mod history;
 
+#[path = "import_jobs.rs"]
+mod import_jobs;
+
 #[path = "importer.rs"]
 mod importer;
 

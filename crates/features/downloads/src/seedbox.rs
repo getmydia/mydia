@@ -7,7 +7,7 @@
 //! completion; `completed_at` is deliberately left nil for `DownloadMonitor`.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -22,8 +22,9 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _, AsyncWriteExt as _};
 use uuid::Uuid;
 
+use crate::clients::adapter_for;
 use crate::entities::downloads;
-use crate::model::{ClientConfig, DownloadState, DownloadStatus};
+use crate::model::{ClientConfig, ClientType, DownloadState, DownloadStatus};
 use crate::service::Downloads;
 
 const MAX_RETRIES: u32 = 3;
@@ -155,17 +156,27 @@ fn delete_after_transfer(remote_fetch: &Value) -> bool {
         .is_some_and(|value| value == &Value::Bool(true) || value.as_str() == Some("true"))
 }
 
-fn remote_path(status: &DownloadStatus, remote_fetch: &Value) -> String {
+/// `path`, as the client reports it, on the SFTP side.
+fn strip_prefix(path: &str, remote_fetch: &Value) -> String {
     match remote_fetch
         .get("remote_path_prefix")
         .and_then(Value::as_str)
     {
-        Some(prefix) if !prefix.is_empty() => status
-            .save_path
-            .strip_prefix(prefix)
-            .unwrap_or(&status.save_path)
-            .to_owned(),
-        _ => status.save_path.clone(),
+        Some(prefix) if !prefix.is_empty() => path.strip_prefix(prefix).unwrap_or(path).to_owned(),
+        _ => path.to_owned(),
+    }
+}
+
+/// The torrent's own paths, as the client's status names them. `save_path` is
+/// the torrent's folder or file for most clients, but the folder it shares
+/// with other torrents for rTorrent and rqbit, which name its content in
+/// `files`. Empty when the status does not say: always for qBittorrent, whose
+/// `content_path` is a folder that torrents of the same name share.
+fn own_paths(client_type: ClientType, status: &DownloadStatus) -> Vec<String> {
+    match client_type {
+        ClientType::Qbittorrent => Vec::new(),
+        ClientType::Rtorrent | ClientType::Rqbit => status.files.clone().unwrap_or_default(),
+        _ => vec![status.save_path.clone()],
     }
 }
 
@@ -176,11 +187,23 @@ fn row_metadata(row: &downloads::Model) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-fn local_save_path(row: &downloads::Model) -> Option<String> {
-    row_metadata(row)
+/// Whether finished downloads of this client are fetched from its host.
+pub(crate) fn fetches_remotely(config: &ClientConfig) -> bool {
+    remote_fetch_config(config).is_some()
+}
+
+/// The local copy of a fetched download: a `save_path` that [`finalize`] wrote,
+/// which ends in the download's id. Any other one is the client's own, stored
+/// when a torrent was adopted, and says nothing about a copy on this host.
+pub(crate) fn fetched_path(metadata: Option<&Value>, download_id: Uuid) -> Option<String> {
+    metadata?
         .get("save_path")
         .and_then(Value::as_str)
-        .filter(|path| !path.is_empty())
+        .filter(|path| {
+            Path::new(path)
+                .file_name()
+                .is_some_and(|name| name.to_str() == Some(download_id.to_string().as_str()))
+        })
         .map(str::to_owned)
 }
 
@@ -217,12 +240,15 @@ impl Downloads {
             let Some(status) = torrents.get_mut(&id) else {
                 continue;
             };
-            if let Some(local_save_path) = local_save_path(row) {
-                status.save_path = local_save_path;
-            } else if !matches!(
+            // A finished torrent stopped in the client is as complete as a
+            // seeding one: the monitor would start its import.
+            let finished = matches!(
                 status.state,
                 DownloadState::Completed | DownloadState::Seeding
-            ) {
+            ) || (status.state == DownloadState::Paused && status.progress >= 100.0);
+            if let Some(local_path) = fetched_path(Some(&row_metadata(row)), row.id.0) {
+                status.save_path = local_path;
+            } else if !finished {
                 // Remote torrent still downloading/paused: keep its status.
             } else if row.import_failed_at.is_some() {
                 status.state = DownloadState::Error;
@@ -237,25 +263,26 @@ impl Downloads {
                 status.downloaded = bytes;
                 status.progress = progress;
             } else {
-                if self.seedbox.count_running(&client_name) < max_concurrent {
-                    let remote = remote_path(status, &remote_fetch);
-                    if self.seedbox.claim(row.id.0, &client_name) {
-                        let state = FetchState {
-                            download_id: row.id.0,
-                            client_name: client_name.clone(),
-                            remote_fetch: remote_fetch.clone(),
-                            remote_path: remote,
-                            download_directory: download_directory.clone(),
-                            max_retries: MAX_RETRIES,
-                            retry_delay_base_ms: RETRY_DELAY_BASE_MS,
-                        };
-                        let guard = self.seedbox.guard(row.id.0);
-                        let downloads = self.clone();
-                        tokio::spawn(async move {
-                            let _guard = guard;
-                            run_fetcher(&downloads, state).await;
-                        });
-                    }
+                if self.seedbox.count_running(&client_name) < max_concurrent
+                    && self.seedbox.claim(row.id.0, &client_name)
+                {
+                    let state = FetchState {
+                        download_id: row.id.0,
+                        client: config.clone(),
+                        client_id: id.clone(),
+                        remote_fetch: remote_fetch.clone(),
+                        shared_folder: status.save_path.clone(),
+                        own_paths: own_paths(config.client_type, status),
+                        download_directory: download_directory.clone(),
+                        max_retries: MAX_RETRIES,
+                        retry_delay_base_ms: RETRY_DELAY_BASE_MS,
+                    };
+                    let guard = self.seedbox.guard(row.id.0);
+                    let downloads = self.clone();
+                    tokio::spawn(async move {
+                        let _guard = guard;
+                        run_fetcher(&downloads, state).await;
+                    });
                 }
                 status.state = DownloadState::Queued;
                 status.progress = 0.0;
@@ -274,10 +301,14 @@ impl Downloads {
 #[derive(Clone)]
 struct FetchState {
     download_id: Uuid,
-    #[expect(dead_code, reason = "kept with the Elixir fetcher state shape")]
-    client_name: String,
+    client: ClientConfig,
+    client_id: String,
     remote_fetch: Value,
-    remote_path: String,
+    /// The client's `save_path`; what `own_paths` has below it keeps its
+    /// layout in the local copy.
+    shared_folder: String,
+    /// See [`own_paths`].
+    own_paths: Vec<String>,
     download_directory: Option<String>,
     max_retries: u32,
     retry_delay_base_ms: u64,
@@ -323,13 +354,57 @@ async fn run_attempt(downloads: &Downloads, state: &FetchState) -> Attempt {
         Ok(remote) => remote,
         Err(error) => return Attempt::Failed(error),
     };
-    match transfer_all(remote.as_ref(), state, downloads).await {
-        Ok(()) => {
-            maybe_delete_remote(remote.as_ref(), state).await;
-            finalize(downloads, state, download_directory).await
-        }
-        Err(error) => Attempt::Failed(error),
+    let paths = match source_paths(downloads, state).await {
+        Ok(paths) => paths,
+        Err(error) => return Attempt::Failed(error),
+    };
+    fetch(
+        remote.as_ref(),
+        state,
+        &paths,
+        downloads,
+        download_directory,
+    )
+    .await
+}
+
+/// Copies `paths` and records where the copy is. The remote source goes last:
+/// nothing would lead back to the copy if recording it failed after that.
+async fn fetch(
+    remote: &dyn RemoteFs,
+    state: &FetchState,
+    paths: &[String],
+    downloads: &Downloads,
+    download_directory: &str,
+) -> Attempt {
+    if let Err(error) = transfer_all(remote, state, paths, downloads).await {
+        return Attempt::Failed(error);
     }
+    let attempt = finalize(downloads, state, download_directory).await;
+    if matches!(attempt, Attempt::Done) {
+        maybe_delete_remote(remote, state, paths).await;
+    }
+    attempt
+}
+
+/// The remote paths to fetch, and to delete afterwards. When the status did not
+/// name them the client is asked for the torrent's files; the folder it shares
+/// with other torrents never stands in for them.
+async fn source_paths(downloads: &Downloads, state: &FetchState) -> Result<Vec<String>, String> {
+    let mut paths = state.own_paths.clone();
+    if paths.is_empty() {
+        paths = adapter_for(state.client.client_type)
+            .list_files(&downloads.adapter_config(&state.client), &state.client_id)
+            .await
+            .map_err(|error| format!("list_files_failed: {error}"))?;
+    }
+    if paths.is_empty() || paths.iter().any(String::is_empty) {
+        return Err("client named no files".to_owned());
+    }
+    Ok(paths
+        .iter()
+        .map(|path| strip_prefix(path, &state.remote_fetch))
+        .collect())
 }
 
 async fn finalize(downloads: &Downloads, state: &FetchState, download_directory: &str) -> Attempt {
@@ -378,36 +453,44 @@ async fn fail_download(downloads: &Downloads, download_id: Uuid, reason: &str) {
 async fn transfer_all(
     remote: &dyn RemoteFs,
     state: &FetchState,
+    paths: &[String],
     downloads: &Downloads,
 ) -> Result<(), String> {
-    match remote.metadata(&state.remote_path).await? {
-        RemoteEntry::File { size } => {
-            let filename = Path::new(&state.remote_path)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or_else(|| "remote path has no filename".to_owned())?;
-            let local_path = local_final_path(state, filename)?;
-            transfer_file(
-                remote,
-                &state.remote_path,
-                &local_path,
-                size,
-                state,
-                downloads,
-            )
-            .await
-        }
-        RemoteEntry::Dir => {
-            let entries =
-                list_files_recursive(remote, &state.remote_path, &state.remote_path).await?;
-            for (remote_file, relative_path, size) in entries {
-                let local_path = local_final_path(state, &relative_path)?;
-                transfer_file(remote, &remote_file, &local_path, size, state, downloads).await?;
+    let shared_folder = strip_prefix(&state.shared_folder, &state.remote_fetch);
+    for path in paths {
+        // Several paths keep their places under the shared folder, so files of
+        // the same name in different folders stay apart. A single one is the
+        // whole download: a file by its name, a folder by its content.
+        let place = if paths.len() > 1 {
+            path.strip_prefix(shared_folder.trim_end_matches('/'))
+                .and_then(|rest| rest.strip_prefix('/'))
+        } else {
+            None
+        };
+        match remote.metadata(path).await? {
+            RemoteEntry::File { size } => {
+                let name = place
+                    .or_else(|| Path::new(path).file_name().and_then(|name| name.to_str()))
+                    .ok_or_else(|| "remote path has no filename".to_owned())?;
+                let local_path = local_final_path(state, name)?;
+                transfer_file(remote, path, &local_path, size, state, downloads).await?;
             }
-            Ok(())
+            RemoteEntry::Dir => {
+                for (remote_file, relative_path, size) in
+                    list_files_recursive(remote, path, path).await?
+                {
+                    let relative_path = place.map_or(relative_path.clone(), |dir| {
+                        join_remote(dir, &relative_path)
+                    });
+                    let local_path = local_final_path(state, &relative_path)?;
+                    transfer_file(remote, &remote_file, &local_path, size, state, downloads)
+                        .await?;
+                }
+            }
+            RemoteEntry::Other => return Err("unsupported remote path type".to_owned()),
         }
-        RemoteEntry::Other => Err("unsupported remote path type".to_owned()),
     }
+    Ok(())
 }
 
 async fn list_files_recursive(
@@ -555,16 +638,40 @@ async fn update_bytes_pulled(downloads: &Downloads, download_id: Uuid, bytes: i6
         .await;
 }
 
-async fn maybe_delete_remote(remote: &dyn RemoteFs, state: &FetchState) {
+async fn maybe_delete_remote(remote: &dyn RemoteFs, state: &FetchState, paths: &[String]) {
     if !delete_after_transfer(&state.remote_fetch) {
         return;
     }
-    if let Err(error) = delete_remote_recursive(remote, &state.remote_path).await {
-        tracing::warn!(
-            download_id = %state.download_id,
-            %error,
-            "Seedbox remote cleanup failed (local transfer already verified)"
-        );
+    for path in paths {
+        if let Err(error) = delete_remote_recursive(remote, path).await {
+            tracing::warn!(
+                download_id = %state.download_id,
+                %error,
+                "Seedbox remote cleanup failed (local transfer already verified)"
+            );
+        }
+    }
+    let shared_folder = strip_prefix(&state.shared_folder, &state.remote_fetch);
+    for path in paths {
+        delete_empty_parents(remote, path, shared_folder.trim_end_matches('/')).await;
+    }
+}
+
+/// Deletes the folders of a deleted `path` that nothing is left in, up to the
+/// shared folder.
+async fn delete_empty_parents(remote: &dyn RemoteFs, path: &str, shared_folder: &str) {
+    let mut path = path;
+    while let Some((parent, _)) = path.rsplit_once('/') {
+        let below = parent
+            .strip_prefix(shared_folder)
+            .is_some_and(|rest| rest.starts_with('/'));
+        if !below
+            || !matches!(remote.list_dir(parent).await, Ok(names) if names.iter().all(|name| name == "." || name == ".."))
+            || remote.delete_dir(parent).await.is_err()
+        {
+            return;
+        }
+        path = parent;
     }
 }
 
@@ -593,6 +700,13 @@ fn local_final_path(state: &FetchState, filename: &str) -> Result<PathBuf, Strin
         .download_directory
         .as_deref()
         .ok_or_else(|| "missing download_directory".to_owned())?;
+    // The remote side names these; none may lead out of the download's folder.
+    if !Path::new(filename)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return Err(format!("unsafe remote path: {filename}"));
+    }
     Ok(local_download_dir(directory, state.download_id).join(filename))
 }
 
@@ -860,7 +974,7 @@ mod tests {
         ClientConfig {
             id: "c1".to_owned(),
             name: "qbit".to_owned(),
-            client_type: crate::model::ClientType::Qbittorrent,
+            client_type: ClientType::Qbittorrent,
             enabled: true,
             priority: 1,
             host: Some("qbit.local".to_owned()),
@@ -915,19 +1029,16 @@ mod tests {
             &json!({"delete_after_transfer": "true"})
         ));
 
-        let mut status = status("x", DownloadState::Completed, "/jail/downloads/complete/X");
+        let path = "/jail/downloads/complete/X";
         assert_eq!(
-            remote_path(&status, &json!({"remote_path_prefix": "/jail"})),
+            strip_prefix(path, &json!({"remote_path_prefix": "/jail"})),
             "/downloads/complete/X"
         );
+        assert_eq!(strip_prefix(path, &json!({"remote_path_prefix": ""})), path);
+        let path = "/downloads/complete/Y";
         assert_eq!(
-            remote_path(&status, &json!({"remote_path_prefix": ""})),
-            "/jail/downloads/complete/X"
-        );
-        status.save_path = "/downloads/complete/Y".to_owned();
-        assert_eq!(
-            remote_path(&status, &json!({"remote_path_prefix": "/jail"})),
-            "/downloads/complete/Y"
+            strip_prefix(path, &json!({"remote_path_prefix": "/jail"})),
+            path
         );
     }
 
@@ -940,7 +1051,23 @@ mod tests {
                 title: "Local".to_owned(),
                 download_client: Some("qbit".to_owned()),
                 download_client_id: Some("local".to_owned()),
-                metadata: Some(json!({"save_path": "/local/done"})),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let fetched = format!("/local/{}", local.id.0);
+        let metadata = json!({"save_path": fetched}).to_string();
+        let local = service
+            .update_download(local, |active| active.metadata = Set(Some(metadata)))
+            .await
+            .unwrap();
+        // Adopted from the client, stopped there after it finished.
+        let adopted = service
+            .create_download(crate::history::NewDownload {
+                title: "Adopted".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("adopted".to_owned()),
+                metadata: Some(json!({"save_path": "/remote/adopted"})),
                 ..Default::default()
             })
             .await
@@ -1004,6 +1131,9 @@ mod tests {
             "local".to_owned(),
             status("local", DownloadState::Completed, "/remote/local"),
         );
+        let mut stopped = status("adopted", DownloadState::Paused, "/remote/adopted");
+        stopped.progress = 100.0;
+        torrents.insert("adopted".to_owned(), stopped);
         torrents.insert(
             "failed".to_owned(),
             status("failed", DownloadState::Seeding, "/remote/failed"),
@@ -1026,8 +1156,9 @@ mod tests {
         );
         service.apply_remote_fetch(&config, &mut torrents, &rows);
 
-        assert_eq!(torrents["local"].save_path, "/local/done");
+        assert_eq!(torrents["local"].save_path, fetched);
         assert_eq!(torrents["local"].state, DownloadState::Completed);
+        assert_eq!(torrents["adopted"].state, DownloadState::Queued);
         assert_eq!(torrents["failed"].state, DownloadState::Error);
         // max_concurrent_transfers 0 suppresses the claim but still holds the
         // torrent in queued until a slot exists.
@@ -1041,7 +1172,7 @@ mod tests {
         assert_eq!(torrents["running"].downloaded, 50);
         assert_eq!(torrents["running"].progress, 25.0);
         assert_eq!(service.seedbox.count_running("qbit"), 1);
-        let _ = (local, downloading);
+        let _ = (local, adopted, downloading);
     }
 
     struct FakeRemote {
@@ -1070,6 +1201,14 @@ mod tests {
                         .collect(),
                 ),
                 deleted: Mutex::new(Vec::new()),
+            }
+        }
+
+        /// Removes `path` from its folder's listing.
+        fn unlist(&self, path: &str) {
+            let (parent, name) = path.rsplit_once('/').unwrap();
+            if let Some(names) = self.dirs.lock().unwrap().get_mut(parent) {
+                names.retain(|listed| listed != name);
             }
         }
     }
@@ -1137,15 +1276,119 @@ mod tests {
 
         async fn delete_file(&self, path: &str) -> Result<(), String> {
             self.files.lock().unwrap().remove(path);
+            self.unlist(path);
             self.deleted.lock().unwrap().push(path.to_owned());
             Ok(())
         }
 
         async fn delete_dir(&self, path: &str) -> Result<(), String> {
             self.dirs.lock().unwrap().remove(path);
+            self.unlist(path);
             self.deleted.lock().unwrap().push(path.to_owned());
             Ok(())
         }
+    }
+
+    fn fetch_state(
+        download_id: Uuid,
+        remote_fetch: &Value,
+        directory: &Path,
+        own_paths: &[String],
+    ) -> FetchState {
+        FetchState {
+            download_id,
+            client: client_config(remote_fetch),
+            client_id: "hash".to_owned(),
+            remote_fetch: remote_fetch.clone(),
+            shared_folder: "/remote".to_owned(),
+            own_paths: own_paths.to_vec(),
+            download_directory: Some(directory.display().to_string()),
+            max_retries: 0,
+            retry_delay_base_ms: 0,
+        }
+    }
+
+    #[test]
+    fn only_a_torrents_own_paths_are_fetched() {
+        let mut shared = status("x", DownloadState::Completed, "/remote");
+        for client_type in [ClientType::Rtorrent, ClientType::Rqbit] {
+            shared.files = None;
+            assert!(own_paths(client_type, &shared).is_empty());
+            shared.files = Some(vec!["/remote/Release".to_owned()]);
+            assert_eq!(own_paths(client_type, &shared), ["/remote/Release"]);
+        }
+        // Another torrent of the same name can have files in that folder.
+        assert!(own_paths(ClientType::Qbittorrent, &shared).is_empty());
+        let own = status("x", DownloadState::Completed, "/remote/Release");
+        assert_eq!(
+            own_paths(ClientType::Transmission, &own),
+            ["/remote/Release"]
+        );
+    }
+
+    /// A torrent without a folder of its own: its files sit in the folder every
+    /// download shares, next to another one's.
+    #[tokio::test]
+    async fn other_downloads_in_the_shared_folder_are_left_alone() {
+        let (service, _db, _clock) = service().await;
+        let dir = tempfile::tempdir().unwrap();
+        let new = crate::history::NewDownload {
+            title: "Loose".to_owned(),
+            ..Default::default()
+        };
+        let download = service.create_download(new).await.unwrap();
+        let remote_fetch = json!({"enabled": true, "delete_after_transfer": true});
+        let paths = ["/remote/one/a.mkv".to_owned(), "/remote/two/a.mkv".into()];
+        let deleted = ["/remote/one/a.mkv", "/remote/two/a.mkv", "/remote/two"];
+        let state = fetch_state(download.id.0, &remote_fetch, dir.path(), &paths);
+        let remote = FakeRemote::new(
+            &[
+                ("/remote/one/a.mkv", b"first"),
+                ("/remote/two/a.mkv", b"second"),
+                ("/remote/one/b.mkv", b"not ours"),
+                ("/remote/other.mkv", b"not ours"),
+            ],
+            &[
+                ("/remote", &["one", "two", "other.mkv"]),
+                ("/remote/one", &["a.mkv", "b.mkv"]),
+                ("/remote/two", &["a.mkv"]),
+            ],
+        );
+        let directory = dir.path().display().to_string();
+
+        // Without the row there is no copy to find, so the source stays.
+        let gone = fetch_state(Uuid::new_v4(), &remote_fetch, dir.path(), &paths);
+        let attempt = fetch(&remote, &gone, &paths, &service, &directory).await;
+        assert!(matches!(attempt, Attempt::Deleted));
+        assert!(remote.deleted.lock().unwrap().is_empty());
+
+        let attempt = fetch(&remote, &state, &paths, &service, &directory).await;
+        assert!(matches!(attempt, Attempt::Done));
+        let local = dir.path().join(download.id.0.to_string());
+        assert_eq!(std::fs::read(local.join("one/a.mkv")).unwrap(), b"first");
+        assert_eq!(std::fs::read(local.join("two/a.mkv")).unwrap(), b"second");
+        assert!(!local.join("one/b.mkv").exists());
+        assert!(!local.join("other.mkv").exists());
+        assert_eq!(*remote.deleted.lock().unwrap(), deleted);
+
+        assert!(local_final_path(&state, "../other.mkv").is_err());
+        assert!(local_final_path(&state, "/etc/passwd").is_err());
+    }
+
+    #[tokio::test]
+    async fn a_client_that_names_no_files_is_never_given_the_shared_folder() {
+        let (service, _db, _clock) = service().await;
+        let dir = tempfile::tempdir().unwrap();
+        let remote_fetch = json!({"enabled": true, "remote_path_prefix": "/jail"});
+        let mut state = fetch_state(Uuid::new_v4(), &remote_fetch, dir.path(), &[]);
+        // rTorrent has no file listing to fall back on.
+        state.client.client_type = ClientType::Rtorrent;
+        assert!(source_paths(&service, &state).await.is_err());
+        state.own_paths = vec!["/jail/remote/Release".to_owned()];
+        assert_eq!(
+            source_paths(&service, &state).await.unwrap(),
+            ["/remote/Release"]
+        );
     }
 
     #[tokio::test]
@@ -1165,15 +1408,9 @@ mod tests {
         std::fs::create_dir_all(local_dir.join("sub")).unwrap();
         // Resume: a `.part` with the first five bytes already present.
         std::fs::write(local_dir.join("sub/a.mkv.part"), b"hello").unwrap();
-        let state = FetchState {
-            download_id: download.id.0,
-            client_name: "qbit".to_owned(),
-            remote_fetch: json!({"enabled": true, "delete_after_transfer": true}),
-            remote_path: "/remote/Release".to_owned(),
-            download_directory: Some(dir.path().display().to_string()),
-            max_retries: 0,
-            retry_delay_base_ms: 0,
-        };
+        let remote_fetch = json!({"enabled": true, "delete_after_transfer": true});
+        let paths = ["/remote/Release".to_owned()];
+        let state = fetch_state(download.id.0, &remote_fetch, dir.path(), &paths);
         let remote = FakeRemote::new(
             &[
                 ("/remote/Release/sub/a.mkv", b"hello world"),
@@ -1184,7 +1421,9 @@ mod tests {
                 ("/remote/Release/sub", &["a.mkv"]),
             ],
         );
-        transfer_all(&remote, &state, &service).await.unwrap();
+        transfer_all(&remote, &state, &paths, &service)
+            .await
+            .unwrap();
         assert_eq!(
             std::fs::read(local_dir.join("sub/a.mkv")).unwrap(),
             b"hello world"
@@ -1194,7 +1433,7 @@ mod tests {
         let row = service.get_download(download.id.0).await.unwrap().unwrap();
         assert_eq!(row.bytes_pulled, Some(6));
 
-        maybe_delete_remote(&remote, &state).await;
+        maybe_delete_remote(&remote, &state, &paths).await;
         let deleted = remote.deleted.lock().unwrap().clone();
         assert!(deleted.contains(&"/remote/Release/sub/a.mkv".to_owned()));
         assert!(deleted.contains(&"/remote/Release/b.mkv".to_owned()));
@@ -1226,15 +1465,8 @@ mod tests {
             })
             .await
             .unwrap();
-        let state = FetchState {
-            download_id: download.id.0,
-            client_name: "qbit".to_owned(),
-            remote_fetch: json!({"enabled": true}),
-            remote_path: "/remote/file.mkv".to_owned(),
-            download_directory: Some(dir.path().display().to_string()),
-            max_retries: 0,
-            retry_delay_base_ms: 0,
-        };
+        let paths = ["/remote/file.mkv".to_owned()];
+        let state = fetch_state(download.id.0, &json!({"enabled": true}), dir.path(), &paths);
         let remote = FakeRemote::new(&[("/remote/file.mkv", b"short")], &[]);
         // Report a larger size than the body streams.
         remote

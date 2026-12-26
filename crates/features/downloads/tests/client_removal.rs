@@ -24,7 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::Duration;
-use common::{ctx, make_job, spawn_router};
+use common::{ctx, make_job, rtorrent_multicall, spawn_router};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::backends;
 use mydia_db::types::UtcSeconds;
@@ -98,14 +98,6 @@ fn rtorrent_xml(inner: &str) -> Response {
         .into_response()
 }
 
-fn rtorrent_value(text: &str) -> String {
-    if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
-        format!("<value><i8>{text}</i8></value>")
-    } else {
-        format!("<value><string>{text}</string></value>")
-    }
-}
-
 async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Response {
     let text = String::from_utf8_lossy(&body).into_owned();
     let method = text
@@ -116,28 +108,34 @@ async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Respon
     match method {
         "d.multicall2" => {
             let torrent = *state.torrent.lock().unwrap();
-            let fields = [
-                "abc123".to_owned(),
-                "Movie".to_owned(),
-                torrent.state.to_string(),
-                torrent.active.to_string(),
-                torrent.complete.to_string(),
-                "0".to_owned(),
-                torrent.size_bytes.to_string(),
-                torrent.size_bytes.to_string(),
-                "0".to_owned(),
-                "0".to_owned(),
-                torrent.uploaded.to_string(),
-                torrent.ratio_milli.to_string(),
-                "/downloads".to_owned(),
-                "/downloads/Movie.mkv".to_owned(),
-                "0".to_owned(),
-                "0".to_owned(),
+            let state = torrent.state.to_string();
+            let active = torrent.active.to_string();
+            let complete = torrent.complete.to_string();
+            let size = torrent.size_bytes.to_string();
+            let uploaded = torrent.uploaded.to_string();
+            let ratio = torrent.ratio_milli.to_string();
+            let other = [
+                ("d.hash", "0F0F0F"),
+                ("d.name", "Other"),
+                ("d.state", "1"),
+                ("d.size_bytes", "9000"),
+                ("d.directory", "/downloads"),
+                ("d.base_path", "/downloads/Other"),
             ];
-            let values: String = fields.iter().map(|field| rtorrent_value(field)).collect();
-            rtorrent_xml(&format!(
-                "<array><data><value><array><data>{values}</data></array></value></data></array>"
-            ))
+            let torrent = [
+                ("d.hash", "abc123"),
+                ("d.name", "Movie"),
+                ("d.state", state.as_str()),
+                ("d.is_active", active.as_str()),
+                ("d.complete", complete.as_str()),
+                ("d.bytes_done", size.as_str()),
+                ("d.size_bytes", size.as_str()),
+                ("d.up.total", uploaded.as_str()),
+                ("d.ratio", ratio.as_str()),
+                ("d.directory", "/downloads"),
+                ("d.base_path", "/downloads/Movie.mkv"),
+            ];
+            rtorrent_xml(&rtorrent_multicall(&text, &[&other, &torrent]))
         }
         "d.erase" => {
             let id = text

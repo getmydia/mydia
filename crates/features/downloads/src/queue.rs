@@ -1,8 +1,9 @@
 //! Download queue lifecycle (`Mydia.Downloads.Queue.Lifecycle`): cancel,
 //! reject, pause/resume, clear, retry and re-grab.
 
-use mydia_jobs::{NewJob, Unique, UniqueField, UniqueStates};
+use mydia_jobs::{NewJob, Unique, UniqueField};
 use mydia_library::Library;
+use mydia_library::imports::{MEDIA_IMPORT, MEDIA_REMATCH};
 use sea_orm::Set;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -10,6 +11,7 @@ use uuid::Uuid;
 use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::import_jobs::{clear_import_failure, whole_import_args};
 use crate::model::{ClientConfig, RetryKind};
 use crate::service::Downloads;
 
@@ -336,44 +338,32 @@ impl Downloads {
         Ok(())
     }
 
-    /// Clears import-failure state and re-runs `Mydia.Jobs.MediaImport`.
+    /// Clears the import-failure state and re-runs `Mydia.Jobs.MediaImport`. A
+    /// failure on a download that was imported in full is its re-match's, so
+    /// `Mydia.Jobs.MediaRematch` runs again instead (Elixir imports it anew).
     pub async fn requeue_import(
         &self,
         download: downloads::Model,
     ) -> Result<downloads::Model, DownloadsError> {
-        let updated = self
-            .update_download(download, |active| {
-                active.import_retry_count = Set(Some(0));
-                active.import_last_error = Set(None);
-                active.import_failure_reason = Set(None);
-                active.import_reported_path = Set(None);
-                active.import_next_retry_at = Set(None);
-                active.import_failed_at = Set(None);
-                active.path_mapping_remote_prefix = Set(None);
-                active.path_mapping_local_prefix = Set(None);
-                active.path_mapping_searched_at = Set(None);
-            })
-            .await?;
-        let job = NewJob::new(
-            "Mydia.Jobs.MediaImport",
-            json!({
-                "download_id": updated.id.0,
-                "save_path": Value::Null,
-                "cleanup_client": true,
-                "use_hardlinks": true,
-                "partial": false,
-            }),
-        )
-        .queue("default")
-        .max_attempts(1000)
-        .unique(
-            Unique::new()
-                .period(600)
-                .keys(&["download_id", "partial"])
-                .states(UniqueStates::Incomplete),
-        );
-        self.jobs.insert(job).await?;
-        Ok(updated)
+        let id = download.id.0;
+        if download.imported_at.is_some() && download.match_status.is_none() {
+            if download.import_failed_at.is_none() {
+                return Err(DownloadsError::conflict("already_imported"));
+            }
+            let args = json!({ "download_id": id });
+            return self
+                .replace_download_job(download, &MEDIA_REMATCH, args, clear_import_failure)
+                .await;
+        }
+        let args = whole_import_args(id, None);
+        self.replace_download_job(download, &MEDIA_IMPORT, args, |active| {
+            clear_import_failure(active);
+            active.import_reported_path = Set(None);
+            active.path_mapping_remote_prefix = Set(None);
+            active.path_mapping_local_prefix = Set(None);
+            active.path_mapping_searched_at = Set(None);
+        })
+        .await
     }
 
     /// `DownloadsLive.Retry.regrab/1`: deletes the row and re-runs the same

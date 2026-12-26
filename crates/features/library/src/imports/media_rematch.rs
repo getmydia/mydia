@@ -85,6 +85,31 @@ impl RematchError {
     }
 }
 
+impl RematchError {
+    /// What the download shows the operator, in place of Elixir's inspected
+    /// term (`re-match failed: :conflict`).
+    fn message(&self) -> String {
+        let reason = match self {
+            Self::NotImported => "the download has not been imported yet".into(),
+            Self::NotSingleTarget => "the download has more than one title".into(),
+            Self::NoImportedFile => "the imported file is no longer in the library".into(),
+            Self::MultipleFiles => "the download has more than one imported file".into(),
+            Self::NoLibraryPath => "no library accepts the new title's type".into(),
+            Self::NoSourcePath => "the imported file's library no longer exists".into(),
+            Self::SourceMissing => "the imported file is missing from the disk".into(),
+            Self::Conflict => "another file is already at the new title's place".into(),
+            Self::PathEscape(path) => format!("the destination {path} is outside its library"),
+            Self::MediaFileGone => "the file was removed from the library meanwhile".into(),
+            Self::MediaFileTrashed => "the file was moved to the trash meanwhile".into(),
+            Self::MediaFileMoved => "the file was moved by something else meanwhile".into(),
+            Self::ProvenanceFailed(error) => format!("the download could not be updated ({error})"),
+            Self::Storage(error) => format!("the file could not be moved ({error})"),
+            Self::Db(error) => format!("the database could not be read or written ({error})"),
+        };
+        format!("Re-match failed: {reason}")
+    }
+}
+
 impl std::fmt::Display for RematchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.inspect())
@@ -564,9 +589,9 @@ impl Library {
                     reason = %error.inspect(),
                     "Re-match failed"
                 );
-                let message = format!("re-match failed: {}", error.inspect());
-                if let Err(hook_error) =
-                    importer.record_rematch_failure(download_id, &message).await
+                if let Err(hook_error) = importer
+                    .record_rematch_failure(download_id, &error.message())
+                    .await
                 {
                     tracing::warn!(
                         download_id = %download_id,

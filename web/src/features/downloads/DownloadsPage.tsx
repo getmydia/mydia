@@ -38,7 +38,15 @@ import {
 import { LowDiskAlert } from "./BuiltInPanel";
 import { DetailDrawer } from "./DetailDrawer";
 import { ExternalTab } from "./ExternalTab";
-import { displayTitle, importIssue, isRemoving, rowState, statusLabel, summaryOf } from "./format";
+import {
+  busyText,
+  displayTitle,
+  importIssue,
+  isRemoving,
+  rowState,
+  statusLabel,
+  summaryOf,
+} from "./format";
 import { HeroIcon } from "./heroIcons";
 import {
   buildIssues,
@@ -310,10 +318,11 @@ export function DownloadsPage() {
       void refresh();
     },
     onError: (e, vars) => {
-      if (vars.kind === "import") {
-        dirtyFlash("error", t("Failed to retry import"));
-      } else if (e instanceof ApiFailure && e.message === "already_imported") {
+      const code = e instanceof ApiFailure ? e.message : null;
+      if (code === "already_imported") {
         dirtyFlash("error", t("That download was already imported"));
+      } else if (vars.kind === "import") {
+        dirtyFlash("error", busyText(t, code) ?? t("Failed to retry import"));
       } else {
         dirtyFlash(
           "error",

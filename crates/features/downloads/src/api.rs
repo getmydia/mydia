@@ -1203,7 +1203,7 @@ pub(crate) async fn reject_download(
     responses(
         (status = 200, description = "Retried", body = DownloadResponse),
         (status = 404, description = "Download not found"),
-        (status = 409, description = "Already imported"),
+        (status = 409, description = "`already_imported`, `import_running` or `rematch_running`"),
         (status = 422, description = "Invalid retry kind")
     )
 )]
@@ -1318,6 +1318,7 @@ pub(crate) async fn retry_removal(
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Guest or readonly user"),
         (status = 404, description = "Download not found"),
+        (status = 409, description = "`rematch_running`: a re-match of this download is running"),
         (status = 422, description = "Re-match refused (error code in message)")
     )
 )]

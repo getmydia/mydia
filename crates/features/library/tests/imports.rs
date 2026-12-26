@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeZone as _, Utc};
+use chrono::{DateTime, TimeDelta, TimeZone as _, Utc};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
@@ -105,6 +105,8 @@ struct FakeInner {
     extra_match: bool,
     low_confidence: bool,
     cross_provider_tmdb: bool,
+    /// How long each match call takes on the test clock.
+    slow: Option<(Arc<FixedClock>, TimeDelta)>,
 }
 
 #[derive(Clone, Default)]
@@ -310,6 +312,9 @@ impl MetadataLookup for FakeLookup {
     ) -> Result<HashMap<Uuid, CandidateMatchOutcome>, String> {
         let mut inner = self.inner.lock().unwrap();
         inner.match_calls += 1;
+        if let Some((clock, takes)) = &inner.slow {
+            clock.advance(*takes);
+        }
         let extra = inner.extra_match;
         let low = inner.low_confidence;
         let cross = inner.cross_provider_tmdb;
@@ -456,6 +461,7 @@ struct Env {
     events: EventBus,
     jobs: Arc<Jobs>,
     lookup: FakeLookup,
+    clock: Arc<FixedClock>,
 }
 
 async fn env(
@@ -495,7 +501,7 @@ async fn env(
     let lib = Library::new(db.clone(), clock.clone(), events.clone())
         .with_library_paths(dir)
         .with_metadata_lookup(Arc::new(lookup.clone()) as Arc<dyn MetadataLookup>);
-    let jobs = Arc::new(Jobs::new(db.clone(), clock));
+    let jobs = Arc::new(Jobs::new(db.clone(), clock.clone()));
     Env {
         _db: test_db,
         db,
@@ -505,6 +511,7 @@ async fn env(
         events,
         jobs,
         lookup,
+        clock,
     }
 }
 
@@ -937,6 +944,31 @@ async fn match_failures_record_backoff_and_clear_outstanding() {
     }
 }
 
+/// A long match phase outlives the retry time of the files it failed to match
+/// first. They were looked up, so they are not outstanding.
+#[tokio::test]
+async fn retries_that_fall_due_while_matching_do_not_fail_the_run() {
+    for backend in backends() {
+        // One more than a page, so a second page follows the first failures.
+        let files: Vec<String> = (1..=51)
+            .map(|n| format!("Unknown.Movie.{n:02}.2020.1080p.mkv"))
+            .collect();
+        let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        let e = env(backend, "movies", None, &files).await;
+        e.lookup.inner.lock().unwrap().slow = Some((e.clock.clone(), TimeDelta::days(30)));
+        let run = e
+            .lib
+            .start_import_run(&admin(), e.lp_id, ImportMode::Review, Some(&e.jobs))
+            .await
+            .unwrap();
+        e.run_import_job().await;
+        let done = e.lib.load_import_run(run.id).await.unwrap().unwrap();
+        assert_eq!(done.error, None, "{backend:?}");
+        assert_eq!(done.status, "done", "{backend:?}");
+        assert_eq!(done.files_matched, 51, "{backend:?}");
+    }
+}
+
 #[tokio::test]
 async fn unattended_guards_keep_returned_extra_low_confidence_and_cross_provider_in_review() {
     for backend in backends() {
@@ -1147,6 +1179,55 @@ async fn stop_and_boot_reconciliation_release_runs_and_requeue_stranded_drains()
                 "Mydia.Jobs.ApplyImportCandidates",
                 "Mydia.Jobs.DeleteImportCandidates"
             ]
+        );
+    }
+}
+
+/// A recreated container has a new host name, so a row another name was
+/// running is still a row the stopped server left behind.
+#[tokio::test]
+async fn boot_reconciliation_ignores_which_host_left_a_job_executing() {
+    for backend in backends() {
+        let e = env(backend, "movies", None, &[]).await;
+        let p = admin();
+        let run = e
+            .lib
+            .start_import_run(&p, e.lp_id, ImportMode::Review, Some(&e.jobs))
+            .await
+            .unwrap();
+        insert_candidate(
+            &e.db,
+            e.lp_id,
+            "a.mkv",
+            "a",
+            "movie",
+            None,
+            r#"{"type":"movie"}"#,
+            Some("accept"),
+        )
+        .await;
+        let stats = e.lib.requeue_stranded_drains().await.unwrap();
+        assert_eq!(stats.enqueued, 1, "{backend:?}");
+        let node = match backend {
+            mydia_db::Backend::Sqlite => r#"'["old-container"]'"#,
+            mydia_db::Backend::Postgres => "ARRAY['old-container', 'producer']",
+        };
+        let sql = format!("UPDATE oban_jobs SET state = 'executing', attempted_by = {node}");
+        execute_all(&e.db, &[&sql]).await;
+
+        assert_eq!(e.lib.reconcile_interrupted_runs().await.unwrap(), 1);
+        let failed = e.lib.load_import_run(run.id).await.unwrap().unwrap();
+        assert_eq!(failed.status, "failed", "{backend:?}");
+        let stats = e.lib.requeue_stranded_drains().await.unwrap();
+        assert_eq!((stats.retired, stats.enqueued), (1, 1), "{backend:?}");
+        let states = e
+            .query("SELECT CAST(state AS TEXT) AS state FROM oban_jobs ORDER BY id")
+            .await;
+        let states: Vec<&str> = states.iter().map(|row| row["state"].as_str()).collect();
+        assert_eq!(
+            states,
+            ["cancelled", "cancelled", "available"],
+            "{backend:?}"
         );
     }
 }

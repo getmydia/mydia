@@ -14,7 +14,7 @@
 use crate::common;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
@@ -23,7 +23,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use common::spawn_router;
+use common::{rtorrent_multicall, spawn_router};
 use mydia_downloads::clients::{AdapterConfig, ClientError, adapter_for};
 use mydia_downloads::model::{
     AddOptions, ClientType, DownloadState, ListOptions, Protocol, RemoveOptions, TorrentInput,
@@ -443,6 +443,66 @@ async fn qbittorrent_adapter_logs_in_and_parses_torrents() {
     assert!(add.2.contains("category=movies"));
 }
 
+/// A torrent without a folder of its own reports the shared save path as its
+/// content path, so its files are asked for by name.
+#[tokio::test]
+async fn qbittorrent_names_the_files_of_a_torrent_without_a_folder() {
+    let lists = Arc::new(AtomicUsize::new(0));
+    let failing = Arc::new(AtomicBool::new(false));
+    let info = || async {
+        Json(json!([{
+            "hash": "abcdef0123456789abcdef0123456789abcdef01",
+            "name": "Harbor Lights",
+            "state": "stalledUP",
+            "progress": 1.0,
+            "save_path": "/downloads/",
+            "content_path": "/downloads",
+        }]))
+    };
+    let files = {
+        let (lists, failing) = (lists.clone(), failing.clone());
+        move || async move {
+            lists.fetch_add(1, Ordering::SeqCst);
+            if failing.load(Ordering::SeqCst) {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+            Json(json!([{"name": "harbor.lights.mkv"}, {"name": "extras/notes.txt"}]))
+                .into_response()
+        }
+    };
+    let app = Router::new()
+        .route("/api/v2/auth/login", post(qbit_login))
+        .route("/api/v2/torrents/info", get(info))
+        .route("/api/v2/torrents/files", get(files))
+        .with_state(QbitState::default());
+    let cfg = qbit_cfg(&spawn_router(app).await);
+    let adapter = adapter_for(ClientType::Qbittorrent);
+    let id = "abcdef0123456789abcdef0123456789abcdef01";
+
+    let status = adapter.get_status(&cfg, id).await.unwrap();
+    assert_eq!(
+        status.files,
+        Some(vec![
+            "/downloads/harbor.lights.mkv".to_owned(),
+            "/downloads/extras/notes.txt".to_owned(),
+        ])
+    );
+    assert_eq!(lists.load(Ordering::SeqCst), 1);
+
+    // Polling lists every torrent, so it does not ask per torrent.
+    let polled = adapter
+        .list_torrents(&cfg, &ListOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(polled[0].files, None);
+    assert_eq!(lists.load(Ordering::SeqCst), 1);
+
+    // Without the names the status still answers, naming no files.
+    failing.store(true, Ordering::SeqCst);
+    let status = adapter.get_status(&cfg, id).await.unwrap();
+    assert_eq!(status.files, None);
+}
+
 #[derive(Clone)]
 struct QbitVerifyState {
     info_calls: Arc<AtomicUsize>,
@@ -768,37 +828,33 @@ async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Respon
         "system.client_version" => rtorrent_xml("<string>0.9.8</string>"),
         "system.library_version" => rtorrent_xml("<string>0.13.5</string>"),
         "d.multicall2" => {
-            let fields = [
-                "abc123",
-                "Movie",
-                "1",
-                "1",
-                "0",
-                "0",
-                "500",
-                "1000",
-                "1024",
-                "512",
-                "10",
-                "1500",
-                "/downloads",
-                "/downloads/Movie.mkv",
-                "1700000000",
-                "0",
+            // Hashes are upper case in rTorrent; `ABC123` is not the first row.
+            let paused = [
+                ("d.hash", "0F0F0F"),
+                ("d.name", "Paused"),
+                ("d.state", "1"),
+                ("d.is_active", "0"),
+                ("d.bytes_done", "100"),
+                ("d.size_bytes", "9000"),
+                ("d.directory", "/downloads"),
+                ("d.base_path", "/downloads/Paused"),
             ];
-            let values: String = fields
-                .iter()
-                .map(|field| {
-                    if field.chars().all(|c| c.is_ascii_digit()) && !field.is_empty() {
-                        format!("<value><i8>{field}</i8></value>")
-                    } else {
-                        format!("<value><string>{field}</string></value>")
-                    }
-                })
-                .collect();
-            rtorrent_xml(&format!(
-                "<array><data><value><array><data>{values}</data></array></value></data></array>"
-            ))
+            let movie = [
+                ("d.hash", "ABC123"),
+                ("d.name", "Movie"),
+                ("d.state", "1"),
+                ("d.is_active", "1"),
+                ("d.bytes_done", "500"),
+                ("d.size_bytes", "1000"),
+                ("d.down.rate", "1024"),
+                ("d.up.rate", "512"),
+                ("d.up.total", "10"),
+                ("d.ratio", "1500"),
+                ("d.directory", "/downloads"),
+                ("d.base_path", "/downloads/Movie.mkv"),
+                ("d.timestamp.started", "1700000000"),
+            ];
+            rtorrent_xml(&rtorrent_multicall(&text, &[&paused, &movie]))
         }
         "load.start" | "load.raw_start" => rtorrent_xml("<i8>0</i8>"),
         "d.erase" | "d.stop" | "d.start" => rtorrent_xml("<i8>0</i8>"),
@@ -841,16 +897,26 @@ async fn rtorrent_adapter_speaks_xml_rpc() {
         .list_torrents(&cfg, &ListOptions::default())
         .await
         .unwrap();
-    assert_eq!(statuses.len(), 1);
-    assert_eq!(statuses[0].id, "abc123");
-    assert_eq!(statuses[0].state, DownloadState::Downloading);
-    assert!((statuses[0].progress - 50.0).abs() < 0.01);
-    assert_eq!(statuses[0].ratio, 1.5);
+    assert_eq!(statuses.len(), 2);
+    // Started but not active: the user paused it in the client.
+    assert_eq!(statuses[0].state, DownloadState::Paused);
+    assert_eq!(statuses[1].id, "ABC123");
+    assert_eq!(statuses[1].state, DownloadState::Downloading);
+    assert!((statuses[1].progress - 50.0).abs() < 0.01);
+    assert_eq!(statuses[1].ratio, 1.5);
     assert_eq!(
-        statuses[0].files,
+        statuses[1].files,
         Some(vec!["/downloads/Movie.mkv".to_owned()])
     );
-    adapter.get_status(&cfg, "abc123").await.unwrap();
+    // The answer holds every torrent; the one asked for is picked by its hash,
+    // in either case.
+    for id in ["abc123", "ABC123"] {
+        let status = adapter.get_status(&cfg, id).await.unwrap();
+        assert_eq!(status.name, "Movie", "{id}");
+        assert_eq!(status.size, 1000, "{id}");
+    }
+    let gone = adapter.get_status(&cfg, "FFFFFF").await.unwrap_err();
+    assert!(matches!(gone, ClientError::NotFound(_)), "{gone:?}");
     adapter.pause_torrent(&cfg, "abc123").await.unwrap();
     adapter.resume_torrent(&cfg, "abc123").await.unwrap();
     adapter

@@ -8,6 +8,22 @@ export type Translate = typeof translate & {
   npt: typeof npt;
 };
 
+/** The text for an action refused because a job is working on the download, else `null`. */
+export function busyText(t: Translate, code: string | null | undefined): string | null {
+  switch (code) {
+    case "import_running":
+      return t(
+        "This download is being imported right now. Try again when the import has finished.",
+      );
+    case "rematch_running":
+      return t(
+        "This download is being moved to its new match right now. Try again when that has finished.",
+      );
+    default:
+      return null;
+  }
+}
+
 function roundFloat(value: number, digits = 2): string {
   return String(Math.round(value * 10 ** digits) / 10 ** digits);
 }
