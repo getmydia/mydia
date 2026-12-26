@@ -328,7 +328,7 @@ impl Scanner {
         let (deleted_files, new_files) = self
             .relink_within(deleted_files, new_files, &library_paths)
             .await;
-        self.trash_missing(&deleted_files, &lp.path).await?;
+        let deleted_files = self.trash_missing(&deleted_files, &lp.path).await;
 
         let (restored, unknown) = self
             .partition_and_restore(new_files.clone(), lp, &trashed_by_path)
@@ -368,7 +368,7 @@ impl Scanner {
         let summary = ScanSummary {
             new_files: new_files.len(),
             modified_files: modified_files.len(),
-            deleted_files: deleted_files.len(),
+            deleted_files,
             auto_linked: auto_promoted,
             restored,
             reaped_candidates: reaped,
@@ -416,13 +416,10 @@ impl Scanner {
     /// :missing, move: false)`): a row whose file is absent is stamped
     /// trashed as `missing` (metadata `trashed_missing: true`); a file that
     /// is back on disk, or that storage does not answer for, leaves its row
-    /// active.
-    async fn trash_missing(
-        &self,
-        missing: &[media_files::Model],
-        root: &str,
-    ) -> Result<(), ScanError> {
+    /// active. Returns how many were trashed.
+    async fn trash_missing(&self, missing: &[media_files::Model], root: &str) -> usize {
         let now = UtcSeconds::new(self.now());
+        let mut trashed = 0;
         for row in missing {
             if let Some(rel) = &row.relative_path
                 && !self.missing(&absolute(root, rel)).await
@@ -439,11 +436,14 @@ impl Scanner {
             model.trashed_reason = Set(Some("missing".to_owned()));
             model.metadata = Set(Some(Value::Object(meta).to_string()));
             model.updated_at = Set(now);
-            if let Err(error) = model.update(self.db.conn()).await {
-                tracing::error!(media_file_id = %row.id.0, %error, "Failed to trash a media file missing from disk");
+            match model.update(self.db.conn()).await {
+                Ok(_) => trashed += 1,
+                Err(error) => {
+                    tracing::error!(media_file_id = %row.id.0, %error, "Failed to trash a media file missing from disk");
+                }
             }
         }
-        Ok(())
+        trashed
     }
 
     /// `partition_and_restore/3`: a new path where a trashed row of this

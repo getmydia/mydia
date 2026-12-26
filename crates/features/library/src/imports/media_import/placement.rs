@@ -834,7 +834,8 @@ async fn episode_files(
 /// What a season pack does with a file whose every episode the library has:
 /// `Skipped`, or `Imported` when an earlier attempt of this download placed
 /// it, so that a retry counts it and removes its consumed source. `None`
-/// when an episode still has no file.
+/// when an episode still has no file. A row whose file is gone, which the
+/// next scan trashes, is none: the pack may be the only copy left.
 async fn owned_pack_file(
     lib: &Library,
     ctx: &super::ImportContext,
@@ -844,23 +845,49 @@ async fn owned_pack_file(
 ) -> Result<Option<FileOutcome>, ImportError> {
     let mut owned = Vec::new();
     for episode_id in episode_ids {
-        let files = episode_files(lib, *episode_id).await?;
-        if files.is_empty() {
+        let rows = episode_files(lib, *episode_id).await?;
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|row| Some(row.library_path_id?.0))
+            .collect();
+        let roots = lib.library_roots(&ids).await?;
+        let mut present = false;
+        for row in rows {
+            let root = row.library_path_id.and_then(|id| {
+                if id.0.to_string() == library_path.id {
+                    Some(&library_path.path)
+                } else {
+                    roots.get(&id.0)
+                }
+            });
+            let (Some(root), Some(relative)) = (root, row.relative_path.as_deref()) else {
+                continue;
+            };
+            let path = join_storage(root, relative);
+            if destination_exists(lib, &path).await? {
+                present = true;
+                owned.push((row, path));
+            }
+        }
+        if !present {
             return Ok(None);
         }
-        owned.extend(files);
     }
     let size = source_size(lib, file).await?;
-    for row in owned {
+    for (row, path) in owned {
         let in_library = row
             .library_path_id
             .is_some_and(|id| id.0.to_string() == library_path.id);
         if !in_library || !imported_from(&row, ctx.download.id) {
             continue;
         }
-        let relative_path = row.relative_path.as_deref().unwrap_or_default();
-        let on_disk = file_size(lib, &join_storage(&library_path.path, relative_path)).await?;
+        let on_disk = file_size(lib, &path).await?;
         if size.is_some() && (size == on_disk || size == row.size) {
+            // The earlier attempt may have failed between the row and its links.
+            let now = UtcSeconds::new(lib.clock.now());
+            add_episode_links(lib.db.conn(), row.id, episode_ids, now)
+                .await
+                .map_err(|_| ImportError::DatabaseError)?;
             return Ok(Some(FileOutcome::Imported(Box::new(media_files::Model {
                 size: on_disk,
                 ..row
@@ -1066,11 +1093,14 @@ async fn place_and_link(
     Ok(media_file)
 }
 
+/// Stores the files left for the user to match. The import finishes as
+/// partial on the strength of that list, so a failed write is an error, which
+/// the retry gets over.
 async fn flag_unresolved_files(
     lib: &Library,
     ctx: &super::ImportContext,
     unresolved: &[UnresolvedInfo],
-) {
+) -> Result<(), ImportError> {
     let mut metadata = topic_map(ctx.download.metadata.as_ref());
     let data: Vec<Value> = unresolved
         .iter()
@@ -1087,14 +1117,15 @@ async fn flag_unresolved_files(
         .collect();
     metadata.insert("unresolved_files".into(), Value::Array(data));
     let Some(importer) = &lib.download_importer else {
-        return;
+        return Ok(());
     };
-    if let Err(error) = importer
+    importer
         .set_unresolved_files(ctx.download.id, Value::Object(metadata))
         .await
-    {
-        tracing::warn!(download_id = %ctx.download.id, %error, "Failed to flag unresolved files");
-    }
+        .map_err(|error| {
+            tracing::warn!(download_id = %ctx.download.id, %error, "Failed to flag unresolved files");
+            ImportError::DatabaseError
+        })
 }
 
 pub(crate) fn placed_sources(
@@ -1405,7 +1436,7 @@ pub(crate) async fn organize_and_import_files(
     // The unresolved files are flagged first, and stay flagged while a file
     // that failed is retried.
     if !unresolved.is_empty() {
-        flag_unresolved_files(lib, ctx, &unresolved).await;
+        flag_unresolved_files(lib, ctx, &unresolved).await?;
     }
     if let Some(representative) = errors.into_iter().next() {
         return Err(if placed_any {

@@ -805,7 +805,8 @@ export function DownloadsPage() {
     batch(
       (row) => {
         const kind = issueKind(row);
-        if (kind === "import_failed") {
+        // An unresolved download can have a file that failed as well, which its kind does not show.
+        if (kind === "import_failed" || (kind === "unresolved" && row.import_failed_at != null)) {
           return retryDownload(row.id, "import");
         }
         return kind === "download_failed" ? retryDownload(row.id, "regrab") : null;

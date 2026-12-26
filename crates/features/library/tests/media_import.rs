@@ -1438,6 +1438,87 @@ async fn a_pack_of_owned_episodes_is_done() {
 }
 
 #[tokio::test]
+async fn a_pack_replaces_an_episode_whose_library_file_is_gone() {
+    for backend in backends() {
+        let pack = json!({"season_pack": true, "season_number": 1, "episode_count": 2});
+        let (e, show, _, id) = show_download(backend, 2, pack.clone()).await;
+        e.importer.set_files(vec![
+            write_source(&e, "Quiet.Harbor.S01E01.1080p.mkv", b"one"),
+            write_source(&e, "Quiet.Harbor.S01E02.1080p.mkv", b"two2"),
+        ]);
+        assert_eq!(e.full_import(id, 1).await, Outcome::Ok);
+        let placed = e.placed().await;
+        let gone = placed.iter().find(|path| path.contains("S01E01")).unwrap();
+        std::fs::remove_file(e.library_root.join(gone)).unwrap();
+
+        let other = Uuid::new_v4();
+        let mut download = record(other, Some(show), None);
+        download.metadata = Some(pack);
+        e.set_record(download);
+        e.importer.set_files(vec![
+            write_source(&e, "Quiet.Harbor.S01E01.2160p.mkv", b"one-again"),
+            write_source(&e, "Quiet.Harbor.S01E02.2160p.mkv", b"two-again"),
+        ]);
+        assert_eq!(e.full_import(other, 1).await, Outcome::Ok, "{backend:?}");
+        let present = |paths: &[String], episode: &str| {
+            paths
+                .iter()
+                .filter(|path| path.contains(episode) && e.library_root.join(path).exists())
+                .count()
+        };
+        let placed = e.placed().await;
+        assert_eq!(present(&placed, "S01E01"), 1, "{backend:?} {placed:?}");
+        assert_eq!(present(&placed, "S01E02"), 1, "{backend:?} {placed:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_retried_pack_restores_the_episode_links_a_failed_attempt_left_out() {
+    for backend in backends() {
+        let pack = json!({"season_pack": true, "season_number": 1, "episode_count": 1});
+        let (e, _, episodes, id) = show_download(backend, 1, pack).await;
+        e.importer.set_files(vec![write_source(
+            &e,
+            "Quiet.Harbor.S01E01.1080p.mkv",
+            b"one",
+        )]);
+        assert_eq!(e.full_import(id, 1).await, Outcome::Ok);
+        execute_all(&e.db, &["DELETE FROM media_file_episodes"]).await;
+        e.importer
+            .state
+            .lock()
+            .unwrap()
+            .record
+            .as_mut()
+            .unwrap()
+            .imported_at = None;
+        assert_eq!(e.full_import(id, 2).await, Outcome::Ok);
+        assert_eq!(e.linked_episodes().await, strings(&episodes), "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_import_is_retried_when_its_unresolved_files_could_not_be_stored() {
+    for backend in backends() {
+        let (e, _, _, id) = show_download(backend, 1, json!({})).await;
+        e.importer.set_files(vec![
+            write_source(&e, "Quiet.Harbor.S01E01.1080p.mkv", b"one"),
+            write_source(&e, "Quiet.Harbor.S01E09.1080p.mkv", b"nine"),
+        ]);
+        e.importer.state.lock().unwrap().fail_unresolved_files = true;
+        assert!(matches!(e.full_import(id, 1).await, Outcome::Error(_)));
+        assert!(e.importer.state.lock().unwrap().successes.is_empty());
+
+        e.importer.state.lock().unwrap().fail_unresolved_files = false;
+        assert_eq!(e.full_import(id, 2).await, Outcome::Ok, "{backend:?}");
+        assert_eq!(e.placed().await.len(), 1);
+        let state = e.importer.state.lock().unwrap();
+        let download = state.record.as_ref().unwrap();
+        assert_eq!(download.match_status.as_deref(), Some("unresolved_files"));
+    }
+}
+
+#[tokio::test]
 async fn a_retried_pack_consumes_what_its_earlier_attempt_placed() {
     for backend in backends() {
         let (e, _, _, id) = show_download(

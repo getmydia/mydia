@@ -823,7 +823,8 @@ async fn an_s3_outage_marks_no_file_missing() {
         .with_library_paths(e.dir.clone())
         .with_storage_backends(vec![fake.backend("wasabi")]);
         let scanner = e.scanner.clone().with_library(lib);
-        scanner.scan_library_path(&lp).await.unwrap();
+        let summary = scanner.scan_library_path(&lp).await.unwrap();
         assert!(e.file(row).await["trashed_at"].is_null(), "{backend:?}");
+        assert_eq!(summary.deleted_files, 0, "{backend:?}");
     }
 }

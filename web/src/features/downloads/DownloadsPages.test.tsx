@@ -1107,6 +1107,32 @@ test("downloads_page_batch_retry_skips_what_has_no_retry_and_reports_failures", 
   ]);
 });
 
+test("downloads_page_batch_retry_retries_an_import_failure_beside_unresolved_files", async () => {
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": {
+        body: {
+          data: [
+            download({
+              title: "Lantern.Harbor.2019.1080p",
+              status: "completed",
+              match_status: "unresolved_files",
+              import_failed_at: "2026-12-16T11:00:00Z",
+            }),
+          ],
+        },
+      },
+      [`POST /api/v1/downloads/${D1}/retry`]: { body: { data: download() } },
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-select")!);
+  fireEvent.click(await waitFor(() => document.getElementById("downloads-batch-retry")!));
+  expect(await screen.findByText("Retried 1 issue")).toBeInTheDocument();
+  expect(calls.find((c) => c.path.endsWith("/retry"))?.body).toEqual({ kind: "import" });
+});
+
 test("downloads_page_batch_delete_and_dismiss_report_failures_and_rows_already_gone", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const gone = {

@@ -759,12 +759,13 @@ async fn the_seasons_of_a_show_share_one_lookup() {
         )
         .await;
         assert_eq!(ids.len(), 4);
+        assert!(ids.iter().all(Option::is_some), "{backend:?} {ids:?}");
         assert_eq!(
             ids.iter().collect::<std::collections::HashSet<_>>().len(),
             1
         );
         let searches = relay.hits("/tmdb/tv/search").len();
-        let (_, single) = match_paths(
+        let (alone, single) = match_paths(
             backend,
             "/tv",
             "series",
@@ -772,6 +773,7 @@ async fn the_seasons_of_a_show_share_one_lookup() {
             &["Quiet Harbor (2008)/Season 01/Quiet.Harbor.S01E01.1080p.mkv"],
         )
         .await;
+        assert_eq!(alone, ids[..1], "{backend:?}");
         assert_eq!(searches, single.hits("/tmdb/tv/search").len());
     }
 }
