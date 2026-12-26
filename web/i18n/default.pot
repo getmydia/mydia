@@ -175,6 +175,13 @@ msgid_plural "%{count} failed"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgctxt "bulk action"
+msgid "%{count} failed"
+msgid_plural "%{count} failed"
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 #: web/src/features/library/ImportPage.tsx
 #: web/src/features/library/deleteUi.tsx
@@ -582,6 +589,13 @@ msgstr[1] ""
 msgctxt "selection count"
 msgid "%{count} selected"
 msgid_plural "%{count} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/downloads/DownloadsPage.tsx
+msgctxt "bulk action"
+msgid "%{count} skipped"
+msgid_plural "%{count} skipped"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5150,6 +5164,12 @@ msgid_plural "Delete %{count} Items?"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/downloads/DownloadsPage.tsx
+msgid "Delete %{count} selected download? Its files in the download client are deleted too."
+msgid_plural "Delete %{count} selected downloads? Their files in the download client are deleted too."
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/ImportMembers.tsx
 msgid "Delete %{filename}"
 msgstr ""
@@ -5254,10 +5274,6 @@ msgstr ""
 
 #: web/src/features/library/SeasonList.tsx
 msgid "Delete season files"
-msgstr ""
-
-#: web/src/features/downloads/DownloadsPage.tsx
-msgid "Delete selected downloads?"
 msgstr ""
 
 #: web/src/features/library/AdminStorageBackendsPage.tsx
