@@ -1,7 +1,7 @@
 //! [`Jobs`]: inserting and cancelling jobs, usable from anywhere.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, Utc};
 use mydia_core::clock::Clock;
@@ -23,11 +23,23 @@ pub struct Inserted {
     pub conflict: bool,
 }
 
+/// The result of [`Jobs::replace_in`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Replaced {
+    /// The new row; every job it stands in for is cancelled.
+    Inserted(Job),
+    /// One of the jobs it would stand in for is running in this process right
+    /// now. Nothing was inserted.
+    Running(Job),
+}
+
 /// State shared by a [`Jobs`] handle and the engine running its queues.
 #[derive(Default)]
 pub(crate) struct Shared {
     wake: Mutex<HashMap<String, Arc<Notify>>>,
-    running: Mutex<HashMap<i64, AbortHandle>>,
+    /// The jobs this process claimed, from the fetch that marks them executing
+    /// until their outcome is recorded. The handle is set once `perform` runs.
+    running: Mutex<HashMap<i64, Option<AbortHandle>>>,
     metrics: JobMetrics,
 }
 
@@ -41,29 +53,39 @@ impl Shared {
         self.notifier(queue).notify_one();
     }
 
-    pub(crate) fn track(&self, id: i64, handle: AbortHandle) {
-        self.running
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, handle);
+    fn lock_running(&self) -> MutexGuard<'_, HashMap<i64, Option<AbortHandle>>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn untrack(&self, id: i64) {
-        self.running
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+    /// Notes that this process holds job `id`, until the claim is dropped.
+    pub(crate) fn claim(self: &Arc<Self>, id: i64) -> Claim {
+        self.lock_running().insert(id, None);
+        Claim {
+            shared: self.clone(),
+            id,
+        }
+    }
+
+    pub(crate) fn track(&self, id: i64, handle: AbortHandle) {
+        self.lock_running().insert(id, Some(handle));
     }
 
     fn abort(&self, id: i64) {
-        if let Some(handle) = self
-            .running
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id)
-        {
+        if let Some(Some(handle)) = self.lock_running().get(&id) {
             handle.abort();
         }
+    }
+}
+
+/// This process's hold on one executing job (see [`Jobs::is_running`]).
+pub(crate) struct Claim {
+    shared: Arc<Shared>,
+    id: i64,
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.shared.lock_running().remove(&self.id);
     }
 }
 
@@ -194,6 +216,64 @@ impl Jobs {
         states: &[JobState],
     ) -> Result<u64, JobsError> {
         Ok(sql::cancel_matching(self.db.conn(), worker, states, self.now()).await?)
+    }
+
+    /// Whether this process's engine is running job `id`: true from the fetch
+    /// that marks the row `executing` until its outcome is recorded. An
+    /// `executing` row for which this is false was left behind by a server
+    /// that stopped (one server runs per database), and nothing runs it.
+    pub fn is_running(&self, id: i64) -> bool {
+        self.shared.lock_running().contains_key(&id)
+    }
+
+    /// Inserts `job` inside the caller's transaction in place of the
+    /// unfinished jobs of the same worker that `stands_for` accepts, which are
+    /// cancelled in the same transaction: the waiting ones, and `executing`
+    /// rows a stopped server left behind. When one of them is running right
+    /// now ([`Jobs::is_running`]), nothing changes and the answer is
+    /// [`Replaced::Running`]. `job`'s own unique options are not checked, so
+    /// `stands_for` must accept every job they would match.
+    ///
+    /// For an action whose new arguments must take effect, where
+    /// [`Jobs::insert_in`] would keep a waiting job with the old ones.
+    pub async fn replace_in(
+        &self,
+        txn: &DatabaseTransaction,
+        job: NewJob,
+        stands_for: impl Fn(&Job) -> bool,
+    ) -> Result<Replaced, JobsError> {
+        let now = self.now();
+        if let Some(unique) = &job.unique {
+            dialect::advisory_xact_lock(txn, sql::unique_key(&job, unique)).await?;
+        }
+        // The rows are locked, so none starts, ends or moves between the check
+        // and the cancel.
+        let replaced: Vec<Job> = sql::lock_unfinished(txn, &job.worker)
+            .await?
+            .into_iter()
+            .filter(|row| stands_for(row))
+            .collect();
+        if let Some(running) = replaced.iter().find(|row| self.is_running(row.id)) {
+            return Ok(Replaced::Running(running.clone()));
+        }
+        for row in &replaced {
+            sql::cancel(txn, row.id, now).await?;
+        }
+        let row = sql::insert_rows(txn, std::slice::from_ref(&job), now)
+            .await?
+            .pop()
+            .ok_or(DbErr::RecordNotInserted)?;
+        self.shared.wake(&row.queue);
+        Ok(Replaced::Inserted(row))
+    }
+
+    /// The unfinished jobs of `worker` that wait or are running in this
+    /// process, oldest first; `executing` rows a stopped server left behind
+    /// are not among them.
+    pub async fn live_jobs(&self, worker: &str) -> Result<Vec<Job>, JobsError> {
+        let mut jobs = sql::unfinished(self.db.conn(), worker).await?;
+        jobs.retain(|job| job.state != JobState::Executing || self.is_running(job.id));
+        Ok(jobs)
     }
 
     /// One job by id.

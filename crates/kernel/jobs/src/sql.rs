@@ -18,6 +18,12 @@ use crate::{Job, JobState, NewJob, Unique};
 
 pub(crate) const TABLE: &str = "oban_jobs";
 
+const FINISHED: [JobState; 3] = [
+    JobState::Cancelled,
+    JobState::Completed,
+    JobState::Discarded,
+];
+
 const SELECTED: [&str; 17] = [
     "id",
     "queue",
@@ -162,6 +168,33 @@ pub(crate) async fn jobs_by_ids<C: ConnectionTrait>(
 
 pub(crate) async fn get<C: ConnectionTrait>(conn: &C, id: i64) -> Result<Option<Job>, DbErr> {
     Ok(jobs_by_ids(conn, &[id]).await?.pop())
+}
+
+/// The jobs of `worker` that are not finished, oldest first.
+fn select_unfinished(worker: &str) -> SelectStatement {
+    let mut q = select_jobs();
+    q.and_where(Expr::col("worker").eq(worker))
+        .and_where(state_col().is_not_in(FINISHED.map(JobState::value)))
+        .order_by("id", Order::Asc);
+    q
+}
+
+pub(crate) async fn unfinished<C: ConnectionTrait>(
+    conn: &C,
+    worker: &str,
+) -> Result<Vec<Job>, DbErr> {
+    query_jobs(conn, &select_unfinished(worker)).await
+}
+
+/// [`unfinished`], holding the rows until the transaction ends (row locks on
+/// Postgres, the writer lock on SQLite).
+pub(crate) async fn lock_unfinished<C: ConnectionTrait>(
+    conn: &C,
+    worker: &str,
+) -> Result<Vec<Job>, DbErr> {
+    let mut q = select_unfinished(worker);
+    dialect::lock_rows(backend_of(conn), &mut q);
+    query_jobs(conn, &q).await
 }
 
 /// `value` restricted to `keys` (all of it when `keys` is empty).
@@ -544,18 +577,13 @@ pub(crate) async fn cancel<C: ConnectionTrait>(
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<bool, DbErr> {
-    let finished = [
-        JobState::Cancelled,
-        JobState::Completed,
-        JobState::Discarded,
-    ];
     let mut update = Query::update();
     update
         .table(TABLE)
         .value("state", JobState::Cancelled.value())
         .value("cancelled_at", ts(now))
         .and_where(Expr::col("id").eq(id))
-        .and_where(state_col().is_not_in(finished.map(JobState::value)));
+        .and_where(state_col().is_not_in(FINISHED.map(JobState::value)));
     Ok(conn.execute(&update).await?.rows_affected() > 0)
 }
 

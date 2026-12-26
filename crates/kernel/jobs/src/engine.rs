@@ -28,6 +28,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use crate::cron::{CronExpr, entry_name};
 use crate::events::{JobFinished, JobStarted};
+use crate::jobs::Claim;
 use crate::sql::{self, Ack};
 use crate::unique::{UniqueField, UniqueStates};
 use crate::{
@@ -352,11 +353,11 @@ impl Engine {
         let attempted_by = self.inner.attempted_by(&uuid::Uuid::new_v4().to_string());
         let jobs = fetch(&self.inner, queue, limit, &attempted_by).await?;
         let mut set = JoinSet::new();
-        for job in jobs {
+        for (job, claim) in jobs {
             let inner = self.inner.clone();
             set.spawn(async move {
                 let id = job.id;
-                (id, execute(&inner, job).await)
+                (id, execute(&inner, job, claim).await)
             });
         }
         let mut out = Vec::new();
@@ -420,19 +421,29 @@ async fn fetch(
     queue: &str,
     demand: usize,
     attempted_by: &[String],
-) -> Result<Vec<Job>, JobsError> {
+) -> Result<Vec<(Job, Claim)>, JobsError> {
     let now = inner.jobs.now();
     let queue = queue.to_owned();
     let workers = inner.worker_names.clone();
     let attempted_by = attempted_by.to_vec();
+    let shared = inner.jobs.shared.clone();
     Ok(inner
         .jobs
         .db()
         .write_txn(move |txn| {
             Box::pin(async move {
-                sql::fetch_available(txn, &queue, &workers, demand, now, &attempted_by)
-                    .await
-                    .map_err(DbError::from)
+                let jobs =
+                    sql::fetch_available(txn, &queue, &workers, demand, now, &attempted_by).await?;
+                // Claimed before the commit, so no one ever sees an executing
+                // row of this process that `Jobs::is_running` denies.
+                Ok::<_, DbError>(
+                    jobs.into_iter()
+                        .map(|job| {
+                            let claim = shared.claim(job.id);
+                            (job, claim)
+                        })
+                        .collect(),
+                )
             })
         })
         .await?)
@@ -457,8 +468,9 @@ enum Ran {
 }
 
 /// Runs one fetched job and records the outcome; returns its new state, or
-/// `None` when the row was no longer this attempt's to update.
-async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
+/// `None` when the row was no longer this attempt's to update. `claim` is held
+/// until the outcome is recorded.
+async fn execute(inner: &Arc<Inner>, job: Job, claim: Claim) -> Option<JobState> {
     inner.publish(JobStarted {
         id: job.id,
         worker: job.worker.clone(),
@@ -476,7 +488,6 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
         let mut handle = AbortOnDrop(tokio::spawn(async move { w.perform(&j).await }));
         inner.jobs.shared.track(job.id, handle.0.abort_handle());
         let result = (&mut handle.0).await;
-        inner.jobs.shared.untrack(job.id);
         match result {
             Ok(outcome) => Ran::Outcome(outcome),
             Err(err) if err.is_panic() => Ran::Crashed(panic_message(&*err.into_panic())),
@@ -504,6 +515,7 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
             return None;
         }
     }
+    drop(claim);
     if let (Some(reporter), Some(mut report)) = (&inner.reporter, tracked) {
         // Oban's exception event reports `:discard` for the last attempt.
         let state = if state == JobState::Discarded {
@@ -801,10 +813,10 @@ async fn queue_loop(
         if demand > 0 {
             match fetch(&inner, &queue, demand, &attempted_by).await {
                 Ok(jobs) => {
-                    for job in jobs {
+                    for (job, claim) in jobs {
                         let inner = inner.clone();
                         set.spawn(async move {
-                            execute(&inner, job).await;
+                            execute(&inner, job, claim).await;
                         });
                     }
                 }
