@@ -7,6 +7,7 @@ import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
 import { PairingModal } from "../features/remote_access/PairingModal";
 import { PairingContext } from "../features/remote_access/pairing";
+import { useRequestUpdateCount } from "../features/requests/updates";
 import { useT } from "../i18n";
 import { type User, useMe } from "./auth";
 import { ChangelogBanner, useChangelogNotice } from "./changelogNotice";
@@ -23,12 +24,14 @@ function DockLink({
   icon,
   label,
   exact = false,
+  badge = 0,
 }: {
   path: string;
   current: string;
   icon: string;
   label: string;
   exact?: boolean;
+  badge?: number;
 }) {
   const active = navActive(current, path, exact);
   return (
@@ -43,7 +46,10 @@ function DockLink({
       )}
     >
       <HeroIcon name={icon} className="size-5" />{" "}
-      <span className="text-xs mt-0.5 max-w-full truncate">{label}</span>
+      <span className="text-xs mt-0.5 max-w-full truncate">{label}</span>{" "}
+      {badge > 0 && (
+        <span className="badge badge-primary badge-xs absolute top-0.5 left-1/2 ml-1">{badge}</span>
+      )}
     </AppLink>
   );
 }
@@ -55,6 +61,7 @@ function DockLink({
  */
 function MobileDock({ me, current }: { me: User; current: string }) {
   const t = useT();
+  const requestUpdates = useRequestUpdateCount();
   const nav = useRef<HTMLElement>(null);
   const indicator = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
@@ -117,7 +124,13 @@ function MobileDock({ me, current }: { me: User; current: string }) {
       <DockLink path="/" current={current} icon="hero-home" label={t("Home")} exact />
       <DockLink path="/discover" current={current} icon="hero-sparkles" label={t("Discover")} />
       {me.role === "guest" ? (
-        <DockLink path="/requests" current={current} icon="hero-queue-list" label={t("Requests")} />
+        <DockLink
+          path="/requests"
+          current={current}
+          icon="hero-queue-list"
+          label={t("Requests")}
+          badge={requestUpdates}
+        />
       ) : (
         <>
           <DockLink path="/movies" current={current} icon="hero-film" label={t("Movies")} />

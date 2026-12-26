@@ -124,6 +124,55 @@ test("guest_sees_my_requests_and_request_dock", async () => {
   expect(within(dock).queryByRole("link", { name: "Movies" })).not.toBeInTheDocument();
 });
 
+test("guest_sees_decided_requests_until_opening_them", async () => {
+  const request = (id: string, status: string, at: string | null) => ({
+    id,
+    title: `Title ${id}`,
+    media_type: "movie",
+    status,
+    year: 2020,
+    tmdb_id: null,
+    tvdb_id: null,
+    inserted_at: "2026-12-01T00:00:00Z",
+    approved_at: status === "approved" ? at : null,
+    rejected_at: status === "rejected" ? at : null,
+  });
+  const me = user("guest");
+  const preferences = { ...me.preferences, requests_seen_at: "2026-12-10T00:00:00Z" };
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: { ...me, preferences } },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/requests/me": {
+      body: [
+        request("a", "approved", "2026-12-12T08:00:00Z"),
+        request("b", "rejected", "2026-12-11T08:00:00Z"),
+        request("c", "approved", "2026-12-09T08:00:00Z"),
+        request("d", "pending", null),
+      ],
+    },
+    "PATCH /api/v1/accounts/me/preferences": {
+      body: { ...preferences, requests_seen_at: "2026-12-12T08:00:00.000Z" },
+    },
+  });
+  const { router } = renderApp("/");
+  await waitFor(() =>
+    expect(document.getElementById("nav-my-requests-badge")).toHaveTextContent("2"),
+  );
+  const dock = document.getElementById("mobile-dock")!;
+  expect(within(dock).getByRole("link", { name: "Requests 2" })).toBeInTheDocument();
+
+  await router.navigate({ to: "/requests" });
+  await waitFor(() => expect(document.getElementById("nav-my-requests-badge")).toBeNull());
+  expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+    { requests_seen_at: "2026-12-12T08:00:00.000Z" },
+  ]);
+  // The ones that were new stay marked for this visit.
+  const isNew = (id: string) =>
+    within(document.getElementById(`request-${id}`)!).queryByText("New") !== null;
+  expect(["a", "b", "c", "d"].map(isNew)).toEqual([true, true, false, false]);
+});
+
 test("sets_the_route_title_as_elixir", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },

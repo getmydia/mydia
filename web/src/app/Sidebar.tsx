@@ -8,6 +8,7 @@ import { roleLabel } from "../features/accounts/messages";
 import { sectionsQuery } from "../features/collections/api";
 import type { PluginPageLink } from "../features/plugins/api";
 import { useStartPairing } from "../features/remote_access/pairing";
+import { useRequestUpdateCount } from "../features/requests/updates";
 import { Hero } from "../features/small_admin/Hero";
 import { HealthAlertBanner, useHealthAlerts } from "../features/system/healthAlerts";
 import { useT } from "../i18n";
@@ -378,6 +379,7 @@ export function Sidebar({
   const t = useT();
   const admin = atLeast(me.role, "admin");
   const health = useHealthAlerts(admin);
+  const requestUpdates = useRequestUpdateCount();
   // The user can take the player shortcuts out (Profile, "Hide the player").
   const showPlayer = flags.player_enabled && me.preferences?.hide_player !== true;
   return (
@@ -420,6 +422,8 @@ export function Sidebar({
               icon="hero-queue-list"
               label={t("My Requests")}
               exact
+              badge={requestUpdates}
+              badgeId="nav-my-requests-badge"
             />
           )}
 

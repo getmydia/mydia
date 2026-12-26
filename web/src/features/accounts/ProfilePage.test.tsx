@@ -451,6 +451,17 @@ test("regenerates_recovery_codes_with_a_second_factor_only", async () => {
   });
 });
 
+test.each([
+  ["guest", false],
+  ["readonly", false],
+  ["user", true],
+] as const)("add_defaults_are_only_for_roles_that_add_media_%s", async (role, shown) => {
+  stubApi(base({ "GET /api/v1/accounts/me": { body: user(role) } }));
+  renderApp("/profile");
+  await screen.findByRole("heading", { name: "Profile & Preferences" });
+  expect(screen.queryByRole("heading", { name: "Add Defaults" }) !== null).toBe(shown);
+});
+
 test("add_defaults_saves_preferences", async () => {
   const movieId = "22222222-2222-4222-8222-222222222222";
   const profileId = "33333333-3333-4333-8333-333333333333";
