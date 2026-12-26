@@ -19,13 +19,34 @@ scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # exports are built against it (see scripts/devenv-exports).
 base="$CLAUDE_ENV_FILE.mydia-base"
 env -0 >"$base"
-file="$("$scripts/devenv-exports" "$root" "$base")" || {
+
+# A cloud session's container has no devenv: install it in the background. The
+# snippet below loads the environment once scripts/cloud-setup has built it.
+pending=""
+if [ "${CLAUDE_CODE_REMOTE-}" = true ] && ! command -v devenv >/dev/null && command -v nix >/dev/null; then
+  mkdir -p "$root/.devenv"
+  # cloud-setup inherits this lock, so whoever waits for it cannot get it first.
+  # Not acquired: another session's setup is running, and serves this one too.
+  exec 9>"$root/.devenv/cloud-setup.lock"
+  if flock -w 1 9; then
+    setsid -f "$scripts/cloud-setup" "$root" "$base" >"$root/.devenv/cloud-setup.log" 2>&1 </dev/null
+  fi
+  exec 9>&-
+  pending=1
+fi
+
+[ -n "$pending" ] || file="$("$scripts/devenv-exports" "$root" "$base")" || {
   echo "mydia: agent-env: the devenv environment is not loaded (see AGENTS.md, \"Dev environment\")" >&2
   exit 0
 }
 
 {
-  printf 'source %q\n' "$file"
+  if [ -n "$pending" ]; then
+    printf 'if command -v devenv >/dev/null && [ -s %q ]; then source %q; fi\n' \
+      "$root/.devenv/agent-exports.sh" "$root/.devenv/agent-exports.sh"
+  else
+    printf 'source %q\n' "$file"
+  fi
   printf '__mydia_base=%q\n' "$base"
   cat <<'SNIPPET'
 # A command run in another worktree than the session started in gets that
@@ -45,13 +66,21 @@ unset __mydia_r __mydia_f __mydia_pg __mydia_base
 SNIPPET
 } >>"$CLAUDE_ENV_FILE"
 
+if [ -n "$pending" ]; then
+  echo "devenv is installing in the background (a few minutes; log: .devenv/cloud-setup.log). Until it finishes, cargo-nextest, Postgres and the git hooks are missing: before building, testing or committing, wait with: flock .devenv/cloud-setup.lock true. For Postgres, run scripts/cloud-postgres, not devenv up."
+  exit 0
+fi
+
 # shellcheck disable=SC1090
 source "$file"
 pg_url="$("${DEVENV_ROOT-}/scripts/test-postgres-url" 2>/dev/null || true)"
 if [ -n "$pg_url" ]; then
   pg_note="Postgres at $pg_url (MYDIA_TEST_POSTGRES_URL)"
 else
-  pg_note="WARNING: no Postgres answers at ${MYDIA_TEST_POSTGRES_URL:-unset}; database tests will run on SQLite only (start one with: devenv up -d postgres)"
+  # Postgres refuses to run as root, as cloud sessions do.
+  pg_start="devenv up -d postgres"
+  [ "$(id -u)" != 0 ] || pg_start="scripts/cloud-postgres"
+  pg_note="WARNING: no Postgres answers at ${MYDIA_TEST_POSTGRES_URL:-unset}; database tests will run on SQLite only (start one with: $pg_start)"
 fi
 echo "devenv loaded: $(rustc --version 2>/dev/null | cut -d' ' -f1-2), PORT=${PORT-?}, $pg_note"
-unset pg_url pg_note
+unset pg_url pg_note pg_start
