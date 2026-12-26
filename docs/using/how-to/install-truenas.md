@@ -91,7 +91,8 @@ on your network can.
 
 ## Update
 
-1. [Back up](backup-restore.md) the config dataset.
+1. Open **Datasets**, select your config dataset, click **Take Snapshot** on the **Data
+   Protection** card, and **Save**.
 2. Open **Apps** and select `mydia`. When there is a new version, it says **Update
    available**.
 3. Open the **⋮** menu beside **Edit**, choose **Update**, and confirm with **Update**.

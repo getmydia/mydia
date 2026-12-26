@@ -92,13 +92,15 @@ on your network can. If the DSM firewall is on, allow port 4000 first.
 
 ## Update
 
-1. [Back up](backup-restore.md) the config folder.
-2. In Container Manager, open **Project** and select `mydia`. Choose **Action**,
-   **Stop**, then **Action**, **Clean**. This removes the container, not your folders.
-   Do not choose **Delete**, which removes the project.
-3. Open **Image** and delete `ghcr.io/getmydia/mydia` if it is still there. Otherwise the
+1. In Container Manager, open **Project** and select `mydia`. Choose **Action**,
+   **Stop**.
+2. In File Station, copy the whole config folder to a safe place. A copy made while Mydia
+   runs can be incomplete.
+3. Back in the project, choose **Action**, **Clean**. This removes the container, not
+   your folders. Do not choose **Delete**, which removes the project.
+4. Open **Image** and delete `ghcr.io/getmydia/mydia` if it is still there. Otherwise the
    next step may reuse the old version.
-4. Go back to the project and choose **Action**, **Build**. If Mydia is not running
+5. Go back to the project and choose **Action**, **Build**. If Mydia is not running
    afterwards, choose **Action**, **Start**.
 
 Container Manager does not tell you about new versions of Mydia: see the

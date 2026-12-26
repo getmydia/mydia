@@ -13,11 +13,13 @@ are browsing from:
 | Config | Mydia's database, secret keys and settings | `/opt/mydia` |
 | Media | Your movies, shows and downloads | `/srv/media` |
 
-Mydia needs to write to the media folder. If you start from nothing, create it as the
-user who should own it, because Docker would create it as `root`:
+Mydia needs to write to the media folder. If you start from nothing, create it on that
+machine and give it to the user Mydia will run as. `1000:1000` is the `PUID` and `PGID`
+you enter below:
 
 ```bash
-mkdir -p /srv/media/library/movies /srv/media/library/tv
+sudo mkdir -p /srv/media/library/movies /srv/media/library/tv
+sudo chown -R 1000:1000 /srv/media
 ```
 
 Keep downloads and libraries inside the one media folder. Mydia can then
@@ -84,8 +86,10 @@ do, anyone on your network can.
 
 ## Update
 
-1. [Back up](backup-restore.md) the config folder.
-2. Open **Stacks**, then `mydia`, then the **Editor** tab.
+1. Open **Stacks**, then `mydia`. Click **Stop this stack**, copy the whole config folder
+   to a safe place, and click **Start this stack**. A copy made while Mydia runs can be
+   incomplete.
+2. Open the **Editor** tab.
 3. Click **Update the stack**, turn on **Re-pull image and redeploy**, and confirm.
 
 Your library and settings are in the config folder, so they stay.

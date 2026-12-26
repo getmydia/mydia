@@ -65,8 +65,10 @@ on your network can.
 
 ## Update
 
-1. [Back up](backup-restore.md) `/mnt/user/appdata/mydia`.
-2. On the **Docker** tab, click **Check for Updates**.
+1. On the **Docker** tab, click Mydia's icon, then **Stop**. Copy the whole
+   `/mnt/user/appdata/mydia` folder to a safe place, then click the icon and **Start**.
+   A copy made while Mydia runs can be incomplete.
+2. Click **Check for Updates**.
 3. If there is one for Mydia, click **apply update** beside it and confirm.
 
 Your library and settings are in the config folder, so they stay.
