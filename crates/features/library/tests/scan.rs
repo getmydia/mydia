@@ -743,3 +743,87 @@ async fn scan_walks_an_s3_library_and_reconciles_its_sidecars() {
         assert_eq!(call.entries[0].content.as_deref(), Some(&[7u8; 20][..]));
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unreadable_folder_loses_neither_files_nor_candidates() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let set_mode = |path: &std::path::Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    for backend in backends() {
+        let e = env(backend, "movies", false).await;
+        e.put("Open/open.mkv", 10);
+        e.put("Closed/film.mkv", 7);
+        // The same size and file name as the hidden row: a rename, were the
+        // hidden file known to be gone.
+        e.put("Elsewhere/film.mkv", 7);
+        let hidden = e.row("Closed/film.mkv", 7, "").await;
+        let gone = e.row("Open/gone.mkv", 9, "").await;
+        // A neighbour whose name only starts like the closed folder's.
+        let neighbour = e.row("Closed Two/gone.mkv", 9, "").await;
+        for path in ["Closed/new.mkv", "Open/new.mkv"] {
+            execute_all(
+                &e.db,
+                &[&format!(
+                    "INSERT INTO import_candidates (id, library_path_id, relative_path, \
+                     anchor_key, attempts, dismissed_at, discovered_at, inserted_at, updated_at) \
+                     VALUES ('{}', '{}', '{path}', 'k', 0, '{TS}', '{TS}', '{TS}', '{TS}')",
+                    Uuid::new_v4(),
+                    e.lib
+                )],
+            )
+            .await;
+        }
+        let closed = e.root.path().join("Closed");
+        set_mode(&closed, 0o000);
+        if std::fs::read_dir(&closed).is_ok() {
+            // Root reads everything.
+            set_mode(&closed, 0o755);
+            return;
+        }
+
+        let summary = e.scanner.scan_library_path(&e.lp()).await;
+        set_mode(&closed, 0o755);
+        let summary = summary.unwrap();
+        assert_eq!(summary.deleted_files, 2, "{backend:?}");
+        let row = e.file(hidden).await;
+        assert!(row["trashed_at"].is_null(), "{backend:?}");
+        assert_eq!(row["relative_path"], json!("Closed/film.mkv"));
+        assert!(!e.file(gone).await["trashed_at"].is_null());
+        assert!(!e.file(neighbour).await["trashed_at"].is_null());
+        assert_eq!(summary.reaped_candidates, 1, "{backend:?}");
+        let candidates = e.query("SELECT relative_path FROM import_candidates").await;
+        assert_eq!(candidates[0]["relative_path"], json!("Closed/new.mkv"));
+    }
+}
+
+/// The listing leaves the row's object out, and storage does not say whether
+/// it exists.
+#[tokio::test]
+async fn an_s3_outage_marks_no_file_missing() {
+    let fake = mydia_library::test_support::FakeS3::start("media").await;
+    fake.put("media/Other (2011)/Other.mkv", vec![0u8; 6]);
+    fake.set_object_status_override(Some(403));
+    for backend in backends() {
+        let e = env(backend, "movies", false).await;
+        execute_all(
+            &e.db,
+            &["UPDATE library_paths SET path = 's3://wasabi/media'"],
+        )
+        .await;
+        let row = e.row("Gone (2001)/Gone.mkv", 9, "").await;
+        let lp = data(e.lib, "s3://wasabi/media", "movies", false);
+        *e.dir.paths.lock().unwrap() = vec![lp.clone()];
+        let lib = Library::new(
+            e.db.clone(),
+            Arc::new(FixedClock::new(now())),
+            mydia_events::EventBus::new(16),
+        )
+        .with_library_paths(e.dir.clone())
+        .with_storage_backends(vec![fake.backend("wasabi")]);
+        let scanner = e.scanner.clone().with_library(lib);
+        scanner.scan_library_path(&lp).await.unwrap();
+        assert!(e.file(row).await["trashed_at"].is_null(), "{backend:?}");
+    }
+}

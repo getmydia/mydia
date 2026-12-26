@@ -757,7 +757,7 @@ impl Library {
                     .await
                     .unwrap_or_else(|e| Err(WalkError::Other(e.to_string())));
             match walked {
-                Ok(found) => found,
+                Ok(walked) => walked.files,
                 Err(WalkError::NotFound) => {
                     return Err(ImportPhaseError::Message(":not_found".into()));
                 }
