@@ -20,6 +20,7 @@ import '../all_servers/all_servers_cards.dart' show allServersServerLabel;
 import '../detail/detail_links.dart';
 import '../detail/play_item.dart';
 import '../sources/continue_watching_card.dart';
+import '../sources/continue_watching_dismissals.dart';
 import '../sources/scene_sequence_links.dart';
 import '../sources/source_browse_providers.dart';
 import '../sources/source_poster_row.dart';
@@ -42,8 +43,7 @@ class HomeContinueWatchingRow extends ConsumerStatefulWidget {
 
 class _HomeContinueWatchingRowState
     extends ConsumerState<HomeContinueWatchingRow> {
-  /// Dismissals sent but not yet answered, by `ItemSummary.dismissRef`.
-  final Set<ItemRef> _hidden = {};
+  final _dismissals = ContinueWatchingDismissals();
 
   String? _label(ItemSummary item) {
     final rows = widget.rows;
@@ -56,10 +56,7 @@ class _HomeContinueWatchingRowState
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      for (final item in widget.rows.continueWatching)
-        if (!_hidden.contains(item.dismissRef)) item,
-    ];
+    final items = _dismissals.visible(widget.rows.continueWatching);
     if (items.isEmpty) return const SizedBox.shrink();
     return SourcePosterRow(
       key: const Key('home-continue-watching'),
@@ -150,11 +147,11 @@ class _HomeContinueWatchingRowState
     // The removal can outlive this row; a container does not.
     final container = ProviderScope.containerOf(context, listen: false);
     final key = item.dismissRef;
-    setState(() => _hidden.add(key));
+    setState(() => _dismissals.hide(key));
     try {
       await continueWatching.removeFromContinueWatching(key);
     } catch (e) {
-      if (mounted) setState(() => _hidden.remove(key));
+      if (mounted) setState(() => _dismissals.restore(key));
       toaster.show(
         e is SourceException
             ? l10n.sourceError(e)
@@ -163,6 +160,7 @@ class _HomeContinueWatchingRowState
       );
       return;
     }
+    _dismissals.accept(key);
     invalidateSourceContinueWatchingContainerWrites(container, key);
   }
 }

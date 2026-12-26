@@ -6,10 +6,14 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/cache/fetch_log.dart';
+import '../../../core/cache/invalidation_target.dart';
 import '../../../core/cache/query_key.dart';
+import '../../../core/cache/watcher_registry.dart';
 import '../../../core/sources/cache/create_source_watcher.dart';
 import '../../../core/sources/cache/source_codecs.dart';
 import '../../../core/sources/cache/source_keys.dart';
+import '../../../core/sources/cache/source_watcher.dart';
 import '../../../core/sources/capabilities.dart';
 import '../../../core/sources/media_source.dart';
 import '../../../core/sources/source.dart';
@@ -142,12 +146,16 @@ class SourcePagesNotifier extends StreamNotifier<PagedItems> {
   /// cached cursor.
   bool _paged = false;
 
+  SourceWatcher<Page<ItemSummary>>? _watcher;
+  bool _awaitingFirstPage = false;
+
   @override
   Stream<PagedItems> build() {
     _generation++;
     _paged = false;
+    _awaitingFirstPage = false;
     final source = requireSource(ref, pages.sourceId);
-    final watcher = createSourceWatcher<Page<ItemSummary>>(
+    final watcher = _watcher = createSourceWatcher<Page<ItemSummary>>(
       ref,
       key: pages.key,
       fetch: () => pages.fetch(source, null),
@@ -166,7 +174,36 @@ class SourcePagesNotifier extends StreamNotifier<PagedItems> {
         );
   }
 
+  /// The viewer's own refresh. Unlike an automatic one it is honoured after
+  /// paging, and starts the list over from a new page 1.
+  Future<void> refresh() async {
+    if (!_paged) {
+      return ref.read(invalidatorProvider).invalidate([pages.key.target]);
+    }
+    await ref.read(fetchLogProvider).clear(pages.key);
+    if (!ref.mounted) return;
+    ref.invalidateSelf();
+    try {
+      await future;
+    } catch (_) {
+      // The list shows the failure.
+    }
+  }
+
   Future<void> loadMore() async {
+    if (_awaitingFirstPage) return;
+    // Paging stops page 1 from being replaced, so the stored copy a mount
+    // starts from is refreshed first. Otherwise a first page that fits the
+    // window would page at once and never be brought up to date.
+    if (_watcher?.running case final running? when !_paged) {
+      final generation = _generation;
+      _awaitingFirstPage = true;
+      await running;
+      // Lets the fresh page reach the state.
+      await Future<void>.value();
+      if (!ref.mounted || generation != _generation) return;
+      _awaitingFirstPage = false;
+    }
     final current = switch (state) {
       AsyncData(:final value) => value,
       _ => null,
@@ -207,16 +244,21 @@ final sourcePagesProvider = StreamNotifierProvider.autoDispose
       SourcePagesNotifier.new,
     );
 
+/// Whose query it is: a library's own screen, or a saved filter over it. The
+/// filter is part of the key because the screen being left still holds its
+/// query while the next one builds, and both can show the same library.
+typedef LibraryQueryKey = ({LibraryRef library, String? filterId});
+
 /// The query a library screen shows, remembered while the screen lives.
 final libraryQueryProvider = NotifierProvider.autoDispose
-    .family<LibraryQueryNotifier, BrowseQuery, LibraryRef>(
+    .family<LibraryQueryNotifier, BrowseQuery, LibraryQueryKey>(
       LibraryQueryNotifier.new,
     );
 
 class LibraryQueryNotifier extends Notifier<BrowseQuery> {
-  LibraryQueryNotifier(this.library);
+  LibraryQueryNotifier(this.key);
 
-  final LibraryRef library;
+  final LibraryQueryKey key;
 
   @override
   BrowseQuery build() => const BrowseQuery();

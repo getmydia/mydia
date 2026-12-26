@@ -11,6 +11,7 @@ import '../../widgets/media_context_menu.dart';
 import '../../widgets/source_artwork.dart';
 import '../../widgets/toast/toaster.dart';
 import '../detail/play_item.dart';
+import '../sources/continue_watching_dismissals.dart';
 import '../sources/source_browse_providers.dart';
 import '../sources/source_listing_screen.dart';
 
@@ -26,11 +27,7 @@ class ContinueWatchingScreen extends ConsumerStatefulWidget {
 
 class _ContinueWatchingScreenState
     extends ConsumerState<ContinueWatchingScreen> {
-  /// Cards taken off the grid before the server has answered. The list from
-  /// the provider is never edited, so a failed removal returns its card to
-  /// exactly where it was, and a refetch that lands mid-flight cannot be
-  /// undone by it.
-  final Set<ItemRef> _hidden = {};
+  final _dismissals = ContinueWatchingDismissals();
 
   void _openMenu(BuildContext posterContext, ItemSummary item, Offset? at) {
     final removable =
@@ -66,14 +63,15 @@ class _ContinueWatchingScreenState
 
     // Every card of the same series leaves together; see `dismissRef`.
     final key = item.dismissRef;
-    setState(() => _hidden.add(key));
+    setState(() => _dismissals.hide(key));
     try {
       await continueWatching.removeFromContinueWatching(key);
     } catch (_) {
-      if (mounted) setState(() => _hidden.remove(key));
+      if (mounted) setState(() => _dismissals.restore(key));
       toaster.show(l10n.continueRemoveFailed, kind: ToastKind.error);
       return;
     }
+    _dismissals.accept(key);
     if (mounted) invalidateSourceContinueWatchingWrites(ref, key);
   }
 
@@ -86,14 +84,7 @@ class _ContinueWatchingScreenState
       icon: Icons.play_circle_outline_rounded,
       title: context.l10n.nextUpContinueWatching,
       queryKey: SourceKeys.continueWatching(sourceId),
-      items: ref
-          .watch(provider)
-          .whenData(
-            (items) => [
-              for (final item in items)
-                if (!_hidden.contains(item.dismissRef)) item,
-            ],
-          ),
+      items: ref.watch(provider).whenData(_dismissals.visible),
       onRetry: () => ref.invalidate(provider),
       errorTitle: context.l10n.continueWatchingLoadFailed,
       emptyTitle: context.l10n.continueWatchingEmptyTitle,

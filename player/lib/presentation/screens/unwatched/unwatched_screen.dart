@@ -23,6 +23,7 @@ class UnwatchedScreen extends ConsumerWidget {
       queryKey: pages.key,
       items: ref.watch(provider).whenData((paged) => paged.items),
       onLoadMore: ref.read(provider.notifier).loadMore,
+      onRefresh: ref.read(provider.notifier).refresh,
       onRetry: () => ref.invalidate(provider),
       errorTitle: context.l10n.unwatchedLoadFailed,
       emptyIcon: Icons.check_circle_outline_rounded,

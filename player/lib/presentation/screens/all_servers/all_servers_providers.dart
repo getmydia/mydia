@@ -6,6 +6,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/cache/cache_watcher.dart';
+import '../../../core/cache/query_key.dart';
+import '../../../core/cache/watcher_registry.dart';
+import '../../../core/sources/cache/source_keys.dart';
 import '../../../core/sources/source.dart';
 import '../../../core/sources/sources_providers.dart';
 import '../../../domain/merged/merged_grid.dart';
@@ -38,20 +42,53 @@ List<ItemSummary> stillIncluded(
     if (included.containsKey(i.ref.sourceId)) i,
 ];
 
-final allServersContinueWatchingProvider =
-    FutureProvider.autoDispose<MergedResult<List<ItemSummary>>>(
-      (ref) => ref.watch(allServersReaderProvider).continueWatching(),
+/// Reloads a merged list with the lists it is made of: whatever refreshes
+/// [op] on an included server (playback, a favorite, a reconnect) refreshes
+/// the merged copy too.
+class _MergedWatcher implements CacheWatcher {
+  _MergedWatcher(this.key, this._reload);
+
+  @override
+  final QueryKey key;
+  final void Function() _reload;
+
+  @override
+  Future<bool> refetchAutomatically() async {
+    _reload();
+    return true;
+  }
+}
+
+void _reloadWith(Ref ref, String op) {
+  final registry = ref.read(watcherRegistryProvider);
+  for (final source in ref.watch(allServersSourcesProvider)) {
+    // In the server's own family, under a key none of its lists use.
+    final watcher = _MergedWatcher(
+      QueryKey(SourceKeys.operation(source.id, op), const {'merged': true}),
+      ref.invalidateSelf,
     );
+    registry.register(watcher.key, watcher);
+    ref.onDispose(() => registry.unregister(watcher.key, watcher));
+  }
+}
+
+final allServersContinueWatchingProvider =
+    FutureProvider.autoDispose<MergedResult<List<ItemSummary>>>((ref) {
+      _reloadWith(ref, SourceOps.continueWatching);
+      return ref.watch(allServersReaderProvider).continueWatching();
+    });
 
 final allServersRecentlyAddedProvider =
-    FutureProvider.autoDispose<MergedResult<List<ItemSummary>>>(
-      (ref) => ref.watch(allServersReaderProvider).recentlyAdded(),
-    );
+    FutureProvider.autoDispose<MergedResult<List<ItemSummary>>>((ref) {
+      _reloadWith(ref, SourceOps.recentlyAdded);
+      return ref.watch(allServersReaderProvider).recentlyAdded();
+    });
 
 final allServersFavoritesProvider =
-    FutureProvider.autoDispose<MergedResult<List<ItemSummary>>>(
-      (ref) => ref.watch(allServersReaderProvider).favorites(),
-    );
+    FutureProvider.autoDispose<MergedResult<List<ItemSummary>>>((ref) {
+      _reloadWith(ref, SourceOps.favorites);
+      return ref.watch(allServersReaderProvider).favorites();
+    });
 
 final allServersCollectionsProvider =
     FutureProvider.autoDispose<MergedResult<List<SourceCollection>>>(

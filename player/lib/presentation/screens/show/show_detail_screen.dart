@@ -165,7 +165,13 @@ class ShowDetailScreen extends ConsumerWidget {
         // The hero runs under the rail; everything below it sits beside it.
         ...railInsetSlivers([
           SliverToBoxAdapter(
-            child: _buildEpisodeHeroBody(context, ref, show, heroEpisode),
+            child: _buildEpisodeHeroBody(
+              context,
+              ref,
+              show,
+              heroEpisode,
+              loading: episodesAsync.isLoading && !episodesAsync.hasValue,
+            ),
           ),
           SliverToBoxAdapter(
             child: Padding(
@@ -301,9 +307,12 @@ class ShowDetailScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     ShowView show,
-    EpisodeView? selectedEpisode,
-  ) {
+    EpisodeView? selectedEpisode, {
+    required bool loading,
+  }) {
     if (selectedEpisode == null) {
+      // An empty season or a failed load; the episode list below says which.
+      if (!loading) return const SizedBox.shrink();
       return const Padding(
         padding: EdgeInsets.all(20),
         child: SizedBox(

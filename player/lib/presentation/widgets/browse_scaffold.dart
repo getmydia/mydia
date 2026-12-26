@@ -134,6 +134,7 @@ class BrowseScaffold extends ConsumerWidget {
                   child: FreshnessHeader(
                     queryKeys: queryKeys,
                     topInset: chromeTop,
+                    onRefresh: refresh,
                   ),
                 ),
               ],

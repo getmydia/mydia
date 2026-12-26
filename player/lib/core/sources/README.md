@@ -342,7 +342,12 @@ A fetched answer equal to what the watcher already emitted (compared as
 JSON) is not emitted again, though it still refreshes the stored entry and
 the fetch-log time. Pull-to-refresh and retry rebuild the watcher, which
 paints the stored answer first, so the indicator finishes while the
-freshness line keeps running until the network answers.
+freshness line keeps running until the network answers. A paged library goes
+through `SourcePagesNotifier.refresh` instead, which starts over from page 1.
+
+Lists load their next page through `LoadMoreListener`, which also looks when
+the list is laid out: a first page that fits a large window has nothing to
+scroll.
 
 The source detail notifiers ignore an error from a provider that was
 disposed or rebuilt mid-load, but only when the build itself is stale: an
