@@ -608,6 +608,14 @@ bottom of the video, where the OSD covers them while it is up.
 
 ## Episode advance reuses the player screen
 
+This describes a player location matched by a route pattern, where the State is
+reused. The source player route (`/s/:sourceId/player/:itemId`) and the queue
+player key their content by item instead, so there every advance builds a new
+`PlayerScreen`. What has to outlive a screen is therefore held by a shared
+session that the incoming screen joins before the outgoing one leaves:
+`FullscreenSession` (fullscreen), `PlayerWindowSession` (window size) and
+`PlayerPresentationLeaseController` (system bars, orientation).
+
 go_router keys `/player/:type/:id` by the route pattern, not the resolved
 path (`go_router/lib/src/match.dart:231`). A pushed page is keyed per push
 instead, so the *first* advance out of a player opened with `context.push`
@@ -628,9 +636,7 @@ updates the existing `PlayerScreen` State instead of building a new one.
 
 The screen-scoped pieces stay attached: fullscreen, the window sizer, the
 presentation lease (system bars hidden, and landscape on phones) and the
-media proxy hold. A per-file page key would give
-each episode a fresh State, but its `dispose` would exit fullscreen and hand
-the window back on every advance.
+media proxy hold.
 
 Every await in the load path checks `_loadGeneration`, so a slow answer for a
 file the viewer already moved past is dropped instead of landing on the new

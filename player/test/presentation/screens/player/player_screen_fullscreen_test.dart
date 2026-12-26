@@ -17,8 +17,12 @@
 // `fullscreen_controller_test.dart`, and that a null `onFullscreenTap` omits
 // the button, in `panel_controls_test.dart`.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:player/core/cast/cast_target.dart';
@@ -57,7 +61,7 @@ void main() {
   /// still pending when the tree is torn down, and the binding fails the test
   /// on it. Nothing here needs playback, only `initState` and the failure
   /// handler.
-  Future<void> mount(WidgetTester tester) async {
+  Future<ProviderContainer> mount(WidgetTester tester) async {
     mockPathProviderDocumentsDirectory();
     final castManager = CapturingCastSessionManager();
     final container = buildPlayerScreenContainer(
@@ -87,7 +91,65 @@ void main() {
 
     await pumpPlayerScreen(tester, container);
     await pumpUntil(tester, () => castManager.capturedRequest != null);
+    return container;
   }
+
+  testWidgets('a new screen for the next episode stays fullscreen, and '
+      'closing the player leaves it', (tester) async {
+    final container = await mount(tester);
+    backend.onChange!(true);
+    await tester.pump();
+    final first = backend;
+
+    // What the source player route does: a new key, so a new State.
+    backend = _TestBackend();
+    await pumpPlayerScreen(
+      tester,
+      container,
+      screenKey: const ValueKey('next-episode'),
+    );
+    backend.onChange!(true);
+    await tester.pump();
+    expect(first.disposed, isTrue);
+    expect(first.exitCalls, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(first.exitCalls, 0);
+    expect(backend.exitCalls, 1);
+    expect(backend.disposed, isTrue);
+  });
+
+  testWidgets('Escape and F work on the next episode while it is still '
+      'loading', (tester) async {
+    mockPathProviderDocumentsDirectory();
+    final container = buildPlayerScreenContainer(
+      // Never answers, so no player is ever created.
+      server: ScriptedMydiaTransport((_, _) => Completer<Object>().future),
+      connectionState: HarnessLink.direct(),
+      castManager: CapturingCastSessionManager(),
+      proxyService: TrackingLocalProxyService(),
+    );
+    addTearDown(container.dispose);
+    await pumpPlayerScreen(tester, container);
+    backend = _TestBackend();
+    await pumpPlayerScreen(
+      tester,
+      container,
+      screenKey: const ValueKey('next-episode'),
+    );
+    backend.onChange!(true);
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(backend.exitCalls, 1);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    expect(backend.toggleCalls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 
   testWidgets('the screen follows availability, not just fullscreen state', (
     tester,
@@ -200,7 +262,9 @@ class _TestBackend implements FullscreenBackend {
   FullscreenFailureSink? onFailure;
 
   final _ObservableFlag readyNotifier = _ObservableFlag(true);
-  bool _disposed = false;
+  bool disposed = false;
+  int exitCalls = 0;
+  int toggleCalls = 0;
 
   @override
   FullscreenMode get mode => FullscreenMode.documentElement;
@@ -221,15 +285,15 @@ class _TestBackend implements FullscreenBackend {
   void enter() {}
 
   @override
-  void exit() {}
+  void exit() => exitCalls++;
 
   @override
-  void toggle(bool observed) {}
+  void toggle(bool observed) => toggleCalls++;
 
   @override
   void dispose() {
-    if (_disposed) return;
-    _disposed = true;
+    if (disposed) return;
+    disposed = true;
     // Not disposed: the screen removes its listener after this runs, and the
     // assertions read the count afterwards.
   }

@@ -57,20 +57,19 @@ void main() {
 
         final player = Player(platformPlayer: _FakePlatformPlayer());
         backend.attach(player);
-        // attach initial republish
-        expect(changes, [false]);
+        expect(changes, isEmpty);
 
         backend.enter();
         expect(nativeEnterCalls, 1);
         expect(windowSignal.value, isTrue);
         // exactly once for enter (republished via windowSignal)
-        expect(changes, [false, true]);
+        expect(changes, [true]);
 
         backend.exit();
         expect(nativeExitCalls, 1);
         expect(windowSignal.value, isFalse);
         // exactly once for exit (republished via windowSignal)
-        expect(changes, [false, true, false]);
+        expect(changes, [true, false]);
       },
     );
 
@@ -95,7 +94,7 @@ void main() {
       expect(windowSignal.value, isFalse);
     });
 
-    test('attach listens to windowSignal and republishes state', () {
+    test('follows windowSignal', () {
       final changes = <bool>[];
       final windowSignal = ValueNotifier<bool>(false);
 
@@ -112,13 +111,34 @@ void main() {
       final player = Player(platformPlayer: _FakePlatformPlayer());
       backend.attach(player);
 
-      expect(changes, [false]);
+      expect(changes, isEmpty);
 
       windowSignal.value = true;
-      expect(changes, [false, true]);
+      expect(changes, [true]);
 
       windowSignal.value = false;
-      expect(changes, [false, true, false]);
+      expect(changes, [true, false]);
+    });
+
+    test('built inside a fullscreen window, reports it before any player is '
+        'attached', () {
+      final changes = <bool>[];
+      final windowSignal = ValueNotifier<bool>(true);
+
+      final backend = NativeFullscreenBackend(
+        onChange: changes.add,
+        isDesktop: true,
+        windowSignal: windowSignal,
+        isWindows: false,
+        onEnterNative: () {},
+        onExitNative: () {},
+      );
+      addTearDown(backend.dispose);
+
+      expect(changes, [true]);
+
+      windowSignal.value = false;
+      expect(changes, [true, false]);
     });
 
     test('dispose removes listener from windowSignal', () {
@@ -136,13 +156,12 @@ void main() {
 
       final player = Player(platformPlayer: _FakePlatformPlayer());
       backend.attach(player);
-      expect(changes, [false]);
 
       backend.dispose();
 
       windowSignal.value = true;
       // Should not have received the update after dispose
-      expect(changes, [false]);
+      expect(changes, isEmpty);
     });
 
     test('on macOS, toggle exits when the window is fullscreen even though '
