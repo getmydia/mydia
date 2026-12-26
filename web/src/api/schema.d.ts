@@ -12778,6 +12778,8 @@ export interface components {
             };
         };
         PluginConfig: {
+            /** @description What it adds: `page`, `shelf`, `notifications`, `account_sync`, `media_server`. */
+            adds: string[];
             /** @description The newer version the plugin's catalog offers, if any. */
             available_update?: string | null;
             capabilities: unknown;
@@ -12791,6 +12793,8 @@ export interface components {
             env_keys: string[];
             granted_capabilities: unknown;
             has_settings: boolean;
+            /** @description A `hero-*` icon name. */
+            icon?: string | null;
             id: string;
             /** Format: date-time */
             inserted_at: string;
@@ -12798,6 +12802,8 @@ export interface components {
             multi_instance: boolean;
             name: string;
             needs_reapproval: boolean;
+            /** @description On, but missing a setting or a server it cannot work without. */
+            needs_setup: boolean;
             network_hosts: string[];
             origin: string;
             pending_approval: boolean;
@@ -12814,6 +12820,8 @@ export interface components {
             slug: string;
             source_name?: string | null;
             source_url?: string | null;
+            /** @description One line saying what the plugin does. */
+            summary?: string | null;
             ungranted_capabilities: unknown;
             /** Format: date-time */
             updated_at: string;
@@ -13229,8 +13237,12 @@ export interface components {
             status: string;
         };
         PluginStoreItem: {
+            /** @description What it adds, named as in `PluginConfig`. */
+            adds: string[];
             author?: string | null;
             description?: string | null;
+            /** @description A `hero-*` icon name. */
+            icon?: string | null;
             installed_from?: string | null;
             installed_version?: string | null;
             integrity: string;
@@ -13242,6 +13254,8 @@ export interface components {
             source_name?: string | null;
             source_url?: string | null;
             state: string;
+            /** @description One line saying what the plugin does. */
+            summary?: string | null;
             version: string;
         };
         PluginTestInput: {

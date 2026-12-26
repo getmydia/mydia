@@ -198,6 +198,16 @@ export function IntegrationsPage() {
             {t("Connect external services to sync your watch history.")}
           </p>
         </div>
+        {isAdmin && (
+          <AppLink
+            id="integrations-browse-plugins"
+            to="/admin/plugins"
+            className="btn btn-sm btn-outline self-start md:self-center"
+          >
+            <HeroIcon name="puzzle-piece" className="w-4 h-4" />
+            {t("Browse plugins")}
+          </AppLink>
+        )}
       </div>
 
       <div className="card bg-base-100 shadow-sm">
@@ -224,19 +234,7 @@ export function IntegrationsPage() {
               links.length === 0 && (
                 <div id="integrations-empty" className="text-sm text-base-content/60">
                   {isAdmin ? (
-                    <>
-                      <p>
-                        {t("No integrations yet. Install a plugin that connects to a service.")}
-                      </p>
-                      <AppLink
-                        id="integrations-browse-plugins"
-                        to="/admin/plugins"
-                        className="btn btn-sm btn-outline mt-2"
-                      >
-                        <HeroIcon name="puzzle-piece" className="w-4 h-4" />
-                        {t("Browse plugins")}
-                      </AppLink>
-                    </>
+                    <p>{t("No integrations yet. Install a plugin that connects to a service.")}</p>
                   ) : (
                     <p>
                       {t(

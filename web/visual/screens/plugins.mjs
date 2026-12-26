@@ -6,6 +6,10 @@ export const screens = [
     path: "/admin/plugins",
     viewports: ["desktop", "phone"],
     themes: ["mydia-dark"],
+    exclude: {
+      reason:
+        "intended difference: plugins have their own sidebar entry and a page in sections (ready to set up, installed, available) where Elixir has a System tab and a store modal",
+    },
   },
   {
     id: "plugins.integrations",

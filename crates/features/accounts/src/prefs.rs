@@ -69,6 +69,9 @@ enum Rule {
     LibraryListing,
 }
 
+/// The plugins the web UI suggests to admins, by slug.
+const PLUGIN_SUGGESTION_KEYS: &[&str] = &["assistant", "webhook-notifier"];
+
 /// `Mydia.Accounts.HomeLayout.valid_key_strings/0`.
 const HOME_WIDGET_KEYS: &[&str] = &[
     "hero",
@@ -136,6 +139,13 @@ const RULES: &[(&str, Rule)] = &[
     ("onboarding", Rule::OneOf(&["pending", "done"])),
     ("setup_checklist_dismissed", Rule::Bool),
     ("player_banner_dismissed", Rule::Bool),
+    (
+        "dismissed_plugin_suggestions",
+        Rule::KeyList {
+            allowed: PLUGIN_SUGGESTION_KEYS,
+            changed_only: true,
+        },
+    ),
     ("clock_format", Rule::OneOf(&["auto", "12", "24"])),
     ("week_start", Rule::OneOf(&["auto", "monday", "sunday"])),
     ("time_zone", Rule::TimeZone),

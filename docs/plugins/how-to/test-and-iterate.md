@@ -26,16 +26,15 @@ instance, approved and enabled.
     ```
 
     `--approve` grants the capabilities the manifest declares. Without it the
-    plugin installs inactive, and you approve it in **Admin > System > Plugins**.
+    plugin installs inactive, and you approve it in **Admin > Plugins**.
     Installing the same slug again replaces the bytes and manifest and clears the
     grant, so pass `--approve` each time or approve it again in the UI.
 
 A running server loads the install at once.
 
-You can also install from the browser: in **Admin > System > Plugins**, click
-**Browse store**, then **Sideload plugin**, paste the manifest, choose the
-`.wasm` file, tick **Approve the declared capabilities now** and click
-**Sideload**. Without the tick the plugin installs inactive, as without
+You can also install from the browser: in **Admin > Plugins**, click
+**Install from file**, paste the manifest, choose the `.wasm` file, tick
+**Approve the declared capabilities now** and click **Install**. Without the tick the plugin installs inactive, as without
 `--approve`.
 
 `install` refuses a bundled plugin's slug. To replace those bytes, see
@@ -45,7 +44,8 @@ You can also install from the browser: in **Admin > System > Plugins**, click
 
 **Goal:** run your handler without waiting for real activity.
 
-1. Open **Admin > System > Plugins** and click **Logs** on your plugin's row.
+1. Open **Admin > Plugins** and choose **Logs** in the **More actions** menu
+   of your plugin's row.
 2. Open the **Test** tab.
 3. Pick an event from the list and click **Run test**.
 
@@ -155,7 +155,7 @@ server boots, so this needs one-time setup:
     `cargo build --release --target wasm32-wasip2` and a `cp` of the built
     component to that path.
 
-4. In **Admin > System > Plugins**, click **Disable**, then **Enable** on the
+4. In **Admin > Plugins**, click **Disable**, then **Enable** on the
    plugin. Enabling re-resolves the artifact, so the new bytes load without a
    restart.
 5. Run a test from **Logs > Test**.
@@ -190,7 +190,7 @@ docker exec mydia mydia-cli plugin install \
 
 Paths are resolved inside the container. This runs against the live server, so
 the plugin starts without a restart. It installs inactive unless you add
-`--approve`; approve its declared capabilities in **Admin > System > Plugins**
+`--approve`; approve its declared capabilities in **Admin > Plugins**
 otherwise. Running the command again with a new build replaces the bytes and
 manifest and clears the grant. A bundled plugin cannot be replaced this way; use
 the [override directory](#replace-a-bundled-plugins-bytes).

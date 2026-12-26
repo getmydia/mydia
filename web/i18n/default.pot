@@ -742,7 +742,7 @@ msgstr ""
 msgid "%{failed} of %{total} providers failed"
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
+#: web/src/features/plugins/AvailablePlugins.tsx
 msgid "%{failed} of %{total} source could not be loaded: %{error}"
 msgid_plural "%{failed} of %{total} sources could not be loaded: %{error}"
 msgstr[0] ""
@@ -893,10 +893,6 @@ msgstr ""
 msgid "%{name} and others"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
-msgid "%{name} approved and activated."
-msgstr ""
-
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "%{name} connected."
 msgstr ""
@@ -928,8 +924,20 @@ msgstr ""
 msgid "%{name} is currently assigned to media items."
 msgstr ""
 
+#: web/src/features/plugins/PluginReadyModal.tsx
+msgid "%{name} is ready"
+msgstr ""
+
+#: web/src/features/plugins/usePluginInstall.ts
+msgid "%{name} is ready."
+msgstr ""
+
 #: web/src/features/plugins/PluginLogsModal.tsx
 msgid "%{name} logs"
+msgstr ""
+
+#: web/src/features/plugins/usePluginInstall.ts
+msgid "%{name} now runs v%{version}."
 msgstr ""
 
 #: web/src/features/indexers/presentation.ts
@@ -940,7 +948,7 @@ msgstr ""
 msgid "%{name} plugin"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/usePluginInstall.ts
 msgid "%{name} re-approved. Its newly requested capabilities are now granted."
 msgstr ""
 
@@ -966,6 +974,14 @@ msgstr ""
 
 #: web/src/features/indexers/presentation.ts
 msgid "%{name} still failing: %{message}"
+msgstr ""
+
+#: web/src/features/plugins/usePluginInstall.ts
+msgid "%{name} was approved."
+msgstr ""
+
+#: web/src/features/plugins/usePluginInstall.ts
+msgid "%{name} was installed."
 msgstr ""
 
 #: web/src/features/library/AdminStorageBackendsPage.tsx
@@ -1217,10 +1233,6 @@ msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "(connecting...)"
-msgstr ""
-
-#: web/src/features/plugins/PluginStoreModal.tsx
-msgid "(installed v%{version})"
 msgstr ""
 
 #: web/src/features/plugins/CapabilitySummary.tsx
@@ -1775,6 +1787,10 @@ msgstr ""
 msgid "Add direct URL"
 msgstr ""
 
+#: web/src/app/adminNav.ts
+msgid "Add features to Mydia. Each plugin can only do what you approve."
+msgstr ""
+
 #: web/src/features/indexers/IndexerModal.tsx
 msgid "Add indexers in your Prowlarr instance first"
 msgstr ""
@@ -1812,6 +1828,7 @@ msgstr ""
 msgid "Add someone"
 msgstr ""
 
+#: web/src/features/plugins/AvailablePlugins.tsx
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Add source"
 msgstr ""
@@ -1942,6 +1959,14 @@ msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgid "Address your browser uses to open this client. Leave blank to use host and port."
+msgstr ""
+
+#: web/src/features/plugins/presentation.ts
+msgid "Adds a Home shelf"
+msgstr ""
+
+#: web/src/features/plugins/presentation.ts
+msgid "Adds a page"
 msgstr ""
 
 #: web/src/features/plugins/presentation.ts
@@ -2300,6 +2325,7 @@ msgstr ""
 #: web/src/features/plugins/PluginSettingsModal.tsx
 #: web/src/features/plugins/SideloadModal.tsx
 #: web/src/features/plugins/SourcesCard.tsx
+#: web/src/features/plugins/usePluginInstall.ts
 #: web/src/features/quality/CustomFormatsPage.tsx
 #: web/src/features/quality/ProfileImport.tsx
 #: web/src/features/quality/QualityProfileModal.tsx
@@ -2434,7 +2460,7 @@ msgstr ""
 msgid "Approve"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "Approve %{name}"
 msgstr ""
 
@@ -2442,8 +2468,20 @@ msgstr ""
 msgid "Approve & Add to Library"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "Approve & activate"
+msgstr ""
+
+#: web/src/features/plugins/PluginInstallModal.tsx
+msgid "Approve & install"
+msgstr ""
+
+#: web/src/features/plugins/PluginInstallModal.tsx
+msgid "Approve & replace"
+msgstr ""
+
+#: web/src/features/plugins/PluginInstallModal.tsx
+msgid "Approve & update"
 msgstr ""
 
 #: web/src/features/requests/AdminRequestsPage.tsx
@@ -2461,7 +2499,7 @@ msgstr ""
 msgid "Approve the declared capabilities now"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Approve this plugin before editing its settings"
 msgstr ""
 
@@ -2831,6 +2869,10 @@ msgstr ""
 msgid "Availability"
 msgstr ""
 
+#: web/src/features/plugins/AvailablePlugins.tsx
+msgid "Available"
+msgstr ""
+
 #: web/src/app/Sidebar.tsx
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Avatar"
@@ -3036,10 +3078,6 @@ msgstr ""
 msgid "Browse presets"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
-msgid "Browse store"
-msgstr ""
-
 #: web/src/features/library/AdminStorageBackendsPage.tsx
 msgid "Bucket"
 msgstr ""
@@ -3098,7 +3136,6 @@ msgstr ""
 msgid "Built-in value"
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
 #: web/src/features/plugins/presentation.ts
 msgid "Bundled"
 msgstr ""
@@ -3133,7 +3170,7 @@ msgstr ""
 msgid "Can change"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Can contact: %{hosts}"
 msgstr ""
 
@@ -3517,6 +3554,10 @@ msgstr ""
 msgid "Changing this starts a new, empty torrent session. Torrents in the old session stop being tracked by the engine."
 msgstr ""
 
+#: web/src/features/plugins/PluginSuggestion.tsx
+msgid "Chat with your library and get picks based on what you watch."
+msgstr ""
+
 #: web/src/i18n/serverMessageList.ts
 msgid "Check for updates"
 msgstr ""
@@ -3643,6 +3684,10 @@ msgstr ""
 
 #: web/src/features/onboarding/LookStep.tsx
 msgid "Choose your look"
+msgstr ""
+
+#: web/src/features/plugins/PluginSettingsModal.tsx
+msgid "Choose…"
 msgstr ""
 
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
@@ -3875,8 +3920,8 @@ msgstr ""
 #: web/src/features/metadata/PersonModal.tsx
 #: web/src/features/plugins/PluginDetailModal.tsx
 #: web/src/features/plugins/PluginLogsModal.tsx
+#: web/src/features/plugins/PluginReadyModal.tsx
 #: web/src/features/plugins/PluginSetupModal.tsx
-#: web/src/features/plugins/PluginStoreModal.tsx
 #: web/src/features/quality/ProfileImport.tsx
 #: web/src/features/requests/requestUi.tsx
 #: web/src/features/small_admin/kit.tsx
@@ -4099,11 +4144,6 @@ msgid "Configuration - Path Mappings"
 msgstr ""
 
 #: web/src/app/title.ts
-#: web/src/features/plugins/AdminPluginsPage.tsx
-msgid "Configuration - Plugins"
-msgstr ""
-
-#: web/src/app/title.ts
 #: web/src/features/quality/QualityProfilesPage.tsx
 msgid "Configuration - Quality Profiles"
 msgstr ""
@@ -4205,7 +4245,7 @@ msgstr ""
 msgid "Configured"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Configured per server on Media servers"
 msgstr ""
 
@@ -4255,6 +4295,10 @@ msgstr ""
 
 #: web/src/features/remote_access/AdminRemoteAccessPage.tsx
 msgid "Connect Players from Anywhere"
+msgstr ""
+
+#: web/src/features/media_servers/MediaServersPage.tsx
+msgid "Connect Plex"
 msgstr ""
 
 #: web/src/features/media_servers/ServerFormModal.tsx
@@ -4368,6 +4412,10 @@ msgstr ""
 msgid "Connection trust is not verified (no host-key checking) — only connect to hosts you control."
 msgstr ""
 
+#: web/src/features/plugins/presentation.ts
+msgid "Connects a media server"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePasskeys.tsx
 #: web/src/features/library/PosterCard.tsx
 #: web/src/features/onboarding/StepFrame.tsx
@@ -4443,7 +4491,7 @@ msgstr ""
 msgid "Corners"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/usePluginInstall.ts
 msgid "Could not activate: %{reason}"
 msgstr ""
 
@@ -4515,6 +4563,10 @@ msgstr ""
 msgid "Could not find matching media automatically"
 msgstr ""
 
+#: web/src/features/plugins/AdminPluginsPage.tsx
+msgid "Could not find that plugin."
+msgstr ""
+
 #: web/src/features/collections/SmartSpacePage.tsx
 #: web/src/features/library/SmartSpaceCard.tsx
 msgid "Could not keep that."
@@ -4530,6 +4582,10 @@ msgstr ""
 
 #: web/src/features/library/detail/PosterPicker.tsx
 msgid "Could not load posters from the metadata provider."
+msgstr ""
+
+#: web/src/features/plugins/AvailablePlugins.tsx
+msgid "Could not load the plugin store."
 msgstr ""
 
 #: web/src/features/metadata/regional.tsx
@@ -5057,7 +5113,7 @@ msgstr ""
 msgid "Declared"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "Decline"
 msgstr ""
 
@@ -5377,7 +5433,7 @@ msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
 #: web/src/features/library/home/Hero.tsx
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 #: web/src/features/requests/AdminRequestsPage.tsx
 #: web/src/features/system/AdminErrorsPage.tsx
 #: web/src/features/system/AdminJobsPage.tsx
@@ -5540,6 +5596,7 @@ msgstr ""
 #: web/src/features/library/detail/DownloadBanner.tsx
 #: web/src/features/onboarding/InviteCard.tsx
 #: web/src/features/onboarding/SetupChecklist.tsx
+#: web/src/features/plugins/PluginSuggestion.tsx
 msgid "Dismiss"
 msgstr ""
 
@@ -5947,10 +6004,6 @@ msgstr ""
 
 #: web/src/features/system/StatusPage.tsx
 msgid "Each one is holding its replacement and the copy it was meant to replace, so that disk space stays spoken for until the upgrade finishes. This happens when the finalize step never ran or failed after import. Look for failed %{worker} jobs."
-msgstr ""
-
-#: web/src/features/plugins/AdminPluginsPage.tsx
-msgid "Each plugin runs with only the capabilities you approve."
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
@@ -7122,6 +7175,10 @@ msgstr ""
 msgid "Files:"
 msgstr ""
 
+#: web/src/features/plugins/PluginSettingsModal.tsx
+msgid "Fill this in to continue."
+msgstr ""
+
 #: web/src/features/system/AdminJobsPage.tsx
 msgid "Filter by Job"
 msgstr ""
@@ -7443,6 +7500,10 @@ msgstr ""
 #: web/src/features/system/presentation.ts
 msgctxt "changed field"
 msgid "Genres"
+msgstr ""
+
+#: web/src/features/plugins/PluginSuggestion.tsx
+msgid "Get notified when someone requests a title"
 msgstr ""
 
 #: web/src/features/library/SeasonList.tsx
@@ -8051,11 +8112,21 @@ msgstr ""
 msgid "Initializing..."
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
+#: web/src/features/plugins/PluginCard.tsx
+#: web/src/features/plugins/SideloadModal.tsx
 msgid "Install"
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
+msgid "Install %{name}"
+msgstr ""
+
+#: web/src/features/plugins/SideloadModal.tsx
+#: web/src/features/plugins/SourcesCard.tsx
+msgid "Install from file"
+msgstr ""
+
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Install store version"
 msgstr ""
 
@@ -8063,12 +8134,12 @@ msgstr ""
 msgid "Install the Mydia player, then connect it with a pairing code above."
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
+#: web/src/features/plugins/AdminPluginsPage.tsx
 msgid "Installed"
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
-msgid "Installed from %{source}"
+#: web/src/features/plugins/AdminPluginsPage.tsx
+msgid "Installed %{slug}."
 msgstr ""
 
 #: web/src/app/Sidebar.tsx
@@ -8125,7 +8196,7 @@ msgstr ""
 msgid "Issues"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "It can't run until you approve. Approval is all-or-nothing."
 msgstr ""
 
@@ -8800,7 +8871,7 @@ msgstr ""
 msgid "Logged in to %{name}"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Logs"
 msgstr ""
 
@@ -9088,6 +9159,10 @@ msgstr ""
 
 #: web/src/features/metadata/DiscoverPage.tsx
 msgid "Media type"
+msgstr ""
+
+#: web/src/features/plugins/PluginSuggestion.tsx
+msgid "Meet the Assistant"
 msgstr ""
 
 #: web/src/features/system/StatusPage.tsx
@@ -9388,6 +9463,7 @@ msgid "More"
 msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "More actions"
 msgstr ""
 
@@ -9592,6 +9668,7 @@ msgid_plural "Mydia picked %{count} of %{total} files"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/plugins/PluginRow.tsx
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Mydia plugin index"
 msgstr ""
@@ -10109,7 +10186,7 @@ msgstr ""
 msgid "No indexers match your filters. Try adjusting your search criteria."
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "No instances configured yet."
 msgstr ""
 
@@ -10273,12 +10350,9 @@ msgstr ""
 msgid "No plugin servers."
 msgstr ""
 
+#: web/src/features/plugins/AvailablePlugins.tsx
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "No plugin sources."
-msgstr ""
-
-#: web/src/features/plugins/AdminPluginsPage.tsx
-msgid "No plugins installed yet. Browse the store to add one."
 msgstr ""
 
 #: web/src/features/settings/LanguageSection.tsx
@@ -10954,6 +11028,7 @@ msgid "Only verified on this engine: %{names}."
 msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
+#: web/src/features/plugins/PluginReadyModal.tsx
 msgid "Open %{name}"
 msgstr ""
 
@@ -11569,6 +11644,10 @@ msgstr ""
 msgid "Plex is now configured as a plugin."
 msgstr ""
 
+#: web/src/features/plugins/AdminPluginsPage.tsx
+msgid "Plugin installed."
+msgstr ""
+
 #: web/src/features/plugins/IntegrationsPage.tsx
 msgid "Plugin permissions"
 msgstr ""
@@ -11581,16 +11660,8 @@ msgstr ""
 msgid "Plugin servers"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
-msgid "Plugin sideloaded."
-msgstr ""
-
 #: web/src/features/plugins/SourcesCard.tsx
 msgid "Plugin sources"
-msgstr ""
-
-#: web/src/features/plugins/PluginStoreModal.tsx
-msgid "Plugin store"
 msgstr ""
 
 #: web/src/features/system/presentation.ts
@@ -11598,14 +11669,11 @@ msgid "Plugin update available"
 msgstr ""
 
 #: web/src/app/adminNav.ts
-#: web/src/features/accounts/kit.tsx
-#: web/src/features/downloads/AdminPage.tsx
-#: web/src/features/library/adminChrome.tsx
+#: web/src/app/title.ts
+#: web/src/features/plugins/AdminPluginsPage.tsx
 #: web/src/features/plugins/PluginPage.tsx
 #: web/src/features/plugins/SourcesCard.tsx
-#: web/src/features/small_admin/AdminPage.tsx
 #: web/src/features/system/ActivityPage.tsx
-#: web/src/features/system/admin/AdminPage.tsx
 msgid "Plugins"
 msgstr ""
 
@@ -12112,11 +12180,11 @@ msgstr ""
 msgid "Re-analyze skip segments"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "Re-approve"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "Re-approve %{name}"
 msgstr ""
 
@@ -12233,6 +12301,10 @@ msgstr ""
 
 #: web/src/features/remote_access/PairingPanel.tsx
 msgid "Ready for pairing"
+msgstr ""
+
+#: web/src/features/plugins/AdminPluginsPage.tsx
+msgid "Ready to set up"
 msgstr ""
 
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
@@ -12570,6 +12642,7 @@ msgstr ""
 #: web/src/features/library/detail/PosterPicker.tsx
 #: web/src/features/metadata/regional.tsx
 #: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 #: web/src/features/plugins/SourcesCard.tsx
 #: web/src/features/remote_access/DevicesPage.tsx
 #: web/src/features/settings/SettingsPage.tsx
@@ -12910,10 +12983,17 @@ msgstr ""
 msgid "Reorganizing..."
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
 #: web/src/features/settings/ThemesSection.tsx
 #: web/src/features/settings/VpnSection.tsx
 msgid "Replace"
+msgstr ""
+
+#: web/src/features/plugins/PluginInstallModal.tsx
+msgid "Replace %{name}"
+msgstr ""
+
+#: web/src/features/plugins/PluginRow.tsx
+msgid "Replace with v%{version} from %{source}"
 msgstr ""
 
 #: web/src/features/downloads/DetailDrawer.tsx
@@ -13257,11 +13337,11 @@ msgctxt "review disposition"
 msgid "Review"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Review & approve"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Review & re-approve"
 msgstr ""
 
@@ -13461,13 +13541,6 @@ msgstr ""
 
 #: web/src/features/settings/LibraryMaintenance.tsx
 msgid "Sample"
-msgstr ""
-
-#: web/src/app/adminNav.ts
-#: web/src/features/library/adminChrome.tsx
-#: web/src/features/small_admin/AdminPage.tsx
-#: web/src/features/system/admin/AdminPage.tsx
-msgid "Sandboxed extensions and their capabilities"
 msgstr ""
 
 #: web/src/features/library/dateNames.ts
@@ -14085,6 +14158,10 @@ msgstr ""
 msgid "See all"
 msgstr ""
 
+#: web/src/features/plugins/PluginSuggestion.tsx
+msgid "See the Assistant"
+msgstr ""
+
 #: web/src/features/metadata/regional.tsx
 msgid "See the latest titles on the services you subscribe to."
 msgstr ""
@@ -14313,6 +14390,10 @@ msgstr ""
 msgid "Sending..."
 msgstr ""
 
+#: web/src/features/plugins/presentation.ts
+msgid "Sends notifications"
+msgstr ""
+
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Sent %{count} file across %{items} to Review"
 msgid_plural "Sent %{count} files across %{items} to Review"
@@ -14451,8 +14532,13 @@ msgstr ""
 msgid "Set my own password"
 msgstr ""
 
+#: web/src/features/plugins/PluginRow.tsx
 #: web/src/features/plugins/PluginSetupModal.tsx
 msgid "Set up"
+msgstr ""
+
+#: web/src/features/plugins/PluginSuggestion.tsx
+msgid "Set up notifications"
 msgstr ""
 
 #: web/src/features/accounts/ProfileTwoFactor.tsx
@@ -14475,7 +14561,7 @@ msgstr ""
 #: web/src/features/accounts/kit.tsx
 #: web/src/features/downloads/AdminPage.tsx
 #: web/src/features/library/adminChrome.tsx
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 #: web/src/features/small_admin/AdminPage.tsx
 #: web/src/features/streaming/PlayerControls.tsx
 #: web/src/features/system/admin/AdminPage.tsx
@@ -14624,21 +14710,8 @@ msgstr ""
 msgid "Sidecar cleanup started..."
 msgstr ""
 
-#: web/src/features/plugins/SideloadModal.tsx
-msgid "Sideload"
-msgstr ""
-
-#: web/src/features/plugins/PluginStoreModal.tsx
-#: web/src/features/plugins/SideloadModal.tsx
-msgid "Sideload plugin"
-msgstr ""
-
 #: web/src/features/plugins/presentation.ts
 msgid "Sideloaded"
-msgstr ""
-
-#: web/src/features/plugins/AdminPluginsPage.tsx
-msgid "Sideloaded %{slug}."
 msgstr ""
 
 #: web/src/features/accounts/LoginPage.tsx
@@ -15342,6 +15415,10 @@ msgstr ""
 
 #: web/src/features/indexers/CardigannLibrary.tsx
 msgid "Syncing..."
+msgstr ""
+
+#: web/src/features/plugins/presentation.ts
+msgid "Syncs an account"
 msgstr ""
 
 #: web/src/features/metadata/DiscoverParts.tsx
@@ -16066,7 +16143,7 @@ msgstr ""
 msgid "They stay on disk and wait in Review until someone matches them. Nothing is re-attached automatically."
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
+#: web/src/features/plugins/PluginCard.tsx
 #: web/src/features/plugins/presentation.ts
 msgid "Third-party · %{name}"
 msgstr ""
@@ -16232,7 +16309,7 @@ msgid_plural "This permanently deletes files for %{count} downloads from disk. T
 msgstr[0] ""
 msgstr[1] ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "This plugin comes from %{publisher}, not the Mydia plugin index. Mydia has not reviewed it; you are trusting whoever holds that source's signing key."
 msgstr ""
 
@@ -16240,7 +16317,7 @@ msgstr ""
 msgid "This plugin does not subscribe to any events, so there is nothing to test."
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "This plugin has no configurable settings"
 msgstr ""
 
@@ -16256,11 +16333,11 @@ msgstr ""
 msgid "This release did not deliver the quality it claimed"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "This replaces %{name} from %{source}. Future updates will come from %{publisher}."
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "This replaces %{name} from %{source}. Future updates will come from the Mydia plugin index."
 msgstr ""
 
@@ -16314,7 +16391,7 @@ msgstr ""
 msgid "This user has no local password to reset"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "This version asks for more than you approved: %{summary}. Those calls are denied until you re-approve it."
 msgstr ""
 
@@ -16776,6 +16853,7 @@ msgstr ""
 
 #: web/src/features/metadata/DiscoverParts.tsx
 #: web/src/features/metadata/PersonModal.tsx
+#: web/src/features/plugins/AvailablePlugins.tsx
 msgid "Try again"
 msgstr ""
 
@@ -17159,6 +17237,10 @@ msgstr ""
 msgid "Upcoming (Movies)"
 msgstr ""
 
+#: web/src/features/plugins/PluginInstallModal.tsx
+msgid "Update %{name}"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePage.tsx
 msgid "Update Password"
 msgstr ""
@@ -17199,7 +17281,7 @@ msgstr ""
 msgid "Update server configuration"
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "Update to v%{version}"
 msgstr ""
 
@@ -17919,6 +18001,10 @@ msgstr ""
 msgid "You already have a collection with this name."
 msgstr ""
 
+#: web/src/features/plugins/PluginReadyModal.tsx
+msgid "You can also open it from the sidebar at any time."
+msgstr ""
+
 #: web/src/features/accounts/SetupPage.tsx
 msgid "You can log in with OIDC - the first user will automatically become an admin."
 msgstr ""
@@ -17963,6 +18049,10 @@ msgstr ""
 
 #: web/src/features/collections/CollectionPage.tsx
 msgid "You don't have permission to pin this collection"
+msgstr ""
+
+#: web/src/features/plugins/AvailablePlugins.tsx
+msgid "You have every plugin from your sources."
 msgstr ""
 
 #: web/src/features/requests/RequestsPage.tsx
@@ -18626,7 +18716,7 @@ msgctxt "import band badge"
 msgid "needs attention"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "needs re-approval"
 msgstr ""
 
@@ -18923,10 +19013,6 @@ msgstr ""
 msgid "sort.field '%{value}' is invalid"
 msgstr ""
 
-#: web/src/features/plugins/PluginStoreModal.tsx
-msgid "store lookup failed"
-msgstr ""
-
 #: web/src/features/settings/LibraryPathsPage.tsx
 msgid "subfolder path"
 msgstr ""
@@ -19061,7 +19147,7 @@ msgstr ""
 msgid "unknown error"
 msgstr ""
 
-#: web/src/features/plugins/AdminPluginsPage.tsx
+#: web/src/features/plugins/PluginRow.tsx
 msgid "update available"
 msgstr ""
 
@@ -19069,7 +19155,7 @@ msgstr ""
 msgid "use letters, digits, dot, dash or underscore"
 msgstr ""
 
-#: web/src/features/plugins/PluginApprovalModal.tsx
+#: web/src/features/plugins/PluginInstallModal.tsx
 msgid "v%{version} asks for %{count} thing you haven't approved. It keeps running on the old grant until you re-approve."
 msgid_plural "v%{version} asks for %{count} things you haven't approved. It keeps running on the old grant until you re-approve."
 msgstr[0] ""

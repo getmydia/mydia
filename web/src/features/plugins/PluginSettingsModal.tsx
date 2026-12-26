@@ -105,13 +105,44 @@ function hintOf(field: Record<string, unknown>): string | undefined {
   return typeof field.hint === "string" ? field.hint : undefined;
 }
 
+// A blank secret is never reported: the browser cannot tell a missing one from a stored one.
+function missingValue(
+  plugin: PluginConfig,
+  field: Record<string, unknown>,
+  values: Record<string, string | string[]>,
+): boolean {
+  const key = typeof field.key === "string" ? field.key : "";
+  if (field.required !== true || field.type === "secret" || plugin.env_keys.includes(key)) {
+    return false;
+  }
+  const value = values[key] ?? "";
+  return (typeof value === "string" ? value.trim() : value).length === 0;
+}
+
+function FieldNotes({ id, hint, missing }: { id: string; hint?: string; missing: boolean }) {
+  const t = useT();
+  return (
+    <>
+      {hint && <p className="text-xs text-base-content/60">{hint}</p>}
+      {missing && (
+        <p id={`${id}-error`} className="text-xs text-error">
+          {t("Fill this in to continue.")}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function PluginSettingsModal({
   plugin,
   onClose,
+  onSaved,
   onFlash,
 }: {
   plugin: PluginConfig;
   onClose: () => void;
+  /** Called after a successful save, before `onClose`. */
+  onSaved?: () => void;
   onFlash: (flash: Flash) => void;
 }) {
   const t = useT();
@@ -146,6 +177,8 @@ export function PluginSettingsModal({
     return initial;
   });
 
+  const [attempted, setAttempted] = useState(false);
+
   const capabilities = asMap(plugin.capabilities);
   const pageWrites =
     Object.hasOwn(capabilities, "surfaces:write") && Object.hasOwn(capabilities, "surfaces:page");
@@ -163,6 +196,7 @@ export function PluginSettingsModal({
     onSuccess: () => {
       onFlash({ kind: "info", text: t("%{name} settings saved.", { name: plugin.name }) });
       void queryClient.invalidateQueries({ queryKey: pluginsKeys.installed });
+      onSaved?.();
       onClose();
     },
     onError: (err) => {
@@ -183,6 +217,15 @@ export function PluginSettingsModal({
 
   const submitSettings = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const missing = fields.find(
+      (field) => visibleField(field, values) && missingValue(plugin, field, values),
+    );
+    if (missing) {
+      setAttempted(true);
+      const field = document.getElementById(`settings-field-${String(missing.key)}`);
+      field?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+      return;
+    }
     const settings: Record<string, unknown> = {};
     for (const field of fields) {
       if (!visibleField(field, values)) {
@@ -214,12 +257,31 @@ export function PluginSettingsModal({
     const type = typeof field.type === "string" ? field.type : "string";
     const label = fieldLabel(field);
     const inputId = `setting-${key}`;
+    const required = field.required === true;
+    const missing = attempted && missingValue(plugin, field, values);
+    const labelText = required ? `${label} *` : label;
+    const inputProps = {
+      id: inputId,
+      "aria-required": required || undefined,
+      "aria-invalid": missing || undefined,
+      "aria-describedby": missing ? `${inputId}-error` : undefined,
+    };
 
     if (type === "events") {
       const selected = Array.isArray(values[key]) ? (values[key] as string[]) : [];
       return (
-        <div key={key} className="fieldset" id={`settings-field-${key}`}>
-          <span className="label">{label}</span>
+        // biome-ignore lint/a11y/useSemanticElements: daisyUI's fieldset class sets the layout; the setting may sit in a real one
+        <div
+          key={key}
+          className="fieldset"
+          id={`settings-field-${key}`}
+          role="group"
+          aria-labelledby={`${inputId}-label`}
+          aria-describedby={missing ? `${inputId}-error` : undefined}
+        >
+          <span className="label" id={`${inputId}-label`}>
+            {labelText}
+          </span>
           <div className="filter flex-wrap">
             {subscribedEvents.map((event) => (
               <input
@@ -229,6 +291,7 @@ export function PluginSettingsModal({
                 className="btn btn-sm"
                 value={event}
                 aria-label={eventTypeTitle(event)}
+                aria-invalid={missing || undefined}
                 checked={selected.includes(event)}
                 onChange={(e) => {
                   const next = e.target.checked
@@ -239,9 +302,7 @@ export function PluginSettingsModal({
               />
             ))}
           </div>
-          {typeof field.hint === "string" && (
-            <p className="text-xs text-base-content/60">{field.hint}</p>
-          )}
+          <FieldNotes id={inputId} hint={hintOf(field)} missing={missing} />
         </div>
       );
     }
@@ -250,7 +311,7 @@ export function PluginSettingsModal({
     const hint = type === "url" ? urlHint(t, field) : hintOf(field);
     const labelEl = (
       <label className="label" htmlFor={inputId}>
-        <span className="label-text">{label}</span>
+        <span className="label-text">{labelText}</span>
       </label>
     );
 
@@ -262,18 +323,19 @@ export function PluginSettingsModal({
         <div key={key} className="space-y-1" id={`settings-field-${key}`}>
           {labelEl}
           <select
-            id={inputId}
+            {...inputProps}
             className="select select-bordered w-full"
             value={value}
             onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
           >
+            {value === "" && !options.includes("") && <option value="">{t("Choose…")}</option>}
             {options.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
             ))}
           </select>
-          {hint && <p className="text-xs text-base-content/60">{hint}</p>}
+          <FieldNotes id={inputId} hint={hint} missing={missing} />
         </div>
       );
     }
@@ -283,12 +345,12 @@ export function PluginSettingsModal({
         <div key={key} className="space-y-1" id={`settings-field-${key}`}>
           {labelEl}
           <textarea
-            id={inputId}
+            {...inputProps}
             className="textarea textarea-bordered w-full"
             value={value}
             onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
           />
-          {hint && <p className="text-xs text-base-content/60">{hint}</p>}
+          <FieldNotes id={inputId} hint={hint} missing={missing} />
         </div>
       );
     }
@@ -297,7 +359,7 @@ export function PluginSettingsModal({
       <div key={key} className="space-y-1" id={`settings-field-${key}`}>
         {labelEl}
         <input
-          id={inputId}
+          {...inputProps}
           type={type === "secret" ? "password" : type === "url" ? "url" : "text"}
           autoComplete={type === "secret" ? "off" : undefined}
           placeholder={type === "secret" ? "••••••••" : undefined}
@@ -305,7 +367,7 @@ export function PluginSettingsModal({
           value={value}
           onChange={(e) => setValues((current) => ({ ...current, [key]: e.target.value }))}
         />
-        {hint && <p className="text-xs text-base-content/60">{hint}</p>}
+        <FieldNotes id={inputId} hint={hint} missing={missing} />
       </div>
     );
   };

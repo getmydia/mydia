@@ -1,7 +1,7 @@
 # Publish your own plugin source
 
 A plugin source is a signed catalog that Mydia admins can add from
-Admin > System > Plugins. Mydia only installs from catalogs signed with
+Admin > Plugins. Mydia only installs from catalogs signed with
 [minisign](https://jedisct1.github.io/minisign/), and it remembers the key it
 saw when the admin added your source. Keep that key safe: if you lose it or
 change it, every admin has to remove your source and add it again.
