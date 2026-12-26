@@ -167,15 +167,15 @@ fn strip_prefix(path: &str, remote_fetch: &Value) -> String {
     }
 }
 
-/// The paths that belong to this torrent alone, as the client reports them.
-/// `save_path` is the torrent's own folder or file for most clients, but the
-/// folder it shares with other torrents for the ones here, which name its
-/// content in `files`. Empty when the client did not name any.
+/// The torrent's own paths, as the client's status names them. `save_path` is
+/// the torrent's folder or file for most clients, but the folder it shares
+/// with other torrents for rTorrent and rqbit, which name its content in
+/// `files`. Empty when the status does not say: always for qBittorrent, whose
+/// `content_path` is a folder that torrents of the same name share.
 fn own_paths(client_type: ClientType, status: &DownloadStatus) -> Vec<String> {
     match client_type {
-        ClientType::Qbittorrent | ClientType::Rtorrent | ClientType::Rqbit => {
-            status.files.clone().unwrap_or_default()
-        }
+        ClientType::Qbittorrent => Vec::new(),
+        ClientType::Rtorrent | ClientType::Rqbit => status.files.clone().unwrap_or_default(),
         _ => vec![status.save_path.clone()],
     }
 }
@@ -387,9 +387,9 @@ async fn fetch(
     attempt
 }
 
-/// The remote paths to fetch, and to delete afterwards. A client that did not
-/// name them is asked for the torrent's files; the folder it shares with other
-/// torrents never stands in for them.
+/// The remote paths to fetch, and to delete afterwards. When the status did not
+/// name them the client is asked for the torrent's files; the folder it shares
+/// with other torrents never stands in for them.
 async fn source_paths(downloads: &Downloads, state: &FetchState) -> Result<Vec<String>, String> {
     let mut paths = state.own_paths.clone();
     if paths.is_empty() {
@@ -650,6 +650,28 @@ async fn maybe_delete_remote(remote: &dyn RemoteFs, state: &FetchState, paths: &
                 "Seedbox remote cleanup failed (local transfer already verified)"
             );
         }
+    }
+    let shared_folder = strip_prefix(&state.shared_folder, &state.remote_fetch);
+    for path in paths {
+        delete_empty_parents(remote, path, shared_folder.trim_end_matches('/')).await;
+    }
+}
+
+/// Deletes the folders of a deleted `path` that nothing is left in, up to the
+/// shared folder.
+async fn delete_empty_parents(remote: &dyn RemoteFs, path: &str, shared_folder: &str) {
+    let mut path = path;
+    while let Some((parent, _)) = path.rsplit_once('/') {
+        let below = parent
+            .strip_prefix(shared_folder)
+            .is_some_and(|rest| rest.starts_with('/'));
+        if !below
+            || !matches!(remote.list_dir(parent).await, Ok(names) if names.iter().all(|name| name == "." || name == ".."))
+            || remote.delete_dir(parent).await.is_err()
+        {
+            return;
+        }
+        path = parent;
     }
 }
 
@@ -1181,6 +1203,14 @@ mod tests {
                 deleted: Mutex::new(Vec::new()),
             }
         }
+
+        /// Removes `path` from its folder's listing.
+        fn unlist(&self, path: &str) {
+            let (parent, name) = path.rsplit_once('/').unwrap();
+            if let Some(names) = self.dirs.lock().unwrap().get_mut(parent) {
+                names.retain(|listed| listed != name);
+            }
+        }
     }
 
     struct FakeReader {
@@ -1246,12 +1276,14 @@ mod tests {
 
         async fn delete_file(&self, path: &str) -> Result<(), String> {
             self.files.lock().unwrap().remove(path);
+            self.unlist(path);
             self.deleted.lock().unwrap().push(path.to_owned());
             Ok(())
         }
 
         async fn delete_dir(&self, path: &str) -> Result<(), String> {
             self.dirs.lock().unwrap().remove(path);
+            self.unlist(path);
             self.deleted.lock().unwrap().push(path.to_owned());
             Ok(())
         }
@@ -1279,16 +1311,14 @@ mod tests {
     #[test]
     fn only_a_torrents_own_paths_are_fetched() {
         let mut shared = status("x", DownloadState::Completed, "/remote");
-        for client_type in [
-            ClientType::Qbittorrent,
-            ClientType::Rtorrent,
-            ClientType::Rqbit,
-        ] {
+        for client_type in [ClientType::Rtorrent, ClientType::Rqbit] {
             shared.files = None;
             assert!(own_paths(client_type, &shared).is_empty());
             shared.files = Some(vec!["/remote/Release".to_owned()]);
             assert_eq!(own_paths(client_type, &shared), ["/remote/Release"]);
         }
+        // Another torrent of the same name can have files in that folder.
+        assert!(own_paths(ClientType::Qbittorrent, &shared).is_empty());
         let own = status("x", DownloadState::Completed, "/remote/Release");
         assert_eq!(
             own_paths(ClientType::Transmission, &own),
@@ -1309,14 +1339,20 @@ mod tests {
         let download = service.create_download(new).await.unwrap();
         let remote_fetch = json!({"enabled": true, "delete_after_transfer": true});
         let paths = ["/remote/one/a.mkv".to_owned(), "/remote/two/a.mkv".into()];
+        let deleted = ["/remote/one/a.mkv", "/remote/two/a.mkv", "/remote/two"];
         let state = fetch_state(download.id.0, &remote_fetch, dir.path(), &paths);
         let remote = FakeRemote::new(
             &[
                 ("/remote/one/a.mkv", b"first"),
                 ("/remote/two/a.mkv", b"second"),
+                ("/remote/one/b.mkv", b"not ours"),
                 ("/remote/other.mkv", b"not ours"),
             ],
-            &[("/remote", &["one", "two", "other.mkv"])],
+            &[
+                ("/remote", &["one", "two", "other.mkv"]),
+                ("/remote/one", &["a.mkv", "b.mkv"]),
+                ("/remote/two", &["a.mkv"]),
+            ],
         );
         let directory = dir.path().display().to_string();
 
@@ -1331,8 +1367,9 @@ mod tests {
         let local = dir.path().join(download.id.0.to_string());
         assert_eq!(std::fs::read(local.join("one/a.mkv")).unwrap(), b"first");
         assert_eq!(std::fs::read(local.join("two/a.mkv")).unwrap(), b"second");
+        assert!(!local.join("one/b.mkv").exists());
         assert!(!local.join("other.mkv").exists());
-        assert_eq!(*remote.deleted.lock().unwrap(), paths);
+        assert_eq!(*remote.deleted.lock().unwrap(), deleted);
 
         assert!(local_final_path(&state, "../other.mkv").is_err());
         assert!(local_final_path(&state, "/etc/passwd").is_err());
