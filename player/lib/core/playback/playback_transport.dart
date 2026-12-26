@@ -35,6 +35,7 @@ abstract interface class PlaybackTransport {
     required Duration realPosition,
     Duration? totalDuration,
     required Future<Stream<Duration>> Function(PlaybackSource source) attach,
+    bool Function()? isPaused,
     void Function(LoadingStep step)? onProgress,
   });
 

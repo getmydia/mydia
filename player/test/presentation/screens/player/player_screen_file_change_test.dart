@@ -8,6 +8,7 @@
 // the way.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,9 +18,13 @@ import 'package:player/l10n/gen/app_localizations.dart';
 import 'package:player/core/cast/cast_content.dart';
 import 'package:player/core/cast/cast_target.dart';
 import 'package:player/core/p2p/media_proxy_factory.dart';
+import 'package:player/core/playback/local_playback_progress.dart';
+import 'package:player/core/playback/playback_progress_store.dart';
 import 'package:player/core/player/player_exit_guard.dart';
 import 'package:player/core/sources/mydia/mydia_source.dart';
 import 'package:player/core/sources/sources_providers.dart';
+import 'package:player/domain/models/cast_device.dart';
+import 'package:player/domain/models/download.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/presentation/screens/player/player_screen.dart';
 import 'package:player/presentation/screens/player/session/mydia_playback_session.dart';
@@ -185,6 +190,17 @@ class _ProbedPlayer extends PlatformPlayer {
     // `_openPlayerAndStart`'s `widget.createPlayer?.call() ?? Player()`).
     // `disposed` is what every test here actually asserts on.
   }
+}
+
+/// Holds one download, for [mediaId] only.
+class _OneDownload extends FakeDownloadService {
+  _OneDownload(this.mediaId, DownloadedMedia item) : super(downloaded: item);
+
+  final String mediaId;
+
+  @override
+  DownloadedMedia? getDownloaded(ItemRef ref) =>
+      ref.externalId == mediaId ? downloaded : null;
 }
 
 /// The scripted responses a direct-play movie load consumes, with distinct
@@ -768,17 +784,6 @@ void main() {
       // as movie-2's.
       await _mount(tester, link, player, fileId: 'file-b', mediaId: 'movie-2');
 
-      // `ProgressService` throttles any sync attempt for 10 *real* seconds
-      // after the last one it started, regardless of which id that one
-      // targeted -- and switch A's parked save above already started one. Left
-      // alone, switch B's own (would-be erroneous) save silently no-ops on
-      // that throttle before it ever reaches `_player`, passing this test
-      // whether or not the switch itself is correct. Waiting past it is what
-      // makes the assertions below mean anything.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(seconds: 11)),
-      );
-
       // Switch B (movie-2 -> movie-3) starts immediately, before A resumes.
       await _mount(tester, link, player, fileId: 'file-c', mediaId: 'movie-3');
       await _pumpUntilSwitched(
@@ -849,15 +854,6 @@ void main() {
       // The switch (movie-1 -> movie-2) starts and parks inside its own save
       // for movie-1 (held above).
       await _mount(tester, link, player, fileId: 'file-b', mediaId: 'movie-2');
-
-      // See the matching comment in the overlapping-switches test above: the
-      // parked save already started `ProgressService`'s 10-real-second
-      // throttle, and without waiting it out, `dispose()`'s own save below
-      // would no-op on the throttle rather than on `_player` being detached --
-      // passing this test whether or not the fix is in place.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(seconds: 11)),
-      );
 
       // The screen is torn down while the switch is still parked.
       await tester.pumpWidget(const SizedBox());
@@ -1110,4 +1106,157 @@ void main() {
       expect(_playingFileId(players.last), 'file-c');
     },
   );
+
+  group('a downloaded file', () {
+    late Directory dir;
+    late File file;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('mydia_file_change_test_');
+      file = File('${dir.path}/movie.mkv')..writeAsBytesSync(const [0]);
+      addTearDown(() => dir.deleteSync(recursive: true));
+    });
+
+    /// Plays downloaded movie-2, after streaming movie-1 on the same State
+    /// when [afterStream] is set, leaves at 30 seconds and returns what the
+    /// server was told.
+    Future<Map<String, dynamic>> leaveAtThirty(
+      WidgetTester tester, {
+      required bool afterStream,
+      required PlaybackProgressStore store,
+    }) async {
+      // The server knows the title at 90 minutes, so a length the screen took
+      // from it cannot pass for the file's own.
+      final link = _link(
+        onMovieDetail: (_) =>
+            movieDetailResponse(positionSeconds: 12, durationSeconds: 5400),
+      );
+      final player = _ProbedPlayer();
+      _container = buildPlayerScreenContainer(
+        server: link,
+        connectionState: HarnessLink.p2p(serverNodeAddr: 'node-addr'),
+        castManager: CapturingCastSessionManager(),
+        proxyService: TrackingLocalProxyService(),
+        progressStore: store,
+        downloadService: _OneDownload(
+          'movie-2',
+          downloadedItem(filePath: file.path, runtimeMinutes: 90),
+        ),
+      );
+      if (afterStream) {
+        await _mount(
+          tester,
+          link,
+          player,
+          fileId: 'file-a',
+          mediaId: 'movie-1',
+        );
+        await _pumpUntilSwitched(
+          tester,
+          () => _playingFileId(player) == 'file-a',
+        );
+      }
+      await _mount(tester, link, player, fileId: 'file-b', mediaId: 'movie-2');
+      await _pumpUntilSwitched(
+        tester,
+        () =>
+            player.openedUris.lastOrNull?.contains(file.path) == true &&
+            _preferenceLoadedFor(tester) == 'file-b',
+      );
+      await player.seek(const Duration(seconds: 30));
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      return link
+          .of('UpdateMovieProgress')
+          .map((r) => r.variables)
+          .lastWhere((v) => v['movieId'] == 'movie-2');
+    }
+
+    testWidgets('does not inherit the length of the stream before it', (
+      tester,
+    ) async {
+      final sent = await leaveAtThirty(
+        tester,
+        afterStream: true,
+        store: InMemoryPlaybackProgressStore(),
+      );
+      expect(sent['positionSeconds'], 30);
+      expect(sent['durationSeconds'], 90, reason: 'the file is 90 s long');
+    });
+
+    testWidgets('is saved with its own length, not the catalog runtime', (
+      tester,
+    ) async {
+      final store = InMemoryPlaybackProgressStore();
+      final sent = await leaveAtThirty(
+        tester,
+        afterStream: false,
+        store: store,
+      );
+      expect(sent['durationSeconds'], 90);
+      expect(
+        store
+            .get(
+              progressKey(
+                const ItemRef(
+                  sourceId: testMydiaSourceId,
+                  kind: ItemKind.movie,
+                  externalId: 'movie-2',
+                ),
+              ),
+            )
+            ?.durationSeconds,
+        90,
+      );
+    });
+  });
+
+  testWidgets('a cast takes over progress from the paused local player', (
+    tester,
+  ) async {
+    final link = _link();
+    final player = _ProbedPlayer();
+    final casts = StreamController<CastSession?>();
+    addTearDown(casts.close);
+    _container = buildPlayerScreenContainer(
+      server: link,
+      connectionState: HarnessLink.p2p(serverNodeAddr: 'node-addr'),
+      castManager: CapturingCastSessionManager(),
+      proxyService: TrackingLocalProxyService(),
+      castSessionStream: casts.stream,
+    );
+    casts.add(null);
+    await _mount(tester, link, player, fileId: 'file-a');
+    await _pumpUntilSwitched(tester, () => _playingFileId(player) == 'file-a');
+    await tester.pump(const Duration(seconds: 1));
+    await player.seek(const Duration(seconds: 30));
+
+    casts.add(
+      const CastSession(
+        device: testDevice,
+        mediaInfo: CastMediaInfo(
+          title: 'The Long Aurora',
+          duration: Duration(seconds: 5400),
+          position: Duration(seconds: 30),
+        ),
+        playbackState: CastPlaybackState.playing,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    List<Object?> positions() => link
+        .of('UpdateMovieProgress')
+        .map((r) => r.variables['positionSeconds'])
+        .toList();
+    expect(positions(), [30], reason: 'where the local player left off');
+
+    // A late position event from the paused player must not count either.
+    await player.seek(const Duration(seconds: 31));
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(positions(), [30]);
+  });
 }
