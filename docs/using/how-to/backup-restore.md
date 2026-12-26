@@ -87,7 +87,8 @@ See [Updating Mydia](update-mydia.md) for the upgrade itself.
 ### The secret keys
 
 Unless you set `SECRET_KEY` and `JWT_SECRET_KEY` yourself, Mydia generated them and
-keeps them in `secrets.json` in the config folder. Back that file up with the
+keeps them in `secrets.json` in the config folder. Without Docker, that is the data
+folder, such as `/var/lib/mydia`, or `C:\ProgramData\mydia` on Windows. Back that file up with the
 database, on PostgreSQL too, and keep the copy private: whoever has it can sign in
 as anyone. See [Secret Keys](../reference/environment-variables.md#secret-keys).
 
