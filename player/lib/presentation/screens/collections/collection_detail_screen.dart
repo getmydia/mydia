@@ -6,10 +6,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../widgets/browse_grid.dart';
 import '../../widgets/freshness_header.dart';
+import '../../widgets/load_more_listener.dart';
 import '../../widgets/quality_download_dialog.dart';
 import '../../widgets/source_artwork.dart';
 import '../../widgets/toast/toaster.dart';
-import '../../../core/cache/watcher_registry.dart';
 import '../../../core/downloads/collection_sync_providers.dart';
 import '../../../core/downloads/collection_sync_service.dart';
 import '../../../core/downloads/download_providers.dart';
@@ -20,7 +20,6 @@ import '../../../core/layout/breakpoints.dart';
 import '../../../core/layout/dock_insets.dart';
 import '../../../core/layout/window_chrome_inset.dart';
 import '../../../core/player/input_capabilities.dart';
-import '../../../core/cache/invalidation_target.dart';
 import '../../../core/sources/capabilities.dart';
 import '../../../core/sources/source.dart';
 import '../../../core/sources/sources_providers.dart';
@@ -177,13 +176,12 @@ class CollectionDetailScreen extends ConsumerWidget {
               children: [
                 FreshnessHeader(
                   queryKeys: [pages.key],
+                  onRefresh: ref.read(provider.notifier).refresh,
                   topInset: freshnessTopInset(context, appBarHeight: barHeight),
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                    onRefresh: () => ref.read(invalidatorProvider).invalidate([
-                      pages.key.target,
-                    ]),
+                    onRefresh: ref.read(provider.notifier).refresh,
                     child: itemsData.when(
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
@@ -196,13 +194,9 @@ class CollectionDetailScreen extends ConsumerWidget {
                         if (items.isEmpty) {
                           return _buildEmptyState(context);
                         }
-                        return NotificationListener<ScrollNotification>(
-                          onNotification: (n) {
-                            if (n.metrics.extentAfter < 800) {
-                              ref.read(provider.notifier).loadMore();
-                            }
-                            return false;
-                          },
+                        return LoadMoreListener(
+                          revision: items,
+                          onLoadMore: ref.read(provider.notifier).loadMore,
                           child: _buildGridView(context, items, gridTop),
                         );
                       },

@@ -314,4 +314,24 @@ void main() {
 
     expect(foreign.existsSync(), isFalse);
   });
+
+  test('earlier sessions are kept up to maxFiles, however old', () async {
+    final earlier = [
+      for (var i = 1; i <= 4; i++)
+        File(
+          '${dir.path}${Platform.pathSeparator}000000000000$i-old0000$i-0000'
+          '.ndjson',
+        ),
+    ];
+    for (final file in earlier) {
+      file
+        ..writeAsStringSync('${jsonEncode(_record(1).toJson())}\n')
+        ..setLastModifiedSync(DateTime.now().subtract(const Duration(days: 1)));
+    }
+
+    // The active file is the third.
+    await open(maxFiles: 3);
+
+    expect(earlier.map((f) => f.existsSync()), [false, false, true, true]);
+  });
 }

@@ -88,6 +88,7 @@ class HomeRows {
     this.loading = false,
     this.hero,
     this.continueWatching = const [],
+    this.continueWatchingListed = const {},
     this.recentMovies = const [],
     this.recentShows = const [],
     this.trendingMovies = const [],
@@ -105,6 +106,10 @@ class HomeRows {
   final bool loading;
   final ItemSummary? hero;
   final List<ItemSummary> continueWatching;
+
+  /// `dismissRef` of every Continue Watching card the servers list, including
+  /// those past the row's limit or left out with their server.
+  final Set<ItemRef> continueWatchingListed;
   final List<ItemSummary> recentMovies;
   final List<ItemSummary> recentShows;
   final List<ItemSummary> trendingMovies;
@@ -221,6 +226,10 @@ HomeRows buildHomeRows(List<HomeFeeds> feeds) {
         movies.firstOrNull ??
         recent.items.firstOrNull,
     continueWatching: resuming.items,
+    continueWatchingListed: {
+      for (final f in feeds)
+        for (final item in _valueOf(f.continueWatching)) item.dismissRef,
+    },
     recentMovies: movies,
     recentShows: shows,
     trendingMovies: trendingMovies.items,

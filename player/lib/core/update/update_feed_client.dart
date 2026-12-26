@@ -43,6 +43,17 @@ class FeedEntry {
     publishedAt: publishedAt,
   );
 
+  /// The shape [fromJson] reads.
+  Map<String, Object?> toJson() => {
+    'version': version,
+    'build': build,
+    'url': url,
+    'size': size,
+    'sha256': sha256,
+    'notes_url': notesUrl,
+    'published_at': publishedAt.toIso8601String(),
+  };
+
   static FeedEntry? fromJson(Object? value) {
     if (value is! Map) return null;
     final version = value['version'];

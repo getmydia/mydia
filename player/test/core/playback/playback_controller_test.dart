@@ -1045,6 +1045,26 @@ void main() {
       await done;
     });
 
+    test('time spent paused does not count toward the timeout', () async {
+      final positions = StreamController<Duration>.broadcast();
+      addTearDown(positions.close);
+      var paused = true;
+      var done = false;
+      final waiting = awaitFirstAdvance(
+        positions.stream,
+        timeout: const Duration(milliseconds: 200),
+        isPaused: () => paused,
+      ).then((_) => done = true);
+      positions.add(const Duration(seconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(done, isFalse);
+
+      paused = false;
+      positions.add(const Duration(seconds: 301));
+      await waiting;
+      expect(done, isTrue);
+    });
+
     test('times out', () async {
       final positions = StreamController<Duration>.broadcast();
       await expectLater(

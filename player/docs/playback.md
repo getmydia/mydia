@@ -184,7 +184,8 @@ Three pieces cover it:
 
 `PlaybackController.replaceSource` starts the new session, hands the source
 to the screen's `_attachSource`, waits for the position stream to advance
-(60 s bound), then ends the old session. Native opens the new media on the
+(60 s bound; time spent paused, per the screen's `isPaused`, does not count),
+then ends the old session. Native opens the new media on the
 live `Player`. Web disposes and recreates it: media_kit 1.2.6's web backend
 stacks an hls.js instance per `open()` and never destroys the old one.
 Every dispose is preceded and followed by `releaseHlsEngine`, which

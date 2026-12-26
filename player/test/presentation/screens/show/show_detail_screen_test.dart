@@ -245,6 +245,12 @@ void main() {
     );
   });
 
+  testWidgets('an empty season leaves no spinner in the hero', (tester) async {
+    await _pumpScreen(tester, episodes: {1: const []}, defaultNextUp: false);
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('hero defaults to the next-unwatched episode', (tester) async {
     await _pumpScreen(tester);
 

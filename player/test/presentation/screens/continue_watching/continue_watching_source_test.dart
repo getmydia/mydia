@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:player/core/cache/watcher_registry.dart';
+import 'package:player/core/sources/cache/source_rules.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/presentation/screens/continue_watching/continue_watching_screen.dart';
 import 'package:player/presentation/widgets/browse_grid.dart';
@@ -45,6 +48,30 @@ void main() {
     final played = Uri.parse(pushed.last);
     expect(played.path, '/s/acc1:owner:aa11/player/m2');
     expect(played.queryParameters['fileId'], 'part-1');
+  });
+
+  testWidgets('a removed title comes back once it is played again', (
+    tester,
+  ) async {
+    final source = FakeCapableSource()
+      ..continueWatchingResult = [_inProgress(1), _inProgress(2)];
+    await _pump(tester, source);
+    Future<void> refresh(List<ItemSummary> items) async {
+      source.continueWatchingResult = items;
+      await ProviderScope.containerOf(
+            tester.element(find.byType(ContinueWatchingScreen)),
+          )
+          .read(invalidatorProvider)
+          .invalidate(SourceRules.watchedChanged(source.id));
+      await tester.pumpAndSettle();
+    }
+
+    await _removeFirstCard(tester);
+    expect(find.byType(MediaPoster), findsOneWidget);
+    await refresh([_inProgress(2)]);
+
+    await refresh([_inProgress(1), _inProgress(2)]);
+    expect(find.byType(MediaPoster), findsNWidgets(2));
   });
 
   testWidgets('shows the listing of the source it is scoped to', (

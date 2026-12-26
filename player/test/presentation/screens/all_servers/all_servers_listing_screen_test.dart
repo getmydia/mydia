@@ -188,6 +188,46 @@ void main() {
     expect(Uri.parse(pushed.last).path, '/s/${a.id.value}/player/a1');
   });
 
+  testWidgets('a title finished in the player leaves Continue Watching', (
+    t,
+  ) async {
+    final s = fakeServer('a');
+    final resuming = [item(s, 'a1', lastPlayedAt: DateTime.utc(2024, 1, 1))];
+    final a = FakeMergedSource(s, resuming: resuming);
+    await pump(t, [
+      a,
+      FakeMergedSource(fakeServer('b')),
+    ], listing: AllServersListing.continueWatching);
+    final card = find.byKey(ValueKey('all-poster-${a.id.value}-a1'));
+    final router = GoRouter.of(t.element(card));
+    await t.tap(card);
+    await t.pumpAndSettle();
+
+    resuming.clear();
+    router.pop();
+    await t.pumpAndSettle();
+    expect(card, findsNothing);
+  });
+
+  testWidgets('a favorite removed on its page leaves Favorites', (t) async {
+    final s = fakeServer('a');
+    final favs = [item(s, 'a4')];
+    final a = FakeMergedSource(s, favs: favs);
+    await pump(t, [
+      a,
+      FakeMergedSource(fakeServer('b')),
+    ], listing: AllServersListing.favorites);
+    final card = find.byKey(ValueKey('all-poster-${a.id.value}-a4'));
+    expect(card, findsOneWidget);
+
+    favs.clear();
+    await ProviderScope.containerOf(t.element(card))
+        .read(invalidatorProvider)
+        .invalidate(SourceRules.favoriteChanged(a.id));
+    await t.pumpAndSettle();
+    expect(card, findsNothing);
+  });
+
   testWidgets('Continue Watching long press offers Details', (t) async {
     final s = fakeServer('a');
     final a = FakeMergedSource(

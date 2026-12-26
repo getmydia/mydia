@@ -984,8 +984,9 @@ class DownloadsScreen extends ConsumerWidget {
 
     if (confirmed == true && context.mounted) {
       final manager = await ref.read(downloadManagerProvider.future);
-      for (final media in group.downloads) {
-        await manager.deleteDownload(media.itemRef);
+      // Deleting an item removes every copy of it.
+      for (final item in {for (final d in group.downloads) d.itemRef}) {
+        await manager.deleteDownload(item);
       }
     }
   }
