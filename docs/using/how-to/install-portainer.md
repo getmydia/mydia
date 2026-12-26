@@ -92,7 +92,7 @@ do, anyone on your network can.
 2. Open the **Editor** tab.
 3. Click **Update the stack**, turn on **Re-pull image and redeploy**, and confirm.
 
-Your library and settings are in the config folder, so they stay.
+Your database and settings are in the config folder, and your media is in its own folder, so both stay.
 
 ## If something goes wrong
 

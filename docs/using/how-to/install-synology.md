@@ -104,8 +104,8 @@ on your network can. If the DSM firewall is on, allow port 4000 first.
    afterwards, choose **Action**, **Start**.
 
 Container Manager does not tell you about new versions of Mydia: see the
-[releases](https://github.com/getmydia/mydia/releases). Your library and settings are in
-the config folder, so they stay.
+[releases](https://github.com/getmydia/mydia/releases). Your database and
+settings are in the config folder, and your media is in its own folder, so both stay.
 
 ## If something goes wrong
 

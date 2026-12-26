@@ -71,7 +71,7 @@ on your network can.
 2. Click **Check for Updates**.
 3. If there is one for Mydia, click **apply update** beside it and confirm.
 
-Your library and settings are in the config folder, so they stay.
+Your database and settings are in the config folder, and your media is in its own folder, so both stay.
 
 ## If something goes wrong
 
@@ -81,7 +81,7 @@ change a value below, click the icon, then **Edit**, and finish with **Apply**.
 | Problem | Fix |
 |---------|-----|
 | The container does not start because the port is in use | Change **Host Port** to another number, such as `4010`, and open that one. Keep **Container Port** at `4000` |
-| Mydia says `Cannot write to /media/downloads`, or imports fail with a permission error | Check that `PUID` is `99` and `PGID` is `100`, and that the share's files belong to them. Files another container created may not |
+| Mydia says `Cannot write to /media/downloads`, or imports fail with a permission error | Check that `PUID` is `99` and `PGID` is `100`, and that the share's files belong to them. Files that another container created may belong to a different user |
 | Mydia warns that a library folder is missing | Create it, or correct `MOVIES_PATH` and `TV_PATH`. The path in Mydia starts with `/media`, which is your media folder |
 | Imports copy files instead of hardlinking | Downloads and library must be in the same share, reached through the one `/media` path. A second path for downloads breaks this, even in the same share |
 | The library is empty although the share has files | **Host Path** for `/media` is wrong, or `MOVIES_PATH` and `TV_PATH` do not match your folders |

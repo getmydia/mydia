@@ -97,7 +97,7 @@ on your network can.
    available**.
 3. Open the **⋮** menu beside **Edit**, choose **Update**, and confirm with **Update**.
 
-Your library and settings are in the config dataset, so they stay.
+Your database and settings are in the config dataset, and your media is in its own dataset, so both stay.
 
 ## If something goes wrong
 
