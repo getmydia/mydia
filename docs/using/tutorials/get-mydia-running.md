@@ -2,33 +2,38 @@
 
 By the end of this tutorial, Mydia will be running with a working admin account and two empty libraries (movies and TV shows), ready for media. It takes about 10 minutes.
 
+## Where are you installing?
+
+This tutorial uses Docker Compose on the command line. If your server has a web page for
+running apps, use its own guide instead, then come back for
+[your first movie](first-library-import.md).
+
+| Your system | Guide |
+|-------------|-------|
+| Portainer | [Install on Portainer](../how-to/install-portainer.md) |
+| TrueNAS | [Install on TrueNAS](../how-to/install-truenas.md) |
+| Unraid | [Install on Unraid](../how-to/install-unraid.md) |
+| Synology | [Install on Synology](../how-to/install-synology.md) |
+| Linux, macOS or Windows without Docker | [Install without Docker](../how-to/install-binary.md) |
+| Any system with Docker Compose | Stay on this page |
+
 ## Prerequisites
 
 - Docker and Docker Compose installed
-- A directory for your media files
 - A directory for Mydia configuration
+- A directory for your media files
 
-## Step 1: Generate Required Secrets
+## Step 1: Create the Library Folders
 
-Mydia requires two secret keys for security. Generate them using OpenSSL:
+Create the two folders that Mydia will use as libraries, inside your media directory:
 
 ```bash
-# Generate SECRET_KEY
-openssl rand -base64 48
-
-# Generate JWT_SECRET_KEY
-openssl rand -base64 48
+mkdir -p /path/to/your/media/library/movies /path/to/your/media/library/tv
 ```
-
-Save these values - you'll need them in the next step.
 
 ## Step 2: Create Docker Compose File
 
-Create a `docker-compose.yml` file.
-
-The secret names below need Mydia 1.0 or later. Version 0.21 reads only
-`SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`: see
-[Deprecated Names](../reference/environment-variables.md#deprecated-names).
+Create a `docker-compose.yml` file:
 
 ```yaml
 services:
@@ -39,8 +44,6 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=America/New_York
-      - SECRET_KEY=your-secret-key-here
-      - JWT_SECRET_KEY=your-jwt-secret-key-here
       - URL_HOST=localhost
       - PORT=4000
       - MOVIES_PATH=/media/library/movies
@@ -57,8 +60,6 @@ This uses SQLite, Mydia's default database, so there's no extra database service
 
 Replace the placeholder values:
 
-- `your-secret-key-here` - Your generated SECRET_KEY
-- `your-jwt-secret-key-here` - Your generated JWT_SECRET_KEY
 - `/path/to/mydia/config` - Directory for Mydia configuration and database
 - `/path/to/your/media` - Your media directory
 
@@ -67,6 +68,10 @@ Replace the placeholder values:
 ```bash
 docker compose up -d
 ```
+
+On its first start Mydia generates its secret keys and saves them in `secrets.json` in
+the configuration directory. Keep that file with your backups: see
+[Secret Keys](../reference/environment-variables.md#secret-keys).
 
 ## Step 4: Create Your Admin Account
 

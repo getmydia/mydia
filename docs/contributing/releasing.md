@@ -87,9 +87,20 @@ player (`web.mydia.dev`). Prereleases skip both.
 The Compose file in the README and on mydia.dev (`site/src/data/compose.ts`, with
 its test and `Install.astro`) runs `:latest`. While that is 0.21 it has to use the
 deprecated `SECRET_KEY_BASE`, `GUARDIAN_SECRET_KEY` and `PHX_HOST`, because 0.21
-reads nothing else for the secrets. Once 1.0 is published, change them to
-`SECRET_KEY`, `JWT_SECRET_KEY` and `URL_HOST`, drop the README's note about the new
-names, and delete this section.
+reads nothing else for the secrets. Once 1.0 is published and the documentation's
+`latest` shows it:
+
+- In both Compose files, delete the two secret keys, which 1.0 generates itself, and
+  change `PHX_HOST` to `URL_HOST`. Drop the README's note about the new names and its
+  step that generates the keys.
+- On the website, delete the key generator: the "Generate secret keys" step, the toggle
+  and its script in `Install.astro`, and `composeWithSecrets` and `randomSecret` with
+  their tests in `site/src/data/`.
+- Set `SHOW_INSTALL_PICKER` to `true` in `site/src/data/platforms.ts`, so that the
+  website offers the Portainer, TrueNAS, Unraid and Synology guides. Check the four
+  links first.
+- Link the same four guides in the README, above its Compose block.
+- Delete this section.
 
 ### The server downloads
 
