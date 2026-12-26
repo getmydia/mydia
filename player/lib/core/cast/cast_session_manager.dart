@@ -440,6 +440,10 @@ class CastSessionManager {
   /// the newer one, and that one must know it is the last to need it.
   List<_ServerSession>? _lanStart;
 
+  /// The newest start, named the same way: the only one that may take LAN
+  /// access over from another.
+  List<_ServerSession>? _newestStart;
+
   /// The tracks offered to the receiver for whatever is currently loaded.
   List<CastSubtitleTrack> _subtitles = const [];
 
@@ -669,6 +673,7 @@ class CastSessionManager {
     // Every server-side HLS session opened while resolving routes for this
     // call. All but the one actually playing get torn down at the end.
     final startedServerSessions = <_ServerSession>[];
+    if (generation == _connectGeneration) _newestStart = startedServerSessions;
 
     final isMydia = device.protocol == CastProtocolKind.mydia;
     CastRoute? route;
@@ -1070,8 +1075,17 @@ class CastSessionManager {
 
     // Before the connect: from here on the session shown is the new one,
     // whether or not it succeeds.
+    final endsOurs = loadedHere && !identical(_backend, backend);
     await _leaveOtherBackend(backend, stop: loadedHere, generation: generation);
     if (generation != _connectGeneration) return;
+    if (endsOurs) {
+      // Nothing plays them any more.
+      final serverSession = _activeServerSession;
+      _activeServerSession = null;
+      serverSession?.end().ignore();
+      if (_lanStart == null) await _disableLanQuietly();
+      if (generation != _connectGeneration) return;
+    }
 
     try {
       await backend.connect(device);
@@ -1428,7 +1442,9 @@ class CastSessionManager {
     final enabledHere = wantsBridge && !_lanEnabled;
 
     if (wantsBridge) {
-      if (!_lanEnabled || _lanStart != null) _lanStart = startedServerSessions;
+      final takesOver =
+          _lanStart != null && identical(_newestStart, startedServerSessions);
+      if (!_lanEnabled || takesOver) _lanStart = startedServerSessions;
       await _enableLan();
     }
 
@@ -2483,6 +2499,7 @@ class CastSessionManager {
     final startedServerSessions = <_ServerSession>[];
     // Whatever left LAN access on, a failed restore has to close it.
     if (_lanEnabled) _lanStart = startedServerSessions;
+    _newestStart = startedServerSessions;
 
     try {
       final route = await _resolveRoute(

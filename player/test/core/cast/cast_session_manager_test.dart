@@ -226,7 +226,11 @@ void main() {
   /// leaves the proxy loopback-only.
   bool hasLanInterface = true;
 
-  CastSessionManager build({bool isP2pMode = false}) {
+  CastSessionManager build({
+    bool isP2pMode = false,
+    CastBackend? mydia,
+    Future<void> Function()? beforeDeps,
+  }) {
     return CastSessionManager(
       backend: backend,
       // The single fake doubles as the Mydia backend too: every test built
@@ -234,19 +238,22 @@ void main() {
       // (see 'reconnectStoredSession') needs `CastBackendRegistry.forProtocol`
       // to actually find one now that it throws instead of falling back to
       // `backend` as primary.
-      mydiaBackend: backend,
+      mydiaBackend: mydia ?? backend,
       store: store,
-      mydiaDeps: (_) async => MydiaCastDeps(
-        progress: ProgressService(fakeMydiaClient(server)),
-        streamingSessions: sessions,
-        resolver: () => CastRouteResolver(
-          isP2pMode: isP2pMode,
-          serverUrl: isP2pMode ? null : 'https://mydia.test',
-          mediaToken: () async => isP2pMode ? null : 'tok',
-          lanBaseUrl: () => lanBaseUrl,
+      mydiaDeps: (_) async {
+        await beforeDeps?.call();
+        return MydiaCastDeps(
+          progress: ProgressService(fakeMydiaClient(server)),
           streamingSessions: sessions,
-        ),
-      ),
+          resolver: () => CastRouteResolver(
+            isP2pMode: isP2pMode,
+            serverUrl: isP2pMode ? null : 'https://mydia.test',
+            mediaToken: () async => isP2pMode ? null : 'tok',
+            lanBaseUrl: () => lanBaseUrl,
+            streamingSessions: sessions,
+          ),
+        );
+      },
       setLanAccess: (enabled) async {
         lanCalls.add(enabled);
         lanBaseUrl = enabled && hasLanInterface
@@ -514,6 +521,54 @@ void main() {
         expect(lanCalls, [true, if (fails) false]);
       });
     }
+
+    test('an overtaken start still waiting for its server does not take LAN '
+        'access from the newer one', () async {
+      final gate = Completer<void>();
+      var calls = 0;
+      final manager = build(
+        isP2pMode: true,
+        beforeDeps: () async {
+          if (calls++ == 0) await gate.future;
+        },
+      );
+      addTearDown(manager.dispose);
+      await manager.connectTo(device);
+      final overtaken = manager.startCast(device: device, request: launch);
+      await pumpEventQueue();
+      backend.holdNextLoad();
+      final newer = manager.startCast(device: device, request: launch);
+      await pumpEventQueue();
+      expect(lanCalls, [true]);
+
+      gate.complete();
+      await overtaken;
+      expect(lanCalls, [true]);
+
+      backend.releaseLoad();
+      await newer;
+      expect(lanCalls, [true]);
+    });
+
+    test('moving to another kind of receiver closes a bridged cast', () async {
+      final manager = build(isP2pMode: true, mydia: FakeCastBackend());
+      addTearDown(manager.dispose);
+      await manager.startCast(device: device, request: launch);
+      expect(lanCalls, [true]);
+
+      await manager.connectTo(
+        const CastDevice(
+          id: 'node-tv',
+          name: 'Living Room',
+          protocol: CastProtocolKind.mydia,
+          metadata: {'nodeId': 'node-tv'},
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(lanCalls, [true, false]);
+      expect(sessions.ended, sessions.started);
+    });
 
     test(
       'disables LAN access and disconnects when the bridge retry fails',

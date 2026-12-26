@@ -398,7 +398,14 @@ void main() {
     });
 
     test('is dropped when the download is cancelled while paused', () async {
-      await setUpJob();
+      await setUpJob(
+        const DownloadJobStatus(
+          jobId: 'job-1',
+          status: DownloadJobStatusType.transcoding,
+          progress: 0.2,
+          currentFileSize: 4,
+        ),
+      );
       final gate = h.jobService.prepareGate = Completer<void>();
       final task = await h.service.start(
         _request(testMydiaRef(ItemKind.movie, '7')),
@@ -409,6 +416,7 @@ void main() {
       await settle();
       expect(h.jobService.cancelCount, 0);
       expect(h.database.getTask(task.id)!.status, 'paused');
+      expect(h.database.getTask(task.id)!.isProgressive, isTrue);
 
       await h.service.cancelDownload(task.id);
       await settle();

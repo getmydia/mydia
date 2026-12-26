@@ -1027,7 +1027,11 @@ class _NativeDownloadService implements DownloadService {
                 snap.error == null) {
               // So that cancelling it before it runs can cancel the job too.
               await _database!.saveTask(
-                now.copyWith(transcodeJobId: snap.jobId),
+                now.copyWith(
+                  transcodeJobId: snap.jobId,
+                  transcodeProgress: snap.progress,
+                  isProgressive: !snap.ready,
+                ),
               );
             }
             return;
