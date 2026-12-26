@@ -33,6 +33,11 @@ A modern, self-hosted media management platform for tracking, organizing, and mo
     Follow the [Get Mydia running](using/tutorials/get-mydia-running.md) tutorial
     and have a working instance with an admin account in about 10 minutes.
 
+    There are guides for [Portainer](using/how-to/install-portainer.md),
+    [TrueNAS](using/how-to/install-truenas.md),
+    [Unraid](using/how-to/install-unraid.md) and
+    [Synology](using/how-to/install-synology.md).
+
 -   **Have a specific task**
 
     The [how-to guides](using/how-to/index.md) cover installation, connecting

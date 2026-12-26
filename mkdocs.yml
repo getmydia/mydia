@@ -109,6 +109,10 @@ nav:
       - How-to guides:
           - using/how-to/index.md
           - using/how-to/install-docker-compose.md
+          - using/how-to/install-portainer.md
+          - using/how-to/install-truenas.md
+          - using/how-to/install-unraid.md
+          - using/how-to/install-synology.md
           - using/how-to/install-binary.md
           - using/how-to/connect-download-client.md
           - using/how-to/connect-indexer.md

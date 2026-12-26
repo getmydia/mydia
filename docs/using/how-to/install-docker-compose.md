@@ -4,6 +4,8 @@ The recommended way to run Mydia is its Docker image. This guide covers the
 container options: architectures, database variants, volumes, and a full stack you
 can copy.
 
+[Portainer](install-portainer.md), [TrueNAS](install-truenas.md),
+[Unraid](install-unraid.md) and [Synology](install-synology.md) have their own guides.
 To run it without Docker, see [Install without Docker](install-binary.md).
 
 Building and running from a source checkout is a development workflow, covered in

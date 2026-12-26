@@ -1,0 +1,41 @@
+---
+// "Where are you installing?" The slot is the Docker Compose content, shown
+// first. Plain radio buttons and CSS, so it works without JavaScript.
+import { installPlatforms } from '../data/platforms';
+
+const options = [{ id: 'compose', name: 'Docker Compose' }, ...installPlatforms];
+---
+
+<div class="install-picker">
+  <fieldset class="mb-10">
+    <legend class="w-full text-center text-sm text-base-content/60 mb-3">Where are you installing?</legend>
+    <div class="flex flex-wrap justify-center gap-2">
+      {options.map(({ id, name }) => (
+        <label class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium bg-base-300/50 text-base-content/70 hover:bg-base-300 hover:text-base-content transition-colors has-checked:bg-primary has-checked:text-primary-content has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
+          <input type="radio" name="install-platform" value={id} checked={id === 'compose'} class="sr-only" autocomplete="off" />
+          {name}
+        </label>
+      ))}
+    </div>
+  </fieldset>
+
+  <div data-panel="compose"><slot /></div>
+  {installPlatforms.map(({ id, name, route, guide }) => (
+    <div data-panel={id} class="text-center">
+      <h3 class="text-xl font-semibold mb-2">Mydia on {name}</h3>
+      <p class="text-base-content/60 mb-6 max-w-md mx-auto">{route}</p>
+      <a href={guide} target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open the {name} guide</a>
+    </div>
+  ))}
+</div>
+
+<style>
+  /* Matches by the radio's name: the Compose content has a checkbox of its own. */
+  .install-picker:has(input[name='install-platform']:not([value='compose']):checked) [data-panel='compose'],
+  .install-picker:not(:has(input[value='portainer']:checked)) [data-panel='portainer'],
+  .install-picker:not(:has(input[value='truenas']:checked)) [data-panel='truenas'],
+  .install-picker:not(:has(input[value='unraid']:checked)) [data-panel='unraid'],
+  .install-picker:not(:has(input[value='synology']:checked)) [data-panel='synology'] {
+    display: none;
+  }
+</style>
