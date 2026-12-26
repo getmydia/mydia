@@ -2,7 +2,8 @@
 # Boot a built image the way a user runs it and check that it works: the
 # server answers on both ports, serves the SPA and the web player, survives a
 # restart on the same volumes, its CLI and bundled tools run, and nothing is
-# written outside the volumes.
+# written outside the volumes. Then the same for an install without secret keys,
+# whose container is replaced.
 #
 # Usage: scripts/docker-smoke.sh <image> [sqlite database to start from]
 set -euo pipefail
@@ -10,6 +11,7 @@ set -euo pipefail
 image="${1:?usage: $0 <image> [database]}"
 database="${2:-}"
 name="mydia-smoke-$$"
+keyless_volume="$name-config"
 
 cleanup() {
   status=$?
@@ -18,6 +20,7 @@ cleanup() {
     docker logs "$name" 2>&1 | tail -n 80 >&2 || true
   fi
   docker rm -f -v "$name" >/dev/null 2>&1 || true
+  docker volume rm "$keyless_volume" >/dev/null 2>&1 || true
   rm -f "${jar:-}" "${config:-}"
   exit "$status"
 }
@@ -104,4 +107,23 @@ curl -sN -b "$jar" -o /dev/null "$http/api/v1/events?topics=download.updated" &
 sleep 1
 docker stop "$name" >/dev/null
 check "stops cleanly with a browser connected" test "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0
+
+# A new install without secret keys creates them on the /config volume. They, and
+# with them its sign-ins, survive a new container that runs as another user.
+docker rm -v "$name" >/dev/null
+keyless() {
+  docker run -d --name "$name" -p 127.0.0.1::4000 -p 127.0.0.1::4443 \
+    -v "$keyless_volume:/config" -e PUID="$1" -e PGID="$1" "$image" >/dev/null
+  wait_healthy
+}
+signed_in() { curl -sf -o /dev/null -b "$jar" "$http/api/v1/accounts/me"; }
+keyless 1234
+: >"$jar"
+check "starts without secret keys" in_container mydia-cli user add smoke@test.local smoke --password=smoke-password-123 --role=admin
+check "a user can sign in with the generated keys" sign_in
+check "the session is accepted" signed_in
+docker rm -f -v "$name" >/dev/null
+keyless 2345
+check "the session outlives the container" signed_in
+check "the generated keys are private" test "$(docker exec "$name" stat -c '%a %u' /config/secrets.json)" = "600 2345"
 echo "Smoke test passed: $image"

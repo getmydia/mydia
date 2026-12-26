@@ -13,7 +13,7 @@ use chrono::{TimeDelta, TimeZone as _, Utc};
 use mydia_accounts::entities::{user_preferences, users};
 use mydia_accounts::hooks::{PluginUserData, UserPluginCleanup};
 use mydia_accounts::{
-    Accounts, AccountsError, AuthType, NewUser, ProfileUpdate, RestrictionsChanged, User,
+    Accounts, AccountsError, AuthType, NewUser, ProfileUpdate, RestrictionsChanged, User, any_user,
 };
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
@@ -99,6 +99,24 @@ fn map(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
         other => panic!("not an object: {other}"),
+    }
+}
+
+#[tokio::test]
+async fn any_user_answers_before_and_after_the_migrations() {
+    for backend in backends() {
+        let empty = TestDb::empty(backend).await;
+        assert!(
+            !any_user(empty.db()).await.unwrap(),
+            "{backend:?}: no table"
+        );
+
+        let test_db = TestDb::migrated(backend).await;
+        assert!(!any_user(test_db.db()).await.unwrap(), "{backend:?}: empty");
+        let (accounts, _, _) = service(test_db.db());
+        let user = new_user("ann", Role::Guest, Some("password-1"));
+        accounts.create_user(user).await.unwrap();
+        assert!(any_user(test_db.db()).await.unwrap(), "{backend:?}");
     }
 }
 

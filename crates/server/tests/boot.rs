@@ -529,11 +529,12 @@ pub(crate) fn backups(db: &TestDb) -> Vec<PathBuf> {
 
 /// Boots on `db`, which must be refused before anything happens to it.
 async fn refused(db: &TestDb) -> BootError {
+    refused_with(db, options(db)).await
+}
+
+async fn refused_with(db: &TestDb, opts: LoadOptions) -> BootError {
     let before = elixir_versions(db.db()).await;
-    let err = run(options(db), std::future::ready(()))
-        .await
-        .err()
-        .unwrap();
+    let err = run(opts, std::future::ready(())).await.err().unwrap();
     let backend = db.db().backend();
     assert_eq!(elixir_versions(db.db()).await, before, "{backend:?}");
     let adopted = db.db().conn();
@@ -926,17 +927,14 @@ async fn boot_refuses_short_secrets() {
     ] {
         let short = "x".repeat(31);
         for (set, secret, named) in [
-            (None, String::new(), variable),
-            (Some(variable), short.clone(), variable),
-            (Some(variable), format!("  {short}  "), variable),
+            (variable, short.clone(), variable),
+            (variable, format!("  {short}  "), variable),
             // The message names the variable that holds the short value.
-            (Some(deprecated), short.clone(), deprecated),
+            (deprecated, short.clone(), deprecated),
         ] {
             let mut opts = options(&db);
             opts.env.remove(variable);
-            if let Some(set) = set {
-                opts.env.insert(set.to_owned(), secret.clone());
-            }
+            opts.env.insert(set.to_owned(), secret.clone());
             let err = run(opts, std::future::ready(()))
                 .await
                 .expect_err("a short secret must be refused");
@@ -1589,5 +1587,123 @@ async fn boot_refuses_declarations_of_the_wrong_type() {
         let message = err.to_string();
         assert!(message.contains(expected), "{message}");
         assert!(!message.contains("hunter2"), "{message}");
+    }
+}
+
+/// Options without either secret key, on their own data root.
+fn keyless_options(db: &TestDb, data_root: &Path) -> LoadOptions {
+    let root = data_root.display().to_string();
+    let mut opts = options_with(db, &[("MYDIA_DATA_DIR", &root)]);
+    opts.env.remove("SECRET_KEY");
+    opts.env.remove("JWT_SECRET_KEY");
+    opts
+}
+
+pub(crate) async fn start_options(
+    opts: LoadOptions,
+) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async move {
+        let _ = rx.await;
+    })
+    .await
+    .unwrap();
+    (server, tx)
+}
+
+/// Sends a JSON body with the signed-in user's cookie, if any.
+async fn send_json(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    cookie: &str,
+    body: &serde_json::Value,
+) -> String {
+    let body = body.to_string();
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nX-Mydia-Csrf: 1\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(body.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.unwrap();
+    response
+}
+
+pub(crate) async fn sign_in_status(addr: SocketAddr, username: &str) -> u16 {
+    let body = serde_json::json!({ "username": username, "password": "password-1" });
+    status(&send_json(addr, "POST", "/api/v1/accounts/session", "", &body).await)
+}
+
+#[tokio::test]
+async fn a_new_install_starts_without_keys_and_keeps_them() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let root = tempfile::tempdir().unwrap();
+        let (server, stop) = start_options(keyless_options(&db, root.path())).await;
+        let body = serde_json::json!({
+            "username": "ann", "password_mode": "custom", "password": "password-1",
+        });
+        let created = send_json(server.addr, "POST", "/api/v1/accounts/setup", "", &body).await;
+        assert_eq!(status(&created), 201, "{backend:?}: {created}");
+        let cookie = header_value(&created, "set-cookie").unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_owned();
+
+        // Saving a setting reloads the config, which must not lose the keys.
+        let body = serde_json::json!({ "value": "false" });
+        let saved = send_json(
+            server.addr,
+            "PUT",
+            "/api/v1/config/flaresolverr.enabled",
+            &cookie,
+            &body,
+        )
+        .await;
+        assert_eq!(status(&saved), 200, "{backend:?}: {saved}");
+        assert_eq!(sign_in_status(server.addr, "ann").await, 200, "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+
+        let (server, stop) = start_options(keyless_options(&db, root.path())).await;
+        let me = request(
+            server.addr,
+            "GET",
+            "/api/v1/accounts/me",
+            &[("Cookie", &cookie)],
+        )
+        .await;
+        assert_eq!(
+            status(&me),
+            200,
+            "{backend:?}: signed out by a restart: {me}"
+        );
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+/// A new key would sign everyone out or break their authenticator codes, so a
+/// database restored without its keys must not get one.
+#[tokio::test]
+async fn a_database_with_users_needs_its_keys() {
+    for backend in backends() {
+        for unset in ["SECRET_KEY", "JWT_SECRET_KEY"] {
+            let db = elixir_0_14(backend).await;
+            let root = tempfile::tempdir().unwrap();
+            let mut opts = options(&db);
+            opts.env.remove(unset);
+            let root_path = root.path().display().to_string();
+            opts.env.insert("MYDIA_DATA_DIR".to_owned(), root_path);
+            let err = refused_with(&db, opts).await;
+            assert!(matches!(err, BootError::SecretKeys(_)), "{err:?}");
+            assert!(
+                err.to_string().contains(&format!("{unset} is not set")),
+                "{err}"
+            );
+            assert!(!root.path().join("secrets.json").exists(), "{backend:?}");
+        }
     }
 }

@@ -7,6 +7,7 @@ pub mod error_tracker;
 mod features;
 pub mod graphql;
 pub mod logging;
+mod secret_keys;
 pub mod service;
 pub mod shell;
 pub mod spa;
@@ -24,8 +25,8 @@ use axum::http::{HeaderName, Method, header};
 use axum::routing::get;
 use axum::serve::{Listener, ListenerExt as _};
 use mydia_config::{
-    ConfigError, ConfigHandle, ConfigValidator, LoadOptions, ServerConfig, SettingsRegistry,
-    load_bootstrap, load_with_validators,
+    ConfigError, ConfigHandle, ConfigValidator, LoadOptions, SettingsRegistry, load_bootstrap,
+    load_with_validators,
 };
 use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect};
@@ -43,6 +44,7 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
 
 pub use features::features;
+use secret_keys::{Missing, SecretKeysError};
 
 /// Capacity of each event-bus channel.
 const EVENT_BUS_CAPACITY: usize = 1024;
@@ -54,9 +56,6 @@ pub const JOBS_SHUTDOWN_GRACE: Duration = Duration::from_secs(15);
 /// holds an event stream that never ends by itself, and Docker kills a
 /// container 10 seconds after asking it to stop.
 pub const HTTP_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
-
-/// Shortest accepted `server.guardian_secret_key`, after trimming.
-const MIN_SECRET_LEN: usize = 32;
 
 /// Why the server could not start.
 #[derive(Debug, thiserror::Error)]
@@ -82,6 +81,8 @@ pub enum BootError {
     Certificate(String),
     #[error("HTTPS listener: {0}")]
     Tls(String),
+    #[error("secret keys: {0}")]
+    SecretKeys(#[from] SecretKeysError),
 }
 
 /// A running server.
@@ -212,8 +213,8 @@ pub async fn run(
     run_with(opts, features(), shutdown).await
 }
 
-/// Boots the server with `features`: bootstrap config (refusing a missing or
-/// short secret), database and migrations, full config, settings
+/// Boots the server with `features`: bootstrap config (refusing a short
+/// secret), database, secret keys ([`secret_keys`]), migrations, full config, settings
 /// registry, each feature's `provide`, state, each feature's `start` and
 /// `after_start`, the job engine (every feature's `workers` and `cron`; boot
 /// reset, then the queues), router, bind. Serves until `shutdown` resolves,
@@ -224,7 +225,7 @@ pub async fn run(
     reason = "the boot sequence in order, as Application.start"
 )]
 pub async fn run_with(
-    opts: LoadOptions,
+    mut opts: LoadOptions,
     features: Vec<Arc<dyn Feature>>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<BoundServer, BootError> {
@@ -236,7 +237,7 @@ pub async fn run_with(
         tracing::info!(%config_file, "no config file; using the environment and saved settings");
     }
     log_deprecated_env(&opts.env);
-    check_secrets(&bootstrap.server, &opts.env)?;
+    secret_keys::check_set(&bootstrap.server, &opts.env)?;
     let ip = mydia_config::listen_ip(&opts.env).map_err(BootError::BindIp)?;
     let https_port = https_port(&opts.env)?;
     let player_enabled = match mydia_streaming::player_switch::parse(
@@ -256,6 +257,14 @@ pub async fn run_with(
     })?;
     mydia_config::set_boot_data_root(&data_root);
     let db = connect(&bootstrap.db).await?;
+    secret_keys::prepare(
+        &db,
+        &bootstrap.server,
+        &mut opts.env,
+        &data_root,
+        Missing::Refuse,
+    )
+    .await?;
     let migrations: Vec<Migration> = features.iter().flat_map(|f| f.migrations()).collect();
     let location = bootstrap.db.location();
     let (outcome, applied) =
@@ -635,40 +644,6 @@ fn log_deprecated_env(env: &HashMap<String, String>) {
             in_use.join(", ")
         );
     }
-}
-
-/// Elixir refuses to start in production unless both secrets have at least 32
-/// characters; so do we. The values are never echoed.
-fn check_secrets(server: &ServerConfig, env: &HashMap<String, String>) -> Result<(), ConfigError> {
-    for (key, variable, value) in [
-        (
-            "server.secret_key_base",
-            "SECRET_KEY",
-            &server.secret_key_base,
-        ),
-        (
-            "server.guardian_secret_key",
-            "JWT_SECRET_KEY",
-            &server.guardian_secret_key,
-        ),
-    ] {
-        let len = value.as_deref().map_or(0, |s| s.trim().chars().count());
-        if len < MIN_SECRET_LEN {
-            // Name the deprecated variable when it holds the short value.
-            let variable = mydia_config::deprecated_env_in_use(env)
-                .into_iter()
-                .find_map(|(old, new)| (new == variable).then_some(old))
-                .unwrap_or(variable);
-            return Err(ConfigError::Section {
-                section: "server".to_owned(),
-                message: format!(
-                    "`{key}` (environment variable {variable}) must be set to at least \
-                     {MIN_SECRET_LEN} characters"
-                ),
-            });
-        }
-    }
-    Ok(())
 }
 
 fn log_started(

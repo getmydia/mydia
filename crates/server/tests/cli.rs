@@ -17,7 +17,10 @@ use sea_orm::{ConnectionTrait as _, Statement};
 use tempfile::TempDir;
 use uuid::{Uuid, uuid};
 
-use crate::boot::{archived_tables, backups, elixir_0_14, elixir_release, old_releases};
+use crate::boot::{
+    archived_tables, backups, elixir_0_14, elixir_release, old_releases, sign_in_status,
+    start_options,
+};
 
 fn db_url(dir: &TempDir) -> String {
     format!("sqlite://{}", dir.path().join("cli.db").display())
@@ -819,4 +822,52 @@ async fn a_failed_upgrade_exits_with_an_error() {
         let error = stderr(assert);
         assert!(error.contains("20260922084004"), "{args:?}: {error}");
     }
+}
+
+/// The command runs before the server ever did, so it creates the keys the
+/// server then uses.
+#[tokio::test]
+async fn a_user_added_before_the_first_start_can_sign_in() {
+    let dir = TempDir::new().unwrap();
+    let data = dir.path().join("data");
+    let run = |args: &[&str]| {
+        let mut command = Command::cargo_bin("mydia").unwrap();
+        command.current_dir(dir.path()).env_clear();
+        command
+            .env("DATABASE_URL", db_url(&dir))
+            .env("MYDIA_DATA_DIR", &data);
+        stdout(command.args(args).assert())
+    };
+    run(&[
+        "user",
+        "add",
+        "ann@example.com",
+        "ann",
+        "--password=password-1",
+        "--role=admin",
+    ]);
+    let keys = data.join("secrets.json");
+    assert!(keys.is_file());
+
+    let env = [
+        ("ENABLE_REMOTE_ACCESS", "false".to_owned()),
+        ("ENABLE_PLAYER", "false".to_owned()),
+        ("DATABASE_URL", db_url(&dir)),
+        ("MYDIA_DATA_DIR", data.display().to_string()),
+        ("PORT", "0".to_owned()),
+        ("LISTEN_ADDRESS", "127.0.0.1".to_owned()),
+    ];
+    let opts = mydia_config::LoadOptions {
+        config_file: dir.path().join("nonexistent-config.yml"),
+        env: env.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+    };
+    let (server, stop) = start_options(opts).await;
+    assert_eq!(sign_in_status(server.addr, "ann").await, 200);
+    let _ = stop.send(());
+    server.handle.await.unwrap().unwrap();
+
+    // Commands need no key, so a database that lost its keys can be managed.
+    std::fs::remove_file(&keys).unwrap();
+    assert!(run(&["user", "list"]).contains("ann"));
+    assert!(!keys.exists());
 }

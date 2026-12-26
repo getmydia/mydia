@@ -27,6 +27,7 @@ use uuid::Uuid;
 
 use crate::admin_channel::{ChannelInstall, ChannelResult, try_install};
 use crate::database::prepare_database;
+use crate::secret_keys::{self, Missing};
 
 const VALID_ROLES: &[&str] = &["admin", "user", "readonly", "guest"];
 
@@ -114,8 +115,9 @@ fn err(args: fmt::Arguments<'_>) {
 }
 
 async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
+    let mut opts = opts.clone();
     let fail = |message: String| CliFailure::Message(message);
-    let bootstrap = load_bootstrap(opts).map_err(|e| fail(e.to_string()))?;
+    let bootstrap = load_bootstrap(&opts).map_err(|e| fail(e.to_string()))?;
     let data_root = mydia_config::data_root(&opts.env);
     mydia_config::ensure_data_root(&data_root).map_err(|error| {
         fail(format!(
@@ -126,6 +128,17 @@ async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
     let db = connect(&bootstrap.db)
         .await
         .map_err(|e| fail(e.to_string()))?;
+    // A user added before the first start needs the keys the server will use;
+    // without them the server would find a user and refuse to generate any.
+    secret_keys::prepare(
+        &db,
+        &bootstrap.server,
+        &mut opts.env,
+        &data_root,
+        Missing::Leave,
+    )
+    .await
+    .map_err(|e| fail(e.to_string()))?;
     let migrations: Vec<mydia_db::Migration> = crate::features()
         .iter()
         .flat_map(|feature| feature.migrations())
@@ -134,8 +147,8 @@ async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
     prepare_database(&db, &location, &opts.env, &data_root, migrations)
         .await
         .map_err(|e| fail(e.to_string()))?;
-    let config = load(opts, &db).await.map_err(|e| fail(e.to_string()))?;
-    Ok((db, ConfigHandle::new(config, opts.clone())))
+    let config = load(&opts, &db).await.map_err(|e| fail(e.to_string()))?;
+    Ok((db, ConfigHandle::new(config, opts)))
 }
 
 /// The accounts service with the hooks the server installs: the plugin

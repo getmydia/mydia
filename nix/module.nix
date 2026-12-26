@@ -116,17 +116,18 @@ let
 
   # Secrets by variable name, each the path of the file that holds it.
   # Configuration loads only when these are present, for mydia-cli too.
-  baseSecrets = optionalAttrs (isPostgres && !isLocalPostgres && cfg.database.passwordFile != null) {
+  # Without its keys mydia-cli would generate a set the server never uses.
+  baseSecrets = {
+    SECRET_KEY = cfg.secretKeyBaseFile;
+    JWT_SECRET_KEY = cfg.guardianSecretKeyFile;
+  } // optionalAttrs (isPostgres && !isLocalPostgres && cfg.database.passwordFile != null) {
     DATABASE_PASSWORD = cfg.database.passwordFile;
   } // optionalAttrs cfg.oidc.enable {
     OIDC_CLIENT_ID = cfg.oidc.clientIdFile;
     OIDC_CLIENT_SECRET = cfg.oidc.clientSecretFile;
   };
 
-  serverSecrets = {
-    SECRET_KEY = cfg.secretKeyBaseFile;
-    JWT_SECRET_KEY = cfg.guardianSecretKeyFile;
-  } // baseSecrets // lib.listToAttrs (map
+  serverSecrets = baseSecrets // lib.listToAttrs (map
     (client: lib.nameValuePair
       "${client.prefix}_${if client.type == "sabnzbd" then "API_KEY" else "PASSWORD"}"
       client.passwordFile)
