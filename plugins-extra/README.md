@@ -2,7 +2,7 @@
 
 Plugins here are published to the official index at
 `https://plugins.mydia.dev/index.json` and installed by operators from
-Admin > System > Plugins. They are **not** part of the Mydia image.
+Admin > Plugins. They are **not** part of the Mydia image.
 
 Their settings can also come from the environment, for example for the
 Assistant:

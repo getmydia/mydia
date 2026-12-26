@@ -46,6 +46,12 @@ test("sidebar_shows_admin_hubs_for_admin", async () => {
     "href",
     "/admin/status",
   );
+  const plugins = within(nav).getByRole("link", { name: "Plugins" });
+  expect(plugins).toHaveAttribute("href", "/admin/plugins");
+  // The last of the Admin section.
+  expect(document.getElementById("admin-nav-system")?.compareDocumentPosition(plugins)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
   const administration = await within(nav).findByRole("link", { name: "Administration 2" });
   expect(administration).toHaveAttribute("href", "/admin/requests");
   // The hub holding the current page is active.
@@ -124,6 +130,40 @@ test("readonly_user_has_no_activity_link", async () => {
   expect(within(nav).getByRole("link", { name: /^Movies/ })).toBeInTheDocument();
   expect(within(nav).queryByRole("link", { name: "Activity" })).not.toBeInTheDocument();
 });
+
+const adminServer = () =>
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/plugins": { body: [] },
+    "GET /api/v1/plugins/sources": { body: [] },
+  });
+
+test("plugins_page_has_no_tabs", async () => {
+  adminServer();
+  renderApp("/admin/plugins");
+  expect(await screen.findByRole("heading", { level: 1, name: "Plugins" })).toBeInTheDocument();
+  expect(document.getElementById("admin-nav-plugins")).toHaveClass("menu-active");
+  expect(document.getElementById("admin-page-tabs")).toBeNull();
+  expect(document.getElementById("admin-page-switcher")).toBeNull();
+  expect(document.title).toBe("Plugins · Mydia");
+});
+
+// Each of these pages still draws its tabs from its own copy of the page list.
+test.each(["/admin/status", "/admin/users", "/admin/settings", "/admin/api-keys"])(
+  "%s_has_no_plugins_tab",
+  async (path) => {
+    adminServer();
+    renderApp(path);
+    expect(await screen.findByRole("heading", { level: 1, name: "System" })).toBeInTheDocument();
+    const tabs = [
+      ...document.querySelectorAll('nav:not([aria-label="Sidebar"]) a[href^="/admin/"]'),
+    ].map((a) => a.getAttribute("href"));
+    expect(tabs).toContain("/admin/users");
+    expect(tabs).not.toContain("/admin/plugins");
+  },
+);
 
 test("admin_route_redirects_lower_roles_home", async () => {
   stubApi({

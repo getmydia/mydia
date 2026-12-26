@@ -42,7 +42,7 @@ empty.
 - Every `playback.*` event carries an `origin` in `metadata`: `player` for a
   real client, `sync:<provider>` for a media-server or Trakt import, or
   `plugin:<slug>[:<instance-id>]` for a plugin write-back.
-- The Test button on **Admin > System > Plugins** sends a made-up event of the
+- The Test button on **Admin > Plugins** sends a made-up event of the
   chosen type, whatever the type, to try a handler. Its `metadata` has
   `"test": true` and a few sample fields (`title`, `media_type` and `year`; the
   requester fields too for `media_request.*`), so a handler must not count on

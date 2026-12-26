@@ -263,6 +263,18 @@ export function MediaServersPage() {
               >
                 <Hero name="plus" className="w-4 h-4" /> {t("Connect a server")}
               </button>
+              {plugins.data?.plugins.some((plugin) => plugin.slug === "plex") && (
+                <button
+                  id="media-servers-empty-plex"
+                  type="button"
+                  className="btn btn-sm mt-3 ml-2"
+                  onClick={() =>
+                    setDialog({ kind: "setup", slug: "plex", instanceId: null, step: "start" })
+                  }
+                >
+                  {t("Connect Plex")}
+                </button>
+              )}
             </>
           }
           row={(server) => {

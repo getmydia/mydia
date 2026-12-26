@@ -137,6 +137,22 @@ test("empty_state_for_admin_and_non_admin", async () => {
   );
 });
 
+test("integrations_links_admins_to_plugins", async () => {
+  stubApi(base());
+  renderApp("/integrations");
+  expect(await screen.findByRole("link", { name: "Browse plugins" })).toHaveAttribute(
+    "href",
+    "/admin/plugins",
+  );
+});
+
+test("integrations_links_nobody_else_to_plugins", async () => {
+  stubApi(base({ "GET /api/v1/accounts/me": { body: user("user") } }));
+  renderApp("/integrations");
+  await screen.findByRole("heading", { level: 1, name: "Integrations" });
+  expect(screen.queryByRole("link", { name: "Browse plugins" })).not.toBeInTheDocument();
+});
+
 test("non_admin_sees_install_request_message", async () => {
   stubApi(
     base({

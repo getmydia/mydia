@@ -15,11 +15,11 @@ Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920
 | `downloads` | 4 | 10 | 0 | 10 | 0 |
 | `indexers-quality` | 4 | 8 | 2 | 6 | 0 |
 | `library` | 12 | 29 | 2 | 23 | 4 |
-| `plugins` | 2 | 4 | 4 | 0 | 0 |
+| `plugins` | 1 | 2 | 2 | 0 | 0 |
 | `small-admin` | 7 | 14 | 4 | 10 | 0 |
 | `system-streaming` | 6 | 12 | 4 | 8 | 0 |
 
-25 of 111 full-seed items are pixel-identical; 82 full-seed items still show a gap and 4 manual-search states are unreachable on the SPA. The two fresh-seed setup items remain gaps.
+23 of 109 full-seed items are pixel-identical; 82 full-seed items still show a gap and 4 manual-search states are unreachable on the SPA. The two fresh-seed setup items remain gaps.
 
 ## Remaining cross-screen work
 
@@ -397,13 +397,6 @@ Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920
 
 ### Slice `plugins`
 
-#### UI-PL-01 — `plugins.admin` (page:/admin/plugins) — identical
-
-- Owner slice: `plugins`; items: 2 (default/desktop=identical, default/phone=identical)
-
-- `default/desktop`: viewport pixels 0 (0.00%); full pixels 0 (0.00%)
-- `default/phone`: viewport pixels 0 (0.00%); full pixels 0 (0.00%)
-
 #### UI-PL-02 — `plugins.integrations` (page:/integrations) — identical
 
 - Owner slice: `plugins`; items: 2 (default/desktop=identical, default/phone=identical)
@@ -413,6 +406,8 @@ Acceptance rule: initial-viewport and full-page screenshots match Elixir at 1920
 
 ## Exclusions and accepted deviations
 
+- `page:/admin/plugins` (`plugins.admin`): excluded in the catalog. Deliberate: plugins have their own sidebar entry instead of a System tab, on every admin page's navigation, and the page lists what to set up, what is installed and what can be added, where Elixir keeps the store in a modal.
+- Plugin suggestions: Home shows admins a card for the Assistant, `/admin/requests` a line for Webhook Notifier, an empty `/admin/media-servers` a "Connect Plex" button, and `/integrations` a "Browse plugins" button in its header. Deliberate: Elixir points to plugins only from an empty Integrations page. Each suggestion but the last two can be dismissed for good.
 - `page:/plugins/:slug` and `page:/plugins/:slug/activity` (`plugins.page`, `plugins.activity`): excluded in the catalog because the plugin guest frame requires an enabled wasm fixture not yet shared by both runtimes. Documented in `web/visual/screens/plugins.mjs`.
 - Elixir's third-party ErrorTracker pages at `/admin/errors[/:id/:occurrence_id]`: not Mydia-authored layout; the SPA's own `/admin/errors` page is not a parity target.
 - "Pair a player" (every page): the sidebar has a pinned primary button that opens the pairing dialog from any page, the Devices card uses a solid button instead of Elixir's pale row, and the header's "Player" button is softened so the two do not compete. Deliberate: Elixir hides pairing two levels deep under the account menu.

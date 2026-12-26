@@ -2,6 +2,8 @@
   "slug": "plex",
   "name": "Plex",
   "version": "1.0.0",
+  "summary": "Refresh Plex after imports and sync watched status.",
+  "icon": "hero-server-stack",
   "description": "Connects Plex Media Server: refreshes Plex libraries after imports, and syncs watched state and resume positions both ways for each linked Plex Home profile.",
   "author": "Mydia",
   "multi_instance": true,

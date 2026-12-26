@@ -394,7 +394,7 @@ A fill runs against the plugin's default instance. A `multi_instance` plugin has
 none, so the instance-scoped functions (the store functions and
 `link-request`) return `not-found` during a fill. A fill runs under the page
 timeout ([Limits](limits.md#runtime)). A failing shelf is listed on the
-plugin's row in Admin > System > Plugins, with the last error the plugin
+plugin's row in Admin > Plugins, with the last error the plugin
 returned.
 
 <!-- source: crates/shared/mydia_plugin_sdk/wit/plugin.wit; crates/features/plugins/src/host_functions.rs; crates/features/plugins/src/shelves.rs -->

@@ -49,7 +49,7 @@ const ROUTE_TITLES: Record<string, () => string> = {
   "/admin/smart-space": () => t("Administration - Smart Space"),
   "/admin/media-servers": () => t("Configuration - Media Servers"),
   "/admin/storage-backends": () => t("Configuration - Storage"),
-  "/admin/plugins": () => t("Configuration - Plugins"),
+  "/admin/plugins": () => t("Plugins"),
   "/admin/path-mappings": () => t("Configuration - Path Mappings"),
   "/admin/remote-access": () => t("Configuration - Remote Access"),
   "/admin/api-keys": () => t("Configuration - API Keys"),

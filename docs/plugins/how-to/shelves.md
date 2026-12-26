@@ -98,7 +98,7 @@ A fill acts as the shelf's user and cannot change that user's data: every such
 function returns `denied`. With `state:kv` it can still write its own store. See
 [What a fill may do](../reference/guest-exports.md#what-a-fill-may-do) for the
 functions you can call. When fills fail, the plugin's row in
-Admin > System > Plugins shows the most recent error your plugin returned, so
+Admin > Plugins shows the most recent error your plugin returned, so
 keep error strings short and free of secrets.
 
 Operators and users see shelves on Home and can dismiss titles. That side is

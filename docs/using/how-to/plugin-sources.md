@@ -10,7 +10,7 @@ you trust.
 You need the catalog URL and the publisher's signing key fingerprint, both from
 the publisher.
 
-1. Open **Admin > System > Plugins** and find the **Plugin sources** card.
+1. Open **Admin > Plugins** and find the **Plugin sources** card.
 2. Click **Add source**.
 3. Enter the **Catalog URL**, for example `https://example.com/index.json`, and
    click **Check source**.
@@ -27,8 +27,8 @@ If the check fails, the window shows the reason, such as an unreachable URL or a
 catalog whose signature does not verify. Nothing is added.
 
 Mydia remembers the key from the moment you add the source. Plugins from the
-source then show up under **Browse store** with a **Third-party** badge. Install
-them as described in [Install and manage plugins](plugins.md); the approval
+source then show up under **Available** with a **Third-party** badge. Install
+them as described in [Install and manage plugins](plugins.md); the install
 window repeats the warning that the plugin comes from outside the Mydia index.
 
 ## Read the sources table

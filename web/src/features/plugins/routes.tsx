@@ -10,6 +10,9 @@ export const pluginsRoutes = (parent: AnyRoute) => [
   createRoute({
     getParentRoute: () => parent,
     path: "/admin/plugins",
+    validateSearch: (s: Record<string, unknown>): { plugin?: string } => ({
+      plugin: typeof s.plugin === "string" ? s.plugin : undefined,
+    }),
     beforeLoad: requireAuth("admin"),
     component: AdminPluginsPage,
   }),

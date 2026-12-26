@@ -43,6 +43,8 @@ export function AdminPage({
   const navPage = adminPage(page);
   const hub = hubLabel(navPage.hub);
   const tabs = visiblePages(navPage.hub, { playerEnabled: flags.player_enabled });
+  // A hub that is one page needs no way to switch pages.
+  const single = tabs.length === 1;
   const hasCount = count !== undefined && count !== null;
 
   return (
@@ -63,75 +65,83 @@ export function AdminPage({
         )}
       </div>
 
-      <nav
-        id="admin-page-tabs"
-        aria-label={t("%{hub} pages", { hub })}
-        className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
-      >
-        {tabs.map((tab) => (
-          <AppLink
-            key={tab.key}
-            id={`admin-tab-${tab.key}`}
-            to={tab.path}
-            aria-current={tab.key === page ? "page" : undefined}
-            className={cx("tab gap-1.5 whitespace-nowrap", tab.key === page && "tab-active")}
-          >
-            <HeroIcon name={tab.icon} className="size-4 hidden 2xl:inline-block" />{" "}
-            {pageLabel(tab.key)}{" "}
-            {hasCount && tab.key === page && (
-              <span id="admin-page-count" className="badge badge-sm tabular-nums">
-                {count}
-              </span>
-            )}
-          </AppLink>
-        ))}
-      </nav>
-
-      {/* Below xl the current page is one lifted tab that opens the hub's pages. */}
-      <nav
-        id="admin-page-switcher"
-        aria-label={t("%{hub} pages", { hub })}
-        className="flex xl:hidden"
-      >
-        <div className="dropdown z-20 -mb-px">
-          {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
-          <div
-            id="admin-page-switcher-trigger"
-            tabIndex={0}
-            role="button"
-            className="flex items-center gap-2 h-10 px-4 font-medium cursor-pointer bg-base-100 border border-base-300 border-b-0 rounded-t-box focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            <HeroIcon name={navPage.icon} className="size-4" /> {pageLabel(page)}{" "}
-            {hasCount && (
-              <span id="admin-switcher-count" className="badge badge-sm tabular-nums">
-                {count}
-              </span>
-            )}{" "}
-            <HeroIcon name="hero-chevron-down" className="size-4 opacity-60" />
-          </div>
-          <ul
-            tabIndex={-1}
-            className="dropdown-content menu w-64 mt-1 p-2 shadow-lg bg-base-200 border border-base-300 rounded-box"
+      {!single && (
+        <>
+          <nav
+            id="admin-page-tabs"
+            aria-label={t("%{hub} pages", { hub })}
+            className="tabs tabs-lift relative z-10 -mb-px max-xl:hidden"
           >
             {tabs.map((tab) => (
-              <li key={tab.key}>
-                <AppLink
-                  id={`admin-switcher-${tab.key}`}
-                  to={tab.path}
-                  aria-current={tab.key === page ? "page" : undefined}
-                  className={cx(tab.key === page && "menu-active")}
-                >
-                  <HeroIcon name={tab.icon} className="w-4 h-4 opacity-60" /> {pageLabel(tab.key)}
-                </AppLink>
-              </li>
+              <AppLink
+                key={tab.key}
+                id={`admin-tab-${tab.key}`}
+                to={tab.path}
+                aria-current={tab.key === page ? "page" : undefined}
+                className={cx("tab gap-1.5 whitespace-nowrap", tab.key === page && "tab-active")}
+              >
+                <HeroIcon name={tab.icon} className="size-4 hidden 2xl:inline-block" />{" "}
+                {pageLabel(tab.key)}{" "}
+                {hasCount && tab.key === page && (
+                  <span id="admin-page-count" className="badge badge-sm tabular-nums">
+                    {count}
+                  </span>
+                )}
+              </AppLink>
             ))}
-          </ul>
-        </div>
-      </nav>
+          </nav>
+
+          {/* Below xl the current page is one lifted tab that opens the hub's pages. */}
+          <nav
+            id="admin-page-switcher"
+            aria-label={t("%{hub} pages", { hub })}
+            className="flex xl:hidden"
+          >
+            <div className="dropdown z-20 -mb-px">
+              {/** biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
+              <div
+                id="admin-page-switcher-trigger"
+                tabIndex={0}
+                role="button"
+                className="flex items-center gap-2 h-10 px-4 font-medium cursor-pointer bg-base-100 border border-base-300 border-b-0 rounded-t-box focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <HeroIcon name={navPage.icon} className="size-4" /> {pageLabel(page)}{" "}
+                {hasCount && (
+                  <span id="admin-switcher-count" className="badge badge-sm tabular-nums">
+                    {count}
+                  </span>
+                )}{" "}
+                <HeroIcon name="hero-chevron-down" className="size-4 opacity-60" />
+              </div>
+              <ul
+                tabIndex={-1}
+                className="dropdown-content menu w-64 mt-1 p-2 shadow-lg bg-base-200 border border-base-300 rounded-box"
+              >
+                {tabs.map((tab) => (
+                  <li key={tab.key}>
+                    <AppLink
+                      id={`admin-switcher-${tab.key}`}
+                      to={tab.path}
+                      aria-current={tab.key === page ? "page" : undefined}
+                      className={cx(tab.key === page && "menu-active")}
+                    >
+                      <HeroIcon name={tab.icon} className="w-4 h-4 opacity-60" />{" "}
+                      {pageLabel(tab.key)}
+                    </AppLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </nav>
+        </>
+      )}
 
       <div
         id="admin-page-body"
-        className="bg-base-100 border border-base-300 rounded-box rounded-tl-none p-3 sm:p-4 xl:p-6 space-y-4"
+        className={cx(
+          "bg-base-100 border border-base-300 rounded-box p-3 sm:p-4 xl:p-6 space-y-4",
+          !single && "rounded-tl-none",
+        )}
       >
         <p id="admin-page-description" className="text-base-content/70">
           {pageDescription(page)}
