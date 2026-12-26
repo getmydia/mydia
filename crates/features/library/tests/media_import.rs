@@ -609,6 +609,51 @@ async fn an_import_that_cannot_be_recorded_fails_and_keeps_the_torrent() {
     }
 }
 
+/// The retry finds the episodes the failed attempt placed and finishes with
+/// them. An episode another download filled stays skipped.
+#[tokio::test]
+async fn a_season_pack_that_could_not_be_recorded_finishes_on_the_retry() {
+    for backend in backends() {
+        let e = env(backend, "series").await;
+        let fx = Fixture::new(&e.db);
+        let show = Item::new("Quiet Harbor").library(e.lp_id);
+        let show = fx.insert_show(show).await;
+        for number in 1..=2 {
+            fx.insert_episode_with(show, &Episode::new(1, number)).await;
+        }
+        let files = vec![
+            write_source(&e, "Quiet.Harbor.S01E01.1080p.mkv", b"episode-one"),
+            write_source(&e, "Quiet.Harbor.S01E02.1080p.mkv", b"episode-two!"),
+        ];
+        let pack = |id: Uuid| {
+            let mut rec = record(id, Some(show), None);
+            rec.metadata = Some(json!({"season_pack": true, "season_number": 1}));
+            rec
+        };
+        let download_id = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(pack(download_id));
+        e.importer.set_files(files.clone());
+        let args = json!({"download_id": download_id, "partial": false});
+
+        e.importer.state.lock().unwrap().fail_import_success = true;
+        let outcome = e.perform(args.clone(), 1, 1000).await;
+        assert!(matches!(outcome, Outcome::Error(_)), "{backend:?}");
+        e.importer.state.lock().unwrap().fail_import_success = false;
+        let outcome = e.perform(args, 2, 1000).await;
+        assert_eq!(outcome, Outcome::Ok, "{backend:?}");
+        assert_eq!(e.importer.state.lock().unwrap().successes.len(), 1);
+        let rows = e.query("SELECT id FROM media_files").await;
+        assert_eq!(rows.len(), 2, "{backend:?}");
+
+        let other = Uuid::new_v4();
+        e.importer.state.lock().unwrap().record = Some(pack(other));
+        let args = json!({"download_id": other, "partial": false});
+        let outcome = e.perform(args, 1, 1000).await;
+        assert!(matches!(outcome, Outcome::Error(_)), "{backend:?}");
+        assert_eq!(e.importer.state.lock().unwrap().successes.len(), 1);
+    }
+}
+
 /// Neither is a verdict about the files: one waits for them, the other asks
 /// again.
 #[tokio::test]

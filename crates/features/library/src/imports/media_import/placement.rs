@@ -999,16 +999,25 @@ async fn supersede_target(
     }
 }
 
-async fn episode_has_media_file(lib: &Library, episode_id: Uuid) -> bool {
+async fn episode_media_files(lib: &Library, episode_id: Uuid) -> Vec<media_files::Model> {
     media_files::Entity::find()
         .filter(media_files::Column::EpisodeId.eq(DbUuid(episode_id)))
         .filter(media_files::Column::TrashedAt.is_null())
         .filter(media_files::Column::ExtraKind.is_null())
-        .one(lib.db.conn())
+        .all(lib.db.conn())
         .await
-        .ok()
-        .flatten()
-        .is_some()
+        .unwrap_or_default()
+}
+
+/// Whether `media_file` is what an earlier attempt of this import made of
+/// `file`.
+fn placed_before(media_file: &media_files::Model, file: &SourceFile, download_id: Uuid) -> bool {
+    let provenance = media_file
+        .metadata
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+    provenance.is_some_and(|metadata| metadata["imported_from_download_id"] == json!(download_id))
+        && file.size.is_none_or(|size| media_file.size == Some(size))
 }
 
 enum TargetResolution {
@@ -1223,8 +1232,17 @@ async fn import_file(
     if is_season_pack
         && !upgrade_download(ctx)
         && let Some(episode) = episode.as_ref()
-        && episode_has_media_file(lib, episode.id.0).await
+        && let owned = episode_media_files(lib, episode.id.0).await
+        && !owned.is_empty()
     {
+        if let Some(own) = owned
+            .into_iter()
+            .find(|owned| placed_before(owned, file, ctx.download.id))
+        {
+            return FileImportResult {
+                outcome: FileOutcome::Imported(Box::new(own)),
+            };
+        }
         tracing::info!(
             download_id = %ctx.download.id,
             file = %file.name,
