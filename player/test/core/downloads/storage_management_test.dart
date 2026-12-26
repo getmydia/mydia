@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/downloads/device_space.dart';
 import 'package:player/core/downloads/download_service.dart';
 import 'package:player/core/downloads/storage_policy.dart';
+import 'package:player/core/sources/source.dart' show SourceId;
 import 'package:player/domain/models/download.dart';
 import 'package:player/domain/models/download_failure.dart';
 import 'package:player/domain/models/download_plan.dart';
@@ -429,6 +430,59 @@ void main() {
       await settle();
       expect(kept(), hasLength(3));
     });
+
+    test('stops once it is turned off', () async {
+      for (final id in ['a', 'b', 'c']) {
+        await have(id, watched: true);
+      }
+      final turnedOff = harness.database.watchMedia().first.then(
+        (_) => limit(100),
+      );
+      limit(100, cleanup: true);
+      await turnedOff;
+      await settle();
+      // The one already being deleted goes, no other.
+      expect(kept(), hasLength(2));
+    });
+
+    test('deletes nothing for a download that is not listed', () async {
+      await have('seen', watched: true);
+      const hidden = SourceId('hidden');
+      service().setListedSources((source) => source != hidden);
+      limit(150, cleanup: true);
+      final task = await service().start(
+        const DownloadRequest(
+          ref: ItemRef(
+            sourceId: hidden,
+            kind: ItemKind.movie,
+            externalId: 'new',
+          ),
+          optionId: '720p',
+          expectedBytes: 100,
+          metadata: DownloadMetadata(title: 'new', mediaType: MediaType.movie),
+        ),
+      );
+      await settle();
+      expectWaiting(task.id, DownloadFailureCode.storageLimit);
+      expect(kept(), {'seen'});
+    });
+
+    test('a file that cannot be deleted keeps a new collection', () async {
+      await have('stuck', watched: true);
+      final path = '${harness.downloadDir.path}/stuck.mp4';
+      await harness.database.saveMedia(
+        harness.database
+            .getMediaFor(_ref('stuck'))!
+            .copyWith(filePath: '/proc/version'),
+      );
+      addTearDown(() => File(path).delete());
+      final claimed = harness.database.watchMedia().first.then(
+        (_) => service().keepForCollection(_ref('stuck'), 'c1'),
+      );
+      await service().removeWatchedDownloads();
+      await claimed;
+      expect(harness.database.getMediaFor(_ref('stuck'))!.syncKeys, ['c1']);
+    }, skip: Platform.isLinux ? false : 'needs /proc');
 
     test('leaves downloads of a source that is not listed', () async {
       await have('hidden', watched: true);

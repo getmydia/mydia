@@ -154,7 +154,9 @@ before it starts any download (`keepDownloadedMembers`).
 
 Each copy is checked again right before it is deleted, since any of this can
 change while an earlier one is, and so can the download that needs the room: a
-paused or cancelled one deletes nothing more. The record goes before the file,
+paused or cancelled one deletes nothing more, and neither does turning auto
+cleanup off. A download whose own source is not listed deletes nothing, since it
+could not run. The record goes before the file,
 so nothing finds a download that is on its way out. A file that cannot be deleted keeps its
 record and still counts. Every task write goes through `_saveTask`, which keeps
 the `syncKeys` a running download's own copy of the task knows nothing of, and

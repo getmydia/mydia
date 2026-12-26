@@ -82,7 +82,7 @@ class _RecordingService extends Fake implements DownloadService {
   final requests = <DownloadRequest>[];
 
   /// What is kept at the first start.
-  Set<String>? keptAtStart;
+  Map<String, String>? keptAtStart;
   final media = <DownloadedMedia>[];
 
   @override
@@ -103,7 +103,7 @@ class _RecordingService extends Fake implements DownloadService {
 
   @override
   Future<DownloadTask> start(DownloadRequest request) async {
-    keptAtStart ??= kept.keys.toSet();
+    keptAtStart ??= {...kept};
     requests.add(request);
     return DownloadTask(
       id: request.ref.externalId,
@@ -255,7 +255,7 @@ void main() {
     );
 
     expect(service.requests.first.ref.externalId, 'm1');
-    expect(service.keptAtStart, {'m2', 'e22'});
+    expect(service.keptAtStart, {'m2': 'sync-key', 'e22': 'sync-key'});
   });
 
   test('items with no file to download are skipped, not failed', () async {

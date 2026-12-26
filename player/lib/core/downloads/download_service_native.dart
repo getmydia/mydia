@@ -278,6 +278,10 @@ class _NativeDownloadService implements DownloadService {
   /// Items open in the player, with how many players hold each: the next
   /// screen can open an item before the last one lets go of it.
   final Map<ItemRef, int> _inUse = {};
+
+  /// Copies whose file is being deleted, by id. Their record is already gone,
+  /// and comes back from here, with what changed meanwhile, if the file stays.
+  final Map<String, DownloadedMedia> _deleting = {};
   final StreamController<StorageCleanup> _cleanupController =
       StreamController<StorageCleanup>.broadcast();
 
@@ -353,7 +357,8 @@ class _NativeDownloadService implements DownloadService {
 
   /// Why [task] has to wait, or null when there is room for it, deleting
   /// watched downloads first when the viewer allows that, for as long as
-  /// [task] is [wanted]. Runs inside [_exclusive].
+  /// [task] is [wanted]. A download whose source is not listed deletes
+  /// nothing, since it could not run anyway. Runs inside [_exclusive].
   Future<DownloadFailure?> _makeRoom(
     DownloadTask task, {
     required bool Function() wanted,
@@ -362,7 +367,8 @@ class _NativeDownloadService implements DownloadService {
     var gap = _gapFor(task);
     if (gap != null &&
         gap.code != DownloadFailureCode.storageTooLarge &&
-        _storage.autoCleanupEnabled) {
+        _storage.autoCleanupEnabled &&
+        _isListed(task.source)) {
       final chosen = chooseRemovals(
         _removable(except: task.itemRef),
         gap.bytes,
@@ -384,12 +390,17 @@ class _NativeDownloadService implements DownloadService {
     await _removeWatched(chooseRemovals(_removable(), over, partial: true));
   }
 
+  /// Auto cleanup, which stops as soon as the viewer turns it off.
   Future<void> _removeWatched(
     List<RemovableDownload> items, {
     ItemRef? except,
     bool Function()? wanted,
   }) async {
-    final removed = await _deleteWatched(items, except: except, wanted: wanted);
+    final removed = await _deleteWatched(
+      items,
+      except: except,
+      wanted: () => _storage.autoCleanupEnabled && (wanted == null || wanted()),
+    );
     if (removed.count > 0 && !_cleanupController.isClosed) {
       _cleanupController.add(removed);
     }
@@ -469,10 +480,13 @@ class _NativeDownloadService implements DownloadService {
   ) async {
     final db = _database;
     if (db == null || _disposed) return;
+    _deleting.updateAll((_, m) => m.matches(ref) ? change(m) : m);
     for (final match in db.getAllMedia().where((m) => m.matches(ref))) {
       // Read again: it may have been deleted during an earlier write.
       final media = db.getMedia(match.id);
-      if (media != null) await db.saveMedia(change(media));
+      if (media == null) continue;
+      final changed = change(media);
+      if (!identical(changed, media)) await db.saveMedia(changed);
     }
   }
 
@@ -515,12 +529,11 @@ class _NativeDownloadService implements DownloadService {
       if (task == null || keys.contains(syncKey)) continue;
       await _saveTask(task.copyWith(syncKeys: [...keys, syncKey]));
     }
-    for (final match in db.getAllMedia().where((m) => m.matches(ref))) {
-      final media = db.getMedia(match.id);
-      final keys = media?.syncKeys ?? const [];
-      if (media == null || keys.contains(syncKey)) continue;
-      await db.saveMedia(media.copyWith(syncKeys: [...keys, syncKey]));
-    }
+    await _updateMedia(ref, (media) {
+      final keys = media.syncKeys ?? const [];
+      if (keys.contains(syncKey)) return media;
+      return media.copyWith(syncKeys: [...keys, syncKey]);
+    });
   }
 
   /// Saves [task] with every synced collection its row already belongs to. A
@@ -1950,13 +1963,20 @@ class _NativeDownloadService implements DownloadService {
       }
       // The record goes first, so that nothing can find the download and
       // count on it while its file is being deleted.
-      await _database!.deleteMedia(media.id);
-      final gone = await _deleteMediaFiles(media, keepStuck: keepStuck);
+      _deleting[media.id] = media;
+      final bool gone;
+      final DownloadedMedia latest;
+      try {
+        await _database!.deleteMedia(media.id);
+        gone = await _deleteMediaFiles(media, keepStuck: keepStuck);
+      } finally {
+        latest = _deleting.remove(media.id) ?? media;
+      }
       if (gone) {
         bytes += media.fileSize;
       } else {
         complete = false;
-        if (keepStuck) await _database!.saveMedia(media);
+        if (keepStuck) await _database!.saveMedia(latest);
       }
     }
     if (!complete && keepStuck) return (complete: false, bytes: bytes);
