@@ -547,13 +547,10 @@ impl DownloadMonitor {
             .await;
     }
 
-    async fn handle_stuck(&self, id: Uuid, now: DateTime<Utc>) {
-        let Ok(Some(row)) = self.downloads.get_download(id).await else {
-            return;
-        };
-        if row.removal_requested_at.is_some() {
-            return;
-        }
+    /// Restarts the import of `row`, which [`Downloads::list_stuck_downloads`]
+    /// picked. When it changed since then, the next poll decides again.
+    async fn handle_stuck(&self, row: downloads::Model, now: DateTime<Utc>) {
+        let id = row.id.0;
         let retry_at = mydia_db::types::UtcSeconds::new(now);
         let failed_before = row.import_failed_at.is_some();
         let hours_stuck = row
@@ -998,7 +995,7 @@ impl Worker for DownloadMonitor {
             .await
             .unwrap_or_default();
         for download in stuck {
-            self.handle_stuck(download.id.0, now).await;
+            self.handle_stuck(download, now).await;
         }
         let configs = self
             .downloads
