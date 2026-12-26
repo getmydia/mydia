@@ -152,16 +152,12 @@ void main() {
   }
 
   test('disposing while the real database opens is quiet', () async {
+    // Only asked the first time an isolate sets Hive up, so nothing here may
+    // wait for it: CI runs every file in one isolate.
     const channel = MethodChannel('plugins.flutter.io/path_provider');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final gate = Completer<void>();
-    final asked = Completer<void>();
-    messenger.setMockMethodCallHandler(channel, (_) async {
-      if (!asked.isCompleted) asked.complete();
-      await gate.future;
-      return hiveDir.path;
-    });
+    messenger.setMockMethodCallHandler(channel, (_) async => hiveDir.path);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     final errors = <Object>[];
@@ -169,13 +165,17 @@ void main() {
       final container = ProviderContainer();
       // What the app shell listens to.
       container.listen(storageCleanupsProvider, (_, _) {});
-      await asked.future;
+      // Lets it ask for the database, whose boxes take real file work to open.
+      await Future<void>.value();
+      expect(Hive.isBoxOpen('downloaded_media'), isFalse);
       container.dispose();
-      gate.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      for (var i = 0; i < 100 && !Hive.isBoxOpen('downloaded_media'); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await pumpEventQueue();
     }, (error, _) => errors.add(error));
     expect(errors, isEmpty);
-    // It got all the way to the guard, not stopped by an earlier failure.
+    // It got as far as the guard, not stopped by an earlier failure.
     expect(Hive.isBoxOpen('downloaded_media'), isTrue);
   });
 
