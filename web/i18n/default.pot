@@ -1842,9 +1842,9 @@ msgid "Add these lines to the Mydia service in your compose file, then recreate 
 msgstr ""
 
 #: web/src/features/collections/AddToCollectionDialog.tsx
-#: web/src/features/library/ListingPage.tsx
 #: web/src/features/library/detail/HeroColumn.tsx
 #: web/src/features/library/detail/Pickers.tsx
+#: web/src/features/library/selection.tsx
 msgid "Add to Collection"
 msgstr ""
 
@@ -2738,7 +2738,7 @@ msgstr ""
 msgid "Auto Rename"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgid "Auto Search"
 msgstr ""
 
@@ -5186,7 +5186,7 @@ msgstr ""
 #: web/src/features/indexers/AdminIndexersPage.tsx
 #: web/src/features/library/AdminStorageBackendsPage.tsx
 #: web/src/features/library/DetailPage.tsx
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 #: web/src/features/media_servers/LinksModal.tsx
 #: web/src/features/media_servers/MediaServersPage.tsx
 #: web/src/features/media_servers/PluginServers.tsx
@@ -5427,7 +5427,7 @@ msgctxt "changed field"
 msgid "Description"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgid "Deselect all"
 msgstr ""
 
@@ -5667,12 +5667,12 @@ msgstr ""
 #: web/src/features/collections/CollectionsPage.tsx
 #: web/src/features/indexers/EngineSection.tsx
 #: web/src/features/library/HomePage.tsx
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 #: web/src/features/onboarding/SetupChecklist.tsx
 msgid "Done"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgid "Done (Esc)"
 msgstr ""
 
@@ -6012,7 +6012,7 @@ msgstr ""
 #: web/src/features/indexers/AdminIndexersPage.tsx
 #: web/src/features/indexers/AdminParts.tsx
 #: web/src/features/library/AdminStorageBackendsPage.tsx
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 #: web/src/features/media_servers/LinksModal.tsx
 #: web/src/features/media_servers/MediaServersPage.tsx
 #: web/src/features/quality/CustomFormatsPage.tsx
@@ -9351,8 +9351,8 @@ msgctxt "weekday"
 msgid "Monday"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
 #: web/src/features/library/PosterCard.tsx
+#: web/src/features/library/selection.tsx
 msgctxt "monitoring"
 msgid "Monitor"
 msgstr ""
@@ -9463,6 +9463,7 @@ msgid "More"
 msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
+#: web/src/features/library/selection.tsx
 #: web/src/features/plugins/PluginRow.tsx
 msgid "More actions"
 msgstr ""
@@ -9508,6 +9509,7 @@ msgstr ""
 
 #: web/src/features/library/DetailPage.tsx
 #: web/src/features/library/detail/MoveDialog.tsx
+#: web/src/features/library/selection.tsx
 msgid "Move to library"
 msgstr ""
 
@@ -12188,7 +12190,7 @@ msgstr ""
 msgid "Re-approve %{name}"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgid "Re-classify"
 msgstr ""
 
@@ -14239,17 +14241,17 @@ msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgctxt "selection"
 msgid "Select"
 msgstr ""
 
 #: web/src/features/library/ImportPage.tsx
-#: web/src/features/library/ListRow.tsx
-#: web/src/features/library/PosterCard.tsx
+#: web/src/features/library/selection.tsx
 msgid "Select %{title}"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgid "Select All"
 msgstr ""
 
@@ -14283,12 +14285,12 @@ msgstr ""
 msgid "Select a user"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
 #: web/src/features/library/detail/RenameModal.tsx
+#: web/src/features/library/selection.tsx
 msgid "Select all"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgid "Select all %{count}"
 msgstr ""
 
@@ -17144,8 +17146,8 @@ msgstr ""
 msgid "Unlink SSO from your account?"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
 #: web/src/features/library/PosterCard.tsx
+#: web/src/features/library/selection.tsx
 msgctxt "monitoring"
 msgid "Unmonitor"
 msgstr ""
@@ -18978,7 +18980,7 @@ msgstr ""
 msgid "season"
 msgstr ""
 
-#: web/src/features/library/ListingPage.tsx
+#: web/src/features/library/selection.tsx
 msgctxt "selection count"
 msgid "selected"
 msgstr ""

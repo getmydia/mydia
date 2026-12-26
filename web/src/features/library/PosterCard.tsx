@@ -5,6 +5,7 @@ import { posterUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { Icon, type IconName } from "./icons";
 import { PosterCardBody, PosterFigure } from "./Rails";
+import { SelectionCheckbox, StartSelectionButton, selectOnClick } from "./selection";
 
 export type Row = components["schemas"]["LibraryRow"];
 type Availability = components["schemas"]["LibraryAvailability"];
@@ -394,6 +395,8 @@ export type CardProps = {
   canEdit: boolean;
   selecting: boolean;
   selected: boolean;
+  /** Starts selection mode with this item selected. */
+  onStartSelect: () => void;
   onToggleSelect: () => void;
   onToggleMonitored: () => void;
 };
@@ -406,6 +409,7 @@ export function PosterCard({
   canEdit,
   selecting,
   selected,
+  onStartSelect,
   onToggleSelect,
   onToggleMonitored,
 }: CardProps) {
@@ -420,10 +424,12 @@ export function PosterCard({
     ["status", "category", "year", "episodes", "content_rating", "show_status"] as const
   ).some(show);
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a larger target for the card's checkbox, which takes the keyboard
     <li
       id={`grid-item-${row.id}`}
-      className="group relative h-full"
+      className={`group relative h-full ${selecting ? "cursor-pointer" : ""}`}
       data-selected={selected ? "true" : "false"}
+      onClick={selectOnClick(selecting, onToggleSelect)}
     >
       {canEdit && !selecting && (
         <MonitorButton
@@ -447,28 +453,35 @@ export function PosterCard({
               alt=""
               className="rounded-t-box"
               overlay={
-                <>
-                  <ProgressBar progress={row.progress} />
-                  {(playback || quality) && (
-                    <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
-                      {playback && <PlaybackBadge progress={row.progress} />}
-                      {quality && <span className="badge badge-primary badge-sm">{quality}</span>}
-                    </div>
-                  )}
-                </>
+                !selecting && (
+                  <>
+                    <ProgressBar progress={row.progress} />
+                    {(playback || quality) && (
+                      <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
+                        {playback && <PlaybackBadge progress={row.progress} />}
+                        {quality && <span className="badge badge-primary badge-sm">{quality}</span>}
+                      </div>
+                    )}
+                  </>
+                )
               }
             />
           </DetailLink>
           {selecting && (
-            <label className="absolute bottom-2 left-2 z-20">
-              <input
-                type="checkbox"
-                className="checkbox checkbox-primary bg-base-100/90"
-                checked={selected}
-                onChange={onToggleSelect}
-                aria-label={t("Select %{title}", { title: row.title })}
-              />
-            </label>
+            <SelectionCheckbox
+              title={row.title}
+              variant="card"
+              checked={selected}
+              onChange={onToggleSelect}
+              className="absolute! bottom-2 left-2 z-20"
+            />
+          )}
+          {canEdit && !selecting && (
+            <StartSelectionButton
+              title={row.title}
+              className="absolute bottom-2 left-2 z-20"
+              onClick={onStartSelect}
+            />
           )}
         </div>
         <PosterCardBody

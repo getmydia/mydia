@@ -235,7 +235,7 @@ test("listing_adds_selection_to_a_manual_collection", async () => {
   const cards = await within(
     await screen.findByRole("list", { name: "Media items" }),
   ).findAllByRole("listitem");
-  fireEvent.click(screen.getByRole("button", { name: /Select/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
   fireEvent.click(within(cards[0]!).getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Add to Collection" }));
   const dialog = await screen.findByRole("dialog");
