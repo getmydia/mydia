@@ -43,7 +43,14 @@ class NativeFullscreenBackend implements FullscreenBackend {
   }) : _onEnterNative = onEnterNative ?? defaultEnterNativeFullscreen,
        _onExitNative = onExitNative ?? defaultExitNativeFullscreen,
        _readWindowFullscreen =
-           readWindowFullscreen ?? nativeWindowController().isFullScreen;
+           readWindowFullscreen ?? nativeWindowController().isFullScreen {
+    if (mode != FullscreenMode.osWindow) return;
+    // From construction, not from [attach]: the window can already be
+    // fullscreen when an episode advance builds a new screen, and that screen
+    // must know it while its own player is still loading.
+    _effectiveWindowSignal.addListener(_republish);
+    if (_effectiveWindowSignal.value) _republish();
+  }
 
   final ValueChanged<bool> onChange;
   final ValueNotifier<bool>? _windowSignal;
@@ -78,15 +85,9 @@ class NativeFullscreenBackend implements FullscreenBackend {
   FullscreenReport get report =>
       FullscreenReport(mode: mode, ready: _ready.value);
 
-  bool _listening = false;
-
+  /// Nothing to bind: the OS window is the route, not the player.
   @override
-  void attach(Player player) {
-    if (mode != FullscreenMode.osWindow || _listening) return;
-    _effectiveWindowSignal.addListener(_republish);
-    _listening = true;
-    _republish();
-  }
+  void attach(Player player) {}
 
   void _republish() => onChange(_effectiveWindowSignal.value);
 
@@ -100,7 +101,6 @@ class NativeFullscreenBackend implements FullscreenBackend {
     // the app-wide `windowFullscreenSignal` in sync.
     if (_effectiveIsWindows) {
       _effectiveWindowSignal.value = true;
-      if (!_listening) onChange(true);
     }
   }
 
@@ -110,7 +110,6 @@ class NativeFullscreenBackend implements FullscreenBackend {
     _onExitNative();
     if (_effectiveIsWindows) {
       _effectiveWindowSignal.value = false;
-      if (!_listening) onChange(false);
     }
   }
 
@@ -152,9 +151,8 @@ class NativeFullscreenBackend implements FullscreenBackend {
   @override
   void dispose() {
     _disposed = true;
-    if (_listening) {
+    if (mode == FullscreenMode.osWindow) {
       _effectiveWindowSignal.removeListener(_republish);
-      _listening = false;
     }
     _ready.dispose();
   }

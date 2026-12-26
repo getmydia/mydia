@@ -55,6 +55,7 @@ import '../../../core/utils/web_lifecycle.dart' as web_lifecycle;
 import '../../../core/player/fullscreen/fullscreen_controller.dart';
 import '../../../core/player/fullscreen/fullscreen_failure.dart';
 import '../../../core/player/fullscreen/fullscreen_report_signal.dart';
+import '../../../core/player/fullscreen/fullscreen_session.dart';
 import '../../../core/player/input_capabilities.dart';
 import '../../../core/player/platform_features.dart';
 import '../../../core/player/playback_error.dart';
@@ -1491,6 +1492,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(windowSizer.attach());
 
     _loadAutoSkipPreference();
+    playerFullscreenSession.join(_fullscreen);
     _fullscreen.isFullscreen.addListener(_onFullscreenChanged);
     // Availability moves at runtime on web: the media element route is not
     // ready until a player is attached, and a refused request can retire the
@@ -1533,6 +1535,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   /// Loads the new file when this State is handed a different one.
+  ///
+  /// Only a route that keeps its page across items gets here. The source player
+  /// route and the queue player key by item and build a new State instead; see
+  /// `FullscreenSession`.
   ///
   /// go_router keys `/player/:type/:id`'s page off the route *pattern* rather
   /// than the resolved location (`go_router/lib/src/match.dart:231`:
@@ -6606,22 +6612,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       });
     }
 
-    // Order matters twice over. Stop listening *first*: on Windows
+    // Order matters. Stop listening *first*: on Windows
     // `exit()` reports the transition synchronously, and the resulting
     // `setState` would assert — by the time `State.dispose` runs, the element
     // is already defunct (`StatefulElement.unmount` calls `super.unmount()`
     // before `state.dispose()`), and `markNeedsBuild` asserts on exactly that.
     // The `mounted` check in `_onFullscreenChanged` is not a guard here:
     // `_element` is nulled only after dispose returns, so it still reads true.
-    // Then exit before `dispose()`, which disposes the notifier underneath it.
+    // Then leave the session, which exits fullscreen only when no other player
+    // screen took over (the next episode does) and disposes the controller.
     _fullscreen.isFullscreen.removeListener(_onFullscreenChanged);
     _fullscreen.available.removeListener(_onFullscreenChanged);
     unawaited(_fullscreenFailures?.cancel());
     _fullscreenFailures = null;
-    if (_fullscreen.isFullscreen.value) {
-      _fullscreen.exit();
-    }
-    _fullscreen.dispose();
+    playerFullscreenSession.leave(_fullscreen);
 
     // Un-pin the window if it was pinned — never let always-on-top leak
     // into the browse/library window behind this one.
