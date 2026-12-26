@@ -100,7 +100,8 @@ reads nothing else for the secrets. Once 1.0 is published and the documentation'
   the script that handles `#install` (keep the part for `[data-install-code]`, the Copy
   button); in `site/src/data/`, `composeWithSecrets` and `randomSecret` with their tests.
 - Find the pages that still say `:latest` is 0.21 (`rg '0\.21' docs/using`), such as
-  `update-mydia.md` and `upgrade-to-rust.md`.
+  `update-mydia.md`, `upgrade-to-rust.md`, and the note "These steps need Mydia 1.0" in
+  the tutorial and the four platform guides, which should be deleted.
 - Set `SHOW_INSTALL_PICKER` to `true` in `site/src/data/platforms.ts`, so that the
   website offers the Portainer, TrueNAS, Unraid and Synology guides. Check the four
   links first.

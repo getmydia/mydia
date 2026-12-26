@@ -7,6 +7,10 @@
 
 Run Mydia as a Docker container, from Unraid's web page. The steps are for Unraid 7.
 
+!!! note "These steps need Mydia 1.0"
+    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
+    Use `ghcr.io/getmydia/mydia:master` instead.
+
 ## Before you start
 
 - Docker must be on: **Settings**, then **Docker**, with **Enable Docker** set to **Yes**.

@@ -17,6 +17,10 @@ running apps, use its own guide instead, then come back for
 | Linux, macOS or Windows without Docker | [Install without Docker](../how-to/install-binary.md) |
 | Any system with Docker Compose | Stay on this page |
 
+!!! note "These steps need Mydia 1.0"
+    Until 1.0 is released, `:latest` is version 0.21, which does not start with them.
+    Use `ghcr.io/getmydia/mydia:master` instead.
+
 ## Prerequisites
 
 - Docker and Docker Compose installed
@@ -25,7 +29,8 @@ running apps, use its own guide instead, then come back for
 
 ## Step 1: Create the Library Folders
 
-Create the two folders that Mydia will use as libraries, inside your media directory:
+Create the two folders that Mydia will use as libraries, inside your media directory.
+Replace `/path/to/your/media` with that directory, here and in the next step:
 
 ```bash
 mkdir -p /path/to/your/media/library/movies /path/to/your/media/library/tv
