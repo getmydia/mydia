@@ -170,12 +170,13 @@ fn merge(
     listed: Vec<DownloadSourceFile>,
     recorded: Vec<MatchFile>,
     library_type: &str,
+    folder: &str,
 ) -> Vec<MatchFile> {
     let mut known: HashMap<String, MatchFile> = recorded
         .into_iter()
         .map(|file| (file.path.clone(), file))
         .collect();
-    list_import_candidates(listed, library_type)
+    list_import_candidates(listed, library_type, folder)
         .iter()
         .filter_map(|row| file_from(row, true))
         .map(|mut file| {
@@ -265,9 +266,8 @@ impl Downloads {
             .await?;
         let (source, files) = tokio::task::spawn_blocking(move || {
             let recorded = recorded(&metadata);
-            let listed = folder
-                .map(|folder| list_folder(&folder))
-                .unwrap_or_default();
+            let folder = folder.unwrap_or_default();
+            let listed = list_folder(&folder);
             if listed.is_empty() {
                 let files = recorded
                     .into_iter()
@@ -280,7 +280,7 @@ impl Downloads {
             }
             (
                 MatchFilesSource::Live,
-                merge(listed, recorded, library_type),
+                merge(listed, recorded, library_type, &folder),
             )
         })
         .await
