@@ -425,7 +425,67 @@ void main() {
     );
   });
 
+  group('while a new item loads', () {
+    test('the old item\'s position is not credited to the new one', () async {
+      final manager = build();
+      addTearDown(manager.dispose);
+      await manager.startCast(device: device, request: launch);
+
+      backend.holdNextLoad();
+      final starting = manager.startCast(
+        device: device,
+        request: CastLaunchRequest(
+          sourceId: _src,
+          fileId: 'file-2',
+          mediaId: 'movie-2',
+          mediaType: 'movie',
+          title: 'Quill Harbor',
+          duration: const Duration(minutes: 90),
+        ),
+      );
+      await pumpEventQueue();
+      // The receiver still plays the first item, near its end.
+      backend.emitDuration(const Duration(minutes: 100));
+      backend.emitPosition(const Duration(minutes: 88));
+      await pumpEventQueue();
+      expect(_progressCalls(server), isEmpty);
+
+      backend.releaseLoad();
+      await starting;
+      backend.emitPosition(const Duration(seconds: 20));
+      await pumpEventQueue();
+      final call = _progressCalls(server).single;
+      expect(call.vars['movieId'], 'movie-2');
+      expect(call.vars['positionSeconds'], 20);
+      expect(call.vars['durationSeconds'], 90 * 60);
+    });
+  });
+
   group('startCast failure rollback', () {
+    test(
+      'a refused second receiver does not leave the first one connected',
+      () async {
+        final manager = build();
+        addTearDown(manager.dispose);
+        await manager.startCast(device: device, request: launch);
+
+        // `DartCastBackend.connect` lets go of the first receiver before it
+        // tries the second.
+        await backend.disconnect();
+        backend.failNextConnect(CastFailureKind.unreachable);
+        await expectLater(
+          manager.startCast(device: otherDevice, request: launch),
+          throwsA(isA<CastBackendException>()),
+        );
+
+        expect(manager.currentSession?.device.id, device.id);
+        expect(
+          manager.currentSession?.connectionState,
+          CastConnectionState.lost,
+        );
+      },
+    );
+
     test(
       'disables LAN access and disconnects when the bridge retry fails',
       () async {
@@ -1290,6 +1350,40 @@ void main() {
         expect(backend.loadedRequests.single.title, 'Arrival');
       },
     );
+
+    test('keeps the artwork, label and subtitles of a lost session', () async {
+      final manager = build();
+      addTearDown(manager.dispose);
+      await manager.startCast(
+        device: device,
+        request: CastLaunchRequest(
+          sourceId: _src,
+          fileId: 'file-1',
+          mediaId: 'movie-1',
+          mediaType: 'movie',
+          title: 'Quill Harbor',
+          imageUrl: 'https://art.test/poster.jpg',
+          subtitleLabel: 'S1E3',
+          subtitles: const [
+            CastSubtitleTrack(
+              trackId: '3',
+              url: '/subs/3',
+              label: 'English',
+              language: 'eng',
+            ),
+          ],
+        ),
+      );
+      backend.emitFailure(CastFailureKind.connectionLost);
+      await pumpEventQueue();
+
+      await manager.reconnectStoredSession();
+
+      final loaded = backend.loadedRequests.last;
+      expect(loaded.imageUrl, 'https://art.test/poster.jpg');
+      expect(loaded.subtitle, 'S1E3');
+      expect(loaded.subtitles, hasLength(1));
+    });
 
     test('reports a missing session rather than casting nothing', () async {
       final manager = build();
@@ -2569,6 +2663,73 @@ void main() {
       // request and the track assertion would prove nothing.
       expect(backend.loadedRequests, hasLength(2));
       expect(backend.loadedRequests.last.subtitles.first.trackId, '3');
+    });
+  });
+
+  group('moving to a receiver of another protocol', () {
+    const target = CastDevice(
+      id: 'node-tv',
+      name: 'Living Room',
+      protocol: CastProtocolKind.mydia,
+      metadata: {'nodeId': 'node-tv'},
+    );
+
+    test('stops the one that was playing', () async {
+      final chromecast = FakeCastBackend();
+      final mydia = FakeCastBackend();
+      final manager = buildManagerWithBackends(
+        chromecast: chromecast,
+        mydia: mydia,
+        sessions: FakeStreamingSessionService(),
+      );
+      addTearDown(manager.dispose);
+      await manager.startCast(device: device, request: launch);
+
+      await manager.retargetTo(target);
+      await pumpEventQueue();
+
+      expect(chromecast.stopCallCount, 1);
+      expect(chromecast.connectedDevice, isNull);
+      expect(manager.currentSession?.device.id, 'node-tv');
+      expect(
+        manager.currentSession?.connectionState,
+        CastConnectionState.connected,
+      );
+      expect(mydia.loadedRequests, hasLength(1));
+
+      await manager.startCast(device: device, request: launch);
+      expect(mydia.stopCallCount, 1);
+      expect(mydia.connectedDevice, isNull);
+    });
+
+    test('leaves an adopted one playing', () async {
+      final chromecast = FakeCastBackend();
+      final mydia = FakeCastBackend();
+      final manager = buildManagerWithBackends(
+        chromecast: chromecast,
+        mydia: mydia,
+        sessions: FakeStreamingSessionService(),
+      );
+      addTearDown(manager.dispose);
+      await manager.connectTo(
+        const CastDevice(
+          id: 'node-tv',
+          name: 'Living Room',
+          protocol: CastProtocolKind.mydia,
+          metadata: {'nodeId': 'node-tv', 'nowPlayingTitle': 'Quill Harbor'},
+        ),
+      );
+
+      await manager.connectTo(device);
+      await pumpEventQueue();
+
+      expect(mydia.stopCallCount, 0);
+      expect(mydia.connectedDevice, isNull);
+      expect(manager.currentSession?.device.id, device.id);
+      expect(
+        manager.currentSession?.connectionState,
+        CastConnectionState.connected,
+      );
     });
   });
 

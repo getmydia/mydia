@@ -35,9 +35,10 @@ class _RecordingSession extends dc.CastSession {
 
   bool disconnected = false;
   bool disposed = false;
+  final loaded = <dc.CastMedia>[];
 
   @override
-  Future<void> loadMedia(dc.CastMedia media) async {}
+  Future<void> loadMedia(dc.CastMedia media) async => loaded.add(media);
 
   @override
   Future<void> play() async {}
@@ -96,6 +97,41 @@ void main() {
       host: '192.168.1.51',
       port: 8009,
     );
+
+    test('the chosen subtitle is the one the receiver starts with', () async {
+      final service = _RecordingCastService();
+      final backend = DartCastBackend.withService(service);
+      addTearDown(backend.dispose);
+      const tracks = [
+        CastSubtitleTrack(
+          trackId: '1',
+          url: 'http://a/1',
+          label: 'A',
+          language: 'eng',
+        ),
+        CastSubtitleTrack(
+          trackId: '2',
+          url: 'http://a/2',
+          label: 'B',
+          language: 'fre',
+        ),
+      ];
+      await backend.connect(receiverA);
+      CastMediaRequest request(CastSubtitleTrack? selected) => CastMediaRequest(
+        url: 'http://a/v',
+        kind: CastMediaKind.hls,
+        title: 'Quill Harbor',
+        subtitles: tracks,
+        selectedSubtitle: selected,
+      );
+
+      await backend.loadMedia(request(tracks[1]));
+      await backend.loadMedia(request(null));
+
+      final loaded = service.sessions.single.loaded;
+      expect(loaded.first.defaultSubtitle?.url, 'http://a/2');
+      expect(loaded.last.defaultSubtitle, isNull);
+    });
 
     test('casting to a second receiver hands the first one back', () async {
       // Regression test: `_session` used to be overwritten on the second

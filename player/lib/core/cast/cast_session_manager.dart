@@ -22,12 +22,10 @@ export 'cast_content.dart';
 
 /// The track list to hand to LOAD, with [selectedTrackId] first.
 ///
-/// dart_cast activates `subtitles.first` unconditionally at LOAD
-/// (`cast_media_channel.dart:135`) and exposes no way to offer tracks without
-/// activating one. Ordering is therefore the only lever for *which* track
-/// comes up, and an explicit `selectSubtitle(null)` right after LOAD is the
-/// only lever for none. Both are workarounds for that library behaviour, not
-/// design.
+/// A Chromecast starts with `CastMediaRequest.selectedSubtitle` and nothing
+/// else, but dart_cast's DLNA and AirPlay sessions fall back to the first
+/// track of the list, so the chosen one is also put first and
+/// `selectSubtitle(null)` follows a load that chose none.
 ///
 /// An id that matches nothing leaves the order alone rather than guessing.
 List<CastSubtitleTrack> orderSubtitlesForLoad(
@@ -427,6 +425,12 @@ class CastSessionManager {
 
   Duration _lastDuration = Duration.zero;
   DateTime? _lastProgressSync;
+
+  /// True from a cast's start until its item is on the receiver.
+  ///
+  /// A reused receiver keeps reporting the previous item meanwhile, and
+  /// those positions would be saved as the new item's watch progress.
+  bool _loading = false;
   bool _lanEnabled = false;
 
   /// The tracks offered to the receiver for whatever is currently loaded.
@@ -701,6 +705,7 @@ class CastSessionManager {
     // matching on the id alone would load onto a dead socket.
     final reusable =
         backend.connectedDevice?.id == device.id &&
+        _current?.device.id == device.id &&
         _current?.connectionState == CastConnectionState.connected;
 
     if (!reusable) {
@@ -708,8 +713,18 @@ class CastSessionManager {
         await backend.connect(device);
       } catch (e) {
         await _abandonStart(lanEnabledBeforeCall, startedServerSessions);
+        if (generation == _connectGeneration) _noteReceiverDropped(backend);
         rethrow;
       }
+    }
+
+    // The receiver being left may belong to another backend, which would
+    // otherwise go on playing with nothing here controlling it.
+    if (generation == _connectGeneration) {
+      await _leaveOtherBackend(
+        backend,
+        stop: _lastRequest != null && _current?.mediaInfo != null,
+      );
     }
 
     if (generation != _connectGeneration) {
@@ -738,7 +753,7 @@ class CastSessionManager {
 
     _backend = backend;
     _adoptDeps(deps);
-    _listenToBackend(request);
+    _listenToBackend(request, loading: true);
 
     final CastRoute loaded;
     if (isMydia) {
@@ -830,6 +845,49 @@ class CastSessionManager {
     // ended on a direct route must not leave the proxy exposed.
     if (loaded.kind != CastRouteKind.localBridge && !lanEnabledBeforeCall) {
       await _disableLanQuietly();
+    }
+  }
+
+  /// Marks the current session lost when a failed connect to another
+  /// receiver cost it its connection.
+  ///
+  /// A backend holds one receiver at a time and lets go of the old one
+  /// before it tries the next.
+  void _noteReceiverDropped(CastBackend backend) {
+    final current = _current;
+    if (current == null || !identical(backend, _backend)) return;
+    if (backend.connectedDevice?.id == current.device.id) return;
+
+    _cancelSubscriptions();
+    _publish(
+      current.connectionState == CastConnectionState.connecting
+          ? null
+          : current.copyWith(
+              connectionState: CastConnectionState.lost,
+              playbackState: CastPlaybackState.idle,
+            ),
+    );
+  }
+
+  /// Lets go of the receiver held by a backend other than [next].
+  ///
+  /// [stop] is for media this app loaded; whatever an adopted receiver was
+  /// already playing carries on, as with [detach]. Best effort and bounded:
+  /// a receiver that has gone away must not hold up the next one.
+  Future<void> _leaveOtherBackend(
+    CastBackend next, {
+    required bool stop,
+  }) async {
+    final previous = _backend;
+    if (identical(previous, next) || previous.connectedDevice == null) return;
+
+    _cancelSubscriptions();
+    for (final leave in [if (stop) previous.stop, previous.disconnect]) {
+      try {
+        await leave().timeout(const Duration(seconds: 3));
+      } catch (e) {
+        debugPrint('[CastSessionManager] Ignoring error on handover: $e');
+      }
     }
   }
 
@@ -967,6 +1025,7 @@ class CastSessionManager {
     // `_backend` in the meantime. See that field's dartdoc.
     final backend = _registry.forProtocol(device.protocol);
     final generation = ++_connectGeneration;
+    final loadedHere = _lastRequest != null && _current?.mediaInfo != null;
 
     _publish(
       CastSession(
@@ -975,6 +1034,11 @@ class CastSessionManager {
         connectionState: CastConnectionState.connecting,
       ),
     );
+
+    // Before the connect: from here on the session shown is the new one,
+    // whether or not it succeeds.
+    await _leaveOtherBackend(backend, stop: loadedHere);
+    if (generation != _connectGeneration) return;
 
     try {
       await backend.connect(device);
@@ -1629,8 +1693,7 @@ class CastSessionManager {
     // tracks of its own.
     //
     // Reordered with the viewer's choice first: see `orderSubtitlesForLoad`'s
-    // dartdoc for why this — and the disable call below — are workarounds for
-    // a dart_cast limitation, not design.
+    // dartdoc for which receivers need this and the disable call below.
     final isMydia = device.protocol == CastProtocolKind.mydia;
     final tracks = isMydia ? request.subtitles : route.subtitles;
     final subtitles = orderSubtitlesForLoad(
@@ -1678,22 +1741,26 @@ class CastSessionManager {
           request.startPosition ?? Duration.zero,
         ),
         subtitles: sidecars,
+        selectedSubtitle: sidecars
+            .where((t) => t.trackId == request.selectedSubtitleTrackId)
+            .firstOrNull,
         contentRef: contentRef,
       ),
     );
     if (generation != _connectGeneration) return;
+    _loading = false;
 
     _subtitles = subtitles;
     _selectedSubtitle = subtitles
         .where((t) => t.trackId == request.selectedSubtitleTrackId)
         .firstOrNull;
 
-    // dart_cast activated subtitles.first at LOAD. Nothing *resolved* to a
+    // A DLNA or AirPlay receiver started the first track. Nothing *resolved* to a
     // choice — either nothing was requested, or the requested id doesn't
     // match any track actually offered (e.g. it named a track this route
     // dropped for being undeliverable) — so turn them back off. Checking
     // `_selectedSubtitle` rather than `request.selectedSubtitleTrackId`
-    // directly is what covers the mismatch case: leaving dart_cast's forced
+    // directly is what covers the mismatch case: leaving that forced
     // first track active while the UI (`CastSession.selectedSubtitle`) says
     // off would show the viewer a subtitle they were told is disabled.
     if (sidecars.isNotEmpty && _selectedSubtitle == null) {
@@ -1797,9 +1864,11 @@ class CastSessionManager {
     }
   }
 
-  void _listenToBackend(CastLaunchRequest request) {
+  /// [loading] says a load of [request] follows: see [_loading].
+  void _listenToBackend(CastLaunchRequest request, {bool loading = false}) {
     _cancelSubscriptions();
     _listenForSync();
+    _loading = loading;
 
     // Casting a new item — whether via startCast or restoreSession — must
     // not inherit the previous item's duration or throttle timestamp.
@@ -1833,12 +1902,17 @@ class CastSessionManager {
       // because the manager is backend-agnostic and a bad duration corrupts
       // both the scrub bar and the watch-history sync below.
       if (duration <= Duration.zero) return;
+      // Kept when the app knows no length: some receivers report theirs only
+      // once, during the load.
+      if (_loading && request.duration != null) return;
 
       _lastDuration = duration;
       _updateMediaInfo(duration: duration);
     });
 
     _positionSub = _backend.positionStream.listen((position) {
+      if (_loading) return;
+
       // Raw to `_syncProgress`: `ProgressService.resolveSync` applies
       // `timeline.toReal` itself, and the progress service's `timeline` is the same
       // offset timeline `_useTimeline` set. Translating here as well would
@@ -2100,6 +2174,17 @@ class CastSessionManager {
         'There is no cast session to reconnect to.',
         CastFailureKind.noSessionToReconnect,
       );
+    }
+
+    // The live request still has the artwork, label and subtitle tracks,
+    // which a stored record never carries.
+    final live = _persisted == null ? null : _lastRequest;
+    if (live != null) {
+      await startCast(
+        device: stored.device,
+        request: live.copyWith(startPosition: stored.position),
+      );
+      return;
     }
 
     await startCast(

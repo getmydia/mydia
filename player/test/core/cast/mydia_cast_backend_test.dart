@@ -900,6 +900,46 @@ void main() {
       },
     );
 
+    test('a load forgets the previous item', () async {
+      final transport = FakeTransport(
+        scripted: {
+          'node-tv': [
+            _welcome,
+            FlutterRemoteControlResponse_State(
+              _snapshot(mediaItemId: 'item-1', sequence: BigInt.from(5)),
+            ),
+            FlutterRemoteControlResponse_State(
+              _snapshot(mediaItemId: 'item-1', sequence: BigInt.from(5)),
+            ),
+          ],
+        },
+      );
+      final backend = MydiaCastBackend(
+        roster: rosterOf([('d1', 'node-tv')]),
+        transport: transport,
+        selfNodeId: 'node-self',
+      );
+      await backend.connect(_connectedDevice);
+      await backend.play();
+      expect(backend.lastSnapshot?.mediaItemId, 'item-1');
+
+      // The target answers nothing newer yet.
+      await backend.loadMedia(
+        const CastMediaRequest(
+          url: '',
+          kind: CastMediaKind.hls,
+          title: 'Quill Harbor',
+          contentRef: MydiaContentRef(
+            mediaItemId: 'item-2',
+            episodeId: null,
+            audioTrack: null,
+            subtitleTrack: null,
+          ),
+        ),
+      );
+      expect(backend.lastSnapshot, isNull);
+    });
+
     test(
       'a stale, lower-sequence snapshot never overwrites lastSnapshot',
       () async {
