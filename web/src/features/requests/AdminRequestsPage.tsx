@@ -10,6 +10,7 @@ import { check, errorText } from "../accounts/adminUi";
 import { useTitles } from "../metadata/titles";
 import { WebhookLine } from "../plugins/PluginSuggestion";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
+import { generalQuery } from "../settings/SettingsPage";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
 import {
@@ -390,6 +391,15 @@ function RequestOutcome({
   return null;
 }
 
+type SeasonMonitoring = "all" | "first" | "future" | "none";
+
+const asBool = (value: unknown) => (typeof value === "boolean" ? value : undefined);
+
+const asSeasonMonitoring = (value: unknown): SeasonMonitoring | undefined =>
+  value === "all" || value === "first" || value === "future" || value === "none"
+    ? value
+    : undefined;
+
 function ApproveRequestModal({
   request,
   submitting,
@@ -406,17 +416,31 @@ function ApproveRequestModal({
   const prefs = (me.data?.preferences ?? {}) as Record<string, unknown>;
   const [libraryPathId, setLibraryPathId] = useState("");
   const [qualityProfileId, setQualityProfileId] = useState("");
-  const [monitored, setMonitored] = useState(true);
-  const [seasonMonitoring, setSeasonMonitoring] = useState<"all" | "first" | "future" | "none">(
-    () => {
-      const value = prefs.add_season_monitoring;
-      return value === "first" || value === "future" || value === "none" ? value : "all";
-    },
-  );
-  const [searchOnAdd, setSearchOnAdd] = useState(() =>
-    typeof prefs.add_search_on_add === "boolean" ? prefs.add_search_on_add : true,
-  );
+  const [pickedMonitored, setMonitored] = useState<boolean>();
+  const [pickedSeasonMonitoring, setSeasonMonitoring] = useState<SeasonMonitoring>();
+  const [pickedSearchOnAdd, setSearchOnAdd] = useState<boolean>();
   const [adminNotes, setAdminNotes] = useState("");
+
+  // As the server's `AddDefaults`: the admin's choice here, their preference,
+  // the instance setting, then the hard fallback.
+  const settings = useQuery({ ...generalQuery, retry: false });
+  const instance = (key: string) =>
+    settings.data?.categories.flatMap((c) => c.rows).find((row) => row.key === key)?.value;
+  const monitored =
+    pickedMonitored ??
+    asBool(prefs.add_monitored) ??
+    asBool(instance("media.monitor_by_default")) ??
+    true;
+  const seasonMonitoring =
+    pickedSeasonMonitoring ??
+    asSeasonMonitoring(prefs.add_season_monitoring) ??
+    asSeasonMonitoring(instance("media.default_season_monitoring")) ??
+    "all";
+  const searchOnAdd =
+    pickedSearchOnAdd ??
+    asBool(prefs.add_search_on_add) ??
+    asBool(instance("media.auto_search_on_add")) ??
+    true;
 
   const libraryPaths = useQuery({ ...libraryPathsQuery, retry: false });
   const qualityProfiles = useQuery({
@@ -433,6 +457,13 @@ function ApproveRequestModal({
     (lp) =>
       lp.type === "mixed" || lp.type === (request.media_type === "movie" ? "movies" : "series"),
   );
+  const libraryName = (lp: (typeof matchingPaths)[number]) => lp.name?.trim() || lp.path;
+  /** The name alone; the path only tells libraries sharing a name apart. */
+  const libraryLabel = (lp: (typeof matchingPaths)[number]) => {
+    const name = libraryName(lp);
+    const shared = matchingPaths.filter((other) => libraryName(other) === name).length > 1;
+    return shared && name !== lp.path ? `${name} (${lp.path})` : name;
+  };
   const profiles = qualityProfiles.data ?? [];
 
   const preferredLibraryId =
@@ -460,12 +491,15 @@ function ApproveRequestModal({
 
   useEffect(() => {
     if (!qualityProfileId && profiles.length > 0) {
-      const def = profiles.find((qp) => qp.is_default) ?? profiles[0];
+      const def =
+        profiles.find((qp) => qp.id === prefs.add_quality_profile_id) ??
+        profiles.find((qp) => qp.is_default) ??
+        profiles[0];
       if (def) {
         setQualityProfileId(def.id);
       }
     }
-  }, [qualityProfileId, profiles]);
+  }, [qualityProfileId, profiles, prefs.add_quality_profile_id]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -518,7 +552,7 @@ function ApproveRequestModal({
               <option value="">{t("Select a library...")}</option>
               {matchingPaths.map((lp) => (
                 <option key={lp.id} value={lp.id}>
-                  {lp.name} ({lp.path})
+                  {libraryLabel(lp)}
                 </option>
               ))}
             </select>
@@ -574,9 +608,7 @@ function ApproveRequestModal({
               id="approve-season-monitoring"
               className="select select-bordered"
               value={seasonMonitoring}
-              onChange={(e) =>
-                setSeasonMonitoring(e.target.value as "all" | "first" | "future" | "none")
-              }
+              onChange={(e) => setSeasonMonitoring(e.target.value as SeasonMonitoring)}
             >
               <option value="all">{t("Monitor All Seasons")}</option>
               <option value="first">{t("Monitor First Season Only")}</option>
@@ -624,7 +656,7 @@ function ApproveRequestModal({
           <button
             type="submit"
             className="btn btn-success"
-            disabled={submitting || matchingPaths.length === 0}
+            disabled={submitting || settings.isPending || matchingPaths.length === 0}
           >
             <Hero name="check" className="w-5 h-5" /> {t("Approve & Add to Library")}
           </button>

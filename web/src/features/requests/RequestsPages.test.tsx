@@ -318,6 +318,121 @@ test("admin_requests_filters_approves_and_rejects", async () => {
   });
 });
 
+/** Opens the approve dialog of a requested show, with these preferences and instance settings. */
+async function openApproveShow(
+  preferences: Record<string, unknown>,
+  settings: Record<string, unknown> = {},
+) {
+  const show = sampleRequest({ title: "Severance", media_type: "tv_show" });
+  const me = user("admin");
+  const library = (id: string, name: string | null, path: string) => ({
+    id,
+    name,
+    path,
+    type: "series",
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/accounts/me": {
+        body: { ...me, preferences: { ...me.preferences, ...preferences } },
+      },
+      "GET /api/v1/requests": { body: [show] },
+      "GET /api/v1/settings/general": {
+        body: {
+          categories: [
+            {
+              name: "Media",
+              rows: Object.entries(settings).map(([key, value]) => ({ key, value })),
+            },
+          ],
+          invalid: [],
+        },
+      },
+      "GET /api/v1/settings/library-paths": {
+        body: [
+          library("lp1", "Shows", "/data/shows"),
+          library("lp2", null, "/data/unnamed"),
+          library("lp3", "Anime", "/data/anime"),
+          library("lp4", "Anime", "/data/anime2"),
+        ],
+      },
+      "GET /api/v1/quality/profiles": {
+        body: [
+          { id: "qp1", name: "HD", is_default: true },
+          { id: "qp2", name: "UHD", is_default: false },
+        ],
+      },
+      [`POST /api/v1/requests/${show.id}/approve`]: { body: { ...show, status: "approved" } },
+    }),
+  );
+  renderRequestsApp("/admin/requests");
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const submit = dialog.getByRole("button", { name: "Approve & Add to Library" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  await waitFor(() => expect(dialog.getByLabelText("Quality Profile")).not.toHaveValue(""));
+  return { calls, dialog, submit };
+}
+
+test("approve_dialog_starts_from_the_admins_add_defaults", async () => {
+  const { calls, dialog, submit } = await openApproveShow(
+    {
+      add_monitored: false,
+      add_search_on_add: false,
+      add_season_monitoring: "all",
+      add_quality_profile_id: "qp2",
+    },
+    {
+      "media.monitor_by_default": true,
+      "media.auto_search_on_add": true,
+      "media.default_season_monitoring": "none",
+    },
+  );
+  expect(dialog.getByRole("checkbox", { name: /Monitor this series/ })).not.toBeChecked();
+  expect(dialog.getByRole("checkbox", { name: "Search on Add" })).not.toBeChecked();
+  expect(dialog.getByLabelText("Season Monitoring")).toHaveValue("all");
+  expect(dialog.getByLabelText("Quality Profile")).toHaveValue("qp2");
+  // A choice made here wins over the preference.
+  fireEvent.click(dialog.getByRole("checkbox", { name: "Search on Add" }));
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(calls.find((c) => c.path.endsWith("/approve"))?.body).toMatchObject({
+      monitored: false,
+      search_on_add: true,
+      season_monitoring: "all",
+      quality_profile_id: "qp2",
+    }),
+  );
+});
+
+test("approve_dialog_falls_back_to_the_instance_defaults", async () => {
+  const { dialog } = await openApproveShow(
+    { add_monitored: null },
+    {
+      "media.monitor_by_default": false,
+      "media.auto_search_on_add": false,
+      "media.default_season_monitoring": "future",
+    },
+  );
+  expect(dialog.getByRole("checkbox", { name: /Monitor this series/ })).not.toBeChecked();
+  expect(dialog.getByRole("checkbox", { name: "Search on Add" })).not.toBeChecked();
+  expect(dialog.getByLabelText("Season Monitoring")).toHaveValue("future");
+});
+
+test("approve_dialog_lists_libraries_by_name", async () => {
+  const { dialog } = await openApproveShow({});
+  const labels = within(dialog.getByLabelText(/^Library/))
+    .getAllByRole("option")
+    .map((o) => o.textContent);
+  expect(labels).toEqual([
+    "Select a library...",
+    "Shows",
+    "/data/unnamed",
+    "Anime (/data/anime)",
+    "Anime (/data/anime2)",
+  ]);
+});
+
 test("admin_request_details_open_the_full_title_popup", async () => {
   const movie = sampleRequest();
   const show = sampleRequest({

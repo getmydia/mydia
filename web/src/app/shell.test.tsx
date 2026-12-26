@@ -89,6 +89,24 @@ test("player_off_hides_player_entry_points", async () => {
   expect(within(nav).queryByRole("link", { name: "Import Lists" })).not.toBeInTheDocument();
 });
 
+test("hide_player_preference_hides_the_sidebar_shortcuts", async () => {
+  const me = user("admin");
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": {
+      body: { ...me, preferences: { ...me.preferences, hide_player: true } },
+    },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": { body: { player_enabled: true, import_lists_enabled: true } },
+  });
+  renderApp("/");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pair a player" })).not.toBeInTheDocument();
+  // The player still works, so its devices stay reachable.
+  expect(screen.getByRole("link", { name: "Devices" })).toBeInTheDocument();
+});
+
 test("guest_sees_my_requests_and_request_dock", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },

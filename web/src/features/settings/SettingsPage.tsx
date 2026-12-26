@@ -27,7 +27,7 @@ import { VpnSection } from "./VpnSection";
 export const settingsKey = ["admin", "settings"] as const;
 registerEventInvalidations("settings.config_reloaded", [[...settingsKey]]);
 
-const generalQuery = {
+export const generalQuery = {
   queryKey: settingsKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/settings/general");
