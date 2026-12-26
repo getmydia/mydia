@@ -2011,6 +2011,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         );
         if (!_isCurrentLoad(gen)) return;
         if (offlinePath == null) {
+          _releaseDownload();
           setState(() {
             _error = (l10n) =>
                 l10n.playbackIssueText(PlaybackIssue.downloadMissing);
@@ -2060,7 +2061,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             return showResumeDialog(context, saved, total);
           },
         );
-        if (plan == null) return;
+        if (plan == null) {
+          _releaseDownloadOf(gen);
+          return;
+        }
         if (!_isCurrentLoad(gen)) return;
 
         if (await _castToTargetIfSet(
@@ -2152,7 +2156,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               return showResumeDialog(context, saved, total);
             },
           );
-          if (plan == null) return;
+          if (plan == null) {
+            _releaseDownloadOf(gen);
+            return;
+          }
           if (!_isCurrentLoad(gen)) return;
 
           if (await _castToTargetIfSet(
@@ -2448,6 +2455,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // current load built.
       if (!_isCurrentLoad(gen)) return;
       debugPrint('Error initializing player: $e');
+      // Nothing plays the download now; a retry holds it again.
+      _releaseDownload();
       // The player and its verification monitor, not the streaming session:
       // that stays owned by this screen until `dispose()`'s own
       // `_terminateHlsSession` ends it, same as every other error path here.
