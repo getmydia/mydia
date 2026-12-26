@@ -62,6 +62,10 @@ The first time someone signs in, Mydia walks them through choosing a theme, thei
 country and what Home shows, and connecting the player. Guests also read how
 requests work. They can skip any of it, and open it again from **Profile**.
 
+A new account starts with the time zone, clock and first day of the week of the
+oldest admin account. Everyone can change their own under **Profile**, and later
+changes by the admin do not affect existing accounts.
+
 The command line creates accounts too, and asks for the password:
 
 ```bash
@@ -158,13 +162,14 @@ Guest users can request media:
    is already in the library, the request is linked to that existing item
    instead and no search is queued. Otherwise a search starts immediately
    unless the admin turns off **Search on Add**.
-6. **The guest sees the outcome** on their own requests page
+6. **The guest sees the outcome** on their own requests page. Until they open it,
+   **My Requests** shows how many requests were approved or rejected since last time
 
-!!! warning "There are no notifications"
-    Mydia does not email, push, or otherwise notify anyone about requests. Nothing
-    tells an admin that a request arrived, and nothing tells the guest it was
-    approved or rejected. Both sides find out by looking. Admins should check
-    **Admin > Administration > Requests** periodically, and guests can watch **My Requests**.
+!!! warning "There are no emails or push notifications"
+    Mydia does not email or push anything about requests: both sides see a count
+    in the sidebar when they open Mydia. Admins see how many requests are waiting
+    beside **Administration**, and guests see how many were decided beside
+    **My Requests**.
 
 ### Managing Requests
 

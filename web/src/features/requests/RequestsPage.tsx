@@ -16,6 +16,7 @@ import {
   statusBadgeClass,
   statusLabel,
 } from "./requestUi";
+import { useSeeRequests } from "./updates";
 
 const STATUS_TABS: StatusFilter[] = ["all", "pending", "approved", "rejected"];
 
@@ -45,6 +46,7 @@ export function RequestsPage() {
 
   const requests = useQuery(myRequestsQuery(statusFilter, "all"));
   const items = requests.data ?? [];
+  const isNew = useSeeRequests(statusFilter === "all" ? requests.data : undefined);
 
   const showDetails = (request: MediaRequestView) => {
     const item = requestItem(request);
@@ -129,6 +131,7 @@ export function RequestsPage() {
             <RequestCard
               key={request.id}
               request={request}
+              isNew={isNew(request)}
               onSelect={() => showDetails(request)}
               display={display}
             />
@@ -143,10 +146,12 @@ export function RequestsPage() {
 
 function RequestCard({
   request,
+  isNew,
   onSelect,
   display,
 }: {
   request: MediaRequestView;
+  isNew: boolean;
   onSelect: () => void;
   display: ReturnType<typeof useTimeDisplay>;
 }) {
@@ -196,6 +201,11 @@ function RequestCard({
               <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>
                 {statusLabel(t, request.status)}
               </span>
+              {isNew && (
+                <span className="badge badge-sm badge-primary">
+                  {t.pt("request decided since the last visit", "New")}
+                </span>
+              )}
               <span className="badge badge-sm badge-ghost">
                 {mediaTypeLabel(t, request.media_type)}
               </span>

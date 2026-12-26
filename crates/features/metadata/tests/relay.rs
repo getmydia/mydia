@@ -161,7 +161,7 @@ async fn fetches_a_movie_with_every_field() {
     assert_eq!(m.digital_release_date.as_deref(), Some("2000-11-20"));
     assert_eq!(m.physical_release_date.as_deref(), Some("1999-09-21"));
     assert_eq!(m.recommended_tmdb_ids, vec![604, 605]);
-    assert_eq!(m.schema_version, 3);
+    assert_eq!(m.schema_version, 4);
     assert!(m.seasons.is_none());
 
     let hit = &relay.hits("/tmdb/movies/603")[0];
@@ -388,7 +388,10 @@ async fn fetches_a_tvdb_show_in_tmdb_shape() {
             ("Dup Name".to_owned(), None),
         ]
     );
-    assert_eq!(m.schema_version, 3);
+    assert_eq!(m.schema_version, 4);
+    // TVDB has no viewer score: TMDB's.
+    assert_eq!(m.vote_average, Some(8.9));
+    assert_eq!(m.vote_count, Some(13000));
     // No TVDB trailer: TMDB's videos through the cross-reference.
     assert_eq!(m.videos[0].key.as_deref(), Some("bbtrailer"));
     assert_eq!(
@@ -415,6 +418,27 @@ async fn fetches_a_tvdb_show_in_tmdb_shape() {
         .map(|s| s.tvdb_season_id.unwrap())
         .collect();
     assert_eq!(numbers, vec![40001, 40002]);
+}
+
+#[tokio::test]
+async fn a_tvdb_show_without_a_tmdb_score_has_none() {
+    // Nobody voted: TMDB's 0 is no score, and the show is complete.
+    let (_db, relay, metadata) = setup(&[]).await;
+    relay.answer(
+        "/tmdb/tv/shows/1396",
+        serde_json::json!({"id": 1396, "vote_average": 0.0, "vote_count": 0}),
+    );
+    let m = metadata.fetch(Ref::tvdb(81189), &show()).await.unwrap();
+    assert_eq!((m.vote_average, m.vote_count), (None, None));
+    assert_eq!(m.schema_version, 4);
+
+    // TMDB could not be read: the show still loads, marked for a backfill.
+    let (_db, relay, metadata) = setup(&[]).await;
+    relay.fail("/tmdb/tv/shows/1396", 500);
+    let m = metadata.fetch(Ref::tvdb(81189), &show()).await.unwrap();
+    assert_eq!(m.title.as_deref(), Some("Breaking Bad"));
+    assert_eq!(m.vote_average, None);
+    assert_eq!(m.schema_version, 1);
 }
 
 #[tokio::test]

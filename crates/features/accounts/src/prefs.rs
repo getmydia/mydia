@@ -2,15 +2,16 @@
 //! map with defaults, merged on write. Keys this port does not know are
 //! stored untouched, since Elixir may have written them.
 
+use mydia_core::auth::Role;
 use mydia_db::types::{DbUuid, JsonMap};
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, ConnectionTrait, DbErr,
-    EntityTrait as _, IntoActiveModel as _, QueryFilter as _, QuerySelect as _,
+    EntityTrait as _, IntoActiveModel as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use crate::entities::user_preferences;
+use crate::entities::{user_preferences, users};
 use crate::{Accounts, AccountsError};
 
 /// Interface languages Elixir ships (owned by the `settings` slice).
@@ -67,6 +68,8 @@ enum Rule {
     },
     /// The remembered per-page listing state; only when changed.
     LibraryListing,
+    /// An RFC 3339 time; only when changed.
+    Timestamp,
 }
 
 /// The plugins the web UI suggests to admins, by slug.
@@ -171,6 +174,8 @@ const RULES: &[(&str, Rule)] = &[
         },
     ),
     ("library_listing", Rule::LibraryListing),
+    // Not in Elixir: the newest decision on their own requests the user has seen.
+    ("requests_seen_at", Rule::Timestamp),
 ];
 
 /// Preferences that hold a `library_paths` id, with the library types each
@@ -191,6 +196,12 @@ fn valid_time_zone(value: &Value) -> bool {
     value
         .as_str()
         .is_some_and(|zone| mydia_core::time_zone::parse(zone).is_some())
+}
+
+fn valid_timestamp(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
 }
 
 fn one_of(value: &Value, allowed: &[&str]) -> bool {
@@ -311,6 +322,7 @@ fn validate(
                 changed_only,
             } => (!changed && *changed_only) || valid_key_list(value, allowed),
             Rule::LibraryListing => !changed || valid_library_listing(value),
+            Rule::Timestamp => !changed || valid_timestamp(value),
         };
         if !ok {
             return Err(AccountsError::invalid(
@@ -349,14 +361,44 @@ fn new_row(
     }
 }
 
-/// Marks a new account as not yet onboarded. Call it in the transaction that
-/// inserts the user.
+/// The preferences a new account starts with a copy of.
+const INHERITED_KEYS: &[&str] = &["time_zone", "clock_format", "week_start"];
+
+/// The [`INHERITED_KEYS`] of the oldest admin other than `user_id`. Empty for
+/// the first account.
+async fn admin_time_preferences<C: ConnectionTrait>(
+    conn: &C,
+    user_id: Uuid,
+) -> Result<Map<String, Value>, DbErr> {
+    let Some(admin) = users::Entity::find()
+        .filter(users::Column::Role.eq(Role::Admin.as_str()))
+        .filter(users::Column::Id.ne(DbUuid(user_id)))
+        .order_by_asc(users::Column::InsertedAt)
+        .order_by_asc(users::Column::Id)
+        .one(conn)
+        .await?
+    else {
+        return Ok(Map::new());
+    };
+    let row = user_preferences::Entity::find()
+        .filter(user_preferences::Column::UserId.eq(admin.id))
+        .one(conn)
+        .await?;
+    let mut stored = row.as_ref().map(stored_map).unwrap_or_default();
+    stored.retain(|key, value| INHERITED_KEYS.contains(&key.as_str()) && !value.is_null());
+    Ok(stored)
+}
+
+/// Marks a new account as not yet onboarded and starts it on the admin's time
+/// zone, clock and first day of the week (Elixir starts every account on the
+/// defaults). Call it in the transaction that inserts the user.
 pub(crate) async fn insert_pending<C: ConnectionTrait>(
     conn: &C,
     user_id: Uuid,
     now: mydia_db::types::UtcSeconds,
 ) -> Result<(), DbErr> {
     let mut preferences = default_preferences();
+    preferences.extend(admin_time_preferences(conn, user_id).await?);
     preferences.insert("onboarding".to_owned(), Value::from("pending"));
     user_preferences::Entity::insert(new_row(user_id, now, preferences))
         .exec_without_returning(conn)
@@ -542,6 +584,16 @@ mod tests {
         assert!(validate(&obj(json!({"theme": null})), &Map::new(), &[]).is_ok());
         assert!(validate(&obj(json!({"clock_format": "24"})), &Map::new(), &[]).is_ok());
         assert!(validate(&obj(json!({"clock_format": 24})), &Map::new(), &[]).is_err());
+    }
+
+    #[test]
+    fn requests_seen_at_is_a_timestamp() {
+        let ok = obj(json!({"requests_seen_at": "2026-12-26T20:46:59.000Z"}));
+        assert!(validate(&ok, &Map::new(), &[]).is_ok());
+        for bad in [json!("yesterday"), json!(""), json!(1)] {
+            let bad = obj(json!({"requests_seen_at": bad}));
+            assert!(validate(&bad, &Map::new(), &[]).is_err());
+        }
     }
 
     #[test]

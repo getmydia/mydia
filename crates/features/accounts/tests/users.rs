@@ -591,6 +591,63 @@ async fn new_accounts_start_onboarding() {
 }
 
 #[tokio::test]
+async fn new_accounts_start_on_the_first_admins_time_settings() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let admin = accounts
+            .create_first_admin(new_user("admin", Role::Admin, Some("password1")))
+            .await
+            .unwrap();
+        accounts
+            .update_preferences(
+                admin.id,
+                map(json!({
+                    "time_zone": "Europe/Lisbon",
+                    "clock_format": "24",
+                    "week_start": "monday",
+                    "theme": "dark",
+                })),
+            )
+            .await
+            .unwrap();
+        let guest = accounts
+            .create_user(new_user("guest", Role::Guest, None))
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(guest.id).await.unwrap();
+        assert_eq!(prefs["time_zone"], "Europe/Lisbon");
+        assert_eq!(prefs["clock_format"], "24");
+        assert_eq!(prefs["week_start"], "monday");
+        assert_eq!(prefs["theme"], "system", "only the time settings");
+
+        // A copy: the guest's own choice stays when the admin's changes.
+        accounts
+            .update_preferences(guest.id, map(json!({"clock_format": "12"})))
+            .await
+            .unwrap();
+        accounts
+            .update_preferences(
+                admin.id,
+                map(json!({"clock_format": "auto", "time_zone": null})),
+            )
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(guest.id).await.unwrap();
+        assert_eq!(prefs["clock_format"], "12");
+        assert_eq!(prefs["time_zone"], "Europe/Lisbon");
+
+        // An admin on the server's zone hands down none.
+        let later = accounts
+            .create_user(new_user("later", Role::User, None))
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(later.id).await.unwrap();
+        assert!(!prefs.contains_key("time_zone"), "{prefs:?}");
+    }
+}
+
+#[tokio::test]
 async fn onboarding_is_absent_for_older_accounts() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;

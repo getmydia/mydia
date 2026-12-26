@@ -406,7 +406,9 @@ function ApproveRequestModal({
   const prefs = (me.data?.preferences ?? {}) as Record<string, unknown>;
   const [libraryPathId, setLibraryPathId] = useState("");
   const [qualityProfileId, setQualityProfileId] = useState("");
-  const [monitored, setMonitored] = useState(true);
+  const [monitored, setMonitored] = useState(() =>
+    typeof prefs.add_monitored === "boolean" ? prefs.add_monitored : true,
+  );
   const [seasonMonitoring, setSeasonMonitoring] = useState<"all" | "first" | "future" | "none">(
     () => {
       const value = prefs.add_season_monitoring;
@@ -433,7 +435,13 @@ function ApproveRequestModal({
     (lp) =>
       lp.type === "mixed" || lp.type === (request.media_type === "movie" ? "movies" : "series"),
   );
+  /** The library's name, else its path; libraries sharing a name show the path too. */
+  const libraryLabel = (lp: (typeof matchingPaths)[number]) =>
+    lp.name && matchingPaths.some((other) => other.id !== lp.id && other.name === lp.name)
+      ? `${lp.name} (${lp.path})`
+      : lp.name || lp.path;
   const profiles = qualityProfiles.data ?? [];
+  const preferredProfileId = prefs.add_quality_profile_id;
 
   const preferredLibraryId =
     me.data?.preferences?.[
@@ -460,12 +468,15 @@ function ApproveRequestModal({
 
   useEffect(() => {
     if (!qualityProfileId && profiles.length > 0) {
-      const def = profiles.find((qp) => qp.is_default) ?? profiles[0];
+      const def =
+        profiles.find((qp) => qp.id === preferredProfileId) ??
+        profiles.find((qp) => qp.is_default) ??
+        profiles[0];
       if (def) {
         setQualityProfileId(def.id);
       }
     }
-  }, [qualityProfileId, profiles]);
+  }, [qualityProfileId, profiles, preferredProfileId]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -518,7 +529,7 @@ function ApproveRequestModal({
               <option value="">{t("Select a library...")}</option>
               {matchingPaths.map((lp) => (
                 <option key={lp.id} value={lp.id}>
-                  {lp.name} ({lp.path})
+                  {libraryLabel(lp)}
                 </option>
               ))}
             </select>

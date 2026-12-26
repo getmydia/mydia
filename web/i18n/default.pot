@@ -9849,6 +9849,11 @@ msgctxt "api key"
 msgid "New"
 msgstr ""
 
+#: web/src/features/requests/RequestsPage.tsx
+msgctxt "request decided since the last visit"
+msgid "New"
+msgstr ""
+
 #: web/src/features/accounts/AdminApiKeysPage.tsx
 msgid "New API key"
 msgstr ""
