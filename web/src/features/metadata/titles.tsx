@@ -87,6 +87,8 @@ export type Titles = {
   decorate: (item: Item) => Item;
   /** `actions` are extra buttons for the popup, given a way to close it. */
   openTitle: (item: Item, actions?: ExtraActions) => void;
+  /** Opens the popup with `actions` in place of its add, request and ignore buttons. */
+  openTitleWith: (item: Item, actions: ExtraActions) => void;
   openPerson: (person: PersonStub) => void;
   /** The popups; render them once on the page. */
   dialogs: ReactNode;
@@ -122,7 +124,11 @@ export function useTitles({
   const t = useT();
   const queryClient = useQueryClient();
   const role = useMe().data?.role;
-  const [opened, setOpened] = useState<{ item: Item; actions?: ExtraActions } | null>(null);
+  const [opened, setOpened] = useState<{
+    item: Item;
+    actions?: ExtraActions;
+    replaceActions?: boolean;
+  } | null>(null);
   const selected = opened?.item ?? null;
   const setSelected = (item: Item | null) => setOpened(item && { item });
   const [person, setPerson] = useState<PersonStub | null>(null);
@@ -268,6 +274,7 @@ export function useTitles({
     actions,
     decorate,
     openTitle: (item, extra) => setOpened({ item, actions: extra }),
+    openTitleWith: (item, own) => setOpened({ item, actions: own, replaceActions: true }),
     openPerson,
     dialogs: (
       <>
@@ -290,6 +297,7 @@ export function useTitles({
             actions={actions}
             ignore={ignore}
             extraActions={opened?.actions?.(() => setSelected(null))}
+            replaceActions={opened?.replaceActions}
             recommendations={(recommendations.data ?? []).map(decorate)}
             onSelect={setSelected}
             onOpenPerson={openPerson}

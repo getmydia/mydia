@@ -78,6 +78,28 @@ const sampleRequest = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const duneDetails = {
+  backdrop_path: "/b.jpg",
+  cast: [{ name: "Zendaya", character: "Chani", profile_path: null, tmdb_person_id: 505710 }],
+  crew: [],
+  genres: ["Science Fiction"],
+  media_type: "movie",
+  origin_country: [],
+  provider: "tmdb",
+  provider_id: "693134",
+  recommended_tmdb_ids: [],
+  production_companies: [],
+  production_countries: [],
+  spoken_languages: [],
+  schema_version: 1,
+  title: "Dune: Part Two",
+  overview: "Paul unites with the Fremen.",
+  runtime: 167,
+  videos: [{ key: "abc", name: "Trailer", site: "YouTube", type: "Trailer" }],
+  year: 2024,
+  vote_average: 8.1,
+};
+
 function baseRoutes(extra: Record<string, unknown> = {}) {
   return {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
@@ -105,6 +127,7 @@ test("my_requests_lists_opens_details_and_filters", async () => {
 
   const calls = stubApi(
     baseRoutes({
+      "GET /api/v1/metadata/details/tmdb%3A693134": { body: duneDetails },
       "GET /api/v1/requests/me": (call: Call) => {
         if (call.path.includes("status=approved")) {
           return { body: [approvedReq] };
@@ -137,9 +160,14 @@ test("my_requests_lists_opens_details_and_filters", async () => {
 
   // Open detail modal for Dune: Part Two
   fireEvent.click(screen.getByRole("button", { name: "Dune: Part Two" }));
-  const detailDialog = await screen.findByRole("dialog");
-  expect(within(detailDialog).getByText("TMDB: 693134")).toBeInTheDocument();
-  fireEvent.click(within(detailDialog).getByRole("button", { name: "Close" }));
+  const detailDialog = await screen.findByRole("dialog", { name: "Dune: Part Two" });
+  expect(await within(detailDialog).findByText("Paul unites with the Fremen.")).toBeInTheDocument();
+  expect(within(detailDialog).getByText("Chani")).toBeInTheDocument();
+  expect(within(detailDialog).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  expect(
+    within(detailDialog).queryByRole("button", { name: "Add to Library" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(within(detailDialog).getByText("Close"));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
   // Filter by status
@@ -288,6 +316,72 @@ test("admin_requests_filters_approves_and_rejects", async () => {
     rejection_reason: "Duplicate",
     admin_notes: null,
   });
+});
+
+test("admin_request_details_open_the_full_title_popup", async () => {
+  const movie = sampleRequest();
+  const show = sampleRequest({
+    id: "00000000-0000-4000-8000-0000000000r2",
+    title: "Severance",
+    media_type: "tv_show",
+    tmdb_id: null,
+    tvdb_id: 371980,
+    status: "approved",
+    media_item_id: "00000000-0000-4000-8000-00000000m001",
+  });
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/accounts/me": { body: user("admin") },
+      "GET /api/v1/requests": { body: [movie, show] },
+      "GET /api/v1/settings/library-paths": { body: [] },
+      "GET /api/v1/quality/profiles": { body: [] },
+      "GET /api/v1/metadata/details/tmdb%3A693134": { body: duneDetails },
+      "GET /api/v1/metadata/details/tvdb%3A371980": {
+        body: {
+          ...duneDetails,
+          media_type: "tv_show",
+          title: "Severance",
+          overview: "Work and life, split.",
+        },
+      },
+    }),
+  );
+  renderRequestsApp("/admin/requests");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Dune: Part Two" }));
+  let popup = await screen.findByRole("dialog", { name: "Dune: Part Two" });
+  expect(await within(popup).findByText("Paul unites with the Fremen.")).toBeInTheDocument();
+  expect(within(popup).getByText("Trailer")).toBeInTheDocument();
+  expect(within(popup).getByText("Science Fiction")).toBeInTheDocument();
+  // Adding from here would skip the approval form.
+  expect(within(popup).queryByRole("button", { name: "Add to Library" })).not.toBeInTheDocument();
+
+  // Reject and Approve hand over to their forms.
+  fireEvent.click(within(popup).getByRole("button", { name: "Reject" }));
+  const reject = await screen.findByRole("dialog");
+  expect(within(reject).getByLabelText(/Rejection Reason/)).toBeInTheDocument();
+  fireEvent.click(within(reject).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dune: Part Two" }));
+  popup = await screen.findByRole("dialog", { name: "Dune: Part Two" });
+  fireEvent.click(within(popup).getByRole("button", { name: "Approve" }));
+  const approve = await screen.findByRole("dialog");
+  expect(
+    within(approve).getByRole("button", { name: "Approve & Add to Library" }),
+  ).toBeInTheDocument();
+  fireEvent.click(within(approve).getByRole("button", { name: "Cancel" }));
+
+  // A TVDB request looks its show up on TVDB, and a decided one only links to the library.
+  fireEvent.click(screen.getByRole("button", { name: "Severance" }));
+  popup = await screen.findByRole("dialog", { name: "Severance" });
+  expect(await within(popup).findByText("Work and life, split.")).toBeInTheDocument();
+  expect(calls.some((c) => c.path === "/api/v1/metadata/details/tvdb%3A371980?type=tv_show")).toBe(
+    true,
+  );
+  expect(within(popup).getByRole("link", { name: "View in Library" })).toHaveAttribute(
+    "href",
+    "/media/00000000-0000-4000-8000-00000000m001",
+  );
+  expect(within(popup).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
 });
 
 test("admin_approve_modal_prefers_admin_library_path_preference", async () => {
