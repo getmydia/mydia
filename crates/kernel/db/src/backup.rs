@@ -141,24 +141,6 @@ fn db_message(err: &impl std::fmt::Display) -> BackupError {
     BackupError::Database(err.to_string())
 }
 
-async fn table_exists(db: &Db, table: &str) -> Result<bool, BackupError> {
-    let conn = db.conn();
-    let sql = match db.backend() {
-        Backend::Sqlite => {
-            format!("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '{table}'")
-        }
-        Backend::Postgres => format!(
-            "SELECT CAST(table_name AS TEXT) FROM information_schema.tables \
-             WHERE table_schema = current_schema() AND table_name = '{table}'"
-        ),
-    };
-    let rows = conn
-        .query_all_raw(Statement::from_string(conn.get_database_backend(), sql))
-        .await
-        .map_err(|e| db_message(&DbError::Query(e)))?;
-    Ok(!rows.is_empty())
-}
-
 async fn count_rows(db: &Db, table: &str) -> Result<i64, BackupError> {
     let conn = db.conn();
     let row = conn
@@ -176,7 +158,9 @@ async fn count_rows(db: &Db, table: &str) -> Result<i64, BackupError> {
 /// Whether at least one migration has been applied (`schema?/0`).
 pub async fn schema_exists(db: &Db) -> Result<bool, BackupError> {
     for table in ["schema_migrations", "mydia_migrations"] {
-        if table_exists(db, table).await? && count_rows(db, table).await? > 0 {
+        if db.has_table(table).await.map_err(|e| db_message(&e))?
+            && count_rows(db, table).await? > 0
+        {
             return Ok(true);
         }
     }
@@ -190,7 +174,11 @@ pub async fn schema_exists(db: &Db) -> Result<bool, BackupError> {
 /// backup) or not yet adopted, so adopting it will write to it. Otherwise the
 /// feature migrations the ledger has not recorded are pending.
 pub async fn pending_migrations(db: &Db, migrations: &[Migration]) -> Result<bool, BackupError> {
-    if !table_exists(db, "mydia_migrations").await? {
+    if !db
+        .has_table("mydia_migrations")
+        .await
+        .map_err(|e| db_message(&e))?
+    {
         return Ok(true);
     }
     if migrations.is_empty() {

@@ -172,6 +172,23 @@ impl Db {
         self.backend
     }
 
+    /// Whether the database has a table named `table`, a name this code
+    /// chose: it goes into the statement as it is.
+    pub async fn has_table(&self, table: &str) -> Result<bool, DbError> {
+        let sql = match self.backend {
+            Backend::Sqlite => {
+                format!("SELECT name FROM sqlite_master WHERE type = 'table' AND name = '{table}'")
+            }
+            Backend::Postgres => format!(
+                "SELECT CAST(table_name AS TEXT) FROM information_schema.tables \
+                 WHERE table_schema = current_schema() AND table_name = '{table}'"
+            ),
+        };
+        let statement = Statement::from_string(self.conn.get_database_backend(), sql);
+        let row = self.conn.query_one_raw(statement).await;
+        Ok(row.map_err(DbError::Query)?.is_some())
+    }
+
     /// Closes the pool, waiting at most [`CLOSE_TIMEOUT`] for connections
     /// still in use. On SQLite this folds the write-ahead log back into the
     /// database file and removes the `-wal` and `-shm` sidecars, so a stopped

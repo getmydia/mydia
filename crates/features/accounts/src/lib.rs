@@ -34,7 +34,7 @@ pub use passkeys::Passkey;
 pub use prefs::{LOCALES, default_preferences};
 pub use restrictions::{CATEGORIES, CONTENT_AGES, RestrictionsChanged};
 pub use themes::{CustomTheme, ParsedTheme, color_to_hex, export_theme, parse_theme};
-pub use users::{Accounts, AuthType, NewUser, ProfileUpdate, User, UserSummary};
+pub use users::{Accounts, AuthType, NewUser, ProfileUpdate, User, UserSummary, any_user};
 
 use std::sync::Arc;
 
