@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -21,6 +20,20 @@ import '../../presentation/screens/sources/fake_media_source.dart';
 import '../sources/store/source_json_test.dart' show plexRecord;
 import 'download_test_harness.dart';
 import '../../test_utils/mydia_test_source.dart';
+
+/// A database whose boxes open when [gate] completes.
+class _SlowDatabase extends HiveDownloadDatabase {
+  _SlowDatabase({required super.tasksBox, required super.mediaBox});
+
+  final gate = Completer<void>();
+  bool asked = false;
+
+  @override
+  Future<void> initialize() {
+    asked = true;
+    return gate.future;
+  }
+}
 
 void main() {
   // The download provider graph reaches secure storage and other bindings on
@@ -151,32 +164,21 @@ void main() {
     });
   }
 
-  test('disposing while the real database opens is quiet', () async {
-    // Only asked the first time an isolate sets Hive up, so nothing here may
-    // wait for it: CI runs every file in one isolate.
-    const channel = MethodChannel('plugins.flutter.io/path_provider');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (_) async => hiveDir.path);
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
+  test('disposing while the database opens is quiet', () async {
+    final slow = _SlowDatabase(tasksBox: tasksBox, mediaBox: mediaBox);
     final errors = <Object>[];
     await runZonedGuarded(() async {
-      final container = ProviderContainer();
-      // What the app shell listens to.
+      final container = ProviderContainer(
+        overrides: [unopenedDownloadDatabaseProvider.overrideWithValue(slow)],
+      );
       container.listen(storageCleanupsProvider, (_, _) {});
-      // Lets it ask for the database, whose boxes take real file work to open.
-      await Future<void>.value();
-      expect(Hive.isBoxOpen('downloaded_media'), isFalse);
+      await pumpEventQueue();
       container.dispose();
-      for (var i = 0; i < 100 && !Hive.isBoxOpen('downloaded_media'); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
+      slow.gate.complete();
       await pumpEventQueue();
     }, (error, _) => errors.add(error));
+    expect(slow.asked, isTrue);
     expect(errors, isEmpty);
-    // It got as far as the guard, not stopped by an earlier failure.
-    expect(Hive.isBoxOpen('downloaded_media'), isTrue);
   });
 
   test('the downloaded state of an item follows the database', () async {

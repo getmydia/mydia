@@ -38,9 +38,14 @@ bool downloadsSupported(Ref ref) {
   return isDownloadSupported;
 }
 
+/// The database before its boxes are open. Only [downloadDatabase] opens it.
+final unopenedDownloadDatabaseProvider = Provider<DownloadDatabase>(
+  (ref) => getDownloadDatabase(),
+);
+
 @Riverpod(keepAlive: true)
 Future<DownloadDatabase> downloadDatabase(Ref ref) async {
-  final database = getDownloadDatabase();
+  final database = ref.read(unopenedDownloadDatabaseProvider);
   await database.initialize();
   // The app can be gone by now, and a disposed ref cannot take a callback. The
   // boxes stay open then: Hive shares them with whoever opened them since.
