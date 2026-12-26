@@ -425,9 +425,11 @@ impl Library {
 
     /// Releases active import runs orphaned by an interrupted server boot
     /// (`Mydia.Jobs.ImportRun.reconcile_interrupted_runs/0`). Runs whose
-    /// coordinator job is still queued, or is executing on another node, are
-    /// left alone; releases cancel their job rows so the boot stale-job reset
-    /// cannot re-run them.
+    /// coordinator job is still queued are left alone; releases cancel their
+    /// job rows so the boot stale-job reset cannot re-run them. It runs before
+    /// this server's engine starts, and one server runs per database, so an
+    /// `executing` job was left behind whichever host name it carries (a
+    /// recreated container gets a new one).
     pub async fn reconcile_interrupted_runs(&self) -> Result<usize, LibraryError> {
         let jobs = Jobs::new(self.db.clone(), self.clock.clone());
         let unfinished_states = [
@@ -449,18 +451,13 @@ impl Library {
                 .map_err(jobs_to_library)?;
             unfinished.extend(rows);
         }
-        let local = local_node_name();
         let mut live = HashSet::new();
         let mut jobs_by_run: HashMap<String, Vec<i64>> = HashMap::new();
         for job in unfinished {
             let Some(run_id) = job.arg("import_run_id").and_then(|v| v.as_str()) else {
                 continue;
             };
-            let is_live = match job.state {
-                JobState::Executing => job.attempted_by.first().is_some_and(|node| node != &local),
-                _ => true,
-            };
-            if is_live {
+            if job.state != JobState::Executing {
                 live.insert(run_id.to_owned());
             }
             jobs_by_run
@@ -506,7 +503,8 @@ impl Library {
     }
 
     /// `ImportCandidates.Requeue.requeue_stranded/0`: cancels drain jobs left
-    /// executing by this dead node and enqueues one fresh drain per
+    /// executing by the stopped server (see
+    /// [`Self::reconcile_interrupted_runs`]) and enqueues one fresh drain per
     /// `(library path, queued_op)` with queued candidates and no pending job.
     pub async fn requeue_stranded_drains(&self) -> Result<RequeueStats, LibraryError> {
         let jobs = Jobs::new(self.db.clone(), self.clock.clone());
@@ -515,7 +513,6 @@ impl Library {
             ("rematch", super::review::REMATCH_IMPORT_CANDIDATES),
             ("delete", super::review::DELETE_IMPORT_CANDIDATES),
         ];
-        let local = local_node_name();
         let mut retired = 0u64;
 
         for (_, worker) in workers {
@@ -529,9 +526,7 @@ impl Library {
                 .await
                 .map_err(jobs_to_library)?;
             for job in executing {
-                if job.attempted_by.first().is_some_and(|node| node == &local)
-                    && jobs.cancel(job.id).await.unwrap_or(false)
-                {
+                if jobs.cancel(job.id).await.unwrap_or(false) {
                     retired += 1;
                 }
             }
@@ -605,7 +600,7 @@ impl Library {
             tracing::warn!(
                 retired,
                 enqueued,
-                "Requeued import queue drains left behind by an interrupted node"
+                "Requeued import queue drains left behind by an interrupted server"
             );
         }
         Ok(RequeueStats { retired, enqueued })
@@ -947,6 +942,7 @@ impl Library {
             super::ingest::IngestPolicy::Review
         };
         let lp_id = run.library_path_id.0;
+        let started = UtcSeconds::new(self.clock.now());
         let mut after: Option<DbUuid> = None;
         loop {
             if self
@@ -1012,18 +1008,21 @@ impl Library {
             .await
             .map_err(ImportPhaseError::from_library)?;
         }
-        self.finish_match_phase(run_id, lp_id).await
+        self.finish_match_phase(run_id, lp_id, started).await
     }
 
     /// Completes the match phase, or fails it when a candidate is still
-    /// outstanding after every page was matched.
+    /// outstanding after every page was matched. Outstanding is judged as of
+    /// `started`, when matching began: a retry that fell due since then belongs
+    /// to a candidate this run already looked up, or to the next run.
     async fn finish_match_phase(
         &self,
         run_id: Uuid,
         lp_id: Uuid,
+        started: UtcSeconds,
     ) -> Result<ImportPhaseOutcome, ImportPhaseError> {
         let outstanding = self
-            .count_outstanding_candidates(lp_id, UtcSeconds::new(self.clock.now()))
+            .count_outstanding_candidates(lp_id, started)
             .await
             .map_err(ImportPhaseError::from_library)?;
         if outstanding > 0 {
@@ -1210,49 +1209,5 @@ fn jobs_to_library(error: JobsError) -> LibraryError {
     match error {
         JobsError::Db(db) => LibraryError::Db(db),
         other => LibraryError::Unavailable(other.to_string()),
-    }
-}
-
-fn local_node_name() -> String {
-    node_name_from(std::env::var("HOSTNAME").ok())
-}
-
-/// The node name from `HOSTNAME` (`env`), else the machine's host name, else
-/// `mydia`.
-fn node_name_from(env: Option<String>) -> String {
-    env.or_else(machine_name)
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty() && !s.contains(char::is_whitespace))
-        .unwrap_or_else(|| "mydia".to_owned())
-}
-
-#[cfg(target_os = "linux")]
-fn machine_name() -> Option<String> {
-    std::fs::read_to_string("/proc/sys/kernel/hostname")
-        .ok()
-        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
-}
-
-#[cfg(not(target_os = "linux"))]
-fn machine_name() -> Option<String> {
-    hostname::get()
-        .ok()
-        .map(|name| name.to_string_lossy().into_owned())
-}
-
-#[cfg(test)]
-mod node_name_tests {
-    use super::node_name_from;
-
-    #[test]
-    fn node_name_prefers_the_environment() {
-        assert_eq!(node_name_from(Some(" box-1 \n".to_owned())), "box-1");
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    #[test]
-    fn node_name_is_machine_name_off_linux() {
-        let machine = hostname::get().unwrap();
-        assert_eq!(node_name_from(None), machine.to_string_lossy().trim());
     }
 }

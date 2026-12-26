@@ -133,7 +133,6 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = [
 md-5 = { version = "0.11", default-features = false }
 same-file = "1"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
-hostname = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha1 = { version = "0.11", default-features = false }
