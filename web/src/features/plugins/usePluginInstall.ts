@@ -22,13 +22,21 @@ export type InstallStep =
   | { kind: "setup"; plugin: PluginConfig }
   | { kind: "ready"; plugin: PluginConfig; page: PluginPageLink };
 
-/** The store says which of its plugins are installed, and the sidebar lists plugin pages. */
-export function refreshPlugins(queryClient: QueryClient) {
+/** After a plugin changed: the sidebar lists the pages of those that are on. */
+export function refreshInstalled(queryClient: QueryClient) {
   return Promise.all(
-    [pluginsKeys.installed, pluginsKeys.store, pluginsKeys.pages].map((queryKey) =>
+    [pluginsKeys.installed, pluginsKeys.pages].map((queryKey) =>
       queryClient.invalidateQueries({ queryKey }),
     ),
   );
+}
+
+/** After one was added, updated or removed: the store says which of its plugins are installed. */
+export function refreshPlugins(queryClient: QueryClient) {
+  return Promise.all([
+    refreshInstalled(queryClient),
+    queryClient.invalidateQueries({ queryKey: pluginsKeys.store }),
+  ]);
 }
 
 async function send(approval: Approval) {
@@ -134,7 +142,7 @@ export function usePluginInstall() {
       return readAgain(queryClient, approval.slug);
     },
     onSuccess: async (plugin, approval) => {
-      void refreshPlugins(queryClient);
+      void (approval.item ? refreshPlugins : refreshInstalled)(queryClient);
       await afterApproval(approval, plugin);
     },
     onError: (err, approval) => {
@@ -165,7 +173,7 @@ export function usePluginInstall() {
     setupClosed: (saved: boolean) => {
       const plugin = step.kind === "setup" ? step.plugin : null;
       close();
-      void refreshPlugins(queryClient);
+      void refreshInstalled(queryClient);
       if (!saved || !plugin) {
         return;
       }

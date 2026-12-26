@@ -8,14 +8,13 @@ import { errorText, Modal } from "../accounts/adminUi";
 import { AdminList, AdminSection } from "./AdminKit";
 import { AvailablePlugins } from "./AvailablePlugins";
 import {
-  browseStore,
   installedPluginsQuery,
   type PluginConfig,
   type PluginStore,
-  pluginsKeys,
   removePlugin,
   revokePlugin,
   setEnabled,
+  storeQuery,
 } from "./api";
 import { PluginDetailModal } from "./PluginDetailModal";
 import {
@@ -33,7 +32,7 @@ import { removeConfirmText } from "./presentation";
 import { SideloadModal } from "./SideloadModal";
 import { SourcesCard } from "./SourcesCard";
 import { type InstalledEntry, type RowOffer, sortPlugins } from "./sections";
-import { refreshPlugins, usePluginInstall } from "./usePluginInstall";
+import { refreshInstalled, refreshPlugins, usePluginInstall } from "./usePluginInstall";
 
 // Revoke is offered in the detail modal so POST /{slug}/revoke is reachable even though Elixir's admin UI has no revoke control.
 export function AdminPluginsPage() {
@@ -50,19 +49,17 @@ export function AdminPluginsPage() {
   const [addingSource, setAddingSource] = useState(false);
 
   const installed = useQuery(installedPluginsQuery);
-  const store = useQuery({ queryKey: pluginsKeys.store, queryFn: browseStore });
+  const store = useQuery(storeQuery);
 
   useEffect(() => {
     document.title = `${t("Plugins")} · Mydia`;
   }, [t]);
 
-  const refreshInstalled = () => refreshPlugins(queryClient);
-
   const toggleMutation = useMutation({
     mutationFn: (plugin: PluginConfig) => setEnabled(plugin.slug, !plugin.enabled),
     onSuccess: (_result, plugin) => {
       showFlash({ kind: "info", text: t("Updated %{slug}.", { slug: plugin.slug }) });
-      void refreshInstalled();
+      void refreshInstalled(queryClient);
     },
     onError: (err) => {
       showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
@@ -75,7 +72,7 @@ export function AdminPluginsPage() {
       setRemoveTarget(null);
       setDetailSlug(null);
       showFlash({ kind: "info", text: t("Removed %{slug}.", { slug: plugin.slug }) });
-      void refreshInstalled();
+      void refreshPlugins(queryClient);
     },
     onError: (err) => {
       showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
@@ -88,7 +85,7 @@ export function AdminPluginsPage() {
       setRevokeTarget(null);
       setDetailSlug(null);
       showFlash({ kind: "info", text: t("Revoked %{slug}.", { slug: plugin.slug }) });
-      void refreshInstalled();
+      void refreshInstalled(queryClient);
     },
     onError: (err) => {
       showFlash({ kind: "error", text: errorText(err, t("An error occurred")) });
@@ -255,7 +252,7 @@ export function AdminPluginsPage() {
                 ? t("Installed %{slug}.", { slug: activation.slug })
                 : t("Plugin installed."),
             });
-            void refreshInstalled();
+            void refreshPlugins(queryClient);
           }}
         />
       )}
@@ -387,7 +384,9 @@ function useDeepLink({
       return;
     }
     handled.current = slug;
-    const item = store.data?.catalog.find((other) => other.slug === slug);
+    // The official index has no source id. Another source must not take over a link to its plugin.
+    const items = store.data?.catalog.filter((other) => other.slug === slug) ?? [];
+    const item = items.find((other) => !other.source_id) ?? items[0];
     if (plugin) {
       onInstalled(plugin);
     } else if (item) {

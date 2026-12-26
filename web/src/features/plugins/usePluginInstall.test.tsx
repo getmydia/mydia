@@ -217,6 +217,17 @@ test.each([
   expect(await screen.findByRole("dialog", { name: title })).toBeInTheDocument();
 });
 
+test("deep_link_prefers_the_official_source", async () => {
+  const other = { source_id: "s1", source_name: "Example plugins", author: "Somebody" };
+  server([], assistant(), {
+    "GET /api/v1/plugins/store": store([storeItem(other), storeItem()]),
+  });
+  renderApp("/admin/plugins?plugin=assistant");
+  const dialog = within(await screen.findByRole("dialog", { name: "Install Assistant" }));
+  expect(dialog.queryByText(/Somebody/)).not.toBeInTheDocument();
+  expect(dialog.getByText(/Mydia/)).toBeInTheDocument();
+});
+
 test("deep_link_to_a_plugin_that_is_off_offers_to_turn_it_on", async () => {
   const { calls } = server([assistant({ enabled: false })], assistant(), {
     "PATCH /api/v1/plugins/assistant/enabled": { body: assistant() },

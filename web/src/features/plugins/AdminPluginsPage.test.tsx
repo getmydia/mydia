@@ -375,6 +375,41 @@ test("a_waiting_plugin_can_be_turned_off", async () => {
   );
 });
 
+test("only_changes_to_what_is_installed_read_the_store_again", async () => {
+  let list = [installedPlugin()];
+  const calls = stubApi(
+    base({
+      "GET /api/v1/plugins": () => ({ body: list }),
+      "PATCH /api/v1/plugins/discord/enabled": () => {
+        list = [installedPlugin({ enabled: false })];
+        return { body: list[0] };
+      },
+      "DELETE /api/v1/plugins/discord": () => {
+        list = [];
+        return { body: { message: "removed" } };
+      },
+    }),
+  );
+  const reads = () => calls.filter((call) => call.path === "/api/v1/plugins/store").length;
+  renderApp("/admin/plugins");
+  const row = await findRow("Discord");
+  await waitFor(() => expect(reads()).toBe(1));
+
+  // Every read makes the server contact each source.
+  fireEvent.focus(window);
+  document.dispatchEvent(new Event("visibilitychange"));
+  fireEvent.click(within(row).getByRole("button", { name: "Disable" }));
+  expect(
+    await within(await findRow("Discord")).findByRole("button", { name: "Enable" }),
+  ).toBeEnabled();
+  expect(reads()).toBe(1);
+
+  fireEvent.click(within(await findRow("Discord")).getByRole("button", { name: "Remove" }));
+  const confirm = within(screen.getByRole("dialog", { name: "Remove plugin" }));
+  fireEvent.click(confirm.getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(reads()).toBe(2));
+});
+
 test("toggles_enables_and_removes_a_plugin", async () => {
   let list = [installedPlugin()];
   const calls = stubApi(
