@@ -45,7 +45,7 @@ pub fn resolve(local: &Side, remote: &Side, snapshot: Option<&Side>) -> Decision
         // Differing from the same boolean forces both sides to the same value.
         Decision::RecordOnly(change(local.watched, newest_position(local, remote)))
     } else if local_changed {
-        Decision::Push(change(local.watched, local.position))
+        push(local)
     } else if remote_changed {
         Decision::Pull(change(remote.watched, remote.position))
     } else {
@@ -53,9 +53,17 @@ pub fn resolve(local: &Side, remote: &Side, snapshot: Option<&Side>) -> Decision
     }
 }
 
+/// A watched item is pushed without its position. Mydia marks an item watched
+/// at 90 % and keeps the position, and Plex lists any item with a resume point
+/// as still in progress, watched or not.
+fn push(local: &Side) -> Decision {
+    let position = if local.watched { None } else { local.position };
+    Decision::Push(change(local.watched, position))
+}
+
 fn baseline(local: &Side, remote: &Side) -> Decision {
     match (local.watched, remote.watched) {
-        (true, false) => Decision::Push(change(true, raised(local.position, remote.position))),
+        (true, false) => push(local),
         (false, true) => Decision::Pull(change(true, remote.position)),
         (true, true) => Decision::RecordOnly(change(true, newest_position(local, remote))),
         (false, false) if local.at > remote.at => match raised(local.position, remote.position) {
@@ -89,7 +97,12 @@ fn resolve_position(local: &Side, remote: &Side, snapshot: &Side) -> Decision {
     let remote_delta = position_delta(remote.position, snapshot.position);
 
     if local_delta >= POSITION_NOISE_THRESHOLD_SECONDS && local_delta >= remote_delta {
-        Decision::Push(change(local.watched, local.position))
+        if local.watched {
+            // Another push would count another view on Plex.
+            Decision::Noop
+        } else {
+            push(local)
+        }
     } else if remote_delta >= POSITION_NOISE_THRESHOLD_SECONDS {
         Decision::Pull(change(remote.watched, remote.position))
     } else {
@@ -270,7 +283,22 @@ mod tests {
     }
 
     #[test]
-    fn position_update_never_resurrects_an_agreed_watched_item() {
+    fn a_newly_watched_item_is_pushed_without_its_leftover_position() {
+        // Mydia marks an item watched at 90 % and keeps the position. Writing
+        // that to Plex after the scrobble would list it as still in progress.
+        let snap = full(false, Some(100), 0);
+        assert_eq!(
+            resolve(
+                &full(true, Some(5700), 10),
+                &full(false, Some(100), 0),
+                Some(&snap)
+            ),
+            Decision::Push(ch(true, None))
+        );
+    }
+
+    #[test]
+    fn a_moving_local_position_of_an_agreed_watched_item_is_not_pushed() {
         let snap = full(true, Some(100), 0);
         assert_eq!(
             resolve(
@@ -278,7 +306,7 @@ mod tests {
                 &full(true, Some(100), 0),
                 Some(&snap)
             ),
-            Decision::Push(ch(true, Some(400)))
+            Decision::Noop
         );
     }
 
@@ -297,25 +325,17 @@ mod tests {
     }
 
     #[test]
-    fn baseline_never_pushes_a_lower_position_with_a_watch() {
-        // Watched locally at 30 s, in progress on Plex at 900 s: scrobble, but
-        // do not drag Plex's resume point back to 30.
-        assert_eq!(
-            resolve(
-                &full(true, Some(30), 100),
-                &full(false, Some(900), 50),
-                None
-            ),
-            Decision::Push(ch(true, None))
-        );
-        assert_eq!(
-            resolve(
-                &full(true, Some(1200), 100),
-                &full(false, Some(900), 50),
-                None
-            ),
-            Decision::Push(ch(true, Some(1200)))
-        );
+    fn baseline_pushes_a_watch_without_a_position() {
+        for local in [30, 1200] {
+            assert_eq!(
+                resolve(
+                    &full(true, Some(local), 100),
+                    &full(false, Some(900), 50),
+                    None
+                ),
+                Decision::Push(ch(true, None))
+            );
+        }
     }
 
     #[test]
