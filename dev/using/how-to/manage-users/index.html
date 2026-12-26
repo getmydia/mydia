@@ -3886,6 +3886,9 @@ usually supplies it, and the command line accepts one.</p>
 <p>The first time someone signs in, Mydia walks them through choosing a theme, their
 country and what Home shows, and connecting the player. Guests also read how
 requests work. They can skip any of it, and open it again from <strong>Profile</strong>.</p>
+<p>A new account starts with the time zone, clock and first day of the week of the
+oldest admin account. Everyone can change their own under <strong>Profile</strong>, and later
+changes by the admin do not affect existing accounts.</p>
 <p>The command line creates accounts too, and asks for the password:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>add<span class="w"> </span>&lt;username&gt;<span class="w"> </span>--role<span class="w"> </span>guest
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>mydia-cli<span class="w"> </span>user<span class="w"> </span>add<span class="w"> </span>&lt;email&gt;<span class="w"> </span>&lt;username&gt;<span class="w"> </span>--role<span class="w"> </span>guest<span class="w">   </span><span class="c1"># with an email</span>
@@ -3963,14 +3966,15 @@ Passkeys</strong>. Mydia asks for your current password first.</p>
    is already in the library, the request is linked to that existing item
    instead and no search is queued. Otherwise a search starts immediately
    unless the admin turns off <strong>Search on Add</strong>.</li>
-<li><strong>The guest sees the outcome</strong> on their own requests page</li>
+<li><strong>The guest sees the outcome</strong> on their own requests page. Until they open it,
+   <strong>My Requests</strong> shows how many requests were approved or rejected since last time</li>
 </ol>
 <div class="admonition warning">
-<p class="admonition-title">There are no notifications</p>
-<p>Mydia does not email, push, or otherwise notify anyone about requests. Nothing
-tells an admin that a request arrived, and nothing tells the guest it was
-approved or rejected. Both sides find out by looking. Admins should check
-<strong>Admin &gt; Administration &gt; Requests</strong> periodically, and guests can watch <strong>My Requests</strong>.</p>
+<p class="admonition-title">There are no emails or push notifications</p>
+<p>Mydia does not email or push anything about requests: both sides see a count
+in the sidebar when they open Mydia. Admins see how many requests are waiting
+beside <strong>Administration</strong>, and guests see how many were decided beside
+<strong>My Requests</strong>.</p>
 </div>
 <h3 id="managing-requests">Managing Requests</h3>
 <p>Admins can view and manage requests:</p>
