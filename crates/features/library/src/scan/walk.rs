@@ -28,6 +28,33 @@ pub struct FoundFile {
     pub modified_at: DateTime<Utc>,
 }
 
+/// What a walk found, and the paths it could not look at: a folder that did
+/// not list, or an entry whose metadata did not read. A file recorded at or
+/// below one of them is not known to be missing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Walked {
+    pub files: Vec<FoundFile>,
+    pub unreadable: Vec<String>,
+}
+
+impl Walked {
+    /// Whether the walk could not see `path` (absolute, as stored).
+    pub fn hides(&self, path: &str) -> bool {
+        self.unreadable.iter().any(|unread| {
+            path.strip_prefix(unread.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+
+    fn unread(&mut self, path: &Path, error: &std::io::Error) {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return;
+        }
+        tracing::warn!(path = %path.display(), %error, "Failed to read a library path");
+        self.unreadable.push(mydia_core::paths::to_stored(path));
+    }
+}
+
 /// Why a library directory could not be walked (`validate_directory/1`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WalkError {
@@ -46,22 +73,21 @@ pub fn video_file(path: &Path) -> bool {
 
 /// `Scanner.scan/2` on a local directory, recursive: video files by
 /// extension, symlinks followed (to directories and regular files), the
-/// trash directory skipped, unreadable entries skipped (Elixir collects them
-/// in `errors`, which the job never reads). Blocking: run it on a blocking
-/// thread.
-pub fn scan(root: &Path) -> Result<Vec<FoundFile>, WalkError> {
+/// trash directory skipped, unreadable paths reported. Blocking: run it on a
+/// blocking thread.
+pub fn scan(root: &Path) -> Result<Walked, WalkError> {
     validate(root)?;
-    let mut files = Vec::new();
-    walk(root, true, &mut files);
-    Ok(files)
+    let mut walked = Walked::default();
+    walk(root, true, &mut walked);
+    Ok(walked)
 }
 
 /// `Scanner.scan(path, recursive: false)`: [`scan`] of one directory only.
-pub fn scan_flat(root: &Path) -> Result<Vec<FoundFile>, WalkError> {
+pub fn scan_flat(root: &Path) -> Result<Walked, WalkError> {
     validate(root)?;
-    let mut files = Vec::new();
-    walk(root, false, &mut files);
-    Ok(files)
+    let mut walked = Walked::default();
+    walk(root, false, &mut walked);
+    Ok(walked)
 }
 
 /// `Scanner.scan_location/2` on an `s3://` prefix: one prefix listing,
@@ -103,27 +129,31 @@ fn validate(root: &Path) -> Result<(), WalkError> {
     }
 }
 
-fn walk(dir: &Path, recursive: bool, files: &mut Vec<FoundFile>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        tracing::warn!(path = %dir.display(), "Failed to read directory");
-        return;
+fn walk(dir: &Path, recursive: bool, walked: &mut Walked) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => return walked.unread(dir, &error),
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(lmeta) = std::fs::symlink_metadata(&path) else {
-            continue;
-        };
-        let meta = if lmeta.file_type().is_symlink() {
-            match std::fs::metadata(&path) {
-                Ok(m) => m,
-                Err(_) => continue,
+    for entry in entries {
+        let path = match entry {
+            Ok(entry) => entry.path(),
+            // Which entry is unknown, so none of the folder's is.
+            Err(error) => {
+                walked.unread(dir, &error);
+                continue;
             }
-        } else {
-            lmeta
+        };
+        // Follows a symlink to what it points at.
+        let meta = match std::fs::metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) => {
+                walked.unread(&path, &error);
+                continue;
+            }
         };
         if meta.is_dir() {
             if recursive && path.file_name().and_then(|n| n.to_str()) != Some(TRASH_DIR) {
-                walk(&path, true, files);
+                walk(&path, true, walked);
             }
         } else if meta.is_file() && video_file(&path) {
             let mtime = meta
@@ -132,7 +162,7 @@ fn walk(dir: &Path, recursive: bool, files: &mut Vec<FoundFile>) {
                 .map(DateTime::<Utc>::from)
                 .and_then(|t| DateTime::from_timestamp(t.timestamp(), 0))
                 .unwrap_or_default();
-            files.push(FoundFile {
+            walked.files.push(FoundFile {
                 path: mydia_core::paths::to_stored(&path),
                 size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
                 modified_at: mtime,
@@ -212,6 +242,18 @@ mod tests {
         assert!(video_file(Path::new("/a/b.m2ts")));
         assert!(!video_file(Path::new("/a/b.srt")));
         assert!(!video_file(Path::new("/a/.mkv")));
+    }
+
+    #[test]
+    fn an_unreadable_path_hides_itself_and_what_is_below_it() {
+        let walked = Walked {
+            files: Vec::new(),
+            unreadable: vec!["/tv/Show".to_owned()],
+        };
+        assert!(walked.hides("/tv/Show"));
+        assert!(walked.hides("/tv/Show/Season 01/a.mkv"));
+        assert!(!walked.hides("/tv/Show Two/a.mkv"));
+        assert!(!walked.hides("/tv"));
     }
 
     #[test]

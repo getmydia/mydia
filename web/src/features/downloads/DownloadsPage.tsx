@@ -38,11 +38,12 @@ import {
 import { LowDiskAlert } from "./BuiltInPanel";
 import { DetailDrawer } from "./DetailDrawer";
 import { ExternalTab } from "./ExternalTab";
-import { displayTitle, importIssue, isRemoving, rowState, statusLabel, summaryOf } from "./format";
+import { displayTitle, isRemoving, rowState, statusLabel, summaryOf } from "./format";
 import { HeroIcon } from "./heroIcons";
 import {
   buildIssues,
   issueCounts,
+  issueKind,
   issueKindLabel,
   matchesQuery,
   rematchEligible,
@@ -198,6 +199,14 @@ export function DownloadsPage() {
   const [sortBy, setSortBy] = useState("added_desc");
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  // A selection belongs to the list it was made in: another tab, view, filter or search drops it.
+  const listPath = queuePath(state, { download: null });
+  const [selectionPath, setSelectionPath] = useState(listPath);
+  if (selectionPath !== listPath) {
+    setSelectionPath(listPath);
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+  }
   // Read the live location, not this render's `state`: the search box applies its change after a debounce.
   const go = (changes: Partial<QueueSearch>) =>
     void router.navigate({
@@ -722,50 +731,87 @@ export function DownloadsPage() {
       : state.tab === "external"
         ? filteredExternal.length === 0
         : downloadsEmpty;
-  const selectable =
+  const selectable: DownloadView[] =
     state.tab === "downloads"
-      ? filteredRows.map((row) => row.id)
+      ? filteredRows
       : state.tab === "issues"
-        ? filteredIssues.filter((issue) => issue.kind !== "needs_matching").map((issue) => issue.id)
+        ? filteredIssues.flatMap((issue) =>
+            issue.kind === "needs_matching" ? [] : [issue.download],
+          )
         : [];
+  // A selected row that left the list since is out of the user's sight, so no bulk action takes it.
+  const selected = selectable.filter((row) => selectedIds.has(row.id));
 
   const toggleSelectAll = () => {
-    if (selectionMode && selectedIds.size > 0) {
+    if (selectionMode && selected.length > 0) {
       setSelectedIds(new Set());
       setSelectionMode(false);
     } else {
-      setSelectedIds(new Set(selectable));
+      setSelectedIds(new Set(selectable.map((row) => row.id)));
       setSelectionMode(true);
     }
   };
   const toggleSelect = (id: string) => {
-    const next = new Set(selectedIds);
+    const next = new Set(selected.map((row) => row.id));
     if (!next.delete(id)) {
       next.add(id);
     }
     setSelectedIds(next);
     setSelectionMode(true);
   };
-  const finishBatch = (message: string) => {
-    dirtyFlash("info", message);
+  /** Runs `action` on every selected row and reports how many were done, failed and skipped (null). */
+  const batch = async (
+    action: (row: DownloadView) => Promise<unknown> | null,
+    whenGone: "done" | "skipped",
+    done: (count: number) => string,
+  ) => {
+    const outcomes = await Promise.all(
+      selected.map(async (row) => {
+        const running = action(row);
+        if (running == null) {
+          return "skipped";
+        }
+        try {
+          await running;
+          return "done";
+        } catch (e) {
+          return e instanceof ApiFailure && e.message === "Download not found"
+            ? whenGone
+            : "failed";
+        }
+      }),
+    );
+    const count = (outcome: string) => outcomes.filter((o) => o === outcome).length;
+    const failed = count("failed");
+    const skipped = count("skipped");
+    const parts = [done(count("done"))];
+    if (failed > 0) {
+      parts.push(
+        t.npt("bulk action", "%{count} failed", "%{count} failed", failed, { count: failed }),
+      );
+    }
+    if (skipped > 0) {
+      parts.push(
+        t.npt("bulk action", "%{count} skipped", "%{count} skipped", skipped, { count: skipped }),
+      );
+    }
+    dirtyFlash(failed > 0 ? "error" : "info", parts.join(", "));
     setSelectedIds(new Set());
     setSelectionMode(false);
     void refresh();
   };
-  const batch = async (
-    run: (row: DownloadView) => Promise<unknown>,
-    done: (count: number) => string,
-  ) => {
-    const rows = allRows.filter((row) => selectedIds.has(row.id));
-    const results = await Promise.allSettled(rows.map(run));
-    finishBatch(done(results.filter((result) => result.status === "fulfilled").length));
-  };
+  // Only import and download failures have a retry. A regrab deletes the row first, so nothing else may get one.
   const batchRetry = () =>
     batch(
-      (row) =>
-        importIssue(row) != null || row.import_failed_at != null
-          ? retryDownload(row.id, "import")
-          : retryDownload(row.id, "regrab"),
+      (row) => {
+        const kind = issueKind(row);
+        // An unresolved download can have a file that failed as well, which its kind does not show.
+        if (kind === "import_failed" || (kind === "unresolved" && row.import_failed_at != null)) {
+          return retryDownload(row.id, "import");
+        }
+        return kind === "download_failed" ? retryDownload(row.id, "regrab") : null;
+      },
+      "skipped",
       (count) => t.nt("Retried %{count} issue", "Retried %{count} issues", count, { count }),
     );
   const batchDismiss = () => {
@@ -774,15 +820,23 @@ export function DownloadsPage() {
     }
     void batch(
       (row) => dismissDownload(row.id),
+      "skipped",
       (count) => t.nt("Dismissed %{count} issue", "Dismissed %{count} issues", count, { count }),
     );
   };
   const batchDelete = () => {
-    if (!window.confirm(t("Delete selected downloads?"))) {
+    const message = t.nt(
+      "Delete %{count} selected download? Its files in the download client are deleted too.",
+      "Delete %{count} selected downloads? Their files in the download client are deleted too.",
+      selected.length,
+      { count: selected.length },
+    );
+    if (!window.confirm(message)) {
       return;
     }
     void batch(
       (row) => removeDownload(row.id, "clear", true),
+      "done",
       (count) =>
         t.nt("Removing %{count} download", "Removing %{count} downloads", count, { count }),
     );
@@ -826,7 +880,7 @@ export function DownloadsPage() {
         className="btn btn-sm btn-primary"
         onClick={toggleSelectAll}
       >
-        {selectionMode && selectedIds.size > 0 ? (
+        {selectionMode && selected.length > 0 ? (
           <>
             <HeroIcon name="x-mark" className="w-4 h-4" />
             <span className="hidden sm:inline ml-1">{t("Cancel")}</span>
@@ -968,7 +1022,7 @@ export function DownloadsPage() {
           onClear={clearFilters}
         />
 
-        {selectedIds.size > 0 && (
+        {selected.length > 0 && (
           <div
             id="downloads-batch-bar"
             className="alert alert-soft sticky top-[max(4rem,calc(3.5rem+env(safe-area-inset-top,0px)))] lg:top-0 z-10 mb-4 shadow-lg"
@@ -979,9 +1033,9 @@ export function DownloadsPage() {
                   "selection count",
                   "%{count} selected",
                   "%{count} selected",
-                  selectedIds.size,
+                  selected.length,
                   {
-                    count: selectedIds.size,
+                    count: selected.length,
                   },
                 )}
               </span>

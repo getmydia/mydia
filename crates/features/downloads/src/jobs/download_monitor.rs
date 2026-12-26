@@ -1052,14 +1052,7 @@ fn legacy_orphan(view: &DownloadView) -> bool {
 }
 
 fn importable_path(path: &str) -> bool {
-    const VIDEO_EXTENSIONS: &[&str] = &[
-        ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpg", ".mpeg", ".m2ts",
-    ];
-    std::path::Path::new(path)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(|ext| format!(".{}", ext.to_ascii_lowercase()))
-        .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.as_str()))
+    mydia_library::scan::walk::video_file(std::path::Path::new(path))
 }
 
 fn sweepable_junk(view: &DownloadView) -> bool {
@@ -1135,7 +1128,13 @@ mod tests {
 
     #[test]
     fn importable_path_uses_video_extensions() {
-        for path in ["/a/Movie.mkv", "/a/movie.MP4", "/a/ep.avi", "/a/x.m2ts"] {
+        for path in [
+            "/a/Movie.mkv",
+            "/a/movie.MP4",
+            "/a/ep.avi",
+            "/a/x.m2ts",
+            "/a/x.ts",
+        ] {
             assert!(importable_path(path), "{path}");
         }
         for path in ["/a/Movie.exe", "/a/Release", "/a/sample.txt", "/a/sub.srt"] {

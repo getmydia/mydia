@@ -33,6 +33,8 @@ struct Inner {
     objects: BTreeMap<String, Object>,
     /// Answer every request with this status (outage simulation).
     status_override: Option<u16>,
+    /// The same, for requests of one object only: listings still answer.
+    object_status_override: Option<u16>,
     /// `(method, key)` of each object request, in order.
     log: Vec<(String, String)>,
 }
@@ -141,6 +143,12 @@ impl FakeS3 {
         self.shared.inner.lock().unwrap().status_override = status;
     }
 
+    /// Answers every request of a single object with `status`, while
+    /// listings keep working (`None`: back to normal).
+    pub fn set_object_status_override(&self, status: Option<u16>) {
+        self.shared.inner.lock().unwrap().object_status_override = status;
+    }
+
     /// `(method, key)` of each object request so far.
     pub fn log(&self) -> Vec<(String, String)> {
         self.shared.inner.lock().unwrap().log.clone()
@@ -170,10 +178,22 @@ fn error(status: StatusCode, code: &str) -> Response {
 
 fn override_status(shared: &Shared) -> Option<Response> {
     let status = shared.inner.lock().unwrap().status_override?;
-    Some(error(
+    Some(overridden(status))
+}
+
+fn override_object_status(shared: &Shared) -> Option<Response> {
+    let status = {
+        let inner = shared.inner.lock().unwrap();
+        inner.status_override.or(inner.object_status_override)?
+    };
+    Some(overridden(status))
+}
+
+fn overridden(status: u16) -> Response {
+    error(
         StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
         "Override",
-    ))
+    )
 }
 
 fn etag(data: &[u8]) -> String {
@@ -288,7 +308,7 @@ async fn object_route(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Some(r) = override_status(&shared) {
+    if let Some(r) = override_object_status(&shared) {
         return r;
     }
     if bucket != shared.bucket {

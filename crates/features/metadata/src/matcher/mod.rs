@@ -791,9 +791,86 @@ pub(crate) fn outcome_for_candidate(
     }
 }
 
-/// Groups a batch of paths by [`anchor_for`], resolves one head file per anchor group,
-/// and reuses that match verdict across tail files while re-parsing each tail's own
-/// season/episode metadata (`Mydia.Library.BatchMatcher`).
+/// A file of a batch with what its path says.
+struct BatchFile {
+    index: usize,
+    path: String,
+    parsed: ParsedPathInfo,
+}
+
+/// Files that may share a lookup.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum GroupKey {
+    /// The versions of one film in one folder.
+    Movie {
+        folder: String,
+        title: String,
+        year: Option<i32>,
+        external_id: Option<(&'static str, String)>,
+    },
+    /// The folder [`anchor_for`] says names a show, relative to the library.
+    Show(String),
+    /// Matched by itself.
+    File(String),
+}
+
+fn group_key(path: &str, parsed: &ParsedPathInfo, library_root: &str) -> GroupKey {
+    if parsed.media_type == Some(MediaKind::Movie) {
+        let title = parsed.title.as_deref().map(match_key).unwrap_or_default();
+        return match path.rsplit_once('/') {
+            Some((folder, _)) if !title.is_empty() => GroupKey::Movie {
+                folder: folder.to_owned(),
+                title,
+                year: parsed.year,
+                external_id: parsed
+                    .external_provider
+                    .map(Provider::as_str)
+                    .zip(parsed.external_id.clone()),
+            },
+            _ => GroupKey::File(path.to_owned()),
+        };
+    }
+    let anchor = anchor_for(path, library_root);
+    if anchor.anchor_path.is_empty() {
+        GroupKey::File(path.to_owned())
+    } else {
+        GroupKey::Show(anchor.anchor_path)
+    }
+}
+
+/// Whether the match found for `head` holds for `tail`, a file of the same
+/// group: nothing in its own name or folders says it is something else.
+fn shares_match(head: &ParsedPathInfo, tail: &ParsedPathInfo) -> bool {
+    if head.media_type != tail.media_type && tail.media_type.is_some() {
+        return false;
+    }
+    if tail.year.is_some() && tail.year != head.year {
+        return false;
+    }
+    if tail.external_id.is_some()
+        && (&tail.external_id, tail.external_provider)
+            != (&head.external_id, head.external_provider)
+    {
+        return false;
+    }
+    let (Some(head_title), Some(tail_title)) = (&head.title, &tail.title) else {
+        return tail.title.is_none();
+    };
+    let (head_title, tail_title) = (match_key(head_title), match_key(tail_title));
+    // "Quiet Harbor - 03": a file of no known type keeps its number in the
+    // title.
+    head_title == tail_title
+        || (tail.media_type.is_none()
+            && tail_title.trim_end_matches(|c: char| c.is_ascii_digit()) == head_title)
+}
+
+/// Matches a batch of files with as few lookups as their paths allow
+/// (`Mydia.Library.BatchMatcher`): the versions of a film in one folder share
+/// one, and the files of a show share one as long as their own title, year
+/// and external id agree with it. Every file keeps its own season and
+/// episodes. Elixir gave the first file's match to every file whose anchor
+/// folder normalized to the same name, so a folder of different films, or a
+/// film and its remake, became one.
 #[derive(Clone)]
 pub struct BatchMatcher {
     matcher: MetadataMatcher,
@@ -808,13 +885,37 @@ impl BatchMatcher {
         }
     }
 
-    fn group_key(path: &str, library_root: &str) -> String {
-        let anchor = anchor_for(path, library_root);
-        if anchor.anchor_path.is_empty() || anchor.cluster_key == "__root__" {
-            path.to_owned()
-        } else {
-            anchor.cluster_key
+    /// Matches the files of one group, first the ones that say most about
+    /// themselves, and reuses a verdict for the files it holds for.
+    async fn match_group(
+        matcher: &MetadataMatcher,
+        mut files: Vec<BatchFile>,
+        library: (&str, &str),
+        tv_provider: Option<Provider>,
+    ) -> Vec<(usize, Result<MatchResult, MatchError>)> {
+        files.sort_by_key(|file| (file.parsed.media_type.is_none(), file.parsed.year.is_none()));
+        let mut verdicts: Vec<(ParsedPathInfo, Result<MatchResult, MatchError>)> = Vec::new();
+        let mut out = Vec::with_capacity(files.len());
+        for file in files {
+            let known = verdicts
+                .iter()
+                .find(|(head, _)| shares_match(head, &file.parsed));
+            let verdict = if let Some((_, verdict)) = known {
+                verdict.clone().map(|found| MatchResult {
+                    parsed: file.parsed,
+                    ..found
+                })
+            } else {
+                let (root, kind) = library;
+                let verdict = matcher
+                    .match_file(&file.path, root, kind, tv_provider)
+                    .await;
+                verdicts.push((file.parsed, verdict.clone()));
+                verdict
+            };
+            out.push((file.index, verdict));
         }
+        out
     }
 
     /// Matches `candidates` for `library_path`, returning one `Result` per input candidate
@@ -829,46 +930,31 @@ impl BatchMatcher {
             return Vec::new();
         }
 
-        let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (idx, c) in candidates.iter().enumerate() {
-            let key = Self::group_key(&c.absolute_path, &library_path.path);
-            groups.entry(key).or_default().push(idx);
+        let (root, kind) = (&library_path.path, &library_path.r#type);
+        let mut groups: BTreeMap<GroupKey, Vec<BatchFile>> = BTreeMap::new();
+        for (index, candidate) in candidates.iter().enumerate() {
+            let path = candidate.absolute_path.clone();
+            let parsed = parse_candidate_path(&path, root, kind);
+            groups
+                .entry(group_key(&path, &parsed, root))
+                .or_default()
+                .push(BatchFile {
+                    index,
+                    path,
+                    parsed,
+                });
         }
 
         let sem = Arc::new(Semaphore::new(self.max_concurrency));
         let mut join_set = JoinSet::new();
 
-        for (_key, indices) in groups {
+        for files in groups.into_values() {
             let permit = Arc::clone(&sem);
             let matcher = self.matcher.clone();
-            let root = library_path.path.clone();
-            let lib_type = library_path.r#type.clone();
-            let paths: Vec<(usize, String)> = indices
-                .into_iter()
-                .map(|i| (i, candidates[i].absolute_path.clone()))
-                .collect();
+            let (root, kind) = (root.clone(), kind.clone());
             join_set.spawn(async move {
                 let _acquired = permit.acquire().await;
-                let mut out = Vec::with_capacity(paths.len());
-                let Some(((head_idx, head_path), tail)) = paths.split_first() else {
-                    return out;
-                };
-                let head_res = matcher
-                    .match_file(head_path, &root, &lib_type, tv_provider)
-                    .await;
-                out.push((*head_idx, head_res.clone()));
-                for (tail_idx, tail_path) in tail {
-                    let reused = match &head_res {
-                        Ok(found) => {
-                            let mut copy = found.clone();
-                            copy.parsed = parse_candidate_path(tail_path, &root, &lib_type);
-                            Ok(copy)
-                        }
-                        Err(err) => Err(err.clone()),
-                    };
-                    out.push((*tail_idx, reused));
-                }
-                out
+                Self::match_group(&matcher, files, (&root, &kind), tv_provider).await
             });
         }
 
