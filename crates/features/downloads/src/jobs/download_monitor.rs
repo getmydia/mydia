@@ -14,7 +14,8 @@ use chrono::{DateTime, Utc};
 use mydia_core::error_report::ErrorReporter;
 use mydia_events::activity::Severity;
 use mydia_indexers::backoff::SearchBackoffs;
-use mydia_jobs::{Job, NewJob, Outcome, Unique, UniqueStates, Worker, WorkerDef};
+use mydia_jobs::{Job, Outcome, Worker, WorkerDef};
+use mydia_library::imports::MEDIA_IMPORT;
 use sea_orm::Set;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -22,7 +23,9 @@ use uuid::Uuid;
 use crate::client_removal::RemovalResult;
 use crate::clients::{adapter_for, helpers};
 use crate::entities::downloads;
+use crate::error::DownloadsError;
 use crate::history::ListDownloads;
+use crate::import_jobs::{is_for_download, whole_import_args};
 use crate::jobs::DOWNLOAD_MONITOR;
 use crate::model::DownloadView;
 use crate::queue::RejectEvent;
@@ -56,25 +59,7 @@ impl DownloadMonitor {
     }
 
     async fn enqueue_media_import(&self, download: &downloads::Model, save_path: Option<&str>) {
-        let save_path = save_path.map_or(Value::Null, |path| Value::String(path.to_owned()));
-        let job = NewJob::new(
-            "Mydia.Jobs.MediaImport",
-            json!({
-                "download_id": download.id.0,
-                "save_path": save_path,
-                "cleanup_client": true,
-                "use_hardlinks": true,
-                "partial": false,
-            }),
-        )
-        .queue("default")
-        .max_attempts(1000)
-        .unique(
-            Unique::new()
-                .period(600)
-                .keys(&["download_id", "partial"])
-                .states(UniqueStates::Incomplete),
-        );
+        let job = MEDIA_IMPORT.new_job(whole_import_args(download.id.0, save_path));
         if let Err(error) = self.downloads.jobs.insert(job).await {
             tracing::error!(
                 download_id = %download.id.0,
@@ -570,6 +555,20 @@ impl DownloadMonitor {
         if row.removal_requested_at.is_some() {
             return;
         }
+        // An import a stopped server left behind may carry the files the
+        // operator matched by hand.
+        let args = match self.downloads.jobs.stranded_jobs(MEDIA_IMPORT.name).await {
+            Ok(jobs) => jobs
+                .into_iter()
+                .rfind(|job| is_for_download(job, id))
+                .map_or_else(|| whole_import_args(id, None), |job| job.args),
+            Err(error) => {
+                tracing::warn!(download_id = %id, %error, "Could not look for a lost import");
+                return;
+            }
+        };
+        let retry_at = mydia_db::types::UtcSeconds::new(now);
+        let failed_before = row.import_failed_at.is_some();
         let hours_stuck = row
             .completed_at
             .as_ref()
@@ -577,16 +576,28 @@ impl DownloadMonitor {
         let message = format!(
             "Import stalled - download completed {hours_stuck} hour(s) ago but import never ran. This may indicate the import job failed silently or was never scheduled. A new import will be attempted automatically."
         );
-        let Ok(updated) = self
+        let queued = self
             .downloads
-            .update_download(row.clone(), |active| {
-                active.import_failed_at = Set(Some(mydia_db::types::UtcSeconds::new(now)));
-                active.import_last_error = Set(Some(message.clone()));
+            .replace_download_job(row, &MEDIA_IMPORT, args, |active| {
+                active.import_next_retry_at = Set(Some(retry_at));
+                if !failed_before {
+                    active.import_failed_at = Set(Some(retry_at));
+                    active.import_last_error = Set(Some(message.clone()));
+                }
             })
-            .await
-        else {
-            return;
+            .await;
+        let updated = match queued {
+            Ok(updated) => updated,
+            Err(DownloadsError::Conflict(_)) => return,
+            Err(error) => {
+                tracing::error!(download_id = %id, %error, "Failed to restart a stuck import");
+                return;
+            }
         };
+        if failed_before {
+            tracing::warn!(download_id = %id, "Restarted an import whose retry was overdue");
+            return;
+        }
         self.downloads
             .emit_download_event(
                 "download.failed",
@@ -597,7 +608,6 @@ impl DownloadMonitor {
                 json!({ "error_message": message }),
             )
             .await;
-        self.enqueue_media_import(&updated, None).await;
     }
 
     async fn update_progress(
@@ -877,6 +887,16 @@ fn collect_completed(view: &DownloadView) -> bool {
             || (view.status == "paused" && view.progress >= 100.0))
 }
 
+/// A failure the client reports that nothing has recorded yet. Once the
+/// download completed, its import owns the row: the torrent may well be in
+/// error because its files were moved into the library.
+fn client_failed(view: &DownloadView) -> bool {
+    view.status == "failed"
+        && view.error_message.is_none()
+        && view.db_completed_at.is_none()
+        && view.imported_at.is_none()
+}
+
 #[mydia_jobs::async_trait]
 impl Worker for DownloadMonitor {
     fn def(&self) -> &WorkerDef {
@@ -918,7 +938,7 @@ impl Worker for DownloadMonitor {
             .collect();
         let failed: Vec<(Uuid, Option<String>, Option<String>)> = views
             .iter()
-            .filter(|view| view.status == "failed" && view.error_message.is_none())
+            .filter(|view| client_failed(view))
             .map(|view| {
                 (
                     view.id,

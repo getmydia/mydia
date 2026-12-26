@@ -272,8 +272,20 @@ impl Jobs {
     /// are not among them.
     pub async fn live_jobs(&self, worker: &str) -> Result<Vec<Job>, JobsError> {
         let mut jobs = sql::unfinished(self.db.conn(), worker).await?;
-        jobs.retain(|job| job.state != JobState::Executing || self.is_running(job.id));
+        jobs.retain(|job| !self.is_stranded(job));
         Ok(jobs)
+    }
+
+    /// The `executing` rows of `worker` a stopped server left behind, oldest
+    /// first: the unfinished jobs [`Jobs::live_jobs`] leaves out.
+    pub async fn stranded_jobs(&self, worker: &str) -> Result<Vec<Job>, JobsError> {
+        let mut jobs = sql::unfinished(self.db.conn(), worker).await?;
+        jobs.retain(|job| self.is_stranded(job));
+        Ok(jobs)
+    }
+
+    fn is_stranded(&self, job: &Job) -> bool {
+        job.state == JobState::Executing && !self.is_running(job.id)
     }
 
     /// One job by id.

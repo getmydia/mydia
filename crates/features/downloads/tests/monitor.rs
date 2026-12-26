@@ -559,6 +559,142 @@ async fn download_monitor_flags_stuck_download_and_enqueues_retry() {
 }
 
 #[tokio::test]
+async fn download_monitor_restarts_only_lost_imports() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let hours_ago = |hours| UtcSeconds::new(ctx.clock.now() - Duration::hours(hours));
+        let failed = async |title: &str, retry_at: Option<UtcSeconds>| {
+            let row = service
+                .create_download(mydia_downloads::history::NewDownload {
+                    title: title.to_owned(),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            service
+                .update_download(row, |active| {
+                    active.completed_at = Set(Some(hours_ago(9)));
+                    active.import_failed_at = Set(Some(hours_ago(8)));
+                    active.import_last_error = Set(Some("disk full".to_owned()));
+                    active.import_next_retry_at = Set(retry_at);
+                })
+                .await
+                .unwrap()
+                .id
+                .0
+        };
+        let import = async |id: uuid::Uuid, file: &str| {
+            let args = json!({
+                "download_id": id,
+                "partial": false,
+                "target_files": [{"path": file, "episode_id": null}],
+            });
+            let job = mydia_library::imports::MEDIA_IMPORT.new_job(args);
+            ctx.jobs.insert(job).await.unwrap().job.id
+        };
+        let overdue = failed("Overdue", Some(hours_ago(5))).await;
+        let died = failed("Died", Some(hours_ago(5))).await;
+        let waiting = failed("Waiting", Some(hours_ago(5))).await;
+        let due_soon = failed("Due", Some(hours_ago(0))).await;
+        let given_up = failed("Given up", None).await;
+        // The server stopped while this one ran.
+        let dead = import(died, "/dl/chosen.mkv").await;
+        let sql = format!("UPDATE oban_jobs SET state = 'executing' WHERE id = {dead}");
+        execute_all(ctx.db.db(), &[&sql]).await;
+        import(waiting, "/dl/waiting.mkv").await;
+
+        let mut activity = ctx
+            .events
+            .subscribe::<mydia_events::activity::ActivityRecord>();
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        // The restarted imports wait, so the next poll leaves them alone.
+        for _ in 0..2 {
+            assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+        }
+
+        let imports: Vec<(Value, String, Value)> = job_rows(&ctx.db)
+            .await
+            .into_iter()
+            .filter(|(worker, _, _, _)| worker == "Mydia.Jobs.MediaImport")
+            .map(|(_, _, state, args)| (args["download_id"].clone(), state, args))
+            .collect();
+        let of = |id: uuid::Uuid| -> Vec<&str> {
+            imports
+                .iter()
+                .filter(|(download, _, _)| *download == json!(id))
+                .map(|(_, state, _)| state.as_str())
+                .collect()
+        };
+        assert_eq!(of(overdue), ["available"], "{backend:?}");
+        assert_eq!(of(died), ["cancelled", "available"], "{backend:?}");
+        assert_eq!(of(waiting), ["available"], "{backend:?}");
+        assert!(of(due_soon).is_empty(), "{backend:?}");
+        assert!(of(given_up).is_empty(), "{backend:?}");
+        // The files the operator had chosen are still the ones to import.
+        let restarted = imports
+            .iter()
+            .rfind(|(download, _, _)| *download == json!(died));
+        assert_eq!(
+            restarted.unwrap().2["target_files"][0]["path"],
+            "/dl/chosen.mkv"
+        );
+        let row = service.get_download(overdue).await.unwrap().unwrap();
+        assert_eq!(row.import_last_error.as_deref(), Some("disk full"));
+        let kinds: Vec<_> = std::iter::from_fn(|| activity.try_recv().ok())
+            .map(|event| event.kind)
+            .collect();
+        assert!(
+            !kinds.iter().any(|kind| kind == "download.failed"),
+            "{backend:?} {kinds:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn download_monitor_keeps_a_finished_download_whose_torrent_errors() {
+    for backend in backends() {
+        let (url, _state) = spawn_mock(json!([torrent("moved", "Moved", 9, 1.0)])).await;
+        let ctx = ctx(backend).await;
+        add_transmission_config(&ctx, &url, false).await;
+        let service = &ctx.service;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Moved".to_owned(),
+                indexer: Some("TestIndexer".to_owned()),
+                metadata: Some(json!({"guid": "g-moved"})),
+                download_client: Some("mock-transmission".to_owned()),
+                download_client_id: Some("moved".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let now = UtcSeconds::new(ctx.clock.now());
+        service
+            .update_download(row.clone(), |active| {
+                active.completed_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+        let worker = DownloadMonitor::new(service.clone());
+        let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
+        assert_eq!(worker.perform(&job).await, Outcome::Ok, "{backend:?}");
+        let kept = service.get_download(row.id.0).await.unwrap();
+        let kept = kept.expect("the download is kept");
+        assert_eq!(kept.error_message, None, "{backend:?}");
+        assert!(
+            service
+                .list_blacklist(None, 10, 0)
+                .await
+                .unwrap()
+                .is_empty(),
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn download_monitor_soft_stalls_then_rejects_escalated_download() {
     for backend in backends() {
         let (url, mock) = spawn_mock(json!([torrent("stall", "Stall", 4, 0.5)])).await;
