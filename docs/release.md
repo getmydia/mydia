@@ -53,7 +53,7 @@ for f in mydia-server-*; do gh attestation verify "$f" --repo getmydia/mydia; do
 
 ### Server config for manual checks
 
-`mydia serve` refuses to start without `server.secret_key_base` and `server.guardian_secret_key` (at least 32 characters each), and `mydia service install` launches the service with `--config <absolute config/config.yml>` and no shell environment. Before running the binary or installing the service, create a config file in the unpacked folder (or pass an absolute `--config` path):
+`mydia service install` launches the service with `--config <absolute config/config.yml>` and no shell environment. Without keys, a new install generates them in `secrets.json` in the data root: check that at least once. To check your own keys instead, create a config file in the unpacked folder (or pass an absolute `--config` path):
 
 ```sh
 mkdir -p config

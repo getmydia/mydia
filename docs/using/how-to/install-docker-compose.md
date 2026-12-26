@@ -56,9 +56,9 @@ See [Get Mydia Running](../tutorials/get-mydia-running.md) for a minimal Docker 
 
 A production-ready setup with Mydia, Transmission (torrent client), and Prowlarr (indexer manager).
 
-The secret names below need Mydia 1.0 or later. Version 0.21 reads only
-`SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`: see
-[Deprecated Names](../reference/environment-variables.md#deprecated-names).
+Mydia 1.0 and later create their own secret keys on the first start. Version 0.21
+needs them [set by you](../reference/environment-variables.md#deprecated-names), as
+`SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`.
 
 ```yaml
 services:
@@ -69,10 +69,6 @@ services:
     image: ghcr.io/getmydia/mydia:latest
     container_name: mydia
     environment:
-      # --- Required Secrets (generate with: openssl rand -base64 48) ---
-      - SECRET_KEY=your-64-character-secret-key-here
-      - JWT_SECRET_KEY=your-64-character-jwt-secret-key-here
-
       # --- Container Settings ---
       - PUID=1000
       - PGID=1000
@@ -166,8 +162,6 @@ docker run -d \
   -e PUID=1000 \
   -e PGID=1000 \
   -e TZ=America/New_York \
-  -e SECRET_KEY=your-secret-key-here \
-  -e JWT_SECRET_KEY=your-jwt-secret-key-here \
   -e URL_HOST=localhost \
   -e PORT=4000 \
   -e MOVIES_PATH=/media/library/movies \
@@ -183,7 +177,7 @@ docker run -d \
 
 | Volume | Function |
 |:------:|----------|
-| `/config` | Application data, database, and configuration files |
+| `/config` | Application data, database, secret keys, and configuration files |
 | `/media` | Your media tree, mounted as a single volume |
 | `/data` | Optional. Downloads of the built-in torrent client (`/data/downloads`), and generated files such as thumbnails and uploaded posters (`/data/generated`) |
 
@@ -255,7 +249,7 @@ Use these values for `PUID` and `PGID` in your container configuration.
 ### Container Won't Start
 
 1. Check logs: `docker compose logs mydia`
-2. Verify required environment variables are set
+2. If the log names a missing secret key, restore `secrets.json`: see [Secret Keys](../reference/environment-variables.md#secret-keys)
 3. Check volume permissions
 
 ## Next Steps

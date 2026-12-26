@@ -2,19 +2,33 @@
 
 Reference of the environment variables Mydia supports.
 
-## Required Variables
+## Secret Keys
 
-| Variable | Description | Example |
+A new install needs no variables. Mydia creates its two secret keys on the first
+start and saves them in `secrets.json` in its [data folder](#container-configuration)
+(`/config` in the container), readable only by the user Mydia runs as.
+
+| Variable | Description | Default |
 |----------|-------------|---------|
-| `SECRET_KEY` | Secret that signs cookies, sign-in state and stream links | Generate with: `openssl rand -base64 48` |
-| `JWT_SECRET_KEY` | JWT signing key for authentication | Generate with: `openssl rand -base64 48` |
+| `SECRET_KEY` | Signs cookies, sign-in state and stream links, and encrypts two-factor secrets | Generated on the first start |
+| `JWT_SECRET_KEY` | Signs access tokens | Generated on the first start |
 
-Both must be set to a non-empty value of at least 32 characters, and Mydia
-refuses to start otherwise with an error naming the variable. Set-but-blank
-counts as unset. The commands above produce 64 characters.
-`JWT_SECRET_KEY` is required in its own right and is never inherited from
-`SECRET_KEY`.
+Set them yourself if you keep secrets elsewhere. For each key:
 
+1. A value you set, here or in the configuration file, is used. It needs at least 32
+   characters (`openssl rand -base64 48` makes 64), and Mydia refuses to start with a
+   shorter one. A blank value counts as unset.
+2. Otherwise the key in `secrets.json` is used.
+3. Otherwise a new install, one whose database has no users yet, gets a new key.
+4. Otherwise Mydia refuses to start and names the missing key. A new `SECRET_KEY`
+   would stop authenticator codes from working, and a new `JWT_SECRET_KEY` would
+   sign everyone out. Restore `secrets.json` from
+   [your backup](../how-to/backup-restore.md), or set the variable to its old value.
+
+If you set the keys today, keep them set. Mydia does not copy them to
+`secrets.json`.
+
+Mydia 0.21 and earlier generate nothing and need both keys.
 Before 1.0 these were `SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`. See
 [Deprecated Names](#deprecated-names).
 

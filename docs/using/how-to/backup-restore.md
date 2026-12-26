@@ -84,6 +84,20 @@ See [Updating Mydia](update-mydia.md) for the upgrade itself.
 
 ## Manual Backup and Restore
 
+### The secret keys
+
+Unless you set `SECRET_KEY` and `JWT_SECRET_KEY` yourself, Mydia generated them and
+keeps them in `secrets.json` in the config folder. Back that file up with the
+database, on PostgreSQL too, and keep the copy private: whoever has it can sign in
+as anyone. Without these keys Mydia refuses to start on a restored database, because
+new ones would sign everyone out and stop authenticator codes from working. See
+[Secret Keys](../reference/environment-variables.md#secret-keys).
+
+If the keys are lost for good, set both variables to
+[new values](../reference/environment-variables.md#secret-keys). Everyone then signs
+in again, and accounts with two-factor authentication need a recovery code or
+[a reset](manage-users.md#two-factor-authentication).
+
 ### SQLite
 
 These commands are for Docker Compose. Without Docker, stop and start Mydia as in
@@ -99,6 +113,9 @@ docker compose stop mydia
 
 # Copy the database file, with a timestamp so backups don't overwrite each other
 cp /path/to/config/mydia.db /path/to/backup/mydia_$(date +%Y%m%d).db
+
+# Copy the secret keys Mydia generated. There is no such file if you set them yourself
+cp -p /path/to/config/secrets.json /path/to/backup/
 
 # Start the container
 docker compose start mydia
@@ -118,6 +135,9 @@ docker compose stop mydia
 
 # Replace the database file with the backup
 cp /path/to/backup/mydia_20240101.db /path/to/config/mydia.db
+
+# Only if secrets.json is missing from the config folder
+cp -p /path/to/backup/secrets.json /path/to/config/
 
 # Remove any leftover write-ahead log, or SQLite will replay it over your restore
 rm -f /path/to/config/mydia.db-wal /path/to/config/mydia.db-shm
@@ -147,6 +167,9 @@ Restoring an older database under a newer Mydia just replays the migration you
 were trying to undo.
 
 ### PostgreSQL
+
+Copy `secrets.json` from the config folder as well (see
+[The secret keys](#the-secret-keys)).
 
 ```bash
 # Backup
