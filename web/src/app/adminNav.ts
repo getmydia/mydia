@@ -5,11 +5,11 @@ import { t } from "../i18n";
  * description, as Elixir's `MydiaWeb.AdminNav`. This one list drives the
  * sidebar's Admin hubs and the `AdminPage` header and tabs. Hubs:
  * **Configuration** holds acquisition levers, **Administration** work an
- * operator acts on, **System** the server itself.
+ * operator acts on, **System** the server itself, **Plugins** what they add.
  *
  * Labels are functions, never data, so they follow the active locale.
  */
-export type AdminHub = "configuration" | "administration" | "system";
+export type AdminHub = "configuration" | "administration" | "system" | "plugins";
 
 export type AdminPageKey =
   | "quality"
@@ -49,6 +49,7 @@ export const ADMIN_HUBS: readonly { key: AdminHub; icon: string }[] = [
   { key: "configuration", icon: "hero-adjustments-horizontal" },
   { key: "administration", icon: "hero-clipboard-document-check" },
   { key: "system", icon: "hero-server" },
+  { key: "plugins", icon: "hero-puzzle-piece" },
 ];
 
 /** Every admin page, grouped by hub, in sidebar order. */
@@ -121,7 +122,7 @@ export const ADMIN_PAGES: readonly AdminNavPage[] = [
     path: "/admin/remote-access",
     requires: "player",
   },
-  { key: "plugins", hub: "system", icon: "hero-puzzle-piece", path: "/admin/plugins" },
+  { key: "plugins", hub: "plugins", icon: "hero-puzzle-piece", path: "/admin/plugins" },
 ];
 
 /** The translated label of `hub`. */
@@ -133,6 +134,8 @@ export function hubLabel(hub: AdminHub): string {
       return t("Administration");
     case "system":
       return t("System");
+    case "plugins":
+      return t("Plugins");
   }
 }
 
@@ -232,7 +235,7 @@ export function pageDescription(key: AdminPageKey): string {
     case "remote_access":
       return t("Reach this server from the player outside your network");
     case "plugins":
-      return t("Sandboxed extensions and their capabilities");
+      return t("Add features to Mydia. Each plugin can only do what you approve.");
   }
 }
 
