@@ -6,7 +6,7 @@ import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
-import { ShowStatusBadge } from "../library/PosterCard";
+import { formatRuntime, ShowStatusBadge } from "../library/PosterCard";
 import { RAIL_CARD_FLUID } from "../library/Rails";
 import { formatDate } from "../library/SeasonList";
 import { SHOW_STATUS } from "../library/showStatus";
@@ -498,24 +498,6 @@ export function FoldingRailHeading({
       </h2>
     </div>
   );
-}
-
-function formatRuntime(
-  t: ReturnType<typeof useT>,
-  minutes: number | null | undefined,
-): string | null {
-  if (!minutes || minutes <= 0) {
-    return null;
-  }
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours > 0 && mins > 0) {
-    return t.pt("runtime", "%{hours}h %{mins}m", { hours, mins });
-  }
-  if (hours > 0) {
-    return t.pt("runtime", "%{hours}h", { hours });
-  }
-  return t.pt("runtime", "%{mins}m", { mins });
 }
 
 /**

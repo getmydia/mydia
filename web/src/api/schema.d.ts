@@ -11813,6 +11813,8 @@ export interface components {
             /** @description `metadata.content_rating`. */
             content_rating?: string | null;
             episode_count?: null | components["schemas"]["LibraryEpisodeCount"];
+            /** @description Genre names (`metadata.genres`). */
+            genres: string[];
             /** Format: uuid */
             id: string;
             /**
@@ -11832,6 +11834,11 @@ export interface components {
             progress?: null | components["schemas"]["LibraryProgress"];
             /** @description Distinct resolutions of the item's version files and its episodes'. */
             resolutions: string[];
+            /**
+             * Format: int64
+             * @description `metadata.runtime`, in minutes.
+             */
+            runtime?: number | null;
             show_status?: null | components["schemas"]["ShowStatus"];
             status: components["schemas"]["LibraryAvailability"];
             title: string;
@@ -11840,6 +11847,11 @@ export interface components {
              * @description Bytes on disk (an episode file counts once per linked episode).
              */
             total_size: number;
+            /**
+             * Format: double
+             * @description `metadata.vote_average` (0-10; 0 when nobody voted).
+             */
+            vote_average?: number | null;
             /** Format: int32 */
             year?: number | null;
         };
