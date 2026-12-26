@@ -1438,6 +1438,32 @@ async fn a_pack_of_owned_episodes_is_done() {
 }
 
 #[tokio::test]
+async fn a_pack_file_with_an_episode_the_show_lacks_is_not_skipped_as_owned() {
+    for backend in backends() {
+        let (e, show, episodes, first) = show_download(backend, 1, json!({})).await;
+        e.importer.set_files(vec![write_source(
+            &e,
+            "Quiet.Harbor.S01E01.720p.mkv",
+            b"owned",
+        )]);
+        assert_eq!(e.full_import(first, 1).await, Outcome::Ok);
+
+        let pack = Uuid::new_v4();
+        let mut download = record(pack, Some(show), None);
+        download.metadata = Some(json!({"season_pack": true, "season_number": 1}));
+        e.set_record(download);
+        e.importer.set_files(vec![write_source(
+            &e,
+            "Quiet.Harbor.S01E01E02.1080p.mkv",
+            b"both",
+        )]);
+        assert_eq!(e.full_import(pack, 1).await, Outcome::Ok);
+        assert_eq!(e.placed().await.len(), 2, "{backend:?}");
+        assert_eq!(e.linked_episodes().await, strings(&episodes));
+    }
+}
+
+#[tokio::test]
 async fn a_pack_replaces_an_episode_whose_library_file_is_gone() {
     for backend in backends() {
         let pack = json!({"season_pack": true, "season_number": 1, "episode_count": 2});

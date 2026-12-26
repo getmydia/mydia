@@ -900,6 +900,8 @@ async fn owned_pack_file(
 /// Where a file goes and the episodes it covers, the first one its primary.
 struct Target {
     episodes: Vec<episodes::Model>,
+    /// The file names an episode the show does not have.
+    unknown_episodes: bool,
     dest_dir: String,
 }
 
@@ -1003,6 +1005,7 @@ async fn resolve_target(
             if let Some(primary) = found.first() {
                 let dest_dir = season_dir(lib, show, library_path, primary).await?;
                 return Ok(TargetResolution::Resolved(Target {
+                    unknown_episodes: found.len() < wanted.len(),
                     episodes: found,
                     dest_dir,
                 }));
@@ -1024,6 +1027,7 @@ async fn resolve_target(
     }
     Ok(TargetResolution::Resolved(Target {
         episodes: ctx.episode.clone().into_iter().collect(),
+        unknown_episodes: false,
         dest_dir: paths::build_destination_path(lib, ctx, library_path).await?,
     }))
 }
@@ -1042,8 +1046,11 @@ async fn import_file(
         TargetResolution::Unresolved(info) => return Ok(FileOutcome::Unresolved(info).into()),
     };
     let episode_ids: Vec<Uuid> = target.episodes.iter().map(|e| e.id.0).collect();
+    // A file with an episode the show does not have yet may be the only copy
+    // of it, so it is placed whatever the library has of the others.
     if is_season_pack(ctx)
         && !upgrade_download(ctx)
+        && !target.unknown_episodes
         && !episode_ids.is_empty()
         && let Some(outcome) = owned_pack_file(lib, ctx, file, &episode_ids, library_path).await?
     {
@@ -1535,6 +1542,7 @@ pub(crate) async fn place_target(
             Some(episode) => covered_episodes(lib, ctx, &file, episode).await?,
             None => Vec::new(),
         },
+        unknown_episodes: false,
         dest_dir,
     };
     place_and_link(lib, ctx, &file, &target, library_path, args).await
