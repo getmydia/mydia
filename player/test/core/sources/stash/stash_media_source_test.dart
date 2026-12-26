@@ -190,6 +190,29 @@ void main() {
     expect(b.server.operations.last.$1, 'ResetPlayCount');
   });
 
+  test('a finished scene leaves Continue Watching', () async {
+    final b = build();
+    const ref = ItemRef(sourceId: sid, kind: ItemKind.video, externalId: '2');
+    List<Object?> resumes() => [
+      for (final (name, vars) in b.server.operations)
+        if (name == 'SaveActivity') vars['resume_time'],
+    ];
+
+    await b.source.as<WatchedState>()!.setWatched(ref, true);
+    expect(resumes(), [0]);
+
+    final sync = b.source.as<ProgressSync>()!;
+    for (final position in [95, 99]) {
+      await sync.pushProgress(
+        ref,
+        positionSeconds: position,
+        durationSeconds: 100,
+        watched: true,
+      );
+    }
+    expect(resumes(), [0, 95, 0]);
+  });
+
   test(
     'pushProgress throws when the answer carries no mutation result',
     () async {

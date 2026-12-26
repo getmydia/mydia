@@ -20,6 +20,15 @@ import 'stash_client.dart';
 import 'stash_documents.dart';
 import 'stash_mapping.dart';
 
+/// The resume point to save for [positionSeconds]: none from 98% on, the
+/// mark Stash's own player uses. A scene with one stays in Continue Watching.
+double stashResumeTime({
+  required int positionSeconds,
+  required int durationSeconds,
+}) => durationSeconds > 0 && positionSeconds / durationSeconds >= 0.98
+    ? 0
+    : positionSeconds.toDouble();
+
 class StashMediaSource extends MediaSource
     implements
         WatchedState,
@@ -67,7 +76,10 @@ class StashMediaSource extends MediaSource
   }) async {
     final saved = await client.query(stashSaveActivity, {
       'id': ref.externalId,
-      'resume_time': positionSeconds.toDouble(),
+      'resume_time': stashResumeTime(
+        positionSeconds: positionSeconds,
+        durationSeconds: durationSeconds,
+      ),
       'playDuration': 0.0,
     });
     _requireResult(saved, 'sceneSaveActivity');
@@ -350,10 +362,14 @@ class StashMediaSource extends MediaSource
       _shelf(SequenceOrigin.search, query: query);
 
   @override
-  Future<void> setWatched(ItemRef ref, bool watched) => client.query(
-    watched ? stashAddPlay : stashResetPlayCount,
-    {'id': ref.externalId},
-  );
+  Future<void> setWatched(ItemRef ref, bool watched) async {
+    // Adding a play leaves the resume point, and with it the scene in
+    // Continue Watching.
+    if (watched) await removeFromContinueWatching(ref);
+    await client.query(watched ? stashAddPlay : stashResetPlayCount, {
+      'id': ref.externalId,
+    });
+  }
 
   @override
   Future<List<ItemSummary>> continueWatching() =>
