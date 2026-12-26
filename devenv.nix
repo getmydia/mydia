@@ -121,6 +121,8 @@ in
     # (scripts/test-postgres-url) and says so, or warns that they run on SQLite
     # only; MYDIA_REQUIRE_POSTGRES=1 makes a missing server a failure.
     MYDIA_TEST_POSTGRES_URL = "postgres://postgres@127.0.0.1:${toString pgPort}/postgres";
+    # A missing ffmpeg fails the tests that need it instead of skipping them.
+    MYDIA_REQUIRE_FFMPEG = "1";
     # Bare `psql` opens the dev database (devenv sets PGHOST and PGPORT).
     PGUSER = "postgres";
     PGDATABASE = "mydia_dev";
@@ -370,14 +372,17 @@ in
     # it answers, otherwise another worktree's answering server, otherwise a
     # loud warning that they will run on SQLite only. scripts/test-postgres-url
     # makes the choice (an explicit non-worktree URL is never replaced).
+    # Postgres refuses to run as root, as cloud sessions do.
+    __mydia_start="devenv up -d postgres"
+    [ "$(id -u)" != 0 ] || __mydia_start="scripts/cloud-postgres"
     __mydia_pg="$("$DEVENV_ROOT/scripts/test-postgres-url" 2>/dev/null || true)"
     if [ -n "$__mydia_pg" ] && [ "$__mydia_pg" != "$MYDIA_TEST_POSTGRES_URL" ]; then
-      echo "mydia: no Postgres on this worktree's port $MYDIA_PG_PORT; using $__mydia_pg (start this worktree's with: devenv up -d postgres)" >&2
+      echo "mydia: no Postgres on this worktree's port $MYDIA_PG_PORT; using $__mydia_pg (start this worktree's with: $__mydia_start)" >&2
       export MYDIA_TEST_POSTGRES_URL="$__mydia_pg"
     elif [ -z "$__mydia_pg" ]; then
-      echo "mydia: WARNING: no Postgres answers at $MYDIA_TEST_POSTGRES_URL; database tests will run on SQLite only (start one with: devenv up -d postgres)" >&2
+      echo "mydia: WARNING: no Postgres answers at $MYDIA_TEST_POSTGRES_URL; database tests will run on SQLite only (start one with: $__mydia_start)" >&2
     fi
-    unset __mydia_pg
+    unset __mydia_pg __mydia_start
     # @playwright/test must match nixpkgs' browsers exactly.
     __locked="$(grep -oE "'@playwright/test@[^']+'" "$DEVENV_ROOT/web/pnpm-lock.yaml" 2>/dev/null | head -n1 | sed -E "s/.*@([^']+)'/\1/")"
     if [ -n "$__locked" ] && [ "$__locked" != "$MYDIA_NIX_PLAYWRIGHT_VERSION" ]; then

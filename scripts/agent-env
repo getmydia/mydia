@@ -66,7 +66,10 @@ pg_url="$("${DEVENV_ROOT-}/scripts/test-postgres-url" 2>/dev/null || true)"
 if [ -n "$pg_url" ]; then
   pg_note="Postgres at $pg_url (MYDIA_TEST_POSTGRES_URL)"
 else
-  pg_note="WARNING: no Postgres answers at ${MYDIA_TEST_POSTGRES_URL:-unset}; database tests will run on SQLite only (start one with: devenv up -d postgres)"
+  # Postgres refuses to run as root, as cloud sessions do.
+  pg_start="devenv up -d postgres"
+  [ "$(id -u)" != 0 ] || pg_start="scripts/cloud-postgres"
+  pg_note="WARNING: no Postgres answers at ${MYDIA_TEST_POSTGRES_URL:-unset}; database tests will run on SQLite only (start one with: $pg_start)"
 fi
 echo "devenv loaded: $(rustc --version 2>/dev/null | cut -d' ' -f1-2), PORT=${PORT-?}, $pg_note"
-unset pg_url pg_note
+unset pg_url pg_note pg_start
