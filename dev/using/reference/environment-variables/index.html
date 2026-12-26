@@ -1707,10 +1707,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#required-variables" class="md-nav__link">
+  <a href="#secret-keys" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Required Variables
+        Secret Keys
       
     </span>
   </a>
@@ -3809,10 +3809,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#required-variables" class="md-nav__link">
+  <a href="#secret-keys" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Required Variables
+        Secret Keys
       
     </span>
   </a>
@@ -4228,34 +4228,47 @@
 
 <h1 id="environment-variables-reference">Environment Variables Reference</h1>
 <p>Reference of the environment variables Mydia supports.</p>
-<h2 id="required-variables">Required Variables</h2>
+<h2 id="secret-keys">Secret Keys</h2>
+<p>A new install needs no variables. Mydia creates its two secret keys on the first
+start and saves them in <code>secrets.json</code> in its <a href="#container-configuration">data folder</a>
+(<code>/config</code> in the container), readable only by the user Mydia runs as.</p>
 <table>
 <thead>
 <tr>
 <th>Variable</th>
 <th>Description</th>
-<th>Example</th>
+<th>Default</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>SECRET_KEY</code></td>
-<td>Secret that signs cookies, sign-in state and stream links</td>
-<td>Generate with: <code>openssl rand -base64 48</code></td>
+<td>Signs cookies, sign-in state and stream links, and encrypts two-factor secrets</td>
+<td>Generated on the first start</td>
 </tr>
 <tr>
 <td><code>JWT_SECRET_KEY</code></td>
-<td>JWT signing key for authentication</td>
-<td>Generate with: <code>openssl rand -base64 48</code></td>
+<td>Signs access tokens</td>
+<td>Generated on the first start</td>
 </tr>
 </tbody>
 </table>
-<p>Both must be set to a non-empty value of at least 32 characters, and Mydia
-refuses to start otherwise with an error naming the variable. Set-but-blank
-counts as unset. The commands above produce 64 characters.
-<code>JWT_SECRET_KEY</code> is required in its own right and is never inherited from
-<code>SECRET_KEY</code>.</p>
-<p>Before 1.0 these were <code>SECRET_KEY_BASE</code> and <code>GUARDIAN_SECRET_KEY</code>. See
+<p>Set them yourself if you keep secrets elsewhere. For each key:</p>
+<ol>
+<li>A value you set, here or in the configuration file, is used. It needs at least 32
+   characters (<code>openssl rand -base64 48</code> makes 64), and Mydia refuses to start with a
+   shorter one. A blank value counts as unset.</li>
+<li>Otherwise the key in <code>secrets.json</code> is used.</li>
+<li>Otherwise a new install, one whose database has no users yet, gets a new key.</li>
+<li>Otherwise Mydia refuses to start and names the missing key. A new <code>SECRET_KEY</code>
+   would stop authenticator codes from working, and a new <code>JWT_SECRET_KEY</code> would
+   sign everyone out. Restore <code>secrets.json</code> from
+   <a href="../../how-to/backup-restore/">your backup</a>, or set the variable to its old value.</li>
+</ol>
+<p>If you set the keys today, keep them set. Mydia does not copy them to
+<code>secrets.json</code>.</p>
+<p>Mydia 0.21 and earlier generate nothing and need both keys.
+Before 1.0 these were <code>SECRET_KEY_BASE</code> and <code>GUARDIAN_SECRET_KEY</code>. See
 <a href="#deprecated-names">Deprecated Names</a>.</p>
 <h2 id="container-configuration">Container Configuration</h2>
 <table>

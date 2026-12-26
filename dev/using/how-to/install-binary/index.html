@@ -3638,55 +3638,40 @@ a user for it. On an arm64 machine, change the first line to
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>sudo<span class="w"> </span>mv<span class="w"> </span><span class="s2">"/opt/mydia-server-linux-</span><span class="nv">$ARCH</span><span class="s2">"</span><span class="w"> </span>/opt/mydia
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>sudo<span class="w"> </span>useradd<span class="w"> </span>--system<span class="w"> </span>--home-dir<span class="w"> </span>/var/lib/mydia<span class="w"> </span>--shell<span class="w"> </span>/usr/sbin/nologin<span class="w"> </span>mydia
 </code></pre></div>
-<p>Generate the two secrets Mydia needs. Keep this file: new secrets sign everyone
-out.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sudo<span class="w"> </span>tee<span class="w"> </span>/etc/mydia.env<span class="w"> </span>&gt;/dev/null<span class="w"> </span><span class="s">&lt;&lt;EOF</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="s">SECRET_KEY=$(openssl rand -hex 64)</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="s">JWT_SECRET_KEY=$(openssl rand -hex 32)</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="s">EOF</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>sudo<span class="w"> </span>chmod<span class="w"> </span><span class="m">600</span><span class="w"> </span>/etc/mydia.env
-</code></pre></div>
-<p>Then create <code>/etc/systemd/system/mydia.service</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[Unit]</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="na">Description</span><span class="o">=</span><span class="s">Mydia</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="na">Wants</span><span class="o">=</span><span class="s">network-online.target</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="na">After</span><span class="o">=</span><span class="s">network-online.target</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">[Service]</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="na">User</span><span class="o">=</span><span class="s">mydia</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="na">StateDirectory</span><span class="o">=</span><span class="s">mydia</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="na">WorkingDirectory</span><span class="o">=</span><span class="s">/var/lib/mydia</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="na">Environment</span><span class="o">=</span><span class="s">MYDIA_DATA_DIR=/var/lib/mydia</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="na">Environment</span><span class="o">=</span><span class="s">MYDIA_GENERATED_DIR=/var/lib/mydia/generated</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="na">Environment</span><span class="o">=</span><span class="s">DATABASE_PATH=/var/lib/mydia/mydia.db</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="na">EnvironmentFile</span><span class="o">=</span><span class="s">/etc/mydia.env</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="na">ExecStart</span><span class="o">=</span><span class="s">/opt/mydia/mydia serve</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="na">Restart</span><span class="o">=</span><span class="s">on-failure</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="k">[Install]</span>
-<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
+<p>Create <code>/etc/systemd/system/mydia.service</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[Unit]</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="na">Description</span><span class="o">=</span><span class="s">Mydia</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="na">Wants</span><span class="o">=</span><span class="s">network-online.target</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="na">After</span><span class="o">=</span><span class="s">network-online.target</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="k">[Service]</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="na">User</span><span class="o">=</span><span class="s">mydia</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="na">StateDirectory</span><span class="o">=</span><span class="s">mydia</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="na">WorkingDirectory</span><span class="o">=</span><span class="s">/var/lib/mydia</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="na">Environment</span><span class="o">=</span><span class="s">MYDIA_DATA_DIR=/var/lib/mydia</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="na">Environment</span><span class="o">=</span><span class="s">MYDIA_GENERATED_DIR=/var/lib/mydia/generated</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="na">Environment</span><span class="o">=</span><span class="s">DATABASE_PATH=/var/lib/mydia/mydia.db</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="na">ExecStart</span><span class="o">=</span><span class="s">/opt/mydia/mydia serve</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="na">Restart</span><span class="o">=</span><span class="s">on-failure</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="k">[Install]</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
 </code></pre></div>
 <p>Start it, and give the <code>mydia</code> user access to your media folders:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>mydia
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>mydia
 </code></pre></div>
+<p>The database and the secret keys Mydia creates on the first start are in
+<code>/var/lib/mydia</code>.</p>
 <h2 id="macos">macOS</h2>
-<p>Unpack the archive somewhere it can stay, and write the two secrets to a
-configuration file beside it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>~/Applications
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>curl<span class="w"> </span>-L<span class="w"> </span>https://github.com/getmydia/mydia/releases/latest/download/mydia-server-macos-arm64.tar.gz<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="p">|</span><span class="w"> </span>tar<span class="w"> </span>-xz<span class="w"> </span>-C<span class="w"> </span>~/Applications
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nb">cd</span><span class="w"> </span>~/Applications/mydia-server-macos-arm64
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>config
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>cat<span class="w"> </span>&gt;<span class="w"> </span>config/config.yml<span class="w"> </span><span class="s">&lt;&lt;EOF</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="s">server:</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="s">  secret_key_base: "$(openssl rand -hex 64)"</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="s">  guardian_secret_key: "$(openssl rand -hex 32)"</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="s">EOF</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>chmod<span class="w"> </span><span class="m">600</span><span class="w"> </span>config/config.yml
+<p>Unpack the archive somewhere it can stay:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>~/Applications
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>curl<span class="w"> </span>-L<span class="w"> </span>https://github.com/getmydia/mydia/releases/latest/download/mydia-server-macos-arm64.tar.gz<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="p">|</span><span class="w"> </span>tar<span class="w"> </span>-xz<span class="w"> </span>-C<span class="w"> </span>~/Applications
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nb">cd</span><span class="w"> </span>~/Applications/mydia-server-macos-arm64
 </code></pre></div>
 <p>Run <code>./mydia serve</code> to try it, or install it as a service that starts when you
 log in:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>./mydia<span class="w"> </span>service<span class="w"> </span>install
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>./mydia<span class="w"> </span>service<span class="w"> </span>install
 </code></pre></div>
 <p>The database and everything else Mydia stores go to
 <code>~/Library/Application Support/mydia</code>, with the service's logs in <code>logs</code> there. The
@@ -3698,22 +3683,23 @@ folder directly under <code>C:\</code> is not one. The program is not signed yet
 may warn you the first time you run it.</p>
 <p>Open PowerShell as an administrator in the unpacked folder and write the two
 secrets to a configuration file. The <code>icacls</code> line lets only administrators and
-the service read it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">function</span> <span class="nb">New-Secret</span><span class="p">(</span><span class="nv">$bytes</span><span class="p">)</span> <span class="p">{</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>  <span class="nv">$b</span> <span class="p">=</span> <span class="nb">New-Object</span> <span class="n">byte</span><span class="p">[]</span> <span class="nv">$bytes</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>  <span class="no">[Security.Cryptography.RandomNumberGenerator]</span><span class="p">::</span><span class="n">Create</span><span class="p">().</span><span class="n">GetBytes</span><span class="p">(</span><span class="nv">$b</span><span class="p">)</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>  <span class="no">[BitConverter]</span><span class="p">::</span><span class="n">ToString</span><span class="p">(</span><span class="nv">$b</span><span class="p">)</span> <span class="o">-replace</span> <span class="s1">'-'</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="p">}</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Force</span> <span class="n">config</span> <span class="p">|</span> <span class="nb">Out-Null</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="n">icacls</span> <span class="n">config</span> <span class="p">/</span><span class="n">inheritance</span><span class="p">:</span><span class="nb">r </span><span class="p">/</span><span class="n">grant</span><span class="p">:</span><span class="nb">r </span><span class="s2">"*S-1-5-32-544:(OI)(CI)F"</span> <span class="s2">"*S-1-5-18:(OI)(CI)F"</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="sh">@"</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="sh">server:</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="sh">  secret_key_base: "</span><span class="p">$(</span><span class="nb">New-Secret</span> <span class="n">64</span><span class="p">)</span><span class="sh">"</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="sh">  guardian_secret_key: "</span><span class="p">$(</span><span class="nb">New-Secret</span> <span class="n">32</span><span class="p">)</span><span class="sh">"</span>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="sh">"@</span> <span class="p">|</span> <span class="nb">Set-Content</span> <span class="n">-Encoding</span> <span class="n">ascii</span> <span class="n">config</span><span class="p">\</span><span class="n">config</span><span class="p">.</span><span class="n">yml</span>
+the service read it. Without this file Mydia would create the secrets itself, in
+<code>C:\ProgramData\mydia</code>, where other users of the computer can read them:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">function</span> <span class="nb">New-Secret</span><span class="p">(</span><span class="nv">$bytes</span><span class="p">)</span> <span class="p">{</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>  <span class="nv">$b</span> <span class="p">=</span> <span class="nb">New-Object</span> <span class="n">byte</span><span class="p">[]</span> <span class="nv">$bytes</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>  <span class="no">[Security.Cryptography.RandomNumberGenerator]</span><span class="p">::</span><span class="n">Create</span><span class="p">().</span><span class="n">GetBytes</span><span class="p">(</span><span class="nv">$b</span><span class="p">)</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>  <span class="no">[BitConverter]</span><span class="p">::</span><span class="n">ToString</span><span class="p">(</span><span class="nv">$b</span><span class="p">)</span> <span class="o">-replace</span> <span class="s1">'-'</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="p">}</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Force</span> <span class="n">config</span> <span class="p">|</span> <span class="nb">Out-Null</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">icacls</span> <span class="n">config</span> <span class="p">/</span><span class="n">inheritance</span><span class="p">:</span><span class="nb">r </span><span class="p">/</span><span class="n">grant</span><span class="p">:</span><span class="nb">r </span><span class="s2">"*S-1-5-32-544:(OI)(CI)F"</span> <span class="s2">"*S-1-5-18:(OI)(CI)F"</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="sh">@"</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="sh">server:</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="sh">  secret_key_base: "</span><span class="p">$(</span><span class="nb">New-Secret</span> <span class="n">64</span><span class="p">)</span><span class="sh">"</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="sh">  guardian_secret_key: "</span><span class="p">$(</span><span class="nb">New-Secret</span> <span class="n">32</span><span class="p">)</span><span class="sh">"</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="sh">"@</span> <span class="p">|</span> <span class="nb">Set-Content</span> <span class="n">-Encoding</span> <span class="n">ascii</span> <span class="n">config</span><span class="p">\</span><span class="n">config</span><span class="p">.</span><span class="n">yml</span>
 </code></pre></div>
 <p>Run <code>.\mydia.exe serve</code> to try it, or install it as a Windows service:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="p">.\</span><span class="n">mydia</span><span class="p">.</span><span class="n">exe</span> <span class="n">service</span> <span class="n">install</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">.\</span><span class="n">mydia</span><span class="p">.</span><span class="n">exe</span> <span class="n">service</span> <span class="n">install</span>
 </code></pre></div>
 <p>The database and everything else Mydia stores go to <code>C:\ProgramData\mydia</code>. The
 database file is <code>mydia_dev.db</code>.</p>
@@ -3722,20 +3708,20 @@ database file is <code>mydia_dev.db</code>.</p>
 first administrator, as in
 <a href="../../tutorials/get-mydia-running/#step-4-create-your-admin-account">Get Mydia Running</a>.
 Until you do, anyone on your network who opens Mydia can create that account.</p>
-<p>Other settings go in the same places as the secrets: environment variables on
-Linux, <code>config/config.yml</code> on macOS and Windows. See
+<p>Other settings go in <code>Environment=</code> lines of the unit file on Linux, and in
+<code>config/config.yml</code> in the program's folder on macOS and Windows. See
 <a href="../../reference/environment-variables/">Environment variables</a> and
 <a href="../../reference/configuration/">Configuration</a>.</p>
 <h2 id="check-a-download">Check a download</h2>
 <p><code>SHA256SUMS</code> on the release page lists the checksum of each archive. With the
 <a href="https://cli.github.com">GitHub CLI</a> you can also check that a file was built by
 Mydia's release workflow:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>sha256sum<span class="w"> </span>--check<span class="w"> </span>--ignore-missing<span class="w"> </span>SHA256SUMS
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>mydia-server-linux-x64.tar.gz<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>sha256sum<span class="w"> </span>--check<span class="w"> </span>--ignore-missing<span class="w"> </span>SHA256SUMS
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>mydia-server-linux-x64.tar.gz<span class="w"> </span>--repo<span class="w"> </span>getmydia/mydia
 </code></pre></div>
 <h2 id="update">Update</h2>
 <p><a href="../backup-restore/">Back up</a> first. Stop Mydia, replace the program with the one
-from the new archive, and start it again. Leave the configuration file where it is.</p>
+from the new archive, and start it again. Leave the configuration file, if you have one, where it is.</p>
 <table>
 <thead>
 <tr>
