@@ -332,21 +332,40 @@ impl Jobs {
     /// process, oldest first; `executing` rows a stopped server left behind
     /// are not among them.
     pub async fn live_jobs(&self, worker: &str) -> Result<Vec<Job>, JobsError> {
-        // A job can start or end between the query and a look at what runs, so
-        // one that ran at either moment counts.
-        let running = self.running_ids();
-        let mut jobs = sql::unfinished(self.db.conn(), worker).await?;
-        jobs.retain(|job| self.is_live(job, &running));
-        Ok(jobs)
+        let running: HashSet<i64> = self.shared.lock_running().keys().copied().collect();
+        let jobs = sql::unfinished(self.db.conn(), worker).await?;
+        self.keep_live(jobs, &running).await
     }
 
-    fn running_ids(&self) -> HashSet<i64> {
-        self.shared.lock_running().keys().copied().collect()
-    }
-
-    /// Whether `job`, read after `running` was taken, waits or is running.
-    fn is_live(&self, job: &Job, running: &HashSet<i64>) -> bool {
-        job.state != JobState::Executing || running.contains(&job.id) || self.is_running(job.id)
+    /// Drops the left-behind rows from `jobs`, read after `running` was taken.
+    /// A job can start and end around that query, so a row that looks left
+    /// behind is read again: its attempt may have ended in a retry.
+    async fn keep_live(
+        &self,
+        jobs: Vec<Job>,
+        running: &HashSet<i64>,
+    ) -> Result<Vec<Job>, JobsError> {
+        let mut live = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            if job.state != JobState::Executing
+                || running.contains(&job.id)
+                || self.is_running(job.id)
+            {
+                live.push(job);
+            } else if let Some(now) = self.get(job.id).await?
+                && (self.is_running(now.id)
+                    || matches!(
+                        now.state,
+                        JobState::Suspended
+                            | JobState::Scheduled
+                            | JobState::Available
+                            | JobState::Retryable
+                    ))
+            {
+                live.push(now);
+            }
+        }
+        Ok(live)
     }
 
     /// One job by id.
@@ -408,7 +427,33 @@ async fn insert_with<C: ConnectionTrait>(
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "test: a setup or assertion failure must fail the test"
+    )]
+
+    use mydia_core::clock::SystemClock;
+    use mydia_db::harness::{TestDb, backends};
+    use serde_json::json;
+
     use super::*;
+    use crate::WorkerDef;
+
+    /// The job started after the look at what runs, was read as executing, and
+    /// went back to waiting before the second look.
+    #[tokio::test]
+    async fn a_job_whose_attempt_ends_while_listing_is_live() {
+        const WORK: WorkerDef = WorkerDef::new("Mydia.Jobs.Work");
+        for backend in backends() {
+            let db = TestDb::migrated(backend).await;
+            let jobs = Jobs::new(db.db().clone(), Arc::new(SystemClock));
+            let waiting = jobs.insert(WORK.new_job(json!({}))).await.unwrap().job;
+            let mut seen = waiting.clone();
+            seen.state = JobState::Executing;
+            let live = jobs.keep_live(vec![seen], &HashSet::new()).await.unwrap();
+            assert_eq!(live, [waiting], "{backend:?}");
+        }
+    }
 
     #[test]
     fn an_older_claim_does_not_end_a_newer_one() {
