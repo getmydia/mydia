@@ -360,85 +360,79 @@ impl Relay {
         let mut meta = MediaMetadata::from_api(&transformed, kind, &id.to_string());
         meta.provider = Provider::Tvdb;
         let tmdb_id = tvdb::remote_id(data, "TheMovieDB.com");
-        self.link_cast(tmdb_id.as_deref(), &mut meta).await;
+        self.fill_from_tmdb(tmdb_id.as_deref(), &mut meta).await;
         let preferred = language::tvdb_preferred(&language, str_at(data, "originalLanguage"));
         meta.videos = self
             .tvdb_videos(data, &preferred, &language, tmdb_id.as_deref())
             .await;
-        if meta.content_rating.is_none() {
-            meta.content_rating = self.tmdb_rating_for_tvdb(tmdb_id.as_deref()).await;
-        }
         Ok(meta)
     }
 
-    /// `TvdbCastLink.link_metadata/3`: TMDB person ids for TVDB cast through
-    /// the show's TMDB cross-reference. A failed lookup leaves the cast
-    /// unlinked and stamps schema version 1, so a backfill refreshes it.
-    async fn link_cast(&self, tmdb_id: Option<&str>, meta: &mut MediaMetadata) {
-        let Some(tmdb_id) = tmdb_id else { return };
-        if meta.cast.is_empty() {
+    /// Fills what TVDB lacks from the show's TMDB cross-reference: the viewer
+    /// score (TVDB has none, and Elixir leaves it empty), the certification
+    /// when TVDB lists none, and the TMDB person ids of the cast
+    /// (`TvdbCastLink.link_metadata/3`). A failed lookup leaves them empty and
+    /// stamps schema version 1, so a backfill refreshes the show.
+    async fn fill_from_tmdb(&self, tmdb_id: Option<&str>, meta: &mut MediaMetadata) {
+        let Some(tmdb_id) = tmdb_id.and_then(|id| id.parse::<i64>().ok()) else {
             return;
-        }
-        let people = self
+        };
+        let extras = self
             .cache
             .fetch(
-                format!("tvdb_tmdb_people:{tmdb_id}"),
+                format!("tvdb_tmdb_extras:{tmdb_id}"),
                 TimeDelta::hours(24),
-                self.tmdb_people(tmdb_id),
+                self.tmdb_extras(tmdb_id),
             )
             .await;
-        match people {
-            Ok(ids) => {
-                for member in &mut meta.cast {
-                    if let Some(id) = member
-                        .name
-                        .as_deref()
-                        .and_then(|n| ids.get(&normalize_name(n)))
-                    {
-                        member.tmdb_person_id = Some(*id);
-                    }
-                }
+        let Ok(extras) = extras else {
+            meta.schema_version = meta.schema_version.min(1);
+            return;
+        };
+        for member in &mut meta.cast {
+            if let Some(id) = member
+                .name
+                .as_deref()
+                .and_then(|n| extras.people.get(&normalize_name(n)))
+            {
+                member.tmdb_person_id = Some(*id);
             }
-            Err(()) => meta.schema_version = meta.schema_version.min(1),
+        }
+        meta.vote_average = extras.vote_average;
+        meta.vote_count = extras.vote_count;
+        if meta.content_rating.is_none() {
+            meta.content_rating = extras.content_rating;
         }
     }
 
-    async fn tmdb_people(&self, tmdb_id: &str) -> Result<HashMap<String, i64>, ()> {
-        match self
+    /// The TMDB show's score, certification and cast ids, in one request. A
+    /// show TMDB does not have is empty, not a failure.
+    async fn tmdb_extras(&self, tmdb_id: i64) -> Result<TmdbExtras, ()> {
+        let body = match self
             .get(
                 &format!("/tmdb/tv/shows/{tmdb_id}"),
-                &[("append_to_response", "aggregate_credits".to_owned())],
+                &[(
+                    "append_to_response",
+                    "aggregate_credits,content_ratings".to_owned(),
+                )],
             )
             .await
         {
-            Ok(body) => {
-                let Some(cast) = body
-                    .get("aggregate_credits")
-                    .and_then(|c| c.get("cast"))
-                    .and_then(Value::as_array)
-                else {
-                    return Ok(HashMap::new());
-                };
-                let mut by_name: HashMap<String, Vec<i64>> = HashMap::new();
-                for person in cast {
-                    if let (Some(name), Some(id)) = (str_at(person, "name"), int(person, "id")) {
-                        let ids = by_name.entry(normalize_name(name)).or_default();
-                        if !ids.contains(&id) {
-                            ids.push(id);
-                        }
-                    }
-                }
-                Ok(by_name
-                    .into_iter()
-                    .filter_map(|(name, ids)| match ids.as_slice() {
-                        [id] => Some((name, *id)),
-                        _ => None,
-                    })
-                    .collect())
-            }
-            Err(Fail::Status(404)) => Ok(HashMap::new()),
-            Err(_) => Err(()),
-        }
+            Ok(body) => body,
+            Err(Fail::Status(404)) => return Ok(TmdbExtras::default()),
+            Err(_) => return Err(()),
+        };
+        self.registry
+            .record(Provider::Tmdb, tmdb_id, MediaKind::TvShow);
+        let show = MediaMetadata::from_api(&body, MediaKind::TvShow, &tmdb_id.to_string());
+        // TMDB reports 0 for a show nobody has voted on.
+        let vote_average = show.vote_average.filter(|score| *score > 0.0);
+        Ok(TmdbExtras {
+            people: people_by_name(&body),
+            content_rating: show.content_rating,
+            vote_count: vote_average.and(show.vote_count),
+            vote_average,
+        })
     }
 
     /// TVDB trailers, else TMDB's videos through the cross-reference
@@ -470,24 +464,6 @@ impl Relay {
             )
             .await
             .unwrap_or_default()
-    }
-
-    /// The TMDB certification of a TVDB show without one (cached a day).
-    async fn tmdb_rating_for_tvdb(&self, tmdb_id: Option<&str>) -> Option<String> {
-        let tmdb_id = tmdb_id?.parse::<i64>().ok()?;
-        self.cache
-            .fetch(
-                format!("tvdb_tmdb_rating:{tmdb_id}"),
-                TimeDelta::hours(24),
-                async {
-                    self.fetch_tmdb(tmdb_id, MediaKind::TvShow, None, Vec::new())
-                        .await
-                        .map(|m| m.content_rating)
-                },
-            )
-            .await
-            .ok()
-            .flatten()
     }
 
     /// `fetch_raw_seasons/2`: every ordering's season records, unfiltered.
@@ -888,6 +864,41 @@ fn details_endpoint(kind: MediaKind, id: &str) -> String {
         MediaKind::Movie => format!("/tmdb/movies/{id}"),
         MediaKind::TvShow => format!("/tmdb/tv/shows/{id}"),
     }
+}
+
+/// What a TVDB show takes from its TMDB cross-reference.
+#[derive(Clone, Default)]
+struct TmdbExtras {
+    /// Person ids by normalized name.
+    people: HashMap<String, i64>,
+    content_rating: Option<String>,
+    vote_average: Option<f64>,
+    vote_count: Option<i64>,
+}
+
+/// The aggregate cast's person ids by normalized name; a name several people
+/// share is left out.
+fn people_by_name(body: &Value) -> HashMap<String, i64> {
+    let mut by_name: HashMap<String, Vec<i64>> = HashMap::new();
+    let cast = body
+        .get("aggregate_credits")
+        .and_then(|c| c.get("cast"))
+        .and_then(Value::as_array);
+    for person in cast.into_iter().flatten() {
+        if let (Some(name), Some(id)) = (str_at(person, "name"), int(person, "id")) {
+            let ids = by_name.entry(normalize_name(name)).or_default();
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
+    by_name
+        .into_iter()
+        .filter_map(|(name, ids)| match ids.as_slice() {
+            [id] => Some((name, *id)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// `TvdbCastLink.normalize_name/1`: decomposed, marks stripped, lowercased,

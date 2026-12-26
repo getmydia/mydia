@@ -233,7 +233,7 @@ async fn metadata_backfill_enqueues_staggered_repairs_for_missing_or_outdated_it
             "provider": "tvdb",
             "media_type": "tv_show",
             "external_ids": {"tmdb": 1396, "tvdb": 81189},
-            "schema_version": 2
+            "schema_version": 4
         })
         .to_string();
         let meta_ok_movie = json!({

@@ -1274,7 +1274,9 @@ pub enum RepairMode {
 
 fn required_schema_version(provider: Provider, media_type: &str) -> u64 {
     match (provider, media_type) {
-        (Provider::Tvdb | Provider::Tmdb, "tv_show") => 2,
+        // 4 added the TMDB score.
+        (Provider::Tvdb, "tv_show") => 4,
+        (Provider::Tmdb, "tv_show") => 2,
         (Provider::Tmdb, "movie") => 3,
         _ => 0,
     }
