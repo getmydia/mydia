@@ -250,7 +250,9 @@ impl Downloads {
                 status.save_path = local_path;
             } else if !finished {
                 // Remote torrent still downloading/paused: keep its status.
-            } else if row.import_failed_at.is_some() {
+            } else if row.import_failed_at.is_some() && row.import_next_retry_at.is_none() {
+                // The fetch gave up. A failure with a retry ahead is an import
+                // that waits for the copy.
                 status.state = DownloadState::Error;
             } else if self.seedbox.is_running(row.id.0) {
                 let bytes = row.bytes_pulled.unwrap_or(0);
@@ -350,6 +352,16 @@ async fn run_attempt(downloads: &Downloads, state: &FetchState) -> Attempt {
     let Some(download_directory) = state.download_directory.as_deref() else {
         return Attempt::Failed("missing download_directory".to_owned());
     };
+    // The poll that started this may have read the row before an earlier fetch
+    // recorded its copy, which is the import's now.
+    match downloads.get_download(state.download_id).await {
+        Ok(Some(row)) if fetched_path(Some(&row_metadata(&row)), row.id.0).is_some() => {
+            return Attempt::Done;
+        }
+        Ok(Some(_)) => {}
+        Ok(None) => return Attempt::Deleted,
+        Err(error) => return Attempt::Failed(error.to_string()),
+    }
     let remote = match open_remote(&state.remote_fetch).await {
         Ok(remote) => remote,
         Err(error) => return Attempt::Failed(error),
@@ -446,6 +458,7 @@ async fn fail_download(downloads: &Downloads, download_id: Uuid, reason: &str) {
         .update_download(row, |active| {
             active.import_failed_at = sea_orm::Set(Some(now));
             active.import_last_error = sea_orm::Set(Some(error));
+            active.import_next_retry_at = sea_orm::Set(None);
         })
         .await;
 }
@@ -1113,6 +1126,22 @@ mod tests {
             })
             .await
             .unwrap();
+        let stalled = service
+            .create_download(crate::history::NewDownload {
+                title: "Stalled".to_owned(),
+                download_client: Some("qbit".to_owned()),
+                download_client_id: Some("stalled".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .update_download(stalled, |active| {
+                active.import_failed_at = Set(Some(UtcSeconds::new(now)));
+                active.import_next_retry_at = Set(Some(UtcSeconds::new(now)));
+            })
+            .await
+            .unwrap();
         let done = service
             .create_download(crate::history::NewDownload {
                 title: "Done".to_owned(),
@@ -1165,6 +1194,10 @@ mod tests {
             status("failed", DownloadState::Seeding, "/remote/failed"),
         );
         torrents.insert(
+            "stalled".to_owned(),
+            status("stalled", DownloadState::Seeding, "/remote/stalled"),
+        );
+        torrents.insert(
             "done".to_owned(),
             status("done", DownloadState::Seeding, "/remote/done"),
         );
@@ -1186,6 +1219,8 @@ mod tests {
         assert_eq!(torrents["local"].state, DownloadState::Completed);
         assert_eq!(torrents["adopted"].state, DownloadState::Queued);
         assert_eq!(torrents["failed"].state, DownloadState::Error);
+        // Its import waits for the copy, which still has to be fetched.
+        assert_eq!(torrents["stalled"].state, DownloadState::Queued);
         // max_concurrent_transfers 0 suppresses the claim but still holds the
         // torrent in queued until a slot exists.
         assert_eq!(torrents["done"].state, DownloadState::Queued);
@@ -1399,6 +1434,10 @@ mod tests {
         assert!(!local.join("one/b.mkv").exists());
         assert!(!local.join("other.mkv").exists());
         assert_eq!(*remote.deleted.lock().unwrap(), deleted);
+        // A fetch started from an older look at the row leaves the copy alone:
+        // it ends before it would connect, which these settings cannot.
+        let attempt = run_attempt(&service, &state).await;
+        assert!(matches!(attempt, Attempt::Done));
 
         assert!(local_final_path(&state, "../other.mkv").is_err());
         assert!(local_final_path(&state, "/etc/passwd").is_err());
