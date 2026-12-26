@@ -653,6 +653,19 @@ async fn a_season_pack_that_could_not_be_recorded_finishes_on_the_retry() {
         }
         std::fs::remove_file(&placed).unwrap();
         std::fs::write(&placed, payload).unwrap();
+        // Nor does the same path in another library stand in for it.
+        let lp_id = e.lp_id;
+        let elsewhere = Uuid::new_v4();
+        let add = format!(
+            "INSERT INTO library_paths (id, path, type, monitored, inserted_at, updated_at) \
+             VALUES ('{elsewhere}', '/elsewhere', 'series', TRUE, '{TS}', '{TS}')"
+        );
+        let to = |id: Uuid| format!("UPDATE media_files SET library_path_id = '{id}'");
+        execute_all(&e.db, &[&add, &to(elsewhere)]).await;
+        let outcome = e.perform(args.clone(), 2, 1000).await;
+        assert!(matches!(outcome, Outcome::Error(_)), "{backend:?}");
+        assert!(e.importer.state.lock().unwrap().successes.is_empty());
+        execute_all(&e.db, &[&to(lp_id)]).await;
         let outcome = e.perform(args, 2, 1000).await;
         assert_eq!(outcome, Outcome::Ok, "{backend:?}");
         assert_eq!(e.importer.state.lock().unwrap().successes.len(), 1);

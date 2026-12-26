@@ -512,6 +512,11 @@ fn file_owner(
     Ok((media_item_id, episode_id))
 }
 
+/// What `media_files.library_path_id` holds for `library_path`.
+fn library_row_id(library_path: &crate::hooks::LibraryPathData) -> DbUuid {
+    DbUuid(Uuid::parse_str(&library_path.id).unwrap_or_else(|_| Uuid::nil()))
+}
+
 async fn create_media_file_record(
     lib: &Library,
     ctx: &super::ImportContext,
@@ -561,9 +566,7 @@ async fn create_media_file_record(
         metadata: Set(Some(metadata.to_string())),
         inserted_at: Set(now),
         updated_at: Set(now),
-        library_path_id: Set(Some(DbUuid(
-            Uuid::parse_str(&library_path.id).unwrap_or_else(|_| Uuid::nil()),
-        ))),
+        library_path_id: Set(Some(library_row_id(library_path))),
         relative_path: Set(Some(relative_path.clone())),
         cover_blob: Set(None),
         sprite_blob: Set(None),
@@ -1033,10 +1036,17 @@ async fn reuse_placed_file(
         &library_path.path,
         placed.relative_path.as_deref().unwrap_or_default(),
     );
-    let on_disk = match destination_exists(lib, &path).await {
-        Ok(true) => file_size(lib, &path).await,
-        Ok(false) => Ok(None),
-        Err(error) => Err(error),
+    // The title may have moved to another library since, where the same path
+    // would be another file.
+    let same_library = placed.library_path_id == Some(library_row_id(library_path));
+    let on_disk = if same_library {
+        match destination_exists(lib, &path).await {
+            Ok(true) => file_size(lib, &path).await,
+            Ok(false) => Ok(None),
+            Err(error) => Err(error),
+        }
+    } else {
+        Ok(None)
     };
     match on_disk {
         Ok(Some(size)) if placed.size == Some(size) => FileOutcome::Imported(Box::new(placed)),
