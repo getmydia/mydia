@@ -107,6 +107,66 @@ Rules that are easy to break:
 Interrupted tasks resume from the recovery sweep (launch, app resume and the
 watchdog tick), not on their own.
 
+## Storage
+
+`storage_policy.dart` holds the rules as pure functions; the service applies
+them. `_claim` is the only way a task becomes running, and it asks `_makeRoom`
+first, so a start, a resume, a retry, the recovery sweep and the queue are all
+held to the same two limits:
+
+- **The viewer's limit** (`StorageSettings.maxStorageBytes`). Finished
+  downloads, what unfinished ones have on disk and the whole size of running
+  ones must stay under it.
+- **The device.** `deviceReserveBytes` stays free after everything running has
+  finished. `deviceFreeBytes` reads the free space on Linux, Android and
+  Windows. It answers null on iOS and macOS, where `statvfs` leaves out the
+  space the system purges on demand, so there only a failed write tells.
+
+A task that does not fit is saved as `queued` with a storage `DownloadFailure`
+(`isWaitingForStorage`), which the cards and the storage card show. The queue
+tries it again whenever something is deleted, a setting changes, a player lets
+go of a download, or the app resumes. A smaller task behind it may go first.
+
+- Claims run one at a time (`_exclusive`), or two starts would both be admitted
+  on the same free bytes. Whatever waited for its turn reads the task again. Never await a claim from inside another.
+- A size is often only learnt once the fetch starts, and a transcode's grows,
+  so `_runTask` measures again with each saved progress. A task that no longer
+  fits goes back to `queued` with its bytes kept.
+- A write that fails because the disk is full pauses the task instead of
+  queueing it: where free space cannot be read the queue would hit the same
+  wall at once. `fetchRange` passes `FileSystemException` on for this, and
+  reports the first error, since closing the file after it only says
+  "File closed".
+
+Auto cleanup (off by default) deletes finished downloads to make room. It only
+takes ones **watched to the end**, in the order of the chosen policy, and only
+when that is enough for the waiting task. It never takes:
+
+- one a player holds (`beginPlayback`, before it even looks for the file, until
+  `endPlayback`). Playing it here also makes it unwatched again (`markOpened`)
+  until it is played to the end once more; casting it does not;
+- one of a collection that is still synced (`syncKeys`, one per collection that
+  wants it), which the next sync would fetch straight back.
+
+It also leaves alone what the Downloads screen does not list, such as a hidden
+source while the app is locked. A sync marks the members already downloaded
+before it starts any download (`keepDownloadedMembers`).
+
+Each copy is checked again right before it is deleted, since any of this can
+change while an earlier one is, and so can the download that needs the room: a
+paused or cancelled one deletes nothing more. It also stops once auto cleanup is
+turned off or there is room anyway. A download whose own source is not listed
+deletes nothing, since it could not run. The record goes before the file, so
+nothing finds a download that is on its way out, and only the tasks there were
+at the start go with it, so the item can be downloaded again meanwhile. A file
+that cannot be deleted keeps its record and still counts. Every task write goes through `_saveTask`, which keeps
+the `syncKeys` a running download's own copy of the task knows nothing of, and
+a finished download's two rows are saved together, so no check counts it twice.
+
+`watched` is what this device's player saw of the local copy, not the server's
+watched state, so downloads from before it was recorded count as unwatched.
+The app shell says what a cleanup deleted (`storageCleanupsProvider`).
+
 ## Records
 
 `DownloadTask` and `DownloadedMedia` (`domain/models/download.dart`) carry
@@ -166,7 +226,8 @@ run.
 
 `visibleDownloadSources` is every source the switcher shows. A hidden
 source drops out of the Downloads lists while the app is locked, and its
-downloads with it.
+downloads with it. The storage card counts what they take up, since it is part
+of the limit, but none of what they still have to fetch or wait for.
 
 The Android foreground notification shows on the lock screen, so a locked or
 hidden source's downloads count in it but never name a title

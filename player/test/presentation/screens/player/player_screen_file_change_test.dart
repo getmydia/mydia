@@ -1110,6 +1110,7 @@ void main() {
   group('a downloaded file', () {
     late Directory dir;
     late File file;
+    late _OneDownload downloads;
 
     setUp(() {
       dir = Directory.systemTemp.createTempSync('mydia_file_change_test_');
@@ -1118,10 +1119,11 @@ void main() {
     });
 
     /// Plays downloaded movie-2, after streaming movie-1 on the same State
-    /// when [afterStream] is set, leaves at 30 seconds and returns what the
+    /// when [afterStream] is set, leaves at [position] and returns what the
     /// server was told.
-    Future<Map<String, dynamic>> leaveAtThirty(
-      WidgetTester tester, {
+    Future<Map<String, dynamic>> leaveAt(
+      WidgetTester tester,
+      Duration position, {
       required bool afterStream,
       required PlaybackProgressStore store,
     }) async {
@@ -1138,7 +1140,7 @@ void main() {
         castManager: CapturingCastSessionManager(),
         proxyService: TrackingLocalProxyService(),
         progressStore: store,
-        downloadService: _OneDownload(
+        downloadService: downloads = _OneDownload(
           'movie-2',
           downloadedItem(filePath: file.path, runtimeMinutes: 90),
         ),
@@ -1163,7 +1165,7 @@ void main() {
             player.openedUris.lastOrNull?.contains(file.path) == true &&
             _preferenceLoadedFor(tester) == 'file-b',
       );
-      await player.seek(const Duration(seconds: 30));
+      await player.seek(position);
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
@@ -1174,11 +1176,43 @@ void main() {
           .lastWhere((v) => v['movieId'] == 'movie-2');
     }
 
+    testWidgets('is held from cleanup while open, watched only at its end', (
+      tester,
+    ) async {
+      await leaveAt(
+        tester,
+        const Duration(seconds: 30),
+        afterStream: true,
+        store: InMemoryPlaybackProgressStore(),
+      );
+      expect(downloads.playback, [
+        'begin movie-2',
+        'opened movie-2',
+        'end movie-2',
+      ]);
+
+      _container = null;
+      _containerTearDownRegistered = false;
+      await leaveAt(
+        tester,
+        const Duration(seconds: 85),
+        afterStream: false,
+        store: InMemoryPlaybackProgressStore(),
+      );
+      expect(downloads.playback, [
+        'begin movie-2',
+        'opened movie-2',
+        'watched movie-2',
+        'end movie-2',
+      ]);
+    });
+
     testWidgets('does not inherit the length of the stream before it', (
       tester,
     ) async {
-      final sent = await leaveAtThirty(
+      final sent = await leaveAt(
         tester,
+        const Duration(seconds: 30),
         afterStream: true,
         store: InMemoryPlaybackProgressStore(),
       );
@@ -1190,8 +1224,9 @@ void main() {
       tester,
     ) async {
       final store = InMemoryPlaybackProgressStore();
-      final sent = await leaveAtThirty(
+      final sent = await leaveAt(
         tester,
+        const Duration(seconds: 30),
         afterStream: false,
         store: store,
       );

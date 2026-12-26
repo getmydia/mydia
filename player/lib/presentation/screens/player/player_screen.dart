@@ -83,6 +83,7 @@ import '../../../core/cast/cast_providers.dart';
 import '../../../core/cast/cast_session_manager.dart';
 import '../../../core/cast/cast_target.dart';
 import '../../../core/downloads/download_providers.dart';
+import '../../../core/downloads/download_service.dart' show DownloadService;
 import '../../../l10n/l10n.dart';
 import '../../widgets/glass/osd_glass.dart';
 import '../../widgets/resume_dialog.dart';
@@ -550,6 +551,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// writes locally for; streaming playback writes straight to the server,
   /// which is reachable by definition.
   bool _isDownloadedSource = false;
+
+  /// The downloaded copy this screen holds, so storage cleanup leaves it
+  /// alone. Kept with its service because `dispose` cannot read a provider.
+  ({DownloadService downloads, ItemRef item})? _heldDownload;
+  bool _heldDownloadWatched = false;
 
   /// Captured in [initState] rather than read from `dispose()`: by the time
   /// `dispose()` runs the widget's element may already be defunct, and
@@ -1907,6 +1913,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // Each load branch sets these again; a load that stops early (an error
     // before its branch) must not keep the previous file's answer.
     _isDownloadedSource = false;
+    _releaseDownload();
     _progressStore = null;
     _progressService?.dispose();
     _progressService = null;
@@ -1984,6 +1991,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           : (await ref.read(downloadManagerProvider.future))
                 .getDownloaded(_session.item);
       if (!_isCurrentLoad(gen)) return;
+      // From here on, so that cleanup cannot delete the file between finding
+      // it and opening it.
+      if (downloadedMedia != null) _holdDownload();
 
       // In offline mode, only downloaded content can be played
       if (isOfflineMode) {
@@ -2001,6 +2011,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         );
         if (!_isCurrentLoad(gen)) return;
         if (offlinePath == null) {
+          _releaseDownload();
           setState(() {
             _error = (l10n) =>
                 l10n.playbackIssueText(PlaybackIssue.downloadMissing);
@@ -2050,7 +2061,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             return showResumeDialog(context, saved, total);
           },
         );
-        if (plan == null) return;
+        if (plan == null) {
+          _releaseDownloadOf(gen);
+          return;
+        }
         if (!_isCurrentLoad(gen)) return;
 
         if (await _castToTargetIfSet(
@@ -2058,10 +2072,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           fileId: widget.fileId,
           loadGeneration: gen,
         )) {
+          _releaseDownloadOf(gen);
           return;
         }
         if (!_isCurrentLoad(gen)) return;
 
+        _noteDownloadOpened();
         await _openPlayerAndStart(
           offlinePath,
           {},
@@ -2140,7 +2156,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               return showResumeDialog(context, saved, total);
             },
           );
-          if (plan == null) return;
+          if (plan == null) {
+            _releaseDownloadOf(gen);
+            return;
+          }
           if (!_isCurrentLoad(gen)) return;
 
           if (await _castToTargetIfSet(
@@ -2148,10 +2167,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             fileId: widget.fileId,
             loadGeneration: gen,
           )) {
+            _releaseDownloadOf(gen);
             return;
           }
           if (!_isCurrentLoad(gen)) return;
 
+          _noteDownloadOpened();
           await _openPlayerAndStart(
             localPath,
             {},
@@ -2161,6 +2182,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           return;
         }
         debugPrint('Downloaded file not found, falling back to streaming');
+        _releaseDownload();
       }
 
       // Online mode: the session sets up its own transport and progress.
@@ -2433,6 +2455,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // current load built.
       if (!_isCurrentLoad(gen)) return;
       debugPrint('Error initializing player: $e');
+      // Nothing plays the download now; a retry holds it again.
+      _releaseDownload();
       // The player and its verification monitor, not the streaming session:
       // that stays owned by this screen until `dispose()`'s own
       // `_terminateHlsSession` ends it, same as every other error path here.
@@ -3980,6 +4004,51 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
+  /// Keeps the downloaded copy from being cleaned up while this screen may
+  /// play it.
+  void _holdDownload() {
+    final downloads = ref.read(downloadManagerProvider).value;
+    if (downloads == null) return;
+    _releaseDownload();
+    final item = _session.item;
+    _heldDownload = (downloads: downloads, item: item);
+    downloads.beginPlayback(item);
+  }
+
+  /// The downloaded copy itself is about to play, here and not on a cast
+  /// target.
+  void _noteDownloadOpened() {
+    final held = _heldDownload;
+    if (held != null) unawaited(held.downloads.markOpened(held.item));
+  }
+
+  void _releaseDownload() {
+    final held = _heldDownload;
+    _heldDownload = null;
+    _heldDownloadWatched = false;
+    held?.downloads.endPlayback(held.item);
+  }
+
+  /// Lets go of the copy load [gen] held, unless a newer load holds its own.
+  void _releaseDownloadOf(int gen) {
+    if (_isCurrentLoad(gen)) _releaseDownload();
+  }
+
+  /// Notes that the downloaded copy was watched to the end. Measured here and
+  /// not by the progress service, which is absent while offline.
+  void _noteDownloadWatched(Player player) {
+    final held = _heldDownload;
+    if (held == null || _heldDownloadWatched) return;
+    final duration = _timeline.resolveDuration(player.state.duration);
+    if (duration <= Duration.zero) return;
+    final position = _timeline.toReal(player.state.position);
+    if (position.inMilliseconds / duration.inMilliseconds < kWatchedThreshold) {
+      return;
+    }
+    _heldDownloadWatched = true;
+    unawaited(held.downloads.markWatched(held.item));
+  }
+
   /// Resolve the actual file path for a downloaded media file.
   ///
   /// The stored path may not match the actual location due to a bug where
@@ -4676,6 +4745,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     )) {
       _upNext.onPositionTick(creditsKnown: hasCreditsSegment(segments));
     }
+
+    _noteDownloadWatched(player);
 
     final isWatched = _progressService?.isWatched(player) == true;
     if (isWatched) {
@@ -6685,6 +6756,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // `whenComplete` (not `then`) so a failing save still lets the
     // invalidation run instead of it being silently dropped.
     _saveProgress().whenComplete(_invalidateAfterPlayback);
+    _releaseDownload();
 
     // Terminate HLS session on server to stop FFmpeg (fire and forget)
     _stopVerification();

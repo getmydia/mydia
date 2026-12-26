@@ -145,6 +145,32 @@ void main() {
     // media_kit player, which `flutter test` cannot.
     expect(find.textContaining('MediaKit.ensureInitialized'), findsOneWidget);
     expect(find.text('Resume'), findsNothing);
+    expect(service.playback, [
+      'begin 42',
+      'opened 42',
+      'end 42',
+    ], reason: 'a download that failed to play is let go of');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a download whose file is missing is let go of', (tester) async {
+    late _KeyedDownloadService service;
+    await run(
+      tester,
+      onReady: (s) {
+        service = s;
+        File(s.getDownloaded(_item)!.filePath).deleteSync();
+      },
+      body: () => pumpUntilReal(
+        tester,
+        () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+      ),
+    );
+
+    expect(find.textContaining('Downloaded file not found'), findsOneWidget);
+    expect(service.playback, ['begin 42', 'end 42']);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

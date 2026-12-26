@@ -30,6 +30,10 @@ class RangeFetchResult {
   final int? total;
 }
 
+/// Thrown by a progress callback to stop the fetch; [fetchRange] passes it on
+/// as it is.
+abstract class FetchStopped implements Exception {}
+
 /// Fetches [url] into [file], asking for the bytes from [from] on.
 ///
 /// A server that ignores `Range` answers 200 with the whole file. Appending
@@ -80,10 +84,22 @@ Future<RangeFetchResult> fetchRange(
       }
       await onProgress(onDisk, total);
     }
+    await sink.flush();
+    await sink.close();
   } catch (e) {
+    // What arrived is kept for the next attempt. After a failed write this
+    // only fails again ("File closed"), and would hide the first error.
+    try {
+      await sink.flush();
+      await sink.close();
+    } catch (_) {}
     // A cancel aborts the request, which errors the body stream.
     if (!cancelToken.isCancelled) {
-      if (e is DioException) rethrow;
+      // A failed write (a full disk) is not the connection's doing, and
+      // [onProgress] may stop the fetch.
+      if (e is DioException || e is FileSystemException || e is FetchStopped) {
+        rethrow;
+      }
       // Dio does not wrap an error from a streamed body, so a dropped
       // connection arrives as an HttpException, SocketException or the like.
       // Its text names the URL, and a URL can carry a token in its query, so
@@ -96,9 +112,6 @@ Future<RangeFetchResult> fetchRange(
         message: 'Connection lost (${e.runtimeType})', // l10n-ignore: log text
       );
     }
-  } finally {
-    await sink.flush();
-    await sink.close();
   }
   final cancelled = cancelToken.cancelError;
   if (cancelled != null) throw cancelled;

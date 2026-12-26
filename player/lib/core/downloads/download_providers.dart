@@ -3,15 +3,18 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../domain/models/download.dart';
 import '../../domain/models/download_settings.dart';
+import '../../domain/models/storage_settings.dart';
 import '../../domain/sources/item.dart';
 import '../../domain/sources/source_error.dart';
 import '../sources/capabilities.dart';
 import '../sources/source.dart';
 import '../sources/sources_providers.dart';
+import 'collection_sync_providers.dart';
 import 'download_service.dart';
 import 'download_speed_tracker.dart';
 
 import 'download_queue_providers.dart';
+import 'storage_quota_providers.dart';
 
 part 'download_providers.g.dart';
 
@@ -35,10 +38,18 @@ bool downloadsSupported(Ref ref) {
   return isDownloadSupported;
 }
 
+/// The database before its boxes are open. Only [downloadDatabase] opens it.
+final unopenedDownloadDatabaseProvider = Provider<DownloadDatabase>(
+  (ref) => getDownloadDatabase(),
+);
+
 @Riverpod(keepAlive: true)
 Future<DownloadDatabase> downloadDatabase(Ref ref) async {
-  final database = getDownloadDatabase();
+  final database = ref.read(unopenedDownloadDatabaseProvider);
   await database.initialize();
+  // The app can be gone by now, and a disposed ref cannot take a callback. The
+  // boxes stay open then: Hive shares them with whoever opened them since.
+  if (!ref.mounted) return database;
   ref.onDispose(() {
     database.close();
   });
@@ -49,6 +60,16 @@ Future<DownloadDatabase> downloadDatabase(Ref ref) async {
 Future<DownloadService> downloadManager(Ref ref) async {
   final database = await ref.watch(downloadDatabaseProvider.future);
   final service = getDownloadService();
+
+  // Everything is loaded before the service is set up. The app shell asks for
+  // it at startup, so the app may be gone by the time a load finishes, and a
+  // disposed ref can neither read nor listen.
+  if (!ref.mounted) return service;
+  final downloadSettings = await ref.read(downloadSettingsProvider.future);
+  if (!ref.mounted) return service;
+  final storageSettings = await ref.read(storageSettingsProvider.future);
+  if (!ref.mounted) return service;
+
   service.setDatabase(database);
 
   // Read the settings once, then listen for later changes. Watching would make
@@ -63,11 +84,32 @@ Future<DownloadService> downloadManager(Ref ref) async {
     );
   }
 
-  pushSettings(await ref.read(downloadSettingsProvider.future));
+  pushSettings(downloadSettings);
   ref.listen(downloadSettingsProvider, (_, next) {
     final settings = next.value;
     if (settings != null) pushSettings(settings);
   });
+
+  // Before the resolver, which starts queued downloads: none may start
+  // without the limit. Read and listened to for the same reason as above.
+  void pushStorage(StorageSettings settings) =>
+      service.applyStorageSettings(settings);
+
+  pushStorage(storageSettings);
+  ref.listen(storageSettingsProvider, (_, next) {
+    final settings = next.value;
+    if (settings != null) pushStorage(settings);
+  });
+
+  // Until the box has loaded, every collection counts as synced: keeping a
+  // download too long is harmless, deleting one is not.
+  service.setSyncedCollections(
+    (key) =>
+        ref.read(collectionSyncBoxProvider).value?.containsKey(key) ?? true,
+  );
+  service.setListedSources(
+    (source) => ref.read(visibleDownloadSourcesProvider).contains(source),
+  );
 
   // ref.read inside the closure is deliberate. Watching sources would rebuild
   // this keep-alive provider and dispose the service, cancelling every download.

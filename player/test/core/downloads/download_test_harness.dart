@@ -387,6 +387,7 @@ Future<DownloadHarness> makeHarness({
   DownloadJobStatus? jobStatus,
   bool attachResolver = true,
   List<DownloadTask> seedTasks = const [],
+  int? Function()? freeSpace,
 }) async {
   final hiveDir = await Directory.systemTemp.createTemp('mydia_hive_');
   final downloadDir = await Directory.systemTemp.createTemp('mydia_dl_');
@@ -414,6 +415,8 @@ Future<DownloadHarness> makeHarness({
     httpAdapter: adapter,
     downloadDirectory: () async => downloadDir.path,
     clock: clock.call,
+    // Unknown by default, so the machine's own disk never decides a test.
+    freeSpace: (_) => freeSpace?.call(),
   );
   service.setDatabase(database);
   final resolver = FakeResolver((task) {

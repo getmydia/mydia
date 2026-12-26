@@ -762,7 +762,6 @@
   "downloadsSettingsAutoStart": "Iniciar downloads automaticamente",
   "downloadsSettingsAutoCleanup": "Limpeza automática",
   "downloadsSettingsCleanupPolicy": "Política de limpeza",
-  "downloadsSettingsCleanUpNow": "Limpar agora",
   "playerLoadFailed": "Falha ao carregar o vídeo",
   "queueDecodeFailed": "Falha ao ler a fila: {error}",
   "queueEmpty": "A fila está vazia",
