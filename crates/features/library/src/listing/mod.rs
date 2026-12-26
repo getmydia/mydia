@@ -17,6 +17,7 @@ use uuid::Uuid;
 pub use sort::{SortKey, fold, initial, sort_title};
 pub use status::{Availability, Status};
 
+use crate::detail::genre_names;
 use crate::entities::media_items;
 use crate::filter::ItemPredicate;
 use crate::hooks::SectionClaims;
@@ -167,6 +168,12 @@ pub struct LibraryRow {
     pub monitored: Option<bool>,
     /// `metadata.content_rating`.
     pub content_rating: Option<String>,
+    /// `metadata.vote_average` (0-10; 0 when nobody voted).
+    pub vote_average: Option<f64>,
+    /// `metadata.runtime`, in minutes.
+    pub runtime: Option<i64>,
+    /// Genre names (`metadata.genres`).
+    pub genres: Vec<String>,
     /// TV shows only.
     pub show_status: Option<ShowStatus>,
     /// The effective poster: `poster_override`, else `metadata.poster_path`.
@@ -400,6 +407,8 @@ struct Meta {
     overview: Option<String>,
     release_date: Option<NaiveDate>,
     vote_average: Option<f64>,
+    runtime: Option<i64>,
+    genres: Vec<String>,
     content_rating: Option<String>,
     poster_path: Option<String>,
     status: Option<String>,
@@ -419,6 +428,12 @@ impl Meta {
                 .and_then(Value::as_str)
                 .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()),
             vote_average: map.get("vote_average").and_then(Value::as_f64),
+            runtime: map.get("runtime").and_then(Value::as_i64),
+            genres: map
+                .get("genres")
+                .and_then(Value::as_array)
+                .map(|genres| genre_names(genres))
+                .unwrap_or_default(),
             content_rating: string("content_rating"),
             poster_path: string("poster_path"),
             status: string("status"),
@@ -483,6 +498,9 @@ fn to_entry(
             category_override: m.category_override,
             monitored: m.monitored,
             content_rating: meta.content_rating,
+            vote_average: meta.vote_average,
+            runtime: meta.runtime,
+            genres: meta.genres,
             show_status: if is_show {
                 meta.status.as_deref().and_then(ShowStatus::normalize)
             } else {

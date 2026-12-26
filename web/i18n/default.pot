@@ -770,13 +770,13 @@ msgid "%{hours}h"
 msgstr ""
 
 #: web/src/features/downloads/format.ts
-#: web/src/features/metadata/DiscoverParts.tsx
+#: web/src/features/library/PosterCard.tsx
 msgctxt "runtime"
 msgid "%{hours}h"
 msgstr ""
 
 #: web/src/features/downloads/format.ts
-#: web/src/features/metadata/DiscoverParts.tsx
+#: web/src/features/library/PosterCard.tsx
 msgctxt "runtime"
 msgid "%{hours}h %{mins}m"
 msgstr ""
@@ -855,7 +855,7 @@ msgid "%{message}: %{error}"
 msgstr ""
 
 #: web/src/features/downloads/format.ts
-#: web/src/features/metadata/DiscoverParts.tsx
+#: web/src/features/library/PosterCard.tsx
 msgctxt "runtime"
 msgid "%{mins}m"
 msgstr ""
@@ -1903,6 +1903,10 @@ msgid_plural "Added %{count} items to library, %{failed} failed"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/library/PosterCard.tsx
+msgid "Added %{date}"
+msgstr ""
+
 #: web/src/features/library/listingParams.ts
 msgid "Added (Newest)"
 msgstr ""
@@ -2075,6 +2079,7 @@ msgstr ""
 msgid "Airing Today (TV)"
 msgstr ""
 
+#: web/src/features/library/PosterCard.tsx
 #: web/src/features/library/detail/model.ts
 msgid "Airs %{date}"
 msgstr ""
@@ -5079,6 +5084,10 @@ msgstr ""
 msgid "Date Added"
 msgstr ""
 
+#: web/src/features/library/PosterCard.tsx
+msgid "Date added"
+msgstr ""
+
 #: web/src/features/collections/labels.ts
 msgid "Dates"
 msgstr ""
@@ -7494,6 +7503,7 @@ msgid "Genre"
 msgstr ""
 
 #: web/src/features/collections/labels.ts
+#: web/src/features/library/PosterCard.tsx
 msgid "Genres"
 msgstr ""
 
@@ -9937,6 +9947,10 @@ msgstr ""
 msgid "Next Run"
 msgstr ""
 
+#: web/src/features/library/PosterCard.tsx
+msgid "Next airing"
+msgstr ""
+
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Next attempt at %{time}."
 msgstr ""
@@ -12146,6 +12160,7 @@ msgstr ""
 
 #: web/src/features/collections/RulesEditor.tsx
 #: web/src/features/collections/labels.ts
+#: web/src/features/library/PosterCard.tsx
 msgid "Rating"
 msgstr ""
 
@@ -13446,6 +13461,10 @@ msgstr ""
 
 #: web/src/features/indexers/EngineSection.tsx
 msgid "Runs the tracker definitions in this library inside Mydia. Separate from Prowlarr connections, and needs no Prowlarr install."
+msgstr ""
+
+#: web/src/features/library/PosterCard.tsx
+msgid "Runtime"
 msgstr ""
 
 #: web/src/features/system/presentation.ts
@@ -14786,6 +14805,7 @@ msgid "Size on Disk"
 msgstr ""
 
 #: web/src/features/library/ListRow.tsx
+#: web/src/features/library/PosterCard.tsx
 msgid "Size on disk"
 msgstr ""
 

@@ -14,6 +14,9 @@ const row = (over: Record<string, unknown>) => ({
   year: 1999,
   category: "movie",
   content_rating: "R",
+  vote_average: 8.2,
+  runtime: 136,
+  genres: ["Action", "Science Fiction"],
   monitored: true,
   poster_path: "/matrix.jpg",
   resolutions: ["720p", "1080p"],
@@ -222,6 +225,64 @@ test("poster_fields_preference_controls_card_fields", async () => {
   expect(within(cards[1]!).getByText("R")).toBeInTheDocument();
   expect(within(cards[1]!).queryByText("1999")).toBeNull();
   expect(within(cards[0]!).queryByText("Anime")).toBeNull();
+});
+
+test("extra_poster_fields_are_off_by_default", async () => {
+  stubApi(base());
+  renderApp("/movies");
+  const card = within((await findCards())[1]!);
+  for (const text of ["8.2", "2h 16m", "Action, Science Fiction", "Added Aug 18, 2026"]) {
+    expect(card.queryByText(text)).toBeNull();
+  }
+});
+
+test("extra_poster_fields_show_what_the_title_has", async () => {
+  const rows = [
+    row({ next_air_date: "2026-10-04" }),
+    row({ id: AKIRA, title: "Akira", vote_average: 0, runtime: null, genres: [], total_size: 0 }),
+  ];
+  stubApi(
+    base(
+      { poster_fields: ["rating", "runtime", "genres", "size", "next_airing", "added"] },
+      "admin",
+      {
+        "GET /api/v1/library/items": { body: page(rows) },
+      },
+    ),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  const full = within(cards[0]!);
+  for (const text of [
+    "8.2",
+    "2h 16m",
+    "8.0 GB",
+    "Action, Science Fiction",
+    "Airs Oct 4, 2026",
+    "Added Aug 18, 2026",
+  ]) {
+    expect(full.getByText(text)).toBeInTheDocument();
+  }
+  const bare = within(cards[1]!);
+  expect(bare.getByText("Added Aug 18, 2026")).toBeInTheDocument();
+  expect(bare.queryByTitle("Rating")).toBeNull();
+  expect(bare.queryByTitle("Runtime")).toBeNull();
+  expect(bare.queryByTitle("Size on disk")).toBeNull();
+  expect(bare.queryByText(/^Airs/)).toBeNull();
+});
+
+test("poster_menu_saves_an_extra_field", async () => {
+  const calls = stubApi(
+    base({}, "admin", { "PATCH /api/v1/accounts/me/preferences": { body: {} } }),
+  );
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Genres" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
+      poster_fields: ["playback", "quality", "status", "category", "year", "episodes", "genres"],
+    }),
+  );
 });
 
 test("list_view_shows_rows", async () => {

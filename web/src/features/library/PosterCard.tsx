@@ -2,7 +2,9 @@ import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import type { components } from "../../api/schema";
 import { posterUrl } from "../../app/media";
+import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
+import { shortDateUnpadded } from "./dateNames";
 import { Icon, type IconName } from "./icons";
 import { PosterCardBody, PosterFigure } from "./Rails";
 import { SelectionCheckbox, StartSelectionButton, selectOnClick } from "./selection";
@@ -13,7 +15,10 @@ type State = components["schemas"]["LibraryStatus"];
 type ShowStatus = components["schemas"]["ShowStatus"];
 type T = ReturnType<typeof useT>;
 
-/** `Accounts.PosterFields.@catalog`, in its order, with Elixir's labels. */
+/**
+ * `Accounts.PosterFields.@catalog`, in its order, with Elixir's labels, then the fields Elixir
+ * lacks (`rating` on). The server accepts the same keys (`POSTER_FIELD_KEYS` in `accounts`).
+ */
 export const POSTER_FIELDS = [
   "playback",
   "quality",
@@ -23,6 +28,12 @@ export const POSTER_FIELDS = [
   "episodes",
   "content_rating",
   "show_status",
+  "rating",
+  "runtime",
+  "genres",
+  "size",
+  "next_airing",
+  "added",
 ] as const;
 export type PosterField = (typeof POSTER_FIELDS)[number];
 export const DEFAULT_POSTER_FIELDS: PosterField[] = [
@@ -60,6 +71,18 @@ export function posterFieldLabel(t: T, key: PosterField): string {
       return t("Age rating");
     case "show_status":
       return t("Show status");
+    case "rating":
+      return t("Rating");
+    case "runtime":
+      return t("Runtime");
+    case "genres":
+      return t("Genres");
+    case "size":
+      return t("Size on disk");
+    case "next_airing":
+      return t("Next airing");
+    case "added":
+      return t("Date added");
   }
 }
 
@@ -81,6 +104,22 @@ export function formatFileSize(bytes: number | null | undefined): string {
     }
   }
   return `${bytes} B`;
+}
+
+/** Minutes as `2h 15m`, `2h` or `45m`; null when unknown. */
+export function formatRuntime(t: T, minutes: number | null | undefined): string | null {
+  if (!minutes || minutes <= 0) {
+    return null;
+  }
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours > 0 && mins > 0) {
+    return t.pt("runtime", "%{hours}h %{mins}m", { hours, mins });
+  }
+  if (hours > 0) {
+    return t.pt("runtime", "%{hours}h", { hours });
+  }
+  return t.pt("runtime", "%{mins}m", { mins });
 }
 
 /** `DownloadService.parse_resolution_height/1`, enough to rank the listing's resolutions. */
@@ -388,6 +427,50 @@ export function MonitorButton({
   );
 }
 
+/** When the title's newest content arrived, as a date in the user's time zone. */
+function AddedDate({ iso }: { iso: string }) {
+  const t = useT();
+  const display = useTimeDisplay();
+  return <span>{t("Added %{date}", { date: formatDisplay(iso, "date", display) })}</span>;
+}
+
+/** The card's optional facts Elixir's posters lack; a fact the title does not have is left out. */
+function PosterFacts({ row, show }: { row: Row; show: (key: PosterField) => boolean }) {
+  const t = useT();
+  const rating = show("rating") && row.vote_average ? row.vote_average.toFixed(1) : null;
+  const runtime = show("runtime") ? formatRuntime(t, row.runtime) : null;
+  const size = show("size") && row.total_size > 0 ? formatFileSize(row.total_size) : null;
+  const genres = show("genres") ? row.genres.join(", ") : "";
+  const nextAiring = show("next_airing") ? row.next_air_date : null;
+  const added = show("added");
+  if (!(rating || runtime || size || genres || nextAiring || added)) {
+    return null;
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 text-xs text-base-content/70">
+      {(rating || runtime || size) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap">
+          {rating && (
+            <span className="inline-flex items-center gap-0.5" title={t("Rating")}>
+              <Icon name="star" solid className="h-3 w-3 text-warning" />
+              {rating}
+            </span>
+          )}
+          {runtime && <span title={t("Runtime")}>{runtime}</span>}
+          {size && <span title={t("Size on disk")}>{size}</span>}
+        </div>
+      )}
+      {genres && (
+        <span className="truncate" title={genres}>
+          {genres}
+        </span>
+      )}
+      {nextAiring && <span>{t("Airs %{date}", { date: shortDateUnpadded(t, nextAiring) })}</span>}
+      {added && <AddedDate iso={row.added_at} />}
+    </div>
+  );
+}
+
 export type CardProps = {
   row: Row;
   href: string;
@@ -420,9 +503,8 @@ export function PosterCard({
   const playback = show("playback") && !!p && (p.watched || (p.completion_percentage ?? 0) > 0);
   const episodes = show("episodes") ? episodeCountText(t, row) : null;
   const showStatus = show("show_status") ? row.show_status : null;
-  const meta = (
-    ["status", "category", "year", "episodes", "content_rating", "show_status"] as const
-  ).some(show);
+  // Playback and quality sit on the poster itself; every other field is below the title.
+  const meta = fields.some((key) => key !== "playback" && key !== "quality");
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a larger target for the card's checkbox, which takes the keyboard
     <li
@@ -515,6 +597,7 @@ export function PosterCard({
                     {showStatus && <ShowStatusBadge status={showStatus} />}
                   </div>
                 )}
+                <PosterFacts row={row} show={show} />
               </div>
             )
           }

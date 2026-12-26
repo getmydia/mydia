@@ -88,7 +88,8 @@ const HOME_WIDGET_KEYS: &[&str] = &[
     "episodes",
 ];
 
-/// `Mydia.Accounts.PosterFields.valid_key_strings/0`.
+/// `Mydia.Accounts.PosterFields.valid_key_strings/0`, then the fields Elixir
+/// lacks (`rating` on).
 const POSTER_FIELD_KEYS: &[&str] = &[
     "playback",
     "quality",
@@ -98,6 +99,12 @@ const POSTER_FIELD_KEYS: &[&str] = &[
     "episodes",
     "content_rating",
     "show_status",
+    "rating",
+    "runtime",
+    "genres",
+    "size",
+    "next_airing",
+    "added",
 ];
 
 /// `Mydia.Metadata.Countries` codes.
@@ -648,6 +655,14 @@ mod tests {
         assert!(
             validate(
                 &obj(json!({"poster_fields": ["year", "show_status"]})),
+                &Map::new(),
+                &[]
+            )
+            .is_ok()
+        );
+        assert!(
+            validate(
+                &obj(json!({"poster_fields": POSTER_FIELD_KEYS})),
                 &Map::new(),
                 &[]
             )

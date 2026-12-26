@@ -749,6 +749,30 @@ async fn added_sort_uses_content_arrival_then_inserted_at() {
 }
 
 #[tokio::test]
+async fn rows_carry_rating_runtime_and_genres() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(test_db.db());
+        fx.insert_movie(Item::new("Alpha").metadata(json!({
+            "vote_average": 7.8,
+            "runtime": 135,
+            "genres": ["Drama", {"id": 1, "name": "Mystery"}, 7],
+        })))
+        .await;
+        fx.insert_movie(Item::new("Bare")).await;
+        let page = lib(test_db.db()).listing(&user(), movies()).await.unwrap();
+        let [alpha, bare] = &page.rows[..] else {
+            panic!("two rows expected on {backend:?}");
+        };
+        assert_eq!(alpha.vote_average, Some(7.8), "{backend:?}");
+        assert_eq!(alpha.runtime, Some(135));
+        assert_eq!(alpha.genres, ["Drama", "Mystery"]);
+        assert_eq!((bare.vote_average, bare.runtime), (None, None));
+        assert!(bare.genres.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn api_items_expose_original_and_alternative_titles() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
