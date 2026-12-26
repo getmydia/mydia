@@ -19594,6 +19594,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `import_running`: an import of this download is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The episode belongs to another show */
             422: {
                 headers: {
@@ -19672,7 +19679,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The folder cannot be read and no listing was recorded */
+            /** @description `no_listing`: the folder cannot be read and no listing was recorded; or `import_running` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19805,6 +19812,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `rematch_running`: a re-match of this download is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Re-match refused (error code in message) */
             422: {
                 headers: {
@@ -19924,7 +19938,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Already imported */
+            /** @description `already_imported`, `import_running` or `rematch_running` */
             409: {
                 headers: {
                     [name: string]: unknown;

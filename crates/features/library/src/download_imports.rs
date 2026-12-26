@@ -10,7 +10,7 @@ use sea_orm::sea_query::{Condition, Expr, ExprTrait as _};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
 use uuid::Uuid;
 
-use crate::entities::{media_files, media_items};
+use crate::entities::{episodes, media_files, media_items};
 use crate::hooks::LibraryPathData;
 use crate::{Library, LibraryError};
 
@@ -186,6 +186,38 @@ impl Library {
             .all(self.db.conn())
             .await?;
         Ok(rows.into_iter().map(|id| id.0).collect())
+    }
+
+    /// Whether the file imported by `download_id` belongs to the given title: to
+    /// the episode when one is named, else to the movie, or to any episode of
+    /// the show. `None` unless the import left exactly one file.
+    pub async fn imported_file_is_at(
+        &self,
+        download_id: Uuid,
+        media_item_id: Option<Uuid>,
+        episode_id: Option<Uuid>,
+    ) -> Result<Option<bool>, LibraryError> {
+        let ids = self.list_media_files_for_download(download_id).await?;
+        let [id] = ids.as_slice() else {
+            return Ok(None);
+        };
+        let Some(file) = media_files::Entity::find_by_id(DbUuid(*id))
+            .one(self.db.conn())
+            .await?
+        else {
+            return Ok(None);
+        };
+        if episode_id.is_some() {
+            return Ok(Some(file.episode_id.map(|id| id.0) == episode_id));
+        }
+        let item = match file.episode_id {
+            Some(id) => episodes::Entity::find_by_id(id)
+                .one(self.db.conn())
+                .await?
+                .map(|episode| episode.media_item_id),
+            None => file.media_item_id,
+        };
+        Ok(Some(item.map(|id| id.0) == media_item_id))
     }
 
     /// Whether this release brought the item an extra and no film: a file

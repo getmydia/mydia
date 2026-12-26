@@ -334,6 +334,7 @@ pub(crate) async fn remove_external(
     responses(
         (status = 200, description = "Matched, import queued", body = DownloadResponse),
         (status = 404, description = "No such download or title"),
+        (status = 409, description = "`import_running`: an import of this download is running"),
         (status = 422, description = "The episode belongs to another show")
     )
 )]
@@ -391,7 +392,7 @@ pub(crate) async fn list_match_files(
     responses(
         (status = 202, description = "Import queued", body = ImportMatchFilesResponse),
         (status = 404, description = "Download not found"),
-        (status = 409, description = "The folder cannot be read and no listing was recorded"),
+        (status = 409, description = "`no_listing`: the folder cannot be read and no listing was recorded; or `import_running`"),
         (status = 422, description = "`no_files`, or `invalid_target` for a target this download does not have")
     )
 )]

@@ -22,8 +22,8 @@ use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_jobs::events::{JobFinished, JobStarted};
 use mydia_jobs::{
-    CronEntry, Engine, JobState, JobsConfig, JobsError, Outcome, Unique, UniqueStates, Worker,
-    WorkerDef,
+    CronEntry, Engine, JobState, JobsConfig, JobsError, NewJob, Outcome, Replaced, Unique,
+    UniqueStates, Worker, WorkerDef,
 };
 use serde_json::json;
 
@@ -979,6 +979,133 @@ async fn failed_attempts_reach_the_error_tracker_like_the_oban_integration() {
         assert_eq!(reports.len(), 3);
         assert_eq!(reports[2].context["job.attempt"], json!(2));
         assert_eq!(reports[2].stacktrace, error.stacktrace);
+    }
+}
+
+/// Runs `replace_in` for `OK` jobs with the same `id` argument.
+async fn replace(e: &common::Env, args: serde_json::Value) -> Replaced {
+    let jobs = e.jobs.clone();
+    let id = args["id"].clone();
+    e.db.db()
+        .write_txn(move |txn| {
+            Box::pin(async move {
+                Ok(jobs
+                    .replace_in(txn, OK.new_job(args), |job| job.args["id"] == id)
+                    .await?)
+            })
+        })
+        .await
+        .unwrap()
+}
+
+async fn live_ids(e: &common::Env) -> Vec<i64> {
+    let live = e.jobs.live_jobs(OK.name).await.unwrap();
+    live.iter().map(|job| job.id).collect()
+}
+
+#[tokio::test]
+async fn replacing_cancels_waiting_and_left_behind_jobs() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let insert = async |job: NewJob| e.jobs.insert(job).await.unwrap().job.id;
+        let waiting = insert(OK.new_job(json!({"id": 1, "v": "old"}))).await;
+        let later = insert(OK.new_job(json!({"id": 1, "v": "later"})).schedule_in(60)).await;
+        let other = insert(OK.new_job(json!({"id": 2}))).await;
+        // A row a stopped server left executing: nothing here runs it.
+        let dead = insert(OK.new_job(json!({"id": 1, "v": "dead"}))).await;
+        let sql = format!("UPDATE oban_jobs SET state = 'executing' WHERE id = {dead}");
+        execute_all(e.db.db(), &[&sql]).await;
+        assert!(!e.jobs.is_running(dead), "{backend:?}");
+        assert_eq!(live_ids(&e).await, [waiting, later, other], "{backend:?}");
+
+        let Replaced::Inserted(new) = replace(&e, json!({"id": 1, "v": "new"})).await else {
+            panic!("{backend:?}: nothing is running");
+        };
+        assert_eq!(new.args, json!({"id": 1, "v": "new"}));
+        for id in [waiting, later, dead] {
+            let row = e.jobs.get(id).await.unwrap().unwrap();
+            assert_eq!(row.state, JobState::Cancelled, "{backend:?} {}", row.args);
+            assert!(row.cancelled_at.is_some());
+        }
+        assert_eq!(live_ids(&e).await, [other, new.id], "{backend:?}");
+    }
+}
+
+/// Runs `revive_in` for `OK` jobs with the same `id` argument.
+async fn revive(e: &common::Env, args: serde_json::Value) -> Option<mydia_jobs::Job> {
+    let jobs = e.jobs.clone();
+    let id = args["id"].clone();
+    e.db.db()
+        .write_txn(move |txn| {
+            Box::pin(async move {
+                Ok(jobs
+                    .revive_in(txn, OK.new_job(args), |job| job.args["id"] == id)
+                    .await?)
+            })
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn reviving_restarts_only_work_no_job_does() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let insert = async |job: NewJob| e.jobs.insert(job).await.unwrap().job.id;
+        // Nothing at all: the given arguments run.
+        let new = revive(&e, json!({"id": 1, "v": "default"})).await.unwrap();
+        assert_eq!(new.args["v"], "default", "{backend:?}");
+        // That job waits now, so nothing more is queued.
+        assert!(revive(&e, json!({"id": 1})).await.is_none(), "{backend:?}");
+        assert_eq!(live_ids(&e).await, [new.id], "{backend:?}");
+
+        let dead = insert(OK.new_job(json!({"id": 2, "v": "dead"}))).await;
+        let sql = format!("UPDATE oban_jobs SET state = 'executing' WHERE id = {dead}");
+        execute_all(e.db.db(), &[&sql]).await;
+        let waiting = insert(OK.new_job(json!({"id": 2, "v": "asked"})).schedule_in(60)).await;
+        assert!(revive(&e, json!({"id": 2})).await.is_none(), "{backend:?}");
+        let row = e.jobs.get(waiting).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Scheduled, "{backend:?}");
+
+        assert!(e.jobs.cancel(waiting).await.unwrap());
+        let restarted = revive(&e, json!({"id": 2, "v": "default"})).await.unwrap();
+        assert_eq!(restarted.args["v"], "dead", "{backend:?}");
+        let row = e.jobs.get(dead).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Cancelled, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_running_job_is_known_and_never_replaced() {
+    for backend in backends() {
+        let e = env(backend).await;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<i64>();
+        let slow = Slow {
+            def: OK,
+            started: tx,
+        };
+        let engine = engine(&e, vec![Arc::new(slow)]);
+        let insert = async |job: NewJob| e.jobs.insert(job).await.unwrap().job.id;
+        let id = insert(OK.new_job(json!({"id": 1}))).await;
+        let waiting = insert(OK.new_job(json!({"id": 1, "next": true})).schedule_in(60)).await;
+        let run = tokio::spawn(async move { engine.run_once("default").await.unwrap() });
+        assert_eq!(rx.recv().await, Some(id));
+        assert!(e.jobs.is_running(id), "{backend:?}");
+        assert_eq!(live_ids(&e).await, [id, waiting], "{backend:?}");
+
+        let answer = replace(&e, json!({"id": 1, "v": "new"})).await;
+        assert!(
+            matches!(&answer, Replaced::Running(job) if job.id == id),
+            "{backend:?}: {answer:?}"
+        );
+        // Nothing changed, the waiting job included.
+        let row = e.jobs.get(waiting).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Scheduled, "{backend:?}");
+        assert_eq!(live_ids(&e).await, [id, waiting], "{backend:?}");
+
+        assert!(e.jobs.cancel(id).await.unwrap());
+        run.await.unwrap();
+        assert!(!e.jobs.is_running(id), "{backend:?}");
     }
 }
 

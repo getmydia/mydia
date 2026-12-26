@@ -10,9 +10,7 @@ pub(crate) mod placement;
 use async_trait::async_trait;
 use chrono::SecondsFormat;
 use mydia_db::types::DbUuid;
-use mydia_jobs::{
-    HistoryFilter, Job, JobState, Jobs, Outcome, Unique, UniqueStates, Worker, WorkerDef,
-};
+use mydia_jobs::{Job, JobState, Jobs, Outcome, Unique, UniqueStates, Worker, WorkerDef};
 use sea_orm::EntityTrait as _;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -41,6 +39,7 @@ pub const MEDIA_IMPORT: WorkerDef = WorkerDef::new("Mydia.Jobs.MediaImport")
     );
 
 const PARTIAL_WAIT_SECONDS: u64 = 30;
+const REMOTE_FETCH_WAIT_SECONDS: u64 = 300;
 const MAX_SNOOZE_COUNT: i64 = 12;
 const SNOOZE_INTERVAL_SECONDS: i64 = 300;
 
@@ -178,6 +177,15 @@ fn parse_list_error(error: &str) -> ImportError {
     }
     if error == "no_files" {
         return ImportError::NoFiles;
+    }
+    if error == "database_error" {
+        return ImportError::DatabaseError;
+    }
+    if error == "remote_fetch_pending" {
+        return ImportError::RemoteFetchPending;
+    }
+    if error == "remote_fetch_failed" {
+        return ImportError::RemoteFetchFailed;
     }
     if let Some(rest) = error.strip_prefix("scoped_files_missing:") {
         return ImportError::ScopedFilesMissing(rest.parse::<usize>().unwrap_or(0));
@@ -366,9 +374,24 @@ impl Library {
         attempt: i32,
     ) -> Outcome {
         let mut run_args = args.clone();
-        run_args.move_source = importer.consumes_source(&ctx.download).await;
-        match self.import_download(importer, ctx, &run_args).await {
+        let result = match importer.consumes_source(&ctx.download).await {
+            Ok(consumes) => {
+                run_args.move_source = consumes;
+                self.import_download(importer, ctx, &run_args).await
+            }
+            Err(error) => Err(parse_list_error(&error)),
+        };
+        match result {
             Ok(()) => Outcome::Ok,
+            Err(ImportError::RemoteFetchPending) => {
+                tracing::info!(
+                    download_id = %ctx.download.id,
+                    "Media import waiting for the files to be fetched"
+                );
+                Outcome::Snooze(REMOTE_FETCH_WAIT_SECONDS)
+            }
+            // Recording this would replace the reason the fetch recorded.
+            Err(error @ ImportError::RemoteFetchFailed) => Outcome::Cancel(error.inspect()),
             Err(error) => {
                 let terminal = error.is_terminal(attempt);
                 self.record_import_failure(importer, ctx, &error, attempt, terminal)
@@ -416,7 +439,7 @@ impl Library {
         ctx: &ImportContext,
         files: &[SourceFile],
         args: &ImportArgs,
-    ) -> String {
+    ) -> Result<String, ImportError> {
         let recorded = ctx
             .download
             .metadata
@@ -424,10 +447,15 @@ impl Library {
             .and_then(|metadata| metadata.get("save_path"))
             .and_then(Value::as_str);
         let save_path = match args.save_path.as_deref().or(recorded) {
-            Some(path) if !path.is_empty() => Some(importer.map_path(path).await),
+            Some(path) if !path.is_empty() => Some(
+                importer
+                    .map_path(path)
+                    .await
+                    .map_err(|_| ImportError::DatabaseError)?,
+            ),
             _ => None,
         };
-        listing::download_root(files, save_path.as_deref())
+        Ok(listing::download_root(files, save_path.as_deref()))
     }
 
     async fn process_import(
@@ -437,7 +465,7 @@ impl Library {
         files: &[SourceFile],
         args: &ImportArgs,
     ) -> Result<(), ImportError> {
-        let root = Self::listing_root(importer, ctx, files, args).await;
+        let root = Self::listing_root(importer, ctx, files, args).await?;
         let library_path = match self.resolve_import_library_path(ctx).await {
             Ok(library_path) => library_path,
             Err(error) => {
@@ -587,13 +615,6 @@ impl Library {
         // Decided by this attempt: the flag and list on the row may be those
         // of an earlier one whose files are resolved by now.
         let has_unresolved = success.unresolved;
-        if !has_unresolved && let Err(error) = importer.remove_from_client(&ctx.download).await {
-            tracing::warn!(
-                download_id = %ctx.download.id,
-                %error,
-                "Post-import client removal failed"
-            );
-        }
         let match_status = if has_unresolved {
             Some("unresolved_files".to_owned())
         } else {
@@ -611,35 +632,29 @@ impl Library {
             metadata,
             clear_retry: true,
         };
-        match importer
-            .record_import_success(ctx.download.id, update)
-            .await
-        {
-            Ok(()) => {
-                placement::cleanup_sources(
-                    self,
-                    importer,
-                    &success.placed_sources,
-                    args,
-                    ctx,
-                    &library_path.r#type,
-                    !has_unresolved,
-                )
-                .await;
-                tracing::info!(
-                    download_id = %ctx.download.id,
-                    has_unresolved,
-                    "Download marked as imported"
-                );
-            }
-            Err(error) => {
-                tracing::warn!(
-                    download_id = %ctx.download.id,
-                    %error,
-                    "Failed to mark download as imported"
-                );
-            }
+        record_import_success(importer, ctx, update).await?;
+        if !has_unresolved && let Err(error) = importer.remove_from_client(&ctx.download).await {
+            tracing::warn!(
+                download_id = %ctx.download.id,
+                %error,
+                "Post-import client removal failed"
+            );
         }
+        placement::cleanup_sources(
+            self,
+            importer,
+            &success.placed_sources,
+            args,
+            ctx,
+            &library_path.r#type,
+            !has_unresolved,
+        )
+        .await;
+        tracing::info!(
+            download_id = %ctx.download.id,
+            has_unresolved,
+            "Download marked as imported"
+        );
         if has_unresolved {
             tracing::info!(download_id = %ctx.download.id, "Partial import complete, unresolved files flagged");
         }
@@ -717,30 +732,17 @@ impl Library {
                 metadata: Some(Value::Object(metadata)),
                 clear_retry: true,
             };
-            match importer
-                .record_import_success(ctx.download.id, update)
-                .await
-            {
-                Ok(()) => {
-                    placement::cleanup_sources(
-                        self,
-                        importer,
-                        &placed,
-                        args,
-                        ctx,
-                        &library_path.r#type,
-                        true,
-                    )
-                    .await;
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        download_id = %ctx.download.id,
-                        %error,
-                        "Failed to mark targeted import as imported"
-                    );
-                }
-            }
+            record_import_success(importer, ctx, update).await?;
+            placement::cleanup_sources(
+                self,
+                importer,
+                &placed,
+                args,
+                ctx,
+                &library_path.r#type,
+                true,
+            )
+            .await;
             self.notify_media_servers(None).await;
             return Ok(());
         }
@@ -757,21 +759,36 @@ impl Library {
     }
 }
 
+/// Marks the download imported. Comes before the torrent leaves the client and
+/// before sources are cleaned up: a failure fails the attempt with both still
+/// there, so the retry can import again.
+async fn record_import_success(
+    importer: &dyn DownloadImporter,
+    ctx: &ImportContext,
+    update: DownloadImportComplete,
+) -> Result<(), ImportError> {
+    importer
+        .record_import_success(ctx.download.id, update)
+        .await
+        .map_err(|error| {
+            tracing::error!(
+                download_id = %ctx.download.id,
+                %error,
+                "Failed to mark download as imported"
+            );
+            ImportError::DatabaseError
+        })
+}
+
+/// Whether an early import of the download is running right now.
 async fn partial_executing(download_id: Uuid, jobs: Option<&Jobs>) -> bool {
     let Some(jobs) = jobs else {
         return false;
     };
-    let rows = jobs
-        .history(&HistoryFilter {
-            worker: Some("Mydia.Jobs.MediaImport".into()),
-            state: Some(JobState::Executing),
-            limit: 1000,
-            offset: 0,
-        })
-        .await
-        .unwrap_or_default();
-    rows.iter().any(|job| {
-        matches!(job.arg("partial"), Some(Value::Bool(true)))
+    let live = jobs.live_jobs(MEDIA_IMPORT.name).await.unwrap_or_default();
+    live.iter().any(|job| {
+        job.state == JobState::Executing
+            && matches!(job.arg("partial"), Some(Value::Bool(true)))
             && job
                 .arg("download_id")
                 .and_then(Value::as_str)

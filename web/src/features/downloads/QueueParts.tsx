@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import type { TimeDisplay } from "../../app/timeDisplay";
 import { cx } from "../../components/AppLink";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import { RowAction, RowActions } from "./AdminList";
 import { AdminLink } from "./AdminPage";
 import type { DownloadView, SeedingGoal } from "./api";
@@ -695,6 +696,7 @@ export function DownloadRow({
 }) {
   const t = useT();
   const issue = importIssue(download);
+  const importError = serverText(download.import_last_error ?? "");
   const removing = isRemoving(download);
   const queue = download.imported_at == null;
   const badge = displayStatus(t, download);
@@ -787,12 +789,9 @@ export function DownloadRow({
         {issue && (
           <div className="text-xs text-error flex flex-wrap items-center gap-1.5 mt-0.5">
             <HeroIcon name="exclamation-triangle" className="size-3 shrink-0" />
-            <span
-              className="tooltip tooltip-bottom min-w-0"
-              data-tip={download.import_last_error ?? undefined}
-            >
+            <span className="tooltip tooltip-bottom min-w-0" data-tip={importError || undefined}>
               <span className="truncate block">
-                {importIssueLabel(t, issue)}: {download.import_last_error}
+                {importIssueLabel(t, issue)}: {importError}
               </span>
             </span>
             {(download.import_retry_count ?? 0) > 0 && (

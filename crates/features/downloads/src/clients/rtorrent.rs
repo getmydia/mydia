@@ -307,7 +307,8 @@ fn parse_state(values: &std::collections::HashMap<String, XmlValue>) -> Download
         DownloadState::Seeding
     } else if state == 0 && complete == 1 {
         DownloadState::Completed
-    } else if state == 0 {
+    } else if state == 0 || active == 0 {
+        // Stopped, or started and paused in the client (`d.pause`).
         DownloadState::Paused
     } else {
         DownloadState::Error
@@ -478,19 +479,14 @@ impl DownloadClient for Rtorrent {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<DownloadStatus, ClientError> {
-        let mut params = vec![
-            XmlValue::String(String::new()),
-            XmlValue::String("main".to_owned()),
-            XmlValue::String(format!("d.hash={client_id}")),
-        ];
-        params.extend(FIELDS.iter().map(|f| XmlValue::String((*f).to_owned())));
-        match xmlrpc_call(config, "d.multicall2", &params).await? {
-            XmlValue::Array(mut rows) => match rows.drain(..).next() {
-                Some(row) => Ok(parse_torrent(&row, FIELDS)),
-                None => Err(ClientError::not_found("Torrent not found")),
-            },
-            _ => Err(ClientError::api_error("Unexpected response format")),
-        }
+        // `d.multicall2` cannot select one torrent (an argument to a getter is
+        // ignored), so the row is picked from the whole view by its hash,
+        // which rTorrent writes in upper case.
+        self.list_torrents(config, &ListOptions::default())
+            .await?
+            .into_iter()
+            .find(|status| status.id.eq_ignore_ascii_case(client_id))
+            .ok_or_else(|| ClientError::not_found("Torrent not found"))
     }
 
     async fn list_torrents(

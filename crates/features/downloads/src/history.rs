@@ -8,6 +8,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_library::Library;
+use mydia_library::imports::MEDIA_IMPORT;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
@@ -21,6 +22,7 @@ use crate::clients::debrid::WhenLimited;
 use crate::clients::{ClientError, adapter_for};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::import_jobs::is_for_download;
 use crate::model::{
     ClientConfig, ClientType, DownloadStatus, DownloadView, ListOptions, PathMappingSuggestion,
 };
@@ -666,7 +668,10 @@ impl Downloads {
             .collect())
     }
 
-    /// `History.list_stuck_downloads/1`.
+    /// `History.list_stuck_downloads/1`: completed downloads whose import never
+    /// ran, and (not in Elixir) failed ones whose retry is long overdue. A
+    /// failure without a retry time is final. A download whose import still
+    /// waits or runs is not stuck.
     pub async fn list_stuck_downloads(
         &self,
         threshold_minutes: i64,
@@ -675,17 +680,21 @@ impl Downloads {
         let rows = downloads::Entity::find()
             .filter(downloads::Column::CompletedAt.is_not_null())
             .filter(downloads::Column::ImportedAt.is_null())
-            .filter(downloads::Column::ImportFailedAt.is_null())
             .filter(downloads::Column::RemovalRequestedAt.is_null())
             .all(self.db.conn())
             .await?;
+        let live = self.jobs.live_jobs(MEDIA_IMPORT.name).await?;
         Ok(rows
             .into_iter()
             .filter(|row| {
-                row.completed_at
-                    .as_ref()
-                    .is_some_and(|completed| completed.get() < threshold)
+                let due = if row.import_failed_at.is_some() {
+                    row.import_next_retry_at.as_ref()
+                } else {
+                    row.completed_at.as_ref()
+                };
+                due.is_some_and(|due| due.get() < threshold)
             })
+            .filter(|row| !live.iter().any(|job| is_for_download(job, row.id.0)))
             .collect())
     }
 
