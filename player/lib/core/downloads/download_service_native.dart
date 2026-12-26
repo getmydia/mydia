@@ -1023,8 +1023,9 @@ class _NativeDownloadService implements DownloadService {
             final now = _database!.getTask(task.id);
             if (now == null || now.status == 'cancelled') {
               await dropJob(snap.jobId);
-            } else if (now.status == 'paused' && snap.error == null) {
-              // So that cancelling it while paused can cancel the job too.
+            } else if (const {'paused', 'queued'}.contains(now.status) &&
+                snap.error == null) {
+              // So that cancelling it before it runs can cancel the job too.
               await _database!.saveTask(
                 now.copyWith(transcodeJobId: snap.jobId),
               );

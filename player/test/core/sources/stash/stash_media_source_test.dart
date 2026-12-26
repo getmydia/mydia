@@ -250,6 +250,16 @@ void main() {
     expect(b.server.operations.map((o) => o.$1), ['AddPlay']);
   });
 
+  test('a watched scene whose resume point stays is still watched', () async {
+    final b = build();
+    b.server.saveActivityAnswer = false;
+    await b.source.as<WatchedState>()!.setWatched(
+      const ItemRef(sourceId: sid, kind: ItemKind.video, externalId: '2'),
+      true,
+    );
+    expect(b.server.operations.map((o) => o.$1), ['AddPlay', 'SaveActivity']);
+  });
+
   test('a refused reset is not reported as a removal', () async {
     final b = build();
     b.server.saveActivityAnswer = false;

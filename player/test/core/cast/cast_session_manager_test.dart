@@ -486,6 +486,35 @@ void main() {
       },
     );
 
+    for (final fails in [false, true]) {
+      test('an overtaken start leaves LAN access to the newer one '
+          '(which ${fails ? 'fails' : 'loads'})', () async {
+        const other = CastDevice(
+          id: 'overtaking',
+          name: 'Den',
+          protocol: CastProtocolKind.chromecast,
+        );
+        final manager = build(isP2pMode: true);
+        addTearDown(manager.dispose);
+        backend.holdNextConnect();
+        final overtaken = manager.startCast(device: device, request: launch);
+        await pumpEventQueue();
+        expect(lanCalls, [true]);
+
+        if (fails) backend.failAllLoads(CastFailureKind.unreachable);
+        final newer = manager.startCast(device: other, request: launch);
+        if (fails) {
+          await expectLater(newer, throwsA(isA<CastBackendException>()));
+        } else {
+          await newer;
+        }
+        backend.releaseConnect();
+        await overtaken;
+
+        expect(lanCalls, [true, if (fails) false]);
+      });
+    }
+
     test(
       'disables LAN access and disconnects when the bridge retry fails',
       () async {

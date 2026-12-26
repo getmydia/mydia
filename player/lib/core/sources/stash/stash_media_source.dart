@@ -370,8 +370,13 @@ class StashMediaSource extends MediaSource
     final played = await client.query(stashAddPlay, {'id': ref.externalId});
     _requireResult(played, 'sceneAddPlay');
     // Adding a play leaves the resume point, and with it the scene in
-    // Continue Watching. Second, so a refused play does not lose it.
-    await removeFromContinueWatching(ref);
+    // Continue Watching. Second, so a refused play does not lose it, and best
+    // effort: the scene is watched by now, and trying again would add a play.
+    try {
+      await removeFromContinueWatching(ref);
+    } catch (e) {
+      debugPrint('Stash: clearing the resume point failed: $e');
+    }
   }
 
   @override

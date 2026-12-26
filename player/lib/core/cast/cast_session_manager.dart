@@ -433,6 +433,13 @@ class CastSessionManager {
   bool _loading = false;
   bool _lanEnabled = false;
 
+  /// The start using LAN access without having finished, named by its list of
+  /// server sessions, or null when a settled cast (or nobody) uses it.
+  ///
+  /// Starts overlap: one that was superseded must not close the proxy under
+  /// the newer one, and that one must know it is the last to need it.
+  List<_ServerSession>? _lanStart;
+
   /// The tracks offered to the receiver for whatever is currently loaded.
   List<CastSubtitleTrack> _subtitles = const [];
 
@@ -657,7 +664,7 @@ class CastSessionManager {
     // Captured before any attempt so rollback can tell whether *this* call
     // turned LAN access on, versus it already being on from a session that
     // was mid-switch when this one started.
-    final lanEnabledBeforeCall = _lanEnabled;
+    final lanEnabledBeforeCall = _lanEnabled && _lanStart == null;
 
     // Every server-side HLS session opened while resolving routes for this
     // call. All but the one actually playing get torn down at the end.
@@ -844,8 +851,12 @@ class CastSessionManager {
     // The Security requirement is that the LAN listener exists only while a
     // bridged cast needs it. An escalation that started on the bridge and
     // ended on a direct route must not leave the proxy exposed.
-    if (loaded.kind != CastRouteKind.localBridge && !lanEnabledBeforeCall) {
-      await _disableLanQuietly();
+    if (identical(_lanStart, startedServerSessions)) {
+      if (loaded.kind == CastRouteKind.localBridge) {
+        _lanStart = null;
+      } else if (!lanEnabledBeforeCall) {
+        await _disableLanQuietly();
+      }
     }
   }
 
@@ -1416,7 +1427,10 @@ class CastSessionManager {
     final wantsBridge = resolver.usesBridge(forceBridge: forceBridge);
     final enabledHere = wantsBridge && !_lanEnabled;
 
-    if (wantsBridge) await _enableLan();
+    if (wantsBridge) {
+      if (!_lanEnabled || _lanStart != null) _lanStart = startedServerSessions;
+      await _enableLan();
+    }
 
     final route = await resolver.resolve(
       fileId: (request.content as MydiaCastContent).fileId,
@@ -1428,7 +1442,9 @@ class CastSessionManager {
     );
 
     if (route == null) {
-      if (enabledHere) await _disableLanQuietly();
+      if (enabledHere && identical(_lanStart, startedServerSessions)) {
+        await _disableLanQuietly();
+      }
       return null;
     }
 
@@ -1550,7 +1566,9 @@ class CastSessionManager {
     }
     startedServerSessions.clear();
 
-    if (!lanEnabledBeforeCall) await _disableLanQuietly();
+    if (!lanEnabledBeforeCall && identical(_lanStart, startedServerSessions)) {
+      await _disableLanQuietly();
+    }
   }
 
   /// Keep the session that loaded, tear down the ones that didn't — including
@@ -1877,6 +1895,7 @@ class CastSessionManager {
   /// retried — the app would believe it had closed a listener that is in fact
   /// still serving media to the network.
   Future<void> _disableLanQuietly() async {
+    _lanStart = null;
     if (!_lanEnabled) return;
     try {
       await _setLanAccess(false);
@@ -2462,6 +2481,8 @@ class CastSessionManager {
   ) async {
     final generation = _connectGeneration;
     final startedServerSessions = <_ServerSession>[];
+    // Whatever left LAN access on, a failed restore has to close it.
+    if (_lanEnabled) _lanStart = startedServerSessions;
 
     try {
       final route = await _resolveRoute(
@@ -2489,6 +2510,7 @@ class CastSessionManager {
         return false;
       }
       await _adoptHlsSession(route.hlsSessionId, startedServerSessions);
+      if (identical(_lanStart, startedServerSessions)) _lanStart = null;
       return true;
     } catch (e) {
       debugPrint('[CastSessionManager] Bridge restore failed: $e');

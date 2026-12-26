@@ -35,6 +35,9 @@ class _RecordingSession extends dc.CastSession {
 
   bool disconnected = false;
   bool disposed = false;
+
+  /// Holds [disconnect] open until completed.
+  Completer<void>? closing;
   final loaded = <dc.CastMedia>[];
 
   @override
@@ -61,6 +64,7 @@ class _RecordingSession extends dc.CastSession {
   @override
   Future<void> disconnect() async {
     disconnected = true;
+    await closing?.future;
   }
 
   @override
@@ -156,6 +160,23 @@ void main() {
         reason: 'the first session must not leak its stream controllers',
       );
       expect(service.sessions.last.disconnected, isFalse);
+      expect(backend.connectedDevice?.id, 'b');
+    });
+
+    test('a slow disconnect leaves a newer connection alone', () async {
+      final service = _RecordingCastService();
+      final backend = DartCastBackend.withService(service);
+      addTearDown(backend.dispose);
+      await backend.connect(receiverA);
+      final closing = service.sessions.first.closing = Completer<void>();
+
+      final leaving = backend.disconnect();
+      await backend.connect(receiverB);
+      closing.complete();
+      await leaving;
+
+      expect(service.sessions.first.disposed, isTrue);
+      expect(service.sessions.last.disposed, isFalse);
       expect(backend.connectedDevice?.id, 'b');
     });
 

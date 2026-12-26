@@ -415,6 +415,28 @@ void main() {
       expect(h.jobService.cancelCount, 1);
     });
 
+    test('is dropped when the download is cancelled while queued', () async {
+      await setUpJob();
+      h.service.applySettings(maxConcurrentDownloads: 1, autoStartQueued: true);
+      final gate = h.jobService.prepareGate = Completer<void>();
+      final request = _request(testMydiaRef(ItemKind.movie, '7'));
+      final task = await h.service.start(request);
+      await settle();
+      await h.service.pauseDownload(task.id);
+      // Takes the only slot.
+      h.resolver.gate = Completer<void>();
+      await h.service.start(_request(testMydiaRef(ItemKind.movie, 'other')));
+      expect((await h.service.start(request)).status, 'queued');
+      gate.complete();
+      await settle();
+      expect(h.database.getTask(task.id)!.status, 'queued');
+
+      h.resolver.gate = null;
+      await h.service.cancelDownload(task.id);
+      await settle();
+      expect(h.jobService.cancelCount, 1);
+    });
+
     test('is dropped when the download is cancelled meanwhile', () async {
       await setUpJob();
       final gate = h.jobService.prepareGate = Completer<void>();

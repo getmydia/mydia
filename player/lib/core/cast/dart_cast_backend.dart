@@ -428,15 +428,19 @@ class DartCastBackend implements CastBackend {
   Future<void> disconnect() async {
     _cancelSubscriptions();
 
+    // Forgotten first: a newer connect may store its own session while this
+    // one is still closing.
+    final session = _session;
+    _session = null;
+    _connectedDevice = null;
+
     try {
-      await _session?.disconnect();
+      await session?.disconnect();
     } catch (e) {
       debugPrint('[DartCastBackend] Ignoring disconnect error: $e');
     }
 
-    _session?.dispose();
-    _session = null;
-    _connectedDevice = null;
+    session?.dispose();
   }
 
   @override

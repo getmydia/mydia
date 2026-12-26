@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/update/update_feed_client.dart';
@@ -186,7 +188,7 @@ void main() {
     final stored = (await storage.read(key: 'update_last_entry'))!;
     await storage.write(
       key: 'update_last_entry',
-      value: stored.replaceFirst('"platform":"linux"', '"platform":"other"'),
+      value: jsonEncode({...jsonDecode(stored) as Map, 'platform': 'other'}),
     );
 
     await service.checkForUpdate(
