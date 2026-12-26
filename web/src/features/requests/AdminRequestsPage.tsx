@@ -7,6 +7,7 @@ import { useTimeDisplay } from "../../app/timeDisplay";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { check, errorText } from "../accounts/adminUi";
+import { WebhookLine } from "../plugins/PluginSuggestion";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
@@ -87,6 +88,7 @@ export function AdminRequestsPage() {
   const t = useT();
   const display = useTimeDisplay();
   const queryClient = useQueryClient();
+  const me = useMe();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
   const [detailRequest, setDetailRequest] = useState<MediaRequestView | null>(null);
   const [approving, setApproving] = useState<MediaRequestView | null>(null);
@@ -133,6 +135,7 @@ export function AdminRequestsPage() {
 
   return (
     <AdminPage page="requests" count={requests.data ? items.length : undefined}>
+      {me.data && <WebhookLine user={me.data} />}
       <SegmentedControl<StatusFilter>
         id="requests-status-filter"
         value={statusFilter}

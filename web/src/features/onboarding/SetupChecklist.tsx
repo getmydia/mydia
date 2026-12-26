@@ -22,26 +22,27 @@ const accountsQuery = {
 /** `null`: it could not be read. */
 type Done = boolean | null;
 
-/** Home's list of what an admin still has to set up, from the state the admin pages show. */
-export function SetupChecklist({ user }: { user: User }) {
-  const { onboarding, setup_checklist_dismissed: dismissed } = user.preferences;
-  if (user.role !== "admin" || onboarding !== "done" || dismissed === true) {
-    return null;
-  }
-  return <Checklist />;
-}
+type ChecklistItem = { id: string; label: string; to: string; done: Done };
 
-function Checklist() {
+/** Whether Home shows the checklist, which other Home cards wait for. */
+export function useSetupChecklist(user: User): {
+  state: "loading" | "showing" | "hidden";
+  items: ChecklistItem[];
+} {
   const t = useT();
-  const save = usePreferenceSave();
-  const libraries = useQuery({ ...libraryPathsQuery, retry: false });
-  const clients = useQuery(clientsQuery);
-  const indexers = useQuery(indexersQuery);
-  const trackers = useQuery(trackersQuery);
-  const accounts = useQuery({ ...accountsQuery, retry: false });
+  const { onboarding, setup_checklist_dismissed: dismissed } = user.preferences;
+  const enabled = user.role === "admin" && onboarding === "done" && dismissed !== true;
+  const libraries = useQuery({ ...libraryPathsQuery, retry: false, enabled });
+  const clients = useQuery({ ...clientsQuery, enabled });
+  const indexers = useQuery({ ...indexersQuery, enabled });
+  const trackers = useQuery({ ...trackersQuery, enabled });
+  const accounts = useQuery({ ...accountsQuery, retry: false, enabled });
 
+  if (!enabled) {
+    return { state: "hidden", items: [] };
+  }
   if ([libraries, clients, indexers, trackers, accounts].some((q) => q.isPending)) {
-    return null;
+    return { state: "loading", items: [] };
   }
 
   const read = <T,>(query: UseQueryResult<T>, done: (data: T) => boolean): Done =>
@@ -49,7 +50,7 @@ function Checklist() {
   const indexer = read(indexers, (list) => list.some((i) => i.enabled));
   const tracker = read(trackers, (health) => (health?.enabled ?? 0) > 0);
 
-  const items: { id: string; label: string; to: string; done: Done }[] = [
+  const items: ChecklistItem[] = [
     {
       id: "setup-library",
       label: t("Add a library"),
@@ -76,7 +77,15 @@ function Checklist() {
       done: read(accounts, (count) => count > 1),
     },
   ];
-  if (items.every((i) => i.done)) {
+  return { state: items.every((i) => i.done) ? "hidden" : "showing", items };
+}
+
+/** Home's list of what an admin still has to set up, from the state the admin pages show. */
+export function SetupChecklist({ user }: { user: User }) {
+  const t = useT();
+  const save = usePreferenceSave();
+  const { state, items } = useSetupChecklist(user);
+  if (state !== "showing") {
     return null;
   }
 
