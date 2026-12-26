@@ -25,6 +25,7 @@ import {
   mergeRemovals,
   NO_REMOVAL,
 } from "./deleteUi";
+import { MoveDialog } from "./detail/MoveDialog";
 import { HeroIcon as MaskIcon } from "./HeroIcon";
 import { Icon } from "./icons";
 import { ListHeader, ListRow } from "./ListRow";
@@ -56,6 +57,7 @@ import {
   type Row,
   resolvePosterFields,
 } from "./PosterCard";
+import { SelectionToolbar } from "./selection";
 import { usePageTitle } from "./usePageTitle";
 
 type ApiPage = components["schemas"]["ListingPage"];
@@ -236,6 +238,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   const [pickerVersion, setPickerVersion] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [addingToCollection, setAddingToCollection] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [batchDeleteFiles, setBatchDeleteFiles] = useState(true);
@@ -626,7 +629,6 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
 
   // Selection: "Select all" means every match, not only the rows loaded.
   const total = summary?.total ?? 0;
-  const allSelected = total > 0 && selected.size === total;
   const toggleSelect = (id: string) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -653,9 +655,13 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     onSuccess: (ids) => setSelected(new Set(ids)),
     onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),
   });
-  const selectAll = () => selectAllIds.mutate();
+  const startSelection = (id: string) => {
+    setSelecting(true);
+    setSelected((s) => new Set(s).add(id));
+  };
   const endSelection = () => {
     setSelecting(false);
+    setMoveOpen(false);
     setSelected(new Set());
   };
   // Esc leaves selection mode, as in Elixir.
@@ -666,6 +672,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSelecting(false);
+        setMoveOpen(false);
         setSelected(new Set());
       }
     };
@@ -755,6 +762,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     canEdit,
     selecting,
     selected: selected.has(row.id),
+    onStartSelect: () => startSelection(row.id),
     onToggleSelect: () => toggleSelect(row.id),
     onToggleMonitored: () => toggleMonitored.mutate(row),
   });
@@ -1052,140 +1060,43 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       </div>
 
       {selecting && (
-        <div className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 -translate-x-1/2 lg:bottom-6">
-          <div className="flex items-center gap-1 rounded-box border border-base-300 bg-base-100 px-2 py-2 shadow-2xl">
-            <label
-              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-base-200"
-              title={allSelected ? t("Deselect all") : t("Select all")}
-            >
-              <input
-                type="checkbox"
-                className="checkbox checkbox-primary checkbox-sm"
-                checked={allSelected}
-                onChange={() => (allSelected ? setSelected(new Set()) : selectAll())}
-              />
-              {selected.size === 0 ? (
-                <span className="text-sm">{t("Select All")}</span>
-              ) : (
-                <>
-                  <span className="font-medium tabular-nums">{selected.size}</span>
-                  <span className="hidden text-sm text-base-content/60 sm:inline">
-                    {t.pt("selection count", "selected")}
-                  </span>
-                </>
-              )}
-            </label>
-            {selected.size > 0 && !allSelected && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm whitespace-nowrap"
-                disabled={selectAllIds.isPending}
-                onClick={selectAll}
-              >
-                {t("Select all %{count}", { count: total })}
-              </button>
-            )}
-            <div className="mx-1 h-6 w-px bg-base-300" />
-            {canEdit && (
-              <span className="tooltip tooltip-top" data-tip={t("Auto Search")}>
-                <button
-                  id="batch-auto-search-btn"
-                  type="button"
-                  className="btn btn-square btn-ghost btn-sm"
-                  aria-label={t("Auto Search")}
-                  disabled={selected.size === 0 || batchAutoSearch.isPending}
-                  onClick={() => {
-                    if (selected.size > AUTO_SEARCH_CONFIRM_THRESHOLD) {
-                      setAutoSearchConfirmOpen(true);
-                    } else {
-                      batchAutoSearch.mutate([...selected]);
-                    }
-                  }}
-                >
-                  <Icon name="magnifying-glass" className="h-4 w-4" />
-                </button>
-              </span>
-            )}
-            <span className="tooltip tooltip-top" data-tip={t.pt("monitoring", "Monitor")}>
-              <button
-                type="button"
-                className="btn btn-square btn-ghost btn-sm"
-                aria-label={t.pt("monitoring", "Monitor")}
-                disabled={selected.size === 0 || batchMonitored.isPending}
-                onClick={() => batchMonitored.mutate(true)}
-              >
-                <Icon name="bookmark" className="h-4 w-4" />
-              </button>
-            </span>
-            <span className="tooltip tooltip-top" data-tip={t.pt("monitoring", "Unmonitor")}>
-              <button
-                type="button"
-                className="btn btn-square btn-ghost btn-sm"
-                aria-label={t.pt("monitoring", "Unmonitor")}
-                disabled={selected.size === 0 || batchMonitored.isPending}
-                onClick={() => batchMonitored.mutate(false)}
-              >
-                <Icon name="bookmark-slash" className="h-4 w-4" />
-              </button>
-            </span>
-            <span className="tooltip tooltip-top" data-tip={t("Edit")}>
-              <button
-                type="button"
-                className="btn btn-square btn-ghost btn-sm"
-                aria-label={t("Edit")}
-                disabled={selected.size === 0}
-                onClick={() => setBatchEditOpen(true)}
-              >
-                <Icon name="pencil-square" className="h-4 w-4" />
-              </button>
-            </span>
-            <span className="tooltip tooltip-top" data-tip={t("Re-classify")}>
-              <button
-                type="button"
-                className="btn btn-square btn-ghost btn-sm"
-                aria-label={t("Re-classify")}
-                disabled={selected.size === 0 || batchReclassify.isPending}
-                onClick={() => batchReclassify.mutate()}
-              >
-                <Icon name="tag" className="h-4 w-4" />
-              </button>
-            </span>
-            <span className="tooltip tooltip-top" data-tip={t("Delete")}>
-              <button
-                type="button"
-                className="btn btn-square btn-ghost btn-sm text-error"
-                aria-label={t("Delete")}
-                disabled={selected.size === 0 || batchDelete.isPending}
-                onClick={() => {
-                  setBatchDeleteFiles(true);
-                  setBatchDeleteOpen(true);
-                }}
-              >
-                <Icon name="trash" className="h-4 w-4" />
-              </button>
-            </span>
-            <span className="tooltip tooltip-top" data-tip={t("Add to Collection")}>
-              <button
-                type="button"
-                className="btn btn-square btn-ghost btn-sm"
-                aria-label={t("Add to Collection")}
-                disabled={selected.size === 0}
-                onClick={() => setAddingToCollection(true)}
-              >
-                <HeroIcon name="folder-plus" className="h-4 w-4" />
-              </button>
-            </span>
-            <div className="mx-1 h-6 w-px bg-base-300" />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              title={t("Done (Esc)")}
-              onClick={endSelection}
-            >
-              {t("Done")}
-            </button>
-          </div>
-        </div>
+        <SelectionToolbar
+          count={selected.size}
+          total={total}
+          selectingAll={selectAllIds.isPending}
+          onSelectAll={() => selectAllIds.mutate()}
+          onClear={() => setSelected(new Set())}
+          onDone={endSelection}
+          autoSearch={{
+            busy: batchAutoSearch.isPending,
+            run: () =>
+              selected.size > AUTO_SEARCH_CONFIRM_THRESHOLD
+                ? setAutoSearchConfirmOpen(true)
+                : batchAutoSearch.mutate([...selected]),
+          }}
+          monitor={{ busy: batchMonitored.isPending, run: () => batchMonitored.mutate(true) }}
+          unmonitor={{ busy: batchMonitored.isPending, run: () => batchMonitored.mutate(false) }}
+          edit={{ run: () => setBatchEditOpen(true) }}
+          addToCollection={{ run: () => setAddingToCollection(true) }}
+          reclassify={{ busy: batchReclassify.isPending, run: () => batchReclassify.mutate() }}
+          move={{ run: () => setMoveOpen(true) }}
+          remove={{
+            busy: batchDelete.isPending,
+            run: () => {
+              setBatchDeleteFiles(true);
+              setBatchDeleteOpen(true);
+            },
+          }}
+        />
+      )}
+
+      {/* Ending the selection closes the dialog: it never moves what it did not show. */}
+      {moveOpen && selecting && (
+        <MoveDialog
+          ids={[...selected]}
+          onClose={() => setMoveOpen(false)}
+          onMoving={endSelection}
+        />
       )}
 
       {addingToCollection && (

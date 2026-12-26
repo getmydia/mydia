@@ -590,3 +590,105 @@ test("batch_auto_search_reports_nothing_to_search_and_skipped_counts", async () 
     calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/items/batch/search"),
   ).toHaveLength(3);
 });
+
+test("a_card_or_row_starts_selecting_with_itself_selected", async () => {
+  stubApi(base());
+  const { router } = renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(within(cards[0]!).getByRole("button", { name: "Select Akira" }));
+  expect(within(cards[0]!).getByRole("checkbox", { name: "Select Akira" })).toBeChecked();
+  expect(within(cards[1]!).getByRole("checkbox")).not.toBeChecked();
+  // The badges and the hover button make room for the selection.
+  expect(within(cards[1]!).queryByText("1080p")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Select (Akira|The Matrix)$/ })).toBeNull();
+
+  // Anywhere on the card toggles it, once.
+  fireEvent.click(within(cards[1]!).getByRole("heading"));
+  expect(within(cards[1]!).getByRole("checkbox")).toBeChecked();
+  fireEvent.click(within(cards[1]!).getByRole("link"));
+  expect(within(cards[1]!).getByRole("checkbox")).not.toBeChecked();
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  expect(within(cards[1]!).getByRole("checkbox")).toBeChecked();
+  expect(router.state.location.pathname).toBe("/movies");
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("radio", { name: "List" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Select The Matrix" }));
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+  fireEvent.click(screen.getByText("1988"));
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).toBeChecked();
+});
+
+test("a_viewer_who_cannot_edit_gets_no_hover_selection", async () => {
+  stubApi(base({}, "readonly"));
+  renderApp("/movies");
+  await findCards();
+  expect(screen.queryByRole("button", { name: "Select Akira" })).toBeNull();
+});
+
+test("batch_move_sends_the_selection_and_ends_it_once_items_move", async () => {
+  const batch = "/api/v1/library/items/batch/move";
+  const calls = stubApi(
+    base({}, "admin", {
+      [`POST ${batch}/targets`]: { body: { libraries: [{ id: "b", name: "Films B" }] } },
+      [`POST ${batch}/preview`]: {
+        body: { files: 2, bytes: 1024, hardlinked: 2, copied: 0, skipped: 0, examples: [] },
+      },
+      [`POST ${batch}`]: [
+        {
+          body: {
+            library: "Films B",
+            moving: 0,
+            refusals: [{ reason: "move_in_progress", count: 2 }],
+          },
+        },
+        { body: { library: "Films B", moving: 2, refusals: [] } },
+      ],
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  expect(screen.getByRole("button", { name: "Move to library" })).toBeDisabled();
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+
+  const move = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Move to library" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to library" });
+    expect(await within(dialog).findByText("2 hardlinked, 0 copied")).toBeInTheDocument();
+    fireEvent.submit(dialog.querySelector("form")!);
+  };
+  await move();
+  expect(
+    await screen.findByText("2 items were not moved: a move is already running."),
+  ).toBeInTheDocument();
+  // Nothing moved, so the selection stays for another try.
+  expect(within(cards[0]!).getByRole("checkbox")).toBeChecked();
+  await move();
+  expect(await screen.findByText("Moving 2 items to Films B")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(calls.filter((c) => c.path === batch).map((c) => c.body)).toEqual([
+    { ids: [AKIRA, MATRIX], library_path_id: "b" },
+    { ids: [AKIRA, MATRIX], library_path_id: "b" },
+  ]);
+});
+
+test("escape_closes_the_move_dialog_with_the_selection", async () => {
+  stubApi(
+    base({}, "admin", {
+      "POST /api/v1/library/items/batch/move/targets": { body: { libraries: [] } },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(within(cards[0]!).getByRole("button", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("button", { name: "Move to library" }));
+  expect(await screen.findByText("No other library can hold this.")).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(within(cards[0]!).getByRole("button", { name: "Select Akira" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
