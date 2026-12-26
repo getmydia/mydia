@@ -1020,36 +1020,29 @@ fn placed_before(media_file: &media_files::Model, file: &SourceFile, download_id
         && file.size.is_none_or(|size| media_file.size == Some(size))
 }
 
-/// Takes `placed`, the row an earlier attempt of this import made of `file`, as
-/// this attempt's result. Its file has to be there, because the source may be
-/// deleted next: one that went missing is placed again, and one of another
-/// size leaves the source alone.
+/// Takes `placed`, the row an earlier attempt of this import made of a file, as
+/// this attempt's result. The source may be deleted next, so the placed file
+/// has to be in this library in full; otherwise the attempt fails and the
+/// source stays.
 async fn reuse_placed_file(
     lib: &Library,
-    file: &SourceFile,
     placed: media_files::Model,
     library_path: &crate::hooks::LibraryPathData,
-    args: &ImportArgs,
 ) -> FileOutcome {
-    let Some(relative_path) = placed.relative_path.as_deref() else {
-        return FileOutcome::Skipped;
-    };
-    let path = join_storage(&library_path.path, relative_path);
+    let path = join_storage(
+        &library_path.path,
+        placed.relative_path.as_deref().unwrap_or_default(),
+    );
     let on_disk = match destination_exists(lib, &path).await {
         Ok(true) => file_size(lib, &path).await,
-        Ok(false) => {
-            let dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
-            let restored = match ensure_destination_dir(dir) {
-                Ok(()) => copy_or_move_file(lib, &file.path, &path, args, placed.size).await,
-                Err(error) => Err(error),
-            };
-            restored.map(|()| placed.size)
-        }
+        Ok(false) => Ok(None),
         Err(error) => Err(error),
     };
     match on_disk {
-        Ok(size) if size == placed.size => FileOutcome::Imported(Box::new(placed)),
-        Ok(_) => FileOutcome::Skipped,
+        Ok(Some(size)) if placed.size == Some(size) => FileOutcome::Imported(Box::new(placed)),
+        Ok(_) => FileOutcome::Error(ImportError::Storage(format!(
+            "the file placed by an earlier attempt is missing or incomplete: {path}"
+        ))),
         Err(error) => FileOutcome::Error(error),
     }
 }
@@ -1274,7 +1267,7 @@ async fn import_file(
             .find(|owned| placed_before(owned, file, ctx.download.id))
         {
             return FileImportResult {
-                outcome: reuse_placed_file(lib, file, own, library_path, args).await,
+                outcome: reuse_placed_file(lib, own, library_path).await,
             };
         }
         tracing::info!(

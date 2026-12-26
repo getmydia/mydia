@@ -641,12 +641,20 @@ async fn a_season_pack_that_could_not_be_recorded_finishes_on_the_retry() {
         let sql = "SELECT relative_path FROM media_files WHERE relative_path LIKE '%E02%'";
         let relative = e.query(sql).await[0]["relative_path"].clone();
         let placed = e.library_root.join(relative.as_str());
-        std::fs::remove_file(&placed).unwrap();
+        let payload = std::fs::read(&placed).unwrap();
+        // The source is the only copy while a placed file is gone or cut short.
         e.importer.state.lock().unwrap().fail_import_success = false;
+        std::fs::remove_file(&placed).unwrap();
+        for _ in 0..2 {
+            let outcome = e.perform(args.clone(), 2, 1000).await;
+            assert!(matches!(outcome, Outcome::Error(_)), "{backend:?}");
+            assert!(e.importer.state.lock().unwrap().successes.is_empty());
+            std::fs::write(&placed, b"cut").unwrap();
+        }
+        std::fs::remove_file(&placed).unwrap();
+        std::fs::write(&placed, payload).unwrap();
         let outcome = e.perform(args, 2, 1000).await;
         assert_eq!(outcome, Outcome::Ok, "{backend:?}");
-        // One that went missing meanwhile is placed again.
-        assert_eq!(std::fs::read(&placed).unwrap(), b"episode-two!");
         assert_eq!(e.importer.state.lock().unwrap().successes.len(), 1);
         let rows = e.query("SELECT id FROM media_files").await;
         assert_eq!(rows.len(), 2, "{backend:?}");
