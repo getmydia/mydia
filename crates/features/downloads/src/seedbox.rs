@@ -6,7 +6,7 @@
 //! ready. `Download.metadata["save_path"]` is set to the local path on
 //! completion; `completed_at` is deliberately left nil for `DownloadMonitor`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -394,7 +394,7 @@ async fn source_paths(downloads: &Downloads, state: &FetchState) -> Result<Vec<S
     let mut paths = state.own_paths.clone();
     if paths.is_empty() {
         paths = adapter_for(state.client.client_type)
-            .list_files(&downloads.adapter_config(&state.client), &state.client_id)
+            .selected_files(&downloads.adapter_config(&state.client), &state.client_id)
             .await
             .map_err(|error| format!("list_files_failed: {error}"))?;
     }
@@ -457,6 +457,7 @@ async fn transfer_all(
     downloads: &Downloads,
 ) -> Result<(), String> {
     let shared_folder = strip_prefix(&state.shared_folder, &state.remote_fetch);
+    let mut fetched = HashSet::new();
     for path in paths {
         // Several paths keep their places under the shared folder, so files of
         // the same name in different folders stay apart. A single one is the
@@ -474,6 +475,7 @@ async fn transfer_all(
                     .ok_or_else(|| "remote path has no filename".to_owned())?;
                 let local_path = local_final_path(state, name)?;
                 transfer_file(remote, path, &local_path, size, state, downloads).await?;
+                fetched.insert(local_path);
             }
             RemoteEntry::Dir => {
                 for (remote_file, relative_path, size) in
@@ -485,9 +487,33 @@ async fn transfer_all(
                     let local_path = local_final_path(state, &relative_path)?;
                     transfer_file(remote, &remote_file, &local_path, size, state, downloads)
                         .await?;
+                    fetched.insert(local_path);
                 }
             }
             RemoteEntry::Other => return Err("unsupported remote path type".to_owned()),
+        }
+    }
+    let local_dir = local_final_path(state, "")?;
+    tokio::task::spawn_blocking(move || remove_leftovers(&local_dir, &fetched))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| format!("cleanup_failed: {error}"))
+}
+
+/// Deletes what else is in the download's own local folder, all of which would
+/// be imported: files of an interrupted fetch that no longer belong to it.
+fn remove_leftovers(dir: &Path, fetched: &HashSet<PathBuf>) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            remove_leftovers(&path, fetched)?;
+        } else if !fetched.contains(&path) {
+            std::fs::remove_file(&path)?;
         }
     }
     Ok(())
@@ -1362,9 +1388,12 @@ mod tests {
         assert!(matches!(attempt, Attempt::Deleted));
         assert!(remote.deleted.lock().unwrap().is_empty());
 
+        // An interrupted fetch of the whole folder left this one here.
+        let local = dir.path().join(download.id.0.to_string());
+        std::fs::create_dir_all(local.join("one")).unwrap();
+        std::fs::write(local.join("one/b.mkv"), b"not ours").unwrap();
         let attempt = fetch(&remote, &state, &paths, &service, &directory).await;
         assert!(matches!(attempt, Attempt::Done));
-        let local = dir.path().join(download.id.0.to_string());
         assert_eq!(std::fs::read(local.join("one/a.mkv")).unwrap(), b"first");
         assert_eq!(std::fs::read(local.join("two/a.mkv")).unwrap(), b"second");
         assert!(!local.join("one/b.mkv").exists());

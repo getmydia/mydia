@@ -349,6 +349,16 @@ pub trait DownloadClient: Send + Sync {
         Err(ClientError::unsupported("listing files is not supported"))
     }
 
+    /// [`Self::list_files`] without the files that are not downloaded, for the
+    /// clients whose list has them.
+    async fn selected_files(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<Vec<String>, ClientError> {
+        self.list_files(config, client_id).await
+    }
+
     /// Lists a torrent's files without adding it, so the caller can pick
     /// wanted files and then add with `only_files`/`initial_peers`
     /// (`Client.list_torrent_files/2`).

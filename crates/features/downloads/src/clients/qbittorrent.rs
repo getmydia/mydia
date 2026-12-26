@@ -362,11 +362,27 @@ async fn get_info(
     http::json_body(&reply)
 }
 
-/// The torrent's files under `save_path`, without the deselected ones.
+async fn save_path_of(config: &AdapterConfig, client_id: &str) -> Result<String, ClientError> {
+    let info = get_info(config, vec![("hashes".to_owned(), client_id.to_owned())]).await?;
+    let first = info
+        .as_array()
+        .and_then(|items| items.first())
+        .ok_or_else(|| ClientError::not_found("Torrent not found"))?;
+    first
+        .get("save_path")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| ClientError::parse_error("Torrent reported no save_path"))
+}
+
+/// The torrent's files under `save_path`; with `selected_only`, without those
+/// that are not downloaded.
 async fn torrent_files(
     config: &AdapterConfig,
     client_id: &str,
     save_path: &str,
+    selected_only: bool,
 ) -> Result<Vec<String>, ClientError> {
     let request = http::request(Method::Get, endpoint(config, "/api/v2/torrents/files"))
         .query("hash", client_id);
@@ -380,8 +396,7 @@ async fn torrent_files(
         .ok_or_else(|| ClientError::parse_error("Unexpected /torrents/files response body"))?;
     Ok(entries
         .iter()
-        // Priority 0 is a file that is not downloaded.
-        .filter(|entry| entry.get("priority").and_then(Value::as_i64) != Some(0))
+        .filter(|entry| !selected_only || entry.get("priority").and_then(Value::as_i64) != Some(0))
         .filter_map(|entry| entry.get("name").and_then(Value::as_str))
         .filter(|name| !name.is_empty())
         .map(|name| {
@@ -403,7 +418,7 @@ async fn own_files(
     client_id: &str,
     save_path: &str,
 ) -> Option<Vec<String>> {
-    match torrent_files(config, client_id, save_path).await {
+    match torrent_files(config, client_id, save_path, true).await {
         Ok(files) => (!files.is_empty()).then_some(files),
         Err(error) => {
             tracing::warn!(client_id, %error, "Could not list the files of a torrent without a folder");
@@ -613,17 +628,17 @@ impl DownloadClient for QBittorrent {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<Vec<String>, ClientError> {
-        let info = get_info(config, vec![("hashes".to_owned(), client_id.to_owned())]).await?;
-        let first = info
-            .as_array()
-            .and_then(|items| items.first())
-            .ok_or_else(|| ClientError::not_found("Torrent not found"))?;
-        let save_path = first
-            .get("save_path")
-            .and_then(Value::as_str)
-            .filter(|v| !v.is_empty())
-            .ok_or_else(|| ClientError::parse_error("Torrent reported no save_path"))?;
-        torrent_files(config, client_id, save_path).await
+        let save_path = save_path_of(config, client_id).await?;
+        torrent_files(config, client_id, &save_path, false).await
+    }
+
+    async fn selected_files(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<Vec<String>, ClientError> {
+        let save_path = save_path_of(config, client_id).await?;
+        torrent_files(config, client_id, &save_path, true).await
     }
 
     async fn set_share_limits(

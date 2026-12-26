@@ -466,8 +466,12 @@ async fn qbittorrent_names_the_files_of_a_torrent_without_a_folder() {
             if failing.load(Ordering::SeqCst) {
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
-            Json(json!([{"name": "harbor.lights.mkv"}, {"name": "extras/notes.txt"}]))
-                .into_response()
+            Json(json!([
+                {"name": "harbor.lights.mkv", "priority": 1},
+                {"name": "extras/notes.txt", "priority": 1},
+                {"name": "extras/trailer.mkv", "priority": 0},
+            ]))
+            .into_response()
         }
     };
     let app = Router::new()
@@ -488,6 +492,14 @@ async fn qbittorrent_names_the_files_of_a_torrent_without_a_folder() {
         ])
     );
     assert_eq!(lists.load(Ordering::SeqCst), 1);
+
+    // A check of what the release holds sees the deselected files too.
+    let selected = adapter.selected_files(&cfg, id).await.unwrap();
+    assert_eq!(Some(&selected), status.files.as_ref());
+    let all = adapter.list_files(&cfg, id).await.unwrap();
+    assert_eq!(all.len(), 3);
+    assert_eq!(all[2], "/downloads/extras/trailer.mkv");
+    lists.store(1, Ordering::SeqCst);
 
     // Polling lists every torrent, so it does not ask per torrent.
     let polled = adapter
