@@ -281,6 +281,7 @@ class _NativeDownloadService implements DownloadService {
 
   /// Copies whose file is being deleted, by id. Their record is already gone,
   /// and comes back from here, with what changed meanwhile, if the file stays.
+  /// One that is no longer in here does not come back.
   final Map<String, DownloadedMedia> _deleting = {};
   final StreamController<StorageCleanup> _cleanupController =
       StreamController<StorageCleanup>.broadcast();
@@ -464,6 +465,7 @@ class _NativeDownloadService implements DownloadService {
   StorageUsage _measure() => measureStorage(
     media: _database?.getAllMedia() ?? const [],
     tasks: _database?.getAllTasks() ?? const [],
+    isListed: (task) => _isListed(task.source),
     watchedBytes: _removable().fold(0, (sum, item) => sum + item.bytes),
     freeBytes: _freeBytes(),
   );
@@ -1984,18 +1986,18 @@ class _NativeDownloadService implements DownloadService {
       // count on it while its file is being deleted.
       _deleting[media.id] = media;
       final bool gone;
-      final DownloadedMedia latest;
+      final DownloadedMedia? latest;
       try {
         await _database!.deleteMedia(media.id);
         gone = await _deleteMediaFiles(media, keepStuck: keepStuck);
       } finally {
-        latest = _deleting.remove(media.id) ?? media;
+        latest = _deleting.remove(media.id);
       }
       if (gone) {
         bytes += media.fileSize;
       } else {
         complete = false;
-        if (keepStuck) await _database!.saveMedia(latest);
+        if (keepStuck && latest != null) await _database!.saveMedia(latest);
       }
     }
     if (!complete && keepStuck) return (complete: false, bytes: bytes);
@@ -2119,6 +2121,8 @@ class _NativeDownloadService implements DownloadService {
       await _database!.deleteTask(task.id);
     }
     var count = 0;
+    // One being deleted right now must not come back if its file stays.
+    _deleting.removeWhere((_, m) => matches(m.source));
     final media = _database!
         .getAllMedia()
         .where((m) => matches(m.source))

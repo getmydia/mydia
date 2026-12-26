@@ -79,9 +79,12 @@ bool _isRunning(DownloadTask task) =>
 bool _holdsPartial(DownloadTask task) =>
     task.status != 'completed' && task.status != 'cancelled';
 
+/// Everything on disk counts, but only what is still to come of the tasks that
+/// [isListed]: a hidden source's downloads must not show as activity.
 StorageUsage measureStorage({
   required Iterable<DownloadedMedia> media,
   required Iterable<DownloadTask> tasks,
+  required bool Function(DownloadTask task) isListed,
   required int watchedBytes,
   required int? freeBytes,
 }) {
@@ -89,6 +92,7 @@ StorageUsage measureStorage({
   for (final task in tasks) {
     if (!_holdsPartial(task)) continue;
     partial += _onDisk(task);
+    if (!isListed(task)) continue;
     if (_isRunning(task)) {
       downloading += _remaining(task);
     } else if (DownloadStatusSets.active.contains(task.status)) {

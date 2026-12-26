@@ -226,7 +226,8 @@ run.
 
 `visibleDownloadSources` is every source the switcher shows. A hidden
 source drops out of the Downloads lists while the app is locked, and its
-downloads with it.
+downloads with it. The storage card counts what they take up, since it is part
+of the limit, but none of what they still have to fetch or wait for.
 
 The Android foreground notification shows on the lock screen, so a locked or
 hidden source's downloads count in it but never name a title

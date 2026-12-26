@@ -104,6 +104,20 @@ void main() {
       expect((await service().storageUsage()).waitingCount, 1);
     });
 
+    test('shows no activity of a source that is not listed', () async {
+      await have('old');
+      limit(150);
+      await service().start(_request('new', size: 100));
+      await settle();
+      var usage = await service().storageUsage();
+      expect((usage.waitingCount, usage.queuedBytes), (1, 100));
+
+      service().setListedSources((_) => false);
+      usage = await service().storageUsage();
+      expect((usage.waitingCount, usage.queuedBytes), (0, 0));
+      expect(usage.usedBytes, 100);
+    });
+
     test('lets it go on once space is freed', () async {
       await have('old');
       limit(150);
@@ -510,6 +524,28 @@ void main() {
       await claimed;
       expect(harness.database.getMediaFor(_ref('stuck'))!.syncKeys, ['c1']);
     }, skip: Platform.isLinux ? false : 'needs /proc');
+
+    test(
+      'a file that cannot be deleted does not outlive its account',
+      () async {
+        await have('stuck', watched: true);
+        final path = '${harness.downloadDir.path}/stuck.mp4';
+        await harness.database.saveMedia(
+          harness.database
+              .getMediaFor(_ref('stuck'))!
+              .copyWith(filePath: '/proc/version'),
+        );
+        addTearDown(() => File(path).delete());
+        final account = _ref('stuck').sourceId.value.split(':').first;
+        final gone = harness.database.watchMedia().first.then(
+          (_) => service().deleteAccountDownloads(account),
+        );
+        await service().removeWatchedDownloads();
+        await gone;
+        expect(kept(), isEmpty);
+      },
+      skip: Platform.isLinux ? false : 'needs /proc',
+    );
 
     test('leaves downloads of a source that is not listed', () async {
       await have('hidden', watched: true);
