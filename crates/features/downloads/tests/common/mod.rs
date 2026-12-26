@@ -174,3 +174,34 @@ pub async fn capture_logs<F: Future>(f: F) -> (F::Output, String) {
     let text = String::from_utf8_lossy(&buffer.0.lock().unwrap()).into_owned();
     (output, text)
 }
+
+/// Answers a `d.multicall2` request as rTorrent does: one row per torrent of
+/// the view, one column per command. A command's argument (`d.hash=<id>`)
+/// filters nothing. `torrents` maps command names (`d.hash`) to values.
+pub fn rtorrent_multicall(request: &str, torrents: &[&[(&str, &str)]]) -> String {
+    let strings: Vec<&str> = request
+        .split("<string>")
+        .skip(1)
+        .filter_map(|rest| rest.split("</string>").next())
+        .collect();
+    // The first two parameters are the empty target and the view.
+    let commands = strings.get(2..).unwrap_or_default();
+    let column = |torrent: &[(&str, &str)], command: &str| {
+        let name = command.split('=').next().unwrap_or_default();
+        let value = torrent.iter().find(|(key, _)| *key == name);
+        let value = value.map_or("0", |(_, value)| *value);
+        if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+            format!("<value><i8>{value}</i8></value>")
+        } else {
+            format!("<value><string>{value}</string></value>")
+        }
+    };
+    let rows: String = torrents
+        .iter()
+        .map(|torrent| {
+            let columns: String = commands.iter().map(|c| column(torrent, c)).collect();
+            format!("<value><array><data>{columns}</data></array></value>")
+        })
+        .collect();
+    format!("<array><data>{rows}</data></array>")
+}
