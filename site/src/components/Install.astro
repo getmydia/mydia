@@ -1,5 +1,7 @@
 ---
 import { composeYaml } from '../data/compose';
+import { SHOW_INSTALL_PICKER } from '../data/platforms';
+import InstallPicker from './InstallPicker.astro';
 
 // Steps 1 and 2 read differently when the page has filled in generated
 // keys. `body` is what renders without JavaScript, where nothing is filled in.
@@ -19,48 +21,52 @@ const steps = [
     body: 'Run docker compose up -d, then open http://localhost:4000 to create your admin account.',
   },
 ];
+
+const Wrapper = SHOW_INSTALL_PICKER ? InstallPicker : Fragment;
 ---
 
 <section id="install" class="py-20 px-4 scroll-mt-16">
   <div class="max-w-3xl mx-auto">
-    <h2 class="text-3xl sm:text-4xl font-bold text-center mb-4">Install with Docker Compose</h2>
+    <h2 class="text-3xl sm:text-4xl font-bold text-center mb-4">{SHOW_INSTALL_PICKER ? 'Install Mydia Server' : 'Install with Docker Compose'}</h2>
     <p class="text-base-content/60 text-center mb-10 max-w-xl mx-auto">
       Mydia Server runs as a single container with SQLite included.
     </p>
 
-    <ol class="space-y-4 mb-8">
-      {steps.map((step, i) => (
-        <li class="flex gap-4">
-          <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
-          <div>
-            <h3 class="font-semibold">{step.title}</h3>
-            <p class="text-base-content/60 text-sm" data-step-text data-without={step.body} data-with={step.withSecrets ?? step.body}>{step.body}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <Wrapper>
+      <ol class="space-y-4 mb-8">
+        {steps.map((step, i) => (
+          <li class="flex gap-4">
+            <span class="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center flex-shrink-0">{i + 1}</span>
+            <div>
+              <h3 class="font-semibold">{step.title}</h3>
+              <p class="text-base-content/60 text-sm" data-step-text data-without={step.body} data-with={step.withSecrets ?? step.body}>{step.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
 
-    <div class="hidden flex-wrap items-center justify-between gap-2 mb-2" data-secrets-controls>
-      <label class="flex items-center gap-2 text-sm text-base-content/70 cursor-pointer">
-        <input type="checkbox" class="toggle toggle-primary toggle-sm" checked data-secrets-toggle />
-        Fill in generated secret keys
-      </label>
-      <button type="button" class="btn btn-xs btn-ghost" data-secrets-regenerate>Regenerate</button>
-    </div>
+      <div class="hidden flex-wrap items-center justify-between gap-2 mb-2" data-secrets-controls>
+        <label class="flex items-center gap-2 text-sm text-base-content/70 cursor-pointer">
+          <input type="checkbox" class="toggle toggle-primary toggle-sm" checked data-secrets-toggle />
+          Fill in generated secret keys
+        </label>
+        <button type="button" class="btn btn-xs btn-ghost" data-secrets-regenerate>Regenerate</button>
+      </div>
 
-    <div class="relative" data-install-code>
-      <button type="button" class="btn btn-sm btn-ghost absolute top-2 right-2" data-copy-button>Copy</button>
-      <pre class="bg-base-300 rounded-xl p-4 pr-20 overflow-x-auto text-sm"><code data-copy-source>{composeYaml}</code></pre>
-    </div>
+      <div class="relative" data-install-code>
+        <button type="button" class="btn btn-sm btn-ghost absolute top-2 right-2" data-copy-button>Copy</button>
+        <pre class="bg-base-300 rounded-xl p-4 pr-20 overflow-x-auto text-sm"><code data-copy-source>{composeYaml}</code></pre>
+      </div>
 
-    <div class="text-center mt-8">
-      <a
-        href="https://docs.mydia.dev/latest/"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="btn btn-primary"
-      >Full guide</a>
-    </div>
+      <div class="text-center mt-8">
+        <a
+          href="https://docs.mydia.dev/latest/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-primary"
+        >Full guide</a>
+      </div>
+    </Wrapper>
   </div>
 </section>
 
