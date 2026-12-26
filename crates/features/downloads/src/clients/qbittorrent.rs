@@ -362,7 +362,7 @@ async fn get_info(
     http::json_body(&reply)
 }
 
-/// The torrent's files under `save_path`.
+/// The torrent's files under `save_path`, without the deselected ones.
 async fn torrent_files(
     config: &AdapterConfig,
     client_id: &str,
@@ -380,6 +380,8 @@ async fn torrent_files(
         .ok_or_else(|| ClientError::parse_error("Unexpected /torrents/files response body"))?;
     Ok(entries
         .iter()
+        // Priority 0 is a file that is not downloaded.
+        .filter(|entry| entry.get("priority").and_then(Value::as_i64) != Some(0))
         .filter_map(|entry| entry.get("name").and_then(Value::as_str))
         .filter(|name| !name.is_empty())
         .map(|name| {
