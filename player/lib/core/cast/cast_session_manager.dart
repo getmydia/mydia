@@ -856,12 +856,13 @@ class CastSessionManager {
     // The Security requirement is that the LAN listener exists only while a
     // bridged cast needs it. An escalation that started on the bridge and
     // ended on a direct route must not leave the proxy exposed.
-    if (identical(_lanStart, startedServerSessions)) {
-      if (loaded.kind == CastRouteKind.localBridge) {
-        _lanStart = null;
-      } else if (!lanEnabledBeforeCall) {
-        await _disableLanQuietly();
-      }
+    // Nor may the cast this one replaced, whose bridge has no owner here.
+    final ownsLan = identical(_lanStart, startedServerSessions);
+    if (loaded.kind == CastRouteKind.localBridge) {
+      if (ownsLan) _lanStart = null;
+    } else if (ownsLan ||
+        (_lanStart == null && generation == _connectGeneration)) {
+      await _disableLanQuietly();
     }
   }
 

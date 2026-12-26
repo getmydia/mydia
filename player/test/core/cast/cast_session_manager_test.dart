@@ -550,6 +550,26 @@ void main() {
       expect(lanCalls, [true]);
     });
 
+    test('a direct cast that replaces a bridged one closes it', () async {
+      final manager = build(isP2pMode: true, mydia: FakeCastBackend());
+      addTearDown(manager.dispose);
+      await manager.startCast(device: device, request: launch);
+      expect(lanCalls, [true]);
+
+      await manager.startCast(
+        device: const CastDevice(
+          id: 'node-tv',
+          name: 'Living Room',
+          protocol: CastProtocolKind.mydia,
+          metadata: {'nodeId': 'node-tv'},
+        ),
+        request: launch,
+      );
+
+      expect(lanCalls, [true, false]);
+      expect(sessions.ended, sessions.started);
+    });
+
     test('moving to another kind of receiver closes a bridged cast', () async {
       final manager = build(isP2pMode: true, mydia: FakeCastBackend());
       addTearDown(manager.dispose);
