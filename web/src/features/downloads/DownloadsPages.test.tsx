@@ -601,6 +601,11 @@ test("downloads_issues_offer_suggestions_and_removal_for_torrents_without_a_matc
   );
 });
 
+const IMPORT_RUNNING =
+  "This download is being imported right now. Try again when the import has finished.";
+const REMATCH_RUNNING =
+  "This download is being moved to its new match right now. Try again when that has finished.";
+
 test("downloads_issue_matches_files_by_hand", async () => {
   const unresolved = download({
     title: "Quiet.Orbit.S01.1080p",
@@ -646,7 +651,10 @@ test("downloads_issue_matches_files_by_hand", async () => {
         { status: 409, body: { error: { code: "conflict", message: "no_listing" } } },
         { body: listing },
       ],
-      [`POST /api/v1/downloads/${D1}/match-files`]: { status: 202, body: { queued: 1 } },
+      [`POST /api/v1/downloads/${D1}/match-files`]: [
+        { status: 409, body: { error: { code: "conflict", message: "import_running" } } },
+        { status: 202, body: { queued: 1 } },
+      ],
     }),
   );
   renderApp("/downloads?tab=issues");
@@ -668,6 +676,9 @@ test("downloads_issue_matches_files_by_hand", async () => {
   // The episode the file name spells out is chosen already; the other file is left out.
   expect(within(dialog).getByLabelText("one.mkv")).toHaveValue("e1");
   expect(within(dialog).getByLabelText("extra.mkv")).toHaveValue("");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Import selected" }));
+  // The choice is kept when an import is running, so it can be sent again.
+  expect(await within(dialog).findByText(IMPORT_RUNNING)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Import selected" }));
   expect(await screen.findByText("Import queued for 1 file")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/match-files"))?.body).toEqual({
@@ -739,6 +750,58 @@ test("downloads_change_match_before_the_import_takes_a_show_or_a_new_title", asy
       { media_item_id: REMATCH_MOVIE, episode_id: null },
     ]),
   );
+});
+
+const refused = (message: string) => ({
+  status: 409,
+  body: { error: { code: "conflict", message } },
+});
+
+test("downloads_retry_says_that_a_rematch_is_running", async () => {
+  const failed = download({
+    title: "Paper.Lanterns.2021.1080p",
+    status: "completed",
+    import_failed_at: "2026-12-16T09:00:00Z",
+    import_last_error: "Permission denied",
+  });
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [failed] } },
+      [`POST /api/v1/downloads/${D1}/retry`]: refused("rematch_running"),
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  fireEvent.click(await screen.findByRole("button", { name: "Retry import" }));
+  expect(await screen.findByText(REMATCH_RUNNING)).toBeInTheDocument();
+});
+
+test("downloads_change_match_says_that_an_import_is_running", async () => {
+  const running = download({ title: "Quiet.Orbit.S01.1080p" });
+  const show = { id: REMATCH_SHOW, title: "Quiet Orbit", year: 2021, category: "tv_show" };
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [running] } },
+      "GET /api/v1/library/items": (call: Call) => libraryOf(call, "tv_show", libraryRow(show)),
+      [`POST /api/v1/downloads/${D1}/match`]: refused("import_running"),
+    }),
+  );
+  renderApp("/downloads");
+  fireEvent.click(
+    await waitFor(() => {
+      const el = document.getElementById(`row-change-match-${D1}`);
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    }),
+  );
+  await screen.findByRole("dialog", { name: "Change match" });
+  fireEvent.click(
+    await waitFor(() => {
+      const el = document.getElementById(`match-dialog-result-${REMATCH_SHOW}`);
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    }),
+  );
+  expect(await screen.findByText(IMPORT_RUNNING)).toBeInTheDocument();
 });
 
 const D4 = "00000000-0000-4000-8000-0000000000d4";

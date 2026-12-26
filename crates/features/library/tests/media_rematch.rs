@@ -471,7 +471,7 @@ async fn rematch_failures_and_deleted_stamp_edge_cases() {
         assert_eq!(state.rematch_failures.len(), 1, "{backend:?}");
         assert_eq!(
             state.rematch_failures[0].1,
-            "re-match failed: :not_imported"
+            "Re-match failed: the download has not been imported yet"
         );
         assert!(
             state.broadcasts.is_empty(),

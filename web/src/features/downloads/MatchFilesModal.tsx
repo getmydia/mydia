@@ -10,7 +10,7 @@ import {
   type MatchFiles,
   StatusFailure,
 } from "./api";
-import { formatFileSize, type Translate } from "./format";
+import { busyText, formatFileSize, type Translate } from "./format";
 import { HeroIcon } from "./heroIcons";
 
 const MOVIE = "movie";
@@ -98,7 +98,7 @@ export function MatchFilesModal({
             )
           : code === "no_files"
             ? t("Select at least one file to import.")
-            : t("Failed to queue the import."),
+            : (busyText(t, code) ?? t("Failed to queue the import.")),
       );
     },
   });

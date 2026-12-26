@@ -538,13 +538,13 @@ async fn records_success_failure_and_metadata_updates() {
             Some(r#"{"rematched_at":"2026-01-01T00:00:00Z"}"#)
         );
         importer
-            .record_rematch_failure(row.id.0, "re-match failed: :conflict")
+            .record_rematch_failure(row.id.0, "Re-match failed: x")
             .await
             .unwrap();
         let updated = service.get_download(row.id.0).await.unwrap().unwrap();
         assert_eq!(
             updated.import_last_error.as_deref(),
-            Some("re-match failed: :conflict")
+            Some("Re-match failed: x")
         );
         assert!(updated.import_failed_at.is_some());
 
@@ -871,10 +871,12 @@ async fn real_rematch_moves_the_file_and_publishes_download_updated() {
             })
             .await
             .unwrap();
+        // An earlier attempt at this re-match failed.
         execute_all(
             ctx.db.db(),
             &[&format!(
-                "UPDATE downloads SET imported_at = '{HANDOFF_TS}' WHERE id = '{}'",
+                "UPDATE downloads SET imported_at = '{HANDOFF_TS}', import_failed_at = '{HANDOFF_TS}', \
+                 import_last_error = 'Re-match failed: x' WHERE id = '{}'",
                 row.id.0
             )],
         )
@@ -929,6 +931,9 @@ async fn real_rematch_moves_the_file_and_publishes_download_updated() {
         let placed = library_root.join("Right Movie (2021)/movie.mkv");
         assert!(placed.is_file(), "{backend:?} missing {}", placed.display());
         assert!(!library_root.join("Wrong Movie (2020)/movie.mkv").exists());
+        let moved = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(moved.import_failed_at, None, "{backend:?}");
+        assert_eq!(moved.import_last_error, None, "{backend:?}");
         let events: Vec<_> = std::iter::from_fn(|| updates.try_recv().ok()).collect();
         let last = events
             .last()

@@ -670,6 +670,9 @@ impl DownloadImporter for DownloadsImporter {
         let metadata = metadata.to_string();
         self.downloads
             .update_download_in(txn, row, |active| {
+                // The file is at its new title, so an earlier attempt's
+                // failure no longer describes the download.
+                crate::import_jobs::clear_import_failure(active);
                 active.metadata = Set(Some(metadata));
             })
             .await

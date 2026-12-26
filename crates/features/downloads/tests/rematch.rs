@@ -234,6 +234,57 @@ async fn rematch_imported_download_enqueues_media_rematch_and_stamps_eligibility
 }
 
 #[tokio::test]
+async fn a_rematch_that_did_not_move_the_file_can_be_asked_for_again() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let path = library_path(Uuid::new_v4(), "/movies", "movies");
+        let service = service_with_paths(&ctx, &path);
+        let (old_target, new_target) = (Uuid::new_v4(), Uuid::new_v4());
+        let lp_id = Uuid::parse_str(&path.id).unwrap();
+        insert_library_path(ctx.db.db(), lp_id, &path.path, "movies").await;
+        insert_media_item(ctx.db.db(), old_target, "movie", Some(lp_id)).await;
+        insert_media_item(ctx.db.db(), new_target, "movie", Some(lp_id)).await;
+        let rematches = async || {
+            job_rows(&ctx.db)
+                .await
+                .into_iter()
+                .filter(|(worker, _, _, _)| worker == "Mydia.Jobs.MediaRematch")
+                .map(|(_, _, state, _)| state)
+                .collect::<Vec<_>>()
+        };
+
+        // The row names the new title, the file is still filed under the old one.
+        let id = imported_download(&ctx, Some(new_target), None).await;
+        insert_imported_file(ctx.db.db(), old_target, id, "Old/Old.mkv").await;
+        let again = service.rematch_imported_download(id, Some(new_target), None);
+        assert_eq!(again.await.unwrap(), RematchOutcome::Enqueued);
+        assert_eq!(rematches().await, ["available"], "{backend:?}");
+
+        // A recorded failure is cleared and the waiting retry replaced.
+        execute_all(
+            ctx.db.db(),
+            &[&format!(
+                "UPDATE downloads SET import_failed_at = '{TS}', \
+                 import_last_error = 'Re-match failed: x' WHERE id = '{id}'"
+            )],
+        )
+        .await;
+        let again = service.rematch_imported_download(id, Some(new_target), None);
+        assert_eq!(again.await.unwrap(), RematchOutcome::Enqueued);
+        assert_eq!(rematches().await, ["cancelled", "available"], "{backend:?}");
+        let row = service.get_download(id).await.unwrap().unwrap();
+        assert_eq!(row.import_failed_at, None, "{backend:?}");
+        assert_eq!(row.import_last_error, None, "{backend:?}");
+
+        // With the file at its title there is nothing to do.
+        let there = imported_download(&ctx, Some(new_target), None).await;
+        insert_imported_file(ctx.db.db(), new_target, there, "New/New.mkv").await;
+        let same = service.rematch_imported_download(there, Some(new_target), None);
+        assert_eq!(same.await.unwrap(), RematchOutcome::Unchanged);
+    }
+}
+
+#[tokio::test]
 async fn rematch_imported_download_refuses_unimported_and_multi_target_rows() {
     for backend in backends() {
         let ctx = ctx(backend).await;

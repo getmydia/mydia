@@ -350,12 +350,13 @@ impl Downloads {
         if choices.is_empty() {
             return Err(DownloadsError::invalid("no_files"));
         }
-        self.jobs
-            .insert(MEDIA_IMPORT.new_job(json!({
-                "download_id": row.id.0,
-                "target_files": choices,
-                "use_hardlinks": true,
-            })))
+        let args = json!({
+            "download_id": row.id.0,
+            "target_files": choices,
+            "use_hardlinks": true,
+            "partial": false,
+        });
+        self.replace_download_job(row.clone(), &MEDIA_IMPORT, args, |_| {})
             .await?;
         Ok(choices.len())
     }

@@ -26,6 +26,7 @@ pub const NOW_SECS: i64 = 1_800_000_000;
 
 pub struct Ctx {
     pub service: Downloads,
+    pub jobs: Jobs,
     pub db: TestDb,
     pub clock: Arc<FixedClock>,
     pub config: ConfigHandle,
@@ -68,9 +69,10 @@ pub async fn ctx_with_yaml_env(backend: Backend, yaml: Option<&str>, env: &[(&st
         clock.clone(),
         events.clone(),
     )
-    .with_jobs(jobs);
+    .with_jobs(jobs.clone());
     Ctx {
         service,
+        jobs,
         db: test_db,
         clock,
         config,
@@ -200,7 +202,7 @@ pub fn rtorrent_multicall(request: &str, torrents: &[&[(&str, &str)]]) -> String
         .iter()
         .map(|torrent| {
             let columns: String = commands.iter().map(|c| column(torrent, c)).collect();
-            format!("<value><array><data>{columns}</data></array></value>")
+            ["<value><array><data>", &columns, "</data></array></value>"].concat()
         })
         .collect();
     format!("<array><data>{rows}</data></array>")

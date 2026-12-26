@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::import_jobs::{clear_import_failure, is_for_download, whole_import_args};
 use crate::service::Downloads;
 
 /// Result of a re-match request (`Queue.rematch_imported_download/3`'s
@@ -67,40 +68,23 @@ impl Downloads {
         media_item_id: Uuid,
         episode_id: Option<Uuid>,
     ) -> Result<downloads::Model, DownloadsError> {
-        let updated = self
-            .update_download(row, |active| {
-                active.media_item_id = Set(Some(DbUuid(media_item_id)));
-                active.episode_id = Set(episode_id.map(DbUuid));
-            })
-            .await?;
-        let metadata = crate::blacklist::download_metadata(&updated);
+        let metadata = crate::blacklist::download_metadata(&row);
         let save_path = metadata.get("save_path").and_then(Value::as_str);
-        self.enqueue_matched_import(&updated, save_path).await?;
-        Ok(updated)
-    }
-
-    /// The import of a download whose title the operator chose.
-    pub(crate) async fn enqueue_matched_import(
-        &self,
-        download: &downloads::Model,
-        save_path: Option<&str>,
-    ) -> Result<(), DownloadsError> {
-        self.jobs
-            .insert(MEDIA_IMPORT.new_job(json!({
-                "download_id": download.id.0,
-                "save_path": save_path,
-                "cleanup_client": true,
-                "use_hardlinks": true,
-            })))
-            .await?;
-        Ok(())
+        let args = whole_import_args(row.id.0, save_path);
+        self.replace_download_job(row, &MEDIA_IMPORT, args, |active| {
+            active.media_item_id = Set(Some(DbUuid(media_item_id)));
+            active.episode_id = Set(episode_id.map(DbUuid));
+        })
+        .await
     }
 
     /// `Queue.Rematch.rematch_imported_download/3`.
     ///
     /// Validates, in Elixir's order: the download is imported (`not_imported`),
     /// `match_status` is nil (`not_single_target`), the target differs
-    /// (`unchanged` when it already matches), the import resolves to exactly
+    /// (`unchanged` when it already matches
+    /// and the file is there: a re-match that failed or never ran is queued
+    /// again), the import resolves to exactly
     /// one file (`no_imported_file` / `multiple_files`), a destination library
     /// resolves for the new target (`no_library_path`) and accepts its type
     /// (`library_type_mismatch`). On success the download's target is updated
@@ -121,13 +105,18 @@ impl Downloads {
         if row.match_status.is_some() {
             return Err(DownloadsError::invalid("not_single_target"));
         }
-        if row.media_item_id.map(|id| id.0) == media_item_id
-            && row.episode_id.map(|id| id.0) == episode_id
+        let library = self.rematch_library();
+        let same_target = row.media_item_id.map(|id| id.0) == media_item_id
+            && row.episode_id.map(|id| id.0) == episode_id;
+        if same_target
+            && row.import_failed_at.is_none()
+            && !self
+                .imported_file_left_behind(&library, download_id, media_item_id, episode_id)
+                .await?
         {
             return Ok(RematchOutcome::Unchanged);
         }
 
-        let library = self.rematch_library();
         let files = library
             .list_media_files_for_download(download_id)
             .await
@@ -151,17 +140,34 @@ impl Downloads {
             }
         }
 
-        // `History.update_download/2`: persists and broadcasts
-        // `{:download_updated, id}` (the `download.updated` event).
-        let updated = self
-            .update_download(row, |active| {
-                active.media_item_id = Set(media_item_id.map(DbUuid));
-                active.episode_id = Set(episode_id.map(DbUuid));
-            })
-            .await?;
-
-        let job = MEDIA_REMATCH.new_job(json!({ "download_id": updated.id.0.to_string() }));
-        self.jobs.insert(job).await?;
+        let args = json!({ "download_id": download_id });
+        self.replace_download_job(row, &MEDIA_REMATCH, args, |active| {
+            clear_import_failure(active);
+            active.media_item_id = Set(media_item_id.map(DbUuid));
+            active.episode_id = Set(episode_id.map(DbUuid));
+        })
+        .await?;
         Ok(RematchOutcome::Enqueued)
+    }
+
+    /// Whether a re-match to this target was asked for and never moved the one
+    /// imported file there, with no job left to do it. The row alone cannot
+    /// tell: it names the new target from the moment the re-match is queued.
+    async fn imported_file_left_behind(
+        &self,
+        library: &Library,
+        download_id: Uuid,
+        media_item_id: Option<Uuid>,
+        episode_id: Option<Uuid>,
+    ) -> Result<bool, DownloadsError> {
+        let at_target = library
+            .imported_file_is_at(download_id, media_item_id, episode_id)
+            .await
+            .map_err(|e| library_error(&e))?;
+        if at_target != Some(false) {
+            return Ok(false);
+        }
+        let live = self.jobs.live_jobs(MEDIA_REMATCH.name).await?;
+        Ok(!live.iter().any(|job| is_for_download(job, download_id)))
     }
 }

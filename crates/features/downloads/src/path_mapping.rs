@@ -597,9 +597,15 @@ impl Downloads {
         let rows = self
             .list_path_mapping_mismatches_under_prefix(remote_prefix)
             .await?;
-        let count = rows.len();
+        let mut count = 0;
         for row in rows {
-            let _ = self.requeue_import(row).await;
+            let id = row.id.0;
+            match self.requeue_import(row).await {
+                Ok(_) => count += 1,
+                Err(error) => {
+                    tracing::warn!(download_id = %id, %error, "Could not retry the import");
+                }
+            }
         }
         Ok(count)
     }

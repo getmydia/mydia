@@ -33,6 +33,7 @@ mod grab_counts;
 mod grab_recency;
 pub mod health;
 pub mod history;
+mod import_jobs;
 pub mod importer;
 mod item_downloads;
 pub mod jobs;
