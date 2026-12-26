@@ -53,6 +53,7 @@ class FreshnessHeader extends ConsumerWidget {
     super.key,
     required this.queryKeys,
     this.topInset = 0,
+    this.onRefresh,
   });
 
   /// The keys whose combined state this header describes. Screens hosting two
@@ -60,6 +61,10 @@ class FreshnessHeader extends ConsumerWidget {
   final List<QueryKey> queryKeys;
 
   final double topInset;
+
+  /// What the banner's button does. Null refetches [queryKeys], which a list
+  /// paged past its first page declines.
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -117,9 +122,11 @@ class FreshnessHeader extends ConsumerWidget {
               key: const Key('freshness-banner'),
               failed: freshness.refreshFailed,
               fetchedAt: fetchedAt,
-              onAction: () => ref
-                  .read(invalidatorProvider)
-                  .invalidate(queryKeys.map((key) => key.target)),
+              onAction: () =>
+                  onRefresh?.call() ??
+                  ref
+                      .read(invalidatorProvider)
+                      .invalidate(queryKeys.map((key) => key.target)),
             ),
         ],
       ),

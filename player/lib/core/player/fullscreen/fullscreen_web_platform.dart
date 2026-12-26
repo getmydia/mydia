@@ -28,6 +28,9 @@ abstract interface class WebFullscreenPlatform {
   /// at construction. Empty on a healthy browser.
   List<FullscreenFailure> get probeFailures;
 
+  /// Whether the document is fullscreen right now.
+  bool get documentFullscreen;
+
   void listenDocumentFullscreen(void Function(bool fullscreen) onChange);
 
   void stopListeningDocumentFullscreen();

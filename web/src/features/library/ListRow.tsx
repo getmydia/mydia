@@ -12,6 +12,7 @@ import {
   qualityBadge,
   StatusBadge,
 } from "./PosterCard";
+import { SelectionCheckbox, StartSelectionButton, selectOnClick } from "./selection";
 
 /** The list view's header row (`index.html.heex`'s list view header). */
 export function ListHeader() {
@@ -19,7 +20,7 @@ export function ListHeader() {
   return (
     <thead>
       <tr className="bg-base-200 text-sm">
-        <th className="w-16" />
+        <th className="w-22" />
         <th className="w-14" />
         <th>{t("Title")}</th>
         <th className="hidden w-20 text-center md:table-cell">{t("Year")}</th>
@@ -38,6 +39,7 @@ export function ListRow({
   canEdit,
   selecting,
   selected,
+  onStartSelect,
   onToggleSelect,
   onToggleMonitored,
 }: CardProps) {
@@ -48,28 +50,35 @@ export function ListRow({
   return (
     <tr
       id={`list-item-${row.id}`}
-      className="hover:bg-base-200/50"
+      className={`group ${selected ? "bg-primary/15" : "hover:bg-base-200/50"} ${selecting ? "cursor-pointer" : ""}`}
       data-selected={selected ? "true" : "false"}
+      onClick={selectOnClick(selecting, onToggleSelect)}
     >
-      <td className="w-16">
-        {selecting ? (
-          <input
-            type="checkbox"
-            className="checkbox checkbox-primary checkbox-sm"
-            checked={selected}
-            onChange={onToggleSelect}
-            aria-label={t("Select %{title}", { title: row.title })}
-          />
-        ) : (
-          canEdit && (
-            <MonitorButton
-              monitored={!!row.monitored}
-              onToggle={onToggleMonitored}
-              className="btn btn-circle btn-ghost btn-xs"
-              iconClass={row.monitored ? "h-4 w-4 text-primary" : "h-4 w-4 text-base-content/40"}
+      <td className="w-22">
+        <div className="flex items-center gap-2">
+          {selecting ? (
+            <SelectionCheckbox
+              title={row.title}
+              variant="row"
+              checked={selected}
+              onChange={onToggleSelect}
             />
-          )
-        )}
+          ) : (
+            canEdit && (
+              <>
+                <StartSelectionButton title={row.title} size="xs" onClick={onStartSelect} />
+                <MonitorButton
+                  monitored={!!row.monitored}
+                  onToggle={onToggleMonitored}
+                  className="btn btn-circle btn-ghost btn-xs"
+                  iconClass={
+                    row.monitored ? "h-4 w-4 text-primary" : "h-4 w-4 text-base-content/40"
+                  }
+                />
+              </>
+            )
+          )}
+        </div>
       </td>
       <td className="w-14">
         <DetailLink href={href} className="block w-10" onActivate={activate}>

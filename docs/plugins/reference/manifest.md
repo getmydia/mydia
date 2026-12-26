@@ -45,6 +45,8 @@ nothing: the grant is stored separately (see [Capabilities](capabilities.md#gran
 | `delivery` | string | no | `"inline"` | Read for plugins bundled with Mydia only: `durable` (a background job, tried up to 5 times, at-least-once) or `inline` (synchronous, not retried). Any other value becomes `inline`. Plugins installed from an index or sideloaded always run `inline`. |
 | `min_host_version` | string | no | none | The lowest Mydia release that can run the plugin. A semantic version, or the manifest is rejected. The rules are in [What the host-version floor is for](../explanation/plugin-model.md#what-the-host-version-floor-is-for). |
 | `multi_instance` | boolean | no | `false` | `true` lets operators add several instances, each with its own settings, store, links and schedule. Any non-boolean value is rejected. |
+| `summary` | string | no | none | One line of at most 100 characters that says what the plugin does. Shown in the store and on Admin > Plugins; without it, the start of `description` is shown. A longer one is rejected. |
+| `icon` | string | no | the page's icon | One of the [page icons](#page-descriptor), `hero-bell`, `hero-arrow-path` or `hero-server-stack`. An icon the server does not know is ignored, so a newer name does not stop older servers from installing the plugin. |
 | `category` | string | no | none | Where the host lists instances. The only value is `media_server`, which puts them on Admin > Configuration > Media Servers. Any other value is rejected. |
 | `setup` | boolean | no | `false` | `true` when the plugin exports [`setup`](guest-exports.md#setup): the host then creates instances through the setup wizard instead of the plain settings form. Any non-boolean value is rejected. |
 | `capabilities` | object | yes | none | Must be a non-empty object. At least one of `events:subscribe`, `surfaces:page` or `surfaces:shelf` must be present. The classes, values and rules are in [Capabilities](capabilities.md). Events are in [Events](events.md). |
@@ -86,7 +88,7 @@ Any other `type` is rejected.
 | `type` | string | all | Required. One of the types above. |
 | `label` | string | all | Form label shown to the operator. |
 | `hint` | string | all | Help text shown under the field. A non-empty string when present. Keep `label` short and put examples and caveats here. |
-| `required` | boolean | all | Accepted and ignored by the settings form: the field is not marked and an empty value is not rejected. Validate in your handler. (Setup wizard fields, which a guest returns from `setup`, do enforce their own `required`.) |
+| `required` | boolean | all | The settings form marks the field and does not save while it is visible and empty, and an enabled plugin with such an empty setting is listed under **Ready to set up**. An empty secret can be saved, because the form cannot tell it from a stored one. The API does not reject an empty value, so still validate in your handler. (Setup wizard fields, which a guest returns from `setup`, do enforce their own `required`.) |
 | `options` | array of strings | `enum` | Required for `enum`: a non-empty list of non-blank strings. |
 | `grants_host` | boolean | `url` only | See [Host-granting fields](#host-granting-fields). Rejected on any other type. |
 | `allow_private` | boolean | `url` with `grants_host` | See [Private network hosts](#private-network-hosts). Rejected elsewhere. |

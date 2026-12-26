@@ -182,20 +182,18 @@ class FileLogStore implements LogStore {
       final others = (await _files())
           .where((f) => f.path != _active.path)
           .toList();
-      final own = others.where(_isOwnFile).toList();
       final foreignCutoff = _now().toUtc().subtract(_foreignFileGrace);
-      final staleForeign = <File>[];
-      for (final file in others) {
-        if (_isOwnFile(file)) continue;
-        if ((await file.lastModified()).toUtc().isBefore(foreignCutoff)) {
-          staleForeign.add(file);
-        }
-      }
-      // The active file counts against maxFiles too.
-      while (own.length > _maxFiles - 1) {
-        await _tryDelete(own.removeAt(0));
-      }
-      for (final file in staleForeign) {
+      // Oldest first, as [_files] lists them.
+      final deletable = [
+        for (final file in others)
+          if (_isOwnFile(file) ||
+              (await file.lastModified()).toUtc().isBefore(foreignCutoff))
+            file,
+      ];
+      // The active file counts against maxFiles too. Earlier sessions' files
+      // stay up to that number: they are what explains a crash.
+      final excess = deletable.length - (_maxFiles - 1);
+      for (final file in deletable.take(excess < 0 ? 0 : excess)) {
         await _tryDelete(file);
       }
     } on FileSystemException {

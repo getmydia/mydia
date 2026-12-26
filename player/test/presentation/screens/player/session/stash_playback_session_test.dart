@@ -135,6 +135,33 @@ void main() {
     expect(o.server.operations.last.$1, 'AddPlay');
   });
 
+  test('a scene played to its end keeps no resume point', () async {
+    final o = open();
+    final reporter = StashProgressReporter(
+      client: o.session.stashClient,
+      sceneId: '2',
+    );
+    Object? resume() => o.server.operations.last.$2['resume_time'];
+
+    await reporter.sendProgress(
+      positionSeconds: 1170,
+      durationSeconds: 1200,
+      paused: false,
+    );
+    expect(resume(), 1170.0);
+    await reporter.sendProgress(
+      positionSeconds: 1180,
+      durationSeconds: 1200,
+      paused: false,
+    );
+    expect(resume(), 0.0);
+    await reporter.sendStopped(positionSeconds: 1200, durationSeconds: 1200);
+    expect(resume(), 0.0);
+    // No known length says nothing about the end.
+    await reporter.sendStopped(positionSeconds: 1200, durationSeconds: 0);
+    expect(resume(), 1200.0);
+  });
+
   test('receiver mode puts apikey on the direct stream', () async {
     final o = open();
     final stream =

@@ -190,7 +190,10 @@ class StashProgressReporter extends PeriodicProgressReporter {
     _lastPaused = paused;
     return client.query(stashSaveActivity, {
       'id': sceneId,
-      'resume_time': positionSeconds.toDouble(),
+      'resume_time': stashResumeTime(
+        positionSeconds: positionSeconds,
+        durationSeconds: durationSeconds,
+      ),
       'playDuration': watched,
     });
   }
@@ -204,7 +207,10 @@ class StashProgressReporter extends PeriodicProgressReporter {
     required int durationSeconds,
   }) => client.query(stashSaveActivity, {
     'id': sceneId,
-    'resume_time': positionSeconds.toDouble(),
+    'resume_time': stashResumeTime(
+      positionSeconds: positionSeconds,
+      durationSeconds: durationSeconds,
+    ),
     'playDuration': 0.0,
   });
 }

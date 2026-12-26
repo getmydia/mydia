@@ -17,7 +17,11 @@ import 'stream_timeline.dart';
 class ProgressService implements ProgressReporter {
   final MydiaClient _client;
   Timer? _syncTimer;
-  DateTime? _lastSyncTime;
+
+  /// What the server last took from a local player. A paused player has
+  /// nothing new to say, and repeating its position would overwrite what a
+  /// cast receiver or another device has reported since.
+  ({String mediaId, int positionSeconds, int durationSeconds})? _lastSent;
 
   static const _syncInterval = Duration(seconds: 10);
   static const watchedThreshold = 0.90; // 90% completion
@@ -32,7 +36,7 @@ class ProgressService implements ProgressReporter {
 
   /// Starts syncing progress for a movie.
   ///
-  /// Updates progress every 10 seconds while playing.
+  /// Reports the position every 10 seconds, while it changes.
   void startMovieSync(Player player, String movieId) {
     _syncTimer?.cancel();
     _syncTimer = Timer.periodic(_syncInterval, (_) {
@@ -42,7 +46,7 @@ class ProgressService implements ProgressReporter {
 
   /// Starts syncing progress for an episode.
   ///
-  /// Updates progress every 10 seconds while playing.
+  /// Reports the position every 10 seconds, while it changes.
   void startEpisodeSync(Player player, String episodeId) {
     _syncTimer?.cancel();
     _syncTimer = Timer.periodic(_syncInterval, (_) {
@@ -144,20 +148,12 @@ class ProgressService implements ProgressReporter {
       return;
     }
 
-    // Avoid syncing too frequently
-    if (_lastSyncTime != null &&
-        DateTime.now().difference(_lastSyncTime!) < _syncInterval) {
-      return;
-    }
-
-    _lastSyncTime = DateTime.now();
-
     // Discarded deliberately: the periodic/manual player-driven sync has
     // never surfaced success/failure to its callers (`startMovieSync`,
     // `saveMovieProgress`) and does not start now — only the raw-position
     // entry points below (`syncMoviePosition`/`syncEpisodePosition`, used by
     // the cast receiver and the offline-progress flush) need to know.
-    await _mutateMovieProgress(movieId, progress);
+    await _sendIfChanged(movieId, progress, _mutateMovieProgress);
   }
 
   Future<void> _syncEpisodeProgress(Player player, String episodeId) async {
@@ -176,16 +172,28 @@ class ProgressService implements ProgressReporter {
       return;
     }
 
-    // Avoid syncing too frequently
-    if (_lastSyncTime != null &&
-        DateTime.now().difference(_lastSyncTime!) < _syncInterval) {
-      return;
-    }
-
-    _lastSyncTime = DateTime.now();
-
     // Discarded — see the matching comment in `_syncMovieProgress`.
-    await _mutateEpisodeProgress(episodeId, progress);
+    await _sendIfChanged(episodeId, progress, _mutateEpisodeProgress);
+  }
+
+  /// Sends [progress] unless the server already has exactly that from this
+  /// player. A failed write is not remembered, so the next one repeats it.
+  Future<void> _sendIfChanged(
+    String mediaId,
+    ({int positionSeconds, int durationSeconds}) progress,
+    Future<bool> Function(
+      String mediaId,
+      ({int positionSeconds, int durationSeconds}) progress,
+    )
+    send,
+  ) async {
+    final update = (
+      mediaId: mediaId,
+      positionSeconds: progress.positionSeconds,
+      durationSeconds: progress.durationSeconds,
+    );
+    if (update == _lastSent) return;
+    if (await send(mediaId, progress)) _lastSent = update;
   }
 
   /// Sync movie progress from a raw position, for playback we do not own —

@@ -12,6 +12,7 @@ import 'package:player/domain/sources/ranked_item.dart';
 import 'package:player/domain/sources/source_error.dart';
 import 'package:player/l10n/gen/app_localizations_en.dart';
 import 'package:player/presentation/screens/home/home_rows.dart';
+import 'package:player/presentation/screens/sources/continue_watching_dismissals.dart';
 
 import '../../../domain/merged/fake_merged_source.dart';
 
@@ -67,6 +68,30 @@ List<RankedItem> ranked(Source s, int n, ItemKind kind) => [
 
 void main() {
   final a = fakeServer('a'), b = fakeServer('b');
+
+  test('a dismissed card stays hidden while it is past the row limit', () {
+    final dismissals = ContinueWatchingDismissals();
+    final cards = [for (var i = 0; i <= homeContinueLimit; i++) item(a, 'm$i')];
+    final dismissed = cards.last.dismissRef;
+    dismissals
+      ..hide(dismissed)
+      ..accept(dismissed);
+    List<ItemSummary> shown(List<ItemSummary> resuming) {
+      final rows = buildHomeRows([feeds(a, resuming: resuming)]);
+      return dismissals.visible(
+        rows.continueWatching,
+        listed: rows.continueWatchingListed,
+      );
+    }
+
+    expect(shown(cards), hasLength(homeContinueLimit));
+    expect(
+      shown(cards.sublist(1)).map((i) => i.dismissRef),
+      isNot(contains(dismissed)),
+    );
+    shown(const []);
+    expect(shown([cards.last]), hasLength(1), reason: 'played again');
+  });
 
   test('loading until every server has its first rows', () {
     final rows = buildHomeRows([feeds(a), feeds(b, loading: true)]);

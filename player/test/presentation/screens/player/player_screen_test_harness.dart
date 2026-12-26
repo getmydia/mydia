@@ -818,6 +818,7 @@ Future<void> pumpPlayerScreen(
   PlayerWindowSizer Function()? createWindowSizer,
   HdrSurfacePlatform? surface,
   VideoOutputPath Function()? outputPath,
+  Key? screenKey,
 }) async {
   session ??= MydiaPlaybackSession(
     source:
@@ -840,6 +841,7 @@ Future<void> pumpPlayerScreen(
         supportedLocales: AppLocalizations.supportedLocales,
         builder: toastLayerBuilder,
         home: PlayerScreen(
+          key: screenKey,
           mediaId: mediaId,
           mediaType: mediaType,
           fileId: fileId,

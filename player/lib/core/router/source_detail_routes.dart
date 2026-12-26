@@ -1,16 +1,19 @@
 /// Routes for Plex and Jellyfin items that open on the shared detail screens.
 library;
 
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:go_router/go_router.dart';
 
 import '../../domain/detail/detail_target.dart';
 import '../../domain/sources/item.dart';
+import '../../domain/sources/library.dart';
 import '../../domain/sources/playback_sequence.dart';
 import '../../presentation/screens/collections/collection_detail_screen.dart';
 import '../../presentation/screens/detail/detail_links.dart';
 import '../../presentation/screens/movie/movie_detail_screen.dart';
 import '../../presentation/screens/show/show_detail_screen.dart';
 import '../../presentation/screens/sources/source_item_screen.dart';
+import '../../presentation/screens/sources/source_library_screen.dart';
 import '../../presentation/screens/sources/source_show_selection_route.dart';
 import '../sources/source.dart';
 
@@ -38,6 +41,21 @@ GoRoute sourceItemRoute() => GoRoute(
     item: _refOf(state, _kindParam(state)),
     sequence: PlaybackSequence.fromQuery(state.uri.queryParameters),
   ),
+);
+
+/// A library's page.
+GoRoute sourceLibraryRoute() => GoRoute(
+  path: '/s/:sourceId/library/:libraryId',
+  name: 'source_library',
+  builder: (context, state) {
+    final library = LibraryRef(
+      sourceId: SourceId(state.pathParameters['sourceId']!),
+      id: state.pathParameters['libraryId']!,
+    );
+    // go_router keeps the page when only the library changes, and the screen
+    // reads each library's remembered sort once.
+    return SourceLibraryScreen(key: ValueKey(library), library: library);
+  },
 );
 
 /// A collection's page. It opens item pages with `push`, so it sits in the

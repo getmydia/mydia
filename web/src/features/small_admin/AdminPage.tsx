@@ -31,8 +31,7 @@ type PageKey =
   | "settings"
   | "users"
   | "api_keys"
-  | "remote_access"
-  | "plugins";
+  | "remote_access";
 
 const PAGES: { key: PageKey; hub: Hub; icon: HeroName; path: string }[] = [
   { key: "quality", hub: "configuration", icon: "sparkles", path: "/admin/quality" },
@@ -86,7 +85,6 @@ const PAGES: { key: PageKey; hub: Hub; icon: HeroName; path: string }[] = [
   { key: "users", hub: "system", icon: "users", path: "/admin/users" },
   { key: "api_keys", hub: "system", icon: "key", path: "/admin/api-keys" },
   { key: "remote_access", hub: "system", icon: "signal", path: "/admin/remote-access" },
-  { key: "plugins", hub: "system", icon: "puzzle-piece", path: "/admin/plugins" },
 ];
 
 type Translate = ReturnType<typeof useT>;
@@ -122,7 +120,6 @@ function pageLabel(t: Translate, key: PageKey): string {
     users: t("Users"),
     api_keys: t("API Keys"),
     remote_access: t("Remote Access"),
-    plugins: t("Plugins"),
   }[key];
 }
 
@@ -149,7 +146,6 @@ function pageDescription(t: Translate, key: PageKey): string {
     users: t("Accounts, roles and sign-in"),
     api_keys: t("Keys for the library API and automation"),
     remote_access: t("Reach this server from the player outside your network"),
-    plugins: t("Sandboxed extensions and their capabilities"),
   }[key];
 }
 

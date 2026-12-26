@@ -55,6 +55,7 @@ import '../../../core/utils/web_lifecycle.dart' as web_lifecycle;
 import '../../../core/player/fullscreen/fullscreen_controller.dart';
 import '../../../core/player/fullscreen/fullscreen_failure.dart';
 import '../../../core/player/fullscreen/fullscreen_report_signal.dart';
+import '../../../core/player/fullscreen/fullscreen_session.dart';
 import '../../../core/player/input_capabilities.dart';
 import '../../../core/player/platform_features.dart';
 import '../../../core/player/playback_error.dart';
@@ -1273,6 +1274,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // whole file and need no correction.
   StreamTimeline _timeline = StreamTimeline.zero;
 
+  /// Set once a cast takes this file over from the local player. The cast
+  /// reports progress from then on; the paused player here would write its
+  /// old position over it. A field rather than a read of `isCastingProvider`
+  /// because [dispose] saves too, and `ref` is gone by then.
+  bool _handedToCast = false;
+
   // Desktop feature state
   final FocusNode _focusNode = FocusNode();
 
@@ -1491,6 +1498,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(windowSizer.attach());
 
     _loadAutoSkipPreference();
+    playerFullscreenSession.join(_fullscreen);
     _fullscreen.isFullscreen.addListener(_onFullscreenChanged);
     // Availability moves at runtime on web: the media element route is not
     // ready until a player is attached, and a refused request can retire the
@@ -1533,6 +1541,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   /// Loads the new file when this State is handed a different one.
+  ///
+  /// Only a route that keeps its page across items gets here. The source player
+  /// route and the queue player key by item and build a new State instead; see
+  /// `FullscreenSession`.
   ///
   /// go_router keys `/player/:type/:id`'s page off the route *pattern* rather
   /// than the resolved location (`go_router/lib/src/match.dart:231`:
@@ -1917,6 +1929,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _runtimeMinutes = null;
     _osdDetail = null;
     _totalDuration = null;
+    // Only the streaming branch sets these, so a downloaded file would keep
+    // the previous stream's length, start offset, file id and thumbnails.
+    _timeline = StreamTimeline.zero;
+    _playFileId = null;
+    _scrubThumbnails?.dispose();
+    _scrubThumbnails = null;
+    _handedToCast = false;
     _serverSubtitleTracks = [];
     // Keyed by the server's stream index, which the next file uses for a
     // track of its own. mpv's half stays: [_applySubtitleTracks] refills it
@@ -2691,6 +2710,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           realPosition: at,
           totalDuration: _totalDuration,
           attach: (source) => _attachSource(player, source, at: at),
+          // `playing` is false at the end of a file too, which is no pause.
+          isPaused: () {
+            final state = _player?.state;
+            return state != null && !state.playing && !state.completed;
+          },
           onProgress: (message) => debugPrint('[PlayerScreen] $message'),
         );
       } catch (_) {
@@ -4985,7 +5009,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     required String mediaId,
   }) async {
     final player = _player;
-    if (player == null) return;
+    if (player == null || _handedToCast) return;
 
     // Downloaded media is the only source that writes locally: it is the only
     // one that can be played with no server in reach. Streaming playback
@@ -5001,7 +5025,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
     if (_isDownloadedSource && store != null) {
       final position = player.state.position;
-      final duration = _totalDuration ?? player.state.duration;
+      // The file's own length first. `_totalDuration` can be the catalog
+      // runtime, which another cut of the title does not match, and a stored
+      // wrong length would be read back as the real one on every later play.
+      final measured = player.state.duration;
+      final duration = measured > Duration.zero
+          ? measured
+          : _totalDuration ?? Duration.zero;
 
       // With a server in reach, both writes happen together so the local
       // record can be marked synced only if the server actually took it.
@@ -6380,16 +6410,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Handle keyboard shortcuts and remote keys. The decision is
   /// [resolvePlayerKey]'s; this only reads the screen and executes it.
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    final player = _player;
-    if (player == null) {
-      return KeyEventResult.ignored;
-    }
-
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
 
-    _upNext.noteInput();
+    final player = _player;
+    if (player != null) _upNext.noteInput();
 
     final command = resolvePlayerKey(
       event,
@@ -6404,10 +6430,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         isFullscreen: _fullscreen.isFullscreen.value,
         isDesktop: PlatformFeatures.isDesktop,
         shiftPressed: HardwareKeyboard.instance.isShiftPressed,
-        volume: player.state.volume,
+        volume: player?.state.volume ?? 0,
       ),
     );
     if (command == null) return KeyEventResult.ignored;
+    // Fullscreen belongs to the screen, not the player: the next episode's
+    // screen is already fullscreen while its own player is still loading.
+    if (command is KeyToggleFullscreen) {
+      _fullscreen.toggle();
+      return KeyEventResult.handled;
+    }
+    if (command is KeyExitFullscreen) {
+      _fullscreen.exit();
+      return KeyEventResult.handled;
+    }
+    if (player == null) return KeyEventResult.ignored;
     if (command is KeyEpisodeNav) {
       return handleEpisodeNavKey(
         event,
@@ -6460,12 +6497,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       case KeyPreviousEpisode():
         _upNext.playPrevious();
       case KeyEpisodeNav():
+      case KeyToggleFullscreen():
+      case KeyExitFullscreen():
         // Answered by _handleKeyEvent before reaching here.
         break;
-      case KeyToggleFullscreen():
-        _fullscreen.toggle();
-      case KeyExitFullscreen():
-        _fullscreen.exit();
       case KeyToggleAlwaysOnTop():
         _toggleAlwaysOnTop();
       case KeyToggleScaling():
@@ -6606,22 +6641,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       });
     }
 
-    // Order matters twice over. Stop listening *first*: on Windows
+    // Order matters. Stop listening *first*: on Windows
     // `exit()` reports the transition synchronously, and the resulting
     // `setState` would assert — by the time `State.dispose` runs, the element
     // is already defunct (`StatefulElement.unmount` calls `super.unmount()`
     // before `state.dispose()`), and `markNeedsBuild` asserts on exactly that.
     // The `mounted` check in `_onFullscreenChanged` is not a guard here:
     // `_element` is nulled only after dispose returns, so it still reads true.
-    // Then exit before `dispose()`, which disposes the notifier underneath it.
+    // Then leave the session, which exits fullscreen only when no other player
+    // screen took over (the next episode does) and disposes the controller.
     _fullscreen.isFullscreen.removeListener(_onFullscreenChanged);
     _fullscreen.available.removeListener(_onFullscreenChanged);
     unawaited(_fullscreenFailures?.cancel());
     _fullscreenFailures = null;
-    if (_fullscreen.isFullscreen.value) {
-      _fullscreen.exit();
-    }
-    _fullscreen.dispose();
+    playerFullscreenSession.leave(_fullscreen);
 
     // Un-pin the window if it was pinned — never let always-on-top leak
     // into the browse/library window behind this one.
@@ -6944,6 +6977,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (previous == false && next == true) {
         _stopVerification();
         _stopStatsCollector();
+        // Let go of now, not on exit: a reporter's "stopped" carries the
+        // position it last saw, which must not follow the cast's own. The
+        // save still needs it, and a disposed reporter sends nothing.
+        final reporter = _progressService?..stopSync();
+        unawaited(_saveProgress().whenComplete(() => reporter?.dispose()));
+        _progressService = null;
+        _handedToCast = true;
       }
     });
 

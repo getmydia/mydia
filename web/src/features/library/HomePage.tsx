@@ -9,6 +9,7 @@ import { useT } from "../../i18n";
 import { type Titles, useTitles } from "../metadata/titles";
 import { InviteCard, showsInvite } from "../onboarding/InviteCard";
 import { SetupChecklist } from "../onboarding/SetupChecklist";
+import { AssistantCard } from "../plugins/PluginSuggestion";
 import { FatalAlertsCard, useHealthAlerts } from "../system/healthAlerts";
 import { episodeCode, shortDate } from "./dateNames";
 import { HeroIcon } from "./HeroIcon";
@@ -1157,6 +1158,8 @@ export function HomePage() {
 
       {me.data && <InviteCard user={me.data} />}
       {me.data && <SetupChecklist user={me.data} />}
+
+      {me.data && !playerBanner && <AssistantCard user={me.data} />}
 
       {playerBanner && (
         <div id="player-cta-banner" className="card mb-6 bg-base-100 shadow-sm md:mb-8">

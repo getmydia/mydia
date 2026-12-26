@@ -29,6 +29,13 @@ void main() {
       expect(harness.core.ready.value, isTrue);
     });
 
+    test('built inside a fullscreen document, reports it at once', () {
+      final harness = _Harness(documentFullscreen: true);
+      addTearDown(harness.dispose);
+
+      expect(harness.changes, [true]);
+    });
+
     test('the document route is ready before anything is attached', () {
       final harness = _Harness();
       addTearDown(harness.dispose);
@@ -399,6 +406,7 @@ class _Harness {
     Object? documentRequestError,
     Object? documentExitError,
     Object? videoEnterError,
+    bool documentFullscreen = false,
   }) : platform = _FakePlatform(
          documentFullscreenEnabled: documentFullscreenEnabled,
          videoElementFullscreenSupported: videoElementFullscreenSupported,
@@ -407,6 +415,7 @@ class _Harness {
          documentRequestError: documentRequestError,
          documentExitError: documentExitError,
          videoEnterError: videoEnterError,
+         documentFullscreen: documentFullscreen,
        ) {
     core = WebFullscreenCore(
       platform: platform,
@@ -432,6 +441,7 @@ class _FakePlatform implements WebFullscreenPlatform {
     required this.documentRequestError,
     required this.documentExitError,
     required this.videoEnterError,
+    required this.documentFullscreen,
   });
 
   @override
@@ -449,6 +459,9 @@ class _FakePlatform implements WebFullscreenPlatform {
   final Object? documentRequestError;
   final Object? documentExitError;
   final Object? videoEnterError;
+
+  @override
+  final bool documentFullscreen;
 
   final List<Object> boundPlayers = [];
   Object? lastUnboundPlayer;

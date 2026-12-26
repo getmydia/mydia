@@ -202,8 +202,8 @@ impl Library {
 
         let root = to_native(&folder);
         // SIMPLIFIED(page:/media/:id): Elixir also reports how many files the walk
-        // could not read ("%{count} files could not be read"); the walk only logs
-        // them, so a full port needs it to return them.
+        // could not read ("%{count} files could not be read"); a full port needs
+        // `Walked::unreadable` carried to the page.
         let found = tokio::task::spawn_blocking(move || {
             if is_show {
                 walk::scan(&root)
@@ -219,6 +219,7 @@ impl Library {
             RescanError::ScanFailed
         })?;
         let found: Vec<FoundFile> = found
+            .files
             .into_iter()
             .filter(|f| season.is_none() || parsed_season(&f.path) == season)
             .collect();

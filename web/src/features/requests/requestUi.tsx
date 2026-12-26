@@ -1,10 +1,9 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { posterUrl } from "../../app/media";
-import { formatDisplay, type TimeDisplay, useTimeDisplay } from "../../app/timeDisplay";
+import { formatDisplay, type TimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
-import { Icon } from "../system/icons";
+import type { Item } from "../metadata/DiscoverParts";
+import { Hero } from "../small_admin/Hero";
+import { AppLink } from "../small_admin/kit";
 import type { MediaRequestView, RequestMediaType, RequestStatus, RequestUserView } from "./api";
 
 type T = ReturnType<typeof useT>;
@@ -72,99 +71,80 @@ export function userDisplayLabel(t: T, user: RequestUserView | null | undefined)
   return user.display_name || user.username || user.email || t("Unknown");
 }
 
-// SIMPLIFIED(page:/requests): Detail modal displays stored request metadata, identifiers, and notes rather than fetching live TMDB/TVDB details from a relay endpoint.
-export function RequestDetailModal({
+/** `MediaRequestHelpers.to_search_result/1`: the request as the title popup's item (TMDB wins). */
+export function requestItem(request: MediaRequestView): Item | null {
+  const id = request.tmdb_id ?? request.tvdb_id;
+  if (id == null) {
+    return null;
+  }
+  return {
+    provider: request.tmdb_id != null ? "tmdb" : "tvdb",
+    provider_id: String(id),
+    id,
+    media_type: request.media_type,
+    title: request.title,
+    original_title: request.original_title,
+    year: request.year,
+    poster_path: request.poster_url ?? request.poster_path,
+    genre_ids: [],
+    origin_country: [],
+    ignored: false,
+    library_item_id: request.media_item_id,
+  };
+}
+
+/**
+ * The title popup's buttons for a request. They replace Add to Library, which would add the title
+ * without the choices the approval form offers.
+ */
+export function RequestDetailActions({
   request,
   onClose,
-  actions,
+  onApprove,
+  onReject,
 }: {
   request: MediaRequestView;
   onClose: () => void;
-  actions?: ReactNode;
+  /** Left out where the viewer cannot decide on requests. */
+  onApprove?: () => void;
+  onReject?: () => void;
 }) {
   const t = useT();
-  const display = useTimeDisplay();
+  const pending = request.status === "pending";
   return (
-    <Modal id="request-detail-modal" title={request.title} onClose={onClose}>
-      <div className="space-y-4">
-        <div className="flex gap-4">
-          <img
-            src={requestPosterSrc(request)}
-            alt=""
-            className="w-24 shrink-0 rounded-lg aspect-[2/3] object-cover bg-base-300"
-          />
-          <div className="space-y-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>
-                {statusLabel(t, request.status)}
-              </span>
-              <span className="badge badge-sm badge-ghost">
-                {mediaTypeLabel(t, request.media_type)}
-              </span>
-              {request.year != null && (
-                <span className="badge badge-sm badge-outline">{request.year}</span>
-              )}
-            </div>
-            {request.original_title && request.original_title !== request.title && (
-              <p className="text-sm text-base-content/70">{request.original_title}</p>
-            )}
-            <div className="flex flex-wrap gap-2 text-xs text-base-content/70">
-              {request.tmdb_id != null && (
-                <span className="badge badge-xs badge-outline">TMDB: {request.tmdb_id}</span>
-              )}
-              {request.tvdb_id != null && (
-                <span className="badge badge-xs badge-outline">TVDB: {request.tvdb_id}</span>
-              )}
-              {request.imdb_id && (
-                <span className="badge badge-xs badge-outline">IMDB: {request.imdb_id}</span>
-              )}
-            </div>
-            <p className="text-sm text-base-content/70">
-              {t("Requested on %{date}", {
-                date: formatRequestDate(t, request.inserted_at, display),
-              })}
-            </p>
-          </div>
-        </div>
-
-        {request.requester_notes && (
-          <div className="rounded-lg bg-base-200 p-3 text-sm">
-            <div className="font-semibold text-xs text-base-content/70 mb-1">
-              {t("Requester Notes")}
-            </div>
-            <p>{request.requester_notes}</p>
-          </div>
-        )}
-
-        {request.rejection_reason && (
-          <div className="alert alert-error text-sm">
-            <span>{t("Reason: %{reason}", { reason: request.rejection_reason })}</span>
-          </div>
-        )}
-
-        {request.admin_notes && (
-          <div className="rounded-lg bg-base-200 p-3 text-sm">
-            <span>{t("Admin notes: %{notes}", { notes: request.admin_notes })}</span>
-          </div>
-        )}
-
-        <div className="modal-action flex-wrap">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            {t("Close")}
-          </button>
-          {request.media_item_id && (
-            <Link
-              to="/media/$id"
-              params={{ id: request.media_item_id }}
-              className="btn btn-primary"
-            >
-              <Icon name="arrow-right-circle" className="h-4 w-4" />
-              {t("View in Library")}
-            </Link>
-          )}
-          {actions}
-        </div>
-      </div>
-    </Modal>
+    <>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>
+        {t("Close")}
+      </button>
+      {request.media_item_id && (
+        <AppLink to={`/media/${request.media_item_id}`} className="btn btn-primary">
+          <Hero name="arrow-top-right-on-square" className="w-4 h-4" /> {t("View in Library")}
+        </AppLink>
+      )}
+      {pending && onReject && (
+        <button
+          type="button"
+          className="btn btn-error"
+          onClick={() => {
+            onClose();
+            onReject();
+          }}
+        >
+          <Hero name="x-mark" className="w-4 h-4" /> {t("Reject")}
+        </button>
+      )}
+      {pending && onApprove && (
+        <button
+          type="button"
+          className="btn btn-success"
+          onClick={() => {
+            onClose();
+            onApprove();
+          }}
+        >
+          <Hero name="check" className="w-4 h-4" /> {t("Approve")}
+        </button>
+      )}
+    </>
   );
 }

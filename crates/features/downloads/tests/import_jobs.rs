@@ -112,7 +112,8 @@ async fn an_action_takes_the_place_of_the_waiting_import() {
         let first = movie(&ctx, "Paper Kites").await;
         let second = movie(&ctx, "Paper Lanterns").await;
         let row = failed_download(&ctx, first, &file).await;
-        let old = json!({"download_id": row.id.0, "partial": false, "save_path": "/old"});
+        // Queued by a version whose full imports had no `partial` key.
+        let old = json!({"download_id": row.id.0, "save_path": "/old"});
         queue(&ctx, &MEDIA_IMPORT, old).await;
 
         assert_eq!(match_file(&ctx, &row, &file).await.unwrap(), 1);
@@ -196,7 +197,12 @@ fn is_conflict<T>(result: Result<T, DownloadsError>, code: &str) -> bool {
 
 #[tokio::test]
 async fn an_action_is_refused_while_the_import_runs() {
-    for backend in backends() {
+    // Full imports queued by an earlier version have no `partial` key.
+    let forms = [json!({"partial": false}), json!({})];
+    for (backend, mut args) in backends()
+        .into_iter()
+        .flat_map(|backend| forms.clone().map(|args| (backend, args)))
+    {
         let ctx = ctx(backend).await;
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("lanterns.mkv").display().to_string();
@@ -204,7 +210,7 @@ async fn an_action_is_refused_while_the_import_runs() {
         let first = movie(&ctx, "Paper Kites").await;
         let second = movie(&ctx, "Paper Lanterns").await;
         let row = failed_download(&ctx, first, &file).await;
-        let args = json!({"download_id": row.id.0, "partial": false});
+        args["download_id"] = json!(row.id.0);
         let run = run_forever(&ctx, MEDIA_IMPORT, args).await;
 
         let service = &ctx.service;

@@ -127,10 +127,13 @@ class WebFullscreenBackend implements FullscreenBackend, WebFullscreenPlatform {
   // --- WebFullscreenPlatform: the document route ---------------------------
 
   @override
+  bool get documentFullscreen => web.document.fullscreenElement != null;
+
+  @override
   void listenDocumentFullscreen(void Function(bool fullscreen) onChange) {
     if (_documentListener != null) return;
     _documentListener = ((web.Event _) {
-      onChange(web.document.fullscreenElement != null);
+      onChange(documentFullscreen);
     }).toJS;
     web.document.addEventListener('fullscreenchange', _documentListener!);
   }

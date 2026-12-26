@@ -54,8 +54,10 @@ class FilterScreen extends ConsumerWidget {
         }
         return SourceLibraryScreen(
           // One screen per filter, so switching filters never reuses the
-          // previous one's seeded query.
-          key: ValueKey('filter-$filterId'),
+          // previous one's seeded query. The library tells apart the same
+          // filter opened on another source.
+          key: ValueKey((filterId, query.library)),
+          filterId: filterId,
           library: query.library,
           initialQuery: query.query,
           title: destination.label,

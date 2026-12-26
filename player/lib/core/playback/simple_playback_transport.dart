@@ -111,6 +111,7 @@ class SimplePlaybackTransport implements PlaybackTransport {
     required Duration realPosition,
     Duration? totalDuration,
     required Future<Stream<Duration>> Function(PlaybackSource source) attach,
+    bool Function()? isPaused,
     void Function(LoadingStep step)? onProgress,
   }) async {
     if (_switching) throw StateError('a source switch is already in flight');
@@ -128,7 +129,11 @@ class SimplePlaybackTransport implements PlaybackTransport {
         onProgress: onProgress,
       );
       final positions = await attach(source);
-      await awaitFirstAdvance(positions, timeout: firstAdvanceTimeout);
+      await awaitFirstAdvance(
+        positions,
+        timeout: firstAdvanceTimeout,
+        isPaused: isPaused,
+      );
       if (lifetime.isCompleted) throw StateError('Playback ended');
       if (previous != null) await _endOwned(previous);
       return source;

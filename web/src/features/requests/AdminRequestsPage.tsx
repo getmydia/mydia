@@ -7,6 +7,8 @@ import { useTimeDisplay } from "../../app/timeDisplay";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { check, errorText } from "../accounts/adminUi";
+import { useTitles } from "../metadata/titles";
+import { WebhookLine } from "../plugins/PluginSuggestion";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
@@ -34,7 +36,8 @@ import {
   formatRequestDate,
   isDetailable,
   mediaTypeLabel,
-  RequestDetailModal,
+  RequestDetailActions,
+  requestItem,
   requestPosterSrc,
   statusBadgeClass,
   statusLabel,
@@ -87,8 +90,9 @@ export function AdminRequestsPage() {
   const t = useT();
   const display = useTimeDisplay();
   const queryClient = useQueryClient();
+  const me = useMe();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
-  const [detailRequest, setDetailRequest] = useState<MediaRequestView | null>(null);
+  const titles = useTitles({ recommend: false });
   const [approving, setApproving] = useState<MediaRequestView | null>(null);
   const [rejecting, setRejecting] = useState<MediaRequestView | null>(null);
 
@@ -131,8 +135,23 @@ export function AdminRequestsPage() {
 
   const items = requests.data ?? [];
 
+  const showDetails = (request: MediaRequestView) => {
+    const item = requestItem(request);
+    if (item) {
+      titles.openTitleWith(item, (close) => (
+        <RequestDetailActions
+          request={request}
+          onClose={close}
+          onApprove={() => setApproving(request)}
+          onReject={() => setRejecting(request)}
+        />
+      ));
+    }
+  };
+
   return (
     <AdminPage page="requests" count={requests.data ? items.length : undefined}>
+      {me.data && <WebhookLine user={me.data} />}
       <SegmentedControl<StatusFilter>
         id="requests-status-filter"
         value={statusFilter}
@@ -166,7 +185,7 @@ export function AdminRequestsPage() {
               key={request.id}
               request={request}
               display={display}
-              onDetails={() => setDetailRequest(request)}
+              onDetails={() => showDetails(request)}
               onApprove={() => setApproving(request)}
               onReject={() => setRejecting(request)}
             />
@@ -174,40 +193,7 @@ export function AdminRequestsPage() {
         />
       )}
 
-      {detailRequest && (
-        <RequestDetailModal
-          request={detailRequest}
-          onClose={() => setDetailRequest(null)}
-          actions={
-            detailRequest.status === "pending" ? (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-error"
-                  onClick={() => {
-                    const req = detailRequest;
-                    setDetailRequest(null);
-                    setRejecting(req);
-                  }}
-                >
-                  <Hero name="x-mark" className="w-4 h-4" /> {t("Reject")}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-success"
-                  onClick={() => {
-                    const req = detailRequest;
-                    setDetailRequest(null);
-                    setApproving(req);
-                  }}
-                >
-                  <Hero name="check" className="w-4 h-4" /> {t("Approve")}
-                </button>
-              </>
-            ) : undefined
-          }
-        />
-      )}
+      {titles.dialogs}
 
       {approving && (
         <ApproveRequestModal

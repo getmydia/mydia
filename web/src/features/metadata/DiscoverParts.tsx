@@ -6,7 +6,7 @@ import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
-import { ShowStatusBadge } from "../library/PosterCard";
+import { formatRuntime, ShowStatusBadge } from "../library/PosterCard";
 import { RAIL_CARD_FLUID } from "../library/Rails";
 import { formatDate } from "../library/SeasonList";
 import { SHOW_STATUS } from "../library/showStatus";
@@ -500,24 +500,6 @@ export function FoldingRailHeading({
   );
 }
 
-function formatRuntime(
-  t: ReturnType<typeof useT>,
-  minutes: number | null | undefined,
-): string | null {
-  if (!minutes || minutes <= 0) {
-    return null;
-  }
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours > 0 && mins > 0) {
-    return t.pt("runtime", "%{hours}h %{mins}m", { hours, mins });
-  }
-  if (hours > 0) {
-    return t.pt("runtime", "%{hours}h", { hours });
-  }
-  return t.pt("runtime", "%{mins}m", { mins });
-}
-
 /**
  * `TrendingDetailModal`: the Discover detail popup with the item's metadata,
  * artwork, cast, trailer links and the same add/request actions as its card.
@@ -530,6 +512,7 @@ export function DiscoverDetailModal({
   actions,
   ignore,
   extraActions,
+  replaceActions = false,
   recommendations,
   onSelect,
   onOpenPerson,
@@ -543,6 +526,8 @@ export function DiscoverDetailModal({
   ignore?: IgnoreControls;
   /** Buttons after the add and ignore ones, for the list the title was opened from. */
   extraActions?: ReactNode;
+  /** Whether `extraActions` stand in for the add and ignore buttons (`TrendingDetailModal`'s `:actions` slot). */
+  replaceActions?: boolean;
   recommendations: Item[];
   /** Moves the dialog on to a recommended title. */
   onSelect: (item: Item) => void;
@@ -657,16 +642,18 @@ export function DiscoverDetailModal({
                 id="trending-detail-modal-actions"
                 className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto"
               >
-                <ItemActions
-                  item={item}
-                  actions={actions}
-                  ignored={ignored}
-                  onUnignore={() => ignore?.onUnignore(item)}
-                  unignoreId="detail-unignore"
-                  className=""
-                  large
-                />
-                {ignore && !item.library_item_id && !ignored && (
+                {!replaceActions && (
+                  <ItemActions
+                    item={item}
+                    actions={actions}
+                    ignored={ignored}
+                    onUnignore={() => ignore?.onUnignore(item)}
+                    unignoreId="detail-unignore"
+                    className=""
+                    large
+                  />
+                )}
+                {!replaceActions && ignore && !item.library_item_id && !ignored && (
                   <button
                     id="detail-ignore"
                     type="button"

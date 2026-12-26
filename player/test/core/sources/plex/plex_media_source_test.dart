@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/sources/capabilities.dart';
 import 'package:player/core/sources/media_source.dart';
 import 'package:player/core/sources/plex/plex_identity.dart';
+import 'package:player/core/sources/plex/plex_mapping.dart';
 import 'package:player/core/sources/plex/plex_media_source.dart';
 import 'package:player/core/sources/plex/plex_server_client.dart';
 import 'package:player/core/sources/source.dart';
@@ -158,6 +159,26 @@ void main() {
       const ItemRef(sourceId: sid, kind: ItemKind.show, externalId: '201'),
     );
     expect(next?.ref.externalId, '402');
+  });
+
+  test('next up reads an on deck entry that is not a list', () async {
+    final b = build();
+    b.server.onDeckAsObject = true;
+    final next = await b.source.as<NextUp>()!.nextUp(
+      const ItemRef(sourceId: sid, kind: ItemKind.show, externalId: '201'),
+    );
+    expect(next?.ref.externalId, '402');
+  });
+
+  test('a season names its show', () {
+    final season = plexSummary(sid, {
+      'ratingKey': '301',
+      'type': 'season',
+      'title': 'Season 1',
+      'parentTitle': 'Harbour Lights',
+    });
+    expect(season?.title, 'Season 1');
+    expect(season?.subtitle, 'Harbour Lights');
   });
 
   test('a show with nothing on deck has no next up', () async {

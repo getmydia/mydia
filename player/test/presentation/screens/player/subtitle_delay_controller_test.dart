@@ -153,6 +153,64 @@ void main() {
     expect(h.toasts.last.$2, ToastKind.success);
   });
 
+  group('while a save is in flight', () {
+    late List<Completer<WriteOutcome>> answers;
+    late List<int> applied;
+    late SubtitleDelayController controller;
+
+    setUp(() async {
+      answers = [];
+      applied = [];
+      controller = SubtitleDelayController(
+        selectedTrack: () => _server,
+        applyDelay: (ms) async => applied.add(ms),
+        saveOffset: ({required trackRef, required offsetMs}) {
+          final answer = Completer<WriteOutcome>();
+          answers.add(answer);
+          return answer.future;
+        },
+        canPersist: () => true,
+        toast: (_, {kind = ToastKind.info}) {},
+        mounted: () => true,
+        onChanged: () {},
+      )..setOffsets({'track-1': 0});
+      await controller.onTrackChanged();
+      await controller.nudge(250);
+    });
+
+    test('a further nudge is kept', () async {
+      final saving = controller.save();
+      await controller.nudge(100);
+      answers.single.complete(WriteOutcome.done);
+      await saving;
+
+      expect(controller.storedOffset('track-1'), 250);
+      expect(controller.display.value, 350);
+      expect(applied.last, 350);
+    });
+
+    test('a second save of the same nudge does not undo it', () async {
+      final first = controller.save();
+      final second = controller.save();
+      answers[0].complete(WriteOutcome.done);
+      await first;
+      answers[1].complete(WriteOutcome.done);
+      await second;
+
+      expect(controller.storedOffset('track-1'), 250);
+      expect(controller.display.value, 250);
+    });
+
+    test('picking the track again leaves only the saved delay', () async {
+      final saving = controller.save();
+      await controller.onTrackChanged();
+      answers.single.complete(WriteOutcome.done);
+      await saving;
+
+      expect(controller.display.value, 250);
+    });
+  });
+
   test('a save for a track no longer selected keeps the live nudge', () async {
     final h = _Harness();
     h.controller.setOffsets({'track-1': 0, 'track-2': 0});

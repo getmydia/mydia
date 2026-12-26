@@ -58,7 +58,7 @@ export function SideloadModal({
   };
 
   return (
-    <Modal id="plugin-sideload-modal" title={t("Sideload plugin")} onClose={onClose}>
+    <Modal id="plugin-sideload-modal" title={t("Install from file")} onClose={onClose}>
       <form id="plugin-sideload-form" onSubmit={onSubmit}>
         <label className="label" htmlFor="sideload-manifest">
           <span className="label-text">{t("Manifest JSON")}</span>
@@ -101,7 +101,7 @@ export function SideloadModal({
             {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={mutation.isPending}>
-            {t("Sideload")}
+            {t("Install")}
           </button>
         </div>
       </form>

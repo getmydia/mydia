@@ -585,9 +585,9 @@ async fn download_monitor_restarts_only_lost_imports() {
                 .0
         };
         let import = async |id: uuid::Uuid, file: &str| {
+            // As an earlier version queued it, without a `partial` key.
             let args = json!({
                 "download_id": id,
-                "partial": false,
                 "target_files": [{"path": file, "episode_id": null}],
             });
             let job = mydia_library::imports::MEDIA_IMPORT.new_job(args);

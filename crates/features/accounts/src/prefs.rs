@@ -69,6 +69,9 @@ enum Rule {
     LibraryListing,
 }
 
+/// The plugins the web UI suggests to admins, by slug.
+const PLUGIN_SUGGESTION_KEYS: &[&str] = &["assistant", "webhook-notifier"];
+
 /// `Mydia.Accounts.HomeLayout.valid_key_strings/0`.
 const HOME_WIDGET_KEYS: &[&str] = &[
     "hero",
@@ -85,7 +88,8 @@ const HOME_WIDGET_KEYS: &[&str] = &[
     "episodes",
 ];
 
-/// `Mydia.Accounts.PosterFields.valid_key_strings/0`.
+/// `Mydia.Accounts.PosterFields.valid_key_strings/0`, then the fields Elixir
+/// lacks (`rating` on).
 const POSTER_FIELD_KEYS: &[&str] = &[
     "playback",
     "quality",
@@ -95,6 +99,12 @@ const POSTER_FIELD_KEYS: &[&str] = &[
     "episodes",
     "content_rating",
     "show_status",
+    "rating",
+    "runtime",
+    "genres",
+    "size",
+    "next_airing",
+    "added",
 ];
 
 /// `Mydia.Metadata.Countries` codes.
@@ -136,6 +146,13 @@ const RULES: &[(&str, Rule)] = &[
     ("onboarding", Rule::OneOf(&["pending", "done"])),
     ("setup_checklist_dismissed", Rule::Bool),
     ("player_banner_dismissed", Rule::Bool),
+    (
+        "dismissed_plugin_suggestions",
+        Rule::KeyList {
+            allowed: PLUGIN_SUGGESTION_KEYS,
+            changed_only: true,
+        },
+    ),
     ("clock_format", Rule::OneOf(&["auto", "12", "24"])),
     ("week_start", Rule::OneOf(&["auto", "monday", "sunday"])),
     ("time_zone", Rule::TimeZone),
@@ -638,6 +655,14 @@ mod tests {
         assert!(
             validate(
                 &obj(json!({"poster_fields": ["year", "show_status"]})),
+                &Map::new(),
+                &[]
+            )
+            .is_ok()
+        );
+        assert!(
+            validate(
+                &obj(json!({"poster_fields": POSTER_FIELD_KEYS})),
                 &Map::new(),
                 &[]
             )

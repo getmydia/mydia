@@ -133,10 +133,11 @@ loads the plugin at once.
 
 ## Step 6: Run it
 
-Sign in to Mydia as an admin and open **Admin > System > Plugins**. **My Plugin**
+Sign in to Mydia as an admin and open **Admin > Plugins**. **My Plugin**
 is listed and enabled. Then:
 
-1. Click **Logs** on the My Plugin row.
+1. Open the **More actions** menu (the three dots) on the My Plugin row and
+   choose **Logs**.
 2. Open the **Test** tab, pick `media_item.added` in the event list, and click
    **Run test**.
 3. Switch to the **Activity** tab.
@@ -177,8 +178,8 @@ cargo build --release --target wasm32-wasip2 \
 Run the test from **Logs > Test** again. The Activity tab now shows `Just added:
 Test Movie`.
 
-That is the whole development loop. To remove the plugin when you're done, click
-the trash icon on its row in **Admin > System > Plugins**.
+That is the whole development loop. To remove the plugin when you're done, choose
+**Remove** in the same menu.
 
 ## Where to go next
 

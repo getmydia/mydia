@@ -41,6 +41,9 @@ class WebFullscreenCore {
     );
     if (_mode == FullscreenMode.documentElement) {
       platform.listenDocumentFullscreen(onChange);
+      // An episode advance builds a new screen inside a document that is
+      // already fullscreen, and no event will announce that.
+      if (platform.documentFullscreen) onChange(true);
     }
     // Probe failures are real and belong in the readout, but nobody asked for
     // fullscreen yet, so they are recorded rather than announced. Nothing is

@@ -77,7 +77,7 @@ Still open (in Phase 1 scope):
   category checkbox starting from the current override are now ported.
 - `/admin/users`: the unrated-items count in the access modal. The last-admin
   hint on the role select now disables it.
-- `/movies`, `/tv`: the anime nudge and the batch move action. Grid density,
+- `/movies`, `/tv`: the anime nudge. Grid density,
   the category override marker, re-scan, Add/Import links, batch auto search,
   batch delete and the reclassify and edit batch actions are now ported.
 - `/profile` and `/admin/settings` are `ported` by design (deferred parts below).

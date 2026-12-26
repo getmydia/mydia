@@ -15,7 +15,7 @@ are in [Guest exports](guest-exports.md).
   approve its declared capabilities. A revised manifest never widens an
   existing grant: a new class, a new value in a list (a hostname, an event, a
   namespace, a write surface) or a changed payload is a new request that stays
-  denied until an administrator re-approves it in **Admin > System > Plugins**.
+  denied until an administrator re-approves it in **Admin > Plugins**.
   Until then the plugin keeps running on the older grant and calls into the
   newly requested thing return `denied`.
 - A value dropped from a manifest is not a request. The operator keeps the

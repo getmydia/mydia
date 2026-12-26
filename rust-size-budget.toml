@@ -8,7 +8,7 @@
 "crates/features/downloads" = 4
 "crates/features/import_lists" = 2
 "crates/features/indexers" = 14
-"crates/features/library" = 10
+"crates/features/library" = 9
 "crates/features/metadata" = 2
 "crates/features/plugins" = 10
 "crates/features/quality" = 1

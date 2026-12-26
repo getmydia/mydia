@@ -3155,6 +3155,40 @@ async fn embedded_bundled_plugins_seed_enabled_and_keep_admin_choices() {
     }
 }
 
+/// A server updated from a release whose bundled manifests had no summary.
+#[tokio::test]
+async fn bundled_plugin_gets_its_new_manifest_at_boot() {
+    for backend in backends() {
+        let f = fixture(backend, None).await;
+        f.service.ensure_bundled().await.unwrap();
+        let config = f.service.fetch_config("webhook-notifier").await.unwrap();
+        let mut old = config.manifest.clone().unwrap();
+        old.as_object_mut().unwrap().remove("summary");
+        old.as_object_mut().unwrap().remove("icon");
+        let changes = mydia_plugins::configs::ConfigChanges {
+            manifest: Some(Some(old)),
+            ..Default::default()
+        };
+        mydia_plugins::configs::update_config(f.db.db(), &config, &changes)
+            .await
+            .unwrap();
+
+        f.service.ensure_bundled().await.unwrap();
+        let manifest = f
+            .service
+            .fetch_config("webhook-notifier")
+            .await
+            .unwrap()
+            .manifest
+            .unwrap();
+        assert_eq!(
+            manifest["summary"],
+            "Get notified in Discord, ntfy or any webhook."
+        );
+        assert_eq!(manifest["icon"], "hero-bell");
+    }
+}
+
 #[tokio::test]
 async fn data_list_namespaces_paginate_serialize_and_watch_history() {
     for backend in backends() {

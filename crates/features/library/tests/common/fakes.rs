@@ -36,6 +36,9 @@ pub struct FakeState {
     pub rematch_failures: Vec<(Uuid, String)>,
     pub broadcasts: Vec<Uuid>,
     pub fail_rematch_metadata: bool,
+    pub fail_unresolved_files: bool,
+    /// Reading the row fails once its unresolved files are stored.
+    pub fail_reread: bool,
     pub deleted_mid_rematch: bool,
 }
 
@@ -68,6 +71,9 @@ impl FakeImporter {
 impl DownloadImporter for FakeImporter {
     async fn get_download(&self, download_id: Uuid) -> Result<Option<DownloadRecord>, String> {
         let state = self.state.lock().unwrap();
+        if state.fail_reread && !state.unresolved_updates.is_empty() {
+            return Err("busy".into());
+        }
         Ok(state
             .record
             .as_ref()
@@ -144,6 +150,9 @@ impl DownloadImporter for FakeImporter {
 
     async fn set_unresolved_files(&self, download_id: Uuid, metadata: Value) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
+        if state.fail_unresolved_files {
+            return Err("busy".into());
+        }
         state
             .unresolved_updates
             .push((download_id, metadata.clone()));
