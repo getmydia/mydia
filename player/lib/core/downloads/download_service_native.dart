@@ -405,7 +405,11 @@ class _NativeDownloadService implements DownloadService {
     for (final ref in refs) {
       if (_disposed) break;
       if (!mayDelete(ref)) continue;
-      final item = await _deleteItem(ref, keepStuck: true);
+      final item = await _deleteItem(
+        ref,
+        keepStuck: true,
+        mayDelete: () => mayDelete(ref),
+      );
       if (item.complete) count++;
       bytes += item.bytes;
     }
@@ -1892,10 +1896,12 @@ class _NativeDownloadService implements DownloadService {
 
   /// Deletes every copy of [ref] and its records. With [keepStuck] a copy
   /// whose file cannot be deleted keeps its record; otherwise the orphan sweep
-  /// is left to try that file again.
+  /// is left to try that file again. [mayDelete] is asked before each copy,
+  /// since the item can be opened or claimed while an earlier one is deleted.
   Future<({bool complete, int bytes})> _deleteItem(
     ItemRef ref, {
     bool keepStuck = false,
+    bool Function()? mayDelete,
   }) async {
     // Every copy: an item can have more than one from before start() refused
     // a second download of it.
@@ -1910,6 +1916,9 @@ class _NativeDownloadService implements DownloadService {
     var bytes = 0;
     var complete = true;
     for (final media in copies) {
+      if (mayDelete != null && !mayDelete()) {
+        return (complete: false, bytes: bytes);
+      }
       final gone = await _deleteMediaFiles(media, keepStuck: keepStuck);
       if (gone) {
         bytes += media.fileSize;

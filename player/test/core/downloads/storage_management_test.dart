@@ -57,12 +57,13 @@ void main() {
     int day = 1,
     int? playedDay,
     String? syncKey,
+    String copy = '',
   }) async {
-    final path = '${harness.downloadDir.path}/$id.mp4';
+    final path = '${harness.downloadDir.path}/$id$copy.mp4';
     await File(path).writeAsBytes(Uint8List(size));
     await harness.database.saveMedia(
       DownloadedMedia(
-        id: 'media-$id',
+        id: 'media-$id$copy',
         mediaId: id,
         title: id,
         quality: '720p',
@@ -357,6 +358,18 @@ void main() {
       expect(await service().removeWatchedDownloads(), (count: 1, bytes: 100));
       await changes;
       expect(kept(), {'synced', 'reopened', 'held'});
+    });
+
+    test('looks again before each copy of a download', () async {
+      await have('twice', watched: true);
+      await have('twice', watched: true, copy: '-2');
+      final changes = harness.database.watchMedia().first.then(
+        (_) => service().keepForCollection(_ref('twice'), 'k'),
+      );
+      expect(await service().removeWatchedDownloads(), (count: 0, bytes: 100));
+      await changes;
+      final left = harness.database.getAllMedia().single;
+      expect(File(left.filePath).existsSync(), isTrue);
     });
 
     test('a file that cannot be deleted stays listed and counted', () async {
