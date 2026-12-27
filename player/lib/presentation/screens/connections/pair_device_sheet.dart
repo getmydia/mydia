@@ -423,17 +423,15 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
       ];
     }
     return [
-      Text(
-        offer.publishedToRelay
-            ? l10n.pairedDevicesActiveOfferInstructions
-            : l10n.playersQrOnlyInstructions,
-        style: theme.textTheme.bodyMedium,
-        textAlign: TextAlign.center,
-      ),
-      // A code the relay does not hold cannot be looked up, so it is shown
-      // only when it was published.
-      if (offer.publishedToRelay) ...[
-        const SizedBox(height: 12),
+      // A code the relay does not hold cannot be looked up, so only the QR
+      // code is offered then.
+      if (!offer.publishedToRelay)
+        Text(
+          l10n.playersQrOnlyInstructions,
+          style: theme.textTheme.bodyMedium,
+          textAlign: TextAlign.center,
+        )
+      else
         SelectableText(
           key: const Key('pair-active-code'),
           _formatCode(offer.code),
@@ -443,7 +441,6 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
             letterSpacing: 2,
           ),
         ),
-      ],
       const SizedBox(height: 12),
       Center(
         child: Container(
@@ -500,12 +497,6 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
           ),
         ],
       ),
-      const SizedBox(height: 8),
-      Text(
-        l10n.playersEnterNote,
-        key: const Key('pair-enter-note'),
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
       if (qrScanSupported) ...[
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -519,7 +510,7 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
   }
 }
 
-/// What linking shares, point by point, and which of this device's libraries
+/// What linking does in one line, and which of this device's libraries
 /// the other players will see.
 class _LinkExplainer extends StatelessWidget {
   const _LinkExplainer({required this.sharesHere});
@@ -556,9 +547,7 @@ class _LinkExplainer extends StatelessWidget {
       key: const Key('pair-explainer'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        point(Icons.folder_shared_outlined, l10n.playersLinkExplainsShare),
-        point(Icons.sync_rounded, l10n.playersLinkExplainsProgress),
-        point(Icons.settings_remote_outlined, l10n.playersLinkExplainsControl),
+        point(Icons.devices_rounded, l10n.playersLinkSummary),
         if (sharesHere.isNotEmpty)
           point(
             Icons.info_outline_rounded,

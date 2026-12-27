@@ -581,11 +581,6 @@
   "commonRemove": "Remover",
   "commonTryAgain": "Tentar novamente",
   "commonOffline": "Offline",
-  "sourcesAddPlexSubtitle": "Entre com sua conta do Plex",
-  "sourcesAddJellyfinSubtitle": "Entre com o Quick Connect ou uma senha",
-  "sourcesAddStashSubtitle": "Conecte com o endereço do servidor",
-  "sourcesAddMydiaShared": "Adicione o servidor de um amigo ou familiar",
-  "sourcesAddMydiaSignIn": "Entre em um servidor do Mydia",
   "sourcesRemoveAccountTitle": "Remover esta conta?",
   "sourcesRemoveAccountBody": "{name} e seus servidores serão removidos deste dispositivo. Nada muda no servidor.",
   "sourcesRemoveAccountBodyWithDownloads": "{name} e seus servidores serão removidos deste dispositivo. Nada muda no servidor.\n\n{count, plural, one{Isso também exclui {count} download ({size}).} other{Isso também exclui {count} downloads ({size}).}}",
@@ -986,7 +981,6 @@
   "freshnessStaleBanner": "Mostrando sua biblioteca de {time}.",
   "freshnessFailedBanner": "Não foi possível conectar ao seu servidor. Mostrando sua biblioteca de {time}.",
   "pairedDevicesCancelOfferButton": "Cancelar",
-  "pairedDevicesActiveOfferInstructions": "Digite este código no seu outro dispositivo ou escaneie o código QR:",
   "pairedDevicesScanQrButton": "Escanear código QR",
   "pairedDevicesSyncNowButton": "Sincronizar agora"
 }

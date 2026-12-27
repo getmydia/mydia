@@ -193,9 +193,8 @@ void main() {
     expect(find.text('Link another Mydia Player'), findsOneWidget);
     expect(
       find.text(
-        'Open Mydia Player on your other device, go to Servers & '
-        'devices, then Link another Mydia Player, and choose Enter code '
-        'from other device.',
+        'On your other device: Servers & devices › Link another Mydia '
+        'Player › Enter code',
       ),
       findsOneWidget,
     );
@@ -210,9 +209,8 @@ void main() {
     expect(find.text('Link another Mydia Player'), findsOneWidget);
     expect(
       find.text(
-        'On your other device, open Servers & devices, go to Link another '
-        'Mydia Player, and choose Show code on this device. Then enter '
-        'that code here.',
+        'On your other device: Servers & devices › Link another Mydia '
+        'Player › Show code',
       ),
       findsOneWidget,
     );

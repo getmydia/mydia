@@ -254,10 +254,7 @@ void main() {
 
     final tile = find.byKey(const Key('add-source-mydia'));
     expect(rowEnabled(tester, 'add-source-mydia'), isTrue);
-    expect(
-      find.text("Add a friend's or family member's server"),
-      findsOneWidget,
-    );
+    expect(find.text('Recommended'), findsNothing);
     expect(find.textContaining('coming soon'), findsNothing);
     await tester.tap(tile);
     await tester.pumpAndSettle();
@@ -288,10 +285,7 @@ void main() {
     final tile = find.byKey(const Key('add-source-smb'));
     await tester.ensureVisible(tile);
     await tester.pumpAndSettle();
-    expect(
-      find.text('A shared folder on a NAS, PC or Mac on your network'),
-      findsOneWidget,
-    );
+    expect(find.text('NAS, PC or Mac'), findsOneWidget);
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('smb-marker')), findsOneWidget);
@@ -321,12 +315,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final tile = find.byKey(const Key('add-source-s3'));
-    expect(
-      find.text(
-        'Amazon S3, Backblaze B2, Cloudflare R2, Wasabi or a self-hosted server',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Cloud storage'), findsOneWidget);
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('s3-marker')), findsOneWidget);

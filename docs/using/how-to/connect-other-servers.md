@@ -15,7 +15,7 @@ switcher, and you can move between them at any time.
 - Use the desktop or mobile app. The web player at `/player` cannot add
   these servers.
 - You do not need a Mydia server. If the player opens on the Mydia login
-  screen, tap **Use Plex, Jellyfin, Stash or folders instead**.
+  screen, tap **I don't have a Mydia server**.
 
 ## Add a server
 
@@ -23,7 +23,7 @@ Open **Add media** in any of these ways:
 
 - **Add media** in the source switcher.
 - Settings, **Servers & devices**, then **Add media**.
-- **Use Plex, Jellyfin, Stash or folders instead** on the login screen.
+- **I don't have a Mydia server** on the login screen.
 
 Then pick the kind of server.
 
@@ -82,17 +82,15 @@ different places:
 | Part | What it is | Where progress is kept |
 | --- | --- | --- |
 | **Media servers** | Mydia, Plex, Jellyfin and Stash hold the library and stream it | On the server, so it follows you to every device you sign in on |
-| **Folders & network shares** | Local folders, SMB, WebDAV and S3 storage that Mydia Player organizes itself (experimental) | On this device, unless you link your other players |
+| **Folders & network shares** | Local folders, SMB, WebDAV and S3 storage that Mydia Player organizes itself (experimental) | On this device, unless you link your other players or they use the same backup |
 | **Your other players** | Mydia Player on your other devices | Shared between linked players, for folders and network shares only |
 
 You do not need to link players to keep progress in step on a media server.
 
 ### Link another player
 
-1. On one device, open Settings, **Servers & devices** and choose **Show code
-   on this device** under **Link another Mydia Player**.
-2. On the other device, open the same screen, choose **Enter code from other
-   device** and type the code or scan the QR code.
+1. On one device, open Settings, **Servers & devices** and choose **Show code** under **Link another Mydia Player**.
+2. On the other device, open the same screen, choose **Enter code** and type the code or scan the QR code.
 
 Linked players:
 

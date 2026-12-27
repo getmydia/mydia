@@ -194,13 +194,7 @@ void main() {
     );
     expect(find.byKey(const Key('connections-device-n1')), findsOneWidget);
     expect(find.byKey(const Key('connections-device-n2')), findsOneWidget);
-    expect(
-      find.text(
-        'Linked players share their folders and network shares, and the '
-        'progress in them.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Progress is kept on the server'), findsOneWidget);
     expect(find.byKey(const Key('connections-pair-cta')), findsOneWidget);
   });
 
@@ -563,8 +557,7 @@ void main() {
     );
   });
 
-  testWidgets('a folder library brings the link card forward, which claims '
-      'nothing for media servers', (tester) async {
+  testWidgets('a folder library brings the link card forward', (tester) async {
     _phone(tester, height: 1400);
     await _pump(
       tester,
@@ -575,15 +568,16 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('connections-pair-cta')),
-        matching: find.textContaining('Not needed for media servers'),
+        matching: find.text('Share folders and their progress'),
       ),
       findsOneWidget,
     );
     // Nobody is linked yet, so nothing is shared.
-    expect(find.text('Shared with your players'), findsNothing);
+    expect(find.text('Progress is kept in Mydia Player'), findsOneWidget);
+    expect(find.text('Shared with your linked players'), findsNothing);
   });
 
-  testWidgets('once linked, each folder says whether it is shared', (
+  testWidgets('once linked, folders say they are shared, save a hidden one', (
     tester,
   ) async {
     _phone(tester, height: 2000);
@@ -611,8 +605,9 @@ void main() {
       of: find.byKey(Key('connections-server-$id')),
       matching: find.text(text),
     );
-    expect(chip('flocal', 'Shared with your players'), findsOneWidget);
-    expect(chip('x', 'Hidden, not shared'), findsOneWidget);
+    expect(find.text('Shared with your linked players'), findsOneWidget);
+    expect(chip('flocal', 'Not shared'), findsNothing);
+    expect(chip('x', 'Not shared'), findsOneWidget);
     expect(find.text('Shares Local folders, nas/Films'), findsOneWidget);
   });
 

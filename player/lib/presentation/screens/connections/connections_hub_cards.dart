@@ -167,7 +167,7 @@ class HubServerCard extends StatelessWidget {
   /// This device reaches the server over a direct p2p path right now.
   final bool direct;
 
-  /// Other players are linked, so a folder library says whether they see it.
+  /// Other players are linked, so a folder library they cannot see says so.
   final bool linked;
   final VoidCallback onTap;
 
@@ -233,14 +233,12 @@ class HubServerCard extends StatelessWidget {
                         label: l10n.connectionsChipLocked,
                         icon: Icons.lock_outline_rounded,
                       ),
-                    if (server.isFolders && linked)
+                    // The section says folders are shared, so only the
+                    // exception is marked.
+                    if (linked && server.isFolders && !server.isLent)
                       HubChip(
-                        label: server.isLent
-                            ? l10n.connectionsChipShared
-                            : l10n.connectionsChipNotShared,
-                        icon: server.isLent
-                            ? Icons.devices_rounded
-                            : Icons.visibility_off_outlined,
+                        label: l10n.connectionsChipNotShared,
+                        icon: Icons.visibility_off_outlined,
                       ),
                     if (server.inAllServers)
                       HubChip(
@@ -523,7 +521,7 @@ class HubPairRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  l10n.connectionsLinkCtaShortBody,
+                  l10n.connectionsLinkCtaBody,
                   style: TextStyle(
                     fontSize: 12.5,
                     color: palette.textSecondary,

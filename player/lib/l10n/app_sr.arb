@@ -2805,26 +2805,6 @@
     "@commonOffline": {
         "description": "Short status for a server that cannot be reached right now."
     },
-    "sourcesAddPlexSubtitle": "Пријавите се путем Plex налога",
-    "@sourcesAddPlexSubtitle": {
-        "description": "Subtitle under Plex in the list of server kinds to add. Plex is a product name."
-    },
-    "sourcesAddJellyfinSubtitle": "Пријавите се помоћу Quick Connect-а или лозинке",
-    "@sourcesAddJellyfinSubtitle": {
-        "description": "Subtitle under Jellyfin in the list of server kinds to add. Quick Connect is Jellyfin's feature for approving a sign-in from another device."
-    },
-    "sourcesAddStashSubtitle": "Повежите се помоћу адресе сервера",
-    "@sourcesAddStashSubtitle": {
-        "description": "Subtitle under Stash in the list of server kinds to add. Stash is a product name."
-    },
-    "sourcesAddMydiaShared": "Додајте сервер пријатеља или члана породице",
-    "@sourcesAddMydiaShared": {
-        "description": "Subtitle under Mydia when the viewer already has a Mydia server and can add somebody else's."
-    },
-    "sourcesAddMydiaSignIn": "Пријавите се на Mydia сервер",
-    "@sourcesAddMydiaSignIn": {
-        "description": "Subtitle under Mydia when the viewer has no Mydia server yet."
-    },
     "sourcesRemoveAccountTitle": "Уклонити овај налог?",
     "@sourcesRemoveAccountTitle": {
         "description": "Title of the confirmation dialog for removing a Plex, Jellyfin or Stash account from this device."
@@ -3070,14 +3050,6 @@
     "@sourcesAddFolderTitle": {
         "description": "Title of the Add server entry that adds a folder on this computer as a files library."
     },
-    "sourcesAddFolderSubtitle": "Филмови и серије у фасцикли на овом рачунару",
-    "@sourcesAddFolderSubtitle": {
-        "description": "Subtitle of the Folder entry on the Add server screen."
-    },
-    "sourcesAddWebDavSubtitle": "Дељена фасцикла на NAS уређају или фајл серверу",
-    "@sourcesAddWebDavSubtitle": {
-        "description": "Subtitle of the WebDAV entry on the Add server screen. WebDAV is a protocol name and is not translated."
-    },
     "filesExperimentalNotice": "Библиотеке засноване на фасциклама и WebDAV-у су у веома експерименталној фази. Очекујте ситне недостатке приликом скенирања, упаривања и репродукције и пријавите све што не ради како треба.",
     "@filesExperimentalNotice": {
         "description": "Notice at the top of the Add folder and Add WebDAV screens, warning that files libraries are an experimental feature. WebDAV is a protocol name and is not translated."
@@ -3174,10 +3146,6 @@
     "@filesWebDavSaveFailed": {
         "description": "Error shown when the WebDAV share answered but could not be saved on this device."
     },
-    "sourcesAddSmbSubtitle": "Дељена фасцикла на NAS уређају, PC-у или Mac-у на вашој мрежи",
-    "@sourcesAddSmbSubtitle": {
-        "description": "Subtitle of the SMB entry on the Add server screen. SMB is a protocol name and is not translated."
-    },
     "filesSmbTitle": "Повежи SMB дељени ресурс",
     "@filesSmbTitle": {
         "description": "Title of the screen that connects an SMB share as a files library. SMB is a protocol name and is not translated."
@@ -3265,10 +3233,6 @@
     "filesSmbSaveFailed": "Није могуће сачувати овај дељени ресурс на овом уређају.",
     "@filesSmbSaveFailed": {
         "description": "Error shown when the SMB share answered but could not be saved on this device."
-    },
-    "sourcesAddS3Subtitle": "Amazon С3, Backblaze Б2, Cloudflare Р2, Wasabi или сопствени сервер",
-    "@sourcesAddS3Subtitle": {
-        "description": "Subtitle of the S3 entry on the Add server screen. S3 and the provider names are brand names and are not translated."
     },
     "filesS3Title": "Повежи С3 bucket",
     "@filesS3Title": {
@@ -5405,10 +5369,6 @@
     "@pairedDevicesCancelOfferButton": {
         "description": "Button to cancel an active pairing offer."
     },
-    "pairedDevicesActiveOfferInstructions": "Унесите овај код на другом уређају или скенирајте QR код:",
-    "@pairedDevicesActiveOfferInstructions": {
-        "description": "Instructions shown above active pairing code and QR code."
-    },
     "pairedDevicesScanQrButton": "Скенирај QR код",
     "@pairedDevicesScanQrButton": {
         "description": "Button to open the QR code scanner."
@@ -5776,10 +5736,6 @@
     "backupRestoreTitle": "Врати из резервне копије",
     "@backupRestoreTitle": {
         "description": "Title of the restore screen, and of the entries on the add-server screens that open it."
-    },
-    "backupRestoreSubtitle": "Вратите своје сервере и историју гледања помоћу кључа за опоравак",
-    "@backupRestoreSubtitle": {
-        "description": "Subtitle of the 'Restore from backup' entry on the add-server screen."
     },
     "backupRestoreIntro": "Унесите кључ за опоравак који сте сачували када сте укључили резервну копију.",
     "@backupRestoreIntro": {

@@ -50,33 +50,28 @@ class AddSourceScreen extends ConsumerWidget {
                 children: [
                   SettingsSection(
                     label: l10n.sourcesAddSectionServers,
-                    footer: l10n.sourcesAddServersNote,
+                    footer: l10n.connectionsMediaServersHint,
                     children: [
                       SettingsRow.navigation(
                         key: const Key('add-source-mydia'),
                         title: 'Mydia', // l10n-ignore: product name
-                        subtitle: hasMydia
-                            ? l10n.sourcesAddMydiaShared
-                            : l10n.sourcesAddMydiaSignIn,
+                        subtitle: hasMydia ? null : l10n.connectionsRecommended,
                         onTap: () => open('/sources/add/mydia'),
                         autofocus: remote,
                       ),
                       SettingsRow.navigation(
                         key: const Key('add-source-plex'),
                         title: 'Plex', // l10n-ignore: product name
-                        subtitle: l10n.sourcesAddPlexSubtitle,
                         onTap: () => open('/sources/add/plex'),
                       ),
                       SettingsRow.navigation(
                         key: const Key('add-source-jellyfin'),
                         title: 'Jellyfin', // l10n-ignore: product name
-                        subtitle: l10n.sourcesAddJellyfinSubtitle,
                         onTap: () => open('/sources/add/jellyfin'),
                       ),
                       SettingsRow.navigation(
                         key: const Key('add-source-stash'),
                         title: 'Stash', // l10n-ignore: product name
-                        subtitle: l10n.sourcesAddStashSubtitle,
                         onTap: () => open('/sources/add/stash'),
                       ),
                     ],
@@ -84,31 +79,30 @@ class AddSourceScreen extends ConsumerWidget {
                   _gap,
                   SettingsSection(
                     label: l10n.sourcesAddSectionFolders,
-                    footer: l10n.sourcesAddFoldersNote,
+                    footer: l10n.connectionsFoldersHint,
                     children: [
                       if (foldersSupported ?? localFoldersSupported)
                         SettingsRow.navigation(
                           key: const Key('add-source-folder'),
                           title: l10n.sourcesAddFolderTitle,
-                          subtitle: l10n.sourcesAddFolderSubtitle,
                           onTap: () => open('/sources/add/folder'),
                         ),
                       SettingsRow.navigation(
                         key: const Key('add-source-webdav'),
                         title: 'WebDAV', // l10n-ignore: protocol name
-                        subtitle: l10n.sourcesAddWebDavSubtitle,
+                        subtitle: l10n.sourcesAddWebDavHint,
                         onTap: () => open('/sources/add/webdav'),
                       ),
                       SettingsRow.navigation(
                         key: const Key('add-source-smb'),
                         title: 'SMB', // l10n-ignore: protocol name
-                        subtitle: l10n.sourcesAddSmbSubtitle,
+                        subtitle: l10n.sourcesAddSmbHint,
                         onTap: () => open('/sources/add/smb'),
                       ),
                       SettingsRow.navigation(
                         key: const Key('add-source-s3'),
                         title: 'S3', // l10n-ignore: protocol name
-                        subtitle: l10n.sourcesAddS3Subtitle,
+                        subtitle: l10n.sourcesAddS3Hint,
                         onTap: () => open('/sources/add/s3'),
                       ),
                     ],
@@ -120,7 +114,6 @@ class AddSourceScreen extends ConsumerWidget {
                       SettingsRow.navigation(
                         key: const Key('add-source-restore'),
                         title: l10n.backupRestoreTitle,
-                        subtitle: l10n.backupRestoreSubtitle,
                         onTap: () => open(restoreBackupLocation),
                       ),
                     ],

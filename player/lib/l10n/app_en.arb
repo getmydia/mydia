@@ -198,7 +198,7 @@
   "@settingsAppearanceSection": {
     "description": "Section heading for language, theme and glass material settings."
   },
-  "settingsBackupSummary": "A cloud copy of your servers, settings and folder progress. Devices using the same backup share that progress.",
+  "settingsBackupSummary": "A cloud copy of your servers, settings and folder progress.",
   "@settingsBackupSummary": {
     "description": "Line under the Backup title in the desktop settings dialog. Folder progress is watch progress for local folders and network shares."
   },
@@ -1632,31 +1632,13 @@
   },
   "sourcesAddSectionServers": "Media servers",
   "@sourcesAddSectionServers": {"description": "Section label on the Add server screen above Plex, Jellyfin and Stash."},
-  "sourcesAddServersNote": "They hold your library and keep your watch progress, so it follows you to every device.",
-  "@sourcesAddServersNote": {
-    "description": "Note under the Media servers section of the Add media screen."
-  },
   "sourcesAddSectionFolders": "Folders & network shares · Experimental",
   "@sourcesAddSectionFolders": {
     "description": "Section of the Add media screen holding Folder, WebDAV, SMB and S3."
   },
-  "sourcesAddFoldersNote": "Mydia Player organizes these files itself and keeps your progress on this device. Link your other players in Servers & devices to share both.",
-  "@sourcesAddFoldersNote": {
-    "description": "Note under the Folders & network shares section of the Add media screen."
-  },
   "sourcesAddSectionBackup": "Backup",
   "@sourcesAddSectionBackup": {"description": "Section label on the Add server screen above the entry that restores servers and watch history from an encrypted backup."},
-  "sourcesAddPlexSubtitle": "Sign in with your Plex account",
-  "@sourcesAddPlexSubtitle": {"description": "Subtitle under Plex in the list of server kinds to add. Plex is a product name."},
-  "sourcesAddJellyfinSubtitle": "Sign in with Quick Connect or a password",
-  "@sourcesAddJellyfinSubtitle": {"description": "Subtitle under Jellyfin in the list of server kinds to add. Quick Connect is Jellyfin's feature for approving a sign-in from another device."},
-  "sourcesAddStashSubtitle": "Connect with a server address",
-  "@sourcesAddStashSubtitle": {"description": "Subtitle under Stash in the list of server kinds to add. Stash is a product name."},
-  "sourcesAddMydiaShared": "Add a friend's or family member's server",
-  "@sourcesAddMydiaShared": {"description": "Subtitle under Mydia when the viewer already has a Mydia server and can add somebody else's."},
-  "sourcesAddMydiaSignIn": "Sign in to a Mydia server",
-  "@sourcesAddMydiaSignIn": {"description": "Subtitle under Mydia when the viewer has no Mydia server yet."},
-  "sourcesConnectWithoutMydia": "Use Plex, Jellyfin, Stash or folders instead",
+  "sourcesConnectWithoutMydia": "I don't have a Mydia server",
   "@sourcesConnectWithoutMydia": {
     "description": "Button under the Mydia login form, for someone with no Mydia server. Opens the Add media screen."
   },
@@ -1754,10 +1736,10 @@
   "@filesEpisodeTitle": {"description": "Title of an episode in a files library that has no title of its own, for example Episode 5.", "placeholders": {"number": {"type": "int"}}},
   "sourcesAddFolderTitle": "Folder",
   "@sourcesAddFolderTitle": {"description": "Title of the Add server entry that adds a folder on this computer as a files library."},
-  "sourcesAddFolderSubtitle": "Movies and shows in a folder on this computer",
-  "@sourcesAddFolderSubtitle": {"description": "Subtitle of the Folder entry on the Add server screen."},
-  "sourcesAddWebDavSubtitle": "A shared folder on a NAS or file server",
-  "@sourcesAddWebDavSubtitle": {"description": "Subtitle of the WebDAV entry on the Add server screen. WebDAV is a protocol name and is not translated."},
+  "sourcesAddWebDavHint": "NAS or file server",
+  "@sourcesAddWebDavHint": {
+    "description": "Under WebDAV on the Add media screen: where such a share is found."
+  },
   "filesExperimentalNotice": "Folder and WebDAV libraries are very experimental. Expect rough edges in scanning, matching and playback, and please report anything that goes wrong.",
   "@filesExperimentalNotice": {"description": "Notice at the top of the Add folder and Add WebDAV screens, warning that files libraries are an experimental feature. WebDAV is a protocol name and is not translated."},
   "filesKindLabel": "What is in this folder",
@@ -1806,8 +1788,10 @@
   "@filesPickUnreachable": {"description": "Error shown in the remote folder list when the server does not answer while opening a folder."},
   "filesWebDavSaveFailed": "Could not save this share on this device.",
   "@filesWebDavSaveFailed": {"description": "Error shown when the WebDAV share answered but could not be saved on this device."},
-  "sourcesAddSmbSubtitle": "A shared folder on a NAS, PC or Mac on your network",
-  "@sourcesAddSmbSubtitle": {"description": "Subtitle of the SMB entry on the Add server screen. SMB is a protocol name and is not translated."},
+  "sourcesAddSmbHint": "NAS, PC or Mac",
+  "@sourcesAddSmbHint": {
+    "description": "Under SMB on the Add media screen: where such a share is found."
+  },
   "filesSmbTitle": "Connect an SMB share",
   "@filesSmbTitle": {"description": "Title of the screen that connects an SMB share as a files library. SMB is a protocol name and is not translated."},
   "filesSmbServersHeading": "File shares on this network",
@@ -1852,8 +1836,10 @@
   "@filesSmbNoShares": {"description": "Error shown when an SMB server lists no shares the viewer can open."},
   "filesSmbSaveFailed": "Could not save this share on this device.",
   "@filesSmbSaveFailed": {"description": "Error shown when the SMB share answered but could not be saved on this device."},
-  "sourcesAddS3Subtitle": "Amazon S3, Backblaze B2, Cloudflare R2, Wasabi or a self-hosted server",
-  "@sourcesAddS3Subtitle": {"description": "Subtitle of the S3 entry on the Add server screen. S3 and the provider names are brand names and are not translated."},
+  "sourcesAddS3Hint": "Cloud storage",
+  "@sourcesAddS3Hint": {
+    "description": "Under S3 on the Add media screen."
+  },
   "filesS3Title": "Connect an S3 bucket",
   "@filesS3Title": {"description": "Title of the screen that connects an S3-compatible storage bucket as a files library. S3 is a protocol name and is not translated."},
   "filesS3Provider": "Provider",
@@ -2709,10 +2695,6 @@
   "@pairedDevicesCancelOfferButton": {
     "description": "Button to cancel an active pairing offer."
   },
-  "pairedDevicesActiveOfferInstructions": "Enter this code on your other device, or scan the QR code:",
-  "@pairedDevicesActiveOfferInstructions": {
-    "description": "Instructions shown above active pairing code and QR code."
-  },
   "playersCodeLabel": "Code from the other player",
   "@playersCodeLabel": {
     "description": "Label of the field for the code another Mydia Player shows."
@@ -2721,11 +2703,11 @@
   "@playersLinkButton": {
     "description": "Button beside the code field that links the two players."
   },
-  "playersShowSteps": "Open Mydia Player on your other device, go to Servers & devices, then Link another Mydia Player, and choose Enter code from other device.",
+  "playersShowSteps": "On your other device: Servers & devices › Link another Mydia Player › Enter code",
   "@playersShowSteps": {
     "description": "Instruction at the top of the sheet that shows this device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Enter code from other device' is the button label (connectionsEnterCode); use the same words as those translations."
   },
-  "playersEnterSteps": "On your other device, open Servers & devices, go to Link another Mydia Player, and choose Show code on this device. Then enter that code here.",
+  "playersEnterSteps": "On your other device: Servers & devices › Link another Mydia Player › Show code",
   "@playersEnterSteps": {
     "description": "Instruction at the top of the sheet where the viewer types or scans another device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Show code on this device' is the button label (connectionsShowCode); use the same words as those translations."
   },
@@ -2745,7 +2727,7 @@
   "@playersUnlinkTitle": {
     "description": "Title of the dialog shown before this device is unlinked."
   },
-  "playersUnlinkBody": "It stops sharing folders, network shares and progress with your other players, and loses access to theirs. Its own folders and progress stay.",
+  "playersUnlinkBody": "Stops sharing folders and progress with your other players.",
   "@playersUnlinkBody": {
     "description": "Body of the Unlink this device dialog."
   },
@@ -2766,7 +2748,7 @@
   "@playersLinkedUnnamedToast": {
     "description": "Toast after linking another Mydia Player whose name is not known yet."
   },
-  "playersLinkFailed": "Couldn't link the players. Check the code, and that Mydia Player is open on the other device.",
+  "playersLinkFailed": "Couldn't link. Check the code, and that the other player is open.",
   "@playersLinkFailed": {
     "description": "Error when linking with a code or a QR code failed."
   },
@@ -2774,7 +2756,7 @@
   "@playersCodeFailed": {
     "description": "Error when this device could not make a code for another player to enter."
   },
-  "playersQrOnlyInstructions": "The code is unavailable right now. Scan this QR code on your other device:",
+  "playersQrOnlyInstructions": "No code right now. Scan the QR code instead.",
   "@playersQrOnlyInstructions": {
     "description": "Shown above the QR code when no typed code can be offered."
   },
@@ -2815,11 +2797,11 @@
   "@connectionsNotLinked": {
     "description": "Footer of the Servers & devices card when no other Mydia Player is linked."
   },
-  "connectionsShowCode": "Show code on this device",
+  "connectionsShowCode": "Show code",
   "@connectionsShowCode": {
     "description": "Button that opens the pair device sheet in show mode, to display this device's pairing code and QR code."
   },
-  "connectionsEnterCode": "Enter code from other device",
+  "connectionsEnterCode": "Enter code",
   "@connectionsEnterCode": {
     "description": "Button that opens the pair device sheet in enter mode, to type or scan the code another device shows."
   },
@@ -2917,21 +2899,13 @@
       }
     }
   },
-  "connectionsPlayersHint": "Linked players share their folders and network shares, and the progress in them.",
-  "@connectionsPlayersHint": {
-    "description": "Hint under the Your other players header on the Servers & devices screen."
-  },
   "connectionsLinkCta": "Link another Mydia Player",
   "@connectionsLinkCta": {
     "description": "Title of the card on the Servers & devices screen that links Mydia Player on another device, and of the sheet its buttons open. Not casting, and not adding a server."
   },
-  "connectionsLinkCtaBody": "Watch each other's folders and network shares, with progress kept in step. Not needed for media servers: they keep your progress themselves.",
+  "connectionsLinkCtaBody": "Share folders and their progress",
   "@connectionsLinkCtaBody": {
-    "description": "Body of the Link another Mydia Player card, above its two buttons."
-  },
-  "connectionsLinkCtaShortBody": "Only for sharing folders and network shares between your devices",
-  "@connectionsLinkCtaShortBody": {
-    "description": "One line under Link another Mydia Player when the viewer has no folders, network shares or linked players."
+    "description": "One line under Link another Mydia Player on the Servers & devices screen."
   },
   "connectionsPlayerShares": "Shares {libraries}",
   "@connectionsPlayerShares": {
@@ -2942,17 +2916,9 @@
       }
     }
   },
-  "playersLinkExplainsShare": "Your players can browse and stream each other's folders and network shares while the device that has them is on with Mydia Player open. Nothing is copied. Hidden ones are not shared.",
-  "@playersLinkExplainsShare": {
-    "description": "First point of what linking does, on the sheet that links another player."
-  },
-  "playersLinkExplainsProgress": "Watch progress and match fixes for those files stay in step.",
-  "@playersLinkExplainsProgress": {
-    "description": "Second point of what linking does. A match fix is a correction the viewer made to which movie or show a file is."
-  },
-  "playersLinkExplainsControl": "Your players can control what plays on each other. If you use cloud backup, they can use the same one.",
-  "@playersLinkExplainsControl": {
-    "description": "Third point of what linking does."
+  "playersLinkSummary": "Your players can watch each other's folders, share progress and control playback.",
+  "@playersLinkSummary": {
+    "description": "What linking does, at the top of the sheet that links another player."
   },
   "playersLinkSharesHere": "This device will share: {libraries}",
   "@playersLinkSharesHere": {
@@ -2963,27 +2929,23 @@
       }
     }
   },
-  "playersEnterNote": "Not the code a Mydia server shows. To connect a server, use Add media.",
-  "@playersEnterNote": {
-    "description": "Under the code field on the sheet that links another player."
-  },
   "connectionsMediaServers": "Media servers",
   "@connectionsMediaServers": {
     "description": "Section header on the Servers & devices screen above Mydia, Plex, Jellyfin and Stash servers."
   },
-  "connectionsMediaServersHint": "Stream from these. Each one keeps your watch progress, so it follows you to every device you sign in on.",
+  "connectionsMediaServersHint": "Progress is kept on the server",
   "@connectionsMediaServersHint": {
-    "description": "Hint under the Media servers header on the Servers & devices screen."
+    "description": "Under the Media servers header, on the Servers & devices and Add media screens: watch progress is stored by the server."
   },
   "connectionsFolders": "Folders & network shares",
   "@connectionsFolders": {
     "description": "Section header on the Servers & devices screen above local folders and SMB, WebDAV and S3 storage."
   },
-  "connectionsFoldersHint": "Mydia Player organizes these files itself. Progress stays on this device unless you link your other players.",
+  "connectionsFoldersHint": "Progress is kept in Mydia Player",
   "@connectionsFoldersHint": {
-    "description": "Hint under the Folders & network shares header on the Servers & devices screen, when no other player is linked."
+    "description": "Under the Folders & network shares header, on the Servers & devices and Add media screens: the player itself stores watch progress, not a server. Linked players and devices on the same backup share it."
   },
-  "connectionsFoldersHintLinked": "Mydia Player organizes these files itself. Your linked players can watch them, and progress is shared.",
+  "connectionsFoldersHintLinked": "Shared with your linked players",
   "@connectionsFoldersHintLinked": {
     "description": "Hint under the Folders & network shares header on the Servers & devices screen, when another player is linked."
   },
@@ -2991,11 +2953,7 @@
   "@connectionsLocalFolders": {
     "description": "Names the library made of folders on a device, as opposed to a network share."
   },
-  "connectionsChipShared": "Shared with your players",
-  "@connectionsChipShared": {
-    "description": "Chip on a folder or network share: the viewer's linked players can watch it."
-  },
-  "connectionsChipNotShared": "Hidden, not shared",
+  "connectionsChipNotShared": "Not shared",
   "@connectionsChipNotShared": {
     "description": "Chip on a hidden folder or network share: the viewer's linked players cannot see it."
   },
@@ -3294,10 +3252,6 @@
   "backupRestoreTitle": "Restore from backup",
   "@backupRestoreTitle": {
     "description": "Title of the restore screen, and of the entries on the add-server screens that open it."
-  },
-  "backupRestoreSubtitle": "Bring back your servers and watch history with your recovery key",
-  "@backupRestoreSubtitle": {
-    "description": "Subtitle of the 'Restore from backup' entry on the add-server screen."
   },
   "backupRestoreIntro": "Enter the recovery key you saved when you turned on backup.",
   "@backupRestoreIntro": {

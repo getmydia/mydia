@@ -185,12 +185,7 @@ class _ConnectionsHubBodyState extends ConsumerState<ConnectionsHubBody> {
                 key: _devicesKey,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  HubSectionHeader(
-                    title: l10n.connectionsPlayers,
-                    hint: overview.devices.isEmpty
-                        ? null
-                        : l10n.connectionsPlayersHint,
-                  ),
+                  HubSectionHeader(title: l10n.connectionsPlayers),
                   if (overview.devices.isNotEmpty) ...[
                     _DevicesSection(
                       devices: overview.devices,
