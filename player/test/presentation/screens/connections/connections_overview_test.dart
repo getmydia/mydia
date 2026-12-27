@@ -92,10 +92,12 @@ ProviderContainer _container({
   String? localNodeId,
   List<SourceAccountRecord> accounts = const [],
   _Service? service,
+  Map<String, List<SharedLibrary>> borrowed = const {},
 }) {
   final st = store ?? InMemoryPeerSyncStore();
   final c = ProviderContainer(
     overrides: [
+      connectionsBorrowedProvider.overrideWithValue(borrowed),
       sourceRecordsProvider.overrideWith(
         () =>
             _Records(records ?? AsyncData(SourceSnapshot(accounts: accounts))),
@@ -280,5 +282,55 @@ void main() {
     );
     expect(o.servers, isEmpty);
     expect(o.serversFailed, isTrue);
+  });
+
+  test(
+    'folders stand apart from media servers, and lend unless hidden',
+    () async {
+      final o = await _read(
+        _container(
+          unlocked: true,
+          accounts: [
+            _rec('flocal', name: 'This device', kind: SourceKind.files),
+            _rec('w1', name: 'NAS', kind: SourceKind.files, presence: false),
+            _rec('w2', kind: SourceKind.files, lock: SourceLock.hidden),
+            _rec(
+              'w3',
+              name: 'Locked',
+              kind: SourceKind.files,
+              lock: SourceLock.locked,
+            ),
+            _rec('plex', kind: SourceKind.plex),
+            _rec('home'),
+          ],
+        ),
+      );
+      expect(o.mediaServers.map((s) => s.account.id), ['home', 'plex']);
+      expect(o.folders.map((s) => s.account.id), ['flocal', 'w1', 'w2', 'w3']);
+      expect(o.onlineCount, 2);
+      expect(o.lentLibraries, const [
+        SharedLibrary(name: 'This device', local: true),
+        SharedLibrary(name: 'NAS', local: false),
+        SharedLibrary(name: 'Locked', local: false),
+      ]);
+    },
+  );
+
+  test('a device carries what it lends this one', () async {
+    final store = InMemoryPeerSyncStore();
+    await store.putMember(_member('Peer-1'));
+    await store.putMember(_member('peer-2'));
+    const films = SharedLibrary(name: 'Films', local: false);
+    final o = await _read(
+      _container(
+        store: store,
+        borrowed: const {
+          'peer-1': [films],
+        },
+      ),
+    );
+    final byId = {for (final d in o.devices) d.nodeId.toLowerCase(): d};
+    expect(byId['peer-1']!.sharedLibraries, [films]);
+    expect(byId['peer-2']!.sharedLibraries, isEmpty);
   });
 }

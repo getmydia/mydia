@@ -555,7 +555,9 @@ class RestorePreviewBody extends StatelessWidget {
         ],
         const SizedBox(height: 16),
         Text(
-          nothing ? l10n.restoreNothingToApply : l10n.backupRestoreMergeNote,
+          nothing
+              ? l10n.restoreNothingToApply
+              : l10n.backupRestoreMergeLinkNote,
           key: nothing ? const Key('restore-nothing') : null,
           textAlign: TextAlign.center,
         ),

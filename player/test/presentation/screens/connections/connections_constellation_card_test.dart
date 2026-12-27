@@ -132,10 +132,10 @@ Future<_RecordingNav> _pump(
 void main() {
   testWidgets('empty state shows ghost labels', (tester) async {
     await _pump(tester, _overview());
-    expect(find.text('Add a server'), findsOneWidget);
-    expect(find.text('Sync a device'), findsOneWidget);
+    expect(find.text('Add media'), findsOneWidget);
+    expect(find.text('Link a player'), findsOneWidget);
     expect(
-      find.text('Add your other servers and sync progress across devices'),
+      find.text('Connect a media server or add your own folders'),
       findsOneWidget,
     );
   });
@@ -143,9 +143,40 @@ void main() {
   testWidgets('footer counts', (tester) async {
     await _pump(tester, _populated);
     expect(find.text('2 of 3 servers online'), findsOneWidget);
-    expect(find.text('Synced with 2 devices'), findsOneWidget);
+    expect(find.text('Linked with 2 players'), findsOneWidget);
     expect(find.text('Basement Plex'), findsOneWidget);
     expect(find.text('Pixel phone'), findsOneWidget);
+  });
+
+  testWidgets('media servers alone never read as unlinked', (tester) async {
+    await _pump(
+      tester,
+      _overview(servers: [_server('a', 'Home Mydia', ConnectionStatus.online)]),
+    );
+    expect(find.text('1 of 1 servers online'), findsOneWidget);
+    expect(find.text('Not linked to your other players'), findsNothing);
+  });
+
+  testWidgets('folders are not counted as servers', (tester) async {
+    final nas = _server(
+      'f',
+      'NAS',
+      ConnectionStatus.online,
+      kind: SourceKind.files,
+    );
+    await _pump(
+      tester,
+      _overview(
+        servers: [_server('a', 'Home Mydia', ConnectionStatus.online), nas],
+      ),
+    );
+    expect(find.text('1 of 1 servers online'), findsOneWidget);
+    expect(find.text('Not linked to your other players'), findsOneWidget);
+
+    await _pump(tester, _overview(servers: [nas]));
+    await tester.pump();
+    expect(find.text('1 folder library'), findsOneWidget);
+    expect(find.textContaining('servers online'), findsNothing);
   });
 
   testWidgets('the footer wraps on a narrow phone at large text', (
@@ -171,7 +202,7 @@ void main() {
       matchesSemantics(
         label:
             'Servers and devices. 2 of 3 servers online. '
-            'Synced with 2 devices.',
+            'Linked with 2 players.',
         isButton: true,
         isFocusable: true,
         hasTapAction: true,
@@ -197,24 +228,24 @@ void main() {
         devices: [_device('p', 'Pixel phone', 'android')],
       ),
     );
-    expect(find.text('Add a server'), findsNothing);
-    expect(find.text('Sync a device'), findsNothing);
+    expect(find.text('Add media'), findsNothing);
+    expect(find.text('Link a player'), findsNothing);
     expect(
-      find.text('Add your other servers and sync progress across devices'),
+      find.text('Connect a media server or add your own folders'),
       findsNothing,
     );
     expect(find.textContaining('servers online'), findsNothing);
     expect(find.text('Living room TV'), findsOneWidget);
     expect(find.text('Pixel phone'), findsOneWidget);
-    expect(find.text('Synced with 1 device'), findsOneWidget);
+    expect(find.text('Linked with 1 player'), findsOneWidget);
   });
 
   testWidgets('loading with no devices shows only this device', (tester) async {
     await _pump(tester, _overview(serversLoading: true));
-    expect(find.text('Add a server'), findsNothing);
-    expect(find.text('Sync a device'), findsNothing);
+    expect(find.text('Add media'), findsNothing);
+    expect(find.text('Link a player'), findsNothing);
     expect(
-      find.text('Add your other servers and sync progress across devices'),
+      find.text('Connect a media server or add your own folders'),
       findsNothing,
     );
     expect(find.text('Living room TV'), findsOneWidget);

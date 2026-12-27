@@ -190,11 +190,11 @@ void main() {
   ) async {
     await _open(tester, PairSheetMode.show);
     expect(find.byKey(const Key('pair-sheet-title')), findsOneWidget);
-    expect(find.text('Sync another Mydia Player'), findsOneWidget);
+    expect(find.text('Link another Mydia Player'), findsOneWidget);
     expect(
       find.text(
-        'Open Mydia Player on your other device, go to Servers & '
-        'devices, and choose Enter code from other device.',
+        'On your other device: Servers & devices › Link another Mydia '
+        'Player › Enter code',
       ),
       findsOneWidget,
     );
@@ -206,11 +206,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await _open(tester, PairSheetMode.enter);
-    expect(find.text('Sync another Mydia Player'), findsOneWidget);
+    expect(find.text('Link another Mydia Player'), findsOneWidget);
     expect(
       find.text(
-        'On your other device, open Servers & devices and choose '
-        'Show code on this device. Then enter that code here.',
+        'On your other device: Servers & devices › Link another Mydia '
+        'Player › Show code',
       ),
       findsOneWidget,
     );
@@ -251,7 +251,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.pairWithCodeCalls, ['ABC123']);
-    expect(find.text('Synced with Living Room TV'), findsOneWidget);
+    expect(find.text('Linked with Living Room TV'), findsOneWidget);
     expect(find.byType(PairDeviceSheet), findsNothing);
   });
 
@@ -287,7 +287,7 @@ void main() {
     expect(
       backup.calls,
       isNot(contains('acknowledgeHint')),
-      reason: 'Backup & sync keeps the hint until it is answered',
+      reason: 'Backup keeps the hint until it is answered',
     );
     expect(find.byType(PairDeviceSheet), findsNothing);
   });
@@ -305,7 +305,7 @@ void main() {
     await tester.tap(find.byKey(const Key('pair-submit-code-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Device synced'), findsOneWidget);
+    expect(find.text('Player linked'), findsOneWidget);
     expect(find.byType(PairDeviceSheet), findsNothing);
   });
 
@@ -331,7 +331,7 @@ void main() {
     await tester.tap(find.byKey(const Key('pair-submit-code-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Synced with Living Room TV'), findsOneWidget);
+    expect(find.text('Linked with Living Room TV'), findsOneWidget);
     expect(shown, hasLength(1));
     expect(find.byType(PairDeviceSheet), findsNothing);
   });
@@ -350,7 +350,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Synced with Bedroom TV'), findsOneWidget);
+    expect(find.text('Linked with Bedroom TV'), findsOneWidget);
     expect(find.byType(PairDeviceSheet), findsNothing);
     expect(store.member('peer-device-qr'), isNotNull);
   });

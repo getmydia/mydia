@@ -106,7 +106,7 @@ void main() {
       .map((s) => s.label!)
       .toList();
 
-  testWidgets('the rows are grouped Mydia, servers, files, backup', (
+  testWidgets('the rows are grouped servers, folders, backup, Mydia first', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(900, 1600));
@@ -123,25 +123,19 @@ void main() {
     );
     expect(sectionLabels(tester), [
       'Media servers',
-      'Files & storage · Experimental',
+      'Folders & network shares · Experimental',
       'Backup',
     ]);
-    // Mydia sits in an unlabelled card above every section.
+    // Mydia leads the media servers.
     expect(
       tester.getTopLeft(find.byKey(const Key('add-source-mydia'))).dy,
       lessThan(tester.getTopLeft(find.byKey(const Key('add-source-plex'))).dy),
     );
-    expect(
-      find.ancestor(
-        of: find.byKey(const Key('add-source-mydia')),
-        matching: find.byType(SettingsSection),
-      ),
-      findsNothing,
-    );
     for (final (section, key) in [
+      ('Media servers', 'add-source-mydia'),
       ('Media servers', 'add-source-plex'),
-      ('Files & storage · Experimental', 'add-source-folder'),
-      ('Files & storage · Experimental', 'add-source-s3'),
+      ('Folders & network shares · Experimental', 'add-source-folder'),
+      ('Folders & network shares · Experimental', 'add-source-s3'),
       ('Backup', 'add-source-restore'),
     ]) {
       expect(
@@ -204,12 +198,13 @@ void main() {
       ),
     );
     expect(
-      find.text('Files & storage · Experimental').hitTestable(),
+      find.text('Folders & network shares · Experimental').hitTestable(),
       findsOneWidget,
     );
     final experimentalSection = find.byWidgetPredicate(
       (w) =>
-          w is SettingsSection && w.label == 'Files & storage · Experimental',
+          w is SettingsSection &&
+          w.label == 'Folders & network shares · Experimental',
     );
     for (final (key, inside) in [
       ('add-source-folder', true),
@@ -259,10 +254,7 @@ void main() {
 
     final tile = find.byKey(const Key('add-source-mydia'));
     expect(rowEnabled(tester, 'add-source-mydia'), isTrue);
-    expect(
-      find.text("Add a friend's or family member's server"),
-      findsOneWidget,
-    );
+    expect(find.text('Recommended'), findsNothing);
     expect(find.textContaining('coming soon'), findsNothing);
     await tester.tap(tile);
     await tester.pumpAndSettle();
@@ -293,10 +285,7 @@ void main() {
     final tile = find.byKey(const Key('add-source-smb'));
     await tester.ensureVisible(tile);
     await tester.pumpAndSettle();
-    expect(
-      find.text('A shared folder on a NAS, PC or Mac on your network'),
-      findsOneWidget,
-    );
+    expect(find.text('NAS, PC or Mac'), findsOneWidget);
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('smb-marker')), findsOneWidget);
@@ -326,12 +315,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final tile = find.byKey(const Key('add-source-s3'));
-    expect(
-      find.text(
-        'Amazon S3, Backblaze B2, Cloudflare R2, Wasabi or a self-hosted server',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Cloud storage'), findsOneWidget);
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('s3-marker')), findsOneWidget);

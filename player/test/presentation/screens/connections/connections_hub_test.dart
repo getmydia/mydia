@@ -126,7 +126,7 @@ void _phone(WidgetTester tester, {double height = 600}) {
 }
 
 void main() {
-  testWidgets('Backup & sync lives in Settings, not the hub', (tester) async {
+  testWidgets('Backup lives in Settings, not the hub', (tester) async {
     _phone(tester, height: 2400);
     await _pump(tester, _populated());
     expect(find.byKey(const Key('backup-switch')), findsNothing);
@@ -151,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('This device is now backed up with your group'),
+      find.text('This device now backs up together with your linked players'),
       findsWidgets,
     );
     expect(
@@ -194,7 +194,7 @@ void main() {
     );
     expect(find.byKey(const Key('connections-device-n1')), findsOneWidget);
     expect(find.byKey(const Key('connections-device-n2')), findsOneWidget);
-    expect(find.text('Watch progress syncs between these'), findsOneWidget);
+    expect(find.text('Progress is kept on the server'), findsOneWidget);
     expect(find.byKey(const Key('connections-pair-cta')), findsOneWidget);
   });
 
@@ -441,124 +441,89 @@ void main() {
     expect(top.dy, lessThan(600));
   });
 
-  testWidgets(
-    'empty hub shows the add-server ghost and the pair call to action',
-    (tester) async {
-      _phone(tester, height: 1400);
-      final h = await _pump(tester, hubOverview());
-
-      expect(
-        find.byKey(const Key('connections-add-mydia-ghost')),
-        findsOneWidget,
-      );
-      expect(find.text('Add a Mydia server'), findsOneWidget);
-      expect(
-        find.byKey(const Key('connections-other-servers-section')),
-        findsNothing,
-      );
-      expect(find.byKey(const Key('connections-pair-cta')), findsOneWidget);
-      expect(find.text('Sync another Mydia Player'), findsOneWidget);
-      expect(
-        find.byKey(const Key('connections-devices-section')),
-        findsNothing,
-      );
-
-      await tester.tap(find.byKey(const Key('connections-add-mydia-ghost')));
-      await tester.pump();
-      expect(h.nav.calls, ['add mydia']);
-
-      // The kind picker stays one tap away, on the Mydia header.
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('connections-mydia-servers-section')),
-          matching: find.byKey(const Key('manage-add')),
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const Key('manage-add')));
-      await tester.pump();
-      expect(h.nav.calls.last, 'add');
-    },
-  );
-
-  testWidgets('Mydia servers lead, above every other kind', (tester) async {
+  testWidgets('empty hub shows the add-server ghost and a quiet link row', (
+    tester,
+  ) async {
     _phone(tester, height: 1400);
-    // Saved Plex first: the hub still puts Mydia on top.
+    final h = await _pump(tester, hubOverview());
+
+    expect(
+      find.byKey(const Key('connections-add-mydia-ghost')),
+      findsOneWidget,
+    );
+    expect(find.text('Add a Mydia server'), findsOneWidget);
+    expect(find.text('Recommended'), findsOneWidget);
+    expect(find.byKey(const Key('connections-folders-section')), findsNothing);
+    expect(find.byKey(const Key('connections-pair-cta')), findsNothing);
+    expect(find.byKey(const Key('connections-pair-row')), findsOneWidget);
+    expect(find.text('Link another Mydia Player'), findsOneWidget);
+    expect(find.byKey(const Key('connections-devices-section')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('connections-add-mydia-ghost')));
+    await tester.pump();
+    expect(h.nav.calls, ['add mydia']);
+
+    // The kind picker stays one tap away, on the Media servers header.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('connections-media-servers-section')),
+        matching: find.byKey(const Key('manage-add')),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('manage-add')));
+    await tester.pump();
+    expect(h.nav.calls.last, 'add');
+  });
+
+  testWidgets('media servers and folders are told apart, Mydia first', (
+    tester,
+  ) async {
+    _phone(tester, height: 1800);
+    // Saved last: the hub still puts Mydia on top.
     await _pump(
       tester,
       hubOverview(
         servers: [
+          hubServer('flocal', 'This device', kind: SourceKind.files),
           hubServer('plex-acc', 'Basement Plex', kind: SourceKind.plex),
           hubServer('home', 'Home Mydia', host: 'home.example.net'),
         ],
       ),
     );
 
-    final mydiaSection = find.byKey(
-      const Key('connections-mydia-servers-section'),
-    );
-    final otherSection = find.byKey(
-      const Key('connections-other-servers-section'),
-    );
-    expect(find.text('Mydia servers'), findsOneWidget);
+    final media = find.byKey(const Key('connections-media-servers-section'));
+    final folders = find.byKey(const Key('connections-folders-section'));
+    Finder card(String id) => find.byKey(Key('connections-server-$id'));
+    double top(Finder f) => tester.getTopLeft(f).dy;
+
+    expect(find.text('Media servers'), findsOneWidget);
+    expect(find.text('Folders & network shares'), findsOneWidget);
+    expect(find.descendant(of: media, matching: card('home')), findsOneWidget);
     expect(
-      find.text(
-        'Recommended. Your progress follows you to every device you sign in on.',
-      ),
+      find.descendant(of: media, matching: card('plex-acc')),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: mydiaSection,
-        matching: find.byKey(const Key('connections-server-home')),
-      ),
+      find.descendant(of: folders, matching: card('flocal')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: otherSection,
-        matching: find.byKey(const Key('connections-server-plex-acc')),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester.getTopLeft(mydiaSection).dy,
-      lessThan(tester.getTopLeft(otherSection).dy),
-    );
-    // One Add button, on Other servers.
+    expect(find.text('Local folders'), findsOneWidget);
+    expect(top(card('home')), lessThan(top(card('plex-acc'))));
+    expect(top(media), lessThan(top(folders)));
+    // A folder is not a server that can be reached.
+    expect(find.text('Reaching 2 of 2 servers'), findsOneWidget);
     expect(find.byKey(const Key('manage-add')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: otherSection,
-        matching: find.byKey(const Key('manage-add')),
-      ),
-      findsOneWidget,
-    );
     expect(find.byKey(const Key('connections-add-mydia-ghost')), findsNothing);
   });
 
-  testWidgets('only Mydia servers: no Other servers section', (tester) async {
+  testWidgets('no folders: no folders section', (tester) async {
     _phone(tester, height: 1400);
-    await _pump(
-      tester,
-      hubOverview(servers: [hubServer('home', 'Home Mydia')]),
-    );
-    expect(
-      find.byKey(const Key('connections-other-servers-section')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('connections-mydia-servers-section')),
-        matching: find.byKey(const Key('manage-add')),
-      ),
-      findsOneWidget,
-    );
+    await _pump(tester, _populated());
+    expect(find.byKey(const Key('connections-folders-section')), findsNothing);
   });
 
-  testWidgets('only other servers: the Mydia section invites an add', (
-    tester,
-  ) async {
+  testWidgets('only other servers: Mydia is still offered', (tester) async {
     _phone(tester, height: 1400);
     final h = await _pump(
       tester,
@@ -568,32 +533,100 @@ void main() {
         ],
       ),
     );
-    expect(
-      find.byKey(const Key('connections-add-mydia-ghost')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('connections-other-servers-section')),
-      findsOneWidget,
-    );
-
     await tester.tap(find.byKey(const Key('connections-add-mydia-ghost')));
     await tester.pump();
     expect(h.nav.calls, ['add mydia']);
   });
 
-  testWidgets('the pair card says Mydia servers need no pairing', (
-    tester,
-  ) async {
+  testWidgets('the quiet link row opens into the card', (tester) async {
     _phone(tester, height: 1400);
-    await _pump(tester, hubOverview());
+    await _pump(tester, hubOverview(servers: [hubServer('a', 'Home Mydia')]));
+    expect(find.byKey(const Key('connections-show-code')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('connections-pair-row')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('connections-pair-row')), findsNothing);
+    expect(find.byKey(const Key('connections-show-code')), findsOneWidget);
+    expect(find.byKey(const Key('connections-enter-code')), findsOneWidget);
+    // The row that held a remote's focus is gone: the card takes it over.
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<FilledButton>()
+          ?.key,
+      const Key('connections-show-code'),
+    );
+  });
+
+  testWidgets('a folder library brings the link card forward', (tester) async {
+    _phone(tester, height: 1400);
+    await _pump(
+      tester,
+      hubOverview(
+        servers: [hubServer('flocal', 'This device', kind: SourceKind.files)],
+      ),
+    );
     expect(
       find.descendant(
         of: find.byKey(const Key('connections-pair-cta')),
-        matching: find.textContaining('Not needed for Mydia servers'),
+        matching: find.text('Share folders and their progress'),
       ),
       findsOneWidget,
     );
+    // Nobody is linked yet, so nothing is shared.
+    expect(find.text('Progress is kept in Mydia Player'), findsOneWidget);
+    expect(find.text('Shared with your linked players'), findsNothing);
+  });
+
+  testWidgets('once linked, folders say they are shared, save a hidden one', (
+    tester,
+  ) async {
+    _phone(tester, height: 2000);
+    await _pump(
+      tester,
+      hubOverview(
+        servers: [
+          hubServer('flocal', 'This device', kind: SourceKind.files),
+          hubServer('x', 'Private', kind: SourceKind.files, hidden: true),
+        ],
+        devices: [
+          hubDevice(
+            'n1',
+            'Desktop',
+            'linux',
+            shares: const [
+              SharedLibrary(name: 'This device', local: true),
+              SharedLibrary(name: 'nas/Films', local: false),
+            ],
+          ),
+        ],
+      ),
+    );
+    Finder chip(String id, String text) => find.descendant(
+      of: find.byKey(Key('connections-server-$id')),
+      matching: find.text(text),
+    );
+    expect(find.text('Shared with your linked players'), findsOneWidget);
+    expect(chip('flocal', 'Not shared'), findsNothing);
+    expect(chip('x', 'Not shared'), findsOneWidget);
+    expect(find.text('Shares Local folders, nas/Films'), findsOneWidget);
+  });
+
+  testWidgets('the link sheet names what this device will share, never a '
+      'hidden library', (tester) async {
+    _phone(tester, height: 2000);
+    await _pump(
+      tester,
+      hubOverview(
+        servers: [
+          hubServer('flocal', 'This device', kind: SourceKind.files),
+          hubServer('x', 'Private', kind: SourceKind.files, hidden: true),
+          hubServer('home', 'Home Mydia'),
+        ],
+      ),
+    );
+    await tester.tap(find.byKey(const Key('connections-show-code')));
+    await tester.pumpAndSettle();
+    expect(find.text('This device will share: Local folders'), findsOneWidget);
   });
 
   testWidgets('loading servers shows a progress indicator, not the ghost', (
@@ -605,7 +638,7 @@ void main() {
       find.byKey(const Key('connections-servers-loading')),
       findsOneWidget,
     );
-    expect(find.text('Add a server'), findsNothing);
+    expect(find.byKey(const Key('connections-add-mydia-ghost')), findsNothing);
   });
 
   testWidgets('a failed server read says so instead of inviting an add', (
@@ -616,10 +649,7 @@ void main() {
     expect(find.byKey(const Key('connections-servers-failed')), findsOneWidget);
     expect(find.text('Could not read the saved servers.'), findsOneWidget);
     expect(find.byKey(const Key('connections-add-mydia-ghost')), findsNothing);
-    expect(
-      find.byKey(const Key('connections-mydia-servers-section')),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('connections-folders-section')), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const Key('connections-servers-section')),

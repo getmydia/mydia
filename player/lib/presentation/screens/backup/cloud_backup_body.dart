@@ -1,4 +1,4 @@
-/// Backup & sync while backup is on in iCloud or Google Drive: the switch
+/// Backup while backup is on in iCloud or Google Drive: the switch
 /// and status and pending sources, with the devices in the store, moving
 /// and deleting the backup under Manage backup. There is no recovery key:
 /// the account is the membership.

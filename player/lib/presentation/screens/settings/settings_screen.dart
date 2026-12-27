@@ -41,7 +41,7 @@ export 'widgets/settings_sections.dart' show updateCheckSubtitle;
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key, this.backupRequest});
 
-  /// Set when the route asks for Backup & sync (`section=backup`), which is
+  /// Set when the route asks for Backup (`section=backup`), which is
   /// then scrolled into view once laid out. Each request carries a new value
   /// (see [backupRequestLocation]), so asking again while Settings is already
   /// on that route scrolls back to it.
@@ -217,7 +217,7 @@ class SettingsScreen extends ConsumerWidget {
 }
 
 /// Scrolls [child] into view after layout for each new non-null [request],
-/// as the pairing notice's "View" asks for Backup & sync.
+/// as the pairing notice's "View" asks for Backup.
 class _RevealOnRequest extends StatefulWidget {
   const _RevealOnRequest({required this.request, required this.child});
 
