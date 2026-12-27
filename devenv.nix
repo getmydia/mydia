@@ -106,6 +106,11 @@ in
     pkgs.wasm-tools
     pkgs.wasm-pack
     pkgs.binaryen
+    # Regenerates the player's Rust-Dart bridge. Its version must be the one
+    # player/rust/mydia_player_p2p/Cargo.toml pins (checked on shell entry).
+    # It runs `cargo expand`.
+    pkgs.flutter_rust_bridge_codegen
+    pkgs.cargo-expand
     # nativeapi's build hook asks pkg-config for GTK 3, X11 and Xi, and Flutter
     # strips PKG_CONFIG_PATH, so this one carries their search path itself.
     (lib.hiPrio (import ./player/nativeapi-pkg-config.nix { inherit pkgs; }))
@@ -145,7 +150,8 @@ in
     AR_wasm32_unknown_unknown = "${pkgs.llvmPackages.llvm}/bin/llvm-ar";
   } // lib.optionalAttrs withPlayer {
     PUB_CACHE = "${builtins.getEnv "HOME"}/.cache/mydia-devenv/pub-cache";
-    # Where player/tool/build_web.sh looks for flutter_rust_bridge_codegen.
+    # Where player/tool/build_web.sh looks for a cargo-installed
+    # flutter_rust_bridge_codegen, before the one on PATH.
     CARGO_INSTALL_ROOT = "${config.devenv.state}/cargo-install";
   } // lib.optionalAttrs (!isCI) {
     # Every worktree of this project shares one kache store (in ~/.cache/kache),
@@ -389,5 +395,13 @@ in
       echo "mydia: web/pnpm-lock.yaml has @playwright/test $__locked but the shell's browsers are for $MYDIA_NIX_PLAYWRIGHT_VERSION; pin @playwright/test to $MYDIA_NIX_PLAYWRIGHT_VERSION" >&2
     fi
     unset __locked
+    ${lib.optionalString withPlayer ''
+      # Another version would silently regenerate every binding at that version.
+      __frb="$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"$/\1/p' "$DEVENV_ROOT/player/rust/mydia_player_p2p/Cargo.toml" 2>/dev/null || true)"
+      if [ -n "$__frb" ] && [ "$__frb" != "${pkgs.flutter_rust_bridge_codegen.version}" ]; then
+        echo "mydia: the player pins flutter_rust_bridge $__frb but the shell's codegen is ${pkgs.flutter_rust_bridge_codegen.version}; do not regenerate the bridge with it" >&2
+      fi
+      unset __frb
+    ''}
   '';
 }
