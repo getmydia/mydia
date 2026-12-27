@@ -234,7 +234,7 @@ pub struct HlsManager {
     timeouts: Timeouts,
     registry: Mutex<Registry>,
     gates: Mutex<HashMap<Key, Weak<Gate>>>,
-    /// Revoked and excess sessions still being torn down.
+    /// Revoked, refused and excess sessions still being torn down.
     teardowns: Mutex<JoinSet<()>>,
 }
 
@@ -314,8 +314,21 @@ impl HlsManager {
         file: &PlayableFile,
         opts: SessionOpts,
     ) -> Result<SessionInfo, StreamingError> {
+        self.start_if(p, file, opts, std::future::ready(true)).await
+    }
+
+    /// [`Self::start`], ending the session again when `allowed`, awaited once
+    /// it is registered, is false. That happens even when the caller has gone
+    /// away, and before the start ends any other session of the user.
+    pub(crate) async fn start_if(
+        self: &Arc<Self>,
+        p: &Principal,
+        file: &PlayableFile,
+        opts: SessionOpts,
+        allowed: impl Future<Output = bool> + Send + 'static,
+    ) -> Result<SessionInfo, StreamingError> {
         let (this, user_id, file) = (Arc::clone(self), p.user_id, file.clone());
-        detached(async move { this.start_or_reuse(user_id, file, opts).await }).await?
+        detached(async move { this.start_or_reuse(user_id, file, opts, allowed).await }).await?
     }
 
     async fn start_or_reuse(
@@ -323,6 +336,7 @@ impl HlsManager {
         user_id: Uuid,
         file: PlayableFile,
         opts: SessionOpts,
+        allowed: impl Future<Output = bool> + Send,
     ) -> Result<SessionInfo, StreamingError> {
         let key = (file.id, user_id);
         let gate = self.gate(key);
@@ -338,6 +352,7 @@ impl HlsManager {
         if let Some(existing) = existing {
             if !existing.closed() && matches(&existing, &opts) {
                 existing.touch();
+                self.end_unless(&existing, allowed).await?;
                 return Ok(info(&existing, false));
             }
             tracing::info!(session_id = %existing.id, "replacing an HLS session that cannot serve the request");
@@ -354,10 +369,24 @@ impl HlsManager {
             registry.by_key.insert(key, session.id);
             registry.by_id.insert(session.id, Arc::clone(&session));
         }
+        self.end_unless(&session, allowed).await?;
         self.end_excess(user_id, session.id).await;
         self.events.publish(SessionStarted { id: session.id });
         crate::playback::publish_started(&self.events, user_id, &session.file);
         Ok(info(&session, true))
+    }
+
+    /// Ends `session` and refuses the start when `allowed` is false.
+    async fn end_unless(
+        self: &Arc<Self>,
+        session: &Arc<HlsSession>,
+        allowed: impl Future<Output = bool> + Send,
+    ) -> Result<(), StreamingError> {
+        if allowed.await {
+            return Ok(());
+        }
+        let _ = self.spawn_teardown(session).await;
+        Err(StreamingError::MediaFileNotFound)
     }
 
     /// Ends the user's least recently used sessions over

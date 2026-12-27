@@ -993,6 +993,30 @@ async fn a_start_checks_again_once_its_session_exists() {
     );
     assert!(env.hls.list().await.is_empty());
 
+    // The same when the caller gives up while the session starts: the next
+    // start, which waits for that one, finds no session to reuse.
+    let given_up = access::start(&env.state, &env.hls, &p, &file, full(0));
+    assert!(
+        tokio::time::timeout(Duration::ZERO, given_up)
+            .await
+            .is_err()
+    );
+    let next = env.hls.start(&p, &file, full(0)).await.unwrap();
+    assert!(next.started, "the refused session was left running");
+
+    // Nor does a refused start end another session of a user at the limit.
+    for _ in 1..MAX_USER_SESSIONS {
+        let other = env.movie_file().await;
+        let other = env.playable(&p, other).await;
+        env.hls.start(&p, &other, full(0)).await.unwrap();
+    }
+    let hidden = env.movie_file().await;
+    let hidden = env.playable(&p, hidden).await;
+    let refused = access::start(&env.state, &env.hls, &p, &hidden, full(0)).await;
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(env.hls.list().await.len(), MAX_USER_SESSIONS);
+    assert!(env.hls.get(&p, next.id).is_some());
+
     env.fake
         .users
         .lock()

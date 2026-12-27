@@ -114,10 +114,7 @@ pub async fn start(
     file: &PlayableFile,
     opts: SessionOpts,
 ) -> Result<SessionInfo, StreamingError> {
-    let info = manager.start(p, file, opts).await?;
-    if still_allowed(state, p.user_id, file.id).await {
-        return Ok(info);
-    }
-    manager.end(p, info.id).await;
-    Err(StreamingError::MediaFileNotFound)
+    let (state, user_id, file_id) = (state.clone(), p.user_id, file.id);
+    let allowed = Box::pin(async move { still_allowed(&state, user_id, file_id).await });
+    manager.start_if(p, file, opts, allowed).await
 }
