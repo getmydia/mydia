@@ -1453,3 +1453,52 @@ async fn manual_search_withholds_the_links_from_callers_who_may_not_grab() {
     let link = response["results"][0]["result"]["download_url"].clone();
     assert!(link.as_str().unwrap().starts_with("http"), "{response}");
 }
+
+/// `/search` lets a guest retry an indexer too, which sends the listed
+/// results back: without their links they still merge with the same release.
+#[tokio::test]
+async fn a_retry_merges_results_whose_links_were_withheld() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        common::xml_response(
+            200,
+            torznab_xml(&[
+                ("The Matrix 1999 1080p WEB-DL x264", "magnet", 20),
+                ("The Matrix 1999 720p WEB-DL x264", "file", 10),
+            ])
+            .replace(
+                "http://example.test/magnet.torrent",
+                &format!("magnet:?xt=urn:btih:{hash}&amp;tr=http://example.test/PASSKEY"),
+            ),
+        )
+    }))
+    .await;
+    let app = TestApp::new(backends()[0], TestHooks::default()).await;
+    app.create_jackett(&server.base, "Jackett").await;
+    let ids = |response: &Value| -> Vec<String> {
+        response["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["result"]["download_url"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (_, first) = app
+        .call_manual_search(Some("guest-token"), Some(json!({"query": "The Matrix"})))
+        .await;
+    assert!(!first.to_string().contains("example.test"), "{first}");
+    let known: Vec<Value> = first["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["result"].clone())
+        .collect();
+    assert_eq!(known.len(), 2, "{first}");
+    let (_, retried) = app
+        .call_manual_search(
+            Some("guest-token"),
+            Some(json!({"query": "The Matrix", "known_results": known})),
+        )
+        .await;
+    assert_eq!(ids(&retried), ids(&first));
+}
