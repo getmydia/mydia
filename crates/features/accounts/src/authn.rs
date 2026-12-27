@@ -68,6 +68,9 @@ const KEY_MAX: u32 = 10;
 const ARGON2_CONCURRENCY: usize = 4;
 pub(crate) static ARGON2_PERMITS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(ARGON2_CONCURRENCY);
+/// Device-token refreshes verified at once. Apart from [`ARGON2_PERMITS`]:
+/// anyone may send one, and a burst must not hold up API-key clients.
+pub(crate) static REFRESH_PERMITS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 /// Longest username bucket key kept verbatim; longer ones are hashed so an
 /// attacker cannot grow the limiter with huge keys.

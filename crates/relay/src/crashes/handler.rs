@@ -28,7 +28,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use serde_json::{Map, Value};
 
-use super::{CrashReport, Frame, report};
+use super::{CrashReport, Frame, report, stacktrace_bytes};
 use crate::AppState;
 use crate::ingest_rejection::{self, Caller, Detail, Reason};
 use crate::ops::body::{BodyParams, RequestPath, parse_urlencoded};
@@ -48,17 +48,10 @@ const WINDOW: Duration = Duration::from_mins(1);
 /// into the volume that pairing and backups share.
 const MAX_REPORT_BYTES: usize = 256 * 1024;
 
-/// The text of `report` that is stored. The kind and the frames count on their
-/// own: the context, which repeats them, may have failed to encode.
+/// The text of `report` that is stored. The kind and the stack trace count on
+/// their own: the context, which repeats them, may have failed to encode.
 fn stored_bytes(report: &CrashReport) -> usize {
-    let frames: usize = report
-        .frames
-        .iter()
-        .map(|f| {
-            f.function.len() + f.arity.len() + f.file.len() + f.line.as_ref().map_or(0, String::len)
-        })
-        .sum();
-    report.kind.len() + report.reason.len() + report.context.len() + frames
+    report.kind.len() + report.reason.len() + report.context.len() + stacktrace_bytes(report)
 }
 
 /// What `ErrorTracker.Occurrence` stores when the context does not encode.

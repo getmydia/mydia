@@ -29,6 +29,7 @@ use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
 };
 use serde::Serialize;
+use tokio::sync::oneshot;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
@@ -233,7 +234,7 @@ pub struct HlsManager {
     timeouts: Timeouts,
     registry: Mutex<Registry>,
     gates: Mutex<HashMap<Key, Weak<Gate>>>,
-    /// Revoked sessions still being torn down.
+    /// Revoked and excess sessions still being torn down.
     teardowns: Mutex<JoinSet<()>>,
 }
 
@@ -361,7 +362,7 @@ impl HlsManager {
 
     /// Ends the user's least recently used sessions over
     /// [`MAX_USER_SESSIONS`], never `newest`.
-    async fn end_excess(&self, user_id: Uuid, newest: Uuid) {
+    async fn end_excess(self: &Arc<Self>, user_id: Uuid, newest: Uuid) {
         let mut others: Vec<Arc<HlsSession>> = lock(&self.registry)
             .by_id
             .values()
@@ -372,12 +373,15 @@ impl HlsManager {
         let excess = others.split_off(others.len().min(MAX_USER_SESSIONS - 1));
         // Unregistered before the first teardown is awaited, so no request
         // is handed a session that is about to end.
-        for session in &excess {
-            self.unregister(session);
-        }
-        for session in &excess {
-            tracing::info!(session_id = %session.id, %user_id, "ending an HLS session: the user has too many");
-            self.end_session(session).await;
+        let ending: Vec<_> = excess
+            .iter()
+            .map(|session| {
+                tracing::info!(session_id = %session.id, %user_id, "ending an HLS session: the user has too many");
+                self.spawn_teardown(session)
+            })
+            .collect();
+        for ended in ending {
+            let _ = ended.await;
         }
     }
 
@@ -769,16 +773,27 @@ impl HlsManager {
         for session in &sessions {
             if !keep(session.file.id).await {
                 tracing::info!(session_id = %session.id, "HLS session no longer allowed, terminating");
-                // Locked first: `stop_all` finds the session in the registry or
-                // its teardown here, never neither.
-                let mut teardowns = lock(&self.teardowns);
-                self.unregister(session);
-                let (this, session) = (Arc::clone(self), Arc::clone(session));
-                while teardowns.try_join_next().is_some() {}
-                teardowns.spawn(async move { this.end_session(&session).await });
+                drop(self.spawn_teardown(session));
                 ended += 1;
             }
         }
+        ended
+    }
+
+    /// Unregisters `session` and ends it in a task that [`Self::stop_all`]
+    /// waits for. The receiver resolves once it has ended.
+    fn spawn_teardown(self: &Arc<Self>, session: &Arc<HlsSession>) -> oneshot::Receiver<()> {
+        let (done, ended) = oneshot::channel();
+        // Locked first: `stop_all` finds the session in the registry or its
+        // teardown here, never neither.
+        let mut teardowns = lock(&self.teardowns);
+        self.unregister(session);
+        let (this, session) = (Arc::clone(self), Arc::clone(session));
+        while teardowns.try_join_next().is_some() {}
+        teardowns.spawn(async move {
+            this.end_session(&session).await;
+            let _ = done.send(());
+        });
         ended
     }
 

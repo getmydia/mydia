@@ -10,8 +10,8 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use super::{
-    ARGON2_PERMITS, AccountsAuthenticator, KEY_MAX, KEY_WINDOW, LOGIN_IP_MAX, LOGIN_USERNAME_MAX,
-    LOGIN_WINDOW, PENDING_TTL, username_bucket,
+    AccountsAuthenticator, KEY_MAX, KEY_WINDOW, LOGIN_IP_MAX, LOGIN_USERNAME_MAX, LOGIN_WINDOW,
+    PENDING_TTL, REFRESH_PERMITS, username_bucket,
 };
 use crate::AccountsError;
 use crate::crypto::jwt::{ACCESS_TTL, JwtError};
@@ -302,10 +302,10 @@ impl AccountsAuthenticator {
             return Err(PlayerAuthError::RefreshRateLimited);
         }
         // Each check runs Argon2 (64 MiB) for every paired device, for a
-        // caller nobody knows yet: bounded with the API keys' checks, and the
+        // caller nobody knows yet: few run at once, and the
         // bucket is read again after the wait, so a burst sent before its
         // first failure was counted does not get past the limit.
-        let Ok(permit) = ARGON2_PERMITS.acquire().await else {
+        let Ok(permit) = REFRESH_PERMITS.acquire().await else {
             return Err(PlayerAuthError::RefreshFailed);
         };
         if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {

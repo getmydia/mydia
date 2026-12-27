@@ -35,6 +35,7 @@ use mydia_library::test_support::FakeS3;
 use mydia_library::{FileRef, Library, PlayableFile};
 use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_streaming::entities::transcode_jobs;
+use mydia_streaming::hls::access;
 use mydia_streaming::hls::args::PlaylistMode;
 use mydia_streaming::hls::manager::{
     HlsManager, HlsMode, MAX_USER_SESSIONS, SEGMENT_WAIT, SessionEnded, SessionOpts, Timeouts,
@@ -964,6 +965,43 @@ async fn restriction_change_ends_sessions_the_new_scope_hides() {
         assert!(env.hls.get(&other, others).is_some(), "other user");
         env.hls.stop_all().await;
     }
+}
+
+/// A file hidden between its authorization and the end of its start, when no
+/// session is there yet for the watcher to end, is not served.
+#[tokio::test]
+async fn a_start_checks_again_once_its_session_exists() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    let env = Env::new(backends()[0], Timeouts::default()).await;
+    let p = env.user().await;
+    let movie = env.movie_file().await;
+    let file = env.playable(&p, movie).await;
+    let restricted = Principal::new(
+        p.user_id,
+        Role::User,
+        Restrictions::new(Some(vec!["anime_movie".to_owned()]), None),
+        None,
+        AuthMethod::Session,
+    );
+    let as_authorized = env.fake.users.lock().unwrap().insert(p.user_id, restricted);
+    let refused = access::start(&env.state, &env.hls, &p, &file, full(0)).await;
+    assert!(
+        matches!(refused, Err(StreamingError::MediaFileNotFound)),
+        "{refused:?}"
+    );
+    assert!(env.hls.list().await.is_empty());
+
+    env.fake
+        .users
+        .lock()
+        .unwrap()
+        .insert(p.user_id, as_authorized.unwrap());
+    access::start(&env.state, &env.hls, &p, &file, full(0))
+        .await
+        .unwrap();
+    env.hls.stop_all().await;
 }
 
 /// A session whose files cannot be removed yet does not keep the user's other

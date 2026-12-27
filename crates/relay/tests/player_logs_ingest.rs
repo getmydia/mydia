@@ -1486,11 +1486,12 @@ async fn an_oversized_crash_report_is_not_stored() {
 async fn an_oversized_kind_or_frame_counts_without_a_context() {
     let relay = TestRelay::new().await;
     let long = "x".repeat(300 * 1024);
-    let post = async |kind: &str, file: &str| {
+    let post = async |kind: &str, file: &str, frames: usize| {
+        let frame = json!({"file": file, "line": 1, "function": "main"});
         let body = json!({
             "error_type": kind,
             "error_message": "boom",
-            "stacktrace": [{"file": file, "line": 1, "function": "main"}],
+            "stacktrace": vec![frame; frames],
         });
         let request = Request::post("/crashes/report")
             .header("content-type", "application/json")
@@ -1502,7 +1503,12 @@ async fn an_oversized_kind_or_frame_counts_without_a_context() {
             .unwrap();
         relay.request(request).await.status
     };
-    assert_eq!(post(&long, "a.dart").await, StatusCode::PAYLOAD_TOO_LARGE);
-    assert_eq!(post("Error", &long).await, StatusCode::PAYLOAD_TOO_LARGE);
-    assert_eq!(post("Error", "a.dart").await, StatusCode::CREATED);
+    assert_eq!(
+        post(&long, "a.dart", 1).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    assert_eq!(post("Error", &long, 1).await, StatusCode::PAYLOAD_TOO_LARGE);
+    // Short frames are stored with their field names.
+    assert_eq!(post("Error", "", 5000).await, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(post("Error", "a.dart", 1).await, StatusCode::CREATED);
 }

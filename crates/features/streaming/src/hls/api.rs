@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use crate::candidates;
 use crate::error::StreamingError;
+use crate::hls::access;
 use crate::hls::files::SessionFile;
 use crate::hls::manager::{HlsManager, HlsMode, PLAYLIST_WAIT, SEGMENT_WAIT, SessionOpts};
 
@@ -151,7 +152,7 @@ pub(crate) async fn start_session(
         audio_override: (!preferred.is_empty()).then_some(preferred),
         ..SessionOpts::default()
     };
-    match manager.start(&p, &file, opts).await {
+    match access::start(&state, &manager, &p, &file, opts).await {
         Ok(info) => {
             let server = state
                 .config

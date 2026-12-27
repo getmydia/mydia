@@ -591,8 +591,8 @@ impl Authenticator for Fake {
         Err(MediaAuthFailure::Invalid)
     }
 
-    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
-        Ok(None)
+    async fn stream_link(&self, user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(self.0.lock().unwrap().get(&user_id).cloned())
     }
 }
 

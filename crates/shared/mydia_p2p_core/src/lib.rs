@@ -1317,9 +1317,10 @@ enum InternalMessage {
         attempt: u64,
         result: Result<Connection, String>,
     },
-    /// A peer that dialed this host finished its handshake.
+    /// A peer that dialed this host finished its handshake. The permit goes
+    /// with it, so connections waiting in the queue count too.
     #[cfg(feature = "host")]
-    Accepted(Connection),
+    Accepted(Connection, tokio::sync::OwnedSemaphorePermit),
 }
 
 /// Everything waiting on one peer's in-flight connect.
@@ -1651,7 +1652,7 @@ async fn run_event_loop(
                         )
                         .await
                     }
-                    InternalMessage::Accepted(conn) => {
+                    InternalMessage::Accepted(conn, _permit) => {
                         let peer_id = conn.remote_id().to_string();
                         unless_shutdown(
                             &mut shutdown_rx,
@@ -2217,13 +2218,12 @@ fn spawn_accept(
     };
     runtime::spawn(async move {
         let remote_addr = incoming.remote_addr();
-        // Held until the event loop takes the connection, so connections
-        // waiting for it count too.
-        let _permit = permit;
         let accepted = runtime::time::timeout(HANDSHAKE_TIMEOUT, accept_inbound(incoming)).await;
         match accepted {
             Ok(Some(conn)) => {
-                let _ = internal_tx.send(InternalMessage::Accepted(conn)).await;
+                let _ = internal_tx
+                    .send(InternalMessage::Accepted(conn, permit))
+                    .await;
             }
             Ok(None) => {}
             Err(_) => tracing::warn!("Handshake with {remote_addr:?} timed out"),
@@ -2976,25 +2976,31 @@ async fn run_hls_stream_worker(
     mut abort_rx: mpsc::Receiver<oneshot::Sender<Result<(), String>>>,
     hls_registry: HlsStreamRegistry,
 ) {
+    let mut finished = false;
     tokio::select! {
         biased;
         Some(reply) = abort_rx.recv() => {
             hls_registry.lock().await.remove(&stream_id);
             // Reset instead of finishing: no terminator, so the client's
-            // next read errors.
-            let _ = send.reset(HLS_READER_FAILED.into());
+            // next read errors. A stream that was already finished keeps the
+            // data its peer has still to read.
+            if !finished {
+                let _ = send.reset(HLS_READER_FAILED.into());
+            }
             tracing::debug!("HLS stream {} aborted", stream_id);
             let _ = reply.send(Ok(()));
         }
-        () = serve_stream_commands(&mut send, &stream_id, stream_rx, &hls_registry) => {}
+        () = serve_stream_commands(&mut send, &mut finished, &stream_id, stream_rx, &hls_registry) => {}
     }
 }
 
 /// Writes one stream's commands in order until it ends. The stream stays
-/// registered while it is written, so that an abort finds it.
+/// registered while it is written, so that an abort finds it; `finished` is
+/// set once all of it is written.
 #[cfg(feature = "host")]
 async fn serve_stream_commands(
     send: &mut SendStream,
+    finished: &mut bool,
     stream_id: &str,
     mut stream_rx: mpsc::Receiver<StreamCmd>,
     hls_registry: &HlsStreamRegistry,
@@ -3060,6 +3066,7 @@ async fn serve_stream_commands(
                 reply,
             } => {
                 let result = stream_file_to_quic(send, &file_path, offset, length).await;
+                *finished = result.is_ok();
                 hls_registry.lock().await.remove(stream_id);
                 let _ = reply.send(result);
                 return;
@@ -3074,6 +3081,7 @@ async fn serve_stream_commands(
                     tracing::debug!("HLS stream {} finished", stream_id);
                     Ok(())
                 };
+                *finished = write_res.is_ok();
                 hls_registry.lock().await.remove(stream_id);
                 let _ = reply.send(write_res);
                 return;
