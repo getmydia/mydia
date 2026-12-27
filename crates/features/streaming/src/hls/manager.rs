@@ -342,6 +342,11 @@ impl HlsManager {
             tracing::info!(session_id = %existing.id, "replacing an HLS session that cannot serve the request");
             self.end_session(&existing).await;
         }
+        // One new session per user at a time (always taken after the file's
+        // gate), so a burst of starts cannot run more encoders than the limit
+        // allows before the first excess one is ended.
+        let user_gate = self.gate((Uuid::nil(), user_id));
+        let _starting = user_gate.lock().await;
         let session = self.launch(user_id, file, opts).await?;
         {
             let mut registry = lock(&self.registry);
@@ -364,7 +369,13 @@ impl HlsManager {
             .cloned()
             .collect();
         others.sort_by_key(|s| s.idle_for());
-        for session in others.iter().skip(MAX_USER_SESSIONS - 1) {
+        let excess = others.split_off(others.len().min(MAX_USER_SESSIONS - 1));
+        // Unregistered before the first teardown is awaited, so no request
+        // is handed a session that is about to end.
+        for session in &excess {
+            self.unregister(session);
+        }
+        for session in &excess {
             tracing::info!(session_id = %session.id, %user_id, "ending an HLS session: the user has too many");
             self.end_session(session).await;
         }

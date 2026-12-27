@@ -1479,3 +1479,30 @@ async fn an_oversized_crash_report_is_not_stored() {
     let resp = post_json(&relay, "/crashes/report", small).await;
     assert_eq!(resp.status, StatusCode::CREATED);
 }
+
+/// A header that is not UTF-8 keeps the context from encoding, which leaves
+/// the kind and the frames as the only text stored.
+#[tokio::test]
+async fn an_oversized_kind_or_frame_counts_without_a_context() {
+    let relay = TestRelay::new().await;
+    let long = "x".repeat(300 * 1024);
+    let post = async |kind: &str, file: &str| {
+        let body = json!({
+            "error_type": kind,
+            "error_message": "boom",
+            "stacktrace": [{"file": file, "line": 1, "function": "main"}],
+        });
+        let request = Request::post("/crashes/report")
+            .header("content-type", "application/json")
+            .header(
+                "x-odd",
+                axum::http::HeaderValue::from_bytes(b"\xff").unwrap(),
+            )
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        relay.request(request).await.status
+    };
+    assert_eq!(post(&long, "a.dart").await, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(post("Error", &long).await, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(post("Error", "a.dart").await, StatusCode::CREATED);
+}

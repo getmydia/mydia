@@ -1075,7 +1075,6 @@ async fn client_summary_reports_page_fields() {
     }
 }
 
-/// Elixir's `authorize_manage_downloads` (`can_update_media?`) admits only the
 /// Everyone signed in may list downloads, but not read the indexer's API key
 /// or passkey out of their links.
 #[tokio::test]
@@ -1119,10 +1118,18 @@ async fn download_links_are_redacted() {
             );
         }
         // The row keeps the link: a regrab needs it.
+        let row = app
+            .downloads()
+            .get_download(row.id.0)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(row.download_url.as_deref(), Some(link));
+        assert!(row.metadata.unwrap().contains(link));
     }
 }
 
+/// Elixir's `authorize_manage_downloads` (`can_update_media?`) admits only the
 /// `user` and `admin` roles: guests and readonly users get 403 on every queue
 /// mutation, and the row is untouched.
 #[tokio::test]

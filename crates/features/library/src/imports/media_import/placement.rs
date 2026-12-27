@@ -145,7 +145,10 @@ async fn destination_exists(lib: &Library, path: &str) -> Result<bool, ImportErr
     Ok(tokio::fs::try_exists(path).await.unwrap_or(false))
 }
 
-fn ensure_destination_dir(dir: &str) -> Result<(), ImportError> {
+/// Creates `dir`, which must be inside the library: nothing is created for a
+/// destination [`copy_or_move_file`] would refuse.
+fn ensure_destination_dir(dir: &str, library_root: &str) -> Result<(), ImportError> {
+    crate::maintenance::dirs::confine(dir, Some(library_root)).map_err(ImportError::Storage)?;
     if is_s3_path(dir) {
         return Ok(());
     }
@@ -393,7 +396,7 @@ pub(crate) async fn import_file_to_destination(
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
-    ensure_destination_dir(dest_dir)?;
+    ensure_destination_dir(dest_dir, &library_path.path)?;
     let final_filename = paths::generate_filename(ctx, episode, &file.name, args.rename_files);
     let dest_path = join_storage(dest_dir, &final_filename);
     if destination_exists(lib, &dest_path).await? {
@@ -1579,4 +1582,19 @@ async fn covered_episodes(
         covered.extend(others.into_iter().filter(|other| other.id != matched));
     }
     Ok(covered)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_destination_dir;
+
+    #[test]
+    fn no_directory_is_created_outside_the_library() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = mydia_core::paths::to_stored(&temp.path().join("library"));
+        assert!(ensure_destination_dir(&format!("{root}/../outside/Film"), &root).is_err());
+        assert!(!temp.path().join("outside").exists());
+        ensure_destination_dir(&format!("{root}/Movies/Film"), &root).unwrap();
+        assert!(temp.path().join("library/Movies/Film").is_dir());
+    }
 }

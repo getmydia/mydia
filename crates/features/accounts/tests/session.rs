@@ -1704,8 +1704,9 @@ async fn principal_time_zone_falls_back_to_the_instance_zone() {
 async fn password_change_is_throttled() {
     for backend in backends() {
         let app = App::new(backend).await;
-        app.create_user("alice", Role::User, "password1").await;
-        let session = app.session_for("alice", "password1").await;
+        let password = Uuid::new_v4().to_string();
+        app.create_user("alice", Role::User, &password).await;
+        let session = app.session_for("alice", &password).await;
         let change = async |current: &str| {
             app.json(
                 "POST",
@@ -1724,6 +1725,6 @@ async fn password_change_is_throttled() {
             assert_eq!(change("wrong").await, StatusCode::UNPROCESSABLE_ENTITY);
         }
         // Even the right one, until the window passes.
-        assert_eq!(change("password1").await, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(change(&password).await, StatusCode::TOO_MANY_REQUESTS);
     }
 }

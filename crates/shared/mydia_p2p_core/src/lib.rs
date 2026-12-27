@@ -1241,13 +1241,19 @@ enum StreamCmd {
     Finish {
         reply: oneshot::Sender<Result<(), String>>,
     },
-    Abort {
-        reply: oneshot::Sender<Result<(), String>>,
-    },
+}
+
+/// The way to one stream's worker. An abort has its own channel: the worker
+/// takes commands in order, and one the peer does not read would hold it up.
+#[cfg(feature = "host")]
+#[derive(Clone)]
+struct StreamHandle {
+    commands: mpsc::Sender<StreamCmd>,
+    abort: mpsc::Sender<oneshot::Sender<Result<(), String>>>,
 }
 
 #[cfg(feature = "host")]
-type HlsStreamRegistry = Arc<Mutex<HashMap<String, mpsc::Sender<StreamCmd>>>>;
+type HlsStreamRegistry = Arc<Mutex<HashMap<String, StreamHandle>>>;
 
 /// Create a DNS resolver using the system default.
 #[cfg(not(target_arch = "wasm32"))]
@@ -2211,8 +2217,10 @@ fn spawn_accept(
     };
     runtime::spawn(async move {
         let remote_addr = incoming.remote_addr();
+        // Held until the event loop takes the connection, so connections
+        // waiting for it count too.
+        let _permit = permit;
         let accepted = runtime::time::timeout(HANDSHAKE_TIMEOUT, accept_inbound(incoming)).await;
-        drop(permit);
         match accepted {
             Ok(Some(conn)) => {
                 let _ = internal_tx.send(InternalMessage::Accepted(conn)).await;
@@ -2294,7 +2302,7 @@ async fn accept_inbound(incoming: Incoming) -> Option<Connection> {
 async fn dispatch_stream_cmd(hls_registry: &HlsStreamRegistry, stream_id: &str, cmd: StreamCmd) {
     let stream_tx = {
         let registry = hls_registry.lock().await;
-        registry.get(stream_id).cloned()
+        registry.get(stream_id).map(|s| s.commands.clone())
     };
     if let Some(stream_tx) = stream_tx {
         if let Err(mpsc::error::SendError(failed_cmd)) = stream_tx.send(cmd).await {
@@ -2302,8 +2310,7 @@ async fn dispatch_stream_cmd(hls_registry: &HlsStreamRegistry, stream_id: &str, 
                 StreamCmd::Header { reply, .. }
                 | StreamCmd::Chunk { reply, .. }
                 | StreamCmd::StreamFileRange { reply, .. }
-                | StreamCmd::Finish { reply }
-                | StreamCmd::Abort { reply } => reply,
+                | StreamCmd::Finish { reply } => reply,
             };
             let _ = reply.send(Err(format!("HLS stream not found: {stream_id}")));
         }
@@ -2312,9 +2319,30 @@ async fn dispatch_stream_cmd(hls_registry: &HlsStreamRegistry, stream_id: &str, 
             StreamCmd::Header { reply, .. }
             | StreamCmd::Chunk { reply, .. }
             | StreamCmd::StreamFileRange { reply, .. }
-            | StreamCmd::Finish { reply }
-            | StreamCmd::Abort { reply } => reply,
+            | StreamCmd::Finish { reply } => reply,
         };
+        let _ = reply.send(Err(format!("HLS stream not found: {stream_id}")));
+    }
+}
+
+/// Aborts a stream whatever its worker is doing. Never waits: a second abort
+/// of a stream that has one pending is refused.
+#[cfg(feature = "host")]
+async fn dispatch_stream_abort(
+    hls_registry: &HlsStreamRegistry,
+    stream_id: &str,
+    reply: oneshot::Sender<Result<(), String>>,
+) {
+    let stream = hls_registry.lock().await.get(stream_id).cloned();
+    let refused = match stream {
+        Some(stream) => stream
+            .abort
+            .try_send(reply)
+            .err()
+            .map(mpsc::error::TrySendError::into_inner),
+        None => Some(reply),
+    };
+    if let Some(reply) = refused {
         let _ = reply.send(Err(format!("HLS stream not found: {stream_id}")));
     }
 }
@@ -2588,7 +2616,7 @@ async fn handle_command(
         }
         #[cfg(feature = "host")]
         Command::AbortHlsStream { stream_id, reply } => {
-            dispatch_stream_cmd(ctx.hls_registry, &stream_id, StreamCmd::Abort { reply }).await;
+            dispatch_stream_abort(ctx.hls_registry, &stream_id, reply).await;
         }
         #[cfg(feature = "host")]
         Command::StreamFileRange {
@@ -2842,7 +2870,7 @@ fn read_file_chunks(
 /// neither of which a browser has.
 #[cfg(feature = "host")]
 async fn stream_file_to_quic(
-    mut send: SendStream,
+    send: &mut SendStream,
     file_path: &str,
     offset: u64,
     length: u64,
@@ -2944,8 +2972,32 @@ const RESPONSE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(3
 async fn run_hls_stream_worker(
     mut send: SendStream,
     stream_id: String,
-    mut stream_rx: mpsc::Receiver<StreamCmd>,
+    stream_rx: mpsc::Receiver<StreamCmd>,
+    mut abort_rx: mpsc::Receiver<oneshot::Sender<Result<(), String>>>,
     hls_registry: HlsStreamRegistry,
+) {
+    tokio::select! {
+        biased;
+        Some(reply) = abort_rx.recv() => {
+            hls_registry.lock().await.remove(&stream_id);
+            // Reset instead of finishing: no terminator, so the client's
+            // next read errors.
+            let _ = send.reset(HLS_READER_FAILED.into());
+            tracing::debug!("HLS stream {} aborted", stream_id);
+            let _ = reply.send(Ok(()));
+        }
+        () = serve_stream_commands(&mut send, &stream_id, stream_rx, &hls_registry) => {}
+    }
+}
+
+/// Writes one stream's commands in order until it ends. The stream stays
+/// registered while it is written, so that an abort finds it.
+#[cfg(feature = "host")]
+async fn serve_stream_commands(
+    send: &mut SendStream,
+    stream_id: &str,
+    mut stream_rx: mpsc::Receiver<StreamCmd>,
+    hls_registry: &HlsStreamRegistry,
 ) {
     while let Some(cmd) = stream_rx.recv().await {
         match cmd {
@@ -2972,7 +3024,7 @@ async fn run_hls_stream_worker(
                 let is_err = write_res.is_err();
                 let _ = reply.send(write_res);
                 if is_err {
-                    hls_registry.lock().await.remove(&stream_id);
+                    hls_registry.lock().await.remove(stream_id);
                     return;
                 }
             }
@@ -2997,7 +3049,7 @@ async fn run_hls_stream_worker(
                 let is_err = write_res.is_err();
                 let _ = reply.send(write_res);
                 if is_err {
-                    hls_registry.lock().await.remove(&stream_id);
+                    hls_registry.lock().await.remove(stream_id);
                     return;
                 }
             }
@@ -3007,13 +3059,12 @@ async fn run_hls_stream_worker(
                 length,
                 reply,
             } => {
-                hls_registry.lock().await.remove(&stream_id);
                 let result = stream_file_to_quic(send, &file_path, offset, length).await;
+                hls_registry.lock().await.remove(stream_id);
                 let _ = reply.send(result);
                 return;
             }
             StreamCmd::Finish { reply } => {
-                hls_registry.lock().await.remove(&stream_id);
                 let zero_bytes = [0u8; 4];
                 let write_res = if let Err(e) = send.write_all(&zero_bytes).await {
                     Err(format!("Failed to write terminator: {e}"))
@@ -3023,22 +3074,14 @@ async fn run_hls_stream_worker(
                     tracing::debug!("HLS stream {} finished", stream_id);
                     Ok(())
                 };
+                hls_registry.lock().await.remove(stream_id);
                 let _ = reply.send(write_res);
-                return;
-            }
-            StreamCmd::Abort { reply } => {
-                hls_registry.lock().await.remove(&stream_id);
-                // Reset instead of finishing: no terminator, so the client's
-                // next read errors.
-                let _ = send.reset(HLS_READER_FAILED.into());
-                tracing::debug!("HLS stream {} aborted", stream_id);
-                let _ = reply.send(Ok(()));
                 return;
             }
         }
     }
 
-    hls_registry.lock().await.remove(&stream_id);
+    hls_registry.lock().await.remove(stream_id);
 }
 
 /// How many of one connection's requests may wait for the host app to take
@@ -3189,15 +3232,23 @@ async fn handle_connection(
                     let stream_id = request_id.clone();
 
                     let (stream_tx, stream_rx) = mpsc::channel::<StreamCmd>(32);
+                    let (abort_tx, abort_rx) = mpsc::channel(1);
                     {
                         let mut registry = hls_registry.lock().await;
-                        registry.insert(stream_id.clone(), stream_tx);
+                        registry.insert(
+                            stream_id.clone(),
+                            StreamHandle {
+                                commands: stream_tx,
+                                abort: abort_tx,
+                            },
+                        );
                     }
 
                     runtime::spawn(run_hls_stream_worker(
                         send,
                         stream_id.clone(),
                         stream_rx,
+                        abort_rx,
                         hls_registry.clone(),
                     ));
 

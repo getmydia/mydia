@@ -123,8 +123,13 @@ impl ResourceLimiter for MemoryBudget {
         &mut self,
         current: usize,
         desired: usize,
-        _maximum: Option<usize>,
+        maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
+        // wasmtime refuses growth past the declared maximum only after this,
+        // so a request it will refuse must not be charged.
+        if maximum.is_some_and(|max| desired > max) {
+            return Ok(false);
+        }
         Ok(self.grant(desired.saturating_sub(current)))
     }
 
@@ -132,8 +137,11 @@ impl ResourceLimiter for MemoryBudget {
         &mut self,
         current: usize,
         desired: usize,
-        _maximum: Option<usize>,
+        maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
+        if maximum.is_some_and(|max| desired > max) {
+            return Ok(false);
+        }
         let elements = desired.saturating_sub(current);
         Ok(self.grant(elements.saturating_mul(size_of::<usize>())))
     }
@@ -1342,5 +1350,15 @@ mod memory_budget_tests {
         assert!(budget.memory_growing(60, 90, None).unwrap());
         assert!(!budget.table_growing(0, 2, None).unwrap());
         assert!(budget.table_growing(0, 1, None).unwrap());
+    }
+
+    #[test]
+    fn growth_past_the_declared_maximum_is_not_charged() {
+        let mut budget = MemoryBudget { left: 100 };
+        assert!(!budget.memory_growing(10, 90, Some(80)).unwrap());
+        assert!(!budget.table_growing(0, 5, Some(4)).unwrap());
+        assert_eq!(budget.left, 100);
+        assert!(budget.memory_growing(10, 80, Some(80)).unwrap());
+        assert_eq!(budget.left, 30);
     }
 }

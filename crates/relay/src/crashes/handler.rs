@@ -43,10 +43,23 @@ use crate::{inspect, jason};
 const LIMIT: u32 = 10;
 const WINDOW: Duration = Duration::from_mins(1);
 
-/// The largest report stored (its reason and context). Elixir has no limit of
+/// The largest report stored ([`stored_bytes`]). Elixir has no limit of
 /// its own, so anyone could write the 8 MB of a JSON body several times over
 /// into the volume that pairing and backups share.
 const MAX_REPORT_BYTES: usize = 256 * 1024;
+
+/// The text of `report` that is stored. The kind and the frames count on their
+/// own: the context, which repeats them, may have failed to encode.
+fn stored_bytes(report: &CrashReport) -> usize {
+    let frames: usize = report
+        .frames
+        .iter()
+        .map(|f| {
+            f.function.len() + f.arity.len() + f.file.len() + f.line.as_ref().map_or(0, String::len)
+        })
+        .sum();
+    report.kind.len() + report.reason.len() + report.context.len() + frames
+}
 
 /// What `ErrorTracker.Occurrence` stores when the context does not encode.
 const UNSERIALIZABLE: &str =
@@ -98,7 +111,7 @@ pub async fn post_crash_report(State(state): State<AppState>, req: Request) -> R
     let Ok(input) = crash_report(params, Some(&request)) else {
         return internal_server_error();
     };
-    if input.reason.len() + input.context.len() > MAX_REPORT_BYTES {
+    if stored_bytes(&input) > MAX_REPORT_BYTES {
         return json_response(
             StatusCode::PAYLOAD_TOO_LARGE,
             r#"{"error":"Payload too large","message":"The crash report is too large."}"#,

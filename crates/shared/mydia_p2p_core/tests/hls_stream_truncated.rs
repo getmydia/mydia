@@ -241,3 +241,33 @@ async fn an_aborted_stream_reports_failure() {
     assert!(again.is_err(), "a second abort found the stream: {again:?}");
     events.abort();
 }
+
+/// An abort ends a stream whose peer has stopped reading, although a write to
+/// it is still waiting.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_abort_ends_a_blocked_write() {
+    let (server, _client, stream_id, _unread, events) = open_stream().await;
+
+    let writer = server.clone();
+    let id = stream_id.clone();
+    let blocked = tokio::spawn(async move {
+        // More than the client buffers without reading its response.
+        while writer
+            .send_hls_chunk(id.clone(), vec![7u8; 4 << 20])
+            .await
+            .is_ok()
+        {}
+    });
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!blocked.is_finished(), "the writes were not held up");
+
+    tokio::time::timeout(Duration::from_secs(5), server.abort_hls_stream(stream_id))
+        .await
+        .expect("the abort waited behind the blocked write")
+        .expect("abort_hls_stream failed");
+    tokio::time::timeout(Duration::from_secs(5), blocked)
+        .await
+        .expect("the blocked write outlived the abort")
+        .expect("writer panicked");
+    events.abort();
+}

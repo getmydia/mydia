@@ -305,23 +305,28 @@ impl AccountsAuthenticator {
         // caller nobody knows yet: bounded with the API keys' checks, and the
         // bucket is read again after the wait, so a burst sent before its
         // first failure was counted does not get past the limit.
-        let verified = {
-            let Ok(_permit) = ARGON2_PERMITS.acquire().await else {
-                return Err(PlayerAuthError::RefreshFailed);
-            };
-            if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
-                return Err(PlayerAuthError::RefreshRateLimited);
-            }
-            let verified = match self.devices() {
-                Some(devices) => devices.verify_device_token(device_token).await,
+        let Ok(permit) = ARGON2_PERMITS.acquire().await else {
+            return Err(PlayerAuthError::RefreshFailed);
+        };
+        if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
+            return Err(PlayerAuthError::RefreshRateLimited);
+        }
+        // In its own task: a caller that goes away cannot stop the hashing,
+        // so it must not free the permit or skip the failure either.
+        let (devices, limiter) = (self.devices().cloned(), self.limiter.clone());
+        let token = device_token.to_owned();
+        let check = tokio::spawn(async move {
+            let _permit = permit;
+            let verified = match devices {
+                Some(devices) => devices.verify_device_token(&token).await,
                 None => Ok(None),
             };
             if !matches!(verified, Ok(Some(_))) {
-                self.limiter.record_failure(&bucket, KEY_WINDOW);
+                limiter.record_failure(&bucket, KEY_WINDOW);
             }
             verified
-        };
-        match verified {
+        });
+        match check.await.unwrap_or_else(|e| Err(e.to_string())) {
             Ok(Some((device_id, user_id))) => {
                 let (token, expires_at) =
                     self.accounts.issue_access_token(user_id, Some(device_id));
