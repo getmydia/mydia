@@ -95,8 +95,9 @@ You do not need to link players to keep progress in step on a media server.
 Linked players:
 
 - browse and stream each other's folders and network shares, while the device
-  that has them is on with Mydia Player open. Nothing is copied, and a hidden
-  library is never shared.
+  that has them is on with Mydia Player open. The videos are not
+  copied, only the library's name and file list, and a hidden library is
+  never shared.
 - share watch progress and match fixes for those files.
 - can control what plays on each other.
 
