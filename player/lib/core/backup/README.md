@@ -12,7 +12,7 @@ store per device group:
 On a cloud store the account is the group: no recovery key, no member list,
 no pairing. Wire format and relay rules: `metadata-relay/docs/backup.md`, which
 the relay client here is built against. Native only: nothing in this
-directory runs on web (`kIsWeb`), and the Backup & sync section is hidden
+directory runs on web (`kIsWeb`), and the Backup section is hidden
 there (`isWebProvider`). iCloud is hidden on a build without the CloudKit
 entitlements, see `player/docs/packaging.md`.
 
@@ -194,7 +194,7 @@ A replaced key is unsaved until that Done (`acknowledgeNewRecoveryKey`):
 `backup/vault` carries `recoveryKeyUnacknowledged`, set when the rotation
 lands or when `_reconcileRecovery` promotes a pending key whose reply was
 lost or whose app died before the sheet came up. While it is set,
-`unsavedRecoveryKey` is true and Backup & sync shows "Your recovery key was
+`unsavedRecoveryKey` is true and Backup shows "Your recovery key was
 replaced. Save the new one." with Show, which opens the same sheet. Leaving
 or switching vaults drops it with the rest of the vault state.
 
@@ -204,7 +204,7 @@ the viewer to save a new key. `notePeerRevoked` records a pending removal in
 resolve (this device's own pairing record, or the slot's own group record
 claiming the node; none when no slot or two slots claim it, until a record
 settles it). `pendingRemovals` lists those whose slot is still a member, and
-Backup & sync shows "{device} was removed from your devices but can still read
+Backup shows "{device} was removed from your devices but can still read
 your backup" with Remove. An entry clears once its slot leaves the manifest,
 and all of them when this device leaves or switches vaults.
 
@@ -228,12 +228,12 @@ and all of them when this device leaves or switches vaults.
 | Lookup 404 on restore | "No backup matches this key" |
 | 413 slot too large | Status error; no partial upload |
 
-The relay deletes a vault with no write for 180 days; the Backup & sync
+The relay deletes a vault with no write for 180 days; the Backup
 section says so.
 
 ## UI
 
-- Backup & sync: `presentation/screens/connections/backup_section.dart`, on
+- Backup: `presentation/screens/connections/backup_section.dart`, on
   the main Settings screen under the Servers & devices card (phone, TV), and
   its own category in the desktop settings dialog. The pairing notice's "View"
   reaches it through `SettingsNav.openBackup` (`/settings?section=backup`

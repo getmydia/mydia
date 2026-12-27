@@ -74,7 +74,7 @@ class AddServerButton extends StatelessWidget {
     key: const Key('manage-add'),
     onPressed: onPressed,
     icon: const Icon(Icons.add),
-    label: Text(context.l10n.navAddServer),
+    label: Text(context.l10n.navAddMedia),
   );
 }
 

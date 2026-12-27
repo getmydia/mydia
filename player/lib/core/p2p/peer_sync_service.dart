@@ -1055,7 +1055,7 @@ class PeerSyncService {
     _notifyStateChanged();
 
     // The backup only records it: removing it from the vault replaces the
-    // recovery key, which the viewer confirms in Backup & sync.
+    // recovery key, which the viewer confirms in Backup.
     try {
       await _onPeerRevoked
           ?.call(nodeId, current?.deviceName)

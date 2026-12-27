@@ -1,4 +1,4 @@
-/// The Settings card that draws this device's servers and paired devices as
+/// The Settings card that draws this device's servers and linked players as
 /// a small constellation, and opens the Servers & devices hub.
 library;
 
@@ -304,8 +304,8 @@ class _Diagram extends StatelessWidget {
         ServerNode(:final server) => server.name,
         DeviceNode(:final device) => device.name,
         MoreNode() => null,
-        GhostServerNode() => l10n.connectionsAddServerGhost,
-        GhostDeviceNode() => l10n.connectionsPairDeviceGhost,
+        GhostServerNode() => l10n.connectionsAddMediaGhost,
+        GhostDeviceNode() => l10n.connectionsLinkPlayerGhost,
       };
 
   static _Link _linkOf(PlacedNode p, MydiaPalette palette) {
@@ -384,12 +384,14 @@ class _Footer extends StatelessWidget {
     this.empty = false,
   });
 
-  /// Nothing saved and nothing paired: one invitation line, no glyphs.
+  /// Nothing saved and nothing linked: one invitation line, no glyphs.
   final bool empty;
 
   /// The servers half, or null when it has nothing to say.
   final String? servers;
-  final String devices;
+
+  /// The players half, or null when linking has nothing to offer.
+  final String? devices;
   final Color? serverDot;
 
   /// What a screen reader hears: the footer as sentences.
@@ -402,7 +404,7 @@ class _Footer extends StatelessWidget {
   }) {
     final l10n = context.l10n;
     if (showServers && o.servers.isEmpty && o.devices.isEmpty) {
-      final text = l10n.connectionsEmptyFooter;
+      final text = l10n.connectionsStartFooter;
       return _Footer._(
         servers: null,
         devices: text,
@@ -411,14 +413,23 @@ class _Footer extends StatelessWidget {
         empty: true,
       );
     }
-    final total = o.servers.length;
+    final total = o.mediaServers.length;
     final online = o.onlineCount;
     final servers = showServers && total > 0
         ? l10n.connectionsServersOnline(online, total)
+        : showServers && o.folders.isNotEmpty
+        ? l10n.connectionsFolderCount(o.folders.length)
         : null;
-    final devices = o.devices.isEmpty
-        ? l10n.connectionsNotPaired
-        : l10n.connectionsSyncedWith(o.devices.length);
+    // Media servers keep progress themselves: with nothing but those, "not
+    // linked" would read as a fault.
+    final String? devices;
+    if (o.devices.isNotEmpty) {
+      devices = l10n.connectionsLinkedWith(o.devices.length);
+    } else if (servers != null && o.folders.isEmpty) {
+      devices = null;
+    } else {
+      devices = l10n.connectionsNotLinked;
+    }
     final Color dot;
     if (online == total) {
       dot = AppColors.success;
@@ -430,8 +441,8 @@ class _Footer extends StatelessWidget {
     return _Footer._(
       servers: servers,
       devices: devices,
-      serverDot: servers == null ? null : dot,
-      summary: [?servers, devices].map((s) => '$s.').join(' '),
+      serverDot: servers == null || total == 0 ? null : dot,
+      summary: [?servers, ?devices].map((s) => '$s.').join(' '),
     );
   }
 
@@ -440,6 +451,7 @@ class _Footer extends StatelessWidget {
     final palette = context.palette;
     final style = TextStyle(fontSize: 12.5, color: palette.textSecondary);
     final serversText = servers;
+    final devicesText = devices;
     final dot = serverDot;
     return Wrap(
       spacing: 16,
@@ -462,16 +474,21 @@ class _Footer extends StatelessWidget {
               Flexible(child: Text(serversText, style: style)),
             ],
           ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!empty) ...[
-              Icon(Icons.sync_rounded, size: 14, color: palette.textDisabled),
-              const SizedBox(width: 5),
+        if (devicesText != null)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!empty) ...[
+                Icon(
+                  Icons.devices_rounded,
+                  size: 14,
+                  color: palette.textDisabled,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Flexible(child: Text(devicesText, style: style)),
             ],
-            Flexible(child: Text(devices, style: style)),
-          ],
-        ),
+          ),
       ],
     );
   }

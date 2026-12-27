@@ -1955,10 +1955,6 @@
             }
         }
     },
-    "navAddServer": "Додај сервер",
-    "@navAddServer": {
-        "description": "Entry in the server picker that connects another server."
-    },
     "navManageServers": "Управљај серверима",
     "@navManageServers": {
         "description": "Entry in the server picker that opens the list of servers in Settings."
@@ -2809,10 +2805,6 @@
     "@commonOffline": {
         "description": "Short status for a server that cannot be reached right now."
     },
-    "sourcesAddTitle": "Додај сервер",
-    "@sourcesAddTitle": {
-        "description": "Title of the screen that lists the kinds of server the viewer can add."
-    },
     "sourcesAddPlexSubtitle": "Пријавите се путем Plex налога",
     "@sourcesAddPlexSubtitle": {
         "description": "Subtitle under Plex in the list of server kinds to add. Plex is a product name."
@@ -2832,10 +2824,6 @@
     "sourcesAddMydiaSignIn": "Пријавите се на Mydia сервер",
     "@sourcesAddMydiaSignIn": {
         "description": "Subtitle under Mydia when the viewer has no Mydia server yet."
-    },
-    "sourcesConnectOtherServer": "Уместо тога повежите други сервер",
-    "@sourcesConnectOtherServer": {
-        "description": "Button under the Mydia login form for someone who has no Mydia server but has a Plex, Jellyfin or Stash one."
     },
     "sourcesRemoveAccountTitle": "Уклонити овај налог?",
     "@sourcesRemoveAccountTitle": {
@@ -5413,10 +5401,6 @@
             }
         }
     },
-    "pairedDevicesShowCodeButton": "Прикажи код за упаривање",
-    "@pairedDevicesShowCodeButton": {
-        "description": "Button to generate and display a pairing code."
-    },
     "pairedDevicesCancelOfferButton": "Откажи",
     "@pairedDevicesCancelOfferButton": {
         "description": "Button to cancel an active pairing offer."
@@ -5425,22 +5409,6 @@
     "@pairedDevicesActiveOfferInstructions": {
         "description": "Instructions shown above active pairing code and QR code."
     },
-    "pairedDevicesCodeInputLabel": "Код за упаривање",
-    "@pairedDevicesCodeInputLabel": {
-        "description": "Label for the pairing code input field."
-    },
-    "pairedDevicesSubmitCodeButton": "Синхронизација",
-    "@pairedDevicesSubmitCodeButton": {
-        "description": "Button beside the code field that submits the code and joins this device to the other device's sync group."
-    },
-    "pairedDevicesShowSteps": "Отворите Mydia плејер на другом уређају, идите на Сервери и уређаји и изаберите Унеси код са другог уређаја.",
-    "@pairedDevicesShowSteps": {
-        "description": "Instruction at the top of the sheet that shows this device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Enter code from other device' is the button label (connectionsEnterCode); use the same words as those translations."
-    },
-    "pairedDevicesEnterSteps": "На другом уређају отворите Сервери и уређаји и изаберите Прикажи код на овом уређају. Затим унесите тај код овде.",
-    "@pairedDevicesEnterSteps": {
-        "description": "Instruction at the top of the sheet where the viewer types or scans another device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Show code on this device' is the button label (connectionsShowCode); use the same words as those translations."
-    },
     "pairedDevicesScanQrButton": "Скенирај QR код",
     "@pairedDevicesScanQrButton": {
         "description": "Button to open the QR code scanner."
@@ -5448,51 +5416,6 @@
     "pairedDevicesSyncNowButton": "Синхронизуј одмах",
     "@pairedDevicesSyncNowButton": {
         "description": "Button to trigger immediate sync with paired devices."
-    },
-    "pairedDevicesLeaveGroupButton": "Напусти групу за синхронизацију",
-    "@pairedDevicesLeaveGroupButton": {
-        "description": "Button to leave the current peer sync group."
-    },
-    "pairedDevicesLeaveGroupConfirmTitle": "Напустити групу за синхронизацију?",
-    "@pairedDevicesLeaveGroupConfirmTitle": {
-        "description": "Title of the dialog confirming leaving the sync group."
-    },
-    "pairedDevicesLeaveGroupConfirmBody": "Овај уређај ће престати да синхронизује статус гледања и PIN кодове са другим упареним уређајима.",
-    "@pairedDevicesLeaveGroupConfirmBody": {
-        "description": "Body text of the dialog confirming leaving the sync group."
-    },
-    "pairedDevicesRemovePeerButton": "Уклони",
-    "@pairedDevicesRemovePeerButton": {
-        "description": "Tooltip or label for removing a paired peer device."
-    },
-    "pairedDevicesConnectedToast": "Синхронизовано са {deviceName}",
-    "@pairedDevicesConnectedToast": {
-        "description": "Toast when another Mydia Player joins this device's sync group, or this device joins another's.",
-        "placeholders": {
-            "deviceName": {
-                "type": "String"
-            }
-        }
-    },
-    "pairedDevicesPairedToast": "Уређај је синхронизован",
-    "@pairedDevicesPairedToast": {
-        "description": "Toast on the joining device when pairing succeeds before the other device's name is known."
-    },
-    "pairedDevicesPairingFailed": "Упаривање није успело",
-    "@pairedDevicesPairingFailed": {
-        "description": "Error message when pairing with a code or QR fails."
-    },
-    "pairedDevicesOfferFailed": "Није могуће покренути упаривање. Проверите везу и покушајте поново.",
-    "@pairedDevicesOfferFailed": {
-        "description": "Error message when this device cannot start offering a pairing code and QR code."
-    },
-    "pairedDevicesQrOnlyInstructions": "Код за упаривање тренутно није доступан. Скенирајте овај QR код на другом уређају:",
-    "@pairedDevicesQrOnlyInstructions": {
-        "description": "Instructions shown above the QR code alone, when the pairing code could not be published and can only be used through the QR code."
-    },
-    "pairedDevicesListSection": "Упарени уређаји",
-    "@pairedDevicesListSection": {
-        "description": "Section header for the list of paired devices."
     },
     "connectionsEyebrow": "Ваше подешавање",
     "@connectionsEyebrow": {
@@ -5514,19 +5437,6 @@
             }
         }
     },
-    "connectionsSyncedWith": "{count, plural, one{Синхронизовано са {count} уређајем} few{Синхронизовано са {count} уређаја} other{Синхронизовано са {count} уређаја}}",
-    "@connectionsSyncedWith": {
-        "description": "Footer of the Servers & devices card: how many other devices this one syncs watch progress with.",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "connectionsNotPaired": "Није упарено",
-    "@connectionsNotPaired": {
-        "description": "Footer of the Servers & devices card when this device is not paired with any other device."
-    },
     "connectionsShowCode": "Прикажи код на овом уређају",
     "@connectionsShowCode": {
         "description": "Button that opens the pair device sheet in show mode, to display this device's pairing code and QR code."
@@ -5534,18 +5444,6 @@
     "connectionsEnterCode": "Унеси код са другог уређаја",
     "@connectionsEnterCode": {
         "description": "Button that opens the pair device sheet in enter mode, to type or scan the code another device shows."
-    },
-    "connectionsEmptyFooter": "Додајте своје остале сервере и синхронизујте напредак између уређаја",
-    "@connectionsEmptyFooter": {
-        "description": "Footer of the Servers & devices card when there are no servers and no paired devices."
-    },
-    "connectionsAddServerGhost": "Додај сервер",
-    "@connectionsAddServerGhost": {
-        "description": "Label under the dashed placeholder node in the Servers & devices diagram when no server is saved."
-    },
-    "connectionsPairDeviceGhost": "Синхронизуј уређај",
-    "@connectionsPairDeviceGhost": {
-        "description": "Label under the dashed placeholder node in the Servers & devices diagram when no device is paired."
     },
     "connectionsMoreNodes": "+{count}",
     "@connectionsMoreNodes": {
@@ -5629,30 +5527,6 @@
             }
         }
     },
-    "connectionsDevicesHint": "Напредак гледања се синхронизује између ових уређаја",
-    "@connectionsDevicesHint": {
-        "description": "Hint beside the Paired devices header on the Servers & devices screen."
-    },
-    "connectionsPairCta": "Синхронизуј други Mydia плејер",
-    "@connectionsPairCta": {
-        "description": "Title of the card on the Servers & devices screen that invites the viewer to link Mydia Player on another phone, TV or computer, so watch progress and pins sync between them. Also the title of the sheet those buttons open. Not casting, and not adding a server."
-    },
-    "connectionsPairCtaBody": "Одржава напредак гледања и PIN кодове усклађеним на вашем телефону, TV-у и рачунару за Plex, Jellyfin, Stash и Фајлове. Није потребно за Mydia сервере јер они то раде самостално.",
-    "@connectionsPairCtaBody": {
-        "description": "Body of the Sync another Mydia Player card, above its two buttons (show a code on this device, or enter the code another device shows). Says pairing is only for servers other than Mydia, because a Mydia server already keeps progress in step across devices."
-    },
-    "connectionsMydiaServers": "Mydia сервери",
-    "@connectionsMydiaServers": {
-        "description": "Header of the first section on the Servers & devices screen, listing the saved Mydia servers. Mydia is a product name and stays untranslated."
-    },
-    "connectionsMydiaServersHint": "Препоручено. Ваш напредак вас прати на сваком уређају на који се пријавите.",
-    "@connectionsMydiaServersHint": {
-        "description": "Hint under the Mydia servers header on the Servers & devices screen: a Mydia server is the preferred way to use the player, because it keeps watch progress in step across devices without pairing."
-    },
-    "connectionsOtherServers": "Остали сервери",
-    "@connectionsOtherServers": {
-        "description": "Header of the section on the Servers & devices screen listing saved servers that are not Mydia (Plex, Jellyfin, Stash, Files)."
-    },
     "connectionsAddMydiaServerGhost": "Додај Mydia сервер",
     "@connectionsAddMydiaServerGhost": {
         "description": "Placeholder card in the Mydia servers section of the Servers & devices screen when no Mydia server is saved. Tapping it opens the Mydia sign-in form."
@@ -5681,14 +5555,6 @@
                 "type": "int"
             }
         }
-    },
-    "connectionsLeaveGroup": "Напусти групу за синхронизацију",
-    "@connectionsLeaveGroup": {
-        "description": "Footer link on the Servers & devices screen that stops syncing watch progress with the paired devices, after a confirmation."
-    },
-    "backupSectionTitle": "Резервна копија и синхронизација",
-    "@backupSectionTitle": {
-        "description": "Header of the end-to-end encrypted cloud backup section on the Servers & devices screen."
     },
     "backupSectionHint": "Шифровано на овом уређају. Само ваши уређаји и ваш кључ за опоравак могу да прочитају ове податке.",
     "@backupSectionHint": {
@@ -5738,10 +5604,6 @@
     "backupRemoved": "Овај уређај је уклоњен из резервне копије. Његови подаци су и даље овде.",
     "@backupRemoved": {
         "description": "Shown when another device removed this one from the cloud backup or deleted the backup."
-    },
-    "backupJoinedNotice": "Резервна копија овог уређаја је сада повезана са вашом групом",
-    "@backupJoinedNotice": {
-        "description": "One-time notice after pairing added this device to the group's cloud backup."
     },
     "backupJoinedNoticeOpen": "Прикажи",
     "@backupJoinedNoticeOpen": {
@@ -5819,10 +5681,6 @@
     "@backupRegenerateConfirmBody": {
         "description": "Body of the confirmation before replacing the backup recovery key."
     },
-    "backupNoKeyOnDevice": "Овај уређај се придружио путем упаривања, па не чува кључ за опоравак. Ако сте га изгубили, генеришите нови овде.",
-    "@backupNoKeyOnDevice": {
-        "description": "Shown instead of 'Show recovery key' on a device that joined the backup by pairing."
-    },
     "backupKeyMismatch": "Кључ за опоравак на овом уређају више не важи. Замењен је на другом уређају.",
     "@backupKeyMismatch": {
         "description": "Warning that the recovery key this device keeps is no longer the backup's key."
@@ -5871,17 +5729,9 @@
     "@backupVaultChoiceTitle": {
         "description": "Title of the dialog shown when a device that already had its own backup joins a group with another one."
     },
-    "backupVaultChoiceBody": "Овај уређај је имао сопствену резервну копију када се придружио вашој групи. Његови подаци у сваком случају остају на њему.",
-    "@backupVaultChoiceBody": {
-        "description": "Body of the dialog that asks which of two backups this device keeps."
-    },
     "backupVaultChoiceKeepCurrent": "Задржи резервну копију овог уређаја",
     "@backupVaultChoiceKeepCurrent": {
         "description": "Choice that keeps the backup this device already had."
-    },
-    "backupVaultChoiceSwitch": "Пребаци се на резервну копију групе",
-    "@backupVaultChoiceSwitch": {
-        "description": "Choice that moves this device into its group's backup."
     },
     "backupVaultChoicePending": "Овај уређај се налази у две резервне копије",
     "@backupVaultChoicePending": {
@@ -5981,10 +5831,6 @@
                 "type": "int"
             }
         }
-    },
-    "backupRestoreMergeNote": "Спаја се са оним што се већ налази на овом уређају и уређај се придружује резервној копији. Да бисте се поново директно синхронизовали са другим уређајима, упарите га са њима.",
-    "@backupRestoreMergeNote": {
-        "description": "Explains what confirming a restore does."
     },
     "backupRestoreConfirm": "Врати",
     "@backupRestoreConfirm": {
@@ -6323,10 +6169,6 @@
     "@sourcesAddSectionServers": {
         "description": "Section label on the Add server screen above Plex, Jellyfin and Stash."
     },
-    "sourcesAddSectionFiles": "Фајлови и складиште · Експериментално",
-    "@sourcesAddSectionFiles": {
-        "description": "Section label on the Add server screen above the local folder, WebDAV, SMB and S3 entries. Experimental warns that files libraries are an experimental feature, so the viewer expects rough edges."
-    },
     "sourcesAddSectionBackup": "Резервна копија",
     "@sourcesAddSectionBackup": {
         "description": "Section label on the Add server screen above the entry that restores servers and watch history from an encrypted backup."
@@ -6350,10 +6192,6 @@
     "settingsAutoSkipFooter": "Кад је искључено, уместо тога се појављује дугме за прескакање.",
     "@settingsAutoSkipFooter": {
         "description": "Note under the skipping switches: when a switch is off, the player shows a skip button instead."
-    },
-    "settingsBackupDescription": "Шифрована резервна копија ваших сервера и подешавања.",
-    "@settingsBackupDescription": {
-        "description": "One-line description under the Backup title in the desktop settings dialog."
     },
     "settingsPlaybackDescription": "Како се титлови репродукују на овом уређају.",
     "@settingsPlaybackDescription": {

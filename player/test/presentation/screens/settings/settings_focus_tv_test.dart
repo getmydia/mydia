@@ -199,7 +199,7 @@ void main() {
         isTrue,
       );
 
-      // Backup & sync sits between the card and the first section.
+      // Backup sits between the card and the first section.
       await press(tester, LogicalKeyboardKey.arrowDown);
       expectFocusIn(const Key('backup-switch'));
 

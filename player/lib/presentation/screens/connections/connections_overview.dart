@@ -7,8 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/p2p/p2p_service.dart';
+import '../../../core/p2p/peer_files_host.dart' show hasHiddenServer;
 import '../../../core/p2p/peer_sync_service.dart';
 import '../../../core/sources/all_servers_inclusion.dart';
+import '../../../core/sources/files/files_account.dart'
+    show kFilesLocalAccountId;
+import '../../../core/sources/files/peer_files_sources.dart'
+    show peerFilesAccountsProvider;
 import '../../../core/sources/lock/source_lock_controller.dart';
 import '../../../core/sources/mydia/source_link.dart';
 import '../../../core/sources/source.dart';
@@ -16,6 +21,25 @@ import '../../../core/sources/sources_providers.dart';
 import '../../../core/sources/store/source_records.dart';
 
 enum ConnectionStatus { online, offline, needsSignIn }
+
+/// A folder library one linked player lends the others.
+@immutable
+class SharedLibrary {
+  const SharedLibrary({required this.name, required this.local});
+
+  final String name;
+
+  /// The device's own folders. Their account is named "This device", which
+  /// means nothing on another one, so widgets word it themselves.
+  final bool local;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SharedLibrary && other.name == name && other.local == local;
+
+  @override
+  int get hashCode => Object.hash(name, local);
+}
 
 @immutable
 class ConnectionServer {
@@ -47,6 +71,13 @@ class ConnectionServer {
   final bool inAllServers;
 
   ProviderAccount get account => record.account;
+
+  /// Folders and network shares, which this player organizes itself, rather
+  /// than a media server.
+  bool get isFolders => kind == SourceKind.files;
+
+  /// Linked players can watch it: every folder library but a hidden one.
+  bool get isLent => isFolders && !hasHiddenServer(record);
 
   @override
   bool operator ==(Object other) =>
@@ -80,6 +111,7 @@ class ConnectionDevice {
     required this.name,
     required this.platform,
     required this.lastSyncedAt,
+    this.sharedLibraries = const [],
   });
 
   final String nodeId;
@@ -87,16 +119,26 @@ class ConnectionDevice {
   final String platform;
   final DateTime? lastSyncedAt;
 
+  /// The folder libraries it lends this device.
+  final List<SharedLibrary> sharedLibraries;
+
   @override
   bool operator ==(Object other) =>
       other is ConnectionDevice &&
       other.nodeId == nodeId &&
       other.name == name &&
       other.platform == platform &&
-      other.lastSyncedAt == lastSyncedAt;
+      other.lastSyncedAt == lastSyncedAt &&
+      listEquals(other.sharedLibraries, sharedLibraries);
 
   @override
-  int get hashCode => Object.hash(nodeId, name, platform, lastSyncedAt);
+  int get hashCode => Object.hash(
+    nodeId,
+    name,
+    platform,
+    lastSyncedAt,
+    Object.hashAll(sharedLibraries),
+  );
 }
 
 @immutable
@@ -122,8 +164,28 @@ class ConnectionsOverview {
   /// because nothing is known, not because nothing is saved.
   final bool serversLoading;
 
+  /// The servers that hold a library themselves, Mydia first.
+  List<ConnectionServer> get mediaServers => [
+    ...servers.where((s) => s.kind == SourceKind.mydia),
+    ...servers.where((s) => s.kind != SourceKind.mydia && !s.isFolders),
+  ];
+
+  /// The folders and network shares.
+  List<ConnectionServer> get folders => [...servers.where((s) => s.isFolders)];
+
+  /// What this device lends its linked players, or would once linked.
+  List<SharedLibrary> get lentLibraries => [
+    for (final s in servers)
+      if (s.isLent)
+        SharedLibrary(
+          name: s.name,
+          local: s.account.id == kFilesLocalAccountId,
+        ),
+  ];
+
+  /// How many of [mediaServers] answer.
   int get onlineCount =>
-      servers.where((s) => s.status == ConnectionStatus.online).length;
+      mediaServers.where((s) => s.status == ConnectionStatus.online).length;
 
   @override
   bool operator ==(Object other) =>
@@ -173,6 +235,19 @@ final _peerSyncTickProvider = StreamProvider<int>((ref) {
   return ref.watch(peerSyncServiceProvider).onStateChanged.map((_) => ++tick);
 });
 
+/// What each linked player lends this device, by lowercase node id.
+final connectionsBorrowedProvider = Provider<Map<String, List<SharedLibrary>>>((
+  ref,
+) {
+  final borrowed = <String, List<SharedLibrary>>{};
+  for (final a in ref.watch(peerFilesAccountsProvider)) {
+    (borrowed[a.nodeId.toLowerCase()] ??= []).add(
+      SharedLibrary(name: a.wire.name, local: a.wire.kind == 'local'),
+    );
+  }
+  return borrowed;
+});
+
 final connectionsOverviewProvider = Provider<ConnectionsOverview>((ref) {
   final records = ref.watch(sourceRecordsProvider);
   final unlocked = ref.watch(sourceLockProvider);
@@ -180,6 +255,7 @@ final connectionsOverviewProvider = Provider<ConnectionsOverview>((ref) {
   final roster = ref.watch(peerGroupRosterProvider);
   final service = ref.watch(peerSyncServiceProvider);
   final choices = ref.watch(allServersChoicesProvider);
+  final borrowed = ref.watch(connectionsBorrowedProvider);
   ref.watch(_peerSyncTickProvider);
 
   final servers = <ConnectionServer>[];
@@ -212,6 +288,7 @@ final connectionsOverviewProvider = Provider<ConnectionsOverview>((ref) {
             final w? => DateTime.fromMillisecondsSinceEpoch(w.lastSyncedAt),
             null => null,
           },
+          sharedLibraries: borrowed[m.nodeId.toLowerCase()] ?? const [],
         ),
   ];
 

@@ -679,7 +679,7 @@ class BackupSyncService {
   /// device removed later, the joiner never held it (pairing does not share
   /// it, and a device that restored with it is already listed, so never
   /// added here). Best effort: on failure the joiner stays a member that
-  /// never uploads, which Backup & sync can remove.
+  /// never uploads, which Backup can remove.
   Future<void> _dropLateMember(List<int> signerPub) async {
     try {
       await _rotate(removeSlotId: VaultCrypto.slotIdFor(signerPub));

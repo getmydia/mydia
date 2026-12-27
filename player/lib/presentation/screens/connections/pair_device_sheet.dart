@@ -12,9 +12,12 @@ import '../../../core/backup/backup_providers.dart'
 import '../../../core/p2p/peer_sync_records.dart';
 import '../../../core/p2p/peer_sync_service.dart';
 import '../../../core/sources/sources_providers.dart' show isWebProvider;
+import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/toast/toaster.dart';
 import '../backup/store_picker.dart' show backupStoreName;
+import 'connections_hub_cards.dart' show sharedLibraryNames;
+import 'connections_overview.dart' show SharedLibrary;
 
 /// Which half of pairing the sheet opens on.
 enum PairSheetMode {
@@ -32,14 +35,22 @@ const double _compactWidth = 600;
 /// Opens the pair device sheet: a bottom sheet on compact widths, otherwise a
 /// dialog around the same content.
 ///
+/// [sharesHere] is what this device will lend once linked, named before the
+/// viewer commits.
+///
 /// [onOpenBackup] is the action of the one-time "now backed up with your
-/// group" notice a join can raise: it shows Backup & sync.
+/// group" notice a join can raise: it shows Backup.
 Future<void> showPairDeviceSheet(
   BuildContext context, {
   required PairSheetMode mode,
+  List<SharedLibrary> sharesHere = const [],
   VoidCallback? onOpenBackup,
 }) {
-  final sheet = PairDeviceSheet(mode: mode, onOpenBackup: onOpenBackup);
+  final sheet = PairDeviceSheet(
+    mode: mode,
+    sharesHere: sharesHere,
+    onOpenBackup: onOpenBackup,
+  );
   if (MediaQuery.sizeOf(context).width < _compactWidth) {
     return showGlassSheet<void>(
       context: context,
@@ -87,9 +98,15 @@ class PairingQrCode extends StatelessWidget {
 }
 
 class PairDeviceSheet extends ConsumerStatefulWidget {
-  const PairDeviceSheet({super.key, required this.mode, this.onOpenBackup});
+  const PairDeviceSheet({
+    super.key,
+    required this.mode,
+    this.sharesHere = const [],
+    this.onOpenBackup,
+  });
 
   final PairSheetMode mode;
+  final List<SharedLibrary> sharesHere;
   final VoidCallback? onOpenBackup;
 
   @override
@@ -145,8 +162,8 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
     showToast(
       context,
       deviceName == null || deviceName.isEmpty
-          ? l10n.pairedDevicesPairedToast
-          : l10n.pairedDevicesConnectedToast(deviceName),
+          ? l10n.playersLinkedUnnamedToast
+          : l10n.playersLinkedToast(deviceName),
     );
     // The scanner sheet may be on top; only close this sheet's own route.
     if (ModalRoute.of(context)?.isCurrent == true) {
@@ -173,8 +190,8 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
 
   /// When the join also put this device in the group's cloud backup, says
   /// so (one toast replaces the other, and this one implies the pairing),
-  /// with an action to Backup & sync, and marks the notice seen. The banner
-  /// in Backup & sync covers a toast that never showed.
+  /// with an action to Backup, and marks the notice seen. The banner
+  /// in Backup covers a toast that never showed.
   bool _announceBackupJoined() {
     if (ref.read(isWebProvider)) return false;
     final backup = ref.read(backupSyncServiceProvider);
@@ -184,7 +201,7 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
     final open = widget.onOpenBackup;
     showToast(
       context,
-      l10n.backupJoinedNotice,
+      l10n.backupJoinedLinkedNotice,
       kind: ToastKind.success,
       action: open == null
           ? null
@@ -204,7 +221,7 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
 
   /// When the join brought a cloud store hint (the group backs up to iCloud
   /// or Google Drive, which this device must sign in to), says where, with
-  /// an action to Backup & sync. The hint stays there until answered.
+  /// an action to Backup. The hint stays there until answered.
   bool _announceStoreHint(CloudStoreHint? before) {
     final hint = _storeHint();
     if (hint == null || hint == before || _announced) return false;
@@ -342,19 +359,21 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Says what kind of device this is for and which button the
-            // other side needs, since "pair" alone reads as casting or
-            // adding a server.
+            // Says what linking shares before the viewer commits to it, and
+            // which button the other side needs: a code alone reads as
+            // casting or adding a server.
             Text(
-              l10n.connectionsPairCta,
+              l10n.connectionsLinkCta,
               key: const Key('pair-sheet-title'),
               style: theme.textTheme.titleLarge,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
+            _LinkExplainer(sharesHere: widget.sharesHere),
+            const SizedBox(height: 16),
             Text(
               widget.mode == PairSheetMode.show
-                  ? l10n.pairedDevicesShowSteps
-                  : l10n.pairedDevicesEnterSteps,
+                  ? l10n.playersShowSteps
+                  : l10n.playersEnterSteps,
               key: const Key('pair-sheet-steps'),
               style: theme.textTheme.bodyMedium,
             ),
@@ -368,8 +387,8 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(switch (_failure!) {
-                  _PairingFailure.offer => l10n.pairedDevicesOfferFailed,
-                  _PairingFailure.pairing => l10n.pairedDevicesPairingFailed,
+                  _PairingFailure.offer => l10n.playersCodeFailed,
+                  _PairingFailure.pairing => l10n.playersLinkFailed,
                 }, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
               ),
               const SizedBox(height: 16),
@@ -398,7 +417,7 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
           FilledButton.icon(
             key: const Key('pair-show-code-button'),
             icon: const Icon(Icons.share),
-            label: Text(l10n.pairedDevicesShowCodeButton),
+            label: Text(l10n.playersGetCodeButton),
             onPressed: _handleStartOffer,
           ),
       ];
@@ -407,7 +426,7 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
       Text(
         offer.publishedToRelay
             ? l10n.pairedDevicesActiveOfferInstructions
-            : l10n.pairedDevicesQrOnlyInstructions,
+            : l10n.playersQrOnlyInstructions,
         style: theme.textTheme.bodyMedium,
         textAlign: TextAlign.center,
       ),
@@ -462,7 +481,7 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
               controller: _codeController,
               autofocus: true,
               decoration: InputDecoration(
-                labelText: l10n.pairedDevicesCodeInputLabel,
+                labelText: l10n.playersCodeLabel,
                 border: const OutlineInputBorder(),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -477,9 +496,15 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
           FilledButton(
             key: const Key('pair-submit-code-button'),
             onPressed: _isLoading ? null : _handleSubmitCode,
-            child: Text(l10n.pairedDevicesSubmitCodeButton),
+            child: Text(l10n.playersLinkButton),
           ),
         ],
+      ),
+      const SizedBox(height: 8),
+      Text(
+        l10n.playersEnterNote,
+        key: const Key('pair-enter-note'),
+        style: Theme.of(context).textTheme.bodySmall,
       ),
       if (qrScanSupported) ...[
         const SizedBox(height: 8),
@@ -491,5 +516,57 @@ class _PairDeviceSheetState extends ConsumerState<PairDeviceSheet> {
         ),
       ],
     ];
+  }
+}
+
+/// What linking shares, point by point, and which of this device's libraries
+/// the other players will see.
+class _LinkExplainer extends StatelessWidget {
+  const _LinkExplainer({required this.sharesHere});
+
+  final List<SharedLibrary> sharesHere;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    Widget point(IconData icon, String text, {Key? key, bool strong = false}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: palette.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  text,
+                  key: key,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+                    color: strong ? palette.textPrimary : palette.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+    return Column(
+      key: const Key('pair-explainer'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        point(Icons.folder_shared_outlined, l10n.playersLinkExplainsShare),
+        point(Icons.sync_rounded, l10n.playersLinkExplainsProgress),
+        point(Icons.settings_remote_outlined, l10n.playersLinkExplainsControl),
+        if (sharesHere.isNotEmpty)
+          point(
+            Icons.info_outline_rounded,
+            l10n.playersLinkSharesHere(sharedLibraryNames(sharesHere, l10n)),
+            key: const Key('pair-shares-here'),
+            strong: true,
+          ),
+      ],
+    );
   }
 }

@@ -182,7 +182,7 @@ void main() {
     expect(find.text('at /sources/manage?section=devices'), findsOneWidget);
   });
 
-  testWidgets('openBackup leaves the hub for Settings at Backup & sync', (
+  testWidgets('openBackup leaves the hub for Settings at Backup', (
     tester,
   ) async {
     final router = await _pump(tester, '/');

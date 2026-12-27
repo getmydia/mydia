@@ -51,7 +51,7 @@ final class MoreNode extends ConstellationNode {
   int get hashCode => Object.hash(MoreNode, count);
 }
 
-/// The dashed "Add a server" placeholder.
+/// The dashed "Add media" placeholder.
 final class GhostServerNode extends ConstellationNode {
   const GhostServerNode();
   @override

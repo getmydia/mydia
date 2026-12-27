@@ -442,7 +442,7 @@ void main() {
     expect(find.text('Skipping', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('Backup & sync sits between the connections card and playback', (
+  testWidgets('Backup sits between the connections card and playback', (
     tester,
   ) async {
     await _pump(tester);
@@ -465,57 +465,54 @@ void main() {
     );
   });
 
-  testWidgets(
-    'Backup & sync in Settings offers every store and turns the relay '
-    'on through the backup controller',
-    (tester) async {
-      final relay = FakeBackupSyncService();
-      final controller = FakeBackupController(
-        relay: relay,
-        offered: const {
-          BackupStoreKind.relay,
-          BackupStoreKind.icloud,
-          BackupStoreKind.gdrive,
-        },
-      );
-      await _pump(tester, backupController: controller);
+  testWidgets('Backup in Settings offers every store and turns the relay '
+      'on through the backup controller', (tester) async {
+    final relay = FakeBackupSyncService();
+    final controller = FakeBackupController(
+      relay: relay,
+      offered: const {
+        BackupStoreKind.relay,
+        BackupStoreKind.icloud,
+        BackupStoreKind.gdrive,
+      },
+    );
+    await _pump(tester, backupController: controller);
 
-      final section = find.byKey(const Key('settings-backup-section'));
-      for (final store in ['relay', 'icloud', 'gdrive']) {
-        expect(
-          find.descendant(
-            of: section,
-            matching: find.byKey(Key('backup-store-$store')),
-          ),
-          findsOneWidget,
-        );
-      }
-
-      await tester.ensureVisible(find.byKey(const Key('backup-store-relay')));
-      await tester.tap(find.byKey(const Key('backup-store-relay')));
-      await tester.pumpAndSettle();
-      final confirm = find.byKey(const Key('recovery-key-confirm-button'));
+    final section = find.byKey(const Key('settings-backup-section'));
+    for (final store in ['relay', 'icloud', 'gdrive']) {
       expect(
-        tester.widget<FilledButton>(confirm).onPressed,
-        isNull,
-        reason: 'disabled until the key is ticked as saved',
+        find.descendant(
+          of: section,
+          matching: find.byKey(Key('backup-store-$store')),
+        ),
+        findsOneWidget,
       );
-      await tester.tap(find.byKey(const Key('recovery-key-saved-checkbox')));
-      await tester.pump();
-      await tester.tap(confirm);
-      await tester.pumpAndSettle();
+    }
 
-      expect(controller.calls, ['switchTo relay deleteOld=false key']);
-      expect(relay.calls.last, startsWith('confirmEnable'));
-    },
-  );
+    await tester.ensureVisible(find.byKey(const Key('backup-store-relay')));
+    await tester.tap(find.byKey(const Key('backup-store-relay')));
+    await tester.pumpAndSettle();
+    final confirm = find.byKey(const Key('recovery-key-confirm-button'));
+    expect(
+      tester.widget<FilledButton>(confirm).onPressed,
+      isNull,
+      reason: 'disabled until the key is ticked as saved',
+    );
+    await tester.tap(find.byKey(const Key('recovery-key-saved-checkbox')));
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
 
-  testWidgets('Backup & sync is absent on web', (tester) async {
+    expect(controller.calls, ['switchTo relay deleteOld=false key']);
+    expect(relay.calls.last, startsWith('confirmEnable'));
+  });
+
+  testWidgets('Backup is absent on web', (tester) async {
     await _pump(tester, isWeb: true);
     expect(find.byKey(const Key('settings-backup-section')), findsNothing);
   });
 
-  testWidgets('section=backup scrolls Backup & sync into view', (tester) async {
+  testWidgets('section=backup scrolls Backup into view', (tester) async {
     // Short enough that the section starts below the fold.
     const size = Size(400, 400);
     await _pump(tester, size: size);
@@ -531,9 +528,7 @@ void main() {
     expect(tester.getTopLeft(backup).dy, lessThan(size.height));
   });
 
-  testWidgets('asking for Backup & sync again scrolls back to it', (
-    tester,
-  ) async {
+  testWidgets('asking for Backup again scrolls back to it', (tester) async {
     const size = Size(400, 400);
     await _pump(tester, size: size, initialLocation: backupRequestLocation());
     await tester.pumpAndSettle();

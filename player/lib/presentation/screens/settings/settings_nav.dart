@@ -23,7 +23,7 @@ abstract interface class SettingsNav {
 
   void openPairedDevices();
 
-  /// Backup & sync.
+  /// Backup.
   void openBackup();
 
   /// The Servers & devices hub.
@@ -49,7 +49,7 @@ abstract interface class SettingsNav {
   void switchedTo(SourceId id);
 }
 
-/// Settings, scrolled to Backup & sync.
+/// Settings, scrolled to Backup.
 const settingsBackupLocation = '/settings?section=backup';
 
 /// [settingsBackupLocation] with a value unique to this request, so asking
@@ -65,7 +65,7 @@ String? backupRequestOf(Uri uri) =>
 String settingsCategoryLocation(SettingsCategory category) =>
     '/settings/page/${category.name}';
 
-/// The `/settings` route's redirect. Under the iOS idiom Backup & sync is a
+/// The `/settings` route's redirect. Under the iOS idiom Backup is a
 /// page of its own rather than a section of the root list, so a backup deep
 /// link (the pairing notice's "View") lands on that page. Takes the idiom
 /// so tests can drive it without a platform.
@@ -93,7 +93,7 @@ class RouterSettingsNav implements SettingsNav {
   @override
   void openPairedDevices() => _router.push('/sources/manage?section=devices');
 
-  /// Backup & sync is a section of Settings itself.
+  /// Backup is a section of Settings itself.
   @override
   void openBackup() => _router.go(backupRequestLocation());
 

@@ -1,4 +1,4 @@
-/// Backup & sync, on the main Settings screen and in the desktop settings
+/// Backup, on the main Settings screen and in the desktop settings
 /// dialog's own category: where the backup lives (the end-to-end encrypted
 /// relay, iCloud or Google Drive), its switch and status, the devices in it,
 /// the relay's recovery key, and deleting it.
@@ -306,7 +306,7 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             HubSectionHeader(
-              title: l10n.backupSectionTitle,
+              title: l10n.backupTitle,
               // The relay's promise; the picker words each store's.
               hint: cloud || picking ? null : l10n.backupSectionHint,
             ),
@@ -319,7 +319,7 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
                     BackupNotice(
                       key: const Key('backup-joined-notice'),
                       icon: Icons.cloud_done_rounded,
-                      text: l10n.backupJoinedNotice,
+                      text: l10n.backupJoinedLinkedNotice,
                       action: TextButton(
                         key: const Key('backup-joined-notice-dismiss'),
                         onPressed: s.acknowledgeJoinedNotice,
@@ -553,7 +553,7 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
             BackupLine(
               key: const Key('backup-no-key'),
               icon: Icons.key_off_rounded,
-              text: l10n.backupNoKeyOnDevice,
+              text: l10n.backupNoKeyLinked,
             ),
           Wrap(
             spacing: 4,

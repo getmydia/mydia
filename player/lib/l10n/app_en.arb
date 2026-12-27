@@ -198,9 +198,9 @@
   "@settingsAppearanceSection": {
     "description": "Section heading for language, theme and glass material settings."
   },
-  "settingsBackupDescription": "An encrypted backup of your servers and settings.",
-  "@settingsBackupDescription": {
-    "description": "One-line description under the Backup title in the desktop settings dialog."
+  "settingsBackupSummary": "A cloud copy of your servers, settings and folder progress. Devices using the same backup share that progress.",
+  "@settingsBackupSummary": {
+    "description": "Line under the Backup title in the desktop settings dialog. Folder progress is watch progress for local folders and network shares."
   },
   "settingsPlaybackDescription": "How titles play on this device.",
   "@settingsPlaybackDescription": {
@@ -1212,8 +1212,10 @@
   "@navSwitchServerCurrent": {"description": "Accessibility label of the server switcher at the top of the sidebar. The name is the current server.", "placeholders": {"name": {"type": "String"}}},
   "navSwitchUser": "Switch user ({name})",
   "@navSwitchUser": {"description": "Entry in the server picker that switches the Plex Home user. The name is the user now active.", "placeholders": {"name": {"type": "String"}}},
-  "navAddServer": "Add server",
-  "@navAddServer": {"description": "Entry in the server picker that connects another server."},
+  "navAddMedia": "Add media",
+  "@navAddMedia": {
+    "description": "Button that opens the screen for adding a media server, a folder or a network share."
+  },
   "navManageServers": "Manage servers",
   "@navManageServers": {"description": "Entry in the server picker that opens the list of servers in Settings."},
   "navLockNow": "Lock now",
@@ -1624,12 +1626,24 @@
   "@commonTryAgain": {"description": "Button on an error message that repeats the action that failed."},
   "commonOffline": "Offline",
   "@commonOffline": {"description": "Short status for a server that cannot be reached right now."},
-  "sourcesAddTitle": "Add a server",
-  "@sourcesAddTitle": {"description": "Title of the screen that lists the kinds of server the viewer can add."},
+  "sourcesAddMediaTitle": "Add media",
+  "@sourcesAddMediaTitle": {
+    "description": "Title of the screen for adding a media server, a folder or a network share."
+  },
   "sourcesAddSectionServers": "Media servers",
   "@sourcesAddSectionServers": {"description": "Section label on the Add server screen above Plex, Jellyfin and Stash."},
-  "sourcesAddSectionFiles": "Files & storage · Experimental",
-  "@sourcesAddSectionFiles": {"description": "Section label on the Add server screen above the local folder, WebDAV, SMB and S3 entries. Experimental warns that files libraries are an experimental feature, so the viewer expects rough edges."},
+  "sourcesAddServersNote": "They hold your library and keep your watch progress, so it follows you to every device.",
+  "@sourcesAddServersNote": {
+    "description": "Note under the Media servers section of the Add media screen."
+  },
+  "sourcesAddSectionFolders": "Folders & network shares · Experimental",
+  "@sourcesAddSectionFolders": {
+    "description": "Section of the Add media screen holding Folder, WebDAV, SMB and S3."
+  },
+  "sourcesAddFoldersNote": "Mydia Player organizes these files itself and keeps your progress on this device. Link your other players in Servers & devices to share both.",
+  "@sourcesAddFoldersNote": {
+    "description": "Note under the Folders & network shares section of the Add media screen."
+  },
   "sourcesAddSectionBackup": "Backup",
   "@sourcesAddSectionBackup": {"description": "Section label on the Add server screen above the entry that restores servers and watch history from an encrypted backup."},
   "sourcesAddPlexSubtitle": "Sign in with your Plex account",
@@ -1642,8 +1656,10 @@
   "@sourcesAddMydiaShared": {"description": "Subtitle under Mydia when the viewer already has a Mydia server and can add somebody else's."},
   "sourcesAddMydiaSignIn": "Sign in to a Mydia server",
   "@sourcesAddMydiaSignIn": {"description": "Subtitle under Mydia when the viewer has no Mydia server yet."},
-  "sourcesConnectOtherServer": "Connect another server instead",
-  "@sourcesConnectOtherServer": {"description": "Button under the Mydia login form for someone who has no Mydia server but has a Plex, Jellyfin or Stash one."},
+  "sourcesConnectWithoutMydia": "Use Plex, Jellyfin, Stash or folders instead",
+  "@sourcesConnectWithoutMydia": {
+    "description": "Button under the Mydia login form, for someone with no Mydia server. Opens the Add media screen."
+  },
   "sourcesRemoveAccountTitle": "Remove this account?",
   "@sourcesRemoveAccountTitle": {"description": "Title of the confirmation dialog for removing a Plex, Jellyfin or Stash account from this device."},
   "sourcesRemoveAccountBody": "{name} and its servers are removed from this device. Nothing changes on the server.",
@@ -2685,9 +2701,9 @@
     "description": "Banner above a screen when refreshing failed because the server is unreachable: the library shown was last fetched at the given time. {time} is a relative time such as '3 hours ago'.",
     "placeholders": {"time": {"type": "String"}}
   },
-  "pairedDevicesShowCodeButton": "Show pairing code",
-  "@pairedDevicesShowCodeButton": {
-    "description": "Button to generate and display a pairing code."
+  "playersGetCodeButton": "Get a code",
+  "@playersGetCodeButton": {
+    "description": "Button that makes a new code after the first try failed."
   },
   "pairedDevicesCancelOfferButton": "Cancel",
   "@pairedDevicesCancelOfferButton": {
@@ -2697,20 +2713,20 @@
   "@pairedDevicesActiveOfferInstructions": {
     "description": "Instructions shown above active pairing code and QR code."
   },
-  "pairedDevicesCodeInputLabel": "Pairing code",
-  "@pairedDevicesCodeInputLabel": {
-    "description": "Label for the pairing code input field."
+  "playersCodeLabel": "Code from the other player",
+  "@playersCodeLabel": {
+    "description": "Label of the field for the code another Mydia Player shows."
   },
-  "pairedDevicesSubmitCodeButton": "Sync",
-  "@pairedDevicesSubmitCodeButton": {
-    "description": "Button beside the code field that submits the code and joins this device to the other device's sync group."
+  "playersLinkButton": "Link",
+  "@playersLinkButton": {
+    "description": "Button beside the code field that links the two players."
   },
-  "pairedDevicesShowSteps": "Open Mydia Player on your other device, go to Servers & devices, and choose Enter code from other device.",
-  "@pairedDevicesShowSteps": {
+  "playersShowSteps": "Open Mydia Player on your other device, go to Servers & devices, then Link another Mydia Player, and choose Enter code from other device.",
+  "@playersShowSteps": {
     "description": "Instruction at the top of the sheet that shows this device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Enter code from other device' is the button label (connectionsEnterCode); use the same words as those translations."
   },
-  "pairedDevicesEnterSteps": "On your other device, open Servers & devices and choose Show code on this device. Then enter that code here.",
-  "@pairedDevicesEnterSteps": {
+  "playersEnterSteps": "On your other device, open Servers & devices, go to Link another Mydia Player, and choose Show code on this device. Then enter that code here.",
+  "@playersEnterSteps": {
     "description": "Instruction at the top of the sheet where the viewer types or scans another device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Show code on this device' is the button label (connectionsShowCode); use the same words as those translations."
   },
   "pairedDevicesScanQrButton": "Scan QR code",
@@ -2721,50 +2737,50 @@
   "@pairedDevicesSyncNowButton": {
     "description": "Button to trigger immediate sync with paired devices."
   },
-  "pairedDevicesLeaveGroupButton": "Leave sync group",
-  "@pairedDevicesLeaveGroupButton": {
-    "description": "Button to leave the current peer sync group."
+  "playersUnlinkButton": "Unlink",
+  "@playersUnlinkButton": {
+    "description": "Confirm button of the Unlink this device dialog."
   },
-  "pairedDevicesLeaveGroupConfirmTitle": "Leave sync group?",
-  "@pairedDevicesLeaveGroupConfirmTitle": {
-    "description": "Title of the dialog confirming leaving the sync group."
+  "playersUnlinkTitle": "Unlink this device?",
+  "@playersUnlinkTitle": {
+    "description": "Title of the dialog shown before this device is unlinked."
   },
-  "pairedDevicesLeaveGroupConfirmBody": "This device will stop syncing watch state and pins with other paired devices.",
-  "@pairedDevicesLeaveGroupConfirmBody": {
-    "description": "Body text of the dialog confirming leaving the sync group."
+  "playersUnlinkBody": "It stops sharing folders, network shares and progress with your other players, and loses access to theirs. Its own folders and progress stay.",
+  "@playersUnlinkBody": {
+    "description": "Body of the Unlink this device dialog."
   },
-  "pairedDevicesRemovePeerButton": "Remove",
-  "@pairedDevicesRemovePeerButton": {
-    "description": "Tooltip or label for removing a paired peer device."
+  "playersRemoveButton": "Unlink player",
+  "@playersRemoveButton": {
+    "description": "Menu item on another player's card on the Servers & devices screen: unlinks that player from all the others."
   },
-  "pairedDevicesConnectedToast": "Synced with {deviceName}",
-  "@pairedDevicesConnectedToast": {
-    "description": "Toast when another Mydia Player joins this device's sync group, or this device joins another's.",
+  "playersLinkedToast": "Linked with {deviceName}",
+  "@playersLinkedToast": {
+    "description": "Toast after linking another Mydia Player.",
     "placeholders": {
       "deviceName": {
         "type": "String"
       }
     }
   },
-  "pairedDevicesPairedToast": "Device synced",
-  "@pairedDevicesPairedToast": {
-    "description": "Toast on the joining device when pairing succeeds before the other device's name is known."
+  "playersLinkedUnnamedToast": "Player linked",
+  "@playersLinkedUnnamedToast": {
+    "description": "Toast after linking another Mydia Player whose name is not known yet."
   },
-  "pairedDevicesPairingFailed": "Pairing failed",
-  "@pairedDevicesPairingFailed": {
-    "description": "Error message when pairing with a code or QR fails."
+  "playersLinkFailed": "Couldn't link the players. Check the code, and that Mydia Player is open on the other device.",
+  "@playersLinkFailed": {
+    "description": "Error when linking with a code or a QR code failed."
   },
-  "pairedDevicesOfferFailed": "Couldn't start pairing. Check your connection and try again.",
-  "@pairedDevicesOfferFailed": {
-    "description": "Error message when this device cannot start offering a pairing code and QR code."
+  "playersCodeFailed": "Couldn't get a code. Check your connection and try again.",
+  "@playersCodeFailed": {
+    "description": "Error when this device could not make a code for another player to enter."
   },
-  "pairedDevicesQrOnlyInstructions": "The pairing code is unavailable right now. Scan this QR code on your other device:",
-  "@pairedDevicesQrOnlyInstructions": {
-    "description": "Instructions shown above the QR code alone, when the pairing code could not be published and can only be used through the QR code."
+  "playersQrOnlyInstructions": "The code is unavailable right now. Scan this QR code on your other device:",
+  "@playersQrOnlyInstructions": {
+    "description": "Shown above the QR code when no typed code can be offered."
   },
-  "pairedDevicesListSection": "Paired devices",
-  "@pairedDevicesListSection": {
-    "description": "Section header for the list of paired devices."
+  "connectionsPlayers": "Your other players",
+  "@connectionsPlayers": {
+    "description": "Section header on the Servers & devices screen above the viewer's other devices running Mydia Player. A player here is the app, not a person."
   },
   "connectionsEyebrow": "Your setup",
   "@connectionsEyebrow": {
@@ -2786,18 +2802,18 @@
       }
     }
   },
-  "connectionsSyncedWith": "{count, plural, one{Synced with {count} device} other{Synced with {count} devices}}",
-  "@connectionsSyncedWith": {
-    "description": "Footer of the Servers & devices card: how many other devices this one syncs watch progress with.",
+  "connectionsLinkedWith": "{count, plural, one{Linked with {count} player} other{Linked with {count} players}}",
+  "@connectionsLinkedWith": {
+    "description": "Footer of the Servers & devices card: how many of the viewer's other Mydia Players are linked.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "connectionsNotPaired": "Not paired",
-  "@connectionsNotPaired": {
-    "description": "Footer of the Servers & devices card when this device is not paired with any other device."
+  "connectionsNotLinked": "Not linked to your other players",
+  "@connectionsNotLinked": {
+    "description": "Footer of the Servers & devices card when no other Mydia Player is linked."
   },
   "connectionsShowCode": "Show code on this device",
   "@connectionsShowCode": {
@@ -2807,17 +2823,17 @@
   "@connectionsEnterCode": {
     "description": "Button that opens the pair device sheet in enter mode, to type or scan the code another device shows."
   },
-  "connectionsEmptyFooter": "Add your other servers and sync progress across devices",
-  "@connectionsEmptyFooter": {
-    "description": "Footer of the Servers & devices card when there are no servers and no paired devices."
+  "connectionsStartFooter": "Connect a media server or add your own folders",
+  "@connectionsStartFooter": {
+    "description": "Footer of the Servers & devices card when nothing is added and no player is linked."
   },
-  "connectionsAddServerGhost": "Add a server",
-  "@connectionsAddServerGhost": {
-    "description": "Label under the dashed placeholder node in the Servers & devices diagram when no server is saved."
+  "connectionsAddMediaGhost": "Add media",
+  "@connectionsAddMediaGhost": {
+    "description": "Label of the empty placeholder in the Servers & devices diagram when nothing has been added."
   },
-  "connectionsPairDeviceGhost": "Sync a device",
-  "@connectionsPairDeviceGhost": {
-    "description": "Label under the dashed placeholder node in the Servers & devices diagram when no device is paired."
+  "connectionsLinkPlayerGhost": "Link a player",
+  "@connectionsLinkPlayerGhost": {
+    "description": "Label of the empty placeholder in the Servers & devices diagram when no other Mydia Player is linked."
   },
   "connectionsMoreNodes": "+{count}",
   "@connectionsMoreNodes": {
@@ -2901,33 +2917,104 @@
       }
     }
   },
-  "connectionsDevicesHint": "Watch progress syncs between these",
-  "@connectionsDevicesHint": {
-    "description": "Hint beside the Paired devices header on the Servers & devices screen."
+  "connectionsPlayersHint": "Linked players share their folders and network shares, and the progress in them.",
+  "@connectionsPlayersHint": {
+    "description": "Hint under the Your other players header on the Servers & devices screen."
   },
-  "connectionsPairCta": "Sync another Mydia Player",
-  "@connectionsPairCta": {
-    "description": "Title of the card on the Servers & devices screen that invites the viewer to link Mydia Player on another phone, TV or computer, so watch progress and pins sync between them. Also the title of the sheet those buttons open. Not casting, and not adding a server."
+  "connectionsLinkCta": "Link another Mydia Player",
+  "@connectionsLinkCta": {
+    "description": "Title of the card on the Servers & devices screen that links Mydia Player on another device, and of the sheet its buttons open. Not casting, and not adding a server."
   },
-  "connectionsPairCtaBody": "Keeps watch progress and pins in step across your phone, TV and computer for Plex, Jellyfin, Stash and Files. Not needed for Mydia servers: they do this on their own.",
-  "@connectionsPairCtaBody": {
-    "description": "Body of the Sync another Mydia Player card, above its two buttons (show a code on this device, or enter the code another device shows). Says pairing is only for servers other than Mydia, because a Mydia server already keeps progress in step across devices."
+  "connectionsLinkCtaBody": "Watch each other's folders and network shares, with progress kept in step. Not needed for media servers: they keep your progress themselves.",
+  "@connectionsLinkCtaBody": {
+    "description": "Body of the Link another Mydia Player card, above its two buttons."
   },
-  "connectionsMydiaServers": "Mydia servers",
-  "@connectionsMydiaServers": {
-    "description": "Header of the first section on the Servers & devices screen, listing the saved Mydia servers. Mydia is a product name and stays untranslated."
+  "connectionsLinkCtaShortBody": "Only for sharing folders and network shares between your devices",
+  "@connectionsLinkCtaShortBody": {
+    "description": "One line under Link another Mydia Player when the viewer has no folders, network shares or linked players."
   },
-  "connectionsMydiaServersHint": "Recommended. Your progress follows you to every device you sign in on.",
-  "@connectionsMydiaServersHint": {
-    "description": "Hint under the Mydia servers header on the Servers & devices screen: a Mydia server is the preferred way to use the player, because it keeps watch progress in step across devices without pairing."
+  "connectionsPlayerShares": "Shares {libraries}",
+  "@connectionsPlayerShares": {
+    "description": "On another player's card: the folder libraries it lends this device, separated by commas.",
+    "placeholders": {
+      "libraries": {
+        "type": "String"
+      }
+    }
   },
-  "connectionsOtherServers": "Other servers",
-  "@connectionsOtherServers": {
-    "description": "Header of the section on the Servers & devices screen listing saved servers that are not Mydia (Plex, Jellyfin, Stash, Files)."
+  "playersLinkExplainsShare": "Your players can browse and stream each other's folders and network shares while the device that has them is on with Mydia Player open. Nothing is copied. Hidden ones are not shared.",
+  "@playersLinkExplainsShare": {
+    "description": "First point of what linking does, on the sheet that links another player."
+  },
+  "playersLinkExplainsProgress": "Watch progress and match fixes for those files stay in step.",
+  "@playersLinkExplainsProgress": {
+    "description": "Second point of what linking does. A match fix is a correction the viewer made to which movie or show a file is."
+  },
+  "playersLinkExplainsControl": "Your players can control what plays on each other. If you use cloud backup, they can use the same one.",
+  "@playersLinkExplainsControl": {
+    "description": "Third point of what linking does."
+  },
+  "playersLinkSharesHere": "This device will share: {libraries}",
+  "@playersLinkSharesHere": {
+    "description": "On the sheet that links another player: the folder libraries on this device the others will see, separated by commas.",
+    "placeholders": {
+      "libraries": {
+        "type": "String"
+      }
+    }
+  },
+  "playersEnterNote": "Not the code a Mydia server shows. To connect a server, use Add media.",
+  "@playersEnterNote": {
+    "description": "Under the code field on the sheet that links another player."
+  },
+  "connectionsMediaServers": "Media servers",
+  "@connectionsMediaServers": {
+    "description": "Section header on the Servers & devices screen above Mydia, Plex, Jellyfin and Stash servers."
+  },
+  "connectionsMediaServersHint": "Stream from these. Each one keeps your watch progress, so it follows you to every device you sign in on.",
+  "@connectionsMediaServersHint": {
+    "description": "Hint under the Media servers header on the Servers & devices screen."
+  },
+  "connectionsFolders": "Folders & network shares",
+  "@connectionsFolders": {
+    "description": "Section header on the Servers & devices screen above local folders and SMB, WebDAV and S3 storage."
+  },
+  "connectionsFoldersHint": "Mydia Player organizes these files itself. Progress stays on this device unless you link your other players.",
+  "@connectionsFoldersHint": {
+    "description": "Hint under the Folders & network shares header on the Servers & devices screen, when no other player is linked."
+  },
+  "connectionsFoldersHintLinked": "Mydia Player organizes these files itself. Your linked players can watch them, and progress is shared.",
+  "@connectionsFoldersHintLinked": {
+    "description": "Hint under the Folders & network shares header on the Servers & devices screen, when another player is linked."
+  },
+  "connectionsLocalFolders": "Local folders",
+  "@connectionsLocalFolders": {
+    "description": "Names the library made of folders on a device, as opposed to a network share."
+  },
+  "connectionsChipShared": "Shared with your players",
+  "@connectionsChipShared": {
+    "description": "Chip on a folder or network share: the viewer's linked players can watch it."
+  },
+  "connectionsChipNotShared": "Hidden, not shared",
+  "@connectionsChipNotShared": {
+    "description": "Chip on a hidden folder or network share: the viewer's linked players cannot see it."
+  },
+  "connectionsFolderCount": "{count, plural, one{{count} folder library} other{{count} folder libraries}}",
+  "@connectionsFolderCount": {
+    "description": "Footer of the Servers & devices card when only folders and network shares are added.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "connectionsAddMydiaServerGhost": "Add a Mydia server",
   "@connectionsAddMydiaServerGhost": {
     "description": "Placeholder card in the Mydia servers section of the Servers & devices screen when no Mydia server is saved. Tapping it opens the Mydia sign-in form."
+  },
+  "connectionsRecommended": "Recommended",
+  "@connectionsRecommended": {
+    "description": "Under the Add a Mydia server placeholder."
   },
   "connectionsChipDirect": "Direct connection",
   "@connectionsChipDirect": {
@@ -2954,17 +3041,17 @@
       }
     }
   },
-  "connectionsLeaveGroup": "Leave sync group",
-  "@connectionsLeaveGroup": {
-    "description": "Footer link on the Servers & devices screen that stops syncing watch progress with the paired devices, after a confirmation."
+  "connectionsUnlinkDevice": "Unlink this device",
+  "@connectionsUnlinkDevice": {
+    "description": "Button on the Servers & devices screen that unlinks this device from all the viewer's other players."
   },
-  "backupSectionTitle": "Backup & sync",
-  "@backupSectionTitle": {
-    "description": "Header of the end-to-end encrypted cloud backup section on the Servers & devices screen."
+  "backupTitle": "Backup",
+  "@backupTitle": {
+    "description": "Title of the cloud backup section in Settings."
   },
   "backupSectionHint": "Encrypted on this device. Only your devices and your recovery key can read it.",
   "@backupSectionHint": {
-    "description": "Hint under the Backup & sync header explaining who can read the cloud backup."
+    "description": "Hint under the Backup header explaining who can read the cloud backup."
   },
   "backupSwitchLabel": "Back up to the cloud",
   "@backupSwitchLabel": {
@@ -3011,13 +3098,13 @@
   "@backupRemoved": {
     "description": "Shown when another device removed this one from the cloud backup or deleted the backup."
   },
-  "backupJoinedNotice": "This device is now backed up with your group",
-  "@backupJoinedNotice": {
-    "description": "One-time notice after pairing added this device to the group's cloud backup."
+  "backupJoinedLinkedNotice": "This device now backs up together with your linked players",
+  "@backupJoinedLinkedNotice": {
+    "description": "Notice after linking a player that also put this device in the shared cloud backup."
   },
   "backupJoinedNoticeOpen": "View",
   "@backupJoinedNoticeOpen": {
-    "description": "Action on the 'now backed up with your group' toast that shows the Backup & sync section."
+    "description": "Action on the 'now backed up with your group' toast that shows the Backup section."
   },
   "backupJoinedNoticeDismiss": "Got it",
   "@backupJoinedNoticeDismiss": {
@@ -3064,7 +3151,7 @@
   },
   "backupPendingRemoval": "{device} was removed from your devices but can still read your backup",
   "@backupPendingRemoval": {
-    "description": "Warning in Backup & sync after a paired device was revoked: it is still in the cloud backup until removed with the Remove button next to it.",
+    "description": "Warning in Backup after a paired device was revoked: it is still in the cloud backup until removed with the Remove button next to it.",
     "placeholders": {
       "device": {
         "type": "String"
@@ -3091,9 +3178,9 @@
   "@backupRegenerateConfirmBody": {
     "description": "Body of the confirmation before replacing the backup recovery key."
   },
-  "backupNoKeyOnDevice": "This device joined by pairing, so it doesn't hold the recovery key. If you lost it, generate a new one here.",
-  "@backupNoKeyOnDevice": {
-    "description": "Shown instead of 'Show recovery key' on a device that joined the backup by pairing."
+  "backupNoKeyLinked": "This device joined the backup when you linked it, so it doesn't hold the recovery key. If you lost it, generate a new one here.",
+  "@backupNoKeyLinked": {
+    "description": "Shown in the backup section on a device that joined the backup by being linked to another player."
   },
   "backupKeyMismatch": "The recovery key on this device no longer works. It was replaced on another device.",
   "@backupKeyMismatch": {
@@ -3101,7 +3188,7 @@
   },
   "backupUnsavedKey": "Your recovery key was replaced. Save the new one.",
   "@backupUnsavedKey": {
-    "description": "Backup & sync row shown when a new recovery key replaced the old one but the user never pressed Done on the sheet showing it (for example, the app closed first)."
+    "description": "Backup row shown when a new recovery key replaced the old one but the user never pressed Done on the sheet showing it (for example, the app closed first)."
   },
   "backupUnsavedKeyShow": "Show",
   "@backupUnsavedKeyShow": {
@@ -3133,11 +3220,11 @@
   },
   "backupIdleNotice": "A backup that goes 180 days without a change is deleted.",
   "@backupIdleNotice": {
-    "description": "Note in the Backup & sync section about the backup service's retention."
+    "description": "Note in the Backup section about the backup service's retention."
   },
   "backupManage": "Manage backup",
   "@backupManage": {
-    "description": "Row in the Backup & sync section that expands to show the devices in the backup, the recovery key, moving and deleting the backup."
+    "description": "Row in the Backup section that expands to show the devices in the backup, the recovery key, moving and deleting the backup."
   },
   "backupManageDevices": "{count, plural, one{{count} device} other{{count} devices}}",
   "@backupManageDevices": {
@@ -3152,21 +3239,21 @@
   "@backupVaultChoiceTitle": {
     "description": "Title of the dialog shown when a device that already had its own backup joins a group with another one."
   },
-  "backupVaultChoiceBody": "This device had its own backup when it joined your group. Its data stays on it either way.",
-  "@backupVaultChoiceBody": {
-    "description": "Body of the dialog that asks which of two backups this device keeps."
+  "backupVaultChoiceLinkedBody": "This device already had its own backup when you linked it. Its data stays on it either way.",
+  "@backupVaultChoiceLinkedBody": {
+    "description": "Body of the dialog asking which of two backups this device keeps after it was linked to another player."
   },
   "backupVaultChoiceKeepCurrent": "Keep this device's backup",
   "@backupVaultChoiceKeepCurrent": {
     "description": "Choice that keeps the backup this device already had."
   },
-  "backupVaultChoiceSwitch": "Switch to the group's backup",
-  "@backupVaultChoiceSwitch": {
-    "description": "Choice that moves this device into its group's backup."
+  "backupVaultChoiceSwitchLinked": "Switch to your linked players' backup",
+  "@backupVaultChoiceSwitchLinked": {
+    "description": "Button of the dialog asking which of two backups this device keeps."
   },
   "backupVaultChoicePending": "This device is in two backups",
   "@backupVaultChoicePending": {
-    "description": "Row in Backup & sync while the viewer has not chosen which backup to keep."
+    "description": "Row in Backup while the viewer has not chosen which backup to keep."
   },
   "backupVaultChoiceOpen": "Choose",
   "@backupVaultChoiceOpen": {
@@ -3263,9 +3350,9 @@
       }
     }
   },
-  "backupRestoreMergeNote": "It is merged with what is already on this device, and this device joins the backup. To sync with your other devices directly again, pair it with them.",
-  "@backupRestoreMergeNote": {
-    "description": "Explains what confirming a restore does."
+  "backupRestoreMergeLinkNote": "It is merged with what is already on this device, and this device joins the backup. To share folders with your other players again, link them.",
+  "@backupRestoreMergeLinkNote": {
+    "description": "Note on the restore screen before a backup is restored."
   },
   "backupRestoreConfirm": "Restore",
   "@backupRestoreConfirm": {

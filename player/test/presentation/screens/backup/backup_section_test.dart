@@ -327,7 +327,7 @@ void main() {
     final fake = _enabled()..joinedNoticeNotifier.value = true;
     await _pump(tester, fake);
     expect(
-      find.text('This device is now backed up with your group'),
+      find.text('This device now backs up together with your linked players'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('backup-joined-notice-dismiss')));

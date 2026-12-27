@@ -9,7 +9,7 @@ import 'package:player/presentation/screens/connections/backup_section.dart';
 import '../../../test_utils/toast_harness.dart';
 import 'fake_backup_controller.dart';
 
-/// Pumps Backup & sync over [controller], signing in to Google with
+/// Pumps Backup over [controller], signing in to Google with
 /// [google] (none when null).
 Future<void> pumpBackupSection(
   WidgetTester tester,

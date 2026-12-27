@@ -38,7 +38,7 @@ class AddSourceScreen extends ConsumerWidget {
     void open(String location) => context.push(location);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.sourcesAddTitle)),
+      appBar: AppBar(title: Text(l10n.sourcesAddMediaTitle)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
@@ -48,8 +48,9 @@ class AddSourceScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // No label: it would only repeat the row's own title.
-                  SettingsCard(
+                  SettingsSection(
+                    label: l10n.sourcesAddSectionServers,
+                    footer: l10n.sourcesAddServersNote,
                     children: [
                       SettingsRow.navigation(
                         key: const Key('add-source-mydia'),
@@ -60,12 +61,6 @@ class AddSourceScreen extends ConsumerWidget {
                         onTap: () => open('/sources/add/mydia'),
                         autofocus: remote,
                       ),
-                    ],
-                  ),
-                  _gap,
-                  SettingsSection(
-                    label: l10n.sourcesAddSectionServers,
-                    children: [
                       SettingsRow.navigation(
                         key: const Key('add-source-plex'),
                         title: 'Plex', // l10n-ignore: product name
@@ -88,7 +83,8 @@ class AddSourceScreen extends ConsumerWidget {
                   ),
                   _gap,
                   SettingsSection(
-                    label: l10n.sourcesAddSectionFiles,
+                    label: l10n.sourcesAddSectionFolders,
+                    footer: l10n.sourcesAddFoldersNote,
                     children: [
                       if (foldersSupported ?? localFoldersSupported)
                         SettingsRow.navigation(
@@ -152,7 +148,7 @@ class ConnectOtherServerButton extends StatelessWidget {
       key: const Key('connect-other-server'),
       onPressed: () => context.push('/sources/add'),
       icon: const Icon(Icons.add_link),
-      label: Text(context.l10n.sourcesConnectOtherServer),
+      label: Text(context.l10n.sourcesConnectWithoutMydia),
     );
   }
 }

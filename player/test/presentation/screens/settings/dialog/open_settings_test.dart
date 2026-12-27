@@ -396,7 +396,7 @@ void main() {
     expect(nav.instanceRemoved, returnsNormally);
   });
 
-  testWidgets('a toast asking for Backup & sync after the dialog closed is a '
+  testWidgets('a toast asking for Backup after the dialog closed is a '
       'no-op', (tester) async {
     await pumpApp(tester, dialog: true, initial: SettingsCategory.connections);
     await open(tester);
@@ -413,7 +413,7 @@ void main() {
     expect(nav.openPairedDevices, returnsNormally);
   });
 
-  testWidgets('a toast asking for Backup & sync while the dialog closes is a '
+  testWidgets('a toast asking for Backup while the dialog closes is a '
       'no-op', (tester) async {
     await pumpApp(tester, dialog: true, initial: SettingsCategory.connections);
     await open(tester);
@@ -433,9 +433,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a Backup & sync request maps to the backup category', (
-    tester,
-  ) async {
+  testWidgets('a Backup request maps to the backup category', (tester) async {
     await pumpApp(tester, dialog: true);
     final context = tester.element(find.text('open'));
     expect(openSettingsForRoute(context, backupRequestLocation()), isTrue);
@@ -510,9 +508,7 @@ void main() {
     expect(devices.top, greaterThanOrEqualTo(dialog.top));
   });
 
-  testWidgets('Backup & sync has its own pane; openBackup selects it', (
-    tester,
-  ) async {
+  testWidgets('Backup has its own pane; openBackup selects it', (tester) async {
     await pumpApp(tester, dialog: true);
     await open(tester);
     expect(selected(tester), SettingsCategory.playback);
