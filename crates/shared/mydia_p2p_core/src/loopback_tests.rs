@@ -173,6 +173,37 @@ async fn a_dropped_reply_answers_at_once() {
     assert!(started.elapsed() < RESPONSE_TIMEOUT);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_closes_with_its_connection() {
+    let (server, server_id, client, _) = connected_pair().await;
+    let events = server.event_rx.clone();
+    let asking = tokio::spawn(async move {
+        let answer = client
+            .send_request(server_id, MydiaRequest::Custom(vec![1]))
+            .await;
+        (client, answer)
+    });
+    let reply = {
+        let mut events = events.lock().await;
+        loop {
+            if let Some(Event::RequestReceived { reply, .. }) = events.recv().await {
+                break reply;
+            }
+        }
+    };
+    assert!(!reply.is_closed());
+
+    asking.abort();
+    drop(asking);
+    // Well inside even the shortened answer timeout.
+    wait_until(
+        || async { reply.is_closed() },
+        RESPONSE_TIMEOUT / 2,
+        "the reply to close with its connection",
+    )
+    .await;
+}
+
 /// The app always hears of a peer before the peer's first request.
 #[tokio::test(flavor = "multi_thread")]
 async fn connected_comes_before_the_first_request() {
@@ -250,13 +281,18 @@ async fn a_panic_while_serving_costs_one_connection() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_external_address_is_published() {
     let (host, _) = Host::new_offline(test_config());
-    let before = wait_for_addr(&host).await;
+    // Taken in before `Ready` goes out, the address would be in that instead.
+    let mut events = host.event_rx.lock().await;
+    let before = loop {
+        if let Some(Event::Ready { node_addr }) = events.recv().await {
+            break node_addr;
+        }
+    };
     assert!(!before.contains("203.0.113.7"));
 
     host.add_external_ip("203.0.113.7".parse().unwrap()).await;
 
     let announced = tokio::time::timeout(Duration::from_secs(10), async {
-        let mut events = host.event_rx.lock().await;
         loop {
             if let Some(Event::AddressChanged { node_addr }) = events.recv().await {
                 if node_addr.contains("203.0.113.7") {

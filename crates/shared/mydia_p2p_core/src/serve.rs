@@ -81,6 +81,9 @@ impl ProtocolHandler for Handler {
     ) -> Result<Connection, AcceptError> {
         // Paired with the client's "Dial to ... connected in" line, this splits
         // a launch's connect time between the relay path and the handshake.
+        self.0
+            .handshakes_started
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let started = runtime::time::Instant::now();
         let remote_addr = accepting.remote_addr();
         let conn = accepting.await?;
@@ -245,8 +248,18 @@ async fn respond(mut send: SendStream, response: MydiaResponse) {
 
 /// Waits for the app's answer to one request and sends it. The clock starts
 /// when the request is queued, so time a slow app takes to pick it up counts.
-async fn respond_later(send: SendStream, answer: oneshot::Receiver<MydiaResponse>, peer: String) {
-    let response = match runtime::time::timeout(RESPONSE_TIMEOUT, answer).await {
+/// Gives up with the connection, which is what closes the [`Reply`] then.
+async fn respond_later(
+    conn: Connection,
+    send: SendStream,
+    answer: oneshot::Receiver<MydiaResponse>,
+    peer: String,
+) {
+    let answered = tokio::select! {
+        answered = runtime::time::timeout(RESPONSE_TIMEOUT, answer) => answered,
+        _ = conn.closed() => return,
+    };
+    let response = match answered {
         Ok(Ok(response)) => response,
         Ok(Err(_)) => {
             tracing::warn!("The host app took no request from {peer}");
@@ -343,7 +356,7 @@ async fn accept_streams(conn: &Connection, queue: &mpsc::Sender<Event>) {
                         request,
                         reply,
                     });
-                    runtime::spawn(respond_later(send, answer, peer.clone()));
+                    runtime::spawn(respond_later(conn.clone(), send, answer, peer.clone()));
                 }
             }
         }

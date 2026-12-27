@@ -1328,14 +1328,17 @@ type PeerFileRoute = Arc<dyn Fn(String, HlsRequest, HlsResponder) + Send + Sync>
 ///
 /// Not `Default`: `flutter_rust_bridge` would export that to Dart.
 struct PendingReplies {
-    next_id: AtomicU64,
     replies: std::sync::Mutex<HashMap<String, Reply>>,
 }
+
+/// Counts for every host in the process. Dart answers through whichever host is
+/// current, so an answer meant for one that was replaced must find no request
+/// here: it could carry a secret to another peer.
+static NEXT_REPLY_ID: AtomicU64 = AtomicU64::new(0);
 
 impl PendingReplies {
     fn new() -> Arc<Self> {
         Arc::new(Self {
-            next_id: AtomicU64::new(0),
             replies: std::sync::Mutex::new(HashMap::new()),
         })
     }
@@ -1348,7 +1351,7 @@ impl PendingReplies {
 
     /// Keep `reply` until Dart answers, and drop those that stopped waiting.
     fn insert(&self, reply: Reply) -> String {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed).to_string();
+        let id = NEXT_REPLY_ID.fetch_add(1, Ordering::Relaxed).to_string();
         let mut replies = self.lock();
         replies.retain(|_, reply| !reply.is_closed());
         replies.insert(id.clone(), reply);
@@ -2879,6 +2882,19 @@ mod event_dispatcher_tests {
                 Ok(MydiaResponse::Error("unsupported_request_type".to_string()))
             );
         });
+    }
+
+    /// As after a relay change: the answer to a request the old host took
+    /// arrives once a new host has requests of its own.
+    #[test]
+    fn an_answer_for_a_replaced_host_reaches_nobody() {
+        let (old, new) = (PendingReplies::new(), PendingReplies::new());
+        let old_id = old.insert(Reply::new().0);
+        let (reply, mut answer) = Reply::new();
+        new.insert(reply);
+
+        assert!(new.respond(&old_id, MydiaResponse::Pong).is_err());
+        assert!(answer.try_recv().is_err());
     }
 
     #[test]

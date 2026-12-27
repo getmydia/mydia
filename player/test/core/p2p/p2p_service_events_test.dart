@@ -28,6 +28,21 @@ class _FakeHost extends Fake implements P2PHost {
     if (error != null) throw error;
     return const FlutterGraphQLResponse(data: '{"ok": true}');
   }
+
+  @override
+  Future<HlsStreamHandle> openHlsStream({
+    required String peer,
+    required FlutterHlsRequest req,
+  }) async => _FakeStream();
+}
+
+class _FakeStream extends Fake implements HlsStreamHandle {
+  @override
+  FlutterHlsResponseHeader header() => FlutterHlsResponseHeader(
+    status: 206,
+    contentType: 'video/mp4',
+    contentLength: BigInt.zero,
+  );
 }
 
 void main() {
@@ -55,6 +70,19 @@ void main() {
       service.debugHostEvent('connection_type_changed:$_server:direct');
       service.debugHostEvent('connection_type_changed:$_player:relay');
       expect(service.status.peerConnectionType, P2pConnectionType.direct);
+    });
+
+    test('stays the server\'s while a player serves a shared file', () async {
+      await ask(_server);
+      service
+        ..debugHostEvent('connected:$_server:relay')
+        ..debugHostEvent('connected:$_player:direct');
+      await service.openRangeStream(
+        peer: _player,
+        sessionId: 'peerfile:local',
+        path: 'file',
+      );
+      expect(service.status.peerConnectionType, P2pConnectionType.relay);
     });
 
     test('is none once the server is gone, whoever else is there', () async {

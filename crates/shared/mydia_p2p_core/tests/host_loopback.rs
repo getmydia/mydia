@@ -48,9 +48,15 @@ fn a_connection_outlives_the_runtime_it_was_dialled_from() {
         client.dial(server_addr).await.expect("dial should succeed");
     });
 
+    #[cfg(feature = "test-introspection")]
+    let dials = client.debug_dial_count();
+
     let response = runtime()
         .block_on(client.send_request(server_id, MydiaRequest::Ping))
         .expect("ping returned an error");
     assert_eq!(response, MydiaResponse::Pong);
     assert_eq!(client.get_network_stats().connected_peers, 1);
+    // A request redials when it has to, which would hide a lost connection.
+    #[cfg(feature = "test-introspection")]
+    assert_eq!(client.debug_dial_count(), dials);
 }

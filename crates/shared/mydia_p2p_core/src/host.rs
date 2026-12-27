@@ -204,6 +204,9 @@ pub(crate) struct Node {
     announcements: mpsc::UnboundedSender<Announcement>,
     /// How many connects were started, for the tests that count them.
     dials_started: std::sync::atomic::AtomicU64,
+    /// How many incoming handshakes were begun, for the test that stalls one.
+    #[cfg(feature = "host")]
+    pub(crate) handshakes_started: std::sync::atomic::AtomicU64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -483,6 +486,8 @@ async fn bind(
         events,
         announcements,
         dials_started: std::sync::atomic::AtomicU64::new(0),
+        #[cfg(feature = "host")]
+        handshakes_started: std::sync::atomic::AtomicU64::new(0),
     })
 }
 
@@ -728,6 +733,18 @@ impl Host {
     /// Get this node's ID
     pub fn node_id(&self) -> &str {
         &self.node_id
+    }
+
+    /// How many incoming handshakes this host has begun, finished or not.
+    /// Test-only.
+    #[cfg(all(feature = "test-introspection", feature = "host"))]
+    pub fn debug_handshake_count(&self) -> u64 {
+        match &*self.phase.borrow() {
+            Phase::Running { node, .. } => node
+                .handshakes_started
+                .load(std::sync::atomic::Ordering::Relaxed),
+            _ => 0,
+        }
     }
 
     /// How many connects this host has started. Test-only.

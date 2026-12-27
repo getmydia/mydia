@@ -10,6 +10,7 @@ import 'package:player/core/p2p/p2p_range_stream.dart';
 import 'package:player/native/lib.dart';
 
 import '../logging/log_sink.dart';
+import 'media_route.dart';
 import 'relay_list.dart';
 import 'watched_peers.dart';
 
@@ -1097,7 +1098,10 @@ class P2pService {
     String? authToken,
   }) async {
     final host = await _requireHost();
-    _useServer(peer);
+    // A shared file comes from another player, not from a server.
+    if (!sessionId.startsWith(MediaRoutes.peerFileSessionPrefix)) {
+      _useServer(peer);
+    }
 
     final sw = Stopwatch()..start();
     final handle = await host.openHlsStream(
