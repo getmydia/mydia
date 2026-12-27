@@ -116,15 +116,12 @@ async fn listen() {
     while let Some(event) = rx.recv().await {
         match event {
             Event::Ready { node_addr } => println!("PEER_JSON={node_addr}"),
-            Event::RequestReceived { request_id, .. } => {
+            Event::RequestReceived { reply, .. } => {
                 // REPLY_DELAY_MS mimics the Elixir round trip the real server
                 // takes before answering.
-                let host = Arc::clone(&host);
                 tokio::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_millis(reply_delay_ms)).await;
-                    let _ = host
-                        .send_response(request_id, mydia_p2p_core::MydiaResponse::Custom(vec![2]))
-                        .await;
+                    reply.send(mydia_p2p_core::MydiaResponse::Custom(vec![2]));
                 });
             }
             _ => {}

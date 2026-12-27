@@ -74,12 +74,11 @@ fn variables(raw: Option<&str>) -> async_graphql::Variables {
 }
 
 /// How the peer is connected, for the resolvers' relay limits.
-fn connection(connection_type: Option<PeerConnectionType>) -> PeerConnection {
+fn connection(connection_type: PeerConnectionType) -> PeerConnection {
     match connection_type {
-        Some(PeerConnectionType::Direct) => PeerConnection::Direct,
-        Some(PeerConnectionType::Relay) => PeerConnection::Relay,
-        Some(PeerConnectionType::Mixed) => PeerConnection::Mixed,
-        Some(PeerConnectionType::None) | None => PeerConnection::Unknown,
+        PeerConnectionType::Direct => PeerConnection::Direct,
+        PeerConnectionType::Relay => PeerConnection::Relay,
+        PeerConnectionType::None => PeerConnection::Unknown,
     }
 }
 

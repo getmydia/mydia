@@ -13,7 +13,6 @@ enum ConnectionKind {
   server,
   direct,
   relay,
-  mixed,
   reconnecting,
   connecting,
 }
@@ -54,10 +53,6 @@ class ConnectionSummary {
       ),
       P2pConnectionType.relay => const ConnectionSummary(
         kind: ConnectionKind.relay,
-        tone: ConnectionTone.caution,
-      ),
-      P2pConnectionType.mixed => const ConnectionSummary(
-        kind: ConnectionKind.mixed,
         tone: ConnectionTone.caution,
       ),
       P2pConnectionType.none =>

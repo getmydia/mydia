@@ -684,7 +684,6 @@ extension AppFormatters on AppLocalizations {
     ConnectionKind.server => connectionServerLabel,
     ConnectionKind.direct => connectionDirectLabel,
     ConnectionKind.relay => connectionRelayLabel,
-    ConnectionKind.mixed => connectionMixedLabel,
     ConnectionKind.reconnecting => connectionReconnectingLabel,
     ConnectionKind.connecting => connectionConnectingLabel,
   };
@@ -694,7 +693,6 @@ extension AppFormatters on AppLocalizations {
     ConnectionKind.server => connectionServerDetail,
     ConnectionKind.direct => connectionDirectDetail,
     ConnectionKind.relay => connectionRelayDetail,
-    ConnectionKind.mixed => connectionMixedDetail,
     ConnectionKind.reconnecting => connectionReconnectingDetail,
     ConnectionKind.connecting => connectionConnectingDetail,
   };

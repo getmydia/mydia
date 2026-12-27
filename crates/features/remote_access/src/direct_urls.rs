@@ -1,6 +1,6 @@
 //! This instance's direct addresses (`Mydia.RemoteAccess.DirectUrls`): the
-//! LAN and public IPv4 addresses, as sslip.io URLs for players and as extra
-//! direct paths in the p2p node address.
+//! LAN and public IPv4 addresses, as sslip.io URLs for players. The public one
+//! also goes into the p2p node address.
 
 use std::collections::HashSet;
 use std::net::Ipv4Addr;
@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use mydia_config::{Config, ServerConfig};
 use mydia_net::Client;
-use serde_json::{Value, json};
 
 /// Public IP lookup services, tried in order (all `:direct` in Elixir).
 const IP_SERVICES: &[&str] = &[
@@ -107,17 +106,6 @@ pub async fn public_ip(net: &Client, enabled: bool) -> Option<Ipv4Addr> {
     None
 }
 
-/// Local then public addresses, without duplicates (`detect_all_ips/0`).
-pub async fn detect_all_ips(net: &Client, settings: &DirectUrlSettings) -> Vec<Ipv4Addr> {
-    let mut ips = local_ips();
-    if let Some(ip) = public_ip(net, settings.public_ip_enabled).await
-        && !ips.contains(&ip)
-    {
-        ips.push(ip);
-    }
-    ips
-}
-
 /// `http(s)://a-b-c-d.sslip.io:port`.
 pub fn sslip_url(ip: Ipv4Addr, scheme: &str, port: u16) -> String {
     let [a, b, c, d] = ip.octets();
@@ -155,56 +143,9 @@ pub async fn detect_all(net: &Client, settings: &DirectUrlSettings) -> Vec<Strin
     urls
 }
 
-/// Adds `ips` to a node address (iroh `EndpointAddr` JSON) as direct paths
-/// on the port of its first IPv4 path, skipping addresses it already has
-/// (`P2p.Server.enrich_node_addr/1`). Anything unexpected returns it as is.
-pub fn enrich_node_addr(node_addr: &str, ips: &[Ipv4Addr]) -> String {
-    let Ok(Value::Object(mut addr)) = serde_json::from_str::<Value>(node_addr) else {
-        return node_addr.to_owned();
-    };
-    let Some(Value::Array(addrs)) = addr.get("addrs") else {
-        return node_addr.to_owned();
-    };
-    let ipv4 = |entry: &Value| {
-        let (ip, port) = entry.get("Ip")?.as_str()?.split_once(':')?;
-        Some((ip.parse::<Ipv4Addr>().ok(), port.parse::<u16>().ok()?))
-    };
-    let Some(port) = addrs.iter().find_map(|e| ipv4(e).map(|(_, port)| port)) else {
-        return node_addr.to_owned();
-    };
-    let existing: HashSet<Ipv4Addr> = addrs.iter().filter_map(|e| ipv4(e)?.0).collect();
-    let mut added = HashSet::new();
-    let extra: Vec<Value> = ips
-        .iter()
-        .filter(|ip| !existing.contains(ip) && added.insert(**ip))
-        .map(|ip| json!({ "Ip": format!("{ip}:{port}") }))
-        .collect();
-    if extra.is_empty() {
-        return node_addr.to_owned();
-    }
-    let mut addrs = addrs.clone();
-    addrs.extend(extra);
-    addr.insert("addrs".to_owned(), Value::Array(addrs));
-    Value::Object(addr).to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn enrich_adds_missing_ips_on_the_iroh_port() {
-        let addr = r#"{"id":"abc","addrs":[{"Relay":"https://r.example/"},{"Ip":"10.0.0.2:51820"},{"Ip":"[::1]:51820"}]}"#;
-        let ips = ["10.0.0.2".parse().unwrap(), "203.0.113.7".parse().unwrap()];
-        let enriched: Value = serde_json::from_str(&enrich_node_addr(addr, &ips)).unwrap();
-        assert_eq!(enriched["id"], "abc");
-        assert_eq!(enriched["addrs"].as_array().unwrap().len(), 4);
-        assert_eq!(enriched["addrs"][3], json!({"Ip": "203.0.113.7:51820"}));
-        // No IPv4 path to take a port from: unchanged.
-        let relay_only = r#"{"id":"abc","addrs":[{"Relay":"https://r.example/"}]}"#;
-        assert_eq!(enrich_node_addr(relay_only, &ips), relay_only);
-        assert_eq!(enrich_node_addr("not json", &ips), "not json");
-    }
 
     #[test]
     fn sslip_urls_and_filtering() {

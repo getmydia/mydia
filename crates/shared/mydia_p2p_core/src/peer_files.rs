@@ -228,7 +228,7 @@ mod tests {
             "encoded {} bytes exceeds budget plus slack",
             encoded.len()
         );
-        assert!(encoded.len() < crate::MAX_RESPONSE_BYTES);
+        assert!(encoded.len() < crate::request::MAX_RESPONSE_BYTES);
         let decoded: crate::MydiaResponse =
             serde_cbor::from_slice(&encoded).expect("deserialize response");
         assert!(matches!(

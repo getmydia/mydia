@@ -9,7 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'lib.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `collect_hls_body`, `format_log_event`, `forwarded_layer`, `from_response`, `init_logging`, `run_event_dispatcher`, `should_forward_log_event`
+// These functions are ignored because they are not marked as `pub`: `collect_hls_body`, `format_log_event`, `forwarded_layer`, `from_response`, `hand_over`, `init_logging`, `insert`, `lock`, `new`, `peer_id`, `respond`, `route`, `run_event_dispatcher`, `should_forward_log_event`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `InboundRequests`, `PendingReplies`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Space on the volume holding `path`, for sizing the playback spool.
@@ -51,13 +52,13 @@ abstract class P2PHost implements RustOpaqueInterface {
   Stream<String> eventStream();
 
   /// Get network statistics.
-  Future<FlutterNetworkStats> getNetworkStats();
+  FlutterNetworkStats getNetworkStats();
 
   /// Get this node's `EndpointAddr` as JSON for sharing.
   Future<String> getNodeAddr();
 
-  /// Initialize a new P2P host with custom relay URLs, in preference
-  /// order. An empty list uses iroh's default relays.
+  /// Initialize a new P2P host with custom relay URLs, added to
+  /// iroh's default ones.
   ///
   /// `keypair_bytes` is the node's raw 32-byte Ed25519 secret. A browser has
   /// no filesystem, so it reads the secret out of IndexedDB and hands it in
@@ -75,6 +76,11 @@ abstract class P2PHost implements RustOpaqueInterface {
 
   /// Forget every grant of `account_id`, for when its index changed.
   Future<void> invalidatePeerFileGrants({required String accountId});
+
+  /// Tell iroh the network may have changed, so it rebinds and looks for
+  /// paths at once. It notices by itself on most systems, but not on
+  /// Android, and calling this for nothing does no harm.
+  Future<void> networkChange();
 
   /// Open an HLS request to a specific peer and return a handle Dart pulls
   /// the body from. Fails if the stream cannot be opened or the server
@@ -128,11 +134,8 @@ abstract class P2PHost implements RustOpaqueInterface {
 
   /// Answer an inbound control request.
   ///
-  /// A successful return means the response was *enqueued* on the host's
-  /// command channel, not that it reached the wire. Task 1 hit this for
-  /// real: a process that exits promptly after this returns can drop an
-  /// in-flight response. Callers that need the answer delivered must keep
-  /// the host alive until the peer's request completes.
+  /// Returning means the answer was handed over, not that it reached the
+  /// peer: keep the host alive until then.
   Future<void> respondToRemoteControl({
     required String requestId,
     required FlutterRemoteControlResponse res,
@@ -209,9 +212,6 @@ enum FlutterConnectionType {
 
   /// Connection via relay server
   relay,
-
-  /// Using both relay and direct paths
-  mixed,
 
   /// No active connection
   none,
@@ -509,12 +509,14 @@ class FlutterLoadContentRequest {
 /// Network statistics for display in the UI
 class FlutterNetworkStats {
   final BigInt connectedPeers;
+
+  /// Whether the home relay is connected right now.
   final bool relayConnected;
 
-  /// The relay URL currently in use (extracted from endpoint address)
+  /// The home relay, connected or not.
   final String? relayUrl;
 
-  /// Connection type for the connected peer (relay vs direct)
+  /// How the most recent connection to any peer reaches it.
   final FlutterConnectionType peerConnectionType;
 
   const FlutterNetworkStats({

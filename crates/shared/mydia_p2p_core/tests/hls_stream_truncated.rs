@@ -14,7 +14,8 @@
 use crate::support;
 
 use mydia_p2p_core::{
-    Event, HlsRequest, HlsResponseHeader, HlsStreamResponse, Host, HostConfig, HLS_PEER_STOPPED,
+    Event, HlsRequest, HlsResponder, HlsResponseHeader, HlsStreamResponse, Host, HostConfig,
+    HLS_PEER_STOPPED,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -52,12 +53,12 @@ fn temp_file(name: &str, len: u64) -> PathBuf {
 }
 
 /// Connects a client to a server, opens a stream and answers its header.
-/// Returns the server, the client (kept alive by the caller), the server's
-/// stream id, the client's response, and the server's event task.
+/// Returns the server and the client (kept alive by the caller), the
+/// server's responder, the client's response, and the server's event task.
 async fn open_stream() -> (
     Arc<Host>,
     Arc<Host>,
-    String,
+    HlsResponder,
     HlsStreamResponse,
     tokio::task::JoinHandle<()>,
 ) {
@@ -69,15 +70,15 @@ async fn open_stream() -> (
     let server_addr = wait_for_addr(&server).await;
     client.dial(server_addr).await.expect("dial failed");
 
-    let (id_tx, id_rx) = tokio::sync::oneshot::channel();
+    let (stream_tx, stream_rx) = tokio::sync::oneshot::channel();
     let events_host = server.clone();
     let events = tokio::spawn(async move {
-        let mut id_tx = Some(id_tx);
+        let mut stream_tx = Some(stream_tx);
         let mut rx = events_host.event_rx.lock().await;
         while let Some(event) = rx.recv().await {
-            if let Event::HlsStreamRequest { stream_id, .. } = event {
-                if let Some(tx) = id_tx.take() {
-                    let _ = tx.send(stream_id);
+            if let Event::HlsStreamRequest { responder, .. } = event {
+                if let Some(tx) = stream_tx.take() {
+                    let _ = tx.send(responder);
                 }
             }
         }
@@ -94,23 +95,20 @@ async fn open_stream() -> (
     let response =
         tokio::spawn(async move { requester.send_hls_request(server_id, request).await });
 
-    let stream_id = id_rx.await.expect("server never saw the stream");
-    server
-        .send_hls_header(
-            stream_id.clone(),
-            HlsResponseHeader {
-                status: 200,
-                content_type: "video/x-matroska".to_string(),
-                content_length: 8 * GIB,
-                content_range: None,
-                cache_control: None,
-            },
-        )
+    let mut responder = stream_rx.await.expect("server never saw the stream");
+    responder
+        .send_header(HlsResponseHeader {
+            status: 200,
+            content_type: "video/x-matroska".to_string(),
+            content_length: 8 * GIB,
+            content_range: None,
+            cache_control: None,
+        })
         .await
-        .expect("send_hls_header failed");
+        .expect("send_header failed");
 
     let response = response.await.unwrap().expect("send_hls_request failed");
-    (server, client, stream_id, response, events)
+    (server, client, responder, response, events)
 }
 
 /// Reads the stream to its end and returns the bytes and the outcome.
@@ -138,13 +136,12 @@ async fn drain(response: HlsStreamResponse) -> (u64, Result<(), String>) {
 /// the first chunk. Neither end may treat that as a complete stream.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_shorter_than_the_range_fails() {
-    let (server, _client, stream_id, response, events) = open_stream().await;
+    let (_server, _client, responder, response, events) = open_stream().await;
     let path = temp_file("hls_stream_short_file", MIB + MIB / 2);
 
     let streaming = {
-        let server = server.clone();
         let path = path.to_string_lossy().into_owned();
-        tokio::spawn(async move { server.stream_file_range(stream_id, path, 0, 3 * MIB).await })
+        tokio::spawn(async move { responder.stream_file_range(path, 0, 3 * MIB).await })
     };
 
     let (received, outcome) = drain(response).await;
@@ -170,13 +167,12 @@ async fn a_file_shorter_than_the_range_fails() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_complete_stream_reports_success() {
     const LEN: u64 = 2 * MIB + 17;
-    let (server, _client, stream_id, response, events) = open_stream().await;
+    let (_server, _client, responder, response, events) = open_stream().await;
     let path = temp_file("hls_stream_complete", LEN);
 
     let streaming = {
-        let server = server.clone();
         let path = path.to_string_lossy().into_owned();
-        tokio::spawn(async move { server.stream_file_range(stream_id, path, 0, LEN).await })
+        tokio::spawn(async move { responder.stream_file_range(path, 0, LEN).await })
     };
 
     let (received, outcome) = drain(response).await;
@@ -191,7 +187,7 @@ async fn a_complete_stream_reports_success() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancelled_stream_reports_failure() {
-    let (_server, _client, _stream_id, response, events) = open_stream().await;
+    let (_server, _client, _responder, response, events) = open_stream().await;
     let HlsStreamResponse {
         mut chunk_rx,
         cancel,
@@ -213,21 +209,18 @@ async fn a_cancelled_stream_reports_failure() {
     events.abort();
 }
 
-/// A host whose own reader (the Elixir storage read) fails after some chunks
-/// aborts the stream. The client must see a failure, not a short body that
-/// looks complete.
+/// A host whose own reader (a storage read) fails after some chunks aborts the
+/// stream. The client must see a failure, not a short body that looks
+/// complete.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_aborted_stream_reports_failure() {
-    let (server, _client, stream_id, response, events) = open_stream().await;
+    let (_server, _client, mut responder, response, events) = open_stream().await;
 
-    server
-        .send_hls_chunk(stream_id.clone(), vec![7u8; 1024])
+    responder
+        .send_chunk(&[7u8; 1024])
         .await
-        .expect("send_hls_chunk failed");
-    server
-        .abort_hls_stream(stream_id.clone())
-        .await
-        .expect("abort_hls_stream failed");
+        .expect("send_chunk failed");
+    responder.abort();
 
     let (received, outcome) = drain(response).await;
     assert!(received <= 1024, "client received {received} bytes");
@@ -235,39 +228,44 @@ async fn an_aborted_stream_reports_failure() {
         outcome.is_err(),
         "client saw a complete stream: {outcome:?}"
     );
-
-    // The worker is gone, so a second abort finds nothing.
-    let again = server.abort_hls_stream(stream_id).await;
-    assert!(again.is_err(), "a second abort found the stream: {again:?}");
     events.abort();
 }
 
-/// An abort ends a stream whose peer has stopped reading, although a write to
-/// it is still waiting.
+/// A handler that panics or is cancelled drops its responder without a word.
+/// QUIC would end that stream normally; the responder must reset it instead.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_abort_ends_a_blocked_write() {
-    let (server, _client, stream_id, _unread, events) = open_stream().await;
+async fn a_dropped_stream_reports_failure() {
+    let (_server, _client, mut responder, response, events) = open_stream().await;
 
-    let writer = server.clone();
-    let id = stream_id.clone();
-    let blocked = tokio::spawn(async move {
-        // More than the client buffers without reading its response.
-        while writer
-            .send_hls_chunk(id.clone(), vec![7u8; 4 << 20])
-            .await
-            .is_ok()
-        {}
-    });
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    assert!(!blocked.is_finished(), "the writes were not held up");
+    responder
+        .send_chunk(&[7u8; 1024])
+        .await
+        .expect("send_chunk failed");
+    drop(responder);
 
-    tokio::time::timeout(Duration::from_secs(5), server.abort_hls_stream(stream_id))
+    let (_received, outcome) = drain(response).await;
+    assert!(
+        outcome.is_err(),
+        "client saw a complete stream: {outcome:?}"
+    );
+    events.abort();
+}
+
+/// An empty chunk on the wire is the terminator, so sending one must not end
+/// the stream.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_chunk_does_not_end_the_stream() {
+    let (_server, _client, mut responder, response, events) = open_stream().await;
+
+    responder.send_chunk(&[]).await.expect("send_chunk failed");
+    responder
+        .send_chunk(&[7u8; 1024])
         .await
-        .expect("the abort waited behind the blocked write")
-        .expect("abort_hls_stream failed");
-    tokio::time::timeout(Duration::from_secs(5), blocked)
-        .await
-        .expect("the blocked write outlived the abort")
-        .expect("writer panicked");
+        .expect("send_chunk failed");
+    responder.finish().await.expect("finish failed");
+
+    let (received, outcome) = drain(response).await;
+    assert_eq!(received, 1024);
+    assert_eq!(outcome, Ok(()));
     events.abort();
 }

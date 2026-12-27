@@ -1,11 +1,4 @@
 //! Task spawning and timers that work on both native and wasm targets.
-//!
-//! Each `Host` used to spawn its own OS thread with its own tokio `Runtime`.
-//! A browser has neither, so the spawn point lives here instead. `n0-future`
-//! is iroh's own abstraction for this split and carries the conditional
-//! `Send` bound, which matters because iroh's browser futures are not `Send`.
-
-pub use n0_future::task::spawn;
 
 /// Timers that work on both targets.
 ///
@@ -19,13 +12,13 @@ pub use n0_future::time;
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
     use std::sync::OnceLock;
-    use tokio::runtime::{EnterGuard, Runtime};
+    use tokio::runtime::Runtime;
 
     static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 
     #[expect(
         clippy::expect_used,
-        reason = "the shared runtime backs every Host; if the OS cannot start its worker threads there is nothing to fall back to, and returning an error would change Host::new, enter and every blocking wrapper"
+        reason = "the shared runtime backs every Host; if the OS cannot start its worker threads there is nothing to fall back to, and returning an error would change Host::new"
     )]
     fn runtime() -> &'static Runtime {
         RUNTIME.get_or_init(|| {
@@ -33,42 +26,34 @@ mod imp {
         })
     }
 
-    /// Enter the runtime context so `spawn` has a reactor to attach to.
+    /// Run a task on this crate's own runtime.
     ///
-    /// `spawn` panics without one, and `Host::new` is called from threads
-    /// that have none: BEAM schedulers through the Rustler NIF, and the Dart
-    /// isolate thread through the Flutter bridge. Entering rather than
-    /// blocking keeps `Host::new` portable, since a browser has no reactor to
-    /// enter and no thread it may block.
-    ///
-    /// Nesting is safe: entering from inside the runtime is a no-op, unlike
-    /// `block_on`, which panics there.
-    pub fn enter() -> EnterGuard<'static> {
-        runtime().enter()
+    /// Callable from any thread: `Host::new` is called from ones with no
+    /// ambient runtime, such as the Dart isolate thread. And always this
+    /// runtime, even where there is another, so a connection outlives the
+    /// runtime of whoever happened to dial it.
+    pub fn spawn<F>(future: F) -> tokio::task::JoinHandle<F::Output>
+    where
+        F: std::future::Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        runtime().spawn(future)
     }
 
-    /// Drive a future to completion from a synchronous caller.
-    ///
-    /// # Panics
-    ///
-    /// Panics if called from within a tokio runtime context. Callers must be
-    /// plain synchronous threads. Today the only caller is the Rustler NIF,
-    /// which runs on BEAM scheduler threads. Never call this from code that
-    /// also has to compile for wasm; use [`enter`] instead.
+    /// Block the calling thread on `future`, on this crate's runtime. For
+    /// callers that are not async, which must not be on a runtime thread.
     pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
         runtime().block_on(future)
     }
 }
 
+/// A browser has a single implicit executor, and iroh's futures there are not
+/// `Send`.
 #[cfg(target_arch = "wasm32")]
 mod imp {
-    /// No-op guard. A browser has a single implicit executor, so there is no
-    /// context to enter, but callers stay identical across targets.
-    pub struct EnterGuard;
-
-    pub fn enter() -> EnterGuard {
-        EnterGuard
-    }
+    pub use n0_future::task::spawn;
 }
 
-pub use imp::*;
+#[cfg(not(target_arch = "wasm32"))]
+pub use imp::block_on;
+pub use imp::spawn;

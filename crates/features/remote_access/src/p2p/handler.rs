@@ -21,7 +21,7 @@ pub const UNSUPPORTED_REQUEST: &str = "unsupported_request_type";
 /// What one request is answered with.
 #[derive(Debug, Clone, PartialEq)]
 pub enum P2pReply {
-    /// A single response (`Host::send_response`).
+    /// A single response (`Reply::send`).
     Response(MydiaResponse),
     /// A header, then the body, on the request's stream.
     Stream(HlsReply),
@@ -153,90 +153,70 @@ impl P2pHandler for RequestHandler {
         }
     }
 
-    async fn hls(
-        &self,
-        _peer: &Peer,
-        request: HlsRequest,
-        stream_id: String,
-        responder: HlsResponder,
-    ) {
+    async fn hls(&self, _peer: &Peer, request: HlsRequest, responder: HlsResponder) {
         tracing::debug!(
             "P2P Request: HLS stream session={} path={}",
             request.session_id,
             request.path
         );
         let reply = super::hls::respond(&self.state, &request).await;
-        write(&responder, stream_id, reply).await;
+        write(responder, reply).await;
     }
 }
 
 /// Writes an HLS reply onto a stream: the core's [`HlsResponder`] in
-/// production, a recorder in tests.
+/// production, a recorder in tests. Dropped before it finished, the peer sees
+/// a failed stream.
 #[async_trait]
-pub(crate) trait HlsSink: Send + Sync {
-    async fn send_header(&self, stream_id: String, header: HlsResponseHeader)
-    -> Result<(), String>;
-    async fn send_chunk(&self, stream_id: String, data: Vec<u8>) -> Result<(), String>;
+pub(crate) trait HlsSink: Send + Sized {
+    async fn send_header(&mut self, header: HlsResponseHeader) -> Result<(), String>;
+    async fn send_chunk(&mut self, data: &[u8]) -> Result<(), String>;
     async fn stream_file_range(
-        &self,
-        stream_id: String,
+        self,
         file_path: String,
         offset: u64,
         length: u64,
     ) -> Result<(), String>;
-    async fn finish(&self, stream_id: String) -> Result<(), String>;
-    async fn abort(&self, stream_id: String) -> Result<(), String>;
+    async fn finish(self) -> Result<(), String>;
 }
 
 #[async_trait]
 impl HlsSink for HlsResponder {
-    async fn send_header(
-        &self,
-        stream_id: String,
-        header: HlsResponseHeader,
-    ) -> Result<(), String> {
-        HlsResponder::send_header(self, stream_id, header).await
+    async fn send_header(&mut self, header: HlsResponseHeader) -> Result<(), String> {
+        HlsResponder::send_header(self, header).await
     }
 
-    async fn send_chunk(&self, stream_id: String, data: Vec<u8>) -> Result<(), String> {
-        HlsResponder::send_chunk(self, stream_id, data).await
+    async fn send_chunk(&mut self, data: &[u8]) -> Result<(), String> {
+        HlsResponder::send_chunk(self, data).await
     }
 
     async fn stream_file_range(
-        &self,
-        stream_id: String,
+        self,
         file_path: String,
         offset: u64,
         length: u64,
     ) -> Result<(), String> {
-        HlsResponder::stream_file_range(self, stream_id, file_path, offset, length).await
+        HlsResponder::stream_file_range(self, file_path, offset, length).await
     }
 
-    async fn finish(&self, stream_id: String) -> Result<(), String> {
-        HlsResponder::finish(self, stream_id).await
-    }
-
-    async fn abort(&self, stream_id: String) -> Result<(), String> {
-        HlsResponder::abort(self, stream_id).await
+    async fn finish(self) -> Result<(), String> {
+        HlsResponder::finish(self).await
     }
 }
 
-/// Writes `reply` on the stream: the header, then the body, then the end
-/// (the core ends a file range itself). A peer that went away is logged,
-/// never an error. One that does not read is given up on: a short answer,
-/// which is all a peer without a valid token gets, within
-/// [`SHORT_REPLY_TIMEOUT`], and a stream's header within [`HEADER_TIMEOUT`].
-pub(crate) async fn write(sink: &dyn HlsSink, stream_id: String, reply: HlsReply) {
+/// Writes `reply` on the stream: the header, then the body, then the end. A
+/// peer that went away is logged, never an error. One that does not read is
+/// given up on, which resets the stream: a short answer, which is all a peer
+/// without a valid token gets, within [`SHORT_REPLY_TIMEOUT`], and a stream's
+/// header within [`HEADER_TIMEOUT`].
+pub(crate) async fn write(sink: impl HlsSink, reply: HlsReply) {
     if matches!(reply.body, HlsBody::Bytes(_)) {
-        let sent = tokio::time::timeout(
-            SHORT_REPLY_TIMEOUT,
-            write_reply(sink, stream_id.clone(), reply),
-        );
+        let sent = tokio::time::timeout(SHORT_REPLY_TIMEOUT, write_reply(sink, reply));
         if sent.await.is_err() {
-            give_up(sink, stream_id).await;
+            tracing::debug!("The peer does not read its HLS stream, giving up on it");
         }
     } else {
-        write_reply(sink, stream_id, reply).await;
+        write_reply(sink, reply).await;
     }
 }
 
@@ -247,66 +227,37 @@ const SHORT_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 /// player has paused can hold up the connection.
 const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Resets a stream its peer does not read, without waiting on the peer again.
-async fn give_up(sink: &dyn HlsSink, stream_id: String) {
-    tracing::debug!("The peer does not read its HLS stream, giving up on it");
-    let _ = tokio::time::timeout(Duration::from_secs(1), sink.abort(stream_id)).await;
-}
-
-async fn write_reply(sink: &dyn HlsSink, stream_id: String, reply: HlsReply) {
-    let header = sink.send_header(stream_id.clone(), reply.header);
-    match tokio::time::timeout(HEADER_TIMEOUT, header).await {
+async fn write_reply(mut sink: impl HlsSink, reply: HlsReply) {
+    match tokio::time::timeout(HEADER_TIMEOUT, sink.send_header(reply.header)).await {
         Ok(Ok(())) => {}
         Ok(Err(error)) => {
             tracing::debug!("Failed to send HLS header: {error}");
             return;
         }
-        Err(_) => return give_up(sink, stream_id).await,
+        Err(_) => {
+            tracing::debug!("The peer does not read its HLS stream, giving up on it");
+            return;
+        }
     }
     let result = match reply.body {
-        HlsBody::Bytes(bytes) => {
-            let sent = if bytes.is_empty() {
-                Ok(())
-            } else {
-                sink.send_chunk(stream_id.clone(), bytes).await
-            };
-            match sent {
-                Ok(()) => sink.finish(stream_id).await,
-                Err(error) => Err(error),
-            }
-        }
+        // An empty chunk is skipped by the core.
+        HlsBody::Bytes(bytes) => match sink.send_chunk(&bytes).await {
+            Ok(()) => sink.finish().await,
+            Err(error) => Err(error),
+        },
         HlsBody::File {
             path,
             offset,
             length,
         } => {
-            sink.stream_file_range(
-                stream_id,
-                path.to_string_lossy().into_owned(),
-                offset,
-                length,
-            )
-            .await
+            sink.stream_file_range(path.to_string_lossy().into_owned(), offset, length)
+                .await
         }
         HlsBody::Storage {
             source,
             offset,
             length,
-        } => {
-            if let Err(reason) =
-                stream_storage(sink, stream_id.clone(), &source, offset, length).await
-            {
-                if let Err(error) = sink.abort(stream_id).await {
-                    tracing::debug!("Failed to abort HLS stream: {error}");
-                }
-                if reason.starts_with(HLS_PEER_STOPPED) {
-                    tracing::debug!("Player stopped reading the storage: {reason}");
-                } else {
-                    tracing::error!("Failed to stream storage: {reason}");
-                }
-            }
-            return;
-        }
+        } => stream_storage(sink, &source, offset, length).await,
     };
     match result {
         Ok(()) => {}
@@ -318,10 +269,10 @@ async fn write_reply(sink: &dyn HlsSink, stream_id: String, reply: HlsReply) {
 }
 
 /// Pushes a storage object's byte range in chunks, then finishes the
-/// stream. An empty range sends the body and finishes without reading.
+/// stream. An empty range finishes without reading; a failed read drops the
+/// sink, which fails the stream.
 async fn stream_storage(
-    sink: &dyn HlsSink,
-    stream_id: String,
+    mut sink: impl HlsSink,
     source: &Source,
     offset: u64,
     length: u64,
@@ -333,8 +284,52 @@ async fn stream_storage(
             .map_err(|error| error.message)?;
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|error| error.message)?;
-            sink.send_chunk(stream_id.clone(), chunk.to_vec()).await?;
+            sink.send_chunk(&chunk).await?;
         }
     }
-    sink.finish(stream_id).await
+    sink.finish().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A peer that never reads: every write waits for good.
+    struct Unread;
+
+    #[async_trait]
+    impl HlsSink for Unread {
+        async fn send_header(&mut self, _header: HlsResponseHeader) -> Result<(), String> {
+            std::future::pending().await
+        }
+        async fn send_chunk(&mut self, _data: &[u8]) -> Result<(), String> {
+            std::future::pending().await
+        }
+        async fn stream_file_range(self, _: String, _: u64, _: u64) -> Result<(), String> {
+            std::future::pending().await
+        }
+        async fn finish(self) -> Result<(), String> {
+            std::future::pending().await
+        }
+    }
+
+    /// Else each such stream would hold one of the host's slots for good.
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_that_never_reads_is_given_up_on() {
+        let refusal = super::super::hls::error(401, "Unauthorized");
+        let file = HlsReply {
+            header: refusal.header.clone(),
+            body: HlsBody::File {
+                path: PathBuf::from("movie.mkv"),
+                offset: 0,
+                length: 1,
+            },
+        };
+        for (reply, limit) in [(refusal, SHORT_REPLY_TIMEOUT), (file, HEADER_TIMEOUT)] {
+            let limit = limit + Duration::from_secs(1);
+            tokio::time::timeout(limit, write(Unread, reply))
+                .await
+                .expect("still waiting on the peer");
+        }
+    }
 }

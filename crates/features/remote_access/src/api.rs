@@ -398,7 +398,6 @@ async fn config_view(state: &AppState) -> Result<ConfigView, ApiError> {
         .unwrap_or_default();
     let host = remote.host();
     let snapshot = host.snapshot();
-    let network = host.network().await;
     Ok(ConfigView {
         enabled: settings::enabled(&config),
         enabled_source: source_name(settings::enabled_source(&config)).to_owned(),
@@ -407,9 +406,9 @@ async fn config_view(state: &AppState) -> Result<ConfigView, ApiError> {
         direct_urls,
         detected_direct_urls: remote.detected_direct_urls().await,
         node_id: snapshot.node_id,
-        relay_connected: network.relay_connected,
-        relay_url: network.relay_url,
-        connection_type: network.connection_type,
+        relay_connected: snapshot.relay_connected,
+        relay_url: snapshot.relay_url,
+        connection_type: snapshot.connection_type,
     })
 }
 
