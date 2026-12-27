@@ -1702,6 +1702,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#servers-folders-and-your-other-players" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Servers, folders and your other players
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Servers, folders and your other players">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#link-another-player" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Link another player
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-works" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3719,6 +3747,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#servers-folders-and-your-other-players" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Servers, folders and your other players
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Servers, folders and your other players">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#link-another-player" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Link another player
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-works" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3776,14 +3832,14 @@ switcher, and you can move between them at any time.</p>
 <li>Use the desktop or mobile app. The web player at <code>/player</code> cannot add
   these servers.</li>
 <li>You do not need a Mydia server. If the player opens on the Mydia login
-  screen, tap <strong>Connect another server instead</strong>.</li>
+  screen, tap <strong>I don't have a Mydia server</strong>.</li>
 </ul>
 <h2 id="add-a-server">Add a server</h2>
-<p>Open <strong>Add a server</strong> in any of these ways:</p>
+<p>Open <strong>Add media</strong> in any of these ways:</p>
 <ul>
-<li><strong>Add server</strong> in the source switcher.</li>
-<li>Settings, <strong>Servers &amp; devices</strong>, then <strong>Add server</strong>.</li>
-<li><strong>Connect another server instead</strong> on the login screen.</li>
+<li><strong>Add media</strong> in the source switcher.</li>
+<li>Settings, <strong>Servers &amp; devices</strong>, then <strong>Add media</strong>.</li>
+<li><strong>I don't have a Mydia server</strong> on the login screen.</li>
 </ul>
 <p>Then pick the kind of server.</p>
 <div class="admonition note">
@@ -3825,10 +3881,56 @@ open the Plex account and choose <strong>Switch user</strong>. A user protected
 by a PIN is asked for it every time; the player never stores it. Each user
 sees the servers Plex shares with them.</p>
 <h2 id="manage-or-remove-servers">Manage or remove servers</h2>
-<p>Settings, <strong>Servers &amp; devices</strong> lists every account you have added, under
-<strong>Other servers</strong>. Open one to see its servers. From there you can add or
+<p>Settings, <strong>Servers &amp; devices</strong> lists every server you have added, under
+<strong>Media servers</strong>. Open one to see its servers. From there you can add or
 remove servers, sign in again, or remove the account. Removing an account only forgets it on this device.
 Nothing changes on the server.</p>
+<h2 id="servers-folders-and-your-other-players">Servers, folders and your other players</h2>
+<p><strong>Servers &amp; devices</strong> has three parts, which keep your watch progress in
+different places:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it is</th>
+<th>Where progress is kept</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Media servers</strong></td>
+<td>Mydia, Plex, Jellyfin and Stash hold the library and stream it</td>
+<td>On the server, so it follows you to every device you sign in on</td>
+</tr>
+<tr>
+<td><strong>Folders &amp; network shares</strong></td>
+<td>Local folders, SMB, WebDAV and S3 storage that Mydia Player organizes itself (experimental)</td>
+<td>On this device, unless you link your other players or they use the same backup</td>
+</tr>
+<tr>
+<td><strong>Your other players</strong></td>
+<td>Mydia Player on your other devices</td>
+<td>Shared between linked players, for folders and network shares only</td>
+</tr>
+</tbody>
+</table>
+<p>You do not need to link players to keep progress in step on a media server.</p>
+<h3 id="link-another-player">Link another player</h3>
+<ol>
+<li>On one device, open Settings, <strong>Servers &amp; devices</strong> and choose <strong>Show code</strong> under <strong>Link another Mydia Player</strong>.</li>
+<li>On the other device, open the same screen, choose <strong>Enter code</strong> and type the code or scan the QR code.</li>
+</ol>
+<p>Linked players:</p>
+<ul>
+<li>browse and stream each other's folders and network shares, while the device
+  that has them is on with Mydia Player open. The videos are not
+  copied, only the library's name and file list, and a hidden library is
+  never shared.</li>
+<li>share watch progress and match fixes for those files.</li>
+<li>can control what plays on each other.</li>
+</ul>
+<p>To stop, choose <strong>Unlink this device</strong>, or <strong>Unlink player</strong> in another
+player's menu.</p>
 <h2 id="what-works">What works</h2>
 <ul>
 <li>Browsing each server's libraries.</li>
