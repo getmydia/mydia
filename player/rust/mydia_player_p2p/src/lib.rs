@@ -24,16 +24,17 @@ pub mod smb;
 use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
 use mydia_p2p_core::{
-    runtime, Event, GraphQLRequest, HlsCancel, HlsRequest, HlsRequester, HlsResponseHeader,
+    runtime, Event, GraphQLRequest, HlsCancel, HlsRequest, HlsResponder, HlsResponseHeader,
     HlsStreamResponse, Host, HostConfig, LoadContentRequest, LogLevel, MydiaRequest, MydiaResponse,
     PairingRequest, PeerConnectionType, PeerFilesRequest, PeerFilesResponse, PeerSyncRequest,
     PeerSyncResponse, PlaybackSnapshot, PlaybackState, RemoteControlRequest, RemoteControlResponse,
-    TargetCapabilities, TrackInfo, WireIndexPage, WirePeerMember, WirePinRecord, WireSharedAccount,
-    WireWatchRecord, PEER_FILE_SESSION_PREFIX,
+    Reply, TargetCapabilities, TrackInfo, WireIndexPage, WirePeerMember, WirePinRecord,
+    WireSharedAccount, WireWatchRecord, PEER_FILE_SESSION_PREFIX,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use peer_files_host::{DartGrantResolver, Grant, GrantAnswer, PeerFilesHost, GRANT_TIMEOUT};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, Mutex};
 #[cfg(not(target_arch = "wasm32"))]
@@ -132,7 +133,8 @@ fn init_logging() {}
 
 pub struct P2pHost {
     inner: Host,
-    hls_requester: HlsRequester,
+    /// Inbound requests handed to Dart and not answered yet.
+    pending_replies: Arc<PendingReplies>,
     /// Fed by a dispatcher spawned in `init`. `event_stream` reads from this
     /// instead of `inner.event_rx` directly.
     ///
@@ -190,8 +192,6 @@ pub enum FlutterConnectionType {
     Direct,
     /// Connection via relay server
     Relay,
-    /// Using both relay and direct paths
-    Mixed,
     /// No active connection
     None,
 }
@@ -201,7 +201,6 @@ impl From<PeerConnectionType> for FlutterConnectionType {
         match ct {
             PeerConnectionType::Direct => FlutterConnectionType::Direct,
             PeerConnectionType::Relay => FlutterConnectionType::Relay,
-            PeerConnectionType::Mixed => FlutterConnectionType::Mixed,
             PeerConnectionType::None => FlutterConnectionType::None,
         }
     }
@@ -210,10 +209,11 @@ impl From<PeerConnectionType> for FlutterConnectionType {
 /// Network statistics for display in the UI
 pub struct FlutterNetworkStats {
     pub connected_peers: usize,
+    /// Whether the home relay is connected right now.
     pub relay_connected: bool,
-    /// The relay URL currently in use (extracted from endpoint address)
+    /// The home relay, connected or not.
     pub relay_url: Option<String>,
-    /// Connection type for the connected peer (relay vs direct)
+    /// How the most recent connection to any peer reaches it.
     pub peer_connection_type: FlutterConnectionType,
 }
 
@@ -1307,30 +1307,142 @@ fn should_forward_log_event(queued: usize, cap: usize) -> bool {
     queued < cap
 }
 
-/// Takes a `peerfile:` HLS stream request (peer, request, stream id) and
-/// answers it in the background. Must not block: the dispatcher calls it
-/// inline.
-type PeerFileRoute = Arc<dyn Fn(String, HlsRequest, String) + Send + Sync>;
+/// The node ID in `peer`, a bare one or an `EndpointAddr` JSON. For logs, which
+/// must not carry the peer's addresses.
+fn peer_id(peer: &str) -> String {
+    if !peer.starts_with('{') {
+        return peer.to_string();
+    }
+    serde_json::from_str::<serde_json::Value>(peer)
+        .ok()
+        .and_then(|addr| Some(addr.get("id")?.as_str()?.to_string()))
+        .unwrap_or_else(|| "unknown".to_string())
+}
 
-/// Drains `event_rx`, routing an inbound `RemoteControl` request onto
-/// `control_tx` and every other event onto `generic_tx`. Spawned once,
-/// unconditionally, by `P2pHost::init` — see the comment at that call site
-/// for why splitting the two here (rather than inline in `event_stream`'s
-/// own loop) matters, and why the generic side is unbounded.
+/// Takes a `peerfile:` HLS stream request and answers it in the background.
+/// Must not block: the dispatcher calls it inline.
+type PeerFileRoute = Arc<dyn Fn(String, HlsRequest, HlsResponder) + Send + Sync>;
+
+/// The replies to requests Dart is answering. A [`Reply`] cannot cross into
+/// Dart, so Dart gets an id and answers by it.
 ///
-/// Admission onto `control_tx` is `try_send`, not an awaited `send`,
-/// deliberately. `control_tx` is bounded at 32 specifically so a Dart side
-/// that never subscribes (or whose `remote_control_stream` sink closed)
-/// cannot make this dispatcher accumulate requests forever — but a bounded
-/// channel enforces that bound by having `send` block once it is full, and
-/// this is the same loop that has to keep draining `event_rx` for the
-/// generic side too. An awaited `send` here would stop draining `event_rx`
-/// the moment the control side backed up, taking generic event delivery
-/// down with it — exactly the coupling this split exists to avoid. Both
-/// `Full` (32 unconsumed) and `Closed` (no receiver at all) mean the same
-/// thing operationally — nobody is currently able to receive this control
-/// request — so both are handled the same way: the request is dropped and
-/// logged, and the loop moves on to keep draining `event_rx`.
+/// Not `Default`: `flutter_rust_bridge` would export that to Dart.
+struct PendingReplies {
+    next_id: AtomicU64,
+    replies: std::sync::Mutex<HashMap<String, Reply>>,
+}
+
+impl PendingReplies {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            next_id: AtomicU64::new(0),
+            replies: std::sync::Mutex::new(HashMap::new()),
+        })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Reply>> {
+        self.replies
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Keep `reply` until Dart answers, and drop those that stopped waiting.
+    fn insert(&self, reply: Reply) -> String {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed).to_string();
+        let mut replies = self.lock();
+        replies.retain(|_, reply| !reply.is_closed());
+        replies.insert(id.clone(), reply);
+        id
+    }
+
+    fn respond(&self, id: &str, response: MydiaResponse) -> anyhow::Result<()> {
+        let reply = self.lock().remove(id);
+        match reply {
+            Some(reply) if !reply.is_closed() => {
+                reply.send(response);
+                Ok(())
+            }
+            _ => Err(anyhow::anyhow!("the request is no longer waiting")),
+        }
+    }
+
+    /// Hand a request to Dart through `tx`, or refuse it at once when Dart is
+    /// not taking any: a full channel or a closed one mean the same, that
+    /// nobody can answer it.
+    fn hand_over<T>(
+        &self,
+        what: &str,
+        tx: &mpsc::Sender<T>,
+        reply: Reply,
+        inbound: impl FnOnce(String) -> T,
+    ) {
+        let id = self.insert(reply);
+        if let Err(err) = tx.try_send(inbound(id.clone())) {
+            let reason = match err {
+                mpsc::error::TrySendError::Full(_) => "32 are already waiting",
+                mpsc::error::TrySendError::Closed(_) => "nobody is listening",
+            };
+            tracing::warn!("Refusing an inbound {what} request: {reason}");
+            // Dropped unanswered, which tells the peer the player is busy.
+            self.lock().remove(&id);
+        }
+    }
+}
+
+/// Where the dispatcher sends the requests Dart answers.
+struct InboundRequests {
+    pending: Arc<PendingReplies>,
+    control_tx: mpsc::Sender<FlutterInboundControlRequest>,
+    peer_sync_tx: mpsc::Sender<FlutterInboundPeerSyncRequest>,
+    peer_files_tx: mpsc::Sender<FlutterInboundPeerFilesRequest>,
+}
+
+impl InboundRequests {
+    fn route(&self, peer: String, request: MydiaRequest, reply: Reply) {
+        match request {
+            MydiaRequest::RemoteControl(req) => {
+                self.pending
+                    .hand_over("control", &self.control_tx, reply, |request_id| {
+                        FlutterInboundControlRequest {
+                            peer,
+                            request_id,
+                            request: req.into(),
+                        }
+                    });
+            }
+            MydiaRequest::PeerSync(req) => {
+                self.pending
+                    .hand_over("peer sync", &self.peer_sync_tx, reply, |request_id| {
+                        FlutterInboundPeerSyncRequest {
+                            peer,
+                            request_id,
+                            request: req.into(),
+                        }
+                    });
+            }
+            MydiaRequest::PeerFiles(req) => {
+                self.pending
+                    .hand_over("peer files", &self.peer_files_tx, reply, |request_id| {
+                        FlutterInboundPeerFilesRequest {
+                            peer,
+                            request_id,
+                            request: req.into(),
+                        }
+                    });
+            }
+            _ => reply.send(MydiaResponse::Error("unsupported_request_type".to_string())),
+        }
+    }
+}
+
+/// Drains `event_rx`, routing inbound requests to the channel their Dart
+/// handler listens on, and what is left onto `generic_tx` for `event_stream`.
+/// Spawned once, unconditionally, by `P2pHost::init`; see there for why.
+///
+/// The request channels are bounded at 32, so a Dart side that never
+/// subscribes cannot make requests pile up, and are only ever tried, never
+/// waited on: waiting would stop this loop, and every other event with it.
+/// See [`PendingReplies::hand_over`].
 ///
 /// `queued_log_events` is shared with `event_stream`, which owns the only
 /// decrement; this function owns the only increment, made just before a log
@@ -1339,12 +1451,11 @@ type PeerFileRoute = Arc<dyn Fn(String, HlsRequest, String) + Send + Sync>;
 /// primitive protecting other memory.
 ///
 /// A `peerfile:` HLS stream request goes to `peer_file_route` when there is
-/// one; every other HLS request stays on `generic_tx`.
+/// one. Every other stream or request is for a server, which a player is not,
+/// and is refused.
 async fn run_event_dispatcher(
     event_rx: Arc<Mutex<mpsc::Receiver<Event>>>,
-    control_tx: mpsc::Sender<FlutterInboundControlRequest>,
-    peer_sync_tx: mpsc::Sender<FlutterInboundPeerSyncRequest>,
-    peer_files_tx: mpsc::Sender<FlutterInboundPeerFilesRequest>,
+    inbound: InboundRequests,
     peer_file_route: Option<PeerFileRoute>,
     generic_tx: mpsc::UnboundedSender<Event>,
     queued_log_events: Arc<AtomicUsize>,
@@ -1354,82 +1465,20 @@ async fn run_event_dispatcher(
         match event {
             Event::RequestReceived {
                 peer,
-                request: MydiaRequest::RemoteControl(req),
-                request_id,
-            } => {
-                if let Err(err) = control_tx.try_send(FlutterInboundControlRequest {
-                    peer,
-                    request_id,
-                    request: req.into(),
-                }) {
-                    let reason = match err {
-                        mpsc::error::TrySendError::Full(_) => {
-                            "the control channel is full (32 unconsumed requests)"
-                        }
-                        mpsc::error::TrySendError::Closed(_) => {
-                            "the control channel has no receiver"
-                        }
-                    };
-                    tracing::warn!("Dropping inbound control request: {reason}");
-                }
-            }
-            Event::RequestReceived {
-                peer,
-                request: MydiaRequest::PeerSync(req),
-                request_id,
-            } => {
-                if let Err(err) = peer_sync_tx.try_send(FlutterInboundPeerSyncRequest {
-                    peer,
-                    request_id,
-                    request: req.into(),
-                }) {
-                    let reason = match err {
-                        mpsc::error::TrySendError::Full(_) => {
-                            "the peer sync channel is full (32 unconsumed requests)"
-                        }
-                        mpsc::error::TrySendError::Closed(_) => {
-                            "the peer sync channel has no receiver"
-                        }
-                    };
-                    tracing::warn!("Dropping inbound peer sync request: {reason}");
-                }
-            }
-            Event::RequestReceived {
-                peer,
-                request: MydiaRequest::PeerFiles(req),
-                request_id,
-            } => {
-                if let Err(err) = peer_files_tx.try_send(FlutterInboundPeerFilesRequest {
-                    peer,
-                    request_id,
-                    request: req.into(),
-                }) {
-                    let reason = match err {
-                        mpsc::error::TrySendError::Full(_) => {
-                            "the peer files channel is full (32 unconsumed requests)"
-                        }
-                        mpsc::error::TrySendError::Closed(_) => {
-                            "the peer files channel has no receiver"
-                        }
-                    };
-                    tracing::warn!("Dropping inbound peer files request: {reason}");
-                }
-            }
+                request,
+                reply,
+                ..
+            } => inbound.route(peer, request, reply),
             Event::HlsStreamRequest {
                 peer,
                 request,
-                stream_id,
+                responder,
+                ..
             } => match &peer_file_route {
                 Some(route) if request.session_id.starts_with(PEER_FILE_SESSION_PREFIX) => {
-                    route(peer, request, stream_id);
+                    route(peer, request, responder);
                 }
-                _ => {
-                    let _ = generic_tx.send(Event::HlsStreamRequest {
-                        peer,
-                        request,
-                        stream_id,
-                    });
-                }
+                _ => responder.abort(),
             },
             event @ Event::Log { .. } => {
                 let queued = queued_log_events.load(Ordering::Relaxed);
@@ -1442,9 +1491,7 @@ async fn run_event_dispatcher(
                 // so a persistently full queue never runs away.
             }
             other => {
-                // An error here just means no `event_stream` subscriber is
-                // currently listening; keep draining `event_rx` regardless
-                // so control routing above is never blocked by it.
+                // An error only means nobody is subscribed to `event_stream`.
                 let _ = generic_tx.send(other);
             }
         }
@@ -1467,8 +1514,8 @@ fn format_log_event(level: LogLevel, target: &str, message: &str) -> String {
 }
 
 impl P2pHost {
-    /// Initialize a new P2P host with custom relay URLs, in preference
-    /// order. An empty list uses iroh's default relays.
+    /// Initialize a new P2P host with custom relay URLs, added to
+    /// iroh's default ones.
     ///
     /// `keypair_bytes` is the node's raw 32-byte Ed25519 secret. A browser has
     /// no filesystem, so it reads the secret out of IndexedDB and hands it in
@@ -1499,46 +1546,18 @@ impl P2pHost {
             keypair_bytes,
         };
         let (host, node_id) = Host::new(config);
-        let hls_requester = host.hls_requester();
         tracing::info!("P2pHost created with node_id: {}", node_id);
 
-        // Fan `inner.event_rx` out into two channels: one carrying inbound
-        // control requests for `remote_control_stream`, the other carrying
-        // everything else for `event_stream` to format into its
-        // colon-delimited strings.
+        // Fan `inner.event_rx` out: inbound requests to the channel of the
+        // stream Dart answers them from, everything else to `event_stream`.
         //
-        // This dispatcher is spawned here, unconditionally, rather than
-        // inline inside `event_stream`'s own loop. If control routing lived
-        // there instead, it would only run while a Dart caller happened to
-        // have an active `event_stream()` subscription — `remote_control_stream()`
-        // on its own would silently receive nothing, with no error anywhere,
-        // because nothing would ever be draining `inner.event_rx` to find the
-        // control requests in the first place. `P2pService.initialize()`
-        // does always subscribe to `event_stream()` today, but that is an
-        // application-level habit, not a guarantee this layer enforces, and
-        // this file is exactly where guaranteeing it costs nothing. Spawning
-        // the dispatcher immediately here means `remote_control_stream()`
-        // gets inbound requests whether or not `event_stream()` is ever
-        // called at all.
+        // Spawned here rather than inside `event_stream`'s own loop, so that
+        // requests arrive whether or not Dart ever subscribes to that one.
         //
-        // The generic side uses an unbounded channel on purpose.
-        // `inner.event_rx` is bounded at 100 and already backpressures the
-        // whole host event loop if it is never drained (a pre-existing
-        // property of every event type, not something introduced here).
-        // Routing the generic side through another *bounded* channel would
-        // reproduce that stall one hop later inside this dispatcher's own
-        // loop, and while stalled there it would stop reading `inner.event_rx`
-        // altogether — taking control-request delivery down with it, which
-        // is precisely the coupling this split exists to remove. Unbounded
-        // avoids that at the cost of unbounded growth if `event_stream` is
-        // never consumed; connection-lifecycle events are small and rare
-        // enough that this is a reasonable trade.
-        //
-        // The control side stays bounded at 32 (below), for the opposite
-        // reason: an unconsumed inbound control request is a request nobody
-        // will ever answer, so bounding it caps how much of that this
-        // dispatcher will accumulate. See `run_event_dispatcher`'s own doc
-        // for why admission onto it has to be non-blocking despite that.
+        // The generic side is unbounded: waiting for room in it would stop
+        // the requests too. Connection events are small and rare, and logs are
+        // capped by `MAX_QUEUED_LOG_EVENTS`.
+        let pending_replies = PendingReplies::new();
         let (generic_tx, generic_rx) = mpsc::unbounded_channel::<Event>();
         let (control_tx, control_rx) = mpsc::channel::<FlutterInboundControlRequest>(32);
         let (peer_sync_tx, peer_sync_rx) = mpsc::channel::<FlutterInboundPeerSyncRequest>(32);
@@ -1560,23 +1579,23 @@ impl P2pHost {
         #[cfg(not(target_arch = "wasm32"))]
         let peer_file_route: Option<PeerFileRoute> = {
             let files = peer_files_host.clone();
-            let responder = host.hls_responder();
-            Some(Arc::new(move |peer, request, stream_id| {
+            Some(Arc::new(move |peer, request, responder| {
                 let files = files.clone();
-                let sink = (responder.clone(), stream_id);
-                runtime::spawn(async move { files.serve(peer, request, sink).await });
+                runtime::spawn(async move { files.serve(peer, request, responder).await });
             }))
         };
         #[cfg(target_arch = "wasm32")]
         let peer_file_route: Option<PeerFileRoute> = None;
 
         let event_rx = host.event_rx.clone();
-        let _guard = runtime::enter();
         runtime::spawn(run_event_dispatcher(
             event_rx,
-            control_tx,
-            peer_sync_tx,
-            peer_files_tx,
+            InboundRequests {
+                pending: pending_replies.clone(),
+                control_tx,
+                peer_sync_tx,
+                peer_files_tx,
+            },
             peer_file_route,
             generic_tx,
             queued_log_events.clone(),
@@ -1585,7 +1604,7 @@ impl P2pHost {
         (
             P2pHost {
                 inner: host,
-                hls_requester,
+                pending_replies,
                 generic_event_rx: Arc::new(Mutex::new(generic_rx)),
                 control_rx: Arc::new(Mutex::new(control_rx)),
                 peer_sync_rx: Arc::new(Mutex::new(peer_sync_rx)),
@@ -1629,6 +1648,13 @@ impl P2pHost {
             .map_err(|e| anyhow::anyhow!("add_address_hint failed: {e}"))
     }
 
+    /// Tell iroh the network may have changed, so it rebinds and looks for
+    /// paths at once. It notices by itself on most systems, but not on
+    /// Android, and calling this for nothing does no harm.
+    pub async fn network_change(&self) {
+        self.inner.network_change().await;
+    }
+
     /// Start streaming events to Flutter.
     ///
     /// Reads from `generic_event_rx`, not `inner.event_rx` directly: a
@@ -1641,12 +1667,6 @@ impl P2pHost {
         let rx = self.generic_event_rx.clone();
         let queued_log_events = self.queued_log_events.clone();
 
-        // Entering the core's runtime rather than spawning a thread with a
-        // runtime of its own: this is called from the Dart isolate thread,
-        // which has no ambient reactor for `spawn` to attach to, and a browser
-        // has no thread to spawn at all. `enter` is a no-op on wasm, where the
-        // task lands on the microtask queue instead.
-        let _guard = runtime::enter();
         runtime::spawn(async move {
             let mut rx = rx.lock().await;
             tracing::info!("event_stream listening for events");
@@ -1658,19 +1678,11 @@ impl P2pHost {
                     } => format!("connected:{}:{}", peer_id, connection_type.as_str()),
                     Event::Disconnected(peer_id) => format!("disconnected:{peer_id}"),
                     Event::RelayConnected => "relay_connected".to_string(),
+                    Event::RelayDisconnected => "relay_disconnected".to_string(),
                     Event::Ready { node_addr } => format!("ready:{node_addr}"),
-                    Event::RequestReceived { .. } => {
-                        // RemoteControl requests never reach this channel:
-                        // the `init` dispatcher already routed them to
-                        // `remote_control_stream`. Every other inbound
-                        // request is still a server role this client does
-                        // not handle.
-                        continue;
-                    }
-                    Event::HlsStreamRequest { .. } => {
-                        // Client doesn't handle incoming HLS requests
-                        continue;
-                    }
+                    Event::AddressChanged { node_addr } => format!("address_changed:{node_addr}"),
+                    // The dispatcher never sends these here.
+                    Event::RequestReceived { .. } | Event::HlsStreamRequest { .. } => continue,
                     Event::ConnectionTypeChanged {
                         peer_id,
                         connection_type,
@@ -1731,7 +1743,6 @@ impl P2pHost {
         sink: StreamSink<FlutterInboundControlRequest>,
     ) -> anyhow::Result<()> {
         let rx = self.control_rx.clone();
-        let _guard = runtime::enter();
         runtime::spawn(async move {
             let mut rx = rx.lock().await;
             while let Some(inbound) = rx.recv().await {
@@ -1765,20 +1776,19 @@ impl P2pHost {
 
     /// Answer an inbound control request.
     ///
-    /// A successful return means the response was *enqueued* on the host's
-    /// command channel, not that it reached the wire. Task 1 hit this for
-    /// real: a process that exits promptly after this returns can drop an
-    /// in-flight response. Callers that need the answer delivered must keep
-    /// the host alive until the peer's request completes.
-    pub async fn respond_to_remote_control(
+    /// Returning means the answer was handed over, not that it reached the
+    /// peer: keep the host alive until then.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "flutter_rust_bridge API: the Dart-facing signature takes an owned String, and changing it regenerates the bindings"
+    )]
+    pub fn respond_to_remote_control(
         &self,
         request_id: String,
         res: FlutterRemoteControlResponse,
     ) -> anyhow::Result<()> {
-        self.inner
-            .send_response(request_id, MydiaResponse::RemoteControl(res.into()))
-            .await
-            .map_err(|e| anyhow::anyhow!("send_response failed: {e}"))
+        self.pending_replies
+            .respond(&request_id, MydiaResponse::RemoteControl(res.into()))
     }
 
     /// Stream inbound peer sync requests to Flutter.
@@ -1787,7 +1797,6 @@ impl P2pHost {
         sink: StreamSink<FlutterInboundPeerSyncRequest>,
     ) -> anyhow::Result<()> {
         let rx = self.peer_sync_rx.clone();
-        let _guard = runtime::enter();
         runtime::spawn(async move {
             let mut rx = rx.lock().await;
             while let Some(inbound) = rx.recv().await {
@@ -1820,15 +1829,17 @@ impl P2pHost {
     }
 
     /// Answer an inbound peer sync request.
-    pub async fn respond_to_peer_sync(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "flutter_rust_bridge API: the Dart-facing signature takes an owned String, and changing it regenerates the bindings"
+    )]
+    pub fn respond_to_peer_sync(
         &self,
         request_id: String,
         res: FlutterPeerSyncResponse,
     ) -> anyhow::Result<()> {
-        self.inner
-            .send_response(request_id, MydiaResponse::PeerSync(res.into()))
-            .await
-            .map_err(|e| anyhow::anyhow!("send_response failed: {e}"))
+        self.pending_replies
+            .respond(&request_id, MydiaResponse::PeerSync(res.into()))
     }
 
     /// Stream inbound peer files requests to Flutter.
@@ -1837,7 +1848,6 @@ impl P2pHost {
         sink: StreamSink<FlutterInboundPeerFilesRequest>,
     ) -> anyhow::Result<()> {
         let rx = self.peer_files_rx.clone();
-        let _guard = runtime::enter();
         runtime::spawn(async move {
             let mut rx = rx.lock().await;
             while let Some(inbound) = rx.recv().await {
@@ -1870,15 +1880,17 @@ impl P2pHost {
     }
 
     /// Answer an inbound peer files request.
-    pub async fn respond_to_peer_files(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "flutter_rust_bridge API: the Dart-facing signature takes an owned String, and changing it regenerates the bindings"
+    )]
+    pub fn respond_to_peer_files(
         &self,
         request_id: String,
         res: FlutterPeerFilesResponse,
     ) -> anyhow::Result<()> {
-        self.inner
-            .send_response(request_id, MydiaResponse::PeerFiles(res.into()))
-            .await
-            .map_err(|e| anyhow::anyhow!("send_response failed: {e}"))
+        self.pending_replies
+            .respond(&request_id, MydiaResponse::PeerFiles(res.into()))
     }
 
     /// Set which peers may read this player's shared files: the node ids of
@@ -1900,7 +1912,6 @@ impl P2pHost {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let rx = self.peer_file_grant_rx.clone();
-            let _guard = runtime::enter();
             runtime::spawn(async move {
                 let mut rx = rx.lock().await;
                 while let Some(request) = rx.recv().await {
@@ -1952,7 +1963,10 @@ impl P2pHost {
         // Never log the claim code. It is a live pairing credential for five
         // minutes, so anyone reading client logs could pair a device with it.
         // Same class of leak as 518337412 on the Dart side.
-        tracing::info!("P2pHost::send_pairing_request() called for peer: {}", peer);
+        tracing::info!(
+            "P2pHost::send_pairing_request() called for peer: {}",
+            peer_id(&peer)
+        );
         let core_req = PairingRequest {
             claim_code: req.claim_code,
             device_name: req.device_name,
@@ -1988,7 +2002,11 @@ impl P2pHost {
                 Err(anyhow::anyhow!("Unexpected response type"))
             }
             Err(e) => {
-                tracing::error!("send_pairing_request() failed for peer {}: {}", peer, e);
+                tracing::error!(
+                    "send_pairing_request() failed for peer {}: {}",
+                    peer_id(&peer),
+                    e
+                );
                 Err(anyhow::anyhow!("send_pairing_request failed: {e}"))
             }
         }
@@ -2000,7 +2018,10 @@ impl P2pHost {
         peer: String,
         req: FlutterGraphQLRequest,
     ) -> anyhow::Result<FlutterGraphQLResponse> {
-        tracing::info!("P2pHost::send_graphql_request() called for peer: {}", peer);
+        tracing::info!(
+            "P2pHost::send_graphql_request() called for peer: {}",
+            peer_id(&peer)
+        );
         let core_req = GraphQLRequest {
             query: req.query,
             variables: req.variables,
@@ -2033,16 +2054,21 @@ impl P2pHost {
                 Err(anyhow::anyhow!("Unexpected response type"))
             }
             Err(e) => {
-                tracing::error!("send_graphql_request() failed for peer {}: {}", peer, e);
+                tracing::error!(
+                    "send_graphql_request() failed for peer {}: {}",
+                    peer_id(&peer),
+                    e
+                );
                 Err(anyhow::anyhow!("send_graphql_request failed: {e}"))
             }
         }
     }
 
     /// Get network statistics.
-    pub async fn get_network_stats(&self) -> FlutterNetworkStats {
-        let stats = self.inner.get_network_stats().await;
-        tracing::info!("Network stats: connected_peers={}, relay_connected={}, relay_url={:?}, peer_conn_type={:?}",
+    #[frb(sync)]
+    pub fn get_network_stats(&self) -> FlutterNetworkStats {
+        let stats = self.inner.get_network_stats();
+        tracing::debug!("Network stats: connected_peers={}, relay_connected={}, relay_url={:?}, peer_conn_type={:?}",
             stats.connected_peers, stats.relay_connected, stats.relay_url, stats.peer_connection_type);
         FlutterNetworkStats {
             connected_peers: stats.connected_peers,
@@ -2064,16 +2090,20 @@ impl P2pHost {
         // the proxy already logs it on the Dart side where it is needed.
         tracing::info!(
             "P2pHost::open_hls_stream() called for peer: {}, path: {}",
-            peer,
+            peer_id(&peer),
             req.path
         );
 
         let response = self
-            .hls_requester
+            .inner
             .send_hls_request(peer.clone(), req.into())
             .await
             .map_err(|e| {
-                tracing::error!("HLS stream request failed for peer {}: {}", peer, e);
+                tracing::error!(
+                    "HLS stream request failed for peer {}: {}",
+                    peer_id(&peer),
+                    e
+                );
                 anyhow::anyhow!("HLS request failed: {e}")
             })?;
 
@@ -2091,7 +2121,7 @@ impl P2pHost {
     ) -> anyhow::Result<FlutterHlsResponse> {
         tracing::info!(
             "P2pHost::send_hls_request() called for peer: {}, session: {}, path: {}",
-            peer,
+            peer_id(&peer),
             req.session_id,
             req.path
         );
@@ -2111,12 +2141,16 @@ impl P2pHost {
                 let data = collect_hls_body(header.content_length, chunk_rx, outcome)
                     .await
                     .inspect_err(|e| {
-                        tracing::error!("send_hls_request failed for peer {}: {}", peer, e);
+                        tracing::error!(
+                            "send_hls_request failed for peer {}: {}",
+                            peer_id(&peer),
+                            e
+                        );
                     })?;
 
                 tracing::info!(
                     "HLS request completed for peer: {}, received {} bytes",
-                    peer,
+                    peer_id(&peer),
                     data.len()
                 );
                 Ok(FlutterHlsResponse {
@@ -2125,7 +2159,7 @@ impl P2pHost {
                 })
             }
             Err(e) => {
-                tracing::error!("send_hls_request failed for peer {}: {}", peer, e);
+                tracing::error!("send_hls_request failed for peer {}: {}", peer_id(&peer), e);
                 Err(anyhow::anyhow!("HLS request failed: {e}"))
             }
         }
@@ -2327,7 +2361,6 @@ mod hls_stream_handle_tests {
 
             // Stands in for the core's reader, which drops its sender once
             // cancelled.
-            let _guard = runtime::enter();
             runtime::spawn(async move {
                 let _ = signal.wait_for(|cancelled| *cancelled).await;
                 drop(tx);
@@ -2473,15 +2506,16 @@ mod event_dispatcher_tests {
     use super::*;
     use mydia_p2p_core::runtime::time::{timeout, Duration};
 
-    fn control_event(request_id: &str) -> Event {
+    fn control_event() -> Event {
         Event::RequestReceived {
             peer: "peer-controller".to_string(),
+            connection_type: PeerConnectionType::Direct,
             request: MydiaRequest::RemoteControl(RemoteControlRequest::GetState),
-            request_id: request_id.to_string(),
+            reply: Reply::new().0,
         }
     }
 
-    fn peer_sync_event(request_id: &str) -> Event {
+    fn peer_sync_event() -> Event {
         Event::RequestReceived {
             peer: "peer-sync-node".to_string(),
             request: MydiaRequest::PeerSync(PeerSyncRequest::Pair {
@@ -2492,7 +2526,8 @@ mod event_dispatcher_tests {
                 backup_signer: None,
                 backup_box: None,
             }),
-            request_id: request_id.to_string(),
+            connection_type: PeerConnectionType::Direct,
+            reply: Reply::new().0,
         }
     }
 
@@ -2515,12 +2550,14 @@ mod event_dispatcher_tests {
             let (generic_tx, mut generic_rx) = mpsc::unbounded_channel::<Event>();
             let queued_log_events = Arc::new(AtomicUsize::new(0));
 
-            let _guard = runtime::enter();
             runtime::spawn(run_event_dispatcher(
                 event_rx,
-                control_tx,
-                peer_sync_tx,
-                peer_files_tx,
+                InboundRequests {
+                    pending: PendingReplies::new(),
+                    control_tx,
+                    peer_sync_tx,
+                    peer_files_tx,
+                },
                 None,
                 generic_tx,
                 queued_log_events,
@@ -2529,11 +2566,8 @@ mod event_dispatcher_tests {
             // Fill the control channel past capacity without ever draining
             // `control_rx` — the "Dart never subscribed" scenario the
             // finding describes.
-            for i in 0..5 {
-                event_tx
-                    .send(control_event(&format!("req-{i}")))
-                    .await
-                    .unwrap();
+            for _ in 0..5 {
+                event_tx.send(control_event()).await.unwrap();
             }
 
             // A generic event sent after the control channel backed up must
@@ -2580,18 +2614,20 @@ mod event_dispatcher_tests {
             let (generic_tx, mut generic_rx) = mpsc::unbounded_channel::<Event>();
             let queued_log_events = Arc::new(AtomicUsize::new(0));
 
-            let _guard = runtime::enter();
             runtime::spawn(run_event_dispatcher(
                 event_rx,
-                control_tx,
-                peer_sync_tx,
-                peer_files_tx,
+                InboundRequests {
+                    pending: PendingReplies::new(),
+                    control_tx,
+                    peer_sync_tx,
+                    peer_files_tx,
+                },
                 None,
                 generic_tx,
                 queued_log_events,
             ));
 
-            event_tx.send(control_event("req-1")).await.unwrap();
+            event_tx.send(control_event()).await.unwrap();
             event_tx.send(Event::RelayConnected).await.unwrap();
 
             let generic = timeout(Duration::from_secs(2), generic_rx.recv())
@@ -2615,22 +2651,21 @@ mod event_dispatcher_tests {
             let (generic_tx, mut generic_rx) = mpsc::unbounded_channel::<Event>();
             let queued_log_events = Arc::new(AtomicUsize::new(0));
 
-            let _guard = runtime::enter();
             runtime::spawn(run_event_dispatcher(
                 event_rx,
-                control_tx,
-                peer_sync_tx,
-                peer_files_tx,
+                InboundRequests {
+                    pending: PendingReplies::new(),
+                    control_tx,
+                    peer_sync_tx,
+                    peer_files_tx,
+                },
                 None,
                 generic_tx,
                 queued_log_events,
             ));
 
-            for i in 0..5 {
-                event_tx
-                    .send(peer_sync_event(&format!("req-{i}")))
-                    .await
-                    .unwrap();
+            for _ in 0..5 {
+                event_tx.send(peer_sync_event()).await.unwrap();
             }
 
             event_tx.send(Event::RelayConnected).await.unwrap();
@@ -2664,12 +2699,14 @@ mod event_dispatcher_tests {
             let (generic_tx, mut generic_rx) = mpsc::unbounded_channel::<Event>();
             let queued_log_events = Arc::new(AtomicUsize::new(0));
 
-            let _guard = runtime::enter();
             runtime::spawn(run_event_dispatcher(
                 event_rx,
-                control_tx,
-                peer_sync_tx,
-                peer_files_tx,
+                InboundRequests {
+                    pending: PendingReplies::new(),
+                    control_tx,
+                    peer_sync_tx,
+                    peer_files_tx,
+                },
                 None,
                 generic_tx,
                 queued_log_events,
@@ -2681,7 +2718,8 @@ mod event_dispatcher_tests {
                     request: MydiaRequest::PeerFiles(PeerFilesRequest::Manifest {
                         auth_proof: "proof".to_string(),
                     }),
-                    request_id: "req-files".to_string(),
+                    connection_type: PeerConnectionType::Direct,
+                    reply: Reply::new().0,
                 })
                 .await
                 .unwrap();
@@ -2695,7 +2733,6 @@ mod event_dispatcher_tests {
                 .expect("the request must reach the peer files channel")
                 .expect("peer_files_tx must still be open");
             assert_eq!(inbound.peer, "peer-files-node");
-            assert_eq!(inbound.request_id, "req-files");
             assert_eq!(
                 inbound.request,
                 FlutterPeerFilesRequest::Manifest {
@@ -2712,75 +2749,150 @@ mod event_dispatcher_tests {
         });
     }
 
-    fn hls_event(session_id: &str, stream_id: &str) -> Event {
-        Event::HlsStreamRequest {
-            peer: "peer-viewer".to_string(),
-            request: HlsRequest {
-                session_id: session_id.to_string(),
-                path: "L2EubWt2".to_string(),
-                range_start: None,
-                range_end: None,
-                auth_token: None,
+    /// Runs the dispatcher on a real host's events, reached by a real peer.
+    /// Returns the peer, the host's id and address, and what was routed.
+    async fn dispatching_host() -> (
+        Host,
+        Host,
+        String,
+        mpsc::Receiver<FlutterInboundControlRequest>,
+        Arc<PendingReplies>,
+        mpsc::UnboundedReceiver<String>,
+    ) {
+        let (host, _) = Host::new_offline(HostConfig::default());
+        let (peer, _) = Host::new_offline(HostConfig::default());
+        let addr = host.get_node_addr().await;
+        let (control_tx, control_rx) = mpsc::channel(32);
+        let pending = PendingReplies::new();
+        let (routed_tx, routed_rx) = mpsc::unbounded_channel();
+        let route: PeerFileRoute = Arc::new(move |_, request: HlsRequest, mut responder| {
+            let _ = routed_tx.send(request.session_id);
+            runtime::spawn(async move {
+                let header = HlsResponseHeader {
+                    status: 200,
+                    content_type: "text/plain".to_string(),
+                    content_length: 0,
+                    content_range: None,
+                    cache_control: None,
+                };
+                responder.send_header(header).await.unwrap();
+                responder.finish().await.unwrap();
+            });
+        });
+        runtime::spawn(run_event_dispatcher(
+            host.event_rx.clone(),
+            InboundRequests {
+                pending: pending.clone(),
+                control_tx,
+                peer_sync_tx: mpsc::channel(1).0,
+                peer_files_tx: mpsc::channel(1).0,
             },
-            stream_id: stream_id.to_string(),
+            Some(route),
+            mpsc::unbounded_channel().0,
+            Arc::new(AtomicUsize::new(0)),
+        ));
+        (host, peer, addr, control_rx, pending, routed_rx)
+    }
+
+    fn hls_request(session_id: &str) -> HlsRequest {
+        HlsRequest {
+            session_id: session_id.to_string(),
+            path: "L2EubWt2".to_string(),
+            range_start: None,
+            range_end: None,
+            auth_token: None,
         }
     }
 
+    /// A player serves peer files and nothing else a stream can ask for. The
+    /// peer hears that at once instead of waiting on a stream nobody answers.
     #[test]
-    fn peerfile_hls_requests_go_to_the_route_and_others_stay_generic() {
+    fn peerfile_streams_go_to_the_route_and_others_are_refused() {
         runtime::block_on(async {
-            let (event_tx, event_rx) = mpsc::channel::<Event>(100);
-            let event_rx = Arc::new(Mutex::new(event_rx));
-            let (control_tx, _control_rx) = mpsc::channel::<FlutterInboundControlRequest>(32);
-            let (peer_sync_tx, _peer_sync_rx) = mpsc::channel::<FlutterInboundPeerSyncRequest>(32);
-            let (peer_files_tx, _peer_files_rx) =
-                mpsc::channel::<FlutterInboundPeerFilesRequest>(32);
-            let (generic_tx, mut generic_rx) = mpsc::unbounded_channel::<Event>();
-            let (routed_tx, mut routed_rx) = mpsc::unbounded_channel::<(String, String, String)>();
-            let route: PeerFileRoute = Arc::new(move |peer, request: HlsRequest, stream_id| {
-                let _ = routed_tx.send((peer, request.session_id, stream_id));
-            });
+            let (_host, peer, addr, _control_rx, _pending, mut routed) = dispatching_host().await;
 
-            let _guard = runtime::enter();
-            runtime::spawn(run_event_dispatcher(
-                event_rx,
-                control_tx,
-                peer_sync_tx,
-                peer_files_tx,
-                Some(route),
-                generic_tx,
-                Arc::new(AtomicUsize::new(0)),
-            ));
-
-            event_tx
-                .send(hls_event("peerfile:flocal", "s-1"))
+            let served = peer
+                .send_hls_request(addr.clone(), hls_request("peerfile:flocal"))
                 .await
                 .unwrap();
-            event_tx.send(hls_event("abc123", "s-2")).await.unwrap();
+            assert_eq!(served.header.status, 200);
+            assert_eq!(routed.recv().await.as_deref(), Some("peerfile:flocal"));
 
-            let routed = timeout(Duration::from_secs(2), routed_rx.recv())
-                .await
-                .expect("the peerfile request must reach the route")
-                .expect("the route must still be open");
-            assert_eq!(
-                routed,
-                (
-                    "peer-viewer".to_string(),
-                    "peerfile:flocal".to_string(),
-                    "s-1".to_string()
-                )
-            );
-
-            let generic = timeout(Duration::from_secs(2), generic_rx.recv())
-                .await
-                .expect("the other request must stay generic")
-                .expect("generic_tx must still be open");
-            assert!(matches!(
-                generic,
-                Event::HlsStreamRequest { ref stream_id, .. } if stream_id == "s-2"
-            ));
-            assert!(routed_rx.try_recv().is_err());
+            let refused = timeout(
+                Duration::from_secs(5),
+                peer.send_hls_request(addr, hls_request("abc123")),
+            )
+            .await
+            .expect("a stream nobody serves must be refused at once");
+            assert!(refused.is_err());
+            assert!(routed.try_recv().is_err());
         });
+    }
+
+    #[test]
+    fn an_answer_reaches_the_peer_that_asked() {
+        runtime::block_on(async {
+            let (_host, peer, addr, mut control_rx, pending, _routed) = dispatching_host().await;
+            let asking = runtime::spawn(async move {
+                peer.send_request(
+                    addr,
+                    MydiaRequest::RemoteControl(RemoteControlRequest::GetState),
+                )
+                .await
+            });
+
+            let inbound = control_rx.recv().await.unwrap();
+            let answer = MydiaResponse::RemoteControl(RemoteControlResponse::Accepted);
+            pending
+                .respond(&inbound.request_id, answer.clone())
+                .unwrap();
+            assert_eq!(asking.await.unwrap(), Ok(answer.clone()));
+
+            // Only once.
+            assert!(pending.respond(&inbound.request_id, answer).is_err());
+        });
+    }
+
+    /// Nobody listens on the peer sync and peer files channels here.
+    #[test]
+    fn requests_nobody_takes_are_refused_at_once() {
+        runtime::block_on(async {
+            let (_host, peer, addr, _control_rx, pending, _routed) = dispatching_host().await;
+            let ask = |request| {
+                let (peer, addr) = (&peer, addr.clone());
+                async move {
+                    timeout(Duration::from_secs(5), peer.send_request(addr, request))
+                        .await
+                        .expect("the refusal must not wait for the response timeout")
+                }
+            };
+            let files = MydiaRequest::PeerFiles(PeerFilesRequest::Manifest {
+                auth_proof: "proof".to_string(),
+            });
+            assert_eq!(
+                ask(files).await,
+                Ok(MydiaResponse::Error("server_busy".to_string()))
+            );
+            assert!(pending.lock().is_empty());
+            assert_eq!(
+                ask(MydiaRequest::Custom(vec![1])).await,
+                Ok(MydiaResponse::Error("unsupported_request_type".to_string()))
+            );
+        });
+    }
+
+    #[test]
+    fn replies_that_stopped_waiting_are_forgotten() {
+        let pending = PendingReplies::new();
+        let (gone, waiting) = Reply::new();
+        let gone = pending.insert(gone);
+        drop(waiting);
+        let (kept, _waiting) = Reply::new();
+        let kept = pending.insert(kept);
+
+        assert!(!pending.lock().contains_key(&gone));
+        assert!(pending.lock().contains_key(&kept));
+        assert!(pending.respond(&gone, MydiaResponse::Pong).is_err());
     }
 
     #[test]

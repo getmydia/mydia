@@ -8,6 +8,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../p2p/p2p_service.dart';
+
 enum ConnectionRefreshReason { resume, network }
 
 class ConnectionRefreshBus {
@@ -33,7 +35,7 @@ final connectivityChangesProvider = Provider<Stream<Object?>>(
   (ref) => Connectivity().onConnectivityChanged,
 );
 
-/// Forwards network changes to the bus while read. `app.dart` reads it once
+/// Forwards network changes to the p2p host and the bus while read. `app.dart` reads it once
 /// at start; tests never do, so no platform channel is touched under test.
 ///
 /// The Linux plugin opens its NetworkManager D-Bus session asynchronously and
@@ -44,17 +46,18 @@ final connectivityChangesProvider = Provider<Stream<Object?>>(
 final networkChangeRefreshProvider = Provider<void>((ref) {
   if (kIsWeb) return;
   final bus = ref.watch(connectionRefreshBusProvider);
+  final p2p = ref.watch(p2pServiceProvider);
   StreamSubscription<Object?>? subscription;
   void unavailable(Object e, [StackTrace? _]) =>
       debugPrint('[Sources] Connectivity events unavailable: $e');
   runZonedGuarded(() {
     try {
-      subscription = ref
-          .read(connectivityChangesProvider)
-          .listen(
-            (_) => bus.ping(ConnectionRefreshReason.network),
-            onError: unavailable,
-          );
+      subscription = ref.read(connectivityChangesProvider).listen((_) {
+        // The p2p host first, so what the bus wakes finds it already
+        // looking for new paths.
+        unawaited(p2p.networkChanged().catchError(unavailable));
+        bus.ping(ConnectionRefreshReason.network);
+      }, onError: unavailable);
     } catch (e) {
       unavailable(e);
     }

@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 579360220;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1671841096;
 
 // Section: executor
 
@@ -372,16 +372,15 @@ fn wire__crate__P2PHost_event_stream_impl(
     )
 }
 fn wire__crate__P2PHost_get_network_stats_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "P2PHost_get_network_stats",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
         },
         move || {
             let message = unsafe {
@@ -397,33 +396,24 @@ fn wire__crate__P2PHost_get_network_stats_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<P2pHost>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
-            move |context| async move {
-                transform_result_sse::<_, ()>(
-                    (move || async move {
-                        let mut api_that_guard = None;
-                        let decode_indices_ =
-                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, false,
-                                )],
-                            );
-                        for i in decode_indices_ {
-                            match i {
-                                0 => {
-                                    api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref().await)
-                                }
-                                _ => unreachable!(),
-                            }
-                        }
-                        let api_that_guard = api_that_guard.unwrap();
-                        let output_ok =
-                            Ok::<_, ()>(crate::P2pHost::get_network_stats(&*api_that_guard).await)?;
-                        std::result::Result::Ok(output_ok)
-                    })()
-                    .await,
-                )
-            }
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::P2pHost::get_network_stats(&*api_that_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -566,6 +556,63 @@ fn wire__crate__P2PHost_invalidate_peer_file_grants_impl(
                     })?;
                     std::result::Result::Ok(output_ok)
                 })())
+            }
+        },
+    )
+}
+fn wire__crate__P2PHost_network_change_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "P2PHost_network_change",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<P2pHost>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = Ok::<_, ()>({
+                            crate::P2pHost::network_change(&*api_that_guard).await;
+                        })?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
             }
         },
     )
@@ -916,7 +963,7 @@ fn wire__crate__P2PHost_respond_to_peer_files_impl(
     rust_vec_len_: i32,
     data_len_: i32,
 ) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "P2PHost_respond_to_peer_files",
             port: Some(port_),
@@ -938,9 +985,9 @@ fn wire__crate__P2PHost_respond_to_peer_files_impl(
             let api_request_id = <String>::sse_decode(&mut deserializer);
             let api_res = <crate::FlutterPeerFilesResponse>::sse_decode(&mut deserializer);
             deserializer.end();
-            move |context| async move {
+            move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || async move {
+                    (move || {
                         let mut api_that_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
@@ -950,10 +997,7 @@ fn wire__crate__P2PHost_respond_to_peer_files_impl(
                             );
                         for i in decode_indices_ {
                             match i {
-                                0 => {
-                                    api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref().await)
-                                }
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
                                 _ => unreachable!(),
                             }
                         }
@@ -962,11 +1006,9 @@ fn wire__crate__P2PHost_respond_to_peer_files_impl(
                             &*api_that_guard,
                             api_request_id,
                             api_res,
-                        )
-                        .await?;
+                        )?;
                         std::result::Result::Ok(output_ok)
-                    })()
-                    .await,
+                    })(),
                 )
             }
         },
@@ -978,7 +1020,7 @@ fn wire__crate__P2PHost_respond_to_peer_sync_impl(
     rust_vec_len_: i32,
     data_len_: i32,
 ) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "P2PHost_respond_to_peer_sync",
             port: Some(port_),
@@ -1000,9 +1042,9 @@ fn wire__crate__P2PHost_respond_to_peer_sync_impl(
             let api_request_id = <String>::sse_decode(&mut deserializer);
             let api_res = <crate::FlutterPeerSyncResponse>::sse_decode(&mut deserializer);
             deserializer.end();
-            move |context| async move {
+            move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || async move {
+                    (move || {
                         let mut api_that_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
@@ -1012,10 +1054,7 @@ fn wire__crate__P2PHost_respond_to_peer_sync_impl(
                             );
                         for i in decode_indices_ {
                             match i {
-                                0 => {
-                                    api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref().await)
-                                }
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
                                 _ => unreachable!(),
                             }
                         }
@@ -1024,11 +1063,9 @@ fn wire__crate__P2PHost_respond_to_peer_sync_impl(
                             &*api_that_guard,
                             api_request_id,
                             api_res,
-                        )
-                        .await?;
+                        )?;
                         std::result::Result::Ok(output_ok)
-                    })()
-                    .await,
+                    })(),
                 )
             }
         },
@@ -1040,7 +1077,7 @@ fn wire__crate__P2PHost_respond_to_remote_control_impl(
     rust_vec_len_: i32,
     data_len_: i32,
 ) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "P2PHost_respond_to_remote_control",
             port: Some(port_),
@@ -1062,9 +1099,9 @@ fn wire__crate__P2PHost_respond_to_remote_control_impl(
             let api_request_id = <String>::sse_decode(&mut deserializer);
             let api_res = <crate::FlutterRemoteControlResponse>::sse_decode(&mut deserializer);
             deserializer.end();
-            move |context| async move {
+            move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || async move {
+                    (move || {
                         let mut api_that_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
@@ -1074,10 +1111,7 @@ fn wire__crate__P2PHost_respond_to_remote_control_impl(
                             );
                         for i in decode_indices_ {
                             match i {
-                                0 => {
-                                    api_that_guard =
-                                        Some(api_that.lockable_decode_async_ref().await)
-                                }
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
                                 _ => unreachable!(),
                             }
                         }
@@ -1086,11 +1120,9 @@ fn wire__crate__P2PHost_respond_to_remote_control_impl(
                             &*api_that_guard,
                             api_request_id,
                             api_res,
-                        )
-                        .await?;
+                        )?;
                         std::result::Result::Ok(output_ok)
-                    })()
-                    .await,
+                    })(),
                 )
             }
         },
@@ -2410,8 +2442,7 @@ impl SseDecode for crate::FlutterConnectionType {
         return match inner {
             0 => crate::FlutterConnectionType::Direct,
             1 => crate::FlutterConnectionType::Relay,
-            2 => crate::FlutterConnectionType::Mixed,
-            3 => crate::FlutterConnectionType::None,
+            2 => crate::FlutterConnectionType::None,
             _ => unreachable!("Invalid variant for FlutterConnectionType: {}", inner),
         };
     }
@@ -3459,44 +3490,44 @@ fn pde_ffi_dispatcher_primary_impl(
         4 => wire__crate__P2PHost_add_address_hint_impl(port, ptr, rust_vec_len, data_len),
         5 => wire__crate__P2PHost_dial_impl(port, ptr, rust_vec_len, data_len),
         6 => wire__crate__P2PHost_event_stream_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__P2PHost_get_network_stats_impl(port, ptr, rust_vec_len, data_len),
         8 => wire__crate__P2PHost_get_node_addr_impl(port, ptr, rust_vec_len, data_len),
         10 => {
             wire__crate__P2PHost_invalidate_peer_file_grants_impl(port, ptr, rust_vec_len, data_len)
         }
-        11 => wire__crate__P2PHost_open_hls_stream_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__P2PHost_peer_file_grant_stream_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__P2PHost_peer_files_stream_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__P2PHost_peer_sync_stream_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__P2PHost_remote_control_stream_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__P2PHost_respond_peer_file_grant_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__P2PHost_respond_to_peer_files_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__P2PHost_respond_to_peer_sync_impl(port, ptr, rust_vec_len, data_len),
-        19 => {
+        11 => wire__crate__P2PHost_network_change_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__P2PHost_open_hls_stream_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__P2PHost_peer_file_grant_stream_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__P2PHost_peer_files_stream_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__P2PHost_peer_sync_stream_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__P2PHost_remote_control_stream_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__P2PHost_respond_peer_file_grant_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__P2PHost_respond_to_peer_files_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__P2PHost_respond_to_peer_sync_impl(port, ptr, rust_vec_len, data_len),
+        20 => {
             wire__crate__P2PHost_respond_to_remote_control_impl(port, ptr, rust_vec_len, data_len)
         }
-        20 => wire__crate__P2PHost_send_graphql_request_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__P2PHost_send_hls_request_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__P2PHost_send_pairing_request_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__P2PHost_send_peer_files_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__P2PHost_send_peer_sync_impl(port, ptr, rust_vec_len, data_len),
-        25 => {
+        21 => wire__crate__P2PHost_send_graphql_request_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__P2PHost_send_hls_request_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__P2PHost_send_pairing_request_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__P2PHost_send_peer_files_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__P2PHost_send_peer_sync_impl(port, ptr, rust_vec_len, data_len),
+        26 => {
             wire__crate__P2PHost_send_remote_control_request_impl(port, ptr, rust_vec_len, data_len)
         }
-        26 => wire__crate__P2PHost_set_peer_files_members_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__available_disk_space_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__flutter_wire_index_page_default_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__init_app_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__pairing_keys_lookup_key_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__pairing_keys_open_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__pairing_keys_seal_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__smb__smb_close_account_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__smb__smb_heal_listener_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__smb__smb_list_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__smb__smb_list_shares_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__smb__smb_open_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__smb__smb_probe_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__smb__smb_stat_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__P2PHost_set_peer_files_members_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__available_disk_space_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__flutter_wire_index_page_default_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__init_app_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__pairing_keys_lookup_key_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__pairing_keys_open_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__pairing_keys_seal_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__smb__smb_close_account_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__smb__smb_heal_listener_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__smb__smb_list_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__smb__smb_list_shares_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__smb__smb_open_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__smb__smb_probe_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__smb__smb_stat_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3511,10 +3542,11 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         1 => wire__crate__HlsStreamHandle_cancel_impl(ptr, rust_vec_len, data_len),
         2 => wire__crate__HlsStreamHandle_header_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__P2PHost_get_network_stats_impl(ptr, rust_vec_len, data_len),
         9 => wire__crate__P2PHost_init_impl(ptr, rust_vec_len, data_len),
-        30 => wire__crate__pairing_keys_derive_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__media_names__parse_batch_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__media_names__score_candidates_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__pairing_keys_derive_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__media_names__parse_batch_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__media_names__score_candidates_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3769,8 +3801,7 @@ impl flutter_rust_bridge::IntoDart for crate::FlutterConnectionType {
         match self {
             Self::Direct => 0.into_dart(),
             Self::Relay => 1.into_dart(),
-            Self::Mixed => 2.into_dart(),
-            Self::None => 3.into_dart(),
+            Self::None => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -4887,8 +4918,7 @@ impl SseEncode for crate::FlutterConnectionType {
             match self {
                 crate::FlutterConnectionType::Direct => 0,
                 crate::FlutterConnectionType::Relay => 1,
-                crate::FlutterConnectionType::Mixed => 2,
-                crate::FlutterConnectionType::None => 3,
+                crate::FlutterConnectionType::None => 2,
                 _ => {
                     unimplemented!("");
                 }

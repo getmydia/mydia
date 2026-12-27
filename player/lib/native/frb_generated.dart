@@ -5,12 +5,15 @@
 
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
 import 'lib.dart';
 import 'media_names.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'smb.dart';
 
 /// Main entrypoint of the Rust API
@@ -37,12 +40,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   /// Initialize flutter_rust_bridge in mock mode.
   /// No libraries for FFI are loaded.
-  static void initMock({
-    required RustLibApi api,
-  }) {
-    instance.initMockImpl(
-      api: api,
-    );
+  static void initMock({required RustLibApi api}) {
+    instance.initMockImpl(api: api);
   }
 
   /// Dispose flutter_rust_bridge
@@ -72,114 +71,142 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 579360220;
+  int get rustContentHash => 1671841096;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
-    stem: 'mydia_player_p2p',
-    ioDirectory: 'rust/mydia_player_p2p/target/release/',
-    webPrefix: 'pkg/',
-    wasmBindgenName: 'wasm_bindgen',
-  );
+        stem: 'mydia_player_p2p',
+        ioDirectory: 'rust/mydia_player_p2p/target/release/',
+        webPrefix: 'pkg/',
+        wasmBindgenName: 'wasm_bindgen',
+      );
 }
 
 abstract class RustLibApi extends BaseApi {
   void crateHlsStreamHandleCancel({required HlsStreamHandle that});
 
-  FlutterHlsResponseHeader crateHlsStreamHandleHeader(
-      {required HlsStreamHandle that});
+  FlutterHlsResponseHeader crateHlsStreamHandleHeader({
+    required HlsStreamHandle that,
+  });
 
-  Future<Uint8List?> crateHlsStreamHandleNextChunk(
-      {required HlsStreamHandle that});
+  Future<Uint8List?> crateHlsStreamHandleNextChunk({
+    required HlsStreamHandle that,
+  });
 
-  Future<void> crateP2PHostAddAddressHint(
-      {required P2PHost that, required String endpointAddrJson});
+  Future<void> crateP2PHostAddAddressHint({
+    required P2PHost that,
+    required String endpointAddrJson,
+  });
 
-  Future<void> crateP2PHostDial(
-      {required P2PHost that, required String endpointAddrJson});
+  Future<void> crateP2PHostDial({
+    required P2PHost that,
+    required String endpointAddrJson,
+  });
 
   Stream<String> crateP2PHostEventStream({required P2PHost that});
 
-  Future<FlutterNetworkStats> crateP2PHostGetNetworkStats(
-      {required P2PHost that});
+  FlutterNetworkStats crateP2PHostGetNetworkStats({required P2PHost that});
 
   Future<String> crateP2PHostGetNodeAddr({required P2PHost that});
 
-  (P2PHost, String) crateP2PHostInit(
-      {required List<String> relayUrls, Uint8List? keypairBytes});
+  (P2PHost, String) crateP2PHostInit({
+    required List<String> relayUrls,
+    Uint8List? keypairBytes,
+  });
 
-  Future<void> crateP2PHostInvalidatePeerFileGrants(
-      {required P2PHost that, required String accountId});
+  Future<void> crateP2PHostInvalidatePeerFileGrants({
+    required P2PHost that,
+    required String accountId,
+  });
 
-  Future<HlsStreamHandle> crateP2PHostOpenHlsStream(
-      {required P2PHost that,
-      required String peer,
-      required FlutterHlsRequest req});
+  Future<void> crateP2PHostNetworkChange({required P2PHost that});
 
-  Stream<FlutterPeerFileGrantRequest> crateP2PHostPeerFileGrantStream(
-      {required P2PHost that});
+  Future<HlsStreamHandle> crateP2PHostOpenHlsStream({
+    required P2PHost that,
+    required String peer,
+    required FlutterHlsRequest req,
+  });
 
-  Stream<FlutterInboundPeerFilesRequest> crateP2PHostPeerFilesStream(
-      {required P2PHost that});
+  Stream<FlutterPeerFileGrantRequest> crateP2PHostPeerFileGrantStream({
+    required P2PHost that,
+  });
 
-  Stream<FlutterInboundPeerSyncRequest> crateP2PHostPeerSyncStream(
-      {required P2PHost that});
+  Stream<FlutterInboundPeerFilesRequest> crateP2PHostPeerFilesStream({
+    required P2PHost that,
+  });
 
-  Stream<FlutterInboundControlRequest> crateP2PHostRemoteControlStream(
-      {required P2PHost that});
+  Stream<FlutterInboundPeerSyncRequest> crateP2PHostPeerSyncStream({
+    required P2PHost that,
+  });
 
-  Future<void> crateP2PHostRespondPeerFileGrant(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterPeerFileGrantAnswer answer});
+  Stream<FlutterInboundControlRequest> crateP2PHostRemoteControlStream({
+    required P2PHost that,
+  });
 
-  Future<void> crateP2PHostRespondToPeerFiles(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterPeerFilesResponse res});
+  Future<void> crateP2PHostRespondPeerFileGrant({
+    required P2PHost that,
+    required String requestId,
+    required FlutterPeerFileGrantAnswer answer,
+  });
 
-  Future<void> crateP2PHostRespondToPeerSync(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterPeerSyncResponse res});
+  Future<void> crateP2PHostRespondToPeerFiles({
+    required P2PHost that,
+    required String requestId,
+    required FlutterPeerFilesResponse res,
+  });
 
-  Future<void> crateP2PHostRespondToRemoteControl(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterRemoteControlResponse res});
+  Future<void> crateP2PHostRespondToPeerSync({
+    required P2PHost that,
+    required String requestId,
+    required FlutterPeerSyncResponse res,
+  });
 
-  Future<FlutterGraphQLResponse> crateP2PHostSendGraphqlRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterGraphQLRequest req});
+  Future<void> crateP2PHostRespondToRemoteControl({
+    required P2PHost that,
+    required String requestId,
+    required FlutterRemoteControlResponse res,
+  });
 
-  Future<FlutterHlsResponse> crateP2PHostSendHlsRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterHlsRequest req});
+  Future<FlutterGraphQLResponse> crateP2PHostSendGraphqlRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterGraphQLRequest req,
+  });
 
-  Future<FlutterPairingResponse> crateP2PHostSendPairingRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterPairingRequest req});
+  Future<FlutterHlsResponse> crateP2PHostSendHlsRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterHlsRequest req,
+  });
 
-  Future<FlutterPeerFilesResponse> crateP2PHostSendPeerFiles(
-      {required P2PHost that,
-      required String peer,
-      required FlutterPeerFilesRequest req});
+  Future<FlutterPairingResponse> crateP2PHostSendPairingRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterPairingRequest req,
+  });
 
-  Future<FlutterPeerSyncResponse> crateP2PHostSendPeerSync(
-      {required P2PHost that,
-      required String peer,
-      required FlutterPeerSyncRequest req});
+  Future<FlutterPeerFilesResponse> crateP2PHostSendPeerFiles({
+    required P2PHost that,
+    required String peer,
+    required FlutterPeerFilesRequest req,
+  });
 
-  Future<FlutterRemoteControlResponse> crateP2PHostSendRemoteControlRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterRemoteControlRequest req});
+  Future<FlutterPeerSyncResponse> crateP2PHostSendPeerSync({
+    required P2PHost that,
+    required String peer,
+    required FlutterPeerSyncRequest req,
+  });
 
-  Future<void> crateP2PHostSetPeerFilesMembers(
-      {required P2PHost that, required List<String> nodeIds});
+  Future<FlutterRemoteControlResponse> crateP2PHostSendRemoteControlRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterRemoteControlRequest req,
+  });
+
+  Future<void> crateP2PHostSetPeerFilesMembers({
+    required P2PHost that,
+    required List<String> nodeIds,
+  });
 
   Future<FlutterDiskSpace> crateAvailableDiskSpace({required String path});
 
@@ -191,63 +218,73 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> cratePairingKeysLookupKey({required PairingKeys that});
 
-  Future<ClaimPayload> cratePairingKeysOpen(
-      {required PairingKeys that, required String sealed});
+  Future<ClaimPayload> cratePairingKeysOpen({
+    required PairingKeys that,
+    required String sealed,
+  });
 
-  Future<FlutterSealedClaim> cratePairingKeysSeal(
-      {required PairingKeys that,
-      required String nodeAddr,
-      required String instanceId});
+  Future<FlutterSealedClaim> cratePairingKeysSeal({
+    required PairingKeys that,
+    required String nodeAddr,
+    required String instanceId,
+  });
 
-  List<FfiParsed> crateMediaNamesParseBatch(
-      {required String root,
-      required List<String> paths,
-      required FfiKind kind});
+  List<FfiParsed> crateMediaNamesParseBatch({
+    required String root,
+    required List<String> paths,
+    required FfiKind kind,
+  });
 
-  FfiMatch? crateMediaNamesScoreCandidates(
-      {required String title,
-      int? year,
-      required bool isShow,
-      required List<FfiCandidate> candidates});
+  FfiMatch? crateMediaNamesScoreCandidates({
+    required String title,
+    int? year,
+    required bool isShow,
+    required List<FfiCandidate> candidates,
+  });
 
   Future<void> crateSmbSmbCloseAccount({required String accountId});
 
   Future<FfiHeal> crateSmbSmbHealListener();
 
-  Future<List<FfiSmbEntry>> crateSmbSmbList(
-      {required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String dir});
+  Future<List<FfiSmbEntry>> crateSmbSmbList({
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String dir,
+  });
 
-  Future<List<String>> crateSmbSmbListShares(
-      {required String host,
-      required int port,
-      required FfiSmbCredentials creds});
+  Future<List<String>> crateSmbSmbListShares({
+    required String host,
+    required int port,
+    required FfiSmbCredentials creds,
+  });
 
-  Future<String> crateSmbSmbOpen(
-      {required String accountId,
-      required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String path});
+  Future<String> crateSmbSmbOpen({
+    required String accountId,
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String path,
+  });
 
-  Future<void> crateSmbSmbProbe(
-      {required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String root});
+  Future<void> crateSmbSmbProbe({
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String root,
+  });
 
-  Future<FfiSmbEntry?> crateSmbSmbStat(
-      {required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String path});
+  Future<FfiSmbEntry?> crateSmbSmbStat({
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String path,
+  });
 
   RustArcIncrementStrongCountFnType
-      get rust_arc_increment_strong_count_HlsStreamHandle;
+  get rust_arc_increment_strong_count_HlsStreamHandle;
 
   RustArcDecrementStrongCountFnType
-      get rust_arc_decrement_strong_count_HlsStreamHandle;
+  get rust_arc_decrement_strong_count_HlsStreamHandle;
 
   CrossPlatformFinalizerArg
-      get rust_arc_decrement_strong_count_HlsStreamHandlePtr;
+  get rust_arc_decrement_strong_count_HlsStreamHandlePtr;
 
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_P2PHost;
 
@@ -266,72 +303,90 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   void crateHlsStreamHandleCancel({required HlsStreamHandle that}) {
-    return handler.executeSync(SyncTask(
-      callFfi: () {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-            that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: null,
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateHlsStreamHandleCancelConstMeta,
+        argValues: [that],
+        apiImpl: this,
       ),
-      constMeta: kCrateHlsStreamHandleCancelConstMeta,
-      argValues: [that],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateHlsStreamHandleCancelConstMeta => const TaskConstMeta(
-        debugName: "HlsStreamHandle_cancel",
-        argNames: ["that"],
-      );
+    debugName: "HlsStreamHandle_cancel",
+    argNames: ["that"],
+  );
 
   @override
-  FlutterHlsResponseHeader crateHlsStreamHandleHeader(
-      {required HlsStreamHandle that}) {
-    return handler.executeSync(SyncTask(
-      callFfi: () {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-            that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_hls_response_header,
-        decodeErrorData: null,
+  FlutterHlsResponseHeader crateHlsStreamHandleHeader({
+    required HlsStreamHandle that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_hls_response_header,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateHlsStreamHandleHeaderConstMeta,
+        argValues: [that],
+        apiImpl: this,
       ),
-      constMeta: kCrateHlsStreamHandleHeaderConstMeta,
-      argValues: [that],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateHlsStreamHandleHeaderConstMeta => const TaskConstMeta(
-        debugName: "HlsStreamHandle_header",
-        argNames: ["that"],
-      );
+    debugName: "HlsStreamHandle_header",
+    argNames: ["that"],
+  );
 
   @override
-  Future<Uint8List?> crateHlsStreamHandleNextChunk(
-      {required HlsStreamHandle that}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-            that, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 3, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
-        decodeErrorData: null,
+  Future<Uint8List?> crateHlsStreamHandleNextChunk({
+    required HlsStreamHandle that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateHlsStreamHandleNextChunkConstMeta,
+        argValues: [that],
+        apiImpl: this,
       ),
-      constMeta: kCrateHlsStreamHandleNextChunkConstMeta,
-      argValues: [that],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateHlsStreamHandleNextChunkConstMeta =>
@@ -341,106 +396,138 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateP2PHostAddAddressHint(
-      {required P2PHost that, required String endpointAddrJson}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(endpointAddrJson, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 4, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<void> crateP2PHostAddAddressHint({
+    required P2PHost that,
+    required String endpointAddrJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(endpointAddrJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostAddAddressHintConstMeta,
+        argValues: [that, endpointAddrJson],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostAddAddressHintConstMeta,
-      argValues: [that, endpointAddrJson],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostAddAddressHintConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_add_address_hint",
-        argNames: ["that", "endpointAddrJson"],
-      );
+    debugName: "P2PHost_add_address_hint",
+    argNames: ["that", "endpointAddrJson"],
+  );
 
   @override
-  Future<void> crateP2PHostDial(
-      {required P2PHost that, required String endpointAddrJson}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(endpointAddrJson, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 5, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<void> crateP2PHostDial({
+    required P2PHost that,
+    required String endpointAddrJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(endpointAddrJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostDialConstMeta,
+        argValues: [that, endpointAddrJson],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostDialConstMeta,
-      argValues: [that, endpointAddrJson],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostDialConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_dial",
-        argNames: ["that", "endpointAddrJson"],
-      );
+    debugName: "P2PHost_dial",
+    argNames: ["that", "endpointAddrJson"],
+  );
 
   @override
   Stream<String> crateP2PHostEventStream({required P2PHost that}) {
     final sink = RustStreamSink<String>();
-    unawaited(handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_StreamSink_String_Sse(sink, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 6, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_String_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 6,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateP2PHostEventStreamConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
       ),
-      constMeta: kCrateP2PHostEventStreamConstMeta,
-      argValues: [that, sink],
-      apiImpl: this,
-    )));
+    );
     return sink.stream;
   }
 
   TaskConstMeta get kCrateP2PHostEventStreamConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_event_stream",
-        argNames: ["that", "sink"],
-      );
+    debugName: "P2PHost_event_stream",
+    argNames: ["that", "sink"],
+  );
 
   @override
-  Future<FlutterNetworkStats> crateP2PHostGetNetworkStats(
-      {required P2PHost that}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 7, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_network_stats,
-        decodeErrorData: null,
+  FlutterNetworkStats crateP2PHostGetNetworkStats({required P2PHost that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_network_stats,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateP2PHostGetNetworkStatsConstMeta,
+        argValues: [that],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostGetNetworkStatsConstMeta,
-      argValues: [that],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostGetNetworkStatsConstMeta =>
@@ -451,75 +538,97 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<String> crateP2PHostGetNodeAddr({required P2PHost that}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 8, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_String,
-        decodeErrorData: null,
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateP2PHostGetNodeAddrConstMeta,
+        argValues: [that],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostGetNodeAddrConstMeta,
-      argValues: [that],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostGetNodeAddrConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_get_node_addr",
-        argNames: ["that"],
-      );
+    debugName: "P2PHost_get_node_addr",
+    argNames: ["that"],
+  );
 
   @override
-  (P2PHost, String) crateP2PHostInit(
-      {required List<String> relayUrls, Uint8List? keypairBytes}) {
-    return handler.executeSync(SyncTask(
-      callFfi: () {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_list_String(relayUrls, serializer);
-        sse_encode_opt_list_prim_u_8_strict(keypairBytes, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
-      },
-      codec: SseCodec(
-        decodeSuccessData:
-            sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string,
-        decodeErrorData: null,
+  (P2PHost, String) crateP2PHostInit({
+    required List<String> relayUrls,
+    Uint8List? keypairBytes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_String(relayUrls, serializer);
+          sse_encode_opt_list_prim_u_8_strict(keypairBytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateP2PHostInitConstMeta,
+        argValues: [relayUrls, keypairBytes],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostInitConstMeta,
-      argValues: [relayUrls, keypairBytes],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostInitConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_init",
-        argNames: ["relayUrls", "keypairBytes"],
-      );
+    debugName: "P2PHost_init",
+    argNames: ["relayUrls", "keypairBytes"],
+  );
 
   @override
-  Future<void> crateP2PHostInvalidatePeerFileGrants(
-      {required P2PHost that, required String accountId}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(accountId, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 10, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: null,
+  Future<void> crateP2PHostInvalidatePeerFileGrants({
+    required P2PHost that,
+    required String accountId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(accountId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateP2PHostInvalidatePeerFileGrantsConstMeta,
+        argValues: [that, accountId],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostInvalidatePeerFileGrantsConstMeta,
-      argValues: [that, accountId],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostInvalidatePeerFileGrantsConstMeta =>
@@ -529,58 +638,113 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<HlsStreamHandle> crateP2PHostOpenHlsStream(
-      {required P2PHost that,
-      required String peer,
-      required FlutterHlsRequest req}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(peer, serializer);
-        sse_encode_box_autoadd_flutter_hls_request(req, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 11, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData:
-            sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<void> crateP2PHostNetworkChange({required P2PHost that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateP2PHostNetworkChangeConstMeta,
+        argValues: [that],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostOpenHlsStreamConstMeta,
-      argValues: [that, peer, req],
-      apiImpl: this,
-    ));
+    );
+  }
+
+  TaskConstMeta get kCrateP2PHostNetworkChangeConstMeta => const TaskConstMeta(
+    debugName: "P2PHost_network_change",
+    argNames: ["that"],
+  );
+
+  @override
+  Future<HlsStreamHandle> crateP2PHostOpenHlsStream({
+    required P2PHost that,
+    required String peer,
+    required FlutterHlsRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(peer, serializer);
+          sse_encode_box_autoadd_flutter_hls_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostOpenHlsStreamConstMeta,
+        argValues: [that, peer, req],
+        apiImpl: this,
+      ),
+    );
   }
 
   TaskConstMeta get kCrateP2PHostOpenHlsStreamConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_open_hls_stream",
-        argNames: ["that", "peer", "req"],
-      );
+    debugName: "P2PHost_open_hls_stream",
+    argNames: ["that", "peer", "req"],
+  );
 
   @override
-  Stream<FlutterPeerFileGrantRequest> crateP2PHostPeerFileGrantStream(
-      {required P2PHost that}) {
+  Stream<FlutterPeerFileGrantRequest> crateP2PHostPeerFileGrantStream({
+    required P2PHost that,
+  }) {
     final sink = RustStreamSink<FlutterPeerFileGrantRequest>();
-    unawaited(handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_StreamSink_flutter_peer_file_grant_request_Sse(
-            sink, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 12, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_flutter_peer_file_grant_request_Sse(
+              sink,
+              serializer,
+            );
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 13,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateP2PHostPeerFileGrantStreamConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
       ),
-      constMeta: kCrateP2PHostPeerFileGrantStreamConstMeta,
-      argValues: [that, sink],
-      apiImpl: this,
-    )));
+    );
     return sink.stream;
   }
 
@@ -591,27 +755,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Stream<FlutterInboundPeerFilesRequest> crateP2PHostPeerFilesStream(
-      {required P2PHost that}) {
+  Stream<FlutterInboundPeerFilesRequest> crateP2PHostPeerFilesStream({
+    required P2PHost that,
+  }) {
     final sink = RustStreamSink<FlutterInboundPeerFilesRequest>();
-    unawaited(handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_StreamSink_flutter_inbound_peer_files_request_Sse(
-            sink, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 13, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_flutter_inbound_peer_files_request_Sse(
+              sink,
+              serializer,
+            );
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 14,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateP2PHostPeerFilesStreamConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
       ),
-      constMeta: kCrateP2PHostPeerFilesStreamConstMeta,
-      argValues: [that, sink],
-      apiImpl: this,
-    )));
+    );
     return sink.stream;
   }
 
@@ -622,57 +799,83 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Stream<FlutterInboundPeerSyncRequest> crateP2PHostPeerSyncStream(
-      {required P2PHost that}) {
+  Stream<FlutterInboundPeerSyncRequest> crateP2PHostPeerSyncStream({
+    required P2PHost that,
+  }) {
     final sink = RustStreamSink<FlutterInboundPeerSyncRequest>();
-    unawaited(handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_StreamSink_flutter_inbound_peer_sync_request_Sse(
-            sink, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 14, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_flutter_inbound_peer_sync_request_Sse(
+              sink,
+              serializer,
+            );
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 15,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateP2PHostPeerSyncStreamConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
       ),
-      constMeta: kCrateP2PHostPeerSyncStreamConstMeta,
-      argValues: [that, sink],
-      apiImpl: this,
-    )));
+    );
     return sink.stream;
   }
 
   TaskConstMeta get kCrateP2PHostPeerSyncStreamConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_peer_sync_stream",
-        argNames: ["that", "sink"],
-      );
+    debugName: "P2PHost_peer_sync_stream",
+    argNames: ["that", "sink"],
+  );
 
   @override
-  Stream<FlutterInboundControlRequest> crateP2PHostRemoteControlStream(
-      {required P2PHost that}) {
+  Stream<FlutterInboundControlRequest> crateP2PHostRemoteControlStream({
+    required P2PHost that,
+  }) {
     final sink = RustStreamSink<FlutterInboundControlRequest>();
-    unawaited(handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_StreamSink_flutter_inbound_control_request_Sse(
-            sink, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 15, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_flutter_inbound_control_request_Sse(
+              sink,
+              serializer,
+            );
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 16,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateP2PHostRemoteControlStreamConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
       ),
-      constMeta: kCrateP2PHostRemoteControlStreamConstMeta,
-      argValues: [that, sink],
-      apiImpl: this,
-    )));
+    );
     return sink.stream;
   }
 
@@ -683,29 +886,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateP2PHostRespondPeerFileGrant(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterPeerFileGrantAnswer answer}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(requestId, serializer);
-        sse_encode_box_autoadd_flutter_peer_file_grant_answer(
-            answer, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 16, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: null,
+  Future<void> crateP2PHostRespondPeerFileGrant({
+    required P2PHost that,
+    required String requestId,
+    required FlutterPeerFileGrantAnswer answer,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(requestId, serializer);
+          sse_encode_box_autoadd_flutter_peer_file_grant_answer(
+            answer,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateP2PHostRespondPeerFileGrantConstMeta,
+        argValues: [that, requestId, answer],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostRespondPeerFileGrantConstMeta,
-      argValues: [that, requestId, answer],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostRespondPeerFileGrantConstMeta =>
@@ -715,28 +929,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateP2PHostRespondToPeerFiles(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterPeerFilesResponse res}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(requestId, serializer);
-        sse_encode_box_autoadd_flutter_peer_files_response(res, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 17, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<void> crateP2PHostRespondToPeerFiles({
+    required P2PHost that,
+    required String requestId,
+    required FlutterPeerFilesResponse res,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(requestId, serializer);
+          sse_encode_box_autoadd_flutter_peer_files_response(res, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostRespondToPeerFilesConstMeta,
+        argValues: [that, requestId, res],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostRespondToPeerFilesConstMeta,
-      argValues: [that, requestId, res],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostRespondToPeerFilesConstMeta =>
@@ -746,28 +969,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateP2PHostRespondToPeerSync(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterPeerSyncResponse res}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(requestId, serializer);
-        sse_encode_box_autoadd_flutter_peer_sync_response(res, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 18, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<void> crateP2PHostRespondToPeerSync({
+    required P2PHost that,
+    required String requestId,
+    required FlutterPeerSyncResponse res,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(requestId, serializer);
+          sse_encode_box_autoadd_flutter_peer_sync_response(res, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostRespondToPeerSyncConstMeta,
+        argValues: [that, requestId, res],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostRespondToPeerSyncConstMeta,
-      argValues: [that, requestId, res],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostRespondToPeerSyncConstMeta =>
@@ -777,28 +1009,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateP2PHostRespondToRemoteControl(
-      {required P2PHost that,
-      required String requestId,
-      required FlutterRemoteControlResponse res}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(requestId, serializer);
-        sse_encode_box_autoadd_flutter_remote_control_response(res, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 19, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<void> crateP2PHostRespondToRemoteControl({
+    required P2PHost that,
+    required String requestId,
+    required FlutterRemoteControlResponse res,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(requestId, serializer);
+          sse_encode_box_autoadd_flutter_remote_control_response(
+            res,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostRespondToRemoteControlConstMeta,
+        argValues: [that, requestId, res],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostRespondToRemoteControlConstMeta,
-      argValues: [that, requestId, res],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostRespondToRemoteControlConstMeta =>
@@ -808,28 +1052,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<FlutterGraphQLResponse> crateP2PHostSendGraphqlRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterGraphQLRequest req}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(peer, serializer);
-        sse_encode_box_autoadd_flutter_graph_ql_request(req, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 20, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_graph_ql_response,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<FlutterGraphQLResponse> crateP2PHostSendGraphqlRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterGraphQLRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(peer, serializer);
+          sse_encode_box_autoadd_flutter_graph_ql_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_graph_ql_response,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostSendGraphqlRequestConstMeta,
+        argValues: [that, peer, req],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostSendGraphqlRequestConstMeta,
-      argValues: [that, peer, req],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostSendGraphqlRequestConstMeta =>
@@ -839,58 +1092,76 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<FlutterHlsResponse> crateP2PHostSendHlsRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterHlsRequest req}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(peer, serializer);
-        sse_encode_box_autoadd_flutter_hls_request(req, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 21, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_hls_response,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<FlutterHlsResponse> crateP2PHostSendHlsRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterHlsRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(peer, serializer);
+          sse_encode_box_autoadd_flutter_hls_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_hls_response,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostSendHlsRequestConstMeta,
+        argValues: [that, peer, req],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostSendHlsRequestConstMeta,
-      argValues: [that, peer, req],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostSendHlsRequestConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_send_hls_request",
-        argNames: ["that", "peer", "req"],
-      );
+    debugName: "P2PHost_send_hls_request",
+    argNames: ["that", "peer", "req"],
+  );
 
   @override
-  Future<FlutterPairingResponse> crateP2PHostSendPairingRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterPairingRequest req}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(peer, serializer);
-        sse_encode_box_autoadd_flutter_pairing_request(req, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 22, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_pairing_response,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<FlutterPairingResponse> crateP2PHostSendPairingRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterPairingRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(peer, serializer);
+          sse_encode_box_autoadd_flutter_pairing_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_pairing_response,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostSendPairingRequestConstMeta,
+        argValues: [that, peer, req],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostSendPairingRequestConstMeta,
-      argValues: [that, peer, req],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostSendPairingRequestConstMeta =>
@@ -900,88 +1171,118 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<FlutterPeerFilesResponse> crateP2PHostSendPeerFiles(
-      {required P2PHost that,
-      required String peer,
-      required FlutterPeerFilesRequest req}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(peer, serializer);
-        sse_encode_box_autoadd_flutter_peer_files_request(req, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 23, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_peer_files_response,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<FlutterPeerFilesResponse> crateP2PHostSendPeerFiles({
+    required P2PHost that,
+    required String peer,
+    required FlutterPeerFilesRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(peer, serializer);
+          sse_encode_box_autoadd_flutter_peer_files_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_peer_files_response,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostSendPeerFilesConstMeta,
+        argValues: [that, peer, req],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostSendPeerFilesConstMeta,
-      argValues: [that, peer, req],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostSendPeerFilesConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_send_peer_files",
-        argNames: ["that", "peer", "req"],
-      );
+    debugName: "P2PHost_send_peer_files",
+    argNames: ["that", "peer", "req"],
+  );
 
   @override
-  Future<FlutterPeerSyncResponse> crateP2PHostSendPeerSync(
-      {required P2PHost that,
-      required String peer,
-      required FlutterPeerSyncRequest req}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(peer, serializer);
-        sse_encode_box_autoadd_flutter_peer_sync_request(req, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 24, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_peer_sync_response,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<FlutterPeerSyncResponse> crateP2PHostSendPeerSync({
+    required P2PHost that,
+    required String peer,
+    required FlutterPeerSyncRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(peer, serializer);
+          sse_encode_box_autoadd_flutter_peer_sync_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_peer_sync_response,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostSendPeerSyncConstMeta,
+        argValues: [that, peer, req],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostSendPeerSyncConstMeta,
-      argValues: [that, peer, req],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostSendPeerSyncConstMeta => const TaskConstMeta(
-        debugName: "P2PHost_send_peer_sync",
-        argNames: ["that", "peer", "req"],
-      );
+    debugName: "P2PHost_send_peer_sync",
+    argNames: ["that", "peer", "req"],
+  );
 
   @override
-  Future<FlutterRemoteControlResponse> crateP2PHostSendRemoteControlRequest(
-      {required P2PHost that,
-      required String peer,
-      required FlutterRemoteControlRequest req}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_String(peer, serializer);
-        sse_encode_box_autoadd_flutter_remote_control_request(req, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 25, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_remote_control_response,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<FlutterRemoteControlResponse> crateP2PHostSendRemoteControlRequest({
+    required P2PHost that,
+    required String peer,
+    required FlutterRemoteControlRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_String(peer, serializer);
+          sse_encode_box_autoadd_flutter_remote_control_request(
+            req,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_remote_control_response,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateP2PHostSendRemoteControlRequestConstMeta,
+        argValues: [that, peer, req],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostSendRemoteControlRequestConstMeta,
-      argValues: [that, peer, req],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostSendRemoteControlRequestConstMeta =>
@@ -991,25 +1292,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateP2PHostSetPeerFilesMembers(
-      {required P2PHost that, required List<String> nodeIds}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            that, serializer);
-        sse_encode_list_String(nodeIds, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 26, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: null,
+  Future<void> crateP2PHostSetPeerFilesMembers({
+    required P2PHost that,
+    required List<String> nodeIds,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+            that,
+            serializer,
+          );
+          sse_encode_list_String(nodeIds, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 27,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateP2PHostSetPeerFilesMembersConstMeta,
+        argValues: [that, nodeIds],
+        apiImpl: this,
       ),
-      constMeta: kCrateP2PHostSetPeerFilesMembersConstMeta,
-      argValues: [that, nodeIds],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateP2PHostSetPeerFilesMembersConstMeta =>
@@ -1020,44 +1331,56 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<FlutterDiskSpace> crateAvailableDiskSpace({required String path}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_String(path, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 27, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_disk_space,
-        decodeErrorData: sse_decode_AnyhowException,
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 28,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_disk_space,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateAvailableDiskSpaceConstMeta,
+        argValues: [path],
+        apiImpl: this,
       ),
-      constMeta: kCrateAvailableDiskSpaceConstMeta,
-      argValues: [path],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateAvailableDiskSpaceConstMeta => const TaskConstMeta(
-        debugName: "available_disk_space",
-        argNames: ["path"],
-      );
+    debugName: "available_disk_space",
+    argNames: ["path"],
+  );
 
   @override
   Future<FlutterWireIndexPage> crateFlutterWireIndexPageDefault() {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 28, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_wire_index_page,
-        decodeErrorData: null,
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 29,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_wire_index_page,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateFlutterWireIndexPageDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
       ),
-      constMeta: kCrateFlutterWireIndexPageDefaultConstMeta,
-      argValues: [],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateFlutterWireIndexPageDefaultConstMeta =>
@@ -1068,180 +1391,211 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<void> crateInitApp() {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 29, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: null,
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 30,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateInitAppConstMeta,
+        argValues: [],
+        apiImpl: this,
       ),
-      constMeta: kCrateInitAppConstMeta,
-      argValues: [],
-      apiImpl: this,
-    ));
+    );
   }
 
-  TaskConstMeta get kCrateInitAppConstMeta => const TaskConstMeta(
-        debugName: "init_app",
-        argNames: [],
-      );
+  TaskConstMeta get kCrateInitAppConstMeta =>
+      const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
   PairingKeys cratePairingKeysDerive({required String code}) {
-    return handler.executeSync(SyncTask(
-      callFfi: () {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_String(code, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_pairing_keys,
-        decodeErrorData: null,
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(code, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_pairing_keys,
+          decodeErrorData: null,
+        ),
+        constMeta: kCratePairingKeysDeriveConstMeta,
+        argValues: [code],
+        apiImpl: this,
       ),
-      constMeta: kCratePairingKeysDeriveConstMeta,
-      argValues: [code],
-      apiImpl: this,
-    ));
+    );
   }
 
-  TaskConstMeta get kCratePairingKeysDeriveConstMeta => const TaskConstMeta(
-        debugName: "pairing_keys_derive",
-        argNames: ["code"],
-      );
+  TaskConstMeta get kCratePairingKeysDeriveConstMeta =>
+      const TaskConstMeta(debugName: "pairing_keys_derive", argNames: ["code"]);
 
   @override
   Future<String> cratePairingKeysLookupKey({required PairingKeys that}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_box_autoadd_pairing_keys(that, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 31, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_String,
-        decodeErrorData: sse_decode_AnyhowException,
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_pairing_keys(that, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 32,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCratePairingKeysLookupKeyConstMeta,
+        argValues: [that],
+        apiImpl: this,
       ),
-      constMeta: kCratePairingKeysLookupKeyConstMeta,
-      argValues: [that],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCratePairingKeysLookupKeyConstMeta => const TaskConstMeta(
-        debugName: "pairing_keys_lookup_key",
-        argNames: ["that"],
-      );
+    debugName: "pairing_keys_lookup_key",
+    argNames: ["that"],
+  );
 
   @override
-  Future<ClaimPayload> cratePairingKeysOpen(
-      {required PairingKeys that, required String sealed}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_box_autoadd_pairing_keys(that, serializer);
-        sse_encode_String(sealed, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 32, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_claim_payload,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<ClaimPayload> cratePairingKeysOpen({
+    required PairingKeys that,
+    required String sealed,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_pairing_keys(that, serializer);
+          sse_encode_String(sealed, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 33,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_claim_payload,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCratePairingKeysOpenConstMeta,
+        argValues: [that, sealed],
+        apiImpl: this,
       ),
-      constMeta: kCratePairingKeysOpenConstMeta,
-      argValues: [that, sealed],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCratePairingKeysOpenConstMeta => const TaskConstMeta(
-        debugName: "pairing_keys_open",
-        argNames: ["that", "sealed"],
-      );
+    debugName: "pairing_keys_open",
+    argNames: ["that", "sealed"],
+  );
 
   @override
-  Future<FlutterSealedClaim> cratePairingKeysSeal(
-      {required PairingKeys that,
-      required String nodeAddr,
-      required String instanceId}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_box_autoadd_pairing_keys(that, serializer);
-        sse_encode_String(nodeAddr, serializer);
-        sse_encode_String(instanceId, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 33, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_flutter_sealed_claim,
-        decodeErrorData: sse_decode_AnyhowException,
+  Future<FlutterSealedClaim> cratePairingKeysSeal({
+    required PairingKeys that,
+    required String nodeAddr,
+    required String instanceId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_pairing_keys(that, serializer);
+          sse_encode_String(nodeAddr, serializer);
+          sse_encode_String(instanceId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flutter_sealed_claim,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCratePairingKeysSealConstMeta,
+        argValues: [that, nodeAddr, instanceId],
+        apiImpl: this,
       ),
-      constMeta: kCratePairingKeysSealConstMeta,
-      argValues: [that, nodeAddr, instanceId],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCratePairingKeysSealConstMeta => const TaskConstMeta(
-        debugName: "pairing_keys_seal",
-        argNames: ["that", "nodeAddr", "instanceId"],
-      );
+    debugName: "pairing_keys_seal",
+    argNames: ["that", "nodeAddr", "instanceId"],
+  );
 
   @override
-  List<FfiParsed> crateMediaNamesParseBatch(
-      {required String root,
-      required List<String> paths,
-      required FfiKind kind}) {
-    return handler.executeSync(SyncTask(
-      callFfi: () {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_String(root, serializer);
-        sse_encode_list_String(paths, serializer);
-        sse_encode_ffi_kind(kind, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_list_ffi_parsed,
-        decodeErrorData: null,
+  List<FfiParsed> crateMediaNamesParseBatch({
+    required String root,
+    required List<String> paths,
+    required FfiKind kind,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(root, serializer);
+          sse_encode_list_String(paths, serializer);
+          sse_encode_ffi_kind(kind, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_ffi_parsed,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateMediaNamesParseBatchConstMeta,
+        argValues: [root, paths, kind],
+        apiImpl: this,
       ),
-      constMeta: kCrateMediaNamesParseBatchConstMeta,
-      argValues: [root, paths, kind],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateMediaNamesParseBatchConstMeta => const TaskConstMeta(
-        debugName: "parse_batch",
-        argNames: ["root", "paths", "kind"],
-      );
+    debugName: "parse_batch",
+    argNames: ["root", "paths", "kind"],
+  );
 
   @override
-  FfiMatch? crateMediaNamesScoreCandidates(
-      {required String title,
-      int? year,
-      required bool isShow,
-      required List<FfiCandidate> candidates}) {
-    return handler.executeSync(SyncTask(
-      callFfi: () {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_String(title, serializer);
-        sse_encode_opt_box_autoadd_i_32(year, serializer);
-        sse_encode_bool(isShow, serializer);
-        sse_encode_list_ffi_candidate(candidates, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_opt_box_autoadd_ffi_match,
-        decodeErrorData: null,
+  FfiMatch? crateMediaNamesScoreCandidates({
+    required String title,
+    int? year,
+    required bool isShow,
+    required List<FfiCandidate> candidates,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(title, serializer);
+          sse_encode_opt_box_autoadd_i_32(year, serializer);
+          sse_encode_bool(isShow, serializer);
+          sse_encode_list_ffi_candidate(candidates, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_ffi_match,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateMediaNamesScoreCandidatesConstMeta,
+        argValues: [title, year, isShow, candidates],
+        apiImpl: this,
       ),
-      constMeta: kCrateMediaNamesScoreCandidatesConstMeta,
-      argValues: [title, year, isShow, candidates],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateMediaNamesScoreCandidatesConstMeta =>
@@ -1252,213 +1606,258 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<void> crateSmbSmbCloseAccount({required String accountId}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_String(accountId, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 36, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_ffi_smb_error,
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(accountId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 37,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_ffi_smb_error,
+        ),
+        constMeta: kCrateSmbSmbCloseAccountConstMeta,
+        argValues: [accountId],
+        apiImpl: this,
       ),
-      constMeta: kCrateSmbSmbCloseAccountConstMeta,
-      argValues: [accountId],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateSmbSmbCloseAccountConstMeta => const TaskConstMeta(
-        debugName: "smb_close_account",
-        argNames: ["accountId"],
-      );
+    debugName: "smb_close_account",
+    argNames: ["accountId"],
+  );
 
   @override
   Future<FfiHeal> crateSmbSmbHealListener() {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 37, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_ffi_heal,
-        decodeErrorData: sse_decode_ffi_smb_error,
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 38,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_heal,
+          decodeErrorData: sse_decode_ffi_smb_error,
+        ),
+        constMeta: kCrateSmbSmbHealListenerConstMeta,
+        argValues: [],
+        apiImpl: this,
       ),
-      constMeta: kCrateSmbSmbHealListenerConstMeta,
-      argValues: [],
-      apiImpl: this,
-    ));
+    );
   }
 
-  TaskConstMeta get kCrateSmbSmbHealListenerConstMeta => const TaskConstMeta(
-        debugName: "smb_heal_listener",
-        argNames: [],
-      );
+  TaskConstMeta get kCrateSmbSmbHealListenerConstMeta =>
+      const TaskConstMeta(debugName: "smb_heal_listener", argNames: []);
 
   @override
-  Future<List<FfiSmbEntry>> crateSmbSmbList(
-      {required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String dir}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_box_autoadd_ffi_smb_target(target, serializer);
-        sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
-        sse_encode_String(dir, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 38, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_list_ffi_smb_entry,
-        decodeErrorData: sse_decode_ffi_smb_error,
+  Future<List<FfiSmbEntry>> crateSmbSmbList({
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String dir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_ffi_smb_target(target, serializer);
+          sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
+          sse_encode_String(dir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 39,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_ffi_smb_entry,
+          decodeErrorData: sse_decode_ffi_smb_error,
+        ),
+        constMeta: kCrateSmbSmbListConstMeta,
+        argValues: [target, creds, dir],
+        apiImpl: this,
       ),
-      constMeta: kCrateSmbSmbListConstMeta,
-      argValues: [target, creds, dir],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateSmbSmbListConstMeta => const TaskConstMeta(
-        debugName: "smb_list",
-        argNames: ["target", "creds", "dir"],
-      );
+    debugName: "smb_list",
+    argNames: ["target", "creds", "dir"],
+  );
 
   @override
-  Future<List<String>> crateSmbSmbListShares(
-      {required String host,
-      required int port,
-      required FfiSmbCredentials creds}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_String(host, serializer);
-        sse_encode_u_16(port, serializer);
-        sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 39, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_list_String,
-        decodeErrorData: sse_decode_ffi_smb_error,
+  Future<List<String>> crateSmbSmbListShares({
+    required String host,
+    required int port,
+    required FfiSmbCredentials creds,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(host, serializer);
+          sse_encode_u_16(port, serializer);
+          sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 40,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_ffi_smb_error,
+        ),
+        constMeta: kCrateSmbSmbListSharesConstMeta,
+        argValues: [host, port, creds],
+        apiImpl: this,
       ),
-      constMeta: kCrateSmbSmbListSharesConstMeta,
-      argValues: [host, port, creds],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateSmbSmbListSharesConstMeta => const TaskConstMeta(
-        debugName: "smb_list_shares",
-        argNames: ["host", "port", "creds"],
-      );
+    debugName: "smb_list_shares",
+    argNames: ["host", "port", "creds"],
+  );
 
   @override
-  Future<String> crateSmbSmbOpen(
-      {required String accountId,
-      required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String path}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_String(accountId, serializer);
-        sse_encode_box_autoadd_ffi_smb_target(target, serializer);
-        sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
-        sse_encode_String(path, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 40, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_String,
-        decodeErrorData: sse_decode_ffi_smb_error,
+  Future<String> crateSmbSmbOpen({
+    required String accountId,
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(accountId, serializer);
+          sse_encode_box_autoadd_ffi_smb_target(target, serializer);
+          sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 41,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_ffi_smb_error,
+        ),
+        constMeta: kCrateSmbSmbOpenConstMeta,
+        argValues: [accountId, target, creds, path],
+        apiImpl: this,
       ),
-      constMeta: kCrateSmbSmbOpenConstMeta,
-      argValues: [accountId, target, creds, path],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateSmbSmbOpenConstMeta => const TaskConstMeta(
-        debugName: "smb_open",
-        argNames: ["accountId", "target", "creds", "path"],
-      );
+    debugName: "smb_open",
+    argNames: ["accountId", "target", "creds", "path"],
+  );
 
   @override
-  Future<void> crateSmbSmbProbe(
-      {required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String root}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_box_autoadd_ffi_smb_target(target, serializer);
-        sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
-        sse_encode_String(root, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 41, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_unit,
-        decodeErrorData: sse_decode_ffi_smb_error,
+  Future<void> crateSmbSmbProbe({
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String root,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_ffi_smb_target(target, serializer);
+          sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
+          sse_encode_String(root, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 42,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_ffi_smb_error,
+        ),
+        constMeta: kCrateSmbSmbProbeConstMeta,
+        argValues: [target, creds, root],
+        apiImpl: this,
       ),
-      constMeta: kCrateSmbSmbProbeConstMeta,
-      argValues: [target, creds, root],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateSmbSmbProbeConstMeta => const TaskConstMeta(
-        debugName: "smb_probe",
-        argNames: ["target", "creds", "root"],
-      );
+    debugName: "smb_probe",
+    argNames: ["target", "creds", "root"],
+  );
 
   @override
-  Future<FfiSmbEntry?> crateSmbSmbStat(
-      {required FfiSmbTarget target,
-      required FfiSmbCredentials creds,
-      required String path}) {
-    return handler.executeNormal(NormalTask(
-      callFfi: (port_) {
-        final serializer = SseSerializer(generalizedFrbRustBinding);
-        sse_encode_box_autoadd_ffi_smb_target(target, serializer);
-        sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
-        sse_encode_String(path, serializer);
-        pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 42, port: port_);
-      },
-      codec: SseCodec(
-        decodeSuccessData: sse_decode_opt_box_autoadd_ffi_smb_entry,
-        decodeErrorData: sse_decode_ffi_smb_error,
+  Future<FfiSmbEntry?> crateSmbSmbStat({
+    required FfiSmbTarget target,
+    required FfiSmbCredentials creds,
+    required String path,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_ffi_smb_target(target, serializer);
+          sse_encode_box_autoadd_ffi_smb_credentials(creds, serializer);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 43,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_ffi_smb_entry,
+          decodeErrorData: sse_decode_ffi_smb_error,
+        ),
+        constMeta: kCrateSmbSmbStatConstMeta,
+        argValues: [target, creds, path],
+        apiImpl: this,
       ),
-      constMeta: kCrateSmbSmbStatConstMeta,
-      argValues: [target, creds, path],
-      apiImpl: this,
-    ));
+    );
   }
 
   TaskConstMeta get kCrateSmbSmbStatConstMeta => const TaskConstMeta(
-        debugName: "smb_stat",
-        argNames: ["target", "creds", "path"],
-      );
+    debugName: "smb_stat",
+    argNames: ["target", "creds", "path"],
+  );
 
   RustArcIncrementStrongCountFnType
-      get rust_arc_increment_strong_count_HlsStreamHandle => wire
-          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle;
+  get rust_arc_increment_strong_count_HlsStreamHandle => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle;
 
   RustArcDecrementStrongCountFnType
-      get rust_arc_decrement_strong_count_HlsStreamHandle => wire
-          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle;
+  get rust_arc_decrement_strong_count_HlsStreamHandle => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle;
 
   RustArcIncrementStrongCountFnType
-      get rust_arc_increment_strong_count_P2PHost => wire
-          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost;
+  get rust_arc_increment_strong_count_P2PHost => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost;
 
   RustArcDecrementStrongCountFnType
-      get rust_arc_decrement_strong_count_P2PHost => wire
-          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost;
+  get rust_arc_decrement_strong_count_P2PHost => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost;
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
@@ -1468,48 +1867,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   HlsStreamHandle
-      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          dynamic raw) {
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return HlsStreamHandleImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
   P2PHost
-      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          dynamic raw) {
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return P2PHostImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
   HlsStreamHandle
-      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          dynamic raw) {
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return HlsStreamHandleImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
   P2PHost
-      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          dynamic raw) {
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return P2PHostImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
   HlsStreamHandle
-      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          dynamic raw) {
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return HlsStreamHandleImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
   P2PHost
-      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          dynamic raw) {
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return P2PHostImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
@@ -1522,29 +1927,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   RustStreamSink<FlutterInboundControlRequest>
-      dco_decode_StreamSink_flutter_inbound_control_request_Sse(dynamic raw) {
+  dco_decode_StreamSink_flutter_inbound_control_request_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
 
   @protected
   RustStreamSink<FlutterInboundPeerFilesRequest>
-      dco_decode_StreamSink_flutter_inbound_peer_files_request_Sse(
-          dynamic raw) {
+  dco_decode_StreamSink_flutter_inbound_peer_files_request_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
 
   @protected
   RustStreamSink<FlutterInboundPeerSyncRequest>
-      dco_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(dynamic raw) {
+  dco_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
 
   @protected
   RustStreamSink<FlutterPeerFileGrantRequest>
-      dco_decode_StreamSink_flutter_peer_file_grant_request_Sse(dynamic raw) {
+  dco_decode_StreamSink_flutter_peer_file_grant_request_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
@@ -1593,7 +1997,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterGraphQLRequest dco_decode_box_autoadd_flutter_graph_ql_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_graph_ql_request(raw);
   }
@@ -1606,91 +2011,101 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterLoadContentRequest dco_decode_box_autoadd_flutter_load_content_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_load_content_request(raw);
   }
 
   @protected
   FlutterPairingRequest dco_decode_box_autoadd_flutter_pairing_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_pairing_request(raw);
   }
 
   @protected
   FlutterPeerFileGrant dco_decode_box_autoadd_flutter_peer_file_grant(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_peer_file_grant(raw);
   }
 
   @protected
   FlutterPeerFileGrantAnswer
-      dco_decode_box_autoadd_flutter_peer_file_grant_answer(dynamic raw) {
+  dco_decode_box_autoadd_flutter_peer_file_grant_answer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_peer_file_grant_answer(raw);
   }
 
   @protected
   FlutterPeerFilesRequest dco_decode_box_autoadd_flutter_peer_files_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_peer_files_request(raw);
   }
 
   @protected
   FlutterPeerFilesResponse dco_decode_box_autoadd_flutter_peer_files_response(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_peer_files_response(raw);
   }
 
   @protected
   FlutterPeerSyncRequest dco_decode_box_autoadd_flutter_peer_sync_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_peer_sync_request(raw);
   }
 
   @protected
   FlutterPeerSyncResponse dco_decode_box_autoadd_flutter_peer_sync_response(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_peer_sync_response(raw);
   }
 
   @protected
   FlutterPlaybackSnapshot dco_decode_box_autoadd_flutter_playback_snapshot(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_playback_snapshot(raw);
   }
 
   @protected
   FlutterRemoteControlRequest
-      dco_decode_box_autoadd_flutter_remote_control_request(dynamic raw) {
+  dco_decode_box_autoadd_flutter_remote_control_request(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_remote_control_request(raw);
   }
 
   @protected
   FlutterRemoteControlResponse
-      dco_decode_box_autoadd_flutter_remote_control_response(dynamic raw) {
+  dco_decode_box_autoadd_flutter_remote_control_response(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_remote_control_response(raw);
   }
 
   @protected
   FlutterTargetCapabilities dco_decode_box_autoadd_flutter_target_capabilities(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_target_capabilities(raw);
   }
 
   @protected
   FlutterWireIndexPage dco_decode_box_autoadd_flutter_wire_index_page(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_flutter_wire_index_page(raw);
   }
@@ -1948,7 +2363,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterInboundControlRequest dco_decode_flutter_inbound_control_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 3)
@@ -1962,7 +2378,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterInboundPeerFilesRequest dco_decode_flutter_inbound_peer_files_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 3)
@@ -1976,7 +2393,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterInboundPeerSyncRequest dco_decode_flutter_inbound_peer_sync_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 3)
@@ -1990,7 +2408,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterLoadContentRequest dco_decode_flutter_load_content_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 7)
@@ -2064,7 +2483,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPeerFileGrantAnswer dco_decode_flutter_peer_file_grant_answer(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     switch (raw[0]) {
       case 0:
@@ -2082,7 +2502,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPeerFileGrantRequest dco_decode_flutter_peer_file_grant_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 3)
@@ -2231,7 +2652,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterRemoteControlRequest dco_decode_flutter_remote_control_request(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     switch (raw[0]) {
       case 0:
@@ -2282,15 +2704,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterRemoteControlResponse dco_decode_flutter_remote_control_response(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     switch (raw[0]) {
       case 0:
         return FlutterRemoteControlResponse_Welcome(
           targetName: dco_decode_String(raw[1]),
           protocolVersion: dco_decode_u_32(raw[2]),
-          capabilities:
-              dco_decode_box_autoadd_flutter_target_capabilities(raw[3]),
+          capabilities: dco_decode_box_autoadd_flutter_target_capabilities(
+            raw[3],
+          ),
         );
       case 1:
         return FlutterRemoteControlResponse_State(
@@ -2305,9 +2729,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 5:
         return FlutterRemoteControlResponse_Unsupported();
       case 6:
-        return FlutterRemoteControlResponse_Error(
-          dco_decode_String(raw[1]),
-        );
+        return FlutterRemoteControlResponse_Error(dco_decode_String(raw[1]));
       default:
         throw Exception("unreachable");
     }
@@ -2327,7 +2749,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterTargetCapabilities dco_decode_flutter_target_capabilities(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 3)
@@ -2473,7 +2896,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWirePeerMember> dco_decode_list_flutter_wire_peer_member(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
         .map(dco_decode_flutter_wire_peer_member)
@@ -2482,7 +2906,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWirePinRecord> dco_decode_list_flutter_wire_pin_record(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
         .map(dco_decode_flutter_wire_pin_record)
@@ -2491,7 +2916,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWireSharedAccount> dco_decode_list_flutter_wire_shared_account(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
         .map(dco_decode_flutter_wire_shared_account)
@@ -2500,7 +2926,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWireWatchRecord> dco_decode_list_flutter_wire_watch_record(
-      dynamic raw) {
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
         .map(dco_decode_flutter_wire_watch_record)
@@ -2579,17 +3006,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     final arr = raw as List<dynamic>;
     if (arr.length != 1)
       throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return PairingKeys(
-      code: dco_decode_String(arr[0]),
-    );
+    return PairingKeys(code: dco_decode_String(arr[0]));
   }
 
   @protected
-  (
-    P2PHost,
-    String
-  ) dco_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
-      dynamic raw) {
+  (P2PHost, String)
+  dco_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 2) {
@@ -2597,7 +3021,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     }
     return (
       dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          arr[0]),
+        arr[0],
+      ),
       dco_decode_String(arr[1]),
     );
   }
@@ -2609,10 +3034,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2) {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
-    return (
-      dco_decode_String(arr[0]),
-      dco_decode_String(arr[1]),
-    );
+    return (dco_decode_String(arr[0]), dco_decode_String(arr[1]));
   }
 
   @protected
@@ -2660,93 +3082,116 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   HlsStreamHandle
-      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          SseDeserializer deserializer) {
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return HlsStreamHandleImpl.frbInternalSseDecode(
-        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
   P2PHost
-      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          SseDeserializer deserializer) {
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return P2PHostImpl.frbInternalSseDecode(
-        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
   HlsStreamHandle
-      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          SseDeserializer deserializer) {
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return HlsStreamHandleImpl.frbInternalSseDecode(
-        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
   P2PHost
-      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          SseDeserializer deserializer) {
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return P2PHostImpl.frbInternalSseDecode(
-        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
   HlsStreamHandle
-      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          SseDeserializer deserializer) {
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return HlsStreamHandleImpl.frbInternalSseDecode(
-        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
   P2PHost
-      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          SseDeserializer deserializer) {
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return P2PHostImpl.frbInternalSseDecode(
-        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
   RustStreamSink<String> sse_decode_StreamSink_String_Sse(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     throw UnimplementedError('Unreachable ()');
   }
 
   @protected
   RustStreamSink<FlutterInboundControlRequest>
-      sse_decode_StreamSink_flutter_inbound_control_request_Sse(
-          SseDeserializer deserializer) {
+  sse_decode_StreamSink_flutter_inbound_control_request_Sse(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     throw UnimplementedError('Unreachable ()');
   }
 
   @protected
   RustStreamSink<FlutterInboundPeerFilesRequest>
-      sse_decode_StreamSink_flutter_inbound_peer_files_request_Sse(
-          SseDeserializer deserializer) {
+  sse_decode_StreamSink_flutter_inbound_peer_files_request_Sse(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     throw UnimplementedError('Unreachable ()');
   }
 
   @protected
   RustStreamSink<FlutterInboundPeerSyncRequest>
-      sse_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(
-          SseDeserializer deserializer) {
+  sse_decode_StreamSink_flutter_inbound_peer_sync_request_Sse(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     throw UnimplementedError('Unreachable ()');
   }
 
   @protected
   RustStreamSink<FlutterPeerFileGrantRequest>
-      sse_decode_StreamSink_flutter_peer_file_grant_request_Sse(
-          SseDeserializer deserializer) {
+  sse_decode_StreamSink_flutter_peer_file_grant_request_Sse(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     throw UnimplementedError('Unreachable ()');
   }
@@ -2778,129 +3223,147 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FfiSmbCredentials sse_decode_box_autoadd_ffi_smb_credentials(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_ffi_smb_credentials(deserializer));
   }
 
   @protected
   FfiSmbEntry sse_decode_box_autoadd_ffi_smb_entry(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_ffi_smb_entry(deserializer));
   }
 
   @protected
   FfiSmbTarget sse_decode_box_autoadd_ffi_smb_target(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_ffi_smb_target(deserializer));
   }
 
   @protected
   FlutterGraphQLRequest sse_decode_box_autoadd_flutter_graph_ql_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_graph_ql_request(deserializer));
   }
 
   @protected
   FlutterHlsRequest sse_decode_box_autoadd_flutter_hls_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_hls_request(deserializer));
   }
 
   @protected
   FlutterLoadContentRequest sse_decode_box_autoadd_flutter_load_content_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_load_content_request(deserializer));
   }
 
   @protected
   FlutterPairingRequest sse_decode_box_autoadd_flutter_pairing_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_pairing_request(deserializer));
   }
 
   @protected
   FlutterPeerFileGrant sse_decode_box_autoadd_flutter_peer_file_grant(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_peer_file_grant(deserializer));
   }
 
   @protected
   FlutterPeerFileGrantAnswer
-      sse_decode_box_autoadd_flutter_peer_file_grant_answer(
-          SseDeserializer deserializer) {
+  sse_decode_box_autoadd_flutter_peer_file_grant_answer(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_peer_file_grant_answer(deserializer));
   }
 
   @protected
   FlutterPeerFilesRequest sse_decode_box_autoadd_flutter_peer_files_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_peer_files_request(deserializer));
   }
 
   @protected
   FlutterPeerFilesResponse sse_decode_box_autoadd_flutter_peer_files_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_peer_files_response(deserializer));
   }
 
   @protected
   FlutterPeerSyncRequest sse_decode_box_autoadd_flutter_peer_sync_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_peer_sync_request(deserializer));
   }
 
   @protected
   FlutterPeerSyncResponse sse_decode_box_autoadd_flutter_peer_sync_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_peer_sync_response(deserializer));
   }
 
   @protected
   FlutterPlaybackSnapshot sse_decode_box_autoadd_flutter_playback_snapshot(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_playback_snapshot(deserializer));
   }
 
   @protected
   FlutterRemoteControlRequest
-      sse_decode_box_autoadd_flutter_remote_control_request(
-          SseDeserializer deserializer) {
+  sse_decode_box_autoadd_flutter_remote_control_request(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_remote_control_request(deserializer));
   }
 
   @protected
   FlutterRemoteControlResponse
-      sse_decode_box_autoadd_flutter_remote_control_response(
-          SseDeserializer deserializer) {
+  sse_decode_box_autoadd_flutter_remote_control_response(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_remote_control_response(deserializer));
   }
 
   @protected
   FlutterTargetCapabilities sse_decode_box_autoadd_flutter_target_capabilities(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_target_capabilities(deserializer));
   }
 
   @protected
   FlutterWireIndexPage sse_decode_box_autoadd_flutter_wire_index_page(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_flutter_wire_index_page(deserializer));
   }
@@ -2919,7 +3382,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   PairingKeys sse_decode_box_autoadd_pairing_keys(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_pairing_keys(deserializer));
   }
@@ -2958,10 +3422,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_originalTitle = sse_decode_opt_String(deserializer);
     var var_year = sse_decode_opt_box_autoadd_i_32(deserializer);
     return FfiCandidate(
-        id: var_id,
-        title: var_title,
-        originalTitle: var_originalTitle,
-        year: var_year);
+      id: var_id,
+      title: var_title,
+      originalTitle: var_originalTitle,
+      year: var_year,
+    );
   }
 
   @protected
@@ -2998,25 +3463,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_episodeEnd = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_groupKey = sse_decode_String(deserializer);
     return FfiParsed(
-        path: var_path,
-        isEpisode: var_isEpisode,
-        title: var_title,
-        year: var_year,
-        season: var_season,
-        episode: var_episode,
-        episodeEnd: var_episodeEnd,
-        groupKey: var_groupKey);
+      path: var_path,
+      isEpisode: var_isEpisode,
+      title: var_title,
+      year: var_year,
+      season: var_season,
+      episode: var_episode,
+      episodeEnd: var_episodeEnd,
+      groupKey: var_groupKey,
+    );
   }
 
   @protected
   FfiSmbCredentials sse_decode_ffi_smb_credentials(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_user = sse_decode_String(deserializer);
     var var_password = sse_decode_String(deserializer);
     var var_domain = sse_decode_opt_String(deserializer);
     return FfiSmbCredentials(
-        user: var_user, password: var_password, domain: var_domain);
+      user: var_user,
+      password: var_password,
+      domain: var_domain,
+    );
   }
 
   @protected
@@ -3029,12 +3499,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_modifiedMs = sse_decode_i_64(deserializer);
     var var_unreadable = sse_decode_bool(deserializer);
     return FfiSmbEntry(
-        path: var_path,
-        name: var_name,
-        isDir: var_isDir,
-        size: var_size,
-        modifiedMs: var_modifiedMs,
-        unreadable: var_unreadable);
+      path: var_path,
+      name: var_name,
+      isDir: var_isDir,
+      size: var_size,
+      modifiedMs: var_modifiedMs,
+      unreadable: var_unreadable,
+    );
   }
 
   @protected
@@ -3063,7 +3534,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterConnectionType sse_decode_flutter_connection_type(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return FlutterConnectionType.values[inner];
@@ -3079,7 +3551,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterGraphQLRequest sse_decode_flutter_graph_ql_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_query = sse_decode_String(deserializer);
     var var_variables = sse_decode_opt_String(deserializer);
@@ -3087,16 +3560,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_authToken = sse_decode_opt_String(deserializer);
     var var_deviceProfile = sse_decode_opt_String(deserializer);
     return FlutterGraphQLRequest(
-        query: var_query,
-        variables: var_variables,
-        operationName: var_operationName,
-        authToken: var_authToken,
-        deviceProfile: var_deviceProfile);
+      query: var_query,
+      variables: var_variables,
+      operationName: var_operationName,
+      authToken: var_authToken,
+      deviceProfile: var_deviceProfile,
+    );
   }
 
   @protected
   FlutterGraphQLResponse sse_decode_flutter_graph_ql_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_data = sse_decode_opt_String(deserializer);
     var var_errors = sse_decode_opt_String(deserializer);
@@ -3105,7 +3580,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterHlsRequest sse_decode_flutter_hls_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_sessionId = sse_decode_String(deserializer);
     var var_path = sse_decode_String(deserializer);
@@ -3113,16 +3589,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_rangeEnd = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_authToken = sse_decode_opt_String(deserializer);
     return FlutterHlsRequest(
-        sessionId: var_sessionId,
-        path: var_path,
-        rangeStart: var_rangeStart,
-        rangeEnd: var_rangeEnd,
-        authToken: var_authToken);
+      sessionId: var_sessionId,
+      path: var_path,
+      rangeStart: var_rangeStart,
+      rangeEnd: var_rangeEnd,
+      authToken: var_authToken,
+    );
   }
 
   @protected
   FlutterHlsResponse sse_decode_flutter_hls_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_header = sse_decode_flutter_hls_response_header(deserializer);
     var var_data = sse_decode_list_prim_u_8_strict(deserializer);
@@ -3131,7 +3609,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterHlsResponseHeader sse_decode_flutter_hls_response_header(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_status = sse_decode_u_16(deserializer);
     var var_contentType = sse_decode_String(deserializer);
@@ -3139,49 +3618,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_contentRange = sse_decode_opt_String(deserializer);
     var var_cacheControl = sse_decode_opt_String(deserializer);
     return FlutterHlsResponseHeader(
-        status: var_status,
-        contentType: var_contentType,
-        contentLength: var_contentLength,
-        contentRange: var_contentRange,
-        cacheControl: var_cacheControl);
+      status: var_status,
+      contentType: var_contentType,
+      contentLength: var_contentLength,
+      contentRange: var_contentRange,
+      cacheControl: var_cacheControl,
+    );
   }
 
   @protected
   FlutterInboundControlRequest sse_decode_flutter_inbound_control_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_peer = sse_decode_String(deserializer);
     var var_requestId = sse_decode_String(deserializer);
     var var_request = sse_decode_flutter_remote_control_request(deserializer);
     return FlutterInboundControlRequest(
-        peer: var_peer, requestId: var_requestId, request: var_request);
+      peer: var_peer,
+      requestId: var_requestId,
+      request: var_request,
+    );
   }
 
   @protected
   FlutterInboundPeerFilesRequest sse_decode_flutter_inbound_peer_files_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_peer = sse_decode_String(deserializer);
     var var_requestId = sse_decode_String(deserializer);
     var var_request = sse_decode_flutter_peer_files_request(deserializer);
     return FlutterInboundPeerFilesRequest(
-        peer: var_peer, requestId: var_requestId, request: var_request);
+      peer: var_peer,
+      requestId: var_requestId,
+      request: var_request,
+    );
   }
 
   @protected
   FlutterInboundPeerSyncRequest sse_decode_flutter_inbound_peer_sync_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_peer = sse_decode_String(deserializer);
     var var_requestId = sse_decode_String(deserializer);
     var var_request = sse_decode_flutter_peer_sync_request(deserializer);
     return FlutterInboundPeerSyncRequest(
-        peer: var_peer, requestId: var_requestId, request: var_request);
+      peer: var_peer,
+      requestId: var_requestId,
+      request: var_request,
+    );
   }
 
   @protected
   FlutterLoadContentRequest sse_decode_flutter_load_content_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_mediaItemId = sse_decode_String(deserializer);
     var var_episodeId = sse_decode_opt_String(deserializer);
@@ -3191,49 +3684,56 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_autoplay = sse_decode_bool(deserializer);
     var var_serverInstanceId = sse_decode_opt_String(deserializer);
     return FlutterLoadContentRequest(
-        mediaItemId: var_mediaItemId,
-        episodeId: var_episodeId,
-        positionMs: var_positionMs,
-        audioTrack: var_audioTrack,
-        subtitleTrack: var_subtitleTrack,
-        autoplay: var_autoplay,
-        serverInstanceId: var_serverInstanceId);
+      mediaItemId: var_mediaItemId,
+      episodeId: var_episodeId,
+      positionMs: var_positionMs,
+      audioTrack: var_audioTrack,
+      subtitleTrack: var_subtitleTrack,
+      autoplay: var_autoplay,
+      serverInstanceId: var_serverInstanceId,
+    );
   }
 
   @protected
   FlutterNetworkStats sse_decode_flutter_network_stats(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_connectedPeers = sse_decode_usize(deserializer);
     var var_relayConnected = sse_decode_bool(deserializer);
     var var_relayUrl = sse_decode_opt_String(deserializer);
-    var var_peerConnectionType =
-        sse_decode_flutter_connection_type(deserializer);
+    var var_peerConnectionType = sse_decode_flutter_connection_type(
+      deserializer,
+    );
     return FlutterNetworkStats(
-        connectedPeers: var_connectedPeers,
-        relayConnected: var_relayConnected,
-        relayUrl: var_relayUrl,
-        peerConnectionType: var_peerConnectionType);
+      connectedPeers: var_connectedPeers,
+      relayConnected: var_relayConnected,
+      relayUrl: var_relayUrl,
+      peerConnectionType: var_peerConnectionType,
+    );
   }
 
   @protected
   FlutterPairingRequest sse_decode_flutter_pairing_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_claimCode = sse_decode_String(deserializer);
     var var_deviceName = sse_decode_String(deserializer);
     var var_deviceType = sse_decode_String(deserializer);
     var var_deviceOs = sse_decode_opt_String(deserializer);
     return FlutterPairingRequest(
-        claimCode: var_claimCode,
-        deviceName: var_deviceName,
-        deviceType: var_deviceType,
-        deviceOs: var_deviceOs);
+      claimCode: var_claimCode,
+      deviceName: var_deviceName,
+      deviceType: var_deviceType,
+      deviceOs: var_deviceOs,
+    );
   }
 
   @protected
   FlutterPairingResponse sse_decode_flutter_pairing_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_success = sse_decode_bool(deserializer);
     var var_mediaToken = sse_decode_opt_String(deserializer);
@@ -3242,17 +3742,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_error = sse_decode_opt_String(deserializer);
     var var_directUrls = sse_decode_list_String(deserializer);
     return FlutterPairingResponse(
-        success: var_success,
-        mediaToken: var_mediaToken,
-        accessToken: var_accessToken,
-        deviceToken: var_deviceToken,
-        error: var_error,
-        directUrls: var_directUrls);
+      success: var_success,
+      mediaToken: var_mediaToken,
+      accessToken: var_accessToken,
+      deviceToken: var_deviceToken,
+      error: var_error,
+      directUrls: var_directUrls,
+    );
   }
 
   @protected
   FlutterPeerFileGrant sse_decode_flutter_peer_file_grant(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_url = sse_decode_String(deserializer);
     var var_headers = sse_decode_list_record_string_string(deserializer);
@@ -3261,14 +3763,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPeerFileGrantAnswer sse_decode_flutter_peer_file_grant_answer(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var tag_ = sse_decode_i_32(deserializer);
     switch (tag_) {
       case 0:
-        var var_grant =
-            sse_decode_box_autoadd_flutter_peer_file_grant(deserializer);
+        var var_grant = sse_decode_box_autoadd_flutter_peer_file_grant(
+          deserializer,
+        );
         return FlutterPeerFileGrantAnswer_Granted(grant: var_grant);
       case 1:
         return FlutterPeerFileGrantAnswer_NotShared();
@@ -3281,18 +3785,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPeerFileGrantRequest sse_decode_flutter_peer_file_grant_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_requestId = sse_decode_String(deserializer);
     var var_accountId = sse_decode_String(deserializer);
     var var_path = sse_decode_String(deserializer);
     return FlutterPeerFileGrantRequest(
-        requestId: var_requestId, accountId: var_accountId, path: var_path);
+      requestId: var_requestId,
+      accountId: var_accountId,
+      path: var_path,
+    );
   }
 
   @protected
   FlutterPeerFilesRequest sse_decode_flutter_peer_files_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var tag_ = sse_decode_i_32(deserializer);
@@ -3306,10 +3815,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_revision = sse_decode_u_64(deserializer);
         var var_cursor = sse_decode_opt_String(deserializer);
         return FlutterPeerFilesRequest_IndexPage(
-            authProof: var_authProof,
-            accountId: var_accountId,
-            revision: var_revision,
-            cursor: var_cursor);
+          authProof: var_authProof,
+          accountId: var_accountId,
+          revision: var_revision,
+          cursor: var_cursor,
+        );
       default:
         throw UnimplementedError('');
     }
@@ -3317,21 +3827,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPeerFilesResponse sse_decode_flutter_peer_files_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var tag_ = sse_decode_i_32(deserializer);
     switch (tag_) {
       case 0:
-        var var_accounts =
-            sse_decode_list_flutter_wire_shared_account(deserializer);
+        var var_accounts = sse_decode_list_flutter_wire_shared_account(
+          deserializer,
+        );
         return FlutterPeerFilesResponse_Manifest(accounts: var_accounts);
       case 1:
-        var var_page =
-            sse_decode_box_autoadd_flutter_wire_index_page(deserializer);
+        var var_page = sse_decode_box_autoadd_flutter_wire_index_page(
+          deserializer,
+        );
         var var_nextCursor = sse_decode_opt_String(deserializer);
         return FlutterPeerFilesResponse_IndexPage(
-            page: var_page, nextCursor: var_nextCursor);
+          page: var_page,
+          nextCursor: var_nextCursor,
+        );
       case 2:
         return FlutterPeerFilesResponse_StaleRevision();
       case 3:
@@ -3345,7 +3860,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPeerSyncRequest sse_decode_flutter_peer_sync_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var tag_ = sse_decode_i_32(deserializer);
@@ -3358,28 +3874,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_backupSigner = sse_decode_opt_String(deserializer);
         var var_backupBox = sse_decode_opt_String(deserializer);
         return FlutterPeerSyncRequest_Pair(
-            claimCode: var_claimCode,
-            deviceName: var_deviceName,
-            platform: var_platform,
-            endpointAddrJson: var_endpointAddrJson,
-            backupSigner: var_backupSigner,
-            backupBox: var_backupBox);
+          claimCode: var_claimCode,
+          deviceName: var_deviceName,
+          platform: var_platform,
+          endpointAddrJson: var_endpointAddrJson,
+          backupSigner: var_backupSigner,
+          backupBox: var_backupBox,
+        );
       case 1:
         var var_authProof = sse_decode_String(deserializer);
         var var_senderEndpointAddrJson = sse_decode_opt_String(deserializer);
         var var_roster = sse_decode_list_flutter_wire_peer_member(deserializer);
         var var_sinceLandedMs = sse_decode_i_64(deserializer);
-        var var_watchRecords =
-            sse_decode_list_flutter_wire_watch_record(deserializer);
-        var var_pinRecords =
-            sse_decode_list_flutter_wire_pin_record(deserializer);
+        var var_watchRecords = sse_decode_list_flutter_wire_watch_record(
+          deserializer,
+        );
+        var var_pinRecords = sse_decode_list_flutter_wire_pin_record(
+          deserializer,
+        );
         return FlutterPeerSyncRequest_Sync(
-            authProof: var_authProof,
-            senderEndpointAddrJson: var_senderEndpointAddrJson,
-            roster: var_roster,
-            sinceLandedMs: var_sinceLandedMs,
-            watchRecords: var_watchRecords,
-            pinRecords: var_pinRecords);
+          authProof: var_authProof,
+          senderEndpointAddrJson: var_senderEndpointAddrJson,
+          roster: var_roster,
+          sinceLandedMs: var_sinceLandedMs,
+          watchRecords: var_watchRecords,
+          pinRecords: var_pinRecords,
+        );
       default:
         throw UnimplementedError('');
     }
@@ -3387,7 +3907,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPeerSyncResponse sse_decode_flutter_peer_sync_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var tag_ = sse_decode_i_32(deserializer);
@@ -3395,36 +3916,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 0:
         var var_groupSecretBase64 = sse_decode_String(deserializer);
         var var_roster = sse_decode_list_flutter_wire_peer_member(deserializer);
-        var var_watchRecords =
-            sse_decode_list_flutter_wire_watch_record(deserializer);
-        var var_pinRecords =
-            sse_decode_list_flutter_wire_pin_record(deserializer);
+        var var_watchRecords = sse_decode_list_flutter_wire_watch_record(
+          deserializer,
+        );
+        var var_pinRecords = sse_decode_list_flutter_wire_pin_record(
+          deserializer,
+        );
         var var_vaultId = sse_decode_opt_String(deserializer);
         var var_backupStore = sse_decode_opt_String(deserializer);
         var var_backupAccount = sse_decode_opt_String(deserializer);
         return FlutterPeerSyncResponse_Paired(
-            groupSecretBase64: var_groupSecretBase64,
-            roster: var_roster,
-            watchRecords: var_watchRecords,
-            pinRecords: var_pinRecords,
-            vaultId: var_vaultId,
-            backupStore: var_backupStore,
-            backupAccount: var_backupAccount);
+          groupSecretBase64: var_groupSecretBase64,
+          roster: var_roster,
+          watchRecords: var_watchRecords,
+          pinRecords: var_pinRecords,
+          vaultId: var_vaultId,
+          backupStore: var_backupStore,
+          backupAccount: var_backupAccount,
+        );
       case 1:
         var var_reason = sse_decode_String(deserializer);
         return FlutterPeerSyncResponse_PairRejected(reason: var_reason);
       case 2:
         var var_roster = sse_decode_list_flutter_wire_peer_member(deserializer);
-        var var_watchRecords =
-            sse_decode_list_flutter_wire_watch_record(deserializer);
-        var var_pinRecords =
-            sse_decode_list_flutter_wire_pin_record(deserializer);
+        var var_watchRecords = sse_decode_list_flutter_wire_watch_record(
+          deserializer,
+        );
+        var var_pinRecords = sse_decode_list_flutter_wire_pin_record(
+          deserializer,
+        );
         var var_peerNowMs = sse_decode_i_64(deserializer);
         return FlutterPeerSyncResponse_SyncAck(
-            roster: var_roster,
-            watchRecords: var_watchRecords,
-            pinRecords: var_pinRecords,
-            peerNowMs: var_peerNowMs);
+          roster: var_roster,
+          watchRecords: var_watchRecords,
+          pinRecords: var_pinRecords,
+          peerNowMs: var_peerNowMs,
+        );
       case 3:
         return FlutterPeerSyncResponse_NotAuthorized();
       default:
@@ -3434,7 +3961,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterPlaybackSnapshot sse_decode_flutter_playback_snapshot(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_state = sse_decode_flutter_playback_state(deserializer);
     var var_mediaItemId = sse_decode_opt_String(deserializer);
@@ -3453,27 +3981,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_capabilities = sse_decode_flutter_target_capabilities(deserializer);
     var var_sequence = sse_decode_u_64(deserializer);
     return FlutterPlaybackSnapshot(
-        state: var_state,
-        mediaItemId: var_mediaItemId,
-        episodeId: var_episodeId,
-        title: var_title,
-        subtitle: var_subtitle,
-        imageUrl: var_imageUrl,
-        positionMs: var_positionMs,
-        durationMs: var_durationMs,
-        volume: var_volume,
-        muted: var_muted,
-        audioTracks: var_audioTracks,
-        subtitleTracks: var_subtitleTracks,
-        selectedAudio: var_selectedAudio,
-        selectedSubtitle: var_selectedSubtitle,
-        capabilities: var_capabilities,
-        sequence: var_sequence);
+      state: var_state,
+      mediaItemId: var_mediaItemId,
+      episodeId: var_episodeId,
+      title: var_title,
+      subtitle: var_subtitle,
+      imageUrl: var_imageUrl,
+      positionMs: var_positionMs,
+      durationMs: var_durationMs,
+      volume: var_volume,
+      muted: var_muted,
+      audioTracks: var_audioTracks,
+      subtitleTracks: var_subtitleTracks,
+      selectedAudio: var_selectedAudio,
+      selectedSubtitle: var_selectedSubtitle,
+      capabilities: var_capabilities,
+      sequence: var_sequence,
+    );
   }
 
   @protected
   FlutterPlaybackState sse_decode_flutter_playback_state(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return FlutterPlaybackState.values[inner];
@@ -3481,7 +4011,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterRemoteControlRequest sse_decode_flutter_remote_control_request(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var tag_ = sse_decode_i_32(deserializer);
@@ -3490,8 +4021,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_controllerName = sse_decode_String(deserializer);
         var var_protocolVersion = sse_decode_u_32(deserializer);
         return FlutterRemoteControlRequest_Hello(
-            controllerName: var_controllerName,
-            protocolVersion: var_protocolVersion);
+          controllerName: var_controllerName,
+          protocolVersion: var_protocolVersion,
+        );
       case 1:
         return FlutterRemoteControlRequest_GetState();
       case 2:
@@ -3520,8 +4052,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 11:
         return FlutterRemoteControlRequest_PreviousEpisode();
       case 12:
-        var var_field0 =
-            sse_decode_box_autoadd_flutter_load_content_request(deserializer);
+        var var_field0 = sse_decode_box_autoadd_flutter_load_content_request(
+          deserializer,
+        );
         return FlutterRemoteControlRequest_LoadContent(var_field0);
       default:
         throw UnimplementedError('');
@@ -3530,7 +4063,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterRemoteControlResponse sse_decode_flutter_remote_control_response(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var tag_ = sse_decode_i_32(deserializer);
@@ -3541,12 +4075,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_capabilities =
             sse_decode_box_autoadd_flutter_target_capabilities(deserializer);
         return FlutterRemoteControlResponse_Welcome(
-            targetName: var_targetName,
-            protocolVersion: var_protocolVersion,
-            capabilities: var_capabilities);
+          targetName: var_targetName,
+          protocolVersion: var_protocolVersion,
+          capabilities: var_capabilities,
+        );
       case 1:
-        var var_field0 =
-            sse_decode_box_autoadd_flutter_playback_snapshot(deserializer);
+        var var_field0 = sse_decode_box_autoadd_flutter_playback_snapshot(
+          deserializer,
+        );
         return FlutterRemoteControlResponse_State(var_field0);
       case 2:
         return FlutterRemoteControlResponse_Accepted();
@@ -3566,7 +4102,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterSealedClaim sse_decode_flutter_sealed_claim(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_lookupKey = sse_decode_String(deserializer);
     var var_sealed = sse_decode_String(deserializer);
@@ -3575,15 +4112,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FlutterTargetCapabilities sse_decode_flutter_target_capabilities(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_volume = sse_decode_bool(deserializer);
     var var_trackSelection = sse_decode_bool(deserializer);
     var var_nextPrevious = sse_decode_bool(deserializer);
     return FlutterTargetCapabilities(
-        volume: var_volume,
-        trackSelection: var_trackSelection,
-        nextPrevious: var_nextPrevious);
+      volume: var_volume,
+      trackSelection: var_trackSelection,
+      nextPrevious: var_nextPrevious,
+    );
   }
 
   @protected
@@ -3593,12 +4132,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_label = sse_decode_String(deserializer);
     var var_language = sse_decode_opt_String(deserializer);
     return FlutterTrackInfo(
-        id: var_id, label: var_label, language: var_language);
+      id: var_id,
+      label: var_label,
+      language: var_language,
+    );
   }
 
   @protected
   FlutterWireIndexPage sse_decode_flutter_wire_index_page(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_roots = sse_decode_list_list_prim_u_8_strict(deserializer);
     var var_files = sse_decode_list_list_prim_u_8_strict(deserializer);
@@ -3606,16 +4149,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_movies = sse_decode_list_list_prim_u_8_strict(deserializer);
     var var_shows = sse_decode_list_list_prim_u_8_strict(deserializer);
     return FlutterWireIndexPage(
-        roots: var_roots,
-        files: var_files,
-        groups: var_groups,
-        movies: var_movies,
-        shows: var_shows);
+      roots: var_roots,
+      files: var_files,
+      groups: var_groups,
+      movies: var_movies,
+      shows: var_shows,
+    );
   }
 
   @protected
   FlutterWirePeerMember sse_decode_flutter_wire_peer_member(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_nodeId = sse_decode_String(deserializer);
     var var_deviceName = sse_decode_String(deserializer);
@@ -3624,17 +4169,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_updatedAtMs = sse_decode_i_64(deserializer);
     var var_revoked = sse_decode_bool(deserializer);
     return FlutterWirePeerMember(
-        nodeId: var_nodeId,
-        deviceName: var_deviceName,
-        platform: var_platform,
-        endpointAddrJson: var_endpointAddrJson,
-        updatedAtMs: var_updatedAtMs,
-        revoked: var_revoked);
+      nodeId: var_nodeId,
+      deviceName: var_deviceName,
+      platform: var_platform,
+      endpointAddrJson: var_endpointAddrJson,
+      updatedAtMs: var_updatedAtMs,
+      revoked: var_revoked,
+    );
   }
 
   @protected
   FlutterWirePinRecord sse_decode_flutter_wire_pin_record(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_key = sse_decode_String(deserializer);
     var var_groupKey = sse_decode_String(deserializer);
@@ -3643,17 +4190,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_pinned = sse_decode_bool(deserializer);
     var var_updatedAtMs = sse_decode_i_64(deserializer);
     return FlutterWirePinRecord(
-        key: var_key,
-        groupKey: var_groupKey,
-        isShow: var_isShow,
-        tmdbId: var_tmdbId,
-        pinned: var_pinned,
-        updatedAtMs: var_updatedAtMs);
+      key: var_key,
+      groupKey: var_groupKey,
+      isShow: var_isShow,
+      tmdbId: var_tmdbId,
+      pinned: var_pinned,
+      updatedAtMs: var_updatedAtMs,
+    );
   }
 
   @protected
   FlutterWireSharedAccount sse_decode_flutter_wire_shared_account(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_accountId = sse_decode_String(deserializer);
     var var_kind = sse_decode_String(deserializer);
@@ -3661,16 +4210,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_dedupeKey = sse_decode_opt_String(deserializer);
     var var_revision = sse_decode_u_64(deserializer);
     return FlutterWireSharedAccount(
-        accountId: var_accountId,
-        kind: var_kind,
-        name: var_name,
-        dedupeKey: var_dedupeKey,
-        revision: var_revision);
+      accountId: var_accountId,
+      kind: var_kind,
+      name: var_name,
+      dedupeKey: var_dedupeKey,
+      revision: var_revision,
+    );
   }
 
   @protected
   FlutterWireWatchRecord sse_decode_flutter_wire_watch_record(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_key = sse_decode_String(deserializer);
     var var_watched = sse_decode_bool(deserializer);
@@ -3678,11 +4229,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_durationSeconds = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_updatedAtMs = sse_decode_i_64(deserializer);
     return FlutterWireWatchRecord(
-        key: var_key,
-        watched: var_watched,
-        positionSeconds: var_positionSeconds,
-        durationSeconds: var_durationSeconds,
-        updatedAtMs: var_updatedAtMs);
+      key: var_key,
+      watched: var_watched,
+      positionSeconds: var_positionSeconds,
+      durationSeconds: var_durationSeconds,
+      updatedAtMs: var_updatedAtMs,
+    );
   }
 
   @protected
@@ -3711,7 +4263,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FfiCandidate> sse_decode_list_ffi_candidate(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3736,7 +4289,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FfiSmbEntry> sse_decode_list_ffi_smb_entry(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3749,7 +4303,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterTrackInfo> sse_decode_list_flutter_track_info(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3762,7 +4317,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWirePeerMember> sse_decode_list_flutter_wire_peer_member(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3775,7 +4331,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWirePinRecord> sse_decode_list_flutter_wire_pin_record(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3788,7 +4345,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWireSharedAccount> sse_decode_list_flutter_wire_shared_account(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3801,7 +4359,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<FlutterWireWatchRecord> sse_decode_list_flutter_wire_watch_record(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3814,7 +4373,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<Uint8List> sse_decode_list_list_prim_u_8_strict(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3834,7 +4394,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   List<(String, String)> sse_decode_list_record_string_string(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
@@ -3880,7 +4441,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   FfiSmbEntry? sse_decode_opt_box_autoadd_ffi_smb_entry(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
@@ -3942,22 +4504,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  (
-    P2PHost,
-    String
-  ) sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
-      SseDeserializer deserializer) {
+  (P2PHost, String)
+  sse_decode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_field0 =
         sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-            deserializer);
+          deserializer,
+        );
     var var_field1 = sse_decode_String(deserializer);
     return (var_field0, var_field1);
   }
 
   @protected
   (String, String) sse_decode_record_string_string(
-      SseDeserializer deserializer) {
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_field0 = sse_decode_String(deserializer);
     var var_field1 = sse_decode_String(deserializer);
@@ -4001,135 +4564,174 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_AnyhowException(
-      AnyhowException self, SseSerializer serializer) {
+    AnyhowException self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.message, serializer);
   }
 
   @protected
   void
-      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          HlsStreamHandle self, SseSerializer serializer) {
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    HlsStreamHandle self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-        (self as HlsStreamHandleImpl).frbInternalSseEncode(move: true),
-        serializer);
+      (self as HlsStreamHandleImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
   }
 
   @protected
   void
-      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          P2PHost self, SseSerializer serializer) {
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    P2PHost self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-        (self as P2PHostImpl).frbInternalSseEncode(move: true), serializer);
+      (self as P2PHostImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
   }
 
   @protected
   void
-      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          HlsStreamHandle self, SseSerializer serializer) {
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    HlsStreamHandle self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-        (self as HlsStreamHandleImpl).frbInternalSseEncode(move: false),
-        serializer);
+      (self as HlsStreamHandleImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
   }
 
   @protected
   void
-      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          P2PHost self, SseSerializer serializer) {
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    P2PHost self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-        (self as P2PHostImpl).frbInternalSseEncode(move: false), serializer);
+      (self as P2PHostImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
   }
 
   @protected
   void
-      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
-          HlsStreamHandle self, SseSerializer serializer) {
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHlsStreamHandle(
+    HlsStreamHandle self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-        (self as HlsStreamHandleImpl).frbInternalSseEncode(move: null),
-        serializer);
+      (self as HlsStreamHandleImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
   }
 
   @protected
   void
-      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-          P2PHost self, SseSerializer serializer) {
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
+    P2PHost self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-        (self as P2PHostImpl).frbInternalSseEncode(move: null), serializer);
+      (self as P2PHostImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
   }
 
   @protected
   void sse_encode_StreamSink_String_Sse(
-      RustStreamSink<String> self, SseSerializer serializer) {
+    RustStreamSink<String> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(
-        self.setupAndSerialize(
-            codec: SseCodec(
+      self.setupAndSerialize(
+        codec: SseCodec(
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_AnyhowException,
-        )),
-        serializer);
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
   void sse_encode_StreamSink_flutter_inbound_control_request_Sse(
-      RustStreamSink<FlutterInboundControlRequest> self,
-      SseSerializer serializer) {
+    RustStreamSink<FlutterInboundControlRequest> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(
-        self.setupAndSerialize(
-            codec: SseCodec(
+      self.setupAndSerialize(
+        codec: SseCodec(
           decodeSuccessData: sse_decode_flutter_inbound_control_request,
           decodeErrorData: sse_decode_AnyhowException,
-        )),
-        serializer);
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
   void sse_encode_StreamSink_flutter_inbound_peer_files_request_Sse(
-      RustStreamSink<FlutterInboundPeerFilesRequest> self,
-      SseSerializer serializer) {
+    RustStreamSink<FlutterInboundPeerFilesRequest> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(
-        self.setupAndSerialize(
-            codec: SseCodec(
+      self.setupAndSerialize(
+        codec: SseCodec(
           decodeSuccessData: sse_decode_flutter_inbound_peer_files_request,
           decodeErrorData: sse_decode_AnyhowException,
-        )),
-        serializer);
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
   void sse_encode_StreamSink_flutter_inbound_peer_sync_request_Sse(
-      RustStreamSink<FlutterInboundPeerSyncRequest> self,
-      SseSerializer serializer) {
+    RustStreamSink<FlutterInboundPeerSyncRequest> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(
-        self.setupAndSerialize(
-            codec: SseCodec(
+      self.setupAndSerialize(
+        codec: SseCodec(
           decodeSuccessData: sse_decode_flutter_inbound_peer_sync_request,
           decodeErrorData: sse_decode_AnyhowException,
-        )),
-        serializer);
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
   void sse_encode_StreamSink_flutter_peer_file_grant_request_Sse(
-      RustStreamSink<FlutterPeerFileGrantRequest> self,
-      SseSerializer serializer) {
+    RustStreamSink<FlutterPeerFileGrantRequest> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(
-        self.setupAndSerialize(
-            codec: SseCodec(
+      self.setupAndSerialize(
+        codec: SseCodec(
           decodeSuccessData: sse_decode_flutter_peer_file_grant_request,
           decodeErrorData: sse_decode_AnyhowException,
-        )),
-        serializer);
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
@@ -4152,133 +4754,171 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_box_autoadd_ffi_match(
-      FfiMatch self, SseSerializer serializer) {
+    FfiMatch self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ffi_match(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_ffi_smb_credentials(
-      FfiSmbCredentials self, SseSerializer serializer) {
+    FfiSmbCredentials self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ffi_smb_credentials(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_ffi_smb_entry(
-      FfiSmbEntry self, SseSerializer serializer) {
+    FfiSmbEntry self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ffi_smb_entry(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_ffi_smb_target(
-      FfiSmbTarget self, SseSerializer serializer) {
+    FfiSmbTarget self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ffi_smb_target(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_graph_ql_request(
-      FlutterGraphQLRequest self, SseSerializer serializer) {
+    FlutterGraphQLRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_graph_ql_request(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_hls_request(
-      FlutterHlsRequest self, SseSerializer serializer) {
+    FlutterHlsRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_hls_request(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_load_content_request(
-      FlutterLoadContentRequest self, SseSerializer serializer) {
+    FlutterLoadContentRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_load_content_request(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_pairing_request(
-      FlutterPairingRequest self, SseSerializer serializer) {
+    FlutterPairingRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_pairing_request(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_file_grant(
-      FlutterPeerFileGrant self, SseSerializer serializer) {
+    FlutterPeerFileGrant self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_peer_file_grant(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_file_grant_answer(
-      FlutterPeerFileGrantAnswer self, SseSerializer serializer) {
+    FlutterPeerFileGrantAnswer self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_peer_file_grant_answer(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_files_request(
-      FlutterPeerFilesRequest self, SseSerializer serializer) {
+    FlutterPeerFilesRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_peer_files_request(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_files_response(
-      FlutterPeerFilesResponse self, SseSerializer serializer) {
+    FlutterPeerFilesResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_peer_files_response(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_sync_request(
-      FlutterPeerSyncRequest self, SseSerializer serializer) {
+    FlutterPeerSyncRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_peer_sync_request(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_peer_sync_response(
-      FlutterPeerSyncResponse self, SseSerializer serializer) {
+    FlutterPeerSyncResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_peer_sync_response(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_playback_snapshot(
-      FlutterPlaybackSnapshot self, SseSerializer serializer) {
+    FlutterPlaybackSnapshot self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_playback_snapshot(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_remote_control_request(
-      FlutterRemoteControlRequest self, SseSerializer serializer) {
+    FlutterRemoteControlRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_remote_control_request(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_remote_control_response(
-      FlutterRemoteControlResponse self, SseSerializer serializer) {
+    FlutterRemoteControlResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_remote_control_response(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_target_capabilities(
-      FlutterTargetCapabilities self, SseSerializer serializer) {
+    FlutterTargetCapabilities self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_target_capabilities(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_flutter_wire_index_page(
-      FlutterWireIndexPage self, SseSerializer serializer) {
+    FlutterWireIndexPage self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_wire_index_page(self, serializer);
   }
@@ -4291,14 +4931,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_box_autoadd_i_64(
-      PlatformInt64 self, SseSerializer serializer) {
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self, serializer);
   }
 
   @protected
   void sse_encode_box_autoadd_pairing_keys(
-      PairingKeys self, SseSerializer serializer) {
+    PairingKeys self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_pairing_keys(self, serializer);
   }
@@ -4371,7 +5015,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_ffi_smb_credentials(
-      FfiSmbCredentials self, SseSerializer serializer) {
+    FfiSmbCredentials self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.user, serializer);
     sse_encode_String(self.password, serializer);
@@ -4398,7 +5044,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_ffi_smb_error_kind(
-      FfiSmbErrorKind self, SseSerializer serializer) {
+    FfiSmbErrorKind self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
@@ -4413,14 +5061,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_connection_type(
-      FlutterConnectionType self, SseSerializer serializer) {
+    FlutterConnectionType self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
 
   @protected
   void sse_encode_flutter_disk_space(
-      FlutterDiskSpace self, SseSerializer serializer) {
+    FlutterDiskSpace self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self.free, serializer);
     sse_encode_u_64(self.total, serializer);
@@ -4428,7 +5080,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_graph_ql_request(
-      FlutterGraphQLRequest self, SseSerializer serializer) {
+    FlutterGraphQLRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.query, serializer);
     sse_encode_opt_String(self.variables, serializer);
@@ -4439,7 +5093,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_graph_ql_response(
-      FlutterGraphQLResponse self, SseSerializer serializer) {
+    FlutterGraphQLResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.data, serializer);
     sse_encode_opt_String(self.errors, serializer);
@@ -4447,7 +5103,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_hls_request(
-      FlutterHlsRequest self, SseSerializer serializer) {
+    FlutterHlsRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.sessionId, serializer);
     sse_encode_String(self.path, serializer);
@@ -4458,7 +5116,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_hls_response(
-      FlutterHlsResponse self, SseSerializer serializer) {
+    FlutterHlsResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_hls_response_header(self.header, serializer);
     sse_encode_list_prim_u_8_strict(self.data, serializer);
@@ -4466,7 +5126,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_hls_response_header(
-      FlutterHlsResponseHeader self, SseSerializer serializer) {
+    FlutterHlsResponseHeader self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_16(self.status, serializer);
     sse_encode_String(self.contentType, serializer);
@@ -4477,7 +5139,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_inbound_control_request(
-      FlutterInboundControlRequest self, SseSerializer serializer) {
+    FlutterInboundControlRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.peer, serializer);
     sse_encode_String(self.requestId, serializer);
@@ -4486,7 +5150,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_inbound_peer_files_request(
-      FlutterInboundPeerFilesRequest self, SseSerializer serializer) {
+    FlutterInboundPeerFilesRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.peer, serializer);
     sse_encode_String(self.requestId, serializer);
@@ -4495,7 +5161,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_inbound_peer_sync_request(
-      FlutterInboundPeerSyncRequest self, SseSerializer serializer) {
+    FlutterInboundPeerSyncRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.peer, serializer);
     sse_encode_String(self.requestId, serializer);
@@ -4504,7 +5172,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_load_content_request(
-      FlutterLoadContentRequest self, SseSerializer serializer) {
+    FlutterLoadContentRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.mediaItemId, serializer);
     sse_encode_opt_String(self.episodeId, serializer);
@@ -4517,7 +5187,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_network_stats(
-      FlutterNetworkStats self, SseSerializer serializer) {
+    FlutterNetworkStats self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(self.connectedPeers, serializer);
     sse_encode_bool(self.relayConnected, serializer);
@@ -4527,7 +5199,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_pairing_request(
-      FlutterPairingRequest self, SseSerializer serializer) {
+    FlutterPairingRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.claimCode, serializer);
     sse_encode_String(self.deviceName, serializer);
@@ -4537,7 +5211,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_pairing_response(
-      FlutterPairingResponse self, SseSerializer serializer) {
+    FlutterPairingResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.success, serializer);
     sse_encode_opt_String(self.mediaToken, serializer);
@@ -4549,7 +5225,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_peer_file_grant(
-      FlutterPeerFileGrant self, SseSerializer serializer) {
+    FlutterPeerFileGrant self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.url, serializer);
     sse_encode_list_record_string_string(self.headers, serializer);
@@ -4557,7 +5235,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_peer_file_grant_answer(
-      FlutterPeerFileGrantAnswer self, SseSerializer serializer) {
+    FlutterPeerFileGrantAnswer self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
       case FlutterPeerFileGrantAnswer_Granted(grant: final grant):
@@ -4572,7 +5252,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_peer_file_grant_request(
-      FlutterPeerFileGrantRequest self, SseSerializer serializer) {
+    FlutterPeerFileGrantRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.requestId, serializer);
     sse_encode_String(self.accountId, serializer);
@@ -4581,18 +5263,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_peer_files_request(
-      FlutterPeerFilesRequest self, SseSerializer serializer) {
+    FlutterPeerFilesRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
       case FlutterPeerFilesRequest_Manifest(authProof: final authProof):
         sse_encode_i_32(0, serializer);
         sse_encode_String(authProof, serializer);
       case FlutterPeerFilesRequest_IndexPage(
-          authProof: final authProof,
-          accountId: final accountId,
-          revision: final revision,
-          cursor: final cursor
-        ):
+        authProof: final authProof,
+        accountId: final accountId,
+        revision: final revision,
+        cursor: final cursor,
+      ):
         sse_encode_i_32(1, serializer);
         sse_encode_String(authProof, serializer);
         sse_encode_String(accountId, serializer);
@@ -4603,16 +5287,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_peer_files_response(
-      FlutterPeerFilesResponse self, SseSerializer serializer) {
+    FlutterPeerFilesResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
       case FlutterPeerFilesResponse_Manifest(accounts: final accounts):
         sse_encode_i_32(0, serializer);
         sse_encode_list_flutter_wire_shared_account(accounts, serializer);
       case FlutterPeerFilesResponse_IndexPage(
-          page: final page,
-          nextCursor: final nextCursor
-        ):
+        page: final page,
+        nextCursor: final nextCursor,
+      ):
         sse_encode_i_32(1, serializer);
         sse_encode_box_autoadd_flutter_wire_index_page(page, serializer);
         sse_encode_opt_String(nextCursor, serializer);
@@ -4627,17 +5313,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_peer_sync_request(
-      FlutterPeerSyncRequest self, SseSerializer serializer) {
+    FlutterPeerSyncRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
       case FlutterPeerSyncRequest_Pair(
-          claimCode: final claimCode,
-          deviceName: final deviceName,
-          platform: final platform,
-          endpointAddrJson: final endpointAddrJson,
-          backupSigner: final backupSigner,
-          backupBox: final backupBox
-        ):
+        claimCode: final claimCode,
+        deviceName: final deviceName,
+        platform: final platform,
+        endpointAddrJson: final endpointAddrJson,
+        backupSigner: final backupSigner,
+        backupBox: final backupBox,
+      ):
         sse_encode_i_32(0, serializer);
         sse_encode_String(claimCode, serializer);
         sse_encode_String(deviceName, serializer);
@@ -4646,13 +5334,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_opt_String(backupSigner, serializer);
         sse_encode_opt_String(backupBox, serializer);
       case FlutterPeerSyncRequest_Sync(
-          authProof: final authProof,
-          senderEndpointAddrJson: final senderEndpointAddrJson,
-          roster: final roster,
-          sinceLandedMs: final sinceLandedMs,
-          watchRecords: final watchRecords,
-          pinRecords: final pinRecords
-        ):
+        authProof: final authProof,
+        senderEndpointAddrJson: final senderEndpointAddrJson,
+        roster: final roster,
+        sinceLandedMs: final sinceLandedMs,
+        watchRecords: final watchRecords,
+        pinRecords: final pinRecords,
+      ):
         sse_encode_i_32(1, serializer);
         sse_encode_String(authProof, serializer);
         sse_encode_opt_String(senderEndpointAddrJson, serializer);
@@ -4665,18 +5353,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_peer_sync_response(
-      FlutterPeerSyncResponse self, SseSerializer serializer) {
+    FlutterPeerSyncResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
       case FlutterPeerSyncResponse_Paired(
-          groupSecretBase64: final groupSecretBase64,
-          roster: final roster,
-          watchRecords: final watchRecords,
-          pinRecords: final pinRecords,
-          vaultId: final vaultId,
-          backupStore: final backupStore,
-          backupAccount: final backupAccount
-        ):
+        groupSecretBase64: final groupSecretBase64,
+        roster: final roster,
+        watchRecords: final watchRecords,
+        pinRecords: final pinRecords,
+        vaultId: final vaultId,
+        backupStore: final backupStore,
+        backupAccount: final backupAccount,
+      ):
         sse_encode_i_32(0, serializer);
         sse_encode_String(groupSecretBase64, serializer);
         sse_encode_list_flutter_wire_peer_member(roster, serializer);
@@ -4689,11 +5379,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(1, serializer);
         sse_encode_String(reason, serializer);
       case FlutterPeerSyncResponse_SyncAck(
-          roster: final roster,
-          watchRecords: final watchRecords,
-          pinRecords: final pinRecords,
-          peerNowMs: final peerNowMs
-        ):
+        roster: final roster,
+        watchRecords: final watchRecords,
+        pinRecords: final pinRecords,
+        peerNowMs: final peerNowMs,
+      ):
         sse_encode_i_32(2, serializer);
         sse_encode_list_flutter_wire_peer_member(roster, serializer);
         sse_encode_list_flutter_wire_watch_record(watchRecords, serializer);
@@ -4706,7 +5396,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_playback_snapshot(
-      FlutterPlaybackSnapshot self, SseSerializer serializer) {
+    FlutterPlaybackSnapshot self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flutter_playback_state(self.state, serializer);
     sse_encode_opt_String(self.mediaItemId, serializer);
@@ -4728,20 +5420,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_playback_state(
-      FlutterPlaybackState self, SseSerializer serializer) {
+    FlutterPlaybackState self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
 
   @protected
   void sse_encode_flutter_remote_control_request(
-      FlutterRemoteControlRequest self, SseSerializer serializer) {
+    FlutterRemoteControlRequest self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
       case FlutterRemoteControlRequest_Hello(
-          controllerName: final controllerName,
-          protocolVersion: final protocolVersion
-        ):
+        controllerName: final controllerName,
+        protocolVersion: final protocolVersion,
+      ):
         sse_encode_i_32(0, serializer);
         sse_encode_String(controllerName, serializer);
         sse_encode_u_32(protocolVersion, serializer);
@@ -4780,19 +5476,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_remote_control_response(
-      FlutterRemoteControlResponse self, SseSerializer serializer) {
+    FlutterRemoteControlResponse self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
       case FlutterRemoteControlResponse_Welcome(
-          targetName: final targetName,
-          protocolVersion: final protocolVersion,
-          capabilities: final capabilities
-        ):
+        targetName: final targetName,
+        protocolVersion: final protocolVersion,
+        capabilities: final capabilities,
+      ):
         sse_encode_i_32(0, serializer);
         sse_encode_String(targetName, serializer);
         sse_encode_u_32(protocolVersion, serializer);
         sse_encode_box_autoadd_flutter_target_capabilities(
-            capabilities, serializer);
+          capabilities,
+          serializer,
+        );
       case FlutterRemoteControlResponse_State(field0: final field0):
         sse_encode_i_32(1, serializer);
         sse_encode_box_autoadd_flutter_playback_snapshot(field0, serializer);
@@ -4812,7 +5512,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_sealed_claim(
-      FlutterSealedClaim self, SseSerializer serializer) {
+    FlutterSealedClaim self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.lookupKey, serializer);
     sse_encode_String(self.sealed, serializer);
@@ -4820,7 +5522,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_target_capabilities(
-      FlutterTargetCapabilities self, SseSerializer serializer) {
+    FlutterTargetCapabilities self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.volume, serializer);
     sse_encode_bool(self.trackSelection, serializer);
@@ -4829,7 +5533,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_track_info(
-      FlutterTrackInfo self, SseSerializer serializer) {
+    FlutterTrackInfo self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.label, serializer);
@@ -4838,7 +5544,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_wire_index_page(
-      FlutterWireIndexPage self, SseSerializer serializer) {
+    FlutterWireIndexPage self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_list_prim_u_8_strict(self.roots, serializer);
     sse_encode_list_list_prim_u_8_strict(self.files, serializer);
@@ -4849,7 +5557,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_wire_peer_member(
-      FlutterWirePeerMember self, SseSerializer serializer) {
+    FlutterWirePeerMember self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.nodeId, serializer);
     sse_encode_String(self.deviceName, serializer);
@@ -4861,7 +5571,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_wire_pin_record(
-      FlutterWirePinRecord self, SseSerializer serializer) {
+    FlutterWirePinRecord self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.key, serializer);
     sse_encode_String(self.groupKey, serializer);
@@ -4873,7 +5585,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_wire_shared_account(
-      FlutterWireSharedAccount self, SseSerializer serializer) {
+    FlutterWireSharedAccount self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.accountId, serializer);
     sse_encode_String(self.kind, serializer);
@@ -4884,7 +5598,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_flutter_wire_watch_record(
-      FlutterWireWatchRecord self, SseSerializer serializer) {
+    FlutterWireWatchRecord self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.key, serializer);
     sse_encode_bool(self.watched, serializer);
@@ -4916,7 +5632,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_ffi_candidate(
-      List<FfiCandidate> self, SseSerializer serializer) {
+    List<FfiCandidate> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4926,7 +5644,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_ffi_parsed(
-      List<FfiParsed> self, SseSerializer serializer) {
+    List<FfiParsed> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4936,7 +5656,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_ffi_smb_entry(
-      List<FfiSmbEntry> self, SseSerializer serializer) {
+    List<FfiSmbEntry> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4946,7 +5668,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_flutter_track_info(
-      List<FlutterTrackInfo> self, SseSerializer serializer) {
+    List<FlutterTrackInfo> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4956,7 +5680,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_flutter_wire_peer_member(
-      List<FlutterWirePeerMember> self, SseSerializer serializer) {
+    List<FlutterWirePeerMember> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4966,7 +5692,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_flutter_wire_pin_record(
-      List<FlutterWirePinRecord> self, SseSerializer serializer) {
+    List<FlutterWirePinRecord> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4976,7 +5704,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_flutter_wire_shared_account(
-      List<FlutterWireSharedAccount> self, SseSerializer serializer) {
+    List<FlutterWireSharedAccount> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4986,7 +5716,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_flutter_wire_watch_record(
-      List<FlutterWireWatchRecord> self, SseSerializer serializer) {
+    List<FlutterWireWatchRecord> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -4996,7 +5728,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_list_prim_u_8_strict(
-      List<Uint8List> self, SseSerializer serializer) {
+    List<Uint8List> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -5006,7 +5740,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_prim_u_8_strict(
-      Uint8List self, SseSerializer serializer) {
+    Uint8List self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
@@ -5014,7 +5750,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_list_record_string_string(
-      List<(String, String)> self, SseSerializer serializer) {
+    List<(String, String)> self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
@@ -5044,7 +5782,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_opt_box_autoadd_ffi_match(
-      FfiMatch? self, SseSerializer serializer) {
+    FfiMatch? self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
@@ -5055,7 +5795,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_opt_box_autoadd_ffi_smb_entry(
-      FfiSmbEntry? self, SseSerializer serializer) {
+    FfiSmbEntry? self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
@@ -5076,7 +5818,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(
-      PlatformInt64? self, SseSerializer serializer) {
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
@@ -5097,7 +5841,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
-      Uint8List? self, SseSerializer serializer) {
+    Uint8List? self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
@@ -5114,17 +5860,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-      sse_encode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
-          (P2PHost, String) self, SseSerializer serializer) {
+  sse_encode_record_auto_owned_rust_opaque_flutter_rust_bridgefor_generated_rust_auto_opaque_inner_p_2_p_host_string(
+    (P2PHost, String) self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerP2pHost(
-        self.$1, serializer);
+      self.$1,
+      serializer,
+    );
     sse_encode_String(self.$2, serializer);
   }
 
   @protected
   void sse_encode_record_string_string(
-      (String, String) self, SseSerializer serializer) {
+    (String, String) self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.$1, serializer);
     sse_encode_String(self.$2, serializer);
@@ -5170,11 +5922,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 class HlsStreamHandleImpl extends RustOpaque implements HlsStreamHandle {
   // Not to be used by end users
   HlsStreamHandleImpl.frbInternalDcoDecode(List<dynamic> wire)
-      : super.frbInternalDcoDecode(wire, _kStaticData);
+    : super.frbInternalDcoDecode(wire, _kStaticData);
 
   // Not to be used by end users
   HlsStreamHandleImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-      : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
 
   static final _kStaticData = RustArcStaticData(
     rustArcIncrementStrongCount:
@@ -5189,32 +5941,26 @@ class HlsStreamHandleImpl extends RustOpaque implements HlsStreamHandle {
   /// waiting `next_chunk` with `None`. Safe to call more than once.
   ///
   /// Takes no lock, so it never waits behind a pending `next_chunk`.
-  void cancel() => RustLib.instance.api.crateHlsStreamHandleCancel(
-        that: this,
-      );
+  void cancel() => RustLib.instance.api.crateHlsStreamHandleCancel(that: this);
 
   FlutterHlsResponseHeader header() =>
-      RustLib.instance.api.crateHlsStreamHandleHeader(
-        that: this,
-      );
+      RustLib.instance.api.crateHlsStreamHandleHeader(that: this);
 
   /// The next chunk, or `None` once the stream has ended, failed or been
   /// cancelled.
   Future<Uint8List?> nextChunk() =>
-      RustLib.instance.api.crateHlsStreamHandleNextChunk(
-        that: this,
-      );
+      RustLib.instance.api.crateHlsStreamHandleNextChunk(that: this);
 }
 
 @sealed
 class P2PHostImpl extends RustOpaque implements P2PHost {
   // Not to be used by end users
   P2PHostImpl.frbInternalDcoDecode(List<dynamic> wire)
-      : super.frbInternalDcoDecode(wire, _kStaticData);
+    : super.frbInternalDcoDecode(wire, _kStaticData);
 
   // Not to be used by end users
   P2PHostImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-      : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
 
   static final _kStaticData = RustArcStaticData(
     rustArcIncrementStrongCount:
@@ -5229,7 +5975,9 @@ class P2PHostImpl extends RustOpaque implements P2PHost {
   /// a discovery lookup.
   Future<void> addAddressHint({required String endpointAddrJson}) =>
       RustLib.instance.api.crateP2PHostAddAddressHint(
-          that: this, endpointAddrJson: endpointAddrJson);
+        that: this,
+        endpointAddrJson: endpointAddrJson,
+      );
 
   /// Dial a peer using their `EndpointAddr` JSON.
   Future<void> dial({required String endpointAddrJson}) => RustLib.instance.api
@@ -5242,52 +5990,53 @@ class P2PHostImpl extends RustOpaque implements P2PHost {
   /// requests out onto their own channel, so subscribing here is *not*
   /// required for `remote_control_stream` to work. See `init` for why that
   /// independence matters.
-  Stream<String> eventStream() => RustLib.instance.api.crateP2PHostEventStream(
-        that: this,
-      );
+  Stream<String> eventStream() =>
+      RustLib.instance.api.crateP2PHostEventStream(that: this);
 
   /// Get network statistics.
-  Future<FlutterNetworkStats> getNetworkStats() =>
-      RustLib.instance.api.crateP2PHostGetNetworkStats(
-        that: this,
-      );
+  FlutterNetworkStats getNetworkStats() =>
+      RustLib.instance.api.crateP2PHostGetNetworkStats(that: this);
 
   /// Get this node's `EndpointAddr` as JSON for sharing.
-  Future<String> getNodeAddr() => RustLib.instance.api.crateP2PHostGetNodeAddr(
-        that: this,
-      );
+  Future<String> getNodeAddr() =>
+      RustLib.instance.api.crateP2PHostGetNodeAddr(that: this);
 
   /// Forget every grant of `account_id`, for when its index changed.
   Future<void> invalidatePeerFileGrants({required String accountId}) => RustLib
-      .instance.api
+      .instance
+      .api
       .crateP2PHostInvalidatePeerFileGrants(that: this, accountId: accountId);
+
+  /// Tell iroh the network may have changed, so it rebinds and looks for
+  /// paths at once. It notices by itself on most systems, but not on
+  /// Android, and calling this for nothing does no harm.
+  Future<void> networkChange() =>
+      RustLib.instance.api.crateP2PHostNetworkChange(that: this);
 
   /// Open an HLS request to a specific peer and return a handle Dart pulls
   /// the body from. Fails if the stream cannot be opened or the server
   /// answers with an error.
-  Future<HlsStreamHandle> openHlsStream(
-          {required String peer, required FlutterHlsRequest req}) =>
-      RustLib.instance.api
-          .crateP2PHostOpenHlsStream(that: this, peer: peer, req: req);
+  Future<HlsStreamHandle> openHlsStream({
+    required String peer,
+    required FlutterHlsRequest req,
+  }) => RustLib.instance.api.crateP2PHostOpenHlsStream(
+    that: this,
+    peer: peer,
+    req: req,
+  );
 
   /// Stream the host's grant requests to Dart. Each must be answered with
   /// `respond_peer_file_grant` within 10 seconds or the read gets 502.
   Stream<FlutterPeerFileGrantRequest> peerFileGrantStream() =>
-      RustLib.instance.api.crateP2PHostPeerFileGrantStream(
-        that: this,
-      );
+      RustLib.instance.api.crateP2PHostPeerFileGrantStream(that: this);
 
   /// Stream inbound peer files requests to Flutter.
   Stream<FlutterInboundPeerFilesRequest> peerFilesStream() =>
-      RustLib.instance.api.crateP2PHostPeerFilesStream(
-        that: this,
-      );
+      RustLib.instance.api.crateP2PHostPeerFilesStream(that: this);
 
   /// Stream inbound peer sync requests to Flutter.
   Stream<FlutterInboundPeerSyncRequest> peerSyncStream() =>
-      RustLib.instance.api.crateP2PHostPeerSyncStream(
-        that: this,
-      );
+      RustLib.instance.api.crateP2PHostPeerSyncStream(that: this);
 
   /// Stream inbound control requests to Flutter.
   ///
@@ -5301,86 +6050,120 @@ class P2PHostImpl extends RustOpaque implements P2PHost {
   /// calling `event_stream()`, is a fully supported way to act as a
   /// control target.
   Stream<FlutterInboundControlRequest> remoteControlStream() =>
-      RustLib.instance.api.crateP2PHostRemoteControlStream(
-        that: this,
-      );
+      RustLib.instance.api.crateP2PHostRemoteControlStream(that: this);
 
   /// Answer a grant request: granted, not shared (the read gets 404), or
   /// failed (the read gets 502).
-  Future<void> respondPeerFileGrant(
-          {required String requestId,
-          required FlutterPeerFileGrantAnswer answer}) =>
-      RustLib.instance.api.crateP2PHostRespondPeerFileGrant(
-          that: this, requestId: requestId, answer: answer);
+  Future<void> respondPeerFileGrant({
+    required String requestId,
+    required FlutterPeerFileGrantAnswer answer,
+  }) => RustLib.instance.api.crateP2PHostRespondPeerFileGrant(
+    that: this,
+    requestId: requestId,
+    answer: answer,
+  );
 
   /// Answer an inbound peer files request.
-  Future<void> respondToPeerFiles(
-          {required String requestId, required FlutterPeerFilesResponse res}) =>
-      RustLib.instance.api.crateP2PHostRespondToPeerFiles(
-          that: this, requestId: requestId, res: res);
+  Future<void> respondToPeerFiles({
+    required String requestId,
+    required FlutterPeerFilesResponse res,
+  }) => RustLib.instance.api.crateP2PHostRespondToPeerFiles(
+    that: this,
+    requestId: requestId,
+    res: res,
+  );
 
   /// Answer an inbound peer sync request.
-  Future<void> respondToPeerSync(
-          {required String requestId, required FlutterPeerSyncResponse res}) =>
-      RustLib.instance.api.crateP2PHostRespondToPeerSync(
-          that: this, requestId: requestId, res: res);
+  Future<void> respondToPeerSync({
+    required String requestId,
+    required FlutterPeerSyncResponse res,
+  }) => RustLib.instance.api.crateP2PHostRespondToPeerSync(
+    that: this,
+    requestId: requestId,
+    res: res,
+  );
 
   /// Answer an inbound control request.
   ///
-  /// A successful return means the response was *enqueued* on the host's
-  /// command channel, not that it reached the wire. Task 1 hit this for
-  /// real: a process that exits promptly after this returns can drop an
-  /// in-flight response. Callers that need the answer delivered must keep
-  /// the host alive until the peer's request completes.
-  Future<void> respondToRemoteControl(
-          {required String requestId,
-          required FlutterRemoteControlResponse res}) =>
-      RustLib.instance.api.crateP2PHostRespondToRemoteControl(
-          that: this, requestId: requestId, res: res);
+  /// Returning means the answer was handed over, not that it reached the
+  /// peer: keep the host alive until then.
+  Future<void> respondToRemoteControl({
+    required String requestId,
+    required FlutterRemoteControlResponse res,
+  }) => RustLib.instance.api.crateP2PHostRespondToRemoteControl(
+    that: this,
+    requestId: requestId,
+    res: res,
+  );
 
   /// Send a GraphQL request to a specific peer.
-  Future<FlutterGraphQLResponse> sendGraphqlRequest(
-          {required String peer, required FlutterGraphQLRequest req}) =>
-      RustLib.instance.api
-          .crateP2PHostSendGraphqlRequest(that: this, peer: peer, req: req);
+  Future<FlutterGraphQLResponse> sendGraphqlRequest({
+    required String peer,
+    required FlutterGraphQLRequest req,
+  }) => RustLib.instance.api.crateP2PHostSendGraphqlRequest(
+    that: this,
+    peer: peer,
+    req: req,
+  );
 
   /// Send an HLS request to a specific peer and collect the complete response.
   ///
   /// This is a non-streaming version that collects all chunks into a single buffer.
   /// For large files, consider using the local proxy service instead.
-  Future<FlutterHlsResponse> sendHlsRequest(
-          {required String peer, required FlutterHlsRequest req}) =>
-      RustLib.instance.api
-          .crateP2PHostSendHlsRequest(that: this, peer: peer, req: req);
+  Future<FlutterHlsResponse> sendHlsRequest({
+    required String peer,
+    required FlutterHlsRequest req,
+  }) => RustLib.instance.api.crateP2PHostSendHlsRequest(
+    that: this,
+    peer: peer,
+    req: req,
+  );
 
   /// Send a pairing request to a specific peer.
-  Future<FlutterPairingResponse> sendPairingRequest(
-          {required String peer, required FlutterPairingRequest req}) =>
-      RustLib.instance.api
-          .crateP2PHostSendPairingRequest(that: this, peer: peer, req: req);
+  Future<FlutterPairingResponse> sendPairingRequest({
+    required String peer,
+    required FlutterPairingRequest req,
+  }) => RustLib.instance.api.crateP2PHostSendPairingRequest(
+    that: this,
+    peer: peer,
+    req: req,
+  );
 
   /// Send a peer files request to a peer and await its answer.
-  Future<FlutterPeerFilesResponse> sendPeerFiles(
-          {required String peer, required FlutterPeerFilesRequest req}) =>
-      RustLib.instance.api
-          .crateP2PHostSendPeerFiles(that: this, peer: peer, req: req);
+  Future<FlutterPeerFilesResponse> sendPeerFiles({
+    required String peer,
+    required FlutterPeerFilesRequest req,
+  }) => RustLib.instance.api.crateP2PHostSendPeerFiles(
+    that: this,
+    peer: peer,
+    req: req,
+  );
 
   /// Send a peer sync request to a peer and await its answer.
-  Future<FlutterPeerSyncResponse> sendPeerSync(
-          {required String peer, required FlutterPeerSyncRequest req}) =>
-      RustLib.instance.api
-          .crateP2PHostSendPeerSync(that: this, peer: peer, req: req);
+  Future<FlutterPeerSyncResponse> sendPeerSync({
+    required String peer,
+    required FlutterPeerSyncRequest req,
+  }) => RustLib.instance.api.crateP2PHostSendPeerSync(
+    that: this,
+    peer: peer,
+    req: req,
+  );
 
   /// Send a control command to a peer and await its answer.
-  Future<FlutterRemoteControlResponse> sendRemoteControlRequest(
-          {required String peer, required FlutterRemoteControlRequest req}) =>
-      RustLib.instance.api.crateP2PHostSendRemoteControlRequest(
-          that: this, peer: peer, req: req);
+  Future<FlutterRemoteControlResponse> sendRemoteControlRequest({
+    required String peer,
+    required FlutterRemoteControlRequest req,
+  }) => RustLib.instance.api.crateP2PHostSendRemoteControlRequest(
+    that: this,
+    peer: peer,
+    req: req,
+  );
 
   /// Set which peers may read this player's shared files: the node ids of
   /// the sync group's active members. Replaces the previous list, which
   /// starts empty. A browser never serves files, so this is a no-op there.
-  Future<void> setPeerFilesMembers({required List<String> nodeIds}) =>
-      RustLib.instance.api
-          .crateP2PHostSetPeerFilesMembers(that: this, nodeIds: nodeIds);
+  Future<void> setPeerFilesMembers({required List<String> nodeIds}) => RustLib
+      .instance
+      .api
+      .crateP2PHostSetPeerFilesMembers(that: this, nodeIds: nodeIds);
 }

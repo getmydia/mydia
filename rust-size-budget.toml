@@ -13,7 +13,6 @@
 "crates/features/plugins" = 10
 "crates/features/quality" = 1
 "crates/server" = 1
-"crates/shared/mydia_p2p_core" = 3
 "plugins/plex" = 1
 
 [too_many_arguments]

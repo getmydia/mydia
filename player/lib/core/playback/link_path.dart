@@ -7,7 +7,7 @@ library;
 
 import '../p2p/p2p_service.dart' show P2pConnectionType;
 
-enum LinkPath { direct, relay, mixed, http }
+enum LinkPath { direct, relay, http }
 
 /// The path playback is on, or null while a p2p connection has no peer path
 /// yet. Plain HTTP is always [LinkPath.http].
@@ -16,7 +16,6 @@ LinkPath? linkPathFor({required bool isP2P, required P2pConnectionType type}) {
   return switch (type) {
     P2pConnectionType.direct => LinkPath.direct,
     P2pConnectionType.relay => LinkPath.relay,
-    P2pConnectionType.mixed => LinkPath.mixed,
     P2pConnectionType.none => null,
   };
 }

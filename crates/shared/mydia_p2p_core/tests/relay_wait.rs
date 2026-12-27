@@ -38,15 +38,8 @@ async fn wait_for_ready(host: &Host) -> String {
     panic!("host never became ready");
 }
 
-/// Drain `host.event_rx` for the rest of the test.
-///
-/// `LOG_TX` is a single process-wide slot the most recently constructed
-/// `Host` in the whole test binary takes over, so a host that never reads
-/// its events can still fill up on another test's log traffic. Once the
-/// 100-item channel is full, a blocking `Event::Connected` send inside
-/// `register_connection` has nothing to receive it and the event loop
-/// stalls, which then stalls every `Command` reply the stalled host owes.
-/// Mirrors the helper of the same name in `src/lib.rs`'s test module.
+/// Drain `host.event_rx` for the rest of the test, so that its answers do not
+/// wait behind events nobody reads.
 fn spawn_event_drain(host: &Host) {
     let event_rx = host.event_rx.clone();
     tokio::spawn(async move {
@@ -66,12 +59,10 @@ fn spawn_echo_responder(host: Arc<Host>) {
             match event {
                 Some(Event::RequestReceived {
                     request: MydiaRequest::Custom(payload),
-                    request_id,
+                    reply,
                     ..
                 }) => {
-                    let _ = host
-                        .send_response(request_id, MydiaResponse::Custom(payload))
-                        .await;
+                    reply.send(MydiaResponse::Custom(payload));
                 }
                 Some(_) => {}
                 None => break,

@@ -47,25 +47,20 @@ async fn hls_stream_does_not_block_concurrent_requests() {
 
     // Server event listener task: handles RequestReceived and captures HlsStreamRequest
     let server_for_events = server.clone();
-    let (hls_stream_id_tx, hls_stream_id_rx) = tokio::sync::oneshot::channel();
-    let mut hls_stream_id_tx = Some(hls_stream_id_tx);
+    let (responder_tx, responder_rx) = tokio::sync::oneshot::channel();
+    let mut responder_tx = Some(responder_tx);
 
     let server_event_task = tokio::spawn(async move {
         let mut rx = server_for_events.event_rx.lock().await;
         while let Some(event) = rx.recv().await {
             match event {
-                Event::HlsStreamRequest { stream_id, .. } => {
-                    if let Some(tx) = hls_stream_id_tx.take() {
-                        let _ = tx.send(stream_id);
+                Event::HlsStreamRequest { responder, .. } => {
+                    if let Some(tx) = responder_tx.take() {
+                        let _ = tx.send(responder);
                     }
                 }
-                Event::RequestReceived { request_id, .. } => {
-                    let s = server_for_events.clone();
-                    tokio::spawn(async move {
-                        s.send_response(request_id, MydiaResponse::Custom(vec![99]))
-                            .await
-                            .expect("send_response failed");
-                    });
+                Event::RequestReceived { reply, .. } => {
+                    reply.send(MydiaResponse::Custom(vec![99]));
                 }
                 _ => {}
             }
@@ -86,7 +81,7 @@ async fn hls_stream_does_not_block_concurrent_requests() {
     let client_hls_handle =
         tokio::spawn(async move { client_for_hls.send_hls_request(sid, hls_req).await });
 
-    let stream_id = hls_stream_id_rx.await.expect("did not get stream_id");
+    let mut responder = responder_rx.await.expect("did not get a responder");
 
     // Server sends HLS header
     let header = HlsResponseHeader {
@@ -96,10 +91,10 @@ async fn hls_stream_does_not_block_concurrent_requests() {
         content_range: None,
         cache_control: None,
     };
-    server
-        .send_hls_header(stream_id.clone(), header)
+    responder
+        .send_header(header)
         .await
-        .expect("send_hls_header failed");
+        .expect("send_header failed");
 
     let mut stream_resp = client_hls_handle
         .await
@@ -108,13 +103,9 @@ async fn hls_stream_does_not_block_concurrent_requests() {
 
     // Start pushing a huge chunk (150MB) from the server that exceeds the QUIC window
     // and causes send.write_all() to block when client does not read chunk_rx yet
-    let server_for_chunk = server.clone();
-    let stream_id_clone = stream_id.clone();
     let chunk_handle = tokio::spawn(async move {
         let big_chunk = vec![7u8; 150 * 1024 * 1024];
-        server_for_chunk
-            .send_hls_chunk(stream_id_clone, big_chunk)
-            .await
+        responder.send_chunk(&big_chunk).await.map(|()| responder)
     });
 
     // Wait a brief moment for write_all to enter backpressure
@@ -141,11 +132,8 @@ async fn hls_stream_does_not_block_concurrent_requests() {
     let drain_handle =
         tokio::spawn(async move { while stream_resp.chunk_rx.recv().await.is_some() {} });
 
-    chunk_handle.await.unwrap().expect("chunk send failed");
-    server
-        .finish_hls_stream(stream_id)
-        .await
-        .expect("finish failed");
+    let responder = chunk_handle.await.unwrap().expect("chunk send failed");
+    responder.finish().await.expect("finish failed");
     let _ = drain_handle.await;
     server_event_task.abort();
 }

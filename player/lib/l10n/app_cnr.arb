@@ -2570,14 +2570,6 @@
     "@connectionRelayDetail": {
         "description": "One-sentence detail under the Connected through a relay status in Diagnostics."
     },
-    "connectionMixedLabel": "Djelimično preko releja",
-    "@connectionMixedLabel": {
-        "description": "Short connection status: some network paths are direct and some go through a relay."
-    },
-    "connectionMixedDetail": "Neke putanje su direktne, a neke idu preko releja",
-    "@connectionMixedDetail": {
-        "description": "One-sentence detail under the Partly relayed status in Diagnostics."
-    },
     "connectionReconnectingLabel": "Ponovno povezivanje",
     "@connectionReconnectingLabel": {
         "description": "Short connection status: the peer-to-peer link dropped and the app is trying to bring it back."

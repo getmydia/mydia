@@ -172,12 +172,10 @@ fn spawn_echo_responder(host: std::sync::Arc<Host>) {
             match event {
                 Some(Event::RequestReceived {
                     request: MydiaRequest::Custom(payload),
-                    request_id,
+                    reply,
                     ..
                 }) => {
-                    let _ = host
-                        .send_response(request_id, MydiaResponse::Custom(payload))
-                        .await;
+                    reply.send(MydiaResponse::Custom(payload));
                 }
                 Some(_) => {}
                 None => break,
@@ -247,7 +245,7 @@ async fn two_sends_to_one_unconnected_peer_share_a_dial_body() {
     assert_eq!(first.unwrap(), MydiaResponse::Custom(b"one".to_vec()));
     assert_eq!(second.unwrap(), MydiaResponse::Custom(b"two".to_vec()));
     assert_eq!(
-        sender.debug_dial_count().await,
+        sender.debug_dial_count(),
         1,
         "concurrent sends to one peer should share a single dial"
     );
@@ -282,4 +280,43 @@ async fn a_send_to_an_unreachable_peer_reports_the_dial_failure_body() {
         error.starts_with("dial_failed:"),
         "a controller distinguishes an unreachable target by this prefix, got: {error}"
     );
+}
+
+/// A media stream needs no dial first either.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_hls_request_dials_an_unconnected_peer() {
+    let (server, _server_id) = support::host(HostConfig::default());
+    let (client, _client_id) = support::host(HostConfig::default());
+    let server_addr = server.get_node_addr().await;
+
+    let events = server.event_rx.clone();
+    tokio::spawn(async move {
+        let mut events = events.lock().await;
+        while let Some(event) = events.recv().await {
+            if let Event::HlsStreamRequest { mut responder, .. } = event {
+                let header = mydia_p2p_core::HlsResponseHeader {
+                    status: 200,
+                    content_type: "video/mp4".into(),
+                    content_length: 3,
+                    content_range: None,
+                    cache_control: None,
+                };
+                responder.send_header(header).await.unwrap();
+                responder.send_chunk(b"abc").await.unwrap();
+                responder.finish().await.unwrap();
+            }
+        }
+    });
+
+    let request = mydia_p2p_core::HlsRequest {
+        session_id: "direct:file-1".into(),
+        path: "stream".into(),
+        range_start: None,
+        range_end: None,
+        auth_token: None,
+    };
+    let mut response = client.send_hls_request(server_addr, request).await.unwrap();
+    assert_eq!(response.header.status, 200);
+    assert_eq!(response.chunk_rx.recv().await.unwrap(), b"abc");
+    assert_eq!(response.outcome.await.unwrap(), Ok(()));
 }

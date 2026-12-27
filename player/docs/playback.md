@@ -68,7 +68,7 @@ taken; see `lib/mydia/streaming/README.md`.
 
 The only bandwidth evidence Auto acts on is a stall that forced a fallback. A
 bandwidth fallback records one `StallRecord` for the link path in use at that
-moment: `direct`, `relay` or `mixed` over p2p, `http` otherwise, and nothing
+moment: `direct` or `relay` over p2p, `http` otherwise, and nothing
 while a p2p connection has no peer path. Its ceiling is the throughput read
 while the source stalled, capped at 90% of the file's bitrate, or that cap
 alone when the reading is missing or zero (`stallCeilingKbps`). A newer stall

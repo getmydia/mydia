@@ -74,11 +74,9 @@ getrandom = "0.4"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 futures = "0.3"
-uuid = { version = "1.20", features = ["v4"] }
 
 # tokio supplies the channels and `select!` on both targets, but only native
-# gets a runtime: `rt-multi-thread` is what `runtime::block_on` and
-# `spawn_blocking` need, and neither exists in a browser.
+# gets a runtime of its own (`runtime::spawn`), which `rt-multi-thread` is for.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1.49", features = [
   "rt-multi-thread",
@@ -100,16 +98,13 @@ iroh-relay = { version = "1.7.0", features = ["metrics", "tls-ring-ml-kem"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 tokio = { version = "1.49", features = ["sync", "macros"] }
-# v4 UUIDs need a source of randomness, and on wasm that is the browser's
-# crypto API rather than the OS.
-uuid = { version = "1.20", features = ["js"] }
 # Ed25519 key generation is this crate's own requirement, so it names its own
 # randomness backend rather than inheriting iroh's transitive choice.
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
 # The `two_node_control` integration test drives `Host` from `#[tokio::test]`
 # and its own `tokio::spawn`. The native target dependency above already
-# carries the same features for the crate's own event loop, so this is
+# carries the same features for the crate's own runtime, so this is
 # belt-and-suspenders rather than strictly required, but it keeps the test's
 # dependency on tokio's test harness explicit rather than borrowed.
 [dev-dependencies]

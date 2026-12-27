@@ -532,8 +532,6 @@
   "connectionDirectDetail": "Link ponto a ponto sem relay no caminho",
   "connectionRelayLabel": "Conectado por meio de um relay",
   "connectionRelayDetail": "O tráfego está passando por um servidor relay",
-  "connectionMixedLabel": "Parcialmente via relay",
-  "connectionMixedDetail": "Alguns caminhos são diretos e outros passam por um relay",
   "connectionReconnectingLabel": "Reconectando",
   "connectionReconnectingDetail": "Tentando restabelecer a conexão ponto a ponto",
   "connectionConnectingLabel": "Conectando",

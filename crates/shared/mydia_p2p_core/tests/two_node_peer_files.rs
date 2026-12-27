@@ -46,20 +46,15 @@ async fn two_hosts_exchange_peer_files_manifest() {
                     if let Event::RequestReceived {
                         peer,
                         request: MydiaRequest::PeerFiles(PeerFilesRequest::Manifest { auth_proof }),
-                        request_id,
+                        reply,
+                        ..
                     } = event
                     {
                         assert_eq!(peer, dialer_id);
                         assert_eq!(auth_proof, "deadbeef");
-                        responder
-                            .send_response(
-                                request_id,
-                                MydiaResponse::PeerFiles(PeerFilesResponse::Manifest {
-                                    accounts: vec![account()],
-                                }),
-                            )
-                            .await
-                            .unwrap();
+                        reply.send(MydiaResponse::PeerFiles(PeerFilesResponse::Manifest {
+                            accounts: vec![account()],
+                        }));
                         break;
                     }
                 }

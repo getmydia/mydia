@@ -32,7 +32,6 @@
 #![expect(
     clippy::print_stdout,
     clippy::print_stderr,
-    clippy::expect_used,
     clippy::panic,
     reason = "command-line example: prints its results and aborts on failure"
 )]
@@ -121,24 +120,12 @@ async fn wait_for_ready(host: &Host) -> String {
 async fn answer_one_request(host: &Host) {
     let mut rx = host.event_rx.lock().await;
     while let Some(event) = rx.recv().await {
-        if let Event::RequestReceived {
-            request_id, peer, ..
-        } = event
-        {
+        if let Event::RequestReceived { reply, peer, .. } = event {
             println!("got request from {peer}, answering");
-            host.send_response(request_id, MydiaResponse::Custom(vec![2]))
-                .await
-                .expect("send_response failed");
+            reply.send(MydiaResponse::Custom(vec![2]));
 
-            // `send_response` only enqueues the response on the crate's
-            // internal command channel; it returns as soon as that send
-            // succeeds, not once the reply has actually gone out on the
-            // wire. That write happens in a task on the crate's own shared
-            // background runtime. If `main` returns right away, the process
-            // exits and that runtime — and the in-flight write with it — is
-            // torn down before it flushes. Linger long enough for the write
-            // (and the dialer's read) to complete before letting the process
-            // exit.
+            // The answer goes out on the crate's own runtime, which ends with
+            // the process, so linger until it has been sent.
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             return;
         }

@@ -11,15 +11,8 @@ use crate::support;
 use mydia_p2p_core::{Event, Host, HostConfig, MydiaRequest, MydiaResponse};
 use std::time::Duration;
 
-/// This task already hit an unbounded 8+ minute hang once (see the module
-/// doc on `two_hosts_exchange_a_request`). Some of the calls below are
-/// transitively bounded by timeouts inside the crate — `wait_for_ready` by
-/// the 30s relay-connect timeout in `run_event_loop`, `send_request`'s round
-/// trip by the 30s response timeout in `handle_connection` — but
-/// `Host::dial`'s `endpoint.connect(...)` (`handle_dial` in lib.rs) has no
-/// bound anywhere in the crate. Rather than depend on that scattered,
-/// implicit, and change-able set of internal timeouts, the test declares its
-/// own explicit bound over the whole exchange.
+/// `Host::dial` is bounded only by iroh's own connect timeout, so each exchange
+/// carries a bound of its own.
 const TEST_TIMEOUT: Duration = Duration::from_mins(1);
 
 fn test_config() -> HostConfig {
@@ -34,20 +27,10 @@ fn test_config() -> HostConfig {
 /// Two hosts, one dials the other by its endpoint address and sends a request.
 ///
 /// This is deliberately not a discovery test. Dialing by node ID alone depends
-/// on n0's DNS, which is real network and would make CI flaky. The manual
-/// check in step 5 covers that path.
+/// on n0's DNS, which is real network and would make CI flaky.
 ///
-/// Deviation from the brief: the brief's Step 1 draft used `MydiaRequest::Ping`
-/// / `MydiaResponse::Pong` here. `handle_connection` in `lib.rs` special-cases
-/// `Ping` to answer it directly on the stream, without ever emitting
-/// `Event::RequestReceived` — so a responder task waiting on that event for a
-/// `Ping` would block forever; confirmed empirically (an 8+ minute hang before
-/// this was tracked down). `Custom` is not special-cased and exercises the
-/// actual generic request/response path (store a `oneshot`, emit
-/// `RequestReceived`, wait for `send_response`) that any future non-Ping
-/// remote-control request will use, which is the thing this test exists to
-/// prove out. Neither variant is new or renamed; both already exist on
-/// `MydiaRequest`/`MydiaResponse`.
+/// `Custom` rather than `Ping`, which the core answers itself: it takes the same
+/// path as every request the app answers.
 #[tokio::test]
 async fn two_hosts_exchange_a_request() {
     tokio::time::timeout(TEST_TIMEOUT, two_hosts_exchange_a_request_body())
@@ -66,29 +49,15 @@ async fn two_hosts_exchange_a_request_body() {
     // Wait for the responder to be ready and learn its address.
     let responder_addr = wait_for_ready(&responder).await;
 
-    // Answer inbound requests on the responder. `send_response` only enqueues
-    // `Command::SendResponse` on the responder's `Host` -- the actual
-    // `send.write_all(...)`/`send.finish()` that puts the response bytes on
-    // the wire runs in a separate task `handle_connection` spawned earlier
-    // (see `lib.rs`), decoupled from this one. So this task hands
-    // `responder` back out as its return value instead of letting it drop
-    // here: dropping the last `Command` sender now correctly and promptly
-    // tears the responder's endpoint down (that is the fix under test in
-    // `lib.rs`'s `run_event_loop`), and if that raced ahead of the still
-    // in-flight write, the dialer's read below would fail with a lost
-    // connection instead of ever seeing the response. Moving `responder`
-    // is trusted to run: this is a fresh test-only channel with capacity
-    // (unlike the T-808/T-809 hosts, nothing here fills it), so
-    // `send_response` returning means the command was actually enqueued.
+    // `Reply::send` hands the answer over; it goes out on the wire after that.
+    // So the task hands `responder` back rather than dropping it, which would
+    // close the endpoint and could cut the answer off.
     let responder_handle = tokio::spawn(async move {
         {
             let mut rx = responder.event_rx.lock().await;
             while let Some(event) = rx.recv().await {
-                if let Event::RequestReceived { request_id, .. } = event {
-                    responder
-                        .send_response(request_id, MydiaResponse::Custom(vec![2]))
-                        .await
-                        .expect("send_response failed");
+                if let Event::RequestReceived { reply, .. } = event {
+                    reply.send(MydiaResponse::Custom(vec![2]));
                     break;
                 }
             }
@@ -105,9 +74,7 @@ async fn two_hosts_exchange_a_request_body() {
 
     assert_eq!(response, MydiaResponse::Custom(vec![2]));
 
-    // Only drop the responder's `Host` (freeing `cmd_tx` and tearing the
-    // endpoint down) now that the dialer has already read the full
-    // response -- see the comment above.
+    // Dropped only now that the dialer has read the whole response.
     let _responder = responder_handle.await.unwrap();
 }
 
@@ -135,11 +102,8 @@ async fn large_response_body() {
         {
             let mut rx = responder.event_rx.lock().await;
             while let Some(event) = rx.recv().await {
-                if let Event::RequestReceived { request_id, .. } = event {
-                    responder
-                        .send_response(request_id, MydiaResponse::Custom(vec![0xAB; SIZE]))
-                        .await
-                        .expect("send_response failed");
+                if let Event::RequestReceived { reply, .. } = event {
+                    reply.send(MydiaResponse::Custom(vec![0xAB; SIZE]));
                     break;
                 }
             }
