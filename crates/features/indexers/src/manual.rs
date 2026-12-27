@@ -842,14 +842,19 @@ impl ManualSearchStream {
         };
         let consume = async move {
             let retrying = !known_results.is_empty();
+            // A result found again replaces its known row, which for a caller
+            // who gets no links names the link by its id.
+            let pool_key = |result: &SearchResult| {
+                let link = if links {
+                    result.download_url.clone()
+                } else {
+                    result.withheld_id()
+                };
+                (link, result.indexer.clone())
+            };
             let mut raw_pool: BTreeMap<(String, String), SearchResult> = known_results
                 .into_iter()
-                .map(|result| {
-                    (
-                        (result.download_url.clone(), result.indexer.clone()),
-                        result,
-                    )
-                })
+                .map(|result| (pool_key(&result), result))
                 .collect();
             let mut builder = ManualRowBuilder {
                 state: &state,
@@ -884,10 +889,7 @@ impl ManualSearchStream {
                     }
                     SearchNotice::Indexer(progress) => {
                         for result in &progress.results {
-                            raw_pool.insert(
-                                (result.download_url.clone(), result.indexer.clone()),
-                                result.clone(),
-                            );
+                            raw_pool.insert(pool_key(result), result.clone());
                         }
                         let results = builder.streaming_rows(&raw_pool).await;
                         let event = ManualSearchEvent::IndexerResult {

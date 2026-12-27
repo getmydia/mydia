@@ -197,25 +197,32 @@ impl SearchResult {
         }
     }
 
+    /// The id that stands for a withheld `download_url`, as clients tell
+    /// results apart by it. It names a magnet's info hash, by which a result
+    /// sent back as already known is merged with the same torrent found again
+    /// elsewhere. A result sent back has the id it was given.
+    pub(crate) fn withheld_id(&self) -> String {
+        if self.download_url.starts_with(WITHHELD_LINK) {
+            return self.download_url.clone();
+        }
+        let digest = Sha256::digest(&self.download_url);
+        let mut id = digest[..16]
+            .iter()
+            .fold(WITHHELD_LINK.to_owned(), |mut id, b| {
+                let _ = write!(id, "{b:02x}");
+                id
+            });
+        if let Some(hash) = crate::ranking::extract_hash(&self.download_url) {
+            let _ = write!(id, ":urn:btih:{hash}");
+        }
+        id
+    }
+
     /// Removes every link of the release: they carry the indexer's API key or
     /// passkey, which only a caller who may grab it needs. `download_url`
-    /// becomes an id, as clients tell results apart by it. It names a
-    /// magnet's info hash, by which a result sent back as already known is
-    /// merged with the same torrent found again; such an id stays as it is.
+    /// becomes its [`Self::withheld_id`].
     pub(crate) fn withhold_links(&mut self) {
-        if !self.download_url.starts_with(WITHHELD_LINK) {
-            let digest = Sha256::digest(&self.download_url);
-            let mut id = digest[..16]
-                .iter()
-                .fold(WITHHELD_LINK.to_owned(), |mut id, b| {
-                    let _ = write!(id, "{b:02x}");
-                    id
-                });
-            if let Some(hash) = crate::ranking::extract_hash(&self.download_url) {
-                let _ = write!(id, ":urn:btih:{hash}");
-            }
-            self.download_url = id;
-        }
+        self.download_url = self.withheld_id();
         self.info_url = None;
         self.guid = None;
         for source in &mut self.sources {

@@ -1487,12 +1487,16 @@ async fn a_retry_merges_results_whose_links_were_withheld() {
         .call_manual_search(Some("guest-token"), Some(json!({"query": "The Matrix"})))
         .await;
     assert!(!first.to_string().contains("example.test"), "{first}");
-    let known: Vec<Value> = first["results"]
+    let mut known: Vec<Value> = first["results"]
         .as_array()
         .unwrap()
         .iter()
         .map(|row| row["result"].clone())
         .collect();
+    // Listed with more seeders than the retry finds.
+    for result in &mut known {
+        result["seeders"] = json!(500);
+    }
     assert_eq!(known.len(), 2, "{first}");
     let (_, retried) = app
         .call_manual_search(
@@ -1501,4 +1505,7 @@ async fn a_retry_merges_results_whose_links_were_withheld() {
         )
         .await;
     assert_eq!(ids(&retried), ids(&first));
+    for row in retried["results"].as_array().unwrap() {
+        assert_ne!(row["result"]["seeders"], 500, "{retried}");
+    }
 }
