@@ -9,7 +9,6 @@
 //! store the node address, so the same file must always give the same node
 //! id; a file of the wrong size is refused rather than replaced.
 
-use std::collections::HashMap;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -20,7 +19,7 @@ use mydia_config::Config;
 use mydia_net::Client;
 use mydia_p2p_core::{
     Event, HlsRequest, HlsResponder, Host, HostConfig, LogLevel, MydiaRequest, MydiaResponse,
-    PeerConnectionType,
+    PeerConnectionType, Reply,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
@@ -49,28 +48,23 @@ pub const MAX_STREAMS: usize = 256;
 pub struct Peer {
     /// The peer's node id.
     pub id: String,
-    /// How this host is connected to it, when known.
-    pub connection_type: Option<PeerConnectionType>,
+    /// How the connection the request came on reached it at that moment.
+    pub connection_type: PeerConnectionType,
 }
 
 /// Serves peer requests. Implemented by the p2p request handlers (pairing,
 /// GraphQL, HLS) and installed with [`P2pHost::set_handler`]; with none
 /// installed every request but `Ping` is answered with [`OPAQUE_FAILURE`]
-/// and every stream is aborted.
+/// and every stream with a 503.
 #[async_trait]
 pub trait P2pHandler: Send + Sync {
     /// Answers one request. Runs under [`REQUEST_TIMEOUT`].
     async fn request(&self, peer: &Peer, request: MydiaRequest) -> MydiaResponse;
 
     /// Serves one HLS stream through `responder` (header, chunks, then
-    /// finish or abort, all keyed by `stream_id`). Not under a deadline.
-    async fn hls(
-        &self,
-        peer: &Peer,
-        request: HlsRequest,
-        stream_id: String,
-        responder: HlsResponder,
-    );
+    /// finish; dropped before that, the peer sees a failed stream). Not under
+    /// a deadline.
+    async fn hls(&self, peer: &Peer, request: HlsRequest, responder: HlsResponder);
 }
 
 /// Where the host's identity and socket come from.
@@ -175,30 +169,35 @@ pub fn node_id(config: &HostConfig) -> Option<String> {
         .map(|bytes| iroh::SecretKey::from_bytes(&bytes).public().to_string())
 }
 
-/// What the pump has learned about the running host.
-#[derive(Debug, Clone, Default)]
-struct Status {
-    running: bool,
-    node_id: Option<String>,
-    /// Set by the `Ready` event, enriched with this machine's addresses.
-    node_addr: Option<String>,
-    relay_connected: bool,
-    peers: HashMap<String, PeerConnectionType>,
+/// What [`P2pHost::snapshot`] reports on. The host itself knows the rest.
+#[derive(Default)]
+enum Status {
+    #[default]
+    Stopped,
+    Running(Arc<Host>),
+    /// A test's stand-in for a ready host with this node address.
+    Simulated(String),
 }
 
-/// A snapshot of the host for status displays.
+/// The host as it is right now, for status displays.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HostSnapshot {
     pub running: bool,
     pub node_id: Option<String>,
+    /// Where peers reach the host. `None` until its relay wait is over.
     pub node_addr: Option<String>,
     pub relay_connected: bool,
+    /// The home relay, connected or not.
+    pub relay_url: Option<String>,
     pub connected_peers: usize,
+    /// How the most recent peer connection reaches its peer (`direct` or
+    /// `relay`); `None` without one.
+    pub connection_type: Option<String>,
 }
 
 struct Running {
     host: Arc<Host>,
-    pump: JoinHandle<()>,
+    tasks: [JoinHandle<()>; 2],
 }
 
 /// Starts, stops and reports on the p2p host. One per server.
@@ -235,7 +234,7 @@ impl P2pHost {
     }
 
     /// Starts the host from `config` unless one is running. `direct` says
-    /// which addresses the `Ready` node address is enriched with.
+    /// whether to look up this machine's public IP for the node address.
     pub async fn start(&self, config: HostConfig, direct: DirectUrlSettings) {
         let mut running = self.running.lock().await;
         if running.is_some() {
@@ -249,7 +248,7 @@ impl P2pHost {
             node_id.as_deref().unwrap_or("?"),
             bind_port.map_or_else(|| "random UDP port".to_owned(), |p| format!("UDP port {p}"))
         );
-        self.run(&mut running, host, node_id, direct);
+        self.run(&mut running, host, direct);
     }
 
     /// Runs an already built core host (and its pump) unless one is
@@ -262,42 +261,31 @@ impl P2pHost {
         if running.is_some() {
             return;
         }
-        let node_id = Some(host.node_id().to_owned());
-        self.run(&mut running, host, node_id, direct);
+        self.run(&mut running, host, direct);
     }
 
-    fn run(
-        &self,
-        running: &mut Option<Running>,
-        host: Host,
-        node_id: Option<String>,
-        direct: DirectUrlSettings,
-    ) {
+    fn run(&self, running: &mut Option<Running>, host: Host, direct: DirectUrlSettings) {
         let host = Arc::new(host);
-        *lock(&self.status) = Status {
-            running: true,
-            node_id,
-            ..Status::default()
-        };
-        let pump = tokio::spawn(pump(
-            host.clone(),
-            self.status.clone(),
-            self.handler.clone(),
-            self.net.clone(),
-            direct,
-        ));
-        *running = Some(Running { host, pump });
+        *lock(&self.status) = Status::Running(host.clone());
+        let pump = tokio::spawn(pump(host.clone(), self.handler.clone()));
+        let publish = tokio::spawn(publish_public_ip(host.clone(), self.net.clone(), direct));
+        *running = Some(Running {
+            host,
+            tasks: [pump, publish],
+        });
     }
 
     /// Stops the host, returning once its endpoint is closed. A no-op when
     /// none is running.
     pub async fn stop(&self) {
         let mut running = self.running.lock().await;
-        if let Some(Running { host, pump }) = running.take() {
+        if let Some(Running { host, tasks }) = running.take() {
             tracing::info!("P2P Host stopping");
-            pump.abort();
+            for task in tasks {
+                task.abort();
+            }
             host.shutdown().await;
-            *lock(&self.status) = Status::default();
+            *lock(&self.status) = Status::Stopped;
         }
     }
 
@@ -306,62 +294,41 @@ impl P2pHost {
         self.running.lock().await.as_ref().map(|r| r.host.clone())
     }
 
-    /// What is known about the host right now.
+    /// The host as it is right now, read from the endpoint.
     pub fn snapshot(&self) -> HostSnapshot {
-        let status = lock(&self.status);
-        HostSnapshot {
-            running: status.running,
-            node_id: status.node_id.clone(),
-            node_addr: status.node_addr.clone(),
-            relay_connected: status.relay_connected,
-            connected_peers: status.peers.len(),
+        match &*lock(&self.status) {
+            Status::Stopped => HostSnapshot::default(),
+            Status::Running(host) => {
+                let stats = host.get_network_stats();
+                HostSnapshot {
+                    running: true,
+                    node_id: Some(host.node_id().to_owned()),
+                    node_addr: host.current_node_addr(),
+                    relay_connected: stats.relay_connected,
+                    relay_url: stats.relay_url,
+                    connected_peers: stats.connected_peers,
+                    connection_type: match stats.peer_connection_type {
+                        PeerConnectionType::None => None,
+                        known => Some(known.as_str().to_owned()),
+                    },
+                }
+            }
+            Status::Simulated(node_addr) => HostSnapshot {
+                running: true,
+                relay_url: relay_url_from_node_addr(node_addr),
+                node_addr: Some(node_addr.clone()),
+                ..HostSnapshot::default()
+            },
         }
     }
 
-    /// The relay and peer connection details the admin page shows
-    /// (`Mydia.P2p.Server`'s `:status`): the core's network stats, the relay
-    /// URL falling back to the first `Relay` entry of the node address, and
-    /// the first connected peer's connection type (`None` without one).
-    pub async fn network(&self) -> NetworkInfo {
-        let snapshot = self.snapshot();
-        let stats = match self.core().await {
-            Some(host) => host.get_network_stats().await,
-            None => mydia_p2p_core::NetworkStats::default(),
-        };
-        let connection_type = match stats.peer_connection_type {
-            PeerConnectionType::None => None,
-            other => Some(other.as_str().to_owned()),
-        };
-        NetworkInfo {
-            relay_connected: stats.relay_connected || snapshot.relay_connected,
-            relay_url: stats.relay_url.or_else(|| {
-                snapshot
-                    .node_addr
-                    .as_deref()
-                    .and_then(relay_url_from_node_addr)
-            }),
-            connection_type,
-        }
-    }
-
-    /// Marks the host running with `node_addr`, as a `Ready` event would,
-    /// without starting a node. For tests of what needs a ready host
-    /// (claim codes); never called by the server.
+    /// Reports a running host reachable at `node_addr` without starting one.
+    /// For tests of what needs a ready host (claim codes); never called by the
+    /// server.
     #[doc(hidden)]
     pub fn simulate_ready(&self, node_addr: &str) {
-        let mut status = lock(&self.status);
-        status.running = true;
-        status.node_addr = Some(node_addr.to_owned());
+        *lock(&self.status) = Status::Simulated(node_addr.to_owned());
     }
-}
-
-/// [`P2pHost::network`].
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct NetworkInfo {
-    pub relay_connected: bool,
-    pub relay_url: Option<String>,
-    /// `direct`, `relay` or `mixed`.
-    pub connection_type: Option<String>,
 }
 
 /// The first `{"Relay": url}` address of an `EndpointAddr` JSON
@@ -375,101 +342,70 @@ fn relay_url_from_node_addr(node_addr: &str) -> Option<String> {
         .find_map(|a| a.get("Relay")?.as_str().map(str::to_owned))
 }
 
-/// Reads the host's events until it stops (the task is aborted on stop:
-/// the core's log channel keeps the event channel open).
-async fn pump(
-    host: Arc<Host>,
-    status: Arc<Mutex<Status>>,
-    handler: Arc<RwLock<Option<Arc<dyn P2pHandler>>>>,
-    net: Client,
-    direct: DirectUrlSettings,
-) {
+/// Adds this machine's public IP to the address the host publishes, on the
+/// port the host is bound to (`P2p.Server.enrich_node_addr/1`): the address
+/// that works where the router forwards `P2P_BIND_PORT`. iroh finds the local
+/// ones, and the public one behind a router that opens ports, by itself.
+async fn publish_public_ip(host: Arc<Host>, net: Client, direct: DirectUrlSettings) {
+    if let Some(ip) = direct_urls::public_ip(&net, direct.public_ip_enabled).await {
+        host.add_external_ip(ip).await;
+    }
+}
+
+/// Reads the host's events until it stops.
+async fn pump(host: Arc<Host>, handler: Arc<RwLock<Option<Arc<dyn P2pHandler>>>>) {
     let requests = Arc::new(Semaphore::new(MAX_REQUESTS));
     let streams = Arc::new(Semaphore::new(MAX_STREAMS));
     let events = host.event_rx.clone();
+    // Its events end with the host, which must not wait for this task to go.
+    drop(host);
     let mut events = events.lock().await;
     while let Some(event) = events.recv().await {
         match event {
-            Event::Ready { node_addr } => {
-                tracing::info!("P2P Event: Ready with address");
-                lock(&status).node_addr = Some(node_addr.clone());
-                let (status, net, direct) = (status.clone(), net.clone(), direct.clone());
-                tokio::spawn(async move {
-                    let ips = direct_urls::detect_all_ips(&net, &direct).await;
-                    let enriched = direct_urls::enrich_node_addr(&node_addr, &ips);
-                    let mut status = lock(&status);
-                    if status.node_addr.as_deref() == Some(node_addr.as_str()) {
-                        status.node_addr = Some(enriched);
-                    }
-                });
-            }
-            Event::RelayConnected => {
-                tracing::info!("P2P Event: Relay Connected");
-                lock(&status).relay_connected = true;
-            }
+            Event::Ready { .. } => tracing::info!("P2P Event: Ready with address"),
+            Event::AddressChanged { .. } => tracing::info!("P2P Event: Address changed"),
+            Event::RelayConnected => tracing::info!("P2P Event: Relay Connected"),
+            Event::RelayDisconnected => tracing::info!("P2P Event: Relay Disconnected"),
             Event::Connected {
                 peer_id,
                 connection_type,
-            } => {
-                tracing::info!(
-                    "P2P Event: Peer Connected {peer_id} ({})",
-                    connection_type.as_str()
-                );
-                lock(&status).peers.insert(peer_id, connection_type);
-            }
+            } => tracing::info!(
+                "P2P Event: Peer Connected {peer_id} ({})",
+                connection_type.as_str()
+            ),
             Event::ConnectionTypeChanged {
                 peer_id,
                 connection_type,
-            } => {
-                tracing::info!(
-                    "P2P Event: Connection type changed for {peer_id}: {}",
-                    connection_type.as_str()
-                );
-                lock(&status).peers.insert(peer_id, connection_type);
-            }
+            } => tracing::info!(
+                "P2P Event: Connection type changed for {peer_id}: {}",
+                connection_type.as_str()
+            ),
             Event::Disconnected(peer_id) => {
                 tracing::info!("P2P Event: Peer Disconnected {peer_id}");
-                lock(&status).peers.remove(&peer_id);
             }
             Event::RequestReceived {
                 peer,
+                connection_type,
                 request,
-                request_id,
+                reply,
             } => {
-                let peer = peer_of(&status, peer);
-                let handler = current(&handler);
-                serve_request(&host, &requests, handler, peer, request, request_id);
+                let peer = Peer {
+                    id: peer,
+                    connection_type,
+                };
+                serve_request(&requests, current(&handler), peer, request, reply);
             }
             Event::HlsStreamRequest {
                 peer,
+                connection_type,
                 request,
-                stream_id,
+                responder,
             } => {
-                let peer = peer_of(&status, peer);
-                let responder = host.hls_responder();
-                match admit_stream(current(&handler), &streams) {
-                    Ok((handler, permit)) => {
-                        tokio::spawn(async move {
-                            handler.hls(&peer, request, stream_id, responder).await;
-                            drop(permit);
-                        });
-                    }
-                    Err(refusal) => {
-                        match refusal {
-                            StreamRefusal::TooMany => {
-                                tracing::warn!(
-                                    "P2P HLS stream refused: too many streams in flight"
-                                );
-                            }
-                            StreamRefusal::FailedToStart => {
-                                tracing::error!("P2P HLS stream could not be started");
-                            }
-                        }
-                        tokio::spawn(async move {
-                            refuse_stream(&responder, stream_id, refusal).await;
-                        });
-                    }
-                }
+                let peer = Peer {
+                    id: peer,
+                    connection_type,
+                };
+                serve_stream(&streams, current(&handler), peer, request, responder);
             }
             Event::Log {
                 level,
@@ -523,33 +459,52 @@ fn admit_stream(
 
 /// Answers a refused stream with the same 503 `HlsResponse.send_error/4`
 /// sends, instead of resetting it.
-async fn refuse_stream(sink: &dyn HlsSink, stream_id: String, refusal: StreamRefusal) {
+async fn refuse_stream(sink: impl HlsSink, refusal: StreamRefusal) {
     let reply = crate::p2p::hls::error(503, refusal.message());
-    write(sink, stream_id, reply).await;
+    write(sink, reply).await;
 }
 
-fn peer_of(status: &Mutex<Status>, id: String) -> Peer {
-    let connection_type = lock(status).peers.get(&id).copied();
-    Peer {
-        id,
-        connection_type,
+/// Hands one stream to the handler, or refuses it.
+fn serve_stream(
+    limit: &Arc<Semaphore>,
+    handler: Option<Arc<dyn P2pHandler>>,
+    peer: Peer,
+    request: HlsRequest,
+    responder: HlsResponder,
+) {
+    match admit_stream(handler, limit) {
+        Ok((handler, permit)) => {
+            tokio::spawn(async move {
+                handler.hls(&peer, request, responder).await;
+                drop(permit);
+            });
+        }
+        Err(refusal) => {
+            match refusal {
+                StreamRefusal::TooMany => {
+                    tracing::warn!("P2P HLS stream refused: too many streams in flight");
+                }
+                StreamRefusal::FailedToStart => {
+                    tracing::error!("P2P HLS stream could not be started");
+                }
+            }
+            tokio::spawn(refuse_stream(responder, refusal));
+        }
     }
 }
 
 /// Answers `Ping` at once; anything else goes to the handler under the
 /// request limit and deadline, with [`OPAQUE_FAILURE`] when it cannot run.
 fn serve_request(
-    host: &Arc<Host>,
     limit: &Arc<Semaphore>,
     handler: Option<Arc<dyn P2pHandler>>,
     peer: Peer,
     request: MydiaRequest,
-    request_id: String,
+    reply: Reply,
 ) {
-    let host = host.clone();
     let failure = || MydiaResponse::Error(OPAQUE_FAILURE.to_owned());
     if request == MydiaRequest::Ping {
-        tokio::spawn(async move { host.send_response(request_id, MydiaResponse::Pong).await });
+        reply.send(MydiaResponse::Pong);
         return;
     }
     let (Some(handler), Ok(permit)) = (handler, limit.clone().try_acquire_owned()) else {
@@ -557,7 +512,7 @@ fn serve_request(
             "P2P request from {} refused: no handler or too many requests",
             peer.id
         );
-        tokio::spawn(async move { host.send_response(request_id, failure()).await });
+        reply.send(failure());
         return;
     };
     tokio::spawn(async move {
@@ -568,9 +523,7 @@ fn serve_request(
                 failure()
             });
         drop(permit);
-        if let Err(error) = host.send_response(request_id, response).await {
-            tracing::debug!("P2P response not sent: {error}");
-        }
+        reply.send(response);
     });
 }
 
@@ -605,43 +558,33 @@ mod tests {
             MydiaResponse::Error(OPAQUE_FAILURE.to_owned())
         }
 
-        async fn hls(
-            &self,
-            _peer: &Peer,
-            _request: HlsRequest,
-            _stream_id: String,
-            _responder: HlsResponder,
-        ) {
-        }
+        async fn hls(&self, _peer: &Peer, _request: HlsRequest, _responder: HlsResponder) {}
     }
 
     #[derive(Default)]
     struct Recording {
-        header: Mutex<Option<HlsResponseHeader>>,
-        body: Mutex<Vec<u8>>,
-        finished: Mutex<bool>,
-        aborted: Mutex<bool>,
+        header: Option<HlsResponseHeader>,
+        body: Vec<u8>,
+        finished: bool,
     }
 
+    #[derive(Clone, Default)]
+    struct Sink(Arc<Mutex<Recording>>);
+
     #[async_trait]
-    impl HlsSink for Recording {
-        async fn send_header(
-            &self,
-            _stream_id: String,
-            header: HlsResponseHeader,
-        ) -> Result<(), String> {
-            *self.header.lock().unwrap() = Some(header);
+    impl HlsSink for Sink {
+        async fn send_header(&mut self, header: HlsResponseHeader) -> Result<(), String> {
+            self.0.lock().unwrap().header = Some(header);
             Ok(())
         }
 
-        async fn send_chunk(&self, _stream_id: String, data: Vec<u8>) -> Result<(), String> {
-            self.body.lock().unwrap().extend(data);
+        async fn send_chunk(&mut self, data: &[u8]) -> Result<(), String> {
+            self.0.lock().unwrap().body.extend(data);
             Ok(())
         }
 
         async fn stream_file_range(
-            &self,
-            _stream_id: String,
+            self,
             _file_path: String,
             _offset: u64,
             _length: u64,
@@ -649,33 +592,27 @@ mod tests {
             panic!("a refusal has no file range");
         }
 
-        async fn finish(&self, _stream_id: String) -> Result<(), String> {
-            *self.finished.lock().unwrap() = true;
-            Ok(())
-        }
-
-        async fn abort(&self, _stream_id: String) -> Result<(), String> {
-            *self.aborted.lock().unwrap() = true;
+        async fn finish(self) -> Result<(), String> {
+            self.0.lock().unwrap().finished = true;
             Ok(())
         }
     }
 
     async fn answer(refusal: StreamRefusal) -> Recording {
-        let sink = Recording::default();
-        refuse_stream(&sink, "stream".to_owned(), refusal).await;
-        sink
+        let sink = Sink::default();
+        refuse_stream(sink.clone(), refusal).await;
+        std::mem::take(&mut *sink.0.lock().unwrap())
     }
 
     fn assert_refusal(sink: &Recording, message: &str) {
-        let header = sink.header.lock().unwrap().clone().unwrap();
+        let header = sink.header.clone().unwrap();
         assert_eq!(header.status, 503);
         assert_eq!(header.content_type, "text/plain");
         assert_eq!(header.content_length, message.len() as u64);
         assert_eq!(header.content_range, None);
         assert_eq!(header.cache_control, None);
-        assert_eq!(sink.body.lock().unwrap().as_slice(), message.as_bytes());
-        assert!(*sink.finished.lock().unwrap());
-        assert!(!*sink.aborted.lock().unwrap());
+        assert_eq!(sink.body.as_slice(), message.as_bytes());
+        assert!(sink.finished);
     }
 
     #[tokio::test]

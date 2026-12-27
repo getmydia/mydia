@@ -10,13 +10,15 @@ cd "$(dirname "$0")/.."
 
 # flutter_rust_bridge_codegen must match the flutter_rust_bridge version the
 # crate pins. A mismatch does not fail, it regenerates every binding at the
-# wrong version, so the check is up front and by absolute path: a stale copy in
-# ~/.cargo/bin wins on PATH inside the devenv shell.
+# wrong version, so the check is up front. A cargo-installed copy (how the
+# flake's web shell gets it) goes first, by absolute path, because a stale one
+# in ~/.cargo/bin can win on PATH; devenv's shell has the tool on PATH itself.
 #
 # The version is read from the crate rather than restated here, matching
 # nix/devShells/flake-module.nix. A literal in this file goes stale the moment
 # the pin moves, and the failure it then permits is the one it exists to catch.
 FRB="${CARGO_INSTALL_ROOT:?run this inside the devenv shell}/bin/flutter_rust_bridge_codegen"
+[ -x "$FRB" ] || FRB="$(command -v flutter_rust_bridge_codegen || echo "$FRB")"
 FRB_VERSION="$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"$/\1/p' \
   rust/mydia_player_p2p/Cargo.toml)"
 if [ -z "$FRB_VERSION" ]; then

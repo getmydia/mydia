@@ -10,7 +10,7 @@ import 'package:player/core/p2p/p2p_range_stream.dart';
 import 'package:player/native/lib.dart';
 
 import '../logging/log_sink.dart';
-import 'peer_wait.dart';
+import 'media_route.dart';
 import 'relay_list.dart';
 import 'watched_peers.dart';
 
@@ -98,9 +98,6 @@ enum P2pConnectionType {
   /// Connection via relay server
   relay,
 
-  /// Using both relay and direct paths
-  mixed,
-
   /// No active connection
   none,
 }
@@ -120,6 +117,9 @@ class P2pStatus {
   /// that watches it rebuilds when the identity actually changes.
   final String? nodeId;
   final String? relayUrl;
+
+  /// How the server in use is reached. Another player's connection, for remote
+  /// control or shared files, does not show here.
   final P2pConnectionType peerConnectionType;
 
   const P2pStatus({
@@ -205,11 +205,10 @@ class P2pGraphQLError implements Exception {
   String toString() => 'Exception: $message';
 }
 
-/// A p2p request failed before it reached the connection: host startup, the
-/// dial, or the wait for the peer to connect did not succeed. Distinct from a
-/// failure after the request was handed over, which a caller may retry on a
-/// fresh connection; a second dial to the same address almost never fares
-/// better. It prints as its [cause] did before this wrapper existed.
+/// A p2p request failed before it reached the peer: host startup or the dial
+/// did not succeed. Distinct from a failure after the request was handed over,
+/// which a caller may retry on a fresh connection; a second dial to the same
+/// address almost never fares better. It prints as its [cause] does.
 class P2pConnectError implements Exception {
   const P2pConnectError(this.cause);
 
@@ -218,6 +217,10 @@ class P2pConnectError implements Exception {
   @override
   String toString() => cause.toString();
 }
+
+/// What the core puts in front of a request's error when the peer was never
+/// reached. See `Host::send_request` in `mydia_p2p_core`.
+const _dialFailedMarker = 'dial_failed:';
 
 /// Service to handle P2P networking via iroh-based Rust Native Core
 class P2pService {
@@ -230,16 +233,19 @@ class P2pService {
   bool _isRelayConnected = false;
   String? _nodeAddr;
   String? _nodeId;
-  final Set<String> _connectedPeers = {};
 
-  // Cached status fields - updated from P2P events to avoid sync FFI calls
-  P2pConnectionType _currentConnectionType = P2pConnectionType.none;
+  /// The connected peers and how each is reached, kept from the host's events.
+  final Map<String, P2pConnectionType> _connectedPeers = {};
+
+  /// The server the last request went to, which the status describes.
+  String? _serverInUse;
+
   String? _cachedRelayUrl;
 
   // Auto-reconnect state, one entry per server this device uses.
   late final WatchedPeers _watchedPeers = WatchedPeers(
     nodeIdFor: _nodeIdFor,
-    isConnected: (nodeId) => _connectedPeers.contains(nodeId),
+    isConnected: _connectedPeers.containsKey,
     dial: (endpointAddrJson) async {
       // Don't reconnect a service that was reset or disposed meanwhile.
       if (_host == null || !_isInitialized) return;
@@ -494,7 +500,6 @@ class P2pService {
   /// Current P2P status (built from cached event data, no FFI calls)
   P2pStatus get status {
     final relayUrl = _getEffectiveRelayUrl();
-    final peerConnectionType = _getPeerConnectionType();
     return P2pStatus(
       isInitialized: _isInitialized,
       isRelayConnected: _isRelayConnected,
@@ -502,13 +507,9 @@ class P2pService {
       nodeAddr: _nodeAddr,
       nodeId: _nodeId,
       relayUrl: relayUrl,
-      peerConnectionType: peerConnectionType,
+      peerConnectionType:
+          _connectedPeers[_serverInUse] ?? P2pConnectionType.none,
     );
-  }
-
-  /// Get the peer connection type from cached event data (no FFI call)
-  P2pConnectionType _getPeerConnectionType() {
-    return _currentConnectionType;
   }
 
   /// Parse a connection type string from Rust events into a P2pConnectionType
@@ -516,7 +517,6 @@ class P2pService {
     return switch (connectionType) {
       'direct' => P2pConnectionType.direct,
       'relay' => P2pConnectionType.relay,
-      'mixed' => P2pConnectionType.mixed,
       _ => P2pConnectionType.none,
     };
   }
@@ -549,8 +549,9 @@ class P2pService {
 
   /// Get the effective relay URL from cached event data (no FFI call).
   ///
-  /// The relay the node actually landed on, which only the `ready:` event
-  /// knows, falling back to the first relay it was configured with.
+  /// The relay the node actually landed on, which the `ready:` and
+  /// `address_changed:` events carry, falling back to the first relay it was
+  /// configured with.
   String? _getEffectiveRelayUrl() {
     if (_cachedRelayUrl != null) return _cachedRelayUrl;
     return _configuredRelayUrls.isEmpty ? null : _configuredRelayUrls.first;
@@ -721,68 +722,7 @@ class P2pService {
       debugPrint('[P2P] Host started with NodeID: $nodeId');
 
       // Start Event Stream
-      _eventSubscription = _host!.eventStream().listen((event) {
-        // A Rust log line forwarded by the p2p layer. Recorded directly, not
-        // printed: the Rust side already writes it to the console.
-        if (event.startsWith(rustLogEventPrefix)) {
-          LogSink.instance?.recordRustEvent(
-            event.substring(rustLogEventPrefix.length),
-          );
-          return;
-        }
-        debugPrint('[P2P] Event: $event');
-
-        if (event.startsWith('connected:')) {
-          // Format: "connected:<peer_id>:<connection_type>"
-          final parts = event.substring('connected:'.length).split(':');
-          final peerId = parts.first;
-          final connectionType = parts.length > 1 ? parts[1] : 'unknown';
-          debugPrint('[P2P] Peer connected: $peerId ($connectionType)');
-          _connectedPeers.add(peerId);
-          _currentConnectionType = _parseConnectionType(connectionType);
-          // Another player connecting says nothing about the server link, so
-          // it must not cancel a redial that is still pending for it.
-          _watchedPeers.onConnected(peerId);
-          if (!_peerConnectedController.isClosed) {
-            _peerConnectedController.add(peerId);
-          }
-          _emitStatus();
-        } else if (event.startsWith('connection_type_changed:')) {
-          final parts = event
-              .substring('connection_type_changed:'.length)
-              .split(':');
-          final peerId = parts.first;
-          final connectionType = parts.length > 1 ? parts[1] : 'unknown';
-          debugPrint(
-            '[P2P] Connection type changed: $peerId -> $connectionType',
-          );
-          _currentConnectionType = _parseConnectionType(connectionType);
-          _emitStatus();
-        } else if (event.startsWith('disconnected:')) {
-          final peerId = event.substring('disconnected:'.length);
-          debugPrint('[P2P] Peer disconnected: $peerId');
-          _connectedPeers.remove(peerId);
-          if (_connectedPeers.isEmpty) {
-            _currentConnectionType = P2pConnectionType.none;
-          }
-          _emitStatus();
-          // Only watched servers are worth redialing. Another player's
-          // connection comes and goes with remote control, and counting
-          // those against the attempt cap would spend it before the server
-          // link ever dropped.
-          _watchedPeers.onDisconnected(peerId);
-        } else if (event == 'relay_connected') {
-          debugPrint('[P2P] Connected to relay');
-          _isRelayConnected = true;
-          _emitStatus();
-        } else if (event.startsWith('ready:')) {
-          final nodeAddrJson = event.substring('ready:'.length);
-          debugPrint('[P2P] Node ready with addr: $nodeAddrJson');
-          _nodeAddr = nodeAddrJson;
-          _cachedRelayUrl = _extractRelayUrlFromNodeAddr(nodeAddrJson);
-          _emitStatus();
-        }
-      });
+      _eventSubscription = _host!.eventStream().listen(_onHostEvent);
 
       // Start Control-Request Stream. Subscribed here, unconditionally,
       // alongside the event stream above rather than lazily once a receiver
@@ -815,7 +755,7 @@ class P2pService {
 
       // Not awaited. The core answers getNodeAddr only once its home relay
       // is up, up to 30s after start, and dials no longer wait for that:
-      // awaiting it here held every ensureConnected() behind the relay. The
+      // awaiting it here held every request behind the relay. The
       // `ready:` event sets `_nodeAddr` too; this call covers a `ready:` that
       // fired before the subscription above attached. Read through the local
       // `host`, not `_host!`, so a reset() in the meantime cannot throw here.
@@ -838,6 +778,68 @@ class P2pService {
     }
   }
 
+  /// Feed the service one of the host's event strings. Tests only.
+  @visibleForTesting
+  void debugHostEvent(String event) => _onHostEvent(event);
+
+  void _onHostEvent(String event) {
+    // A Rust log line forwarded by the p2p layer. Recorded directly, not
+    // printed: the Rust side already writes it to the console.
+    if (event.startsWith(rustLogEventPrefix)) {
+      LogSink.instance?.recordRustEvent(
+        event.substring(rustLogEventPrefix.length),
+      );
+      return;
+    }
+    debugPrint('[P2P] Event: $event');
+
+    final separator = event.indexOf(':');
+    final name = separator < 0 ? event : event.substring(0, separator);
+    final value = separator < 0 ? '' : event.substring(separator + 1);
+    switch (name) {
+      case 'connected':
+        final (peerId, type) = _parsePeerEvent(value);
+        _connectedPeers[peerId] = type;
+        // Another player connecting says nothing about the server link, so
+        // it must not cancel a redial that is still pending for it.
+        _watchedPeers.onConnected(peerId);
+        if (!_peerConnectedController.isClosed) {
+          _peerConnectedController.add(peerId);
+        }
+      case 'connection_type_changed':
+        final (peerId, type) = _parsePeerEvent(value);
+        // One that arrives after the peer left must not bring it back.
+        if (!_connectedPeers.containsKey(peerId)) return;
+        _connectedPeers[peerId] = type;
+      case 'disconnected':
+        _connectedPeers.remove(value);
+        // Only watched servers are worth redialing. Another player's
+        // connection comes and goes with remote control, and counting
+        // those against the attempt cap would spend it before the server
+        // link ever dropped.
+        _watchedPeers.onDisconnected(value);
+      case 'relay_connected':
+        _isRelayConnected = true;
+      case 'relay_disconnected':
+        _isRelayConnected = false;
+      case 'ready' || 'address_changed':
+        _nodeAddr = value;
+        _cachedRelayUrl = _extractRelayUrlFromNodeAddr(value);
+      default:
+        return;
+    }
+    _emitStatus();
+  }
+
+  /// The peer and its connection type from `<peer_id>:<connection_type>`.
+  static (String, P2pConnectionType) _parsePeerEvent(String value) {
+    final parts = value.split(':');
+    return (
+      parts.first,
+      _parseConnectionType(parts.length > 1 ? parts[1] : ''),
+    );
+  }
+
   void _emitStatus() {
     // Defence in depth alongside the `_disposed` checks in `_initialize`. The
     // Rust host is dropped on garbage collection rather than synchronously, so
@@ -852,6 +854,12 @@ class P2pService {
     if (_host == null) throw Exception("P2P host not initialized");
     debugPrint('[P2P] Dialing endpoint: $endpointAddrJson');
     await _host!.dial(endpointAddrJson: endpointAddrJson);
+  }
+
+  /// Tell the host the network changed, so it looks for paths again at once.
+  /// iroh does not notice by itself on Android.
+  Future<void> networkChanged() async {
+    await _host?.networkChange();
   }
 
   /// Seed a peer's address so a later send to its bare node ID resolves
@@ -890,50 +898,7 @@ class P2pService {
   bool isConnectedToPeer(String peer) {
     final nodeId = _nodeIdFor(peer);
     if (nodeId == null) return false;
-    return _connectedPeers.contains(nodeId);
-  }
-
-  /// Ensure we're connected to a peer, initializing and dialing if necessary.
-  /// The peer should be an EndpointAddr JSON string.
-  Future<void> ensureConnected(String endpointAddrJson) async {
-    // Auto-initialize if not already done
-    if (!_isInitialized) {
-      debugPrint('[P2P] Auto-initializing P2P service...');
-      await initialize();
-    }
-
-    if (_host == null) throw Exception("P2P host initialization failed");
-
-    // Watched for auto-reconnect on disconnect, beside any other server.
-    _watchedPeers.watch(endpointAddrJson);
-    final watchedId = _nodeIdFor(endpointAddrJson);
-
-    // Check if already connected
-    if (isConnectedToPeer(endpointAddrJson)) {
-      debugPrint('[P2P] Already connected to peer');
-      if (watchedId != null) _watchedPeers.resetAttempts(watchedId);
-      return;
-    }
-
-    // Not connected, dial the peer
-    debugPrint('[P2P] Not connected, dialing peer...');
-    await dial(endpointAddrJson);
-
-    // Returns as soon as the 'connected:' event is processed, capped at the
-    // 100 ms this used to sleep unconditionally. Not connected by then is not
-    // an error here: senders wait for the peer themselves.
-    final nodeId = _nodeIdFor(endpointAddrJson);
-    if (nodeId != null) {
-      await waitForPeer(
-        nodeId: nodeId,
-        isConnected: () => _connectedPeers.contains(nodeId),
-        connected: onPeerConnected,
-        timeout: const Duration(milliseconds: 100),
-      );
-    }
-
-    // Reset reconnect counter on successful dial
-    if (watchedId != null) _watchedPeers.resetAttempts(watchedId);
+    return _connectedPeers.containsKey(nodeId);
   }
 
   /// Stop redialing [peer] (a node id or EndpointAddr JSON) when it drops.
@@ -968,9 +933,8 @@ class P2pService {
     required String deviceType,
   }) async {
     final host = await _requireHost();
-
-    final normalized = await _normalizePeerForRequest(peer);
-    debugPrint('[P2P] Sending pairing request to ${normalized.nodeId}');
+    final nodeId = _useServer(peer);
+    debugPrint('[P2P] Sending pairing request to $nodeId');
 
     final req = FlutterPairingRequest(
       claimCode: claimCode,
@@ -979,10 +943,7 @@ class P2pService {
       deviceOs: kIsWeb ? 'web' : Platform.operatingSystem,
     );
 
-    final res = await host.sendPairingRequest(
-      peer: normalized.nodeId,
-      req: req,
-    );
+    final res = await host.sendPairingRequest(peer: peer, req: req);
 
     if (res.success) {
       return {
@@ -998,7 +959,7 @@ class P2pService {
   /// Get network statistics
   Future<FlutterNetworkStats?> getNetworkStats() async {
     if (_host == null) return null;
-    return await _host!.getNetworkStats();
+    return _host!.getNetworkStats();
   }
 
   /// Send a GraphQL request to the server over P2P.
@@ -1018,19 +979,18 @@ class P2pService {
     String? deviceProfile,
   }) async {
     final P2PHost host;
-    final ({String nodeId, String? endpointAddrJson}) normalized;
+    final String nodeId;
     try {
       host = await _requireHost();
-      normalized = await _normalizePeerForRequest(peer);
+      nodeId = _useServer(peer);
     } catch (e) {
-      // Nothing was sent yet: startup produced no host, or the dial failed.
-      // Callers that retry a failed request tell this apart from a failure
-      // after the connection took it, and retrying either would only run
-      // startup or the dial again.
+      // Nothing was sent yet. Callers that retry a failed request tell this
+      // apart from a failure after the connection took it, and retrying would
+      // only run startup again.
       throw P2pConnectError(e);
     }
 
-    debugPrint('[P2P] Sending GraphQL request to ${normalized.nodeId}');
+    debugPrint('[P2P] Sending GraphQL request to $nodeId');
 
     // Convert variables to JSON string if provided
     String? variablesJson;
@@ -1046,10 +1006,14 @@ class P2pService {
       deviceProfile: deviceProfile,
     );
 
-    final res = await host.sendGraphqlRequest(
-      peer: normalized.nodeId,
-      req: req,
-    );
+    final FlutterGraphQLResponse res;
+    try {
+      res = await host.sendGraphqlRequest(peer: peer, req: req);
+    } catch (e) {
+      // The dial failed, so nothing was sent here either.
+      if ('$e'.contains(_dialFailedMarker)) throw P2pConnectError(e);
+      rethrow;
+    }
 
     // Parse the response
     if (res.errors != null) {
@@ -1103,11 +1067,9 @@ class P2pService {
     String? authToken,
   }) async {
     final host = await _requireHost();
+    _useServer(peer);
 
     final sw = Stopwatch()..start();
-    final normalized = await _normalizePeerForRequest(peer);
-    final normalizeMs = sw.elapsedMilliseconds;
-
     final req = _hlsRequest(
       sessionId: sessionId,
       path: path,
@@ -1116,12 +1078,10 @@ class P2pService {
       authToken: authToken,
     );
 
-    final result = await host.sendHlsRequest(peer: normalized.nodeId, req: req);
-    final totalMs = sw.elapsedMilliseconds;
-    final ffiMs = totalMs - normalizeMs;
+    final result = await host.sendHlsRequest(peer: peer, req: req);
 
     debugPrint(
-      '[p2p_metrics_dart] sendHlsRequest normalize_ms=$normalizeMs ffi_ms=$ffiMs total_ms=$totalMs bytes=${result.data.length} session=$sessionId path=$path',
+      '[p2p_metrics_dart] sendHlsRequest total_ms=${sw.elapsedMilliseconds} bytes=${result.data.length} session=$sessionId path=$path',
     );
 
     return result;
@@ -1138,13 +1098,14 @@ class P2pService {
     String? authToken,
   }) async {
     final host = await _requireHost();
+    // A shared file comes from another player, not from a server.
+    if (!sessionId.startsWith(MediaRoutes.peerFileSessionPrefix)) {
+      _useServer(peer);
+    }
 
     final sw = Stopwatch()..start();
-    final normalized = await _normalizePeerForRequest(peer);
-    final normalizeMs = sw.elapsedMilliseconds;
-
     final handle = await host.openHlsStream(
-      peer: normalized.nodeId,
+      peer: peer,
       req: _hlsRequest(
         sessionId: sessionId,
         path: path,
@@ -1155,7 +1116,7 @@ class P2pService {
     );
 
     debugPrint(
-      '[p2p_metrics_dart] openRangeStream normalize_ms=$normalizeMs open_ms=${sw.elapsedMilliseconds - normalizeMs} session=$sessionId path=$path',
+      '[p2p_metrics_dart] openRangeStream open_ms=${sw.elapsedMilliseconds} session=$sessionId path=$path',
     );
 
     return _NativeRangeStream(handle);
@@ -1199,47 +1160,29 @@ class P2pService {
     _nodeAddr = null;
     _nodeId = null;
     _configuredRelayUrls = const [];
-    _currentConnectionType = P2pConnectionType.none;
+    _serverInUse = null;
     _cachedRelayUrl = null;
     _connectedPeers.clear();
     _emitStatus();
   }
 
-  Future<({String nodeId, String? endpointAddrJson})> _normalizePeerForRequest(
-    String peer,
-  ) async {
-    final endpointAddrJson = peer.startsWith('{') ? peer : null;
+  /// Note that a request is about to go to the server [peer], a bare node ID or
+  /// an EndpointAddr JSON, and return its node ID. The core connects when it
+  /// has to, joining a dial already under way.
+  ///
+  /// The status follows this server, and one whose address is known is redialed
+  /// when it drops, so it stays right between requests.
+  String _useServer(String peer) {
     final nodeId = _nodeIdFor(peer);
-
     if (nodeId == null || nodeId.isEmpty) {
       throw Exception('Invalid peer address');
     }
-
-    if (endpointAddrJson != null) {
-      await ensureConnected(endpointAddrJson);
-      await _waitForConnectedPeer(nodeId);
-      return (nodeId: nodeId, endpointAddrJson: endpointAddrJson);
+    if (peer.startsWith('{')) _watchedPeers.watch(peer);
+    if (_serverInUse != nodeId) {
+      _serverInUse = nodeId;
+      _emitStatus();
     }
-
-    // If the caller provided a bare node ID, wait briefly for any in-flight
-    // connection (for example from a prior dial()) before sending the request.
-    await _waitForConnectedPeer(nodeId);
-    return (nodeId: nodeId, endpointAddrJson: null);
-  }
-
-  Future<void> _waitForConnectedPeer(
-    String nodeId, {
-    Duration timeout = const Duration(seconds: 10),
-  }) async {
-    final connected = await waitForPeer(
-      nodeId: nodeId,
-      isConnected: () => isConnectedToPeer(nodeId),
-      connected: onPeerConnected,
-      timeout: timeout,
-    );
-    if (!connected) {
-      throw TimeoutException('Timed out waiting for peer connection: $nodeId');
-    }
+    return nodeId;
   }
 
   /// Cancels both native-stream subscriptions without waiting for either.

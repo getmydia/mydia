@@ -50,43 +50,38 @@ async fn two_hosts_exchange_peer_sync_messages() {
                             MydiaRequest::PeerSync(PeerSyncRequest::Sync {
                                 since_landed_ms, ..
                             }),
-                        request_id,
+                        reply,
+                        ..
                     } = event
                     {
                         assert_eq!(peer, dialer_id);
                         assert_eq!(since_landed_ms, 100);
-                        responder
-                            .send_response(
-                                request_id,
-                                MydiaResponse::PeerSync(PeerSyncResponse::SyncAck {
-                                    roster: vec![WirePeerMember {
-                                        node_id: responder_node_id,
-                                        device_name: "Living Room TV".into(),
-                                        platform: "android".into(),
-                                        endpoint_addr_json: None,
-                                        updated_at_ms: 500,
-                                        revoked: false,
-                                    }],
-                                    watch_records: vec![WireWatchRecord {
-                                        key: "tmdb:movie:603".into(),
-                                        watched: true,
-                                        position_seconds: None,
-                                        duration_seconds: Some(7200),
-                                        updated_at_ms: 500,
-                                    }],
-                                    pin_records: vec![WirePinRecord {
-                                        key: "pin:m:fable of glass:2031".into(),
-                                        group_key: "fable of glass:2031".into(),
-                                        is_show: false,
-                                        tmdb_id: Some(603),
-                                        pinned: true,
-                                        updated_at_ms: 500,
-                                    }],
-                                    peer_now_ms: 600,
-                                }),
-                            )
-                            .await
-                            .unwrap();
+                        reply.send(MydiaResponse::PeerSync(PeerSyncResponse::SyncAck {
+                            roster: vec![WirePeerMember {
+                                node_id: responder_node_id,
+                                device_name: "Living Room TV".into(),
+                                platform: "android".into(),
+                                endpoint_addr_json: None,
+                                updated_at_ms: 500,
+                                revoked: false,
+                            }],
+                            watch_records: vec![WireWatchRecord {
+                                key: "tmdb:movie:603".into(),
+                                watched: true,
+                                position_seconds: None,
+                                duration_seconds: Some(7200),
+                                updated_at_ms: 500,
+                            }],
+                            pin_records: vec![WirePinRecord {
+                                key: "pin:m:fable of glass:2031".into(),
+                                group_key: "fable of glass:2031".into(),
+                                is_show: false,
+                                tmdb_id: Some(603),
+                                pinned: true,
+                                updated_at_ms: 500,
+                            }],
+                            peer_now_ms: 600,
+                        }));
                         break;
                     }
                 }

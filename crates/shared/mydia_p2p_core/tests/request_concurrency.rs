@@ -39,12 +39,9 @@ async fn fast_request_does_not_queue_behind_slow_request() {
     let responder_handle = tokio::spawn(async move {
         let mut rx = server_clone.event_rx.lock().await;
         while let Some(event) = rx.recv().await {
-            if let mydia_p2p_core::Event::RequestReceived { request_id, .. } = event {
+            if let mydia_p2p_core::Event::RequestReceived { reply, .. } = event {
                 tokio::time::sleep(Duration::from_millis(200)).await;
-                server_clone
-                    .send_response(request_id, MydiaResponse::Custom(vec![42]))
-                    .await
-                    .expect("send_response failed");
+                reply.send(MydiaResponse::Custom(vec![42]));
                 break;
             }
         }

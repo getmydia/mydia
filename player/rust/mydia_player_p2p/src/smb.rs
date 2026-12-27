@@ -185,10 +185,7 @@ pub(crate) mod imp {
         T: Send + 'static,
         F: Future<Output = Result<T, FfiSmbError>> + Send + 'static,
     {
-        let handle = {
-            let _guard = runtime::enter();
-            runtime::spawn(fut)
-        };
+        let handle = { runtime::spawn(fut) };
         handle
             .await
             .map_err(|e| other(format!("task failed: {e}")))?
@@ -264,21 +261,20 @@ pub(crate) mod imp {
         .await
     }
 
-    #[expect(
-        clippy::unused_async,
-        reason = "keeps the signature the FFI wrapper and the wasm stub share"
-    )]
     pub(crate) async fn close_account(account_id: String) -> Result<(), FfiSmbError> {
         // With no server there are no tokens and no tracked connections.
         // Connections that list/stat made for the account are not tracked per
         // account, so they close through the client's 60 s idle sweep.
-        if let Some(server) = SERVER.get() {
-            // Closing a connection can spawn its teardown, and this runs on the
-            // Dart isolate thread, which has no reactor of its own.
-            let _guard = runtime::enter();
+        let Some(server) = SERVER.get().cloned() else {
+            return Ok(());
+        };
+        // On the core runtime, because closing a connection can spawn its
+        // teardown.
+        run(async move {
             server.close_account(&account_id);
-        }
-        Ok(())
+            Ok(())
+        })
+        .await
     }
 
     pub(crate) async fn heal_listener() -> Result<FfiHeal, FfiSmbError> {

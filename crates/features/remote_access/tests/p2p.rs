@@ -342,14 +342,18 @@ impl Env {
             range_end: range.1,
             auth_token: token.map(str::to_owned),
         });
-        match self.handler().handle(request, &peer(None)).await {
+        match self
+            .handler()
+            .handle(request, &peer(PeerConnectionType::None))
+            .await
+        {
             P2pReply::Stream(reply) => reply,
             other @ P2pReply::Response(_) => panic!("not a stream: {other:?}"),
         }
     }
 }
 
-fn peer(connection_type: Option<PeerConnectionType>) -> Peer {
+fn peer(connection_type: PeerConnectionType) -> Peer {
     Peer {
         id: "peer".to_owned(),
         connection_type,
@@ -433,7 +437,9 @@ async fn graphql_over_p2p_has_no_complexity_limit() {
             "{backend:?}"
         );
 
-        let response = env.graphql(&query, None, &peer(None)).await;
+        let response = env
+            .graphql(&query, None, &peer(PeerConnectionType::None))
+            .await;
         assert_eq!(response.errors, None, "{backend:?}");
         let data: Value = serde_json::from_str(response.data.as_deref().unwrap()).unwrap();
         assert_eq!(data.as_object().unwrap().len(), 250);
@@ -450,7 +456,10 @@ async fn graphql_over_p2p_invalid_token_is_anonymous() {
         let query = candidates_query(movie);
 
         for bad in [None, Some("not-a-token"), Some("")] {
-            let response = decode(&env.graphql(&query, bad, &peer(None)).await);
+            let response = decode(
+                &env.graphql(&query, bad, &peer(PeerConnectionType::None))
+                    .await,
+            );
             // Elixir's shape: data, then errors with message, locations and
             // path only.
             assert_eq!(
@@ -467,7 +476,10 @@ async fn graphql_over_p2p_invalid_token_is_anonymous() {
             );
         }
 
-        let response = decode(&env.graphql(&query, Some(&token), &peer(None)).await);
+        let response = decode(
+            &env.graphql(&query, Some(&token), &peer(PeerConnectionType::None))
+                .await,
+        );
         assert_eq!(response["errors"], Value::Null, "{backend:?} {response}");
         assert_eq!(
             strategies(&response),
@@ -485,8 +497,10 @@ async fn graphql_over_p2p_invalid_token_is_anonymous() {
             auth_token: Some(token.clone()),
             device_profile: None,
         });
-        let P2pReply::Response(MydiaResponse::GraphQL(response)) =
-            env.handler().handle(request, &peer(None)).await
+        let P2pReply::Response(MydiaResponse::GraphQL(response)) = env
+            .handler()
+            .handle(request, &peer(PeerConnectionType::None))
+            .await
         else {
             panic!("not a GraphQL response");
         };
@@ -497,7 +511,9 @@ async fn graphql_over_p2p_invalid_token_is_anonymous() {
         );
 
         // A document that does not parse: errors only.
-        let response = env.graphql("{", Some(&token), &peer(None)).await;
+        let response = env
+            .graphql("{", Some(&token), &peer(PeerConnectionType::None))
+            .await;
         assert_eq!(response.data, None, "{backend:?}");
         assert!(response.errors.is_some(), "{backend:?}");
     }
@@ -511,16 +527,15 @@ async fn relay_peer_candidates_transcode_only() {
         let (movie, _) = env.movie("movie").await;
         let query = candidates_query(movie);
         for (connection, want) in [
-            (Some(PeerConnectionType::Relay), vec!["TRANSCODE"]),
+            (PeerConnectionType::Relay, vec!["TRANSCODE"]),
             (
-                Some(PeerConnectionType::Direct),
+                PeerConnectionType::Direct,
                 vec!["REMUX", "HLS_COPY", "TRANSCODE"],
             ),
             (
-                Some(PeerConnectionType::Mixed),
+                PeerConnectionType::None,
                 vec!["REMUX", "HLS_COPY", "TRANSCODE"],
             ),
-            (None, vec!["REMUX", "HLS_COPY", "TRANSCODE"]),
         ] {
             let response = decode(&env.graphql(&query, Some(&token), &peer(connection)).await);
             assert_eq!(strategies(&response), want, "{backend:?} {connection:?}");
@@ -688,8 +703,12 @@ async fn restricted_user_p2p_direct_is_404() {
         assert_eq!(bytes(&reply).await, b"Job not found");
 
         let response = decode(
-            &env.graphql(&candidates_query(movie), Some(&kid), &peer(None))
-                .await,
+            &env.graphql(
+                &candidates_query(movie),
+                Some(&kid),
+                &peer(PeerConnectionType::None),
+            )
+            .await,
         );
         assert_eq!(
             response["data"]["streamingCandidates"],
@@ -712,7 +731,9 @@ async fn unknown_variant_unsupported() {
         }),
     ] {
         assert_eq!(
-            env.handler().handle(request, &peer(None)).await,
+            env.handler()
+                .handle(request, &peer(PeerConnectionType::None))
+                .await,
             P2pReply::Response(MydiaResponse::Error("unsupported_request_type".to_owned()))
         );
     }
@@ -794,6 +815,11 @@ async fn two_hosts_end_to_end_graphql() {
     let MydiaResponse::GraphQL(response) = response else {
         panic!("not a GraphQL response: {response:?}");
     };
+    let snapshot = server.snapshot();
+    assert_eq!(snapshot.connected_peers, 1);
+    assert_eq!(snapshot.connection_type.as_deref(), Some("direct"));
+    assert_eq!(snapshot.node_id.as_deref(), Some(server_id.as_str()));
+    assert!(snapshot.node_addr.is_some());
     // The loopback connection is direct, so nothing is held back.
     assert_eq!(
         strategies(&decode(&response)),

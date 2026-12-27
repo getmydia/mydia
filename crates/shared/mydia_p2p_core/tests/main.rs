@@ -17,6 +17,9 @@ mod dial_concurrency;
 #[path = "dial_merge.rs"]
 mod dial_merge;
 
+#[path = "half_open.rs"]
+mod half_open;
+
 #[path = "hls_stream_cancel.rs"]
 mod hls_stream_cancel;
 

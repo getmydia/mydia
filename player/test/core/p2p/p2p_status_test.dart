@@ -4,10 +4,9 @@ import 'package:player/core/p2p/p2p_service.dart';
 void main() {
   group('P2pConnectionType', () {
     test('has all expected values', () {
-      expect(P2pConnectionType.values.length, equals(4));
+      expect(P2pConnectionType.values.length, equals(3));
       expect(P2pConnectionType.values, contains(P2pConnectionType.direct));
       expect(P2pConnectionType.values, contains(P2pConnectionType.relay));
-      expect(P2pConnectionType.values, contains(P2pConnectionType.mixed));
       expect(P2pConnectionType.values, contains(P2pConnectionType.none));
     });
 
@@ -17,10 +16,6 @@ void main() {
 
     test('relay has correct name', () {
       expect(P2pConnectionType.relay.name, equals('relay'));
-    });
-
-    test('mixed has correct name', () {
-      expect(P2pConnectionType.mixed.name, equals('mixed'));
     });
 
     test('none has correct name', () {
@@ -92,7 +87,7 @@ void main() {
           connectedPeersCount: 5,
           nodeAddr: '{"id":"test"}',
           relayUrl: 'https://relay.example.com',
-          peerConnectionType: P2pConnectionType.mixed,
+          peerConnectionType: P2pConnectionType.relay,
         );
 
         final copy = original.copyWith();
