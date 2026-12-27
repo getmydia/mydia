@@ -14,8 +14,10 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
+use mydia_core::auth::Principal;
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState};
+use mydia_library::{Library, LibraryError};
 use serde::{Deserialize, Serialize};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
@@ -194,6 +196,22 @@ pub struct KeepRequest {
     pub episode_id: Option<Uuid>,
 }
 
+/// Refuses an item the caller's restrictions hide, as a missing one.
+async fn check_visible(
+    state: &AppState,
+    principal: &Principal,
+    media_item_id: Uuid,
+) -> Result<(), CollectionsError> {
+    match Library::from_state(state)
+        .item_for(principal, media_item_id)
+        .await
+    {
+        Ok(_) => Ok(()),
+        Err(LibraryError::NotFound) => Err(CollectionsError::ItemNotFound),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Keeps a show, season or episode (`Rules.keep/2`, idempotent). A target
 /// that is not a TV show, or not its season or episode, is 422 "Could not
 /// keep that.".
@@ -211,6 +229,10 @@ pub(crate) async fn keep(
         ("episode", _, Some(e)) => Target::Episode(body.media_item_id, e),
         _ => return Err(CollectionsError::InvalidTarget.into()),
     };
+    match check_visible(&state, &p, body.media_item_id).await {
+        Err(CollectionsError::ItemNotFound) => return Err(CollectionsError::InvalidTarget.into()),
+        checked => checked?,
+    }
     let keep = SmartSpace::from_state(&state)
         .keep(target, Some(p.user_id))
         .await?;
@@ -278,10 +300,11 @@ pub struct ShowSmartSpace {
     responses((status = 200, body = ShowSmartSpace), (status = 404, description = "Not found")))]
 pub(crate) async fn show(
     State(state): State<AppState>,
-    CurrentUser(_p): CurrentUser,
+    CurrentUser(p): CurrentUser,
     Path(media_item_id): Path<String>,
 ) -> Result<Json<ShowSmartSpace>, ApiError> {
     let id = Uuid::parse_str(&media_item_id).map_err(|_| CollectionsError::ItemNotFound)?;
+    check_visible(&state, &p, id).await?;
     let svc = SmartSpace::from_state(&state);
     let rule = svc.effective_rule(id).await?;
     let due = svc.upcoming(DEFAULT_WITHIN_DAYS, Some(id)).await?;
@@ -317,11 +340,12 @@ pub struct OverrideRequest {
     responses((status = 200, body = Option<OverrideBody>), (status = 422, description = "Invalid")))]
 pub(crate) async fn put_override(
     State(state): State<AppState>,
-    AtLeast(_p): EditorUser,
+    AtLeast(p): EditorUser,
     Path(media_item_id): Path<String>,
     Json(body): Json<OverrideRequest>,
 ) -> Result<Json<Option<OverrideBody>>, ApiError> {
     let id = Uuid::parse_str(&media_item_id).map_err(|_| CollectionsError::ItemNotFound)?;
+    check_visible(&state, &p, id).await?;
     // Elixir's form only sends unit and grace for a custom rule.
     let custom = body.mode == "custom";
     let saved = SmartSpace::from_state(&state)

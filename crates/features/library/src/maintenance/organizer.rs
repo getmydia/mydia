@@ -110,7 +110,17 @@ pub struct ReorganizeSummary {
 pub fn sanitize_folder_name(name: &str) -> String {
     let s = INVALID_FOLDER_CHARS.replace_all(name, "");
     let s = MULTI_SPACE.replace_all(&s, " ");
-    s.trim().to_owned()
+    plain_name(s.trim())
+}
+
+/// `name`, unless it is `.` or `..`: as a folder that is not a name but a
+/// place, and a title of `..` would file its media outside the library.
+pub(crate) fn plain_name(name: &str) -> String {
+    if matches!(name, "." | "..") {
+        name.replace('.', "_")
+    } else {
+        name.to_owned()
+    }
 }
 
 /// Builds the folder name for an item (`FileOrganizer.build_media_folder/1`).
@@ -613,7 +623,17 @@ fn error_detail(
 
 #[cfg(test)]
 mod partial_name_tests {
-    use super::{partial_path, phash2};
+    use super::{partial_path, phash2, sanitize_folder_name};
+
+    /// A title is a folder name, never a place outside the library.
+    #[test]
+    fn a_title_of_dots_does_not_leave_the_library() {
+        assert_eq!(sanitize_folder_name(".."), "__");
+        assert_eq!(sanitize_folder_name(" . "), "_");
+        assert_eq!(sanitize_folder_name("..."), "...");
+        let filed = crate::imports::media_import::paths::sanitize_filename("..");
+        assert_eq!(filed, "__");
+    }
 
     /// `:erlang.phash2/1` of each binary, from the Erlang runtime
     /// (`elixir -e 'IO.puts(:erlang.phash2("..."))'`). The lengths cover every

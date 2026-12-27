@@ -64,7 +64,47 @@ impl Reply {
 /// handshake included, in a task of its own, so a client that stalls half way
 /// through connecting holds up nobody else.
 #[cfg(feature = "host")]
-pub(crate) struct Handler(pub(crate) Arc<Node>);
+pub(crate) struct Handler {
+    node: Arc<Node>,
+    handshakes: tokio::sync::Semaphore,
+}
+
+#[cfg(feature = "host")]
+impl Handler {
+    pub(crate) fn new(node: Arc<Node>) -> Self {
+        Self {
+            node,
+            handshakes: tokio::sync::Semaphore::new(MAX_HANDSHAKES),
+        }
+    }
+}
+
+/// How long an incoming connection may take to finish its handshake.
+#[cfg(feature = "host")]
+const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Incoming handshakes in progress at once; more are refused, so strangers
+/// that start connecting and stop cannot pile up.
+#[cfg(feature = "host")]
+const MAX_HANDSHAKES: usize = 256;
+
+/// Runs one handshake under both limits.
+#[cfg(feature = "host")]
+async fn limited<T, E>(
+    slots: &tokio::sync::Semaphore,
+    handshake: impl std::future::IntoFuture<Output = Result<T, E>>,
+) -> Result<T, AcceptError>
+where
+    AcceptError: From<E>,
+{
+    let Ok(_slot) = slots.try_acquire() else {
+        return Err(std::io::Error::other("too many handshakes in progress").into());
+    };
+    match runtime::time::timeout(HANDSHAKE_TIMEOUT, handshake.into_future()).await {
+        Ok(done) => Ok(done?),
+        Err(_) => Err(std::io::Error::other("the handshake timed out").into()),
+    }
+}
 
 #[cfg(feature = "host")]
 impl std::fmt::Debug for Handler {
@@ -81,12 +121,12 @@ impl ProtocolHandler for Handler {
     ) -> Result<Connection, AcceptError> {
         // Paired with the client's "Dial to ... connected in" line, this splits
         // a launch's connect time between the relay path and the handshake.
-        self.0
+        self.node
             .handshakes_started
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let started = runtime::time::Instant::now();
         let remote_addr = accepting.remote_addr();
-        let conn = accepting.await?;
+        let conn = limited(&self.handshakes, accepting).await?;
         tracing::info!(
             "Accepted connection from {} at {remote_addr:?} in {}ms",
             conn.remote_id(),
@@ -99,7 +139,7 @@ impl ProtocolHandler for Handler {
         // The router takes a panic here as its own end and closes the whole
         // endpoint, with every other peer on it. Only this one is to go.
         let peer = conn.remote_id();
-        let served = std::panic::AssertUnwindSafe(self.0.clone().serve(conn));
+        let served = std::panic::AssertUnwindSafe(self.node.clone().serve(conn));
         if served.catch_unwind().await.is_err() {
             tracing::error!("Serving {peer} panicked; its connection was closed");
         }
@@ -299,7 +339,9 @@ async fn accept_streams(conn: &Connection, queue: &mpsc::Sender<Event>) {
                 continue;
             }
         };
-        tracing::debug!("Received request from {}: {:?}", peer, request);
+        // The kind only: requests carry access tokens, claim codes and
+        // passwords.
+        tracing::debug!("Received {} request from {}", request.kind(), peer);
 
         let connection_type = PeerConnectionType::from_connection(conn);
         match request {
@@ -367,6 +409,30 @@ async fn accept_streams(conn: &Connection, queue: &mpsc::Sender<Event>) {
 /// panic takes down one connection and not the endpoint.
 #[cfg(test)]
 pub(crate) const PANIC_PROBE: &[u8] = b"panic while serving";
+
+#[cfg(test)]
+#[cfg(feature = "host")]
+mod handshake_limit_tests {
+    use super::*;
+    use std::io::Error;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_handshake_that_stalls_gives_its_slot_back() {
+        let slots = tokio::sync::Semaphore::new(1);
+        let stalled = limited(&slots, std::future::pending::<Result<(), Error>>());
+        assert!(stalled.await.is_err());
+        let next = limited(&slots, async { Ok::<_, Error>(()) });
+        assert!(next.await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_handshake_over_the_limit_is_refused() {
+        let slots = tokio::sync::Semaphore::new(1);
+        let _held = slots.acquire().await.unwrap();
+        let refused = limited(&slots, async { Ok::<_, Error>(()) });
+        assert!(refused.await.is_err());
+    }
+}
 
 #[cfg(test)]
 #[cfg(feature = "host")]

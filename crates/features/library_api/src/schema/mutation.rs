@@ -331,6 +331,8 @@ impl Mutation {
                 Ok(AddOutcome::Created(id)) => created_payload(lib, id).await,
                 Ok(AddOutcome::AlreadyInLibrary(id)) => already_payload(lib, id).await,
                 Ok(AddOutcome::Failed(errors)) => Ok(add_failure(graphql_user_errors(errors))),
+                // Unreachable for the admins this API admits.
+                Ok(AddOutcome::Restricted) => Err(internal(crate::add::RESTRICTED)),
             }
         };
         run.await.map_err(non_null)
@@ -363,6 +365,8 @@ impl Mutation {
                 Ok(AddOutcome::Created(id)) => created_payload(lib, id).await,
                 Ok(AddOutcome::AlreadyInLibrary(id)) => already_payload(lib, id).await,
                 Ok(AddOutcome::Failed(errors)) => Ok(add_failure(graphql_user_errors(errors))),
+                // Unreachable for the admins this API admits.
+                Ok(AddOutcome::Restricted) => Err(internal(crate::add::RESTRICTED)),
             }
         };
         run.await.map_err(non_null)

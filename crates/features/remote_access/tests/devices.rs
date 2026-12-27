@@ -15,7 +15,7 @@ use chrono::TimeDelta;
 use common::{Env, closed_port};
 use mydia_core::auth::{MediaPermission, Principal};
 use mydia_db::harness::backends;
-use mydia_http::auth::{Authenticator, Credentials};
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_remote_access::{DeviceError, Devices, Paired};
 use serde_json::json;
@@ -190,6 +190,18 @@ async fn revoked_device_tokens_refused() {
             auth.media_token(&paired.media_token, MediaPermission::Stream)
                 .await,
             Err(MediaAuthFailure::DeviceRevoked)
+        ));
+        assert!(matches!(
+            auth.authenticate(&creds).await,
+            Err(AuthFailure::InvalidToken)
+        ));
+        devices(&env)
+            .delete(&alice, paired.device_id)
+            .await
+            .unwrap();
+        assert!(matches!(
+            auth.authenticate(&creds).await,
+            Err(AuthFailure::InvalidToken)
         ));
     }
 }

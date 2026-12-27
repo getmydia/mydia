@@ -372,10 +372,9 @@ impl Fetcher {
                 "Failed to download torrent file: HTTP {}, response: {body_preview}",
                 reply.status
             );
-            Err(fetch_failed(format!(
-                "HTTP {}: {body_preview}",
-                reply.status
-            )))
+            // The body stays in the log: the error is shown to users, and the
+            // link may name a host they cannot reach themselves.
+            Err(fetch_failed(format!("HTTP {}", reply.status)))
         }
     }
 

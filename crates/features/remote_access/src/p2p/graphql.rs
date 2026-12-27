@@ -1,11 +1,12 @@
 //! GraphQL over p2p (`Mydia.P2p.Server.graphql_response/2`): the server's
-//! schema through [`GraphqlExecutor`], with no complexity limit, as the
-//! access token's user or anonymously.
+//! schema through [`GraphqlExecutor`], as the access token's user (with no
+//! complexity limit) or anonymously (with the limit of `/api/graphql`).
 
 use mydia_graphql::{GraphqlHandle, PeerConnection, Source, errors};
 use mydia_http::AppState;
 use mydia_p2p_core::{GraphQLRequest, GraphQLResponse, PeerConnectionType};
 use serde_json::{Value, json};
+use tokio::task::JoinSet;
 
 use crate::config::RemoteAccess;
 use crate::host::{OPAQUE_FAILURE, Peer};
@@ -44,17 +45,20 @@ pub async fn respond(state: &AppState, req: GraphQLRequest, peer: &Peer) -> Grap
         connection: connection(peer.connection_type),
     };
     // A resolver that panics fails this request only (`run_graphql/5`'s
-    // rescue): the peer is told nothing more than that.
+    // rescue): the peer is told nothing more than that. The set aborts the
+    // task when this request is dropped at its deadline, so the work never
+    // outlives the request slot it was admitted under.
     let device_profile = req.device_profile;
-    let run = tokio::spawn(async move {
+    let mut run = JoinSet::new();
+    run.spawn(async move {
         executor
             .execute(request, principal, source, device_profile)
             .await
     });
-    match run.await {
-        Ok(response) => from_json(&errors::to_json(&response)),
-        Err(error) => {
-            tracing::error!("P2P GraphQL request crashed: {error}");
+    match run.join_next().await {
+        Some(Ok(response)) => from_json(&errors::to_json(&response)),
+        failed => {
+            tracing::error!("P2P GraphQL request crashed: {failed:?}");
             failure(OPAQUE_FAILURE)
         }
     }

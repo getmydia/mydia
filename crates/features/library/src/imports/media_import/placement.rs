@@ -145,7 +145,10 @@ async fn destination_exists(lib: &Library, path: &str) -> Result<bool, ImportErr
     Ok(tokio::fs::try_exists(path).await.unwrap_or(false))
 }
 
-fn ensure_destination_dir(dir: &str) -> Result<(), ImportError> {
+/// Creates `dir`, which must be inside the library: nothing is created for a
+/// destination [`copy_or_move_file`] would refuse.
+fn ensure_destination_dir(dir: &str, library_root: &str) -> Result<(), ImportError> {
+    crate::maintenance::dirs::confine(dir, Some(library_root)).map_err(ImportError::Storage)?;
     if is_s3_path(dir) {
         return Ok(());
     }
@@ -158,12 +161,13 @@ async fn copy_or_move_file(
     dest: &str,
     args: &ImportArgs,
     expected_size: Option<i64>,
+    library_root: &str,
 ) -> Result<(), ImportError> {
     let opts = PlaceOpts {
         use_hardlinks: args.use_hardlinks,
         fallback: FallbackMode::Copy,
         remove_source_after_hardlink: false,
-        confine_to: None,
+        confine_to: Some(library_root),
         expected_size: expected_size.and_then(|s| u64::try_from(s).ok()),
     };
     organizer::place_file(&lib.storage(), source, dest, opts)
@@ -392,7 +396,7 @@ pub(crate) async fn import_file_to_destination(
     library_path: &crate::hooks::LibraryPathData,
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
-    ensure_destination_dir(dest_dir)?;
+    ensure_destination_dir(dest_dir, &library_path.path)?;
     let final_filename = paths::generate_filename(ctx, episode, &file.name, args.rename_files);
     let dest_path = join_storage(dest_dir, &final_filename);
     if destination_exists(lib, &dest_path).await? {
@@ -474,7 +478,15 @@ async fn import_into_free_destination(
     args: &ImportArgs,
 ) -> Result<media_files::Model, ImportError> {
     let size = source_size(lib, file).await?.unwrap_or(0);
-    copy_or_move_file(lib, &file.path, dest_path, args, Some(size)).await?;
+    copy_or_move_file(
+        lib,
+        &file.path,
+        dest_path,
+        args,
+        Some(size),
+        &library_path.path,
+    )
+    .await?;
     create_media_file_record(lib, ctx, dest_path, size, episode, library_path).await
 }
 
@@ -610,7 +622,7 @@ async fn place_conflicting_file(
         }
         ConflictPath::New(path) => {
             tracing::info!(dest = %dest_path, new_path = %path, "File conflict, using unique name");
-            copy_or_move_file(lib, &file.path, &path, args, Some(size)).await?;
+            copy_or_move_file(lib, &file.path, &path, args, Some(size), &library_path.path).await?;
             create_media_file_record(lib, ctx, &path, size, episode, library_path).await
         }
     }
@@ -1570,4 +1582,19 @@ async fn covered_episodes(
         covered.extend(others.into_iter().filter(|other| other.id != matched));
     }
     Ok(covered)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_destination_dir;
+
+    #[test]
+    fn no_directory_is_created_outside_the_library() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = mydia_core::paths::to_stored(&temp.path().join("library"));
+        assert!(ensure_destination_dir(&format!("{root}/../outside/Film"), &root).is_err());
+        assert!(!temp.path().join("outside").exists());
+        ensure_destination_dir(&format!("{root}/Movies/Film"), &root).unwrap();
+        assert!(temp.path().join("library/Movies/Film").is_dir());
+    }
 }

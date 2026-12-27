@@ -512,6 +512,41 @@ async fn login_device_reuses_client_device_id() {
     }
 }
 
+/// The form of a device token: 32 bytes as unpadded base64.
+const DEVICE_TOKEN: &str = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
+
+/// Signing in again on a revoked client gives it a new device: the old one,
+/// and every token issued to it, stays refused.
+#[tokio::test]
+async fn login_device_does_not_revive_a_revoked_device() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        with_users(&db).await;
+        let dir = devices(
+            &db,
+            Arc::new(FixedClock::new(start())),
+            handle(&db, &[]).await,
+        );
+        let login = || dir.login_device(user(), Some("client-1"), Some("Pixel"), Some("android"));
+        let first = login().await.unwrap();
+        let mut revoked: remote_devices::ActiveModel = device(&db, first).await.into();
+        revoked.revoked_at = Set(Some(UtcSeconds::new(start())));
+        revoked.update(db.db().conn()).await.unwrap();
+
+        let second = login().await.unwrap();
+        assert_ne!(second, first);
+        assert_eq!(login().await.unwrap(), second);
+        assert_eq!(
+            dir.device_status(first, user()).await.unwrap(),
+            DeviceStatus::Revoked
+        );
+        assert_eq!(
+            dir.device_status(second, user()).await.unwrap(),
+            DeviceStatus::Active
+        );
+    }
+}
+
 #[tokio::test]
 async fn device_token_verifies_until_revoked() {
     for backend in backends() {
@@ -525,7 +560,7 @@ async fn device_token_verifies_until_revoked() {
             id: Set(DbUuid(id)),
             device_name: Set("Phone".to_owned()),
             platform: Set("ios".to_owned()),
-            token_hash: Set(api_key::hash("device-token")),
+            token_hash: Set(api_key::hash(DEVICE_TOKEN)),
             last_seen_at: Set(None),
             revoked_at: Set(None),
             user_id: Set(DbUuid(user())),
@@ -543,10 +578,13 @@ async fn device_token_verifies_until_revoked() {
             .unwrap();
 
         assert_eq!(
-            dir.verify_device_token("device-token").await.unwrap(),
+            dir.verify_device_token(DEVICE_TOKEN).await.unwrap(),
             Some((id, user()))
         );
-        assert_eq!(dir.verify_device_token("wrong").await.unwrap(), None);
+        let other_token = DEVICE_TOKEN.replace('B', "C");
+        for wrong in ["wrong", "", other_token.as_str()] {
+            assert_eq!(dir.verify_device_token(wrong).await.unwrap(), None);
+        }
         assert_eq!(
             dir.device_status(id, user()).await.unwrap(),
             DeviceStatus::Active
@@ -584,7 +622,7 @@ async fn device_token_verifies_until_revoked() {
         let mut revoked: remote_devices::ActiveModel = device(&db, id).await.into();
         revoked.revoked_at = Set(Some(UtcSeconds::new(clock.now())));
         revoked.update(db.db().conn()).await.unwrap();
-        assert_eq!(dir.verify_device_token("device-token").await.unwrap(), None);
+        assert_eq!(dir.verify_device_token(DEVICE_TOKEN).await.unwrap(), None);
         assert_eq!(
             dir.device_status(id, user()).await.unwrap(),
             DeviceStatus::Revoked

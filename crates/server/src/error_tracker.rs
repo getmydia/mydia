@@ -49,13 +49,15 @@ fn sensitive_key(key: &str) -> bool {
     .any(|needle| key.contains(needle))
 }
 
-/// `/calendar/feed/:token` carries its whole credential in the path.
+/// `/calendar/feed/:token` and `/stream/:token/:filename` carry their whole
+/// credential in the path (a stream link never expires).
 fn redact_path(path: &str) -> String {
-    const PREFIX: &str = "/calendar/feed/";
-    match path.find(PREFIX) {
-        Some(at) => format!("{}{REDACTED}", &path[..at + PREFIX.len()]),
-        None => path.to_owned(),
+    for prefix in ["/calendar/feed/", "/stream/"] {
+        if path.starts_with(prefix) {
+            return format!("{prefix}{REDACTED}");
+        }
     }
+    path.to_owned()
 }
 
 fn redact_query(query: &str) -> String {
@@ -76,6 +78,20 @@ fn redact_query(query: &str) -> String {
     serializer.finish()
 }
 
+/// A `Referer` is a URL of this server or another, so it gets the same path
+/// and query redaction as the request's own; one that does not parse is
+/// dropped whole.
+fn redact_referer(referer: &str) -> String {
+    let Ok(mut url) = url::Url::parse(referer) else {
+        return REDACTED.to_owned();
+    };
+    let path = redact_path(url.path());
+    let query = url.query().map(redact_query);
+    url.set_path(&path);
+    url.set_query(query.as_deref());
+    url.to_string()
+}
+
 fn redact_headers(headers: &HeaderMap) -> Value {
     let mut map = Map::new();
     for (name, value) in headers {
@@ -85,6 +101,8 @@ fn redact_headers(headers: &HeaderMap) -> Value {
             "authorization" | "cookie" | "set-cookie" | "x-api-key"
         ) {
             REDACTED.to_owned()
+        } else if name == "referer" {
+            redact_referer(value.to_str().unwrap_or_default())
         } else {
             value.to_str().map_or_else(
                 |_| String::from_utf8_lossy(value.as_bytes()).into_owned(),
@@ -233,10 +251,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn referer_is_redacted_like_the_request() {
+        for (referer, expected) in [
+            (
+                "https://m.example/stream/secret/Movie.mkv",
+                "https://m.example/stream/[REDACTED]",
+            ),
+            (
+                "https://m.example/auth/auto-login?token=secret&x=1",
+                "https://m.example/auth/auto-login?token=%5BREDACTED%5D&x=1",
+            ),
+            ("https://m.example/movies", "https://m.example/movies"),
+            ("/stream/secret/Movie.mkv", "[REDACTED]"),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::REFERER, referer.parse().unwrap());
+            assert_eq!(redact_headers(&headers)["referer"], expected);
+        }
+    }
+
+    #[test]
     fn redaction_matches_the_elixir_filter() {
         assert_eq!(
             redact_path("/calendar/feed/secret-token"),
             "/calendar/feed/[REDACTED]"
+        );
+        assert_eq!(
+            redact_path("/stream/secret-token/Movie.mkv"),
+            "/stream/[REDACTED]"
         );
         assert_eq!(
             redact_path("/api/v1/library/movies"),

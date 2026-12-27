@@ -15,6 +15,7 @@ use mydia_library::{FileRef, Library, PlayableFile};
 use uuid::Uuid;
 
 use super::playback::err;
+use crate::hls::access;
 use crate::hls::args::PlaylistMode as Mode;
 use crate::hls::manager::{HlsManager, HlsMode, SessionOpts};
 use crate::hls::plan;
@@ -245,10 +246,12 @@ impl SessionMutation {
             tracing::error!("no HLS session manager registered");
             return Err(failed());
         };
-        let info = manager.start(p, &file, opts).await.map_err(|error| {
-            tracing::error!(%error, "failed to start streaming session");
-            failed()
-        })?;
+        let info = access::start(&gql.state, &manager, p, &file, opts)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "failed to start streaming session");
+                failed()
+            })?;
         // As Elixir, every start is a play, also when the session was reused.
         publish_started(&gql.state.events, p.user_id, &file);
         let (playlist_mode, start) = match info.playlist_mode {

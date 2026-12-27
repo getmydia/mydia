@@ -1422,3 +1422,90 @@ async fn manual_grab_endpoint_creates_through_hook_and_maps_errors_and_validatio
         assert_eq!(response["error"]["code"], "internal");
     }
 }
+
+/// A guest may look, but gets no link: it would carry the indexer's API key.
+#[tokio::test]
+async fn manual_search_withholds_the_links_from_callers_who_may_not_grab() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        common::xml_response(
+            200,
+            torznab_xml(&[
+                ("The Matrix 1999 1080p WEB-DL x264", "one", 20),
+                ("The Matrix 1999 720p WEB-DL x264", "two", 10),
+            ]),
+        )
+    }))
+    .await;
+    let app = TestApp::new(backends()[0], TestHooks::default()).await;
+    app.create_jackett(&server.base, "Jackett").await;
+    let body = || Some(json!({"query": "The Matrix"}));
+    for token in ["guest-token", "readonly-token"] {
+        let (status, events) = app.manual_search_events(Some(token), body()).await;
+        assert_eq!(status, StatusCode::OK);
+        let sent = serde_json::to_string(&events).unwrap();
+        assert!(!sent.contains("example.test"), "{sent}");
+        let rows = events.last().unwrap()["response"]["results"].clone();
+        let id = |row: usize| rows[row]["result"]["download_url"].as_str().unwrap();
+        assert!(id(0).starts_with("release:"), "{rows}");
+        assert_ne!(id(0), id(1), "clients tell rows apart by it");
+    }
+    let (_, response) = app.call_manual_search(Some("user-token"), body()).await;
+    let link = response["results"][0]["result"]["download_url"].clone();
+    assert!(link.as_str().unwrap().starts_with("http"), "{response}");
+}
+
+/// `/search` lets a guest retry an indexer too, which sends the listed
+/// results back: without their links they still merge with the same release.
+#[tokio::test]
+async fn a_retry_merges_results_whose_links_were_withheld() {
+    let server = FakeServer::start(FakeServer::handler(|_| {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        common::xml_response(
+            200,
+            torznab_xml(&[
+                ("The Matrix 1999 1080p WEB-DL x264", "magnet", 20),
+                ("The Matrix 1999 720p WEB-DL x264", "file", 10),
+            ])
+            .replace(
+                "http://example.test/magnet.torrent",
+                &format!("magnet:?xt=urn:btih:{hash}&amp;tr=http://example.test/PASSKEY"),
+            ),
+        )
+    }))
+    .await;
+    let app = TestApp::new(backends()[0], TestHooks::default()).await;
+    app.create_jackett(&server.base, "Jackett").await;
+    let ids = |response: &Value| -> Vec<String> {
+        response["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["result"]["download_url"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (_, first) = app
+        .call_manual_search(Some("guest-token"), Some(json!({"query": "The Matrix"})))
+        .await;
+    assert!(!first.to_string().contains("example.test"), "{first}");
+    let mut known: Vec<Value> = first["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["result"].clone())
+        .collect();
+    // Listed with more seeders than the retry finds.
+    for result in &mut known {
+        result["seeders"] = json!(500);
+    }
+    assert_eq!(known.len(), 2, "{first}");
+    let (_, retried) = app
+        .call_manual_search(
+            Some("guest-token"),
+            Some(json!({"query": "The Matrix", "known_results": known})),
+        )
+        .await;
+    assert_eq!(ids(&retried), ids(&first));
+    for row in retried["results"].as_array().unwrap() {
+        assert_ne!(row["result"]["seeders"], 500, "{retried}");
+    }
+}

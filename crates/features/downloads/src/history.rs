@@ -19,6 +19,7 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::clients::debrid::WhenLimited;
+use crate::clients::helpers::redact_url;
 use crate::clients::{ClientError, adapter_for};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
@@ -191,6 +192,33 @@ pub(crate) fn basic_view(download: &downloads::Model) -> DownloadView {
     view
 }
 
+/// A release link as every signed-in user may read it. A magnet's trackers are
+/// left out: a private tracker's announce URL holds the passkey.
+pub(crate) fn public_link(link: &str) -> String {
+    match link.split_once('?') {
+        Some((scheme, query)) if scheme.eq_ignore_ascii_case("magnet:") => {
+            let shown: Vec<&str> = query
+                .split('&')
+                .filter(|pair| pair.starts_with("xt=") || pair.starts_with("dn="))
+                .collect();
+            format!("{scheme}?{}", shown.join("&"))
+        }
+        _ => redact_url(link),
+    }
+}
+
+/// The metadata as every signed-in user may read it: an indexer's guid is
+/// often its download link, API key or passkey included.
+pub(crate) fn public_metadata(metadata: &Value) -> Value {
+    let mut metadata = metadata.clone();
+    if let Some(guid) = metadata.get_mut("guid")
+        && let Some(raw) = guid.as_str()
+    {
+        *guid = Value::String(public_link(raw));
+    }
+    metadata
+}
+
 fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
     let path_mapping_suggestion =
         if download.import_failure_reason.as_deref() == Some("path_mapping_mismatch") {
@@ -213,10 +241,10 @@ fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
         episode_id: download.episode_id.as_ref().map(|id| id.0),
         title: download.title.clone(),
         indexer: download.indexer.clone(),
-        download_url: download.download_url.clone(),
+        download_url: download.download_url.as_deref().map(public_link),
         download_client: download.download_client.clone(),
         download_client_id: download.download_client_id.clone(),
-        metadata: metadata.clone(),
+        metadata: public_metadata(metadata),
         match_status: download.match_status.clone(),
         inserted_at: download.inserted_at.get(),
         updated_at: download.updated_at.get(),

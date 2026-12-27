@@ -143,7 +143,8 @@ fn decoded_key(raw: &str) -> String {
                 i += 1;
             }
             b'%' if i + 2 < bytes.len() => {
-                let hex = &raw[i + 1..i + 3];
+                // `get`: the two bytes may be part of a longer character.
+                let hex = raw.get(i + 1..i + 3).unwrap_or_default();
                 if let Ok(byte) = u8::from_str_radix(hex, 16) {
                     out.push(byte);
                     i += 3;

@@ -1324,11 +1324,17 @@ pub(crate) async fn retry_removal(
 )]
 pub(crate) async fn rematch_download(
     State(state): State<AppState>,
-    AtLeast(_): EditorUser,
+    AtLeast(principal): EditorUser,
     Path(id): Path<Uuid>,
     body: Option<Json<RematchDownloadRequest>>,
 ) -> Result<Json<RematchDownloadResponse>, ApiError> {
     let request = body.map(|Json(body)| body).unwrap_or_default();
+    if let Some(media_item_id) = request.media_item_id {
+        crate::matching_api::check_visible(&state, &principal, media_item_id).await?;
+    }
+    if let Some(episode_id) = request.episode_id {
+        crate::matching_api::check_episode_visible(&state, &principal, episode_id).await?;
+    }
     let outcome = service(&state)
         .rematch_imported_download(id, request.media_item_id, request.episode_id)
         .await?;

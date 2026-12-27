@@ -2,6 +2,7 @@
 //! answer through the host ([`P2pHandler`]).
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::StreamExt as _;
@@ -204,11 +205,39 @@ impl HlsSink for HlsResponder {
 }
 
 /// Writes `reply` on the stream: the header, then the body, then the end. A
-/// peer that went away is logged, never an error.
-pub(crate) async fn write(mut sink: impl HlsSink, reply: HlsReply) {
-    if let Err(error) = sink.send_header(reply.header).await {
-        tracing::debug!("Failed to send HLS header: {error}");
-        return;
+/// peer that went away is logged, never an error. One that does not read is
+/// given up on, which resets the stream: a short answer, which is all a peer
+/// without a valid token gets, within [`SHORT_REPLY_TIMEOUT`], and a stream's
+/// header within [`HEADER_TIMEOUT`].
+pub(crate) async fn write(sink: impl HlsSink, reply: HlsReply) {
+    if matches!(reply.body, HlsBody::Bytes(_)) {
+        let sent = tokio::time::timeout(SHORT_REPLY_TIMEOUT, write_reply(sink, reply));
+        if sent.await.is_err() {
+            tracing::debug!("The peer does not read its HLS stream, giving up on it");
+        }
+    } else {
+        write_reply(sink, reply).await;
+    }
+}
+
+/// How long a whole short reply (an error) may take to be read.
+const SHORT_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long a stream's header may take to be read. Longer: another stream the
+/// player has paused can hold up the connection.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+
+async fn write_reply(mut sink: impl HlsSink, reply: HlsReply) {
+    match tokio::time::timeout(HEADER_TIMEOUT, sink.send_header(reply.header)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::debug!("Failed to send HLS header: {error}");
+            return;
+        }
+        Err(_) => {
+            tracing::debug!("The peer does not read its HLS stream, giving up on it");
+            return;
+        }
     }
     let result = match reply.body {
         // An empty chunk is skipped by the core.
@@ -259,4 +288,48 @@ async fn stream_storage(
         }
     }
     sink.finish().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A peer that never reads: every write waits for good.
+    struct Unread;
+
+    #[async_trait]
+    impl HlsSink for Unread {
+        async fn send_header(&mut self, _header: HlsResponseHeader) -> Result<(), String> {
+            std::future::pending().await
+        }
+        async fn send_chunk(&mut self, _data: &[u8]) -> Result<(), String> {
+            std::future::pending().await
+        }
+        async fn stream_file_range(self, _: String, _: u64, _: u64) -> Result<(), String> {
+            std::future::pending().await
+        }
+        async fn finish(self) -> Result<(), String> {
+            std::future::pending().await
+        }
+    }
+
+    /// Else each such stream would hold one of the host's slots for good.
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_that_never_reads_is_given_up_on() {
+        let refusal = super::super::hls::error(401, "Unauthorized");
+        let file = HlsReply {
+            header: refusal.header.clone(),
+            body: HlsBody::File {
+                path: PathBuf::from("movie.mkv"),
+                offset: 0,
+                length: 1,
+            },
+        };
+        for (reply, limit) in [(refusal, SHORT_REPLY_TIMEOUT), (file, HEADER_TIMEOUT)] {
+            let limit = limit + Duration::from_secs(1);
+            tokio::time::timeout(limit, write(Unread, reply))
+                .await
+                .expect("still waiting on the peer");
+        }
+    }
 }

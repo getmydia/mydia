@@ -1058,3 +1058,16 @@ async fn redis_hung_after_warm_up_pairing_falls_back_fast() {
     server.cmd(&["CLIENT", "PAUSE", "6000", "ALL"]).await;
     pairing_answers_from_memory(&pairing).await;
 }
+
+#[tokio::test]
+async fn an_oversized_node_addr_is_refused() {
+    let relay = TestRelay::new().await;
+    let body = |size: usize| {
+        let addr = serde_json::to_string(&"x".repeat(size)).unwrap();
+        serde_json::json!({"node_addr": addr})
+    };
+    let resp = post_claim(&relay, body(9000)).await;
+    assert_eq!(resp.status, StatusCode::BAD_REQUEST);
+    let resp = post_claim(&relay, body(1000)).await;
+    assert!(resp.status.is_success());
+}

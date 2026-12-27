@@ -115,8 +115,13 @@ async fn watch_providers(
 
 /// A decoded path parameter as it is written into the TMDB URL: reserved
 /// characters that would end the path (`?`, `#`) or are not URL safe are
-/// escaped; `/` stays, as in Elixir's string interpolation.
+/// escaped. So is `/`, and `.` and `..` become `_`, unlike in Elixir's string
+/// interpolation: they would lead out of the route to any other endpoint of
+/// the upstream, with the relay's credentials.
 pub(crate) fn segment(value: &str) -> String {
+    if matches!(value, "." | "..") {
+        return "_".to_owned();
+    }
     let mut out = String::with_capacity(value.len());
     for b in value.bytes() {
         match b {
@@ -127,7 +132,6 @@ pub(crate) fn segment(value: &str) -> String {
             | b'.'
             | b'_'
             | b'~'
-            | b'/'
             | b':'
             | b'@'
             | b'!'

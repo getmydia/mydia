@@ -41,7 +41,7 @@ use crate::crypto::limiter::RateLimiter;
 use crate::crypto::totp::{self, Code};
 use crate::crypto::{api_key, password};
 use crate::entities::{api_keys, user_recovery_codes, users};
-use crate::hooks::DeviceDirectory;
+use crate::hooks::{DeviceDirectory, DeviceStatus};
 use crate::oidc::{OidcService, OidcTransport};
 use crate::settings;
 use crate::users::{role_of, verify_password};
@@ -68,6 +68,9 @@ const KEY_MAX: u32 = 10;
 const ARGON2_CONCURRENCY: usize = 4;
 pub(crate) static ARGON2_PERMITS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(ARGON2_CONCURRENCY);
+/// Device-token refreshes verified at once. Apart from [`ARGON2_PERMITS`]:
+/// anyone may send one, and a burst must not hold up API-key clients.
+pub(crate) static REFRESH_PERMITS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 /// Longest username bucket key kept verbatim; longer ones are hashed so an
 /// attacker cannot grow the limiter with huge keys.
@@ -593,11 +596,32 @@ impl AccountsAuthenticator {
             .device_id
             .as_deref()
             .and_then(|id| Uuid::parse_str(id).ok());
+        if let Some(device_id) = device_id {
+            self.check_token_device(device_id, user_id).await?;
+        }
         let principal = self.principal(user_id, method).await.map_err(|error| {
             tracing::error!(%error, "could not load the token's user");
             AuthFailure::Internal
         })?;
         Ok(principal.map(|p| p.with_device(device_id)))
+    }
+
+    /// Refuses an access token whose device was revoked or removed, so
+    /// revoking a lost device ends its API access at once and not when the
+    /// 30-day token expires (Elixir keeps serving it). Without a
+    /// `DeviceDirectory` there are no devices to check.
+    async fn check_token_device(&self, device_id: Uuid, user_id: Uuid) -> Result<(), AuthFailure> {
+        let Some(devices) = self.devices() else {
+            return Ok(());
+        };
+        match devices.device_status(device_id, user_id).await {
+            Ok(DeviceStatus::Active) => Ok(()),
+            Ok(DeviceStatus::Revoked | DeviceStatus::NotFound) => Err(AuthFailure::InvalidToken),
+            Err(error) => {
+                tracing::error!(%error, "could not check an access token's device");
+                Err(AuthFailure::Internal)
+            }
+        }
     }
 
     async fn principal_from_api_key(

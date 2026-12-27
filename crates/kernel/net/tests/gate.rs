@@ -37,6 +37,12 @@ fn public_and_private_ip_classification_matches_elixir() {
         "fe80::1",
         "::ffff:169.254.169.254",
         "64:ff9b::a9fe:a9fe",
+        // Not in Elixir's list: addresses a transition router unwraps.
+        "::127.0.0.1",
+        "64:ff9b:1::a00:1",
+        "2002:7f00:1::",
+        "2001:0:4136:e378::1",
+        "fec0::1",
     ] {
         assert!(!public_ip(ip(text)), "{text}");
     }

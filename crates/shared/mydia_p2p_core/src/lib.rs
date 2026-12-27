@@ -58,6 +58,23 @@ pub enum MydiaRequest {
     PeerFiles(PeerFilesRequest),
 }
 
+impl MydiaRequest {
+    /// The variant's name, for logs.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::Ping => "Ping",
+            Self::Pairing(_) => "Pairing",
+            Self::ReadMedia(_) => "ReadMedia",
+            Self::GraphQL(_) => "GraphQL",
+            Self::HlsStream(_) => "HlsStream",
+            Self::Custom(_) => "Custom",
+            Self::RemoteControl(_) => "RemoteControl",
+            Self::PeerSync(_) => "PeerSync",
+            Self::PeerFiles(_) => "PeerFiles",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PairingRequest {
     pub claim_code: String,

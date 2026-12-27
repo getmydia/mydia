@@ -48,6 +48,7 @@ use crate::candidates::{self, Candidate, ResolveError, StreamingMetadata};
 use crate::compat::{self, Decision};
 use crate::direct::{self, DirectSessions, SessionStart};
 use crate::error::StreamingError;
+use crate::hls::access::{self, still_allowed};
 use crate::hls::audio;
 use crate::hls::manager::{HlsManager, HlsMode, SessionOpts};
 use crate::hls::plan::StreamPlan;
@@ -331,27 +332,6 @@ fn device_profile(headers: &HeaderMap) -> DeviceProfile {
     )
 }
 
-/// The remux access re-check (`recheck_remux_access/2`): the user as they
-/// are now (a deleted user is gone) against the file with their current
-/// restrictions. A failed lookup keeps the stream running.
-async fn still_allowed(state: &AppState, user_id: Uuid, file_id: Uuid) -> bool {
-    let Some(auth) = state.services.get::<dyn Authenticator>() else {
-        return true;
-    };
-    let principal = match auth.stream_link(user_id).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return false,
-        Err(_) => return true,
-    };
-    match Library::from_state(state)
-        .playable_file(&principal, FileRef::File(file_id))
-        .await
-    {
-        Err(LibraryError::NotFound | LibraryError::NoFiles) => false,
-        Ok(_) | Err(_) => true,
-    }
-}
-
 /// `HLS_COPY` / `TRANSCODE` (`start_hls_session/4`): starts or reuses the
 /// viewer's windowed session and redirects to its playlist, or answers
 /// `{hls_url, duration}` for `?resolve=json`.
@@ -385,7 +365,7 @@ async fn hls_session(
         audio_override: (!preferred.is_empty()).then_some(preferred),
         ..SessionOpts::default()
     };
-    let info = match manager.start(p, file, opts).await {
+    let info = match access::start(state, &manager, p, file, opts).await {
         Ok(info) => info,
         Err(StreamingError::MediaFileNotFound) => {
             return direct::error(StatusCode::NOT_FOUND, "Media file not found");

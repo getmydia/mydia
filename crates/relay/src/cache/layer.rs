@@ -86,7 +86,11 @@ enum Plan {
 
 fn plan(req: &Request, path: &str) -> Option<Plan> {
     if req.method() == Method::GET {
-        if SKIPPED_GETS.contains(&path) || SKIPPED_GET_PREFIXES.iter().any(|p| path.starts_with(p))
+        // The path the router matches: `//backup/v1/..` reaches the backup
+        // routes too, and its answer is as private.
+        let routed = req.uri().path();
+        if SKIPPED_GETS.contains(&routed)
+            || SKIPPED_GET_PREFIXES.iter().any(|p| routed.starts_with(p))
         {
             return None;
         }

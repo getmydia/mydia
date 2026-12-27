@@ -114,7 +114,7 @@ pub(crate) fn sanitize_filename(name: &str) -> String {
     static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\/\\]").expect("static"));
     let s = INVALID.replace_all(name, "");
     let s = SLASH.replace_all(&s, "-");
-    s.trim().to_owned()
+    crate::maintenance::organizer::plain_name(s.trim())
 }
 
 #[expect(clippy::expect_used, reason = "static regex is valid")]

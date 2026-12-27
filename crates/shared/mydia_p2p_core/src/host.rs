@@ -509,7 +509,7 @@ async fn run(
             #[cfg(feature = "host")]
             let router = iroh::protocol::Router::builder(node.endpoint.clone())
                 .incoming_filter(crate::serve::ignore_stray_packets())
-                .accept(ALPN, crate::serve::Handler(node.clone()))
+                .accept(ALPN, crate::serve::Handler::new(node.clone()))
                 .spawn();
             phase.send_replace(Phase::Running {
                 node: node.clone(),

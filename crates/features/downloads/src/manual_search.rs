@@ -19,6 +19,7 @@ use crate::blacklist::{
 };
 use crate::entities::{downloads, release_blacklist};
 use crate::error::DownloadsError;
+use crate::history::{public_link, public_metadata};
 use crate::service::Downloads;
 
 /// `DownloadsFeature`'s manual-search context hook over `downloads` and
@@ -304,12 +305,12 @@ impl ManualSearchDownloads for DownloadsManualSearch {
             .into_iter()
             .map(|row| {
                 let status = blocking_status(&row);
-                let metadata = download_metadata(&row);
+                let metadata = public_metadata(&download_metadata(&row));
                 BlockingDownload {
                     id: row.id.0,
                     title: row.title,
                     indexer: row.indexer,
-                    download_url: row.download_url,
+                    download_url: row.download_url.as_deref().map(public_link),
                     media_item_id: row.media_item_id.map(|id| id.0),
                     episode_id: row.episode_id.map(|id| id.0),
                     library_path_id: row.library_path_id.map(|id| id.0),

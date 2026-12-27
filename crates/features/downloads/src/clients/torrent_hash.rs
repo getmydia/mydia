@@ -152,7 +152,7 @@ fn top_level_keys(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
             b'e' => return Some(keys),
             b'0'..=b'9' => {
                 let (key, next) = parse_bencode_string(bytes, pos)?;
-                let value_end = skip_bencode_value(bytes, next)?;
+                let value_end = skip_bencode_value(bytes, next, 0)?;
                 keys.push(key);
                 pos = value_end;
             }
@@ -258,7 +258,7 @@ fn hash_from_file(bytes: &[u8]) -> Result<[u8; 20], ClientError> {
             return Err(ClientError::invalid_torrent("Malformed torrent dictionary"));
         };
         let start = next;
-        let end = skip_bencode_value(bytes, start)
+        let end = skip_bencode_value(bytes, start, 0)
             .ok_or_else(|| ClientError::invalid_torrent("Malformed torrent value"))?;
         if key == b"info" {
             info = Some((start, end));
@@ -295,7 +295,17 @@ fn parse_bencode_string(bytes: &[u8], pos: usize) -> Option<(Vec<u8>, usize)> {
     Some((bytes[start..end].to_vec(), end))
 }
 
-fn skip_bencode_value(bytes: &[u8], pos: usize) -> Option<usize> {
+/// How deep lists and dictionaries may nest in a torrent file. Real files
+/// need under ten levels (v2 file trees one per folder); without a limit a
+/// body of `l`s overflows the stack, which aborts the whole server.
+const MAX_BENCODE_DEPTH: usize = 128;
+
+/// The position after the value at `pos`; `None` when it is malformed, not
+/// terminated or nested too deeply.
+fn skip_bencode_value(bytes: &[u8], pos: usize, depth: usize) -> Option<usize> {
+    if depth > MAX_BENCODE_DEPTH {
+        return None;
+    }
     match *bytes.get(pos)? {
         b'i' => {
             let end = bytes[pos + 1..].iter().position(|b| *b == b'e')? + pos + 1;
@@ -303,16 +313,16 @@ fn skip_bencode_value(bytes: &[u8], pos: usize) -> Option<usize> {
         }
         b'l' => {
             let mut cursor = pos + 1;
-            while cursor < bytes.len() && bytes[cursor] != b'e' {
-                cursor = skip_bencode_value(bytes, cursor)?;
+            while *bytes.get(cursor)? != b'e' {
+                cursor = skip_bencode_value(bytes, cursor, depth + 1)?;
             }
             Some(cursor + 1)
         }
         b'd' => {
             let mut cursor = pos + 1;
-            while cursor < bytes.len() && bytes[cursor] != b'e' {
+            while *bytes.get(cursor)? != b'e' {
                 let (_, next) = parse_bencode_string(bytes, cursor)?;
-                cursor = skip_bencode_value(bytes, next)?;
+                cursor = skip_bencode_value(bytes, next, depth + 1)?;
             }
             Some(cursor + 1)
         }
@@ -369,6 +379,19 @@ mod tests {
         let base32 = "AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH";
         let magnet = format!("magnet:?xt=urn:btih:{base32}");
         assert_eq!(extract_magnet(&magnet, true).unwrap(), hex);
+    }
+
+    #[test]
+    fn hostile_bencode_is_refused() {
+        // Deep nesting would overflow the stack and abort the process.
+        for open in ["l", "d1:a"] {
+            let body = format!("d4:info{}", open.repeat(2_000_000));
+            assert!(hash_from_file(body.as_bytes()).is_err());
+        }
+        // A container that never ends.
+        for body in ["d4:infol", "d4:infod", "d4:infod4:name1:a"] {
+            assert!(hash_from_file(body.as_bytes()).is_err(), "{body}");
+        }
     }
 
     #[test]

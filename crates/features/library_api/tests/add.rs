@@ -996,3 +996,54 @@ async fn rest_add_movie_without_library_picks_franchise_library() {
         );
     }
 }
+
+/// `Media.ItemWrites.authorize_write/2`: a restricted editor may not add a
+/// title its own library would hide from it, nor learn that it is there.
+#[tokio::test]
+async fn rest_add_refuses_a_title_outside_the_callers_restrictions() {
+    let relay = mock_relay(|path, _| match path {
+        "/tmdb/movies/900" => (200, tmdb_movie_body(900, "Harbor Lights")),
+        "/tmdb/tv/shows/950" => (200, tmdb_tv_body(950, "Harbor Tales")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, &[("METADATA_RELAY_URL", relay.as_str())]).await;
+        let kid = app.create_user("kid", Role::User).await;
+        app.create_user("editor", Role::User).await;
+        // By category, then by age: an unrated title is out of bounds.
+        for (categories, max_age) in [(vec!["cartoon_movie".to_owned()], None), (vec![], Some(12))]
+        {
+            app.accounts()
+                .set_restrictions(kid, categories, max_age)
+                .await
+                .unwrap();
+            let cookie = app.login("kid").await;
+            let (status, body, _) = app
+                .json(
+                    "/api/v1/library/add/movie",
+                    json!({"tmdb_id": 900}),
+                    Some(&cookie),
+                )
+                .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{backend:?}: {body}");
+            assert_eq!(
+                body["error"]["message"],
+                "This title is outside what your account is allowed to access."
+            );
+        }
+
+        // Nothing was added, so another editor creates it; the kid's answer
+        // does not change.
+        let editor = app.login("editor").await;
+        let add = json!({"tmdb_id": 900});
+        let (status, body, _) = app
+            .json("/api/v1/library/add/movie", add.clone(), Some(&editor))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {body}");
+        let kid = app.login("kid").await;
+        let (status, body, _) = app.json("/api/v1/library/add/movie", add, Some(&kid)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{backend:?}: {body}");
+        assert!(!body.to_string().contains("Harbor Lights"));
+    }
+}

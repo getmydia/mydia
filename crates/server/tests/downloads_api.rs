@@ -1075,6 +1075,60 @@ async fn client_summary_reports_page_fields() {
     }
 }
 
+/// Everyone signed in may list downloads, but not read the indexer's API key
+/// or passkey out of their links.
+#[tokio::test]
+async fn download_links_are_redacted() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let guest = app.session("gina", Role::Guest).await;
+        let link = "http://prowlarr:9696/1/download?apikey=SECRETKEY&file=Movie";
+        let row = app
+            .downloads()
+            .create_download(NewDownload {
+                title: "Movie".to_owned(),
+                download_url: Some(link.to_owned()),
+                metadata: Some(json!({"guid": link, "size": 5})),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        app.downloads()
+            .create_download(NewDownload {
+                title: "Magnet".to_owned(),
+                download_url: Some(
+                    "magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Ft.test%2FSECRETKEY%2Fannounce"
+                        .to_owned(),
+                ),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        for path in [
+            "/api/v1/downloads".to_owned(),
+            "/api/v1/downloads/history".to_owned(),
+            format!("/api/v1/downloads/{}", row.id.0),
+        ] {
+            let reply = app.call("GET", &path, None, &guest).await;
+            assert_eq!(reply.status, StatusCode::OK, "{path}: {}", reply.body);
+            assert!(
+                !reply.body.to_string().contains("SECRETKEY"),
+                "{path}: {}",
+                reply.body
+            );
+        }
+        // The row keeps the link: a regrab needs it.
+        let row = app
+            .downloads()
+            .get_download(row.id.0)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.download_url.as_deref(), Some(link));
+        assert!(row.metadata.unwrap().contains(link));
+    }
+}
+
 /// Elixir's `authorize_manage_downloads` (`can_update_media?`) admits only the
 /// `user` and `admin` roles: guests and readonly users get 403 on every queue
 /// mutation, and the row is untouched.
@@ -1591,5 +1645,44 @@ async fn an_items_downloads_include_those_of_its_episodes() {
         assert_eq!(rows[1]["in_client"], false);
 
         assert_eq!(list(Uuid::new_v4()).await.status, StatusCode::NOT_FOUND);
+    }
+}
+
+/// A restricted editor cannot point a download at a title it may not see.
+#[tokio::test]
+async fn rematch_refuses_a_hidden_title() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let kid = app.session("kid", Role::User).await;
+        let accounts = Accounts::new(
+            app.state.db.clone(),
+            app.state.clock.clone(),
+            app.state.events.clone(),
+        );
+        let me = app.call("GET", "/api/v1/accounts/me", None, &kid).await;
+        let id = Uuid::parse_str(me.body["id"].as_str().unwrap()).unwrap();
+        accounts
+            .set_restrictions(id, vec!["tv_show".to_owned()], None)
+            .await
+            .unwrap();
+        let movie = Uuid::new_v4();
+        execute_all(
+            &app.state.db,
+            &[&format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Hidden', 'movie', '{TS}', '{TS}')"
+            )],
+        )
+        .await;
+        let path = format!("/api/v1/downloads/{}/rematch", Uuid::new_v4());
+        let reply = app
+            .call("POST", &path, Some(json!({"media_item_id": movie})), &kid)
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{}", reply.body);
+        assert!(
+            reply.body.to_string().contains("Library item"),
+            "{}",
+            reply.body
+        );
     }
 }
