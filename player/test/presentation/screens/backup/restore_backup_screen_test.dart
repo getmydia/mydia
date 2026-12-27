@@ -96,7 +96,8 @@ void main() {
 
     expect(
       find.text(
-        "That isn't a recovery key. It has 52 letters and digits in groups of four.",
+        "That isn't a backup code. It has 16 letters and digits in groups of "
+        'four. A 52-character recovery key from an older version works too.',
       ),
       findsOneWidget,
     );
@@ -117,7 +118,7 @@ void main() {
       until: () => find.byKey(const Key('restore-error')).evaluate().isNotEmpty,
     );
 
-    expect(find.text('No backup matches this key'), findsOneWidget);
+    expect(find.text('No backup matches this code'), findsOneWidget);
   });
 
   testWidgets('the summary shows before Restore, which then restores', (
@@ -225,7 +226,7 @@ void main() {
       expect(find.byKey(const Key('restore-entry-key')), findsOneWidget);
       expect(find.text('Restore from iCloud'), findsOneWidget);
       expect(find.text('Restore from Google Drive'), findsOneWidget);
-      expect(find.text('Restore with a recovery key'), findsOneWidget);
+      expect(find.text('Restore with a backup code'), findsOneWidget);
       expect(find.byKey(const Key('restore-key-field')), findsNothing);
 
       await _pumpCloud(

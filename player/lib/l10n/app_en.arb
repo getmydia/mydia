@@ -2962,7 +2962,7 @@
   "@backupSectionTitle": {
     "description": "Header of the end-to-end encrypted cloud backup section on the Servers & devices screen."
   },
-  "backupSectionHint": "Encrypted on this device. Only your devices and your recovery key can read it.",
+  "backupSectionHint": "Encrypted on this device. Only your devices and your backup code can read it.",
   "@backupSectionHint": {
     "description": "Hint under the Backup & sync header explaining who can read the cloud backup."
   },
@@ -3058,9 +3058,9 @@
       }
     }
   },
-  "backupRemoveMemberBody": "It stops backing up and can no longer read the backup. This also replaces your recovery key: the old key stops working, so save the new one shown next. What the device already has stays on it.",
+  "backupRemoveMemberBody": "It stops backing up and can no longer read the backup. This also replaces your backup code: the old code stops working, so save the new one shown next. What the device already has stays on it.",
   "@backupRemoveMemberBody": {
-    "description": "Body of the confirmation before removing another device from the cloud backup. Removing a device always replaces the recovery key too."
+    "description": "Body of the confirmation before removing another device from the cloud backup. Removing a device always replaces the backup code too."
   },
   "backupPendingRemoval": "{device} was removed from your devices but can still read your backup",
   "@backupPendingRemoval": {
@@ -3071,41 +3071,41 @@
       }
     }
   },
-  "backupKeyReplacedNotice": "This key replaces your old recovery key, which no longer works. Save it before you close this.",
+  "backupKeyReplacedNotice": "This code replaces your old backup code, which no longer works. Save it before you close this.",
   "@backupKeyReplacedNotice": {
-    "description": "Shown above a new recovery key right after removing a device or generating a new key."
+    "description": "Shown above a new backup code right after removing a device or generating a new code."
   },
-  "backupShowRecoveryKey": "Show recovery key",
+  "backupShowRecoveryKey": "Show backup code",
   "@backupShowRecoveryKey": {
-    "description": "Button that shows the backup recovery key again."
+    "description": "Button that shows the backup code again."
   },
-  "backupRegenerateKey": "Generate a new recovery key",
+  "backupRegenerateKey": "Generate a new backup code",
   "@backupRegenerateKey": {
-    "description": "Button that replaces the backup recovery key."
+    "description": "Button that replaces the backup code."
   },
-  "backupRegenerateConfirmTitle": "Generate a new recovery key?",
+  "backupRegenerateConfirmTitle": "Generate a new backup code?",
   "@backupRegenerateConfirmTitle": {
-    "description": "Title of the confirmation before replacing the backup recovery key."
+    "description": "Title of the confirmation before replacing the backup code."
   },
-  "backupRegenerateConfirmBody": "The old key stops working at once. Save the new one before you close it.",
+  "backupRegenerateConfirmBody": "The old code stops working at once. Save the new one before you close it.",
   "@backupRegenerateConfirmBody": {
-    "description": "Body of the confirmation before replacing the backup recovery key."
+    "description": "Body of the confirmation before replacing the backup code."
   },
-  "backupNoKeyOnDevice": "This device joined by pairing, so it doesn't hold the recovery key. If you lost it, generate a new one here.",
+  "backupNoKeyOnDevice": "This device joined by pairing, so it doesn't hold the backup code. If you lost it, generate a new one here.",
   "@backupNoKeyOnDevice": {
-    "description": "Shown instead of 'Show recovery key' on a device that joined the backup by pairing."
+    "description": "Shown instead of 'Show backup code' on a device that joined the backup by pairing."
   },
-  "backupKeyMismatch": "The recovery key on this device no longer works. It was replaced on another device.",
+  "backupKeyMismatch": "The backup code on this device no longer works. It was replaced on another device.",
   "@backupKeyMismatch": {
-    "description": "Warning that the recovery key this device keeps is no longer the backup's key."
+    "description": "Warning that the backup code this device keeps is no longer the backup's key."
   },
-  "backupUnsavedKey": "Your recovery key was replaced. Save the new one.",
+  "backupUnsavedKey": "Your backup code was replaced. Save the new one.",
   "@backupUnsavedKey": {
-    "description": "Backup & sync row shown when a new recovery key replaced the old one but the user never pressed Done on the sheet showing it (for example, the app closed first)."
+    "description": "Backup & sync row shown when a new backup code replaced the old one but the user never pressed Done on the sheet showing it (for example, the app closed first)."
   },
   "backupUnsavedKeyShow": "Show",
   "@backupUnsavedKeyShow": {
-    "description": "Button on the unsaved recovery key row that opens the sheet showing the new key."
+    "description": "Button on the unsaved backup code row that opens the sheet showing the new code."
   },
   "backupDelete": "Delete cloud backup",
   "@backupDelete": {
@@ -3137,7 +3137,7 @@
   },
   "backupManage": "Manage backup",
   "@backupManage": {
-    "description": "Row in the Backup & sync section that expands to show the devices in the backup, the recovery key, moving and deleting the backup."
+    "description": "Row in the Backup & sync section that expands to show the devices in the backup, the backup code, moving and deleting the backup."
   },
   "backupManageDevices": "{count, plural, one{{count} device} other{{count} devices}}",
   "@backupManageDevices": {
@@ -3172,69 +3172,69 @@
   "@backupVaultChoiceOpen": {
     "description": "Button that opens the dialog asking which backup to keep."
   },
-  "backupKeySheetTitle": "Your recovery key",
+  "backupKeySheetTitle": "Your backup code",
   "@backupKeySheetTitle": {
-    "description": "Title of the sheet that shows the backup recovery key."
+    "description": "Title of the sheet that shows the backup code."
   },
-  "backupKeySheetBody": "Anyone with this key can read your backup. Keep it somewhere safe, away from this device. You need it to restore on a new install.",
+  "backupKeySheetBody": "Anyone with this code can read your backup. Keep it somewhere safe, away from this device. You need it to restore on a new install.",
   "@backupKeySheetBody": {
-    "description": "Explanation on the recovery key sheet."
+    "description": "Explanation on the backup code sheet."
   },
-  "backupKeyCopied": "Recovery key copied. Keep it somewhere safe, like a password manager.",
+  "backupKeyCopied": "Backup code copied. Keep it somewhere safe, like a password manager.",
   "@backupKeyCopied": {
-    "description": "Toast after copying the recovery key."
+    "description": "Toast after copying the backup code."
   },
   "backupKeySave": "Save as file",
   "@backupKeySave": {
-    "description": "Button that saves the recovery key to a text file, for printing or storing."
+    "description": "Button that saves the backup code to a text file, for printing or storing."
   },
-  "backupKeyFileName": "mydia-recovery-key.txt",
+  "backupKeyFileName": "mydia-backup-code.txt",
   "@backupKeyFileName": {
-    "description": "Suggested file name when saving the recovery key."
+    "description": "Suggested file name when saving the backup code."
   },
-  "backupKeySavedCheckbox": "I saved my recovery key somewhere safe",
+  "backupKeySavedCheckbox": "I saved my backup code somewhere safe",
   "@backupKeySavedCheckbox": {
-    "description": "Checkbox under a new recovery key. Turning backup on stays disabled until it is ticked."
+    "description": "Checkbox under a new backup code. Turning backup on stays disabled until it is ticked."
   },
   "backupKeyConfirmButton": "Turn on backup",
   "@backupKeyConfirmButton": {
-    "description": "Button that turns the backup on once a group of the recovery key was typed back."
+    "description": "Button that turns the backup on once the viewer ticked that they saved the code."
   },
-  "backupEnableFailedNewKey": "Backup didn't turn on. This is a new key: save it before you try again.",
+  "backupEnableFailedNewKey": "Backup didn't turn on. This is a new code: save it before you try again.",
   "@backupEnableFailedNewKey": {
-    "description": "Shown on the recovery key sheet after turning backup on failed and a new key was made."
+    "description": "Shown on the backup code sheet after turning backup on failed and a new code was made."
   },
   "backupRestoreTitle": "Restore from backup",
   "@backupRestoreTitle": {
     "description": "Title of the restore screen, and of the entries on the add-server screens that open it."
   },
-  "backupRestoreSubtitle": "Bring back your servers and watch history with your recovery key",
+  "backupRestoreSubtitle": "Bring back your servers and watch history with your backup code",
   "@backupRestoreSubtitle": {
     "description": "Subtitle of the 'Restore from backup' entry on the add-server screen."
   },
-  "backupRestoreIntro": "Enter the recovery key you saved when you turned on backup.",
+  "backupRestoreIntro": "Enter the backup code you saved when you turned on backup. An older recovery key works too.",
   "@backupRestoreIntro": {
     "description": "Explanation at the top of the restore screen."
   },
-  "backupRestoreKeyLabel": "Recovery key",
+  "backupRestoreKeyLabel": "Backup code",
   "@backupRestoreKeyLabel": {
-    "description": "Label of the field where the recovery key is entered."
+    "description": "Label of the field where the backup code is entered."
   },
   "backupRestoreScan": "Scan QR code",
   "@backupRestoreScan": {
-    "description": "Button that scans the recovery key's QR code with the camera."
+    "description": "Button that scans the backup code's QR code with the camera."
   },
   "backupRestoreFind": "Find backup",
   "@backupRestoreFind": {
-    "description": "Button that looks up the backup for the entered recovery key."
+    "description": "Button that looks up the backup for the entered backup code."
   },
-  "backupRestoreMalformed": "That isn't a recovery key. It has 52 letters and digits in groups of four.",
+  "backupRestoreMalformed": "That isn't a backup code. It has 16 letters and digits in groups of four. A 52-character recovery key from an older version works too.",
   "@backupRestoreMalformed": {
-    "description": "Error under the recovery key field when the text is not a recovery key."
+    "description": "Error under the backup code field when the text is not a backup code."
   },
-  "backupRestoreNotFound": "No backup matches this key",
+  "backupRestoreNotFound": "No backup matches this code",
   "@backupRestoreNotFound": {
-    "description": "Error when no backup exists for the entered recovery key."
+    "description": "Error when no backup exists for the entered backup code."
   },
   "backupRestoreSummary": "{sources, plural, one{{sources} source} other{{sources} sources}}, {records, plural, one{{records} watch record} other{{records} watch records}}, from {devices, plural, one{{devices} device} other{{devices} devices}}",
   "@backupRestoreSummary": {
@@ -3319,7 +3319,7 @@
   "@backupStoreGoogleDrivePrivacy": {
     "description": "Under Google Drive in the backup store picker: who can read the backup."
   },
-  "backupStoreRelayPrivacy": "Only your devices can read it. Keep the recovery key safe.",
+  "backupStoreRelayPrivacy": "Only your devices can read it. Keep the backup code safe.",
   "@backupStoreRelayPrivacy": {
     "description": "Under the Mydia relay in the backup store picker: who can read the backup."
   },
@@ -3469,9 +3469,9 @@
   "@restoreFromGoogleDrive": {
     "description": "Button that restores the backup kept in Google Drive."
   },
-  "restoreWithRecoveryKey": "Restore with a recovery key",
+  "restoreWithRecoveryKey": "Restore with a backup code",
   "@restoreWithRecoveryKey": {
-    "description": "Button that restores the Mydia relay backup with its recovery key."
+    "description": "Button that restores the Mydia relay backup with its backup code."
   },
   "restoreNothingToApply": "Nothing could be read from this backup.",
   "@restoreNothingToApply": {

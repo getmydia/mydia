@@ -131,6 +131,7 @@ void _fake(String name, Future<void> Function(_Rig rig) body) {
         () => DateTime.fromMillisecondsSinceEpoch(
           _t0 + async.elapsed.inMilliseconds,
         ),
+        fakeTime: true,
       );
       var done = false;
       Object? error;
@@ -163,9 +164,13 @@ void _fake(String name, Future<void> Function(_Rig rig) body) {
 }
 
 class _Rig {
-  _Rig(this.clock);
+  _Rig(this.clock, {this.fakeTime = false});
 
   final DateTime Function() clock;
+
+  /// A backup code is stretched in an isolate, which never answers in fake
+  /// time, so [enabled] then uses a 32 byte key: those are not stretched.
+  final bool fakeTime;
   final relay = FakeBackupRelay();
   (Duration, Completer<void>)? _advance;
 
@@ -194,7 +199,9 @@ class _Rig {
     for (final w in watched) {
       await d.watch(w);
     }
-    final key = await d.service.prepareEnable();
+    final key = fakeTime
+        ? RecoveryKey.fromBytes(randomVaultKey())
+        : await d.service.prepareEnable();
     await d.service.confirmEnable(key);
     return (d, key);
   }
@@ -301,6 +308,21 @@ void main() {
         b.service.previewRestore(RecoveryKey.generate().display),
         _throwsRelay(BackupRelayError.notFound),
       );
+    });
+
+    test('a backup made with a 52 character recovery key restores', () async {
+      final a = rig.device('Living Room TV');
+      await a.service.start();
+      await a.watch('tmdb:movie:1');
+      final old = RecoveryKey.fromBytes(List.generate(32, (i) => i));
+      await a.service.confirmEnable(old);
+
+      final b = await rig.joined('Laptop', old);
+      expect(b.service.enabled, isTrue);
+      expect((await b.state())!.recoveryKeyText, old.display);
+      // The key it was restored with is still the vault's.
+      await b.service.poll();
+      expect(b.service.recoveryKeyMismatch.value, isFalse);
     });
 
     test('a relay without /backup/v1 is Unavailable', () async {

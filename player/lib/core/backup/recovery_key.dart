@@ -3,28 +3,68 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
+import 'package:flutter/foundation.dart' show compute;
 
 const _alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const _keyLength = 32;
-const _textLength = 52;
 
-/// A 32 byte recovery secret with a single canonical Crockford base32 text
-/// form (52 chars, no checksum, shown in groups of four).
+/// A backup code: 10 random bytes (80 bits) as 16 characters.
+const _codeLength = 10;
+const _codeTextLength = 16;
+
+/// The recovery key of installs from before backup codes: 32 random bytes
+/// as 52 characters. No longer generated, still accepted.
+const _longKeyLength = 32;
+const _longKeyTextLength = 52;
+
+/// Argon2id settings of a backup code. Changing any of them, the salt
+/// included, changes what every existing code opens.
+const _codeSalt = 'mydia/backup/code/v1';
+const _codeMemoryKiB = 19456;
+const _codeIterations = 2;
+
+/// The 32 byte root of a backup code. Top level, for [compute].
+Future<Uint8List> _stretchCode(Uint8List code) async {
+  final key = await const DartArgon2id(
+    memory: _codeMemoryKiB,
+    iterations: _codeIterations,
+    parallelism: 1,
+    hashLength: 32,
+  ).deriveKey(secretKey: SecretKey(code), nonce: utf8.encode(_codeSalt));
+  return Uint8List.fromList(await key.extractBytes());
+}
+
+/// The secret that restores a backup, called the backup code in the UI. It
+/// has a single canonical Crockford base32 text form (no checksum, shown in
+/// groups of four): 16 characters for a backup code, 52 for the recovery key
+/// older versions made.
+///
+/// The secret is also what finds the vault, so the relay holds values derived
+/// from it that can be guessed against offline. That is why it is random and
+/// not a PIN: 80 bits behind Argon2id stay out of reach, a million PINs do
+/// not, and two viewers with one PIN would share a lookup handle. The salt is
+/// fixed because a fresh install knows nothing but the code.
 class RecoveryKey {
   RecoveryKey._(this.bytes);
 
-  /// Wraps raw key bytes. Throws [ArgumentError] unless there are 32.
+  /// Wraps raw bytes: 10 for a backup code, 32 for an older recovery key.
+  /// Throws [ArgumentError] on any other length.
   factory RecoveryKey.fromBytes(List<int> bytes) {
-    if (bytes.length != _keyLength) {
-      throw ArgumentError('recovery key must be $_keyLength bytes');
+    if (bytes.length != _codeLength && bytes.length != _longKeyLength) {
+      throw ArgumentError(
+        'recovery key must be $_codeLength or $_longKeyLength bytes',
+      );
     }
     return RecoveryKey._(Uint8List.fromList(bytes));
   }
 
+  /// A new backup code.
   factory RecoveryKey.generate() {
     final random = Random.secure();
     return RecoveryKey._(
-      Uint8List.fromList(List.generate(_keyLength, (_) => random.nextInt(256))),
+      Uint8List.fromList(
+        List.generate(_codeLength, (_) => random.nextInt(256)),
+      ),
     );
   }
 
@@ -38,10 +78,14 @@ class RecoveryKey {
         .replaceAll('O', '0')
         .replaceAll('I', '1')
         .replaceAll('L', '1');
-    if (chars.length != _textLength) {
-      throw const FormatException('recovery key must be 52 characters');
-    }
-    final out = Uint8List(_keyLength);
+    final out = Uint8List(switch (chars.length) {
+      _codeTextLength => _codeLength,
+      _longKeyTextLength => _longKeyLength,
+      _ => throw const FormatException(
+        'recovery key must be $_codeTextLength or $_longKeyTextLength '
+        'characters',
+      ),
+    });
     var acc = 0;
     var bits = 0;
     var index = 0;
@@ -54,7 +98,7 @@ class RecoveryKey {
       bits += 5;
       if (bits >= 8) {
         bits -= 8;
-        if (index < _keyLength) out[index++] = (acc >> bits) & 0xff;
+        if (index < out.length) out[index++] = (acc >> bits) & 0xff;
         acc &= (1 << bits) - 1;
       }
     }
@@ -85,9 +129,16 @@ class RecoveryKey {
         .join(' ');
   }
 
+  /// What every derivation starts from. An older key has 256 bits of its own
+  /// and is used as it is. A code is stretched, once per instance and off the
+  /// UI thread, since it fills 19 MiB twice and a TV is slow at that.
+  late final Future<Uint8List> _root = bytes.length == _longKeyLength
+      ? Future.value(bytes)
+      : compute(_stretchCode, bytes);
+
   Future<Uint8List> _derive(String info) async {
     final key = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
-      secretKey: SecretKey(bytes),
+      secretKey: SecretKey(await _root),
       nonce: const <int>[],
       info: utf8.encode(info),
     );

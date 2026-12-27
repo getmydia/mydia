@@ -31,7 +31,7 @@ the spec.
 | File | Job |
 | --- | --- |
 | `backup_identity.dart` | This install's Ed25519 signer and X25519 box key, created on first use. The slot id is the first 16 hex chars of `SHA-256(signer public key)` |
-| `recovery_key.dart` | 32 random bytes as 52 Crockford base32 chars in 13 groups of 4. HKDF derives the recovery signer, the recovery box key and the lookup handle |
+| `recovery_key.dart` | The backup code: 10 random bytes as 16 Crockford base32 chars in 4 groups of 4, stretched with Argon2id. Also reads the 52-char recovery key (32 bytes, not stretched) older versions made. HKDF derives the recovery signer, the recovery box key and the lookup handle |
 | `vault_crypto.dart` | Seals and opens slots and envelopes. Pure, no I/O. Fixed vectors in its tests pin every derivation |
 | `backup_relay_client.dart` | Signed `/backup/v1` calls and the error kinds (`BackupRelayError`) |
 | `backup_vault_ops.dart` | Multi-call relay sequences: create, preview a restore, add, rotate |
@@ -149,6 +149,23 @@ foreground, after every p2p sync and every 15 minutes; only slots whose seq
 moved are downloaded. Failures back off exponentially to 30 minutes.
 
 ## The recovery key and paired devices
+
+The UI calls it the backup code; the code and this file keep "recovery key".
+
+New keys are 16 characters (80 random bits). Older versions made 52 (256
+bits), which nobody wants to type; those keep working wherever a key is
+entered or stored, and are only replaced when the viewer generates a new one.
+A player from before backup codes cannot restore with one: it asks for 52
+characters. The relay sees no difference.
+
+It is generated, not a PIN the viewer picks. The relay stores the recovery
+public keys and the hash of the lookup handle, all derived from the key, so
+anyone holding its data can test guesses offline: a million PINs fall in
+hours even when stretched, 80 bits do not. A PIN also could not find the
+vault, since two viewers with the same one would share a lookup handle.
+Argon2id (19 MiB, 2 passes) adds to the cost of each guess; its salt is fixed
+because a fresh install knows nothing but the code. It runs off the UI
+thread, once per `RecoveryKey`.
 
 The key can be shown only on a device that holds it: the one that created or
 last regenerated it, or one restored with it. Pairing never sends it, because

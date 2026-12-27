@@ -30,7 +30,7 @@ void main() {
     expect(find.byKey(const Key('backup-store-gdrive')), findsOneWidget);
     expect(find.text('Mydia relay (end-to-end encrypted)'), findsOneWidget);
     expect(
-      find.text('Only your devices can read it. Keep the recovery key safe.'),
+      find.text('Only your devices can read it. Keep the backup code safe.'),
       findsOneWidget,
     );
     expect(

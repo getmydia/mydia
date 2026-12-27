@@ -180,7 +180,7 @@ void main() {
     await tester.tap(find.byKey(const Key('backup-member-remove-tv')));
     await tester.pumpAndSettle();
     expect(find.text('Remove Living Room TV from the backup?'), findsOneWidget);
-    expect(find.textContaining('replaces your recovery key'), findsOneWidget);
+    expect(find.textContaining('replaces your backup code'), findsOneWidget);
     await tester.tap(find.byKey(const Key('backup-remove-member-confirm')));
     await tester.pumpAndSettle();
     expect(fake.calls, ['removeMember tv']);
@@ -213,7 +213,7 @@ void main() {
       await _pump(tester, fake);
       expect(find.byKey(const Key('backup-unsaved-key')), findsOneWidget);
       expect(
-        find.text('Your recovery key was replaced. Save the new one.'),
+        find.text('Your backup code was replaced. Save the new one.'),
         findsOneWidget,
       );
 

@@ -9,7 +9,7 @@ import 'package:player/presentation/screens/backup/recovery_key_sheet.dart';
 import '../../../test_utils/toast_harness.dart';
 import 'fake_backup_sync_service.dart';
 
-RecoveryKey _key(int fill) => RecoveryKey.fromBytes(List.filled(32, fill));
+RecoveryKey _key(int fill) => RecoveryKey.fromBytes(List.filled(10, fill));
 
 /// Opens the enable sheet from a button, so its result can be read.
 Future<List<bool>> _open(
@@ -49,11 +49,11 @@ FilledButton _confirm(WidgetTester tester) => tester.widget<FilledButton>(
 );
 
 void main() {
-  testWidgets('shows 13 groups of 4 and a QR code', (tester) async {
+  testWidgets('shows 4 groups of 4 and a QR code', (tester) async {
     final key = _key(7);
     await _open(tester, FakeBackupSyncService()..keys.add(key));
     expect(find.text(key.display), findsOneWidget);
-    expect(key.display.split(' '), hasLength(13));
+    expect(key.display.split(' '), hasLength(4));
     expect(key.display.split(' ').every((g) => g.length == 4), isTrue);
     expect(find.byKey(const Key('recovery-key-qr')), findsOneWidget);
     expect(find.byKey(const Key('recovery-key-copy')), findsOneWidget);
@@ -184,7 +184,7 @@ void main() {
     expect(clipboard, key.display);
     expect(
       find.text(
-        'Recovery key copied. Keep it somewhere safe, like a '
+        'Backup code copied. Keep it somewhere safe, like a '
         'password manager.',
       ),
       findsOneWidget,
