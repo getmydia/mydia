@@ -96,29 +96,35 @@ volume() { $k get pv "$($k -n "$1" get pvc "$2" -o jsonpath='{.spec.volumeName}'
 
 `restored/` holds users' data unencrypted. Delete it when you are done.
 
-**metadata-relay** (not an ArgoCD app, so scaling down sticks):
+**metadata-relay** (not an ArgoCD app, so scaling down sticks). Run it as a
+script, with the lines above that define `k` and `volume`, so that a failed
+copy never starts the relay on partial data. It can be run again from the
+start.
 
 ```bash
+set -euo pipefail
 dir=$(volume metadata-relay metadata-relay-data)
+old=before-restore-$(date +%s)
 $k -n metadata-relay scale deploy/metadata-relay --replicas=0
 $k -n metadata-relay wait --for=delete pod -l app.kubernetes.io/component=relay-service --timeout=60s
-ssh root@can-1 "mkdir $dir/before-restore && cd $dir && mv metadata_relay.db* backup player_logs libp2p_keypair.bin before-restore/"
+ssh root@can-1 "set -e; cd $dir; mkdir $old
+  for f in metadata_relay.db* backup player_logs libp2p_keypair.bin; do if [ -e \$f ]; then mv \$f $old/; fi; done"
 scp -r restored/relay/* "root@can-1:$dir/"
 ssh root@can-1 "chown -R 1000:1000 $dir/metadata_relay.db $dir/backup $dir/player_logs $dir/libp2p_keypair.bin"
 $k -n metadata-relay scale deploy/metadata-relay --replicas=1
 ```
 
-On a new, empty volume there is nothing for the `mv` to move. Delete
-`before-restore` once the relay is healthy.
+The replaced files stay on the volume in `before-restore-*`. Delete those once
+the relay is healthy.
 
 **board**: pack the files and use its restore-on-boot (`../board/README.md`):
 
 ```bash
 dir=$(volume board board-data)
-tar -czf restore.tar.gz -C restored/board manifest.json lific.db attachments
-scp restore.tar.gz "root@can-1:$dir/lific/restore.tar.gz"
-ssh root@can-1 "chown 65532:65532 $dir/lific/restore.tar.gz"
-$k -n board rollout restart deploy/board
+tar -czf restore.tar.gz -C restored/board manifest.json lific.db attachments &&
+  scp restore.tar.gz "root@can-1:$dir/lific/restore.tar.gz" &&
+  ssh root@can-1 "chown 65532:65532 $dir/lific/restore.tar.gz" &&
+  $k -n board rollout restart deploy/board
 ```
 
 **plausible**: ArgoCD undoes a scale-down within seconds, so replace the data
@@ -130,12 +136,12 @@ run again from the start.
 set -euo pipefail
 k="kubectl --context k3s-can1"
 pg() { $k -n plausible exec -i deploy/plausible-db -- psql -q -v ON_ERROR_STOP=1 -U plausible "$@"; }
-pg -d postgres -c 'DROP DATABASE plausible WITH (FORCE)' -c 'CREATE DATABASE plausible'
+pg -d postgres -c 'DROP DATABASE IF EXISTS plausible WITH (FORCE)' -c 'CREATE DATABASE plausible'
 # The dump comes from a newer pg_dump than the server, which rejects this setting.
 grep -v '^SET transaction_timeout = 0;$' restored/plausible/postgres.sql | pg -d plausible
 
 ch() { $k -n plausible exec -i deploy/plausible-events-db -- clickhouse-client "$@"; }
-ch -q 'DROP DATABASE plausible_events SYNC'; ch -q 'CREATE DATABASE plausible_events'
+ch -q 'DROP DATABASE IF EXISTS plausible_events SYNC'; ch -q 'CREATE DATABASE plausible_events'
 cd restored/plausible/clickhouse
 for f in *.native; do t=${f%.native}; ch < "$t.sql"; ch -q "INSERT INTO plausible_events.$t FORMAT Native" < "$f"; done
 for f in *.sql; do if [ ! -e "${f%.sql}.native" ]; then ch < "$f"; fi; done

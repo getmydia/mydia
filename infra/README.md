@@ -91,8 +91,13 @@ The three Secrets that used to be SOPS files in the old platform repo
 
 Grafana alerts on stalled updates, by email to ops@mydia.dev
 (`kubernetes/apps/monitoring/grafana-alerting-configmap.yaml`). Grafana reads
-that file only when it starts: after changing it, run
-`kubectl --context k3s-can1 -n monitoring rollout restart deploy/grafana`.
+that file only when it starts: after changing it, wait until ArgoCD has synced
+the merge commit, then restart Grafana.
+
+```bash
+kubectl --context k3s-can1 -n argocd get app mydia-monitoring -o jsonpath='{.status.sync.status} {.status.sync.revision}{"\n"}'
+kubectl --context k3s-can1 -n monitoring rollout restart deploy/grafana
+```
 
 ## Access
 
@@ -153,9 +158,12 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    Pods that started without their Secret need a `rollout restart`.
 5. metadata-relay, by hand:
    ```bash
-   kubectl --context k3s-can1 apply -k infra/kubernetes/apps/metadata-relay
+   kubectl --context k3s-can1 apply -k infra/kubernetes/apps/metadata-relay &&
+     kubectl --context k3s-can1 -n metadata-relay delete ingressroute metadata-relay metadata-relay-http
    ```
-   Keel moves it to the newest image within five minutes.
+   Without its routes the relay stays unreachable until its data is restored:
+   anything a user saved in the empty one would be lost to the restore. Keel
+   moves it to the newest image within five minutes.
 6. DNS: external-dns writes the Cloudflare records, but the public address
    `149.56.129.39` is hard-coded as the record target in several manifests
    (`grep -rn 149.56.129.39 infra/`). On a new address, change them all in
@@ -167,8 +175,14 @@ Persistent data lives on local-path volumes on the host. The relay, the board
 and Plausible come back from the nightly backup: bring the workloads up empty
 with the steps above, follow "Restoring" in
 [`kubernetes/apps/backup/README.md`](kubernetes/apps/backup/README.md), then
-run `infra/secrets apply backup/backup-secrets`. Metrics
-history and the nix cache's Postgres are not backed up and start empty; empty
+open the relay and turn the backup on:
+
+```bash
+kubectl --context k3s-can1 apply -f infra/kubernetes/apps/metadata-relay/ingress.yaml
+infra/secrets apply backup/backup-secrets
+```
+
+Metrics history and the nix cache's Postgres are not backed up and start empty; empty
 the `mydia-nix-cache` bucket too, since nothing would ever clean up its old
 objects.
 
