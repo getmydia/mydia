@@ -5053,7 +5053,7 @@ counts as unset and leaves the VPN off.</p>
 </tr>
 <tr>
 <td><code>DOWNLOAD_CLIENT_&lt;N&gt;_DOWNLOAD_DIRECTORY</code></td>
-<td>Download directory</td>
+<td>Shared folder the client saves in (does not change where it saves), or where Mydia saves files it fetches (debrid, seedbox)</td>
 <td>-</td>
 </tr>
 <tr>
@@ -5159,7 +5159,8 @@ host/port.</p>
 <h3 id="path-mappings">Path Mappings</h3>
 <p>When a download client reports paths that Mydia sees somewhere else, map one to
 the other. The same mappings can be made under <strong>Admin &gt; Configuration &gt; Path
-Mappings</strong>. The remote path must be at least two folders deep.</p>
+Mappings</strong>. The remote path must be a folder,
+not the filesystem root.</p>
 <table>
 <thead>
 <tr>
