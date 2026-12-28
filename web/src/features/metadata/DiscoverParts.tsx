@@ -10,7 +10,7 @@ import { formatRuntime, ShowStatusBadge } from "../library/PosterCard";
 import { RAIL_CARD_FLUID } from "../library/Rails";
 import { formatDate } from "../library/SeasonList";
 import { SHOW_STATUS } from "../library/showStatus";
-import { CastPerson } from "./CastPerson";
+import { CastPerson, HEADSHOT_POP } from "./CastPerson";
 import type { PersonStub } from "./PersonModal";
 import { TrailerPlayer } from "./TrailerPlayer";
 import type { IgnoreControls } from "./titles";
@@ -842,7 +842,7 @@ export function PeopleResults({
   return (
     <div
       id="discover-people-results"
-      className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+      className="grid grid-cols-3 gap-x-4 gap-y-10 pt-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
     >
       {people.map((person) => {
         const knownFor =
@@ -866,10 +866,12 @@ export function PeopleResults({
                 src={profileUrl(person.profile_path) ?? undefined}
                 alt={person.name}
                 loading="lazy"
-                className="mx-auto mb-2 h-20 w-20 rounded-full object-cover transition group-hover:ring-2 group-hover:ring-primary md:h-24 md:w-24"
+                className={`mx-auto mb-2 h-20 w-20 rounded-full object-cover md:h-24 md:w-24 ${HEADSHOT_POP}`}
               />
             ) : (
-              <div className="mx-auto mb-2 flex h-20 w-20 items-center justify-center rounded-full bg-base-300 transition group-hover:ring-2 group-hover:ring-primary md:h-24 md:w-24">
+              <div
+                className={`mx-auto mb-2 flex h-20 w-20 items-center justify-center rounded-full bg-base-300 md:h-24 md:w-24 ${HEADSHOT_POP}`}
+              >
                 <HeroIcon name="user" className="h-10 w-10 text-base-content/30" />
               </div>
             )}

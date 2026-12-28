@@ -6,7 +6,7 @@ import type { DiscoverMediaType } from "../../metadata/libraryApi";
 import type { Titles } from "../../metadata/titles";
 import { HeroIcon } from "../HeroIcon";
 import { DetailLink } from "../PosterCard";
-import { BACKDROP_CARD_FLUID, PosterCardRailSkeleton, PosterRail } from "../Rails";
+import { BACKDROP_CARD_FLUID, Hover3dZones, PosterCardRailSkeleton, PosterRail } from "../Rails";
 import { trendingQuery } from "./trending";
 
 /** How many titles a trending rail takes, and its skeleton draws. */
@@ -22,12 +22,12 @@ function BackdropCard({ item, titles }: { item: Item; titles: Titles }) {
   return (
     <div
       data-backdrop-card
-      className="card group relative h-full bg-base-100 shadow-lg transition-shadow hover:shadow-xl"
+      className="card relative h-full bg-base-100 shadow-lg transition-shadow hover:shadow-xl"
     >
       {vote > 0 && (
         <span
           data-role="backdrop-rating"
-          className="badge badge-warning badge-sm absolute top-2 left-2 z-10 gap-1 shadow-md"
+          className="badge badge-warning badge-sm pointer-events-none absolute top-2 left-2 z-10 gap-1 shadow-md"
         >
           <HeroIcon name="hero-star-solid" className="h-3 w-3" />
           {vote.toFixed(1)}
@@ -37,7 +37,7 @@ function BackdropCard({ item, titles }: { item: Item; titles: Titles }) {
         <div
           role="img"
           aria-label={monitored ? t("In library") : t("Unmonitored")}
-          className={`absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full shadow-md ${monitored ? "bg-success" : "bg-base-300"}`}
+          className={`pointer-events-none absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full shadow-md ${monitored ? "bg-success" : "bg-base-300"}`}
         >
           <HeroIcon
             name={monitored ? "hero-check-mini" : "hero-minus-small"}
@@ -47,7 +47,7 @@ function BackdropCard({ item, titles }: { item: Item; titles: Titles }) {
       )}
       <button
         type="button"
-        className="block w-full cursor-pointer text-left"
+        className="hover-3d grid w-full cursor-pointer text-left"
         aria-label={t("View details for %{title}", { title })}
         onClick={() => titles.openTitle(item)}
       >
@@ -57,7 +57,7 @@ function BackdropCard({ item, titles }: { item: Item; titles: Titles }) {
               src={backdropUrl(item.backdrop_path, "w780") ?? ""}
               alt={title}
               loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              className="h-full w-full object-cover"
             />
           ) : poster ? (
             <>
@@ -81,6 +81,7 @@ function BackdropCard({ item, titles }: { item: Item; titles: Titles }) {
             </div>
           )}
         </figure>
+        <Hover3dZones />
       </button>
       <div className="card-body gap-1 p-3">
         <h3 className="line-clamp-1 text-sm leading-snug font-semibold" title={title}>

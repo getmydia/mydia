@@ -5,7 +5,8 @@ import { useT } from "../../i18n";
 import { HeroIcon } from "../library/HeroIcon";
 import type { PersonStub } from "./PersonModal";
 
-const POP =
+/** How a round headshot grows out of its card when the card around it (`group`) is pointed at or focused. */
+export const HEADSHOT_POP =
   "relative origin-bottom motion-safe:transition-[scale,box-shadow] duration-300 ease-out group-hover:scale-135 group-hover:z-10 group-hover:shadow-2xl group-hover:ring-2 group-hover:ring-primary group-focus-visible:scale-135 group-focus-visible:z-10 group-focus-visible:shadow-2xl group-focus-visible:ring-2 group-focus-visible:ring-primary";
 const AVATAR = "mx-auto mt-5 mb-2 h-16 w-16 rounded-full md:h-20 md:w-20";
 
@@ -39,9 +40,14 @@ export function CastPerson({
   const body = (searches: boolean): ReactNode => (
     <>
       {photo ? (
-        <img src={photo} alt="" loading="lazy" className={`${AVATAR} object-cover ${POP}`} />
+        <img
+          src={photo}
+          alt=""
+          loading="lazy"
+          className={`${AVATAR} object-cover ${HEADSHOT_POP}`}
+        />
       ) : (
-        <span className={`${AVATAR} flex items-center justify-center bg-base-300 ${POP}`}>
+        <span className={`${AVATAR} flex items-center justify-center bg-base-300 ${HEADSHOT_POP}`}>
           <HeroIcon name="user" className="h-8 w-8 text-base-content/30" />
         </span>
       )}
