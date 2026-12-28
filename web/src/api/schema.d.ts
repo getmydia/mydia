@@ -7156,6 +7156,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subtitles/files/{media_file_id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a media file's subtitle tracks, as the media pages show them.
+         * @description Unlike the player's `/api/player/v1/subtitles/file/{id}` this answers with
+         *     the player off (`ENABLE_PLAYER=false`) and for an extra, both of which
+         *     Elixir's media page lists (`Loaders.load_media_file_subtitle_tracks/1`).
+         */
+        get: operations["subtitles_list_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subtitles/offset": {
         parameters: {
             query?: never;
@@ -32736,6 +32758,43 @@ export interface operations {
             };
             /** @description Invalid or expired token, or an unsupported/invalid subtitle */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_list_tracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                media_file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Embedded tracks, then sidecars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackList"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -357,6 +357,10 @@ function SubtitleManager({
         <div id="subtitle-manage-body" className="flex-1 overflow-y-auto p-4 sm:p-6">
           {tracksQuery.isPending ? (
             <span className="loading loading-spinner loading-md" role="status" />
+          ) : tracksQuery.isError && !tracksQuery.data ? (
+            <p className="text-sm text-error" role="alert">
+              {errorText(tracksQuery.error, t("Could not load the subtitle tracks."))}
+            </p>
           ) : tracks.length === 0 ? (
             <p className="text-sm italic text-base-content/60">
               {t("No subtitle tracks for this file yet.")}
