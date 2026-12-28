@@ -74,10 +74,16 @@ fn has_traversal(value: &str) -> bool {
 /// Whether the prefix is only a root (`/`, or `D:/` on Windows), which would
 /// match every path the client reports. Elixir also refused a single folder,
 /// but `/downloads` is where most containers put their downloads. A Windows
-/// share (`//nas/share`) is a folder here.
+/// share (`//nas/share`) is a folder here; `/.` is still the root.
 fn is_root(value: &str) -> bool {
-    let folder = value.trim_matches('/');
-    folder.is_empty() || (cfg!(windows) && folder.len() == 2 && folder.ends_with(':'))
+    let mut folders = value
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".");
+    match (folders.next(), folders.next()) {
+        (None, _) => true,
+        (Some(only), None) => cfg!(windows) && only.len() == 2 && only.ends_with(':'),
+        _ => false,
+    }
 }
 
 fn validate_prefixes(remote: &str, local: &str) -> Result<(), DownloadsError> {

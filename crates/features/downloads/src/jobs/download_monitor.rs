@@ -793,7 +793,7 @@ impl DownloadMonitor {
     }
 
     async fn finish_pending_removals(&self) {
-        let Ok((configs, pending)) = self.downloads.pending_client_removals().await else {
+        let Ok(pending) = self.downloads.pending_client_removals().await else {
             return;
         };
         for row in pending {
@@ -803,6 +803,11 @@ impl DownloadMonitor {
             if fresh.removal_requested_at.is_some() {
                 continue;
             }
+            // Read again for each torrent: Remove After Import may have been
+            // turned off since the sweep started, and a removal cannot be undone.
+            let Ok(configs) = self.downloads.list_client_configs().await else {
+                continue;
+            };
             match self
                 .downloads
                 .finish_pending_client_removal(&fresh, &configs)

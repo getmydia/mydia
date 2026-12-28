@@ -157,12 +157,9 @@ impl Downloads {
     }
 
     /// `ClientRemoval.finish_pending_removals/0`.
-    pub async fn pending_client_removals(
-        &self,
-    ) -> Result<(Vec<ClientConfig>, Vec<downloads::Model>), DownloadsError> {
+    pub async fn pending_client_removals(&self) -> Result<Vec<downloads::Model>, DownloadsError> {
         let configs = self.list_client_configs().await?;
-        let pending = self.list_pending_client_removals(&configs).await?;
-        Ok((configs, pending))
+        self.list_pending_client_removals(&configs).await
     }
 
     /// `ClientRemoval.finish_pending_removal/2`.

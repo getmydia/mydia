@@ -687,6 +687,8 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
 
         for (remote, local) in [
             ("/", "/data"),
+            ("/.", "/data"),
+            ("//./", "/data"),
             ("downloads/complete", "/data"),
             ("/downloads/../etc", "/data"),
             ("/downloads/complete", "/downloads/complete"),
