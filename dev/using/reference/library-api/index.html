@@ -3912,7 +3912,9 @@ one cursor and never needs a timestamp.</p>
 </code></pre></div>
 <p>The first request omits <code>after</code> (or sends <code>null</code>). The feed then starts at the
 oldest retained change and pages forward, so a full pass is an initial snapshot:
-by the time <code>hasNextPage</code> is false you have seen the latest state of every item.
+when <code>hasNextPage</code> is false you have seen every change that can be read now.
+On PostgreSQL that can briefly leave out items behind an unfinished change, so
+keep polling even after the first pass.
 Keep <code>endCursor</code> and pass it as <code>after</code> on the next poll. An empty page repeats
 the cursor you sent, so a poller that always passes back <code>endCursor</code> can never
 fall back to the start of the feed.</p>
@@ -3955,6 +3957,14 @@ instead of waiting for the next poll interval.</p>
   change again while you are reading it, so one <code>mediaItemId</code> may arrive more than
   once, sometimes with the same state. Apply changes idempotently and treat
   omission (not repetition) as the only failure mode.</li>
+<li><strong>An unfinished change holds back later ones.</strong> On PostgreSQL, a poll can leave
+  out a change that is already visible elsewhere in the API while an earlier one
+  is still being written. Once that write ends, a later poll delivers what was
+  held back, in order. Earlier versions of Mydia could skip the unfinished change
+  for good, deletions included, and upgrading does not send it again: a client
+  that polled a PostgreSQL server before the upgrade should drop its cursor and
+  sync once from the start. Keep the local items while it does: every deletion
+  arrives again as a tombstone.</li>
 <li><strong>Tombstones are retained indefinitely.</strong> This grows by one row per media item
   ever created, not per change, so a consumer that stops polling for months can
   still resume from its last cursor and see every deletion it missed.</li>
