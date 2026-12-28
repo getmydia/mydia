@@ -10,12 +10,20 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
 - [ ] **Freeze** the Elixir relay: no more `metadata-relay-v*` tags and no merges under `metadata-relay/` on the `elixir` branch until cutover is done.
 - [ ] **Replay is clean.** `devenv shell -- scripts/relay-replay.sh <mydia-repo>` ends with no unexplained difference. It needs Elixir and mix, so it is a manual step, not a CI job.
 - [ ] **Parity.** `cargo nextest run --workspace --profile ci` then `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml`: every `crates/relay` entry is `verified`.
-- [ ] **Snapshot the PVC.** Nothing else backs this data up. As root on can-1, while the relay runs (`SRC` is the volume's directory under `/var/lib/rancher/k3s/storage`, `DEST` a new directory under `/var/backups/metadata-relay`, mode 0700 because the data holds IP addresses and feedback contacts):
+- [ ] **Snapshot the PVC.** Nothing else backs this data up. As root on can-1, while the relay runs (`SRC` is the volume's directory under `/var/lib/rancher/k3s/storage`, `DEST` a directory under `/var/backups/metadata-relay` that does not exist yet; it gets mode 0700 because the data holds IP addresses and feedback contacts):
   ```sh
+  export SRC DEST
+  bash -eu <<'EOF' && echo SNAPSHOT OK
+  mkdir -m 0700 "$DEST"
   sqlite3 -readonly "$SRC/metadata_relay.db" ".timeout 5000" ".backup $DEST/metadata_relay.db"
   cp -a "$SRC/player_logs" "$SRC/backup" "$DEST/"
-  sqlite3 -readonly "$DEST/metadata_relay.db" "PRAGMA quick_check"   # ok
+  test "$(sqlite3 -readonly "$DEST/metadata_relay.db" "PRAGMA quick_check")" = ok
+  diff -r "$SRC/player_logs" "$DEST/player_logs"
+  diff -r "$SRC/backup" "$DEST/backup"
+  EOF
   ```
+  It stops at the first failure, so only `SNAPSHOT OK` means a complete copy. While the relay runs, `diff` can also fail on a file written since the copy; run it again into another new directory.
+
   A backup slot or log chunk written between the two copies can leave a row without its file, so this copy is for the rehearsal and a disaster. The one to roll back to is the final snapshot, taken with the relay stopped (see "Tag and deploy").
 - [ ] **The image makes outbound TLS calls.** Build the release image and call a public, TLS-backed route through it (Open Library needs no key), expecting a 200 with a JSON body. Only a 200 proves the call: the relay answers 400 itself when a parameter is missing, and passes on an upstream's 400 too. Without this, the image's TLS roots are first exercised in production:
   ```sh
@@ -40,7 +48,7 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
   ```sh
   kubectl -n metadata-relay scale deploy/metadata-relay --replicas=0
   kubectl -n metadata-relay get pods   # wait until the relay pod is gone
-  # on can-1: repeat the snapshot commands above into a new directory
+  # on can-1: repeat the snapshot commands above into a new directory, and go on only after SNAPSHOT OK
   kubectl -n metadata-relay set image deploy/metadata-relay \
     metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:1.0.0
   kubectl -n metadata-relay scale deploy/metadata-relay --replicas=1
@@ -112,15 +120,21 @@ Keel must be stopped first. While its policy is `major`, it sees `1.0.0` in the 
   ```
 - [ ] If anything looks wrong with the data after running Rust, restore the final snapshot. This loses everything written since it was taken. Scale to 0 and wait until the pod is gone, then on can-1 as root (`SRC` and `DEST` as in the snapshot step):
   ```sh
-  mkdir "$SRC/before-restore"
+  export SRC DEST
+  bash -eu <<'EOF' && echo RESTORE OK
+  mkdir "$SRC/before-restore"   # fails if an earlier attempt left one, so it is never overwritten
   # The old -wal and -shm must go too: SQLite would replay them into the restored file.
   for f in metadata_relay.db metadata_relay.db-wal metadata_relay.db-shm player_logs backup; do
     [ ! -e "$SRC/$f" ] || mv "$SRC/$f" "$SRC/before-restore/"
   done
   cp -a "$DEST/metadata_relay.db" "$DEST/player_logs" "$DEST/backup" "$SRC/"
   chown -R 1000:1000 "$SRC/metadata_relay.db" "$SRC/player_logs" "$SRC/backup"
+  test "$(sqlite3 -readonly "$SRC/metadata_relay.db" "PRAGMA quick_check")" = ok
+  diff -r "$DEST/player_logs" "$SRC/player_logs"
+  diff -r "$DEST/backup" "$SRC/backup"
+  EOF
   ```
-  Scale back to 1, and delete `before-restore` once the data looks right.
+  Scale back to 1 only after `RESTORE OK`. After a failure, keep the relay stopped, fix the cause, and rename `before-restore` (it holds the only copy of the data from before the restore) before trying again. Delete `before-restore` once the data looks right.
 - [ ] Leave `keel.sh/policy=never` in place for as long as production should stay on Elixir.
 
 ### Restoring Keel
