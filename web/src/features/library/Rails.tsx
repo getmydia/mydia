@@ -37,6 +37,16 @@ export function PosterRail({
   );
 }
 
+/** The eight empty zones daisyUI's `hover-3d` reads the pointer from. */
+export const Hover3dZones = () => (
+  <>
+    {Array.from({ length: 8 }, (_, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical hover zones whose identity is their position
+      <div key={i} />
+    ))}
+  </>
+);
+
 /** `CoreComponents.poster_figure/1`. */
 export function PosterFigure({
   src,
@@ -72,10 +82,7 @@ export function PosterFigure({
         )}
         {overlay}
       </figure>
-      {Array.from({ length: 8 }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical hover zones whose identity is their position
-        <div key={i} />
-      ))}
+      <Hover3dZones />
     </div>
   );
 }

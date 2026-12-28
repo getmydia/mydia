@@ -29,7 +29,7 @@ import {
 import { clientsQuery, HEALTH_REFRESH_MS, indexersQuery, trackersQuery } from "./homeQueries";
 import { Icon } from "./icons";
 import { DetailLink } from "./PosterCard";
-import { PosterCardBody, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
+import { Hover3dZones, PosterCardBody, PosterFigure, PosterRail, RAIL_CARD_FLUID } from "./Rails";
 import { usePageTitle } from "./usePageTitle";
 import { widgetText } from "./widgetText";
 
@@ -79,16 +79,6 @@ function formatBytes(bytes: number): string {
 function addedCaption(t: T, count: number, fallback: string) {
   return count > 0 ? t.nt("%{count} added this week", "%{count} added this week", count) : fallback;
 }
-
-/** The eight empty zones daisyUI's `hover-3d` reads the pointer from. */
-const Hover3dZones = () => (
-  <>
-    {Array.from({ length: 8 }, (_, i) => (
-      // biome-ignore lint/suspicious/noArrayIndexKey: fixed, identical hover zones whose identity is their position
-      <div key={i} />
-    ))}
-  </>
-);
 
 function StatTile({
   id,
