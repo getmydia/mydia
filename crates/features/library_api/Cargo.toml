@@ -25,6 +25,7 @@ mydia-metadata = { path = "../metadata" }
 mydia-quality = { path = "../quality" }
 mydia-system = { path = "../system" }
 sea-orm.workspace = true
+sea-orm-migration.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true

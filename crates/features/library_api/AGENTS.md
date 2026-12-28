@@ -36,6 +36,10 @@ Feature slice `library_api` (package `mydia-library-api`), serving Elixir's Libr
 - `lookup`: searches `Metadata::search` and batch-hydrates `inLibrary` items via `Library::library_status` + `LibCtx::items`.
 - Writes: `downloads` lists/enriches through `Downloads::list_downloads_with_status` with `bounded: true` (Elixir's per-client ~2 s wait, parallel polls and last-known-status cache) and hydrates `mediaItem`/`episode` through the item/revision helpers; `cancelDownload`/`rejectRelease` call the downloads queue lifecycle with both actor type and id; `searchMediaItem`/`searchSeason`/`searchEpisode` queue `MovieSearch`/`TVShowSearch` with Elixir's args; `addMovie`/`addTvShow` resolve full metadata through uncached `Metadata::fetch_by_ref` (as `Media.Add`; TVDB/TMDB show source derivation and TVDB title search), insert through `Library::add_media`, store the content rating and derived age, place a movieless-library add beside its franchise through `Library::franchise_library`, and fetch episodes inline when the metadata `EpisodeFetch` job cannot be enqueued; `removeMediaItem` deletes through `Library::delete_media_item`. Ledger `ported` entries note the remaining approximations (the franchise lookup deadline and first-result-page sibling query).
 
+## Late revisions (`src/late_revisions.rs`)
+
+Postgres allocates revisions outside commit order. `20261228010000_retry_late_library_revisions` replaces Elixir's `mydia_library_revision_apply`, which dropped a write (deletions included) older than the item's committed marker, with one that takes a newer revision and retries. A deliberate deviation. A late change to an item whose deletion has committed is still dropped. SQLite needs none of it.
+
 ## Revision clock (`src/revisions.rs`)
 
 `catch_up(db, library, today)` marks items whose episode air date or movie release date fell in `(watermark, today]` and moves the `library_revision_clock` watermark in one transaction. It runs via `Mydia.Jobs.LibraryRevisionClock` (`maintenance`, `max_attempts: 5`, cron `5 0 * * *`) and once at startup in `after_start`. The Rust baseline does not seed the singleton row; the first sweep inserts it with today.
@@ -53,6 +57,7 @@ Feature slice `library_api` (package `mydia-library-api`), serving Elixir's Libr
 - `tests/downloads.rs`: `cancelDownload`/`rejectRelease` activity actor attribution for the environment key and a database key, and `Query.downloads` bounded polling with cached stale status.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-library-api`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `tests/revisions.rs`: trigger-written `changed_at` reads back.
+- `tests/late_revisions.rs`: on Postgres, a change or deletion that commits after a newer one for the same item is still delivered.
 - `tests/clock.rs`: the revision clock sweep. `tests/sdl.rs`: the SDL gates. `tests/upgrade_finalize.rs`: the `UpgradeFinalize` provider is registered by `provide`, refuses before `start`, and delegates to `Library::finalize_upgrade` after `start`.
 - `crates/server/tests/library_graphql.rs`: the endpoint through the full app (auth, queries, feeds, mutations, complexity).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

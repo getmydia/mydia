@@ -54,6 +54,7 @@ mydia-subtitles = { path = "../features/subtitles" }
 mydia-system = { path = "../features/system" }
 mydia-vpn = { path = "../features/vpn" }
 rand.workspace = true
+rpassword = "8"
 rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
 rustls.workspace = true
 serde.workspace = true

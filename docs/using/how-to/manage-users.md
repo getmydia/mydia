@@ -83,6 +83,37 @@ pick the account from the command line:
 mydia-cli user set-role <username> admin
 ```
 
+### Forgotten Passwords
+
+An admin can set a new password for anyone from **Admin > System > Users** (the
+key icon on their row).
+
+If the only admin is locked out, reset the password from the command line. Mydia
+can keep running. It asks for the new password, which needs at least 8
+characters:
+
+```bash
+docker exec -it mydia mydia-cli user reset-password <username>
+```
+
+Replace `mydia` after `-it` with your container's name if it differs. If you do
+not remember the username, `docker exec mydia mydia-cli user list --role=admin`
+lists the admins.
+
+Without Docker, run `mydia user reset-password <username>` as the account that
+runs the server, from the same working directory and with the same environment
+variables and `--config` or `--data-dir` options, so that it opens the same
+database.
+
+On NixOS, run `sudo mydia-cli user reset-password <username>`. It uses the
+database of the [module options](nixos.md#database), and does not see one set in
+a systemd `EnvironmentFile`. Those options also cover the password file and TLS
+(`sslMode`, off by default).
+
+This does not turn off [two-factor authentication](#two-factor-authentication).
+Accounts that only sign in through SSO have no password in Mydia: reset it with
+your identity provider.
+
 ### Two-Factor Authentication
 
 Local users can require a code from an authenticator app (Aegis, 2FAS,
