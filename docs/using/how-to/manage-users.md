@@ -107,8 +107,10 @@ database.
 
 On NixOS, run `sudo mydia-cli user reset-password <username>`. It takes the
 database from the module's options and does not read a systemd
-`EnvironmentFile`. If you set the database there, move it to
-`services.mydia.database` or `services.mydia.extraEnvironment` first.
+`EnvironmentFile`. If you set the database there, move it to the
+`services.mydia.database` options first, with the password in a file named by
+`passwordFile`: a password in any other option ends up in the Nix store, which
+every local user can read.
 
 This does not turn off [two-factor authentication](#two-factor-authentication).
 Accounts that only sign in through SSO have no password in Mydia: reset it with
