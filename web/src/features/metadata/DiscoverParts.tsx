@@ -842,7 +842,7 @@ export function PeopleResults({
   return (
     <div
       id="discover-people-results"
-      className="grid grid-cols-3 gap-x-4 gap-y-10 pt-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+      className="grid grid-cols-3 gap-x-4 gap-y-10 pt-4 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8"
     >
       {people.map((person) => {
         const knownFor =
