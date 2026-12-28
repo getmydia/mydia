@@ -8,7 +8,7 @@
 //! only boots offline when no server is up.
 
 use std::fmt;
-use std::io::{BufRead as _, Write as _};
+use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -230,10 +230,19 @@ fn print_errors(error: &mydia_accounts::AccountsError) {
     }
 }
 
+/// Reads a password without showing it when typed in a terminal, or a line of
+/// piped input.
 fn prompt_password(prompt: &str) -> Result<String, CliFailure> {
     out(format_args!("{prompt}"));
-    let mut line = String::new();
-    let _ = std::io::stdin().lock().read_line(&mut line);
+    let stdin = std::io::stdin();
+    let line = if stdin.is_terminal() {
+        rpassword::read_password()
+            .map_err(|e| CliFailure::Message(format!("cannot read the password: {e}")))?
+    } else {
+        let mut line = String::new();
+        let _ = stdin.lock().read_line(&mut line);
+        line
+    };
     let password = line.trim().to_owned();
     if password.is_empty() {
         err(format_args!("✗ Password cannot be empty"));
