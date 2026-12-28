@@ -90,11 +90,19 @@ rqbit does not have categories or labels. For rqbit clients, leave category fiel
 
 ## Download Directory
 
-Configure where downloads are saved:
+Where downloads are saved is set in the download client itself. Mydia must be able to read that folder:
 
-- Set in download client settings
-- Ensure Mydia can access this directory. If the client reports a path that Mydia sees at another place, add a mapping under **Admin > Configuration > Path Mappings**
-- Use same filesystem as library for hardlinks
+- If Mydia sees it at the path the client reports, nothing else is needed
+- If Mydia sees it at another path, add a mapping under **Admin > Configuration > Path Mappings**. For example, when qBittorrent saves to `/downloads` and Mydia sees the same folder as `/media/downloads`, map `/downloads` to `/media/downloads`. The folder does not need a second volume
+- Keep it on the same filesystem as the library for hardlinks
+
+The **Download Directory** field of a client in Mydia does not change where the client saves files, and it does not map paths. For most clients it names the shared folder all the client's downloads land in, so that Mydia never imports that whole folder as one download. For a debrid client, or a client whose files Mydia fetches from a seedbox, it is the folder Mydia saves the fetched files in.
+
+## Remove After Import
+
+With **Remove After Import** on, Mydia removes a download and its files from the client once it is imported. Usenet downloads are removed right away. qBittorrent, Transmission and rTorrent torrents are removed once the client has stopped them, so the client's own ratio and time limits decide how long they seed.
+
+A qBittorrent torrent with no seeding limit, neither its own nor a global one, would never stop, so Mydia removes it right after import. It is kept if you force-started it, or if it is private and Mydia does not know the tracker's rules. When Mydia knows the tracker's seeding rules, it waits until they are met on every torrent client.
 
 ## Testing Connection
 

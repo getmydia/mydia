@@ -288,6 +288,13 @@ pub struct DownloadStatus {
     pub uploaded_session_only: bool,
     pub observed_at: Option<DateTime<Utc>>,
     pub categories: Vec<String>,
+    /// The torrent is seeding and the client has no limit that would ever stop
+    /// it. Only qBittorrent reports this.
+    #[serde(default)]
+    pub seeds_without_limit: bool,
+    /// Whether the torrent is private, when the client says.
+    #[serde(default)]
+    pub private: Option<bool>,
 }
 
 impl DownloadStatus {
@@ -315,6 +322,8 @@ impl DownloadStatus {
             uploaded_session_only: false,
             observed_at: None,
             categories: Vec::new(),
+            seeds_without_limit: false,
+            private: None,
         }
     }
 }

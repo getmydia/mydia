@@ -71,9 +71,11 @@ fn has_traversal(value: &str) -> bool {
     value.split('/').any(|part| part == "..")
 }
 
-fn remote_prefix_specific(value: &str) -> bool {
-    let segments = value.split('/').filter(|part| !part.is_empty()).count();
-    segments >= 2
+/// Whether the prefix is only a root (`/`, or `D:/` on Windows), which would
+/// match every path the client reports. Elixir also refused a single folder,
+/// but `/downloads` is where most containers put their downloads.
+fn is_root(value: &str) -> bool {
+    paths::split_root(value).is_some_and(|(_, rest)| rest.trim_matches('/').is_empty())
 }
 
 fn validate_prefixes(remote: &str, local: &str) -> Result<(), DownloadsError> {
@@ -95,9 +97,9 @@ fn validate_prefixes(remote: &str, local: &str) -> Result<(), DownloadsError> {
             )));
         }
     }
-    if !remote_prefix_specific(remote) {
+    if is_root(remote) {
         return Err(DownloadsError::invalid(
-            "remote_prefix must be at least two path segments deep (e.g. /downloads/complete)",
+            "remote_prefix must be a folder, not the filesystem root (e.g. /downloads)",
         ));
     }
     if remote == local {
@@ -188,10 +190,10 @@ fn cast_declared_mapping(
         if has_traversal(value) {
             errors.push(("remote_prefix", "must not contain '..' segments".to_owned()));
         }
-        if !remote_prefix_specific(value) {
+        if is_root(value) {
             errors.push((
                 "remote_prefix",
-                "must be at least two path segments deep (e.g. /downloads/complete)".to_owned(),
+                "must be a folder, not the filesystem root (e.g. /downloads)".to_owned(),
             ));
         }
     }
@@ -908,7 +910,8 @@ mod tests {
             "/downloads/complete"
         );
         assert!(validate_prefixes("/downloads/complete", "/data").is_ok());
-        assert!(validate_prefixes("/downloads", "/data").is_err());
+        assert!(validate_prefixes("/downloads", "/data").is_ok());
+        assert!(validate_prefixes("/", "/data").is_err());
         assert!(validate_prefixes("/downloads/complete", "/downloads/complete").is_err());
         assert!(validate_prefixes("/downloads/../etc", "/data").is_err());
         assert!(validate_prefixes("downloads/complete", "/data").is_err());

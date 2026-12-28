@@ -871,12 +871,27 @@ function ClientForm({
                 )}
               </p>
             </div>
-            {field(
-              "download-client-download-directory",
-              t("Download Directory"),
-              downloadDirectory,
-              setDownloadDirectory,
-            )}
+            <div>
+              {field(
+                "download-client-download-directory",
+                t("Download Directory"),
+                downloadDirectory,
+                setDownloadDirectory,
+                { "aria-describedby": "download-client-download-directory-help" },
+              )}
+              <p
+                id="download-client-download-directory-help"
+                className="mt-1 text-xs text-base-content/60"
+              >
+                {existing?.remote_fetch_enabled
+                  ? t(
+                      "Where Mydia saves the files it fetches from the seedbox before importing them.",
+                    )
+                  : t(
+                      "The shared folder this client saves all its downloads in. Mydia uses it only to avoid importing that whole folder. It does not change where the client saves files. If Mydia sees the folder at another path, add a path mapping.",
+                    )}
+              </p>
+            </div>
           </div>
         )}
 
@@ -1148,7 +1163,7 @@ function ClientForm({
               <span className="block text-sm font-medium">{t("Remove After Import")}</span>
               <span className="block text-xs text-base-content/50">
                 {t(
-                  "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. Usenet and similar clients remove immediately.",
+                  "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. qBittorrent torrents without a seeding limit are removed right away, unless they are private or force-started. Usenet and similar clients remove immediately.",
                 )}
               </span>
             </span>

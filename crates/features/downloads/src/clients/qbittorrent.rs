@@ -189,6 +189,22 @@ fn parse_state(state: &str) -> DownloadState {
     }
 }
 
+/// Whether the torrent is seeding and no share limit will ever stop it. The
+/// `max_*` fields are the limits in effect, the global ones included, and `-1`
+/// is "no limit". A limit an older qBittorrent does not report is unknown and
+/// counts as set, except `max_inactive_seeding_time`, which came with 4.6. A
+/// force-started torrent (`forcedUP`) was told to ignore limits, so it is left
+/// to the user.
+fn seeds_without_limit(torrent: &Value) -> bool {
+    let unlimited = |key: &str| torrent.get(key).map(|v| v.as_f64() == Some(-1.0));
+    matches!(
+        torrent.get("state").and_then(Value::as_str),
+        Some("uploading" | "stalledUP" | "queuedUP")
+    ) && unlimited("max_ratio") == Some(true)
+        && unlimited("max_seeding_time") == Some(true)
+        && unlimited("max_inactive_seeding_time") != Some(false)
+}
+
 fn parse_torrent_status(torrent: &Value) -> DownloadStatus {
     let save_path = torrent
         .get("save_path")
@@ -240,6 +256,8 @@ fn parse_torrent_status(torrent: &Value) -> DownloadStatus {
     status.completed_at = parse_timestamp_unix(torrent.get("completion_on"));
     status.seeding_time = parse_non_negative_i64(torrent.get("seeding_time"));
     status.categories = category;
+    status.seeds_without_limit = seeds_without_limit(torrent);
+    status.private = torrent.get("private").and_then(Value::as_bool);
     status
 }
 

@@ -3,7 +3,9 @@
 //!
 //! A download is kept until its tracker's terms and, for the built-in
 //! client, the operator's seeding target are both met
-//! ([`crate::seeding_goal`]).
+//! ([`crate::seeding_goal`]). After that, a seed-aware client's torrent is
+//! kept until the client stops it, unless the client says that no limit ever
+//! will ([`never_stops`]).
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::UtcSeconds;
@@ -56,6 +58,14 @@ fn terms_met(
     );
     crate::seeding_goal::met(terms, Some(status.ratio), seeding_time)
         && crate::seeding_goal::target_met(target, Some(status.ratio), counted)
+}
+
+/// Whether waiting for the client to stop this torrent would keep it forever.
+/// One the client knows is private is still kept when no tracker terms were
+/// recorded for it (`guarded`): its rules are unknown, and removing it early
+/// can count as a hit and run.
+fn never_stops(status: &DownloadStatus, guarded: bool) -> bool {
+    status.seeds_without_limit && (guarded || status.private != Some(true))
 }
 
 async fn stamp_removed(
@@ -241,6 +251,7 @@ impl Downloads {
                 status.state,
                 DownloadState::Paused | DownloadState::Completed
             )
+            && !never_stops(status, guarded)
         {
             return Ok(if after_import {
                 RemovalResult::Deferred
