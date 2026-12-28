@@ -158,12 +158,13 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    Pods that started without their Secret need a `rollout restart`.
 5. metadata-relay, by hand:
    ```bash
-   kubectl --context k3s-can1 apply -k infra/kubernetes/apps/metadata-relay &&
-     kubectl --context k3s-can1 -n metadata-relay delete ingressroute metadata-relay metadata-relay-http
+   kubectl --context k3s-can1 apply -k infra/kubernetes/apps/metadata-relay --dry-run=client -o json |
+     jq '.items |= map(select(.kind != "IngressRoute"))' |
+     kubectl --context k3s-can1 apply -f -
    ```
-   Without its routes the relay stays unreachable until its data is restored:
-   anything a user saved in the empty one would be lost to the restore. Keel
-   moves it to the newest image within five minutes.
+   This leaves out its two routes, so the relay stays unreachable until its
+   data is restored: anything a user saved in the empty one would be lost to
+   the restore. Keel moves it to the newest image within five minutes.
 6. DNS: external-dns writes the Cloudflare records, but the public address
    `149.56.129.39` is hard-coded as the record target in several manifests
    (`grep -rn 149.56.129.39 infra/`). On a new address, change them all in
