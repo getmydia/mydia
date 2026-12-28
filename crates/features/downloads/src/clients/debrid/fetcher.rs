@@ -754,11 +754,8 @@ fn url_name_hint(raw: &str) -> String {
 }
 
 fn safe_filename(name: &str) -> String {
-    let mut cleaned = name.replace(['/', '\\'], "_");
-    if cfg!(windows) {
-        // `C:` would lead out of the folder the name is joined to.
-        cleaned = cleaned.replace(':', "_");
-    }
+    // On Windows, `C:` would lead out of the folder the name is joined to.
+    let cleaned = name.replace(['/', '\\', ':'], "_");
     if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
         "debrid-file".to_owned()
     } else {
@@ -977,6 +974,7 @@ mod tests {
         );
         assert_eq!(url_name_hint("http://127.0.0.1:5678/"), "debrid-file");
         assert_eq!(safe_filename("../escape.mkv"), ".._escape.mkv");
+        assert_eq!(safe_filename("C:"), "C_");
         assert_eq!(safe_filename(".."), "debrid-file");
     }
 
