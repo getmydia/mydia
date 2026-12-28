@@ -105,12 +105,10 @@ runs the server, from the same working directory and with the same environment
 variables and `--config` or `--data-dir` options, so that it opens the same
 database.
 
-On NixOS, run `sudo mydia-cli user reset-password <username>`. It takes the
-database from the module's options and does not read a systemd
-`EnvironmentFile`. If you set the database there, move it to the
-`services.mydia.database` options first, with the password in a file named by
-`passwordFile`: a password in any other option ends up in the Nix store, which
-every local user can read.
+On NixOS, run `sudo mydia-cli user reset-password <username>`. It uses the
+database of the [module options](nixos.md#database), and does not see one set in
+a systemd `EnvironmentFile`. Those options also cover the password file and TLS
+(`sslMode`, off by default).
 
 This does not turn off [two-factor authentication](#two-factor-authentication).
 Accounts that only sign in through SSO have no password in Mydia: reset it with
