@@ -326,7 +326,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     }
     const shown = Math.min(Math.max(loadedFromLetter, FIRST_PAGE), MAX_SHOWN);
     if (shown !== params.shown) {
-      go({ ...params, shown }, false);
+      go({ ...params, shown }, false, { resetScroll: false });
     }
     // Only a change in the rows loaded patches `shown`; `go` reads this render's params.
   }, [loadedFromLetter]);
@@ -336,9 +336,22 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     showFlash({ kind: "error", text: t("Could not save poster display settings") }),
   );
 
-  /** Patches the URL (replacing history, like Elixir's `push_patch(replace: true)`). */
-  function go(next: ListingParams, remember: boolean, forget = false) {
-    void navigate({ to: basePath as never, search: toSearch(next) as never, replace: true });
+  /**
+   * Patches the URL (replacing history, like Elixir's `push_patch(replace: true)`).
+   * The router scrolls to the top after every navigation unless `resetScroll` is
+   * false, which a patch that keeps the reader's place must pass.
+   */
+  function go(
+    next: ListingParams,
+    remember: boolean,
+    { forget = false, resetScroll = true }: { forget?: boolean; resetScroll?: boolean } = {},
+  ) {
+    void navigate({
+      to: basePath as never,
+      search: toSearch(next) as never,
+      replace: true,
+      resetScroll,
+    });
     // Sections keep no remembered listing.
     if (!remember || section) {
       return;
@@ -459,7 +472,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       listRef.current?.scrollIntoView?.({ block: "start" });
       return;
     }
-    go({ ...params, letter, shown: FIRST_PAGE }, false);
+    // The effect above does the scrolling; for a letter already cached it runs
+    // before the router's own reset, which would undo it.
+    go({ ...params, letter, shown: FIRST_PAGE }, false, { resetScroll: false });
   };
 
   // Monitoring.
@@ -981,7 +996,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
             onClick={() => {
               pushed.current = "";
               setQ("");
-              go({ ...DEFAULT_PARAMS }, true, true);
+              go({ ...DEFAULT_PARAMS }, true, { forget: true });
             }}
           >
             <Icon name="x-mark" className="h-4 w-4" /> {t.pt("filters", "Clear filters")}

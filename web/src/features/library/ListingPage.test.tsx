@@ -317,6 +317,70 @@ test("letter_jump_starts_at_letter_offset", async () => {
   await waitFor(() => expect(itemCalls(calls).some((c) => c.path.includes("offset=1"))).toBe(true));
 });
 
+test("loading_more_rows_and_letter_jumps_keep_the_scroll_position", async () => {
+  // The bottom sentinel is visible once `reached` is set, as after scrolling to it.
+  let reached = false;
+  const observers = new Set<() => void>();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      check = () => {
+        if (reached) {
+          this.cb([{ isIntersecting: true }]);
+        }
+      };
+      constructor(private cb: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        observers.add(this.check);
+      }
+      disconnect() {
+        observers.delete(this.check);
+      }
+    },
+  );
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  const TOTAL = 80;
+  stubApi(
+    base({}, "admin", {
+      "GET /api/v1/library/items": (call: Call) => {
+        const q = new URL(call.path, "http://x").searchParams;
+        const offset = Number(q.get("offset"));
+        const count = Math.min(Number(q.get("limit")), TOTAL - offset);
+        const rows = Array.from({ length: count }, (_, i) =>
+          row({ id: `movie-${offset + i}`, title: `Movie ${offset + i}` }),
+        );
+        return { body: page(rows, { total: TOTAL, letter_offsets: { a: 0, m: 60 } }) };
+      },
+    }),
+  );
+  const { router } = renderApp("/movies");
+  expect(await findCards()).toHaveLength(50);
+  scrollTo.mockClear();
+
+  reached = true;
+  for (const check of [...observers]) {
+    check();
+  }
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ shown: 80 }));
+  await waitFor(async () => expect(await findCards()).toHaveLength(80));
+  await waitFor(() => expect(router.state.status).toBe("idle"));
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  // A jump scrolls to the letter itself; the router must not scroll away from it.
+  const bar = screen.getByRole("navigation", { name: "Jump to letter" });
+  fireEvent.click(within(bar).getByRole("link", { name: "M" }));
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ letter: "m" }));
+  await waitFor(() => expect(router.state.status).toBe("idle"));
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  // Another sort is another listing, which starts at the top.
+  fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+    target: { value: "year_desc" },
+  });
+  await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+});
+
 test("select_all_failure_is_flashed", async () => {
   const ok = base()["GET /api/v1/library/items"];
   stubApi(
