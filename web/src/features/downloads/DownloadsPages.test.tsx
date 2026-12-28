@@ -2134,9 +2134,13 @@ test("client_form_keeps_the_legacy_category_tests_and_saves_the_seedbox", async 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
   expect(await screen.findByText("Connection successful! Version: 5.0")).toBeInTheDocument();
 
+  // The directory's help text follows the seedbox toggle.
+  const directory = within(dialog).getByLabelText("Download Directory");
+  expect(directory).toHaveAccessibleDescription(/does not change where the client saves files/);
   fireEvent.click(
     within(dialog).getByLabelText("Pull completed torrents from this client's host over SFTP"),
   );
+  expect(directory).toHaveAccessibleDescription(/files it fetches from the seedbox/);
   fireEvent.change(within(dialog).getByLabelText("SFTP Host"), {
     target: { value: "box.example" },
   });

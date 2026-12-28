@@ -6,7 +6,7 @@ import { HeroIcon } from "./heroIcons";
 
 export type RemoteFetch = Record<string, unknown>;
 
-const isOn = (value: unknown) => value === true || value === "true";
+export const isOn = (value: unknown) => value === true || value === "true";
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
 /**

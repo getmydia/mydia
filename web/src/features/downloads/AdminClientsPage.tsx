@@ -38,7 +38,7 @@ import {
   type Translate,
 } from "./format";
 import { HeroIcon } from "./heroIcons";
-import { type RemoteFetch, SeedboxSection } from "./SeedboxSection";
+import { isOn, type RemoteFetch, SeedboxSection } from "./SeedboxSection";
 
 const CLIENT_TYPES: { value: ClientType; label: string }[] = [
   { value: "qbittorrent", label: "qBittorrent" },
@@ -883,7 +883,7 @@ function ClientForm({
                 id="download-client-download-directory-help"
                 className="mt-1 text-xs text-base-content/60"
               >
-                {existing?.remote_fetch_enabled
+                {remoteFetchCapable && isOn(remoteFetch.enabled)
                   ? t(
                       "Where Mydia saves the files it fetches from the seedbox before importing them.",
                     )
