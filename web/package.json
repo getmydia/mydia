@@ -25,7 +25,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@catppuccin/palette": "^1.8.0",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
