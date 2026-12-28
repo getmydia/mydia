@@ -143,9 +143,12 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    job's until the data is restored: a backup of the empty services would
    expire old snapshots, perhaps the one to restore.
    ```bash
-   infra/secrets apply $(rbw list --raw |
-     jq -r '.[] | select(.folder == "can-1") | .name' | grep -v '^backup/')
+   names=$(rbw list --raw |
+     jq -r '.[] | select(.folder == "can-1") | .name' | grep -v '^backup/') &&
+     infra/secrets apply $names
    ```
+   The `&&` matters: with no names, `apply` takes every item, the backup
+   job's included, and `grep` fails when the list is empty.
    Pods that started without their Secret need a `rollout restart`.
 5. metadata-relay, by hand:
    ```bash
