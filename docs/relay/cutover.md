@@ -16,7 +16,8 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
   cp -a "$SRC/player_logs" "$SRC/backup" "$DEST/"
   sqlite3 -readonly "$DEST/metadata_relay.db" "PRAGMA quick_check"   # ok
   ```
-- [ ] **The image makes outbound TLS calls.** Build the release image and call a public, TLS-backed route through it (Open Library needs no key), expecting a 200 with a JSON body. A 400 means the relay refused the parameters and called nobody. Without this, the image's TLS roots are first exercised in production:
+  A backup slot or log chunk written between the two copies can leave a row without its file, so this copy is for the rehearsal and a disaster. The one to roll back to is the final snapshot, taken with the relay stopped (see "Tag and deploy").
+- [ ] **The image makes outbound TLS calls.** Build the release image and call a public, TLS-backed route through it (Open Library needs no key), expecting a 200 with a JSON body. Only a 200 proves the call: the relay answers 400 itself when a parameter is missing, and passes on an upstream's 400 too. Without this, the image's TLS roots are first exercised in production:
   ```sh
   docker build -f Dockerfile.relay -t mydia-relay:pre-cutover .
   docker run --rm -d --name relay-tls -p 4001:4001 \
@@ -37,10 +38,14 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
     ```sh
     kubectl -n metadata-relay annotate deploy/metadata-relay keel.sh/policy=never --overwrite
     ```
-    then push the tag, wait for `relay-release.yml` to publish `1.0.0`, and deploy by hand:
+    then push the tag, wait for `relay-release.yml` to publish `1.0.0`, and deploy by hand, with the final snapshot in between:
     ```sh
+    kubectl -n metadata-relay scale deploy/metadata-relay --replicas=0
+    kubectl -n metadata-relay get pods   # wait until the relay pod is gone
+    # on can-1: repeat the snapshot commands above into a new directory
     kubectl -n metadata-relay set image deploy/metadata-relay \
       metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:1.0.0
+    kubectl -n metadata-relay scale deploy/metadata-relay --replicas=1
     kubectl -n metadata-relay rollout status deploy/metadata-relay
     ```
     Restore `keel.sh/policy=major` once the smoke check passes (see "Restoring Keel" below).
@@ -49,7 +54,7 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
 ## Tag and deploy
 
 - [ ] Check `crates/relay/Cargo.toml` is `1.0.0`, then tag: `git tag relay-v1.0.0 && git push origin relay-v1.0.0`. `relay-release.yml` pushes `1.0.0`, `1.0`, `1` and `latest`, for amd64 and arm64, with provenance.
-- [ ] With the automatic path, Keel rolls the Deployment within about 5 minutes of the image push; with the controlled path, run the `kubectl set image` above. Either way it runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` and `RENDEZVOUS_MASTER_PEPPER`.
+- [ ] With the automatic path, Keel rolls the Deployment within about 5 minutes of the image push; with the controlled path, run the commands above. Either way it runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` and `RENDEZVOUS_MASTER_PEPPER`.
 - [ ] `kubectl logs` shows no `RELAY_UPSTREAM_... is set in prod` warning. Those test-only overrides send the TMDB, TVDB and SubDL keys to another host; remove any from the ConfigMap.
 - [ ] `kubectl logs` shows the schema adopted (the Elixir database is taken over without changes) and `Running MetadataRelayWeb.Endpoint on 0.0.0.0:4000` (the ConfigMap sets `PORT`; the image's default is 4001).
 
@@ -107,7 +112,17 @@ Keel must be stopped first. While its policy is `major`, it sees `1.0.0` in the 
     metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:0.25.0
   kubectl -n metadata-relay rollout status deploy/metadata-relay
   ```
-- [ ] If anything looks wrong with the data after running Rust, scale to 0, restore the PVC snapshot, then scale back to 1 (the Deployment uses `Recreate` on a single PVC).
+- [ ] If anything looks wrong with the data after running Rust, restore the final snapshot. This loses everything written since it was taken. Scale to 0 and wait until the pod is gone, then on can-1 as root (`SRC` and `DEST` as in the snapshot step):
+  ```sh
+  mkdir "$SRC/before-restore"
+  # The old -wal and -shm must go too: SQLite would replay them into the restored file.
+  for f in metadata_relay.db metadata_relay.db-wal metadata_relay.db-shm player_logs backup; do
+    [ ! -e "$SRC/$f" ] || mv "$SRC/$f" "$SRC/before-restore/"
+  done
+  cp -a "$DEST/metadata_relay.db" "$DEST/player_logs" "$DEST/backup" "$SRC/"
+  chown -R 1000:1000 "$SRC/metadata_relay.db" "$SRC/player_logs" "$SRC/backup"
+  ```
+  Scale back to 1, and delete `before-restore` once the data looks right.
 - [ ] Leave `keel.sh/policy=never` in place for as long as production should stay on Elixir.
 
 ### Restoring Keel
