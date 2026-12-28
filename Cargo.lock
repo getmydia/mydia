@@ -4355,6 +4355,7 @@ dependencies = [
  "mydia-quality",
  "mydia-system",
  "sea-orm",
+ "sea-orm-migration",
  "serde",
  "serde_json",
  "subtle",

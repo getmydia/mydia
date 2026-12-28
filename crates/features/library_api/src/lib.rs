@@ -7,6 +7,7 @@ pub mod api;
 pub mod entities;
 pub mod event_feed;
 pub mod http;
+pub mod late_revisions;
 pub mod revisions;
 pub mod schema;
 pub mod search;
@@ -173,6 +174,10 @@ async fn run_clock(state: &AppState, when: &str) {
 impl Feature for LibraryApiFeature {
     fn name(&self) -> &'static str {
         "library-api"
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        late_revisions::migrations()
     }
 
     fn legacy_routes(&self) -> Router<AppState> {

@@ -20,6 +20,9 @@ mod downloads;
 #[path = "entities.rs"]
 mod entities;
 
+#[path = "late_revisions.rs"]
+mod late_revisions;
+
 #[path = "lookup.rs"]
 mod lookup;
 
