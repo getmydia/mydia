@@ -107,7 +107,9 @@ query Poll($after: String) {
 
 The first request omits `after` (or sends `null`). The feed then starts at the
 oldest retained change and pages forward, so a full pass is an initial snapshot:
-by the time `hasNextPage` is false you have seen the latest state of every item.
+when `hasNextPage` is false you have seen every change that can be read now.
+On PostgreSQL that can briefly leave out items behind an unfinished change, so
+keep polling even after the first pass.
 Keep `endCursor` and pass it as `after` on the next poll. An empty page repeats
 the cursor you sent, so a poller that always passes back `endCursor` can never
 fall back to the start of the feed.
