@@ -723,21 +723,18 @@ struct SavePath {
 /// never takes the path of a file (a torrent can hold `a.mkv` and
 /// `a.mkv.part`). The same links give the same paths, so a retry resumes.
 fn save_paths(links: &[PreparedLink]) -> Vec<SavePath> {
-    // Lowercased: names that differ only in case are one file on some disks.
-    let mut taken = HashSet::new();
+    let mut taken = TakenPaths::default();
     let files: Vec<String> = links
         .iter()
         .map(|link| {
             let path = link_path(link);
-            free_path(&mut taken, path.clone(), |n| format!("copy-{n}/{path}"))
+            taken.free_path(path.clone(), |n| format!("copy-{n}/{path}"))
         })
         .collect();
     files
         .into_iter()
         .map(|file| {
-            let part = free_path(&mut taken, format!("{file}.part"), |n| {
-                format!("{file}.{n}.part")
-            });
+            let part = taken.free_path(format!("{file}.part"), |n| format!("{file}.{n}.part"));
             SavePath {
                 file: file.split('/').collect(),
                 part: part.split('/').collect(),
@@ -746,18 +743,37 @@ fn save_paths(links: &[PreparedLink]) -> Vec<SavePath> {
         .collect()
 }
 
-/// `path`, or the first of `other(2)`, `other(3)`, ... that is not taken yet.
-fn free_path(
-    taken: &mut HashSet<String>,
-    mut path: String,
-    other: impl Fn(usize) -> String,
-) -> String {
-    let mut n = 2;
-    while !taken.insert(path.to_lowercase()) {
-        path = other(n);
-        n += 1;
+/// The paths a download's files use, and the folders those are in. Lowercased:
+/// names that differ only in case are one file on some disks.
+#[derive(Default)]
+struct TakenPaths {
+    files: HashSet<String>,
+    folders: HashSet<String>,
+}
+
+impl TakenPaths {
+    /// Takes `path`, or the first of `other(2)`, `other(3)`, ... that is free.
+    fn free_path(&mut self, mut path: String, other: impl Fn(usize) -> String) -> String {
+        let mut n = 2;
+        while !self.take(&path.to_lowercase()) {
+            path = other(n);
+            n += 1;
+        }
+        path
     }
-    path
+
+    /// Whether `path` was free, as a file and with its folders as folders.
+    fn take(&mut self, path: &str) -> bool {
+        let folders = || path.match_indices('/').map(|(end, _)| &path[..end]);
+        if self.files.contains(path)
+            || self.folders.contains(path)
+            || folders().any(|folder| self.files.contains(folder))
+        {
+            return false;
+        }
+        self.folders.extend(folders().map(str::to_owned));
+        self.files.insert(path.to_owned())
+    }
 }
 
 /// The `/`-separated path a link's file asks for.
@@ -1116,22 +1132,33 @@ mod tests {
         );
     }
 
+    /// Every file can be streamed and renamed in the order of the listing.
     #[test]
-    fn a_made_up_path_never_replaces_a_file_of_the_torrent() {
-        let names = [
-            "Film.mkv",
-            "film.mkv",
-            "copy-2/film.mkv",
-            "a:b.mkv",
-            "a_b.mkv",
+    fn all_files_of_a_torrent_fit_beside_each_other() {
+        let listings: [&[&str]; 4] = [
+            &["Film.mkv", "film.mkv", "copy-2/film.mkv"],
+            &["Film.mkv", "film.mkv", "copy-2"],
+            &["a:b.mkv", "a_b.mkv", "A_b.mkv/c.mkv"],
+            &["x.mkv", "x.mkv.part/extra.mkv", "x.mkv.2.part"],
         ];
-        let files: Vec<Value> = names.iter().map(|name| json!({"name": name})).collect();
-        let reversed: Vec<Value> = files.iter().rev().cloned().collect();
-        for files in [files, reversed] {
-            let paths = torbox_paths(&json!(files));
-            let distinct: HashSet<String> =
-                paths.iter().map(|(file, _)| file.to_lowercase()).collect();
-            assert_eq!(distinct.len(), names.len(), "{paths:?}");
+        for names in listings {
+            let files: Vec<Value> = names.iter().map(|name| json!({"name": name})).collect();
+            let reversed: Vec<Value> = files.iter().rev().cloned().collect();
+            for files in [files, reversed] {
+                let folder = tempfile::tempdir().unwrap();
+                let paths = torbox_paths(&json!(files));
+                for (index, (file, part)) in paths.iter().enumerate() {
+                    let (file, part) = (folder.path().join(file), folder.path().join(part));
+                    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    assert!(!part.exists(), "{paths:?}");
+                    std::fs::write(&part, index.to_string()).unwrap();
+                    std::fs::rename(&part, &file).unwrap();
+                }
+                for (index, (file, _)) in paths.iter().enumerate() {
+                    let saved = std::fs::read_to_string(folder.path().join(file)).unwrap();
+                    assert_eq!(saved, index.to_string(), "{paths:?}");
+                }
+            }
         }
     }
 
