@@ -1324,6 +1324,26 @@ async fn pm_download_urls(
     Ok(Vec::new())
 }
 
+/// The path a `TorBox` file is saved under, relative to the download's folder:
+/// its path in the torrent (`name`), else its bare `short_name`, else the last
+/// part of `absolute_path`, whose folders are `TorBox`'s own. Empty, `.` and
+/// `..` parts are dropped, so the path never leaves the folder.
+fn tb_file_name(file: &Value) -> Option<String> {
+    let parts = |key: &str| -> Vec<&str> {
+        file.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .split(['/', '\\'])
+            .filter(|part| !matches!(part.trim(), "" | "." | ".."))
+            .collect()
+    };
+    [parts("name"), parts("short_name")]
+        .into_iter()
+        .find(|path| !path.is_empty())
+        .or_else(|| parts("absolute_path").pop().map(|last| vec![last]))
+        .map(|path| path.join("/"))
+}
+
 fn tb_download_urls(job: &ProviderJob) -> Vec<Value> {
     let torrent_id = if let Ok(number) = job.provider_id.parse::<i64>() {
         json!(number)
@@ -1333,15 +1353,18 @@ fn tb_download_urls(job: &ProviderJob) -> Vec<Value> {
     job.raw
         .get("files")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
         .into_iter()
+        .flatten()
         .map(|file| {
-            json!({
+            let mut descriptor = json!({
                 "provider": "torbox",
                 "torrent_id": torrent_id,
                 "file_id": file.get("id").cloned().unwrap_or(Value::Null),
-            })
+            });
+            if let Some(name) = tb_file_name(file) {
+                descriptor["name"] = Value::String(name);
+            }
+            descriptor
         })
         .collect()
 }

@@ -3,7 +3,7 @@
 //! files, persists `debrid_urls`/`save_path` metadata, retries transient
 //! failures and records terminal fetch failures for the import pipeline.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +29,11 @@ const DEFAULT_MAX_RETRIES: u32 = 3;
 const DEFAULT_RETRY_DELAY_BASE_MS: u64 = 5_000;
 const STREAM_TIMEOUT: Duration = Duration::from_hours(24);
 const STREAM_MAX_BYTES: usize = usize::MAX;
+/// Longest file or folder name, in bytes. File systems take 255; the rest is
+/// for the suffix of the temporary file.
+const MAX_NAME_BYTES: usize = 240;
+/// Longest extension, in bytes, that a shortened name keeps.
+const MAX_EXTENSION_BYTES: usize = 16;
 
 /// Registry of running debrid fetchers (`FetcherRegistry`/`FetcherSupervisor`
 /// claim): one per download id, holding its cancel flag and task handle.
@@ -686,41 +691,120 @@ async fn stream_all(
     state: &FetchState,
     downloads: &Downloads,
 ) -> Result<(), StepError> {
-    for link in links {
+    for (link, target) in links.iter().zip(save_paths(links)) {
         if state.cancel.load(Ordering::SeqCst) {
             return Err(StepError::Cancelled);
         }
-        let (raw_url, name_hint) = materialize_link(config, link)?;
+        let raw_url = link_url(config, link)?;
         let url = validate_download_url(config, &raw_url)
             .await
             .map_err(|error| StepError::Failed(error.message()))?;
-        let filename = safe_filename(&name_hint);
-        let final_path = directory.join(filename);
-        let part_path = PathBuf::from(format!("{}.part", final_path.display()));
+        let final_path = directory.join(target.file);
+        if let Some(folder) = final_path.parent() {
+            tokio::fs::create_dir_all(folder).await.map_err(|error| {
+                StepError::Failed(format!("create_download_directory_failed: {error}"))
+            })?;
+        }
+        let part_path = directory.join(target.part);
         stream_one(config, &url, &part_path, &final_path, state, downloads).await?;
     }
     Ok(())
 }
 
-fn materialize_link(
-    config: &AdapterConfig,
-    link: &PreparedLink,
-) -> Result<(String, String), StepError> {
-    match link {
-        PreparedLink::Url(url) => Ok((url.clone(), url_name_hint(url))),
-        PreparedLink::Descriptor(descriptor) => {
-            let url = materialize_descriptor(config, descriptor)
-                .map_err(|error| StepError::Failed(error.message()))?;
-            let torrent_id = descriptor
-                .get("torrent_id")
-                .and_then(super::value_text)
-                .unwrap_or_else(|| "unknown".to_owned());
-            let file_id = descriptor
-                .get("file_id")
-                .and_then(super::value_text)
-                .unwrap_or_else(|| "unknown".to_owned());
-            Ok((url, format!("torbox-{torrent_id}-{file_id}.bin")))
+/// Where one file of a download is saved, relative to the download's folder.
+struct SavePath {
+    file: PathBuf,
+    /// The file it is streamed into until it is complete.
+    part: PathBuf,
+}
+
+/// The paths of all files of a download, no two of them the same. A file whose
+/// path another one has goes into a folder of its own, and a temporary file
+/// never takes the path of a file (a torrent can hold `a.mkv` and
+/// `a.mkv.part`). The same links give the same paths, so a retry resumes.
+fn save_paths(links: &[PreparedLink]) -> Vec<SavePath> {
+    let mut taken = TakenPaths::default();
+    let files: Vec<String> = links
+        .iter()
+        .map(|link| {
+            let path = link_path(link);
+            taken.free_path(path.clone(), |n| format!("copy-{n}/{path}"))
+        })
+        .collect();
+    files
+        .into_iter()
+        .map(|file| {
+            let part = taken.free_path(format!("{file}.part"), |n| format!("{file}.{n}.part"));
+            SavePath {
+                file: file.split('/').collect(),
+                part: part.split('/').collect(),
+            }
+        })
+        .collect()
+}
+
+/// The paths a download's files use, and the folders those are in. Lowercased:
+/// names that differ only in case are one file on some disks.
+#[derive(Default)]
+struct TakenPaths {
+    files: HashSet<String>,
+    folders: HashSet<String>,
+}
+
+impl TakenPaths {
+    /// Takes `path`, or the first of `other(2)`, `other(3)`, ... that is free.
+    fn free_path(&mut self, mut path: String, other: impl Fn(usize) -> String) -> String {
+        let mut n = 2;
+        while !self.take(&path.to_lowercase()) {
+            path = other(n);
+            n += 1;
         }
+        path
+    }
+
+    /// Whether `path` was free, as a file and with its folders as folders.
+    fn take(&mut self, path: &str) -> bool {
+        let folders = || path.match_indices('/').map(|(end, _)| &path[..end]);
+        if self.files.contains(path)
+            || self.folders.contains(path)
+            || folders().any(|folder| self.files.contains(folder))
+        {
+            return false;
+        }
+        self.folders.extend(folders().map(str::to_owned));
+        self.files.insert(path.to_owned())
+    }
+}
+
+/// The `/`-separated path a link's file asks for.
+fn link_path(link: &PreparedLink) -> String {
+    match link {
+        PreparedLink::Url(url) => safe_filename(&url_name_hint(url)),
+        PreparedLink::Descriptor(descriptor) => {
+            if let Some(name) = descriptor.get("name").and_then(Value::as_str) {
+                let parts: Vec<String> = name.split('/').map(safe_filename).collect();
+                return parts.join("/");
+            }
+            let id = |key: &str| {
+                descriptor
+                    .get(key)
+                    .and_then(super::value_text)
+                    .unwrap_or_else(|| "unknown".to_owned())
+            };
+            safe_filename(&format!(
+                "torbox-{}-{}.bin",
+                id("torrent_id"),
+                id("file_id")
+            ))
+        }
+    }
+}
+
+fn link_url(config: &AdapterConfig, link: &PreparedLink) -> Result<String, StepError> {
+    match link {
+        PreparedLink::Url(url) => Ok(url.clone()),
+        PreparedLink::Descriptor(descriptor) => materialize_descriptor(config, descriptor)
+            .map_err(|error| StepError::Failed(error.message())),
     }
 }
 
@@ -741,12 +825,27 @@ fn url_name_hint(raw: &str) -> String {
 }
 
 fn safe_filename(name: &str) -> String {
-    let cleaned = name.replace(['/', '\\'], "_");
+    // On Windows, `C:` would lead out of the folder the name is joined to.
+    let cleaned = name.replace(['/', '\\', ':'], "_");
     if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
         "debrid-file".to_owned()
     } else {
-        cleaned
+        shorten_name(cleaned)
     }
+}
+
+/// Cuts a name to `MAX_NAME_BYTES`, keeping its extension: an import takes a
+/// file by it.
+fn shorten_name(name: String) -> String {
+    if name.len() <= MAX_NAME_BYTES {
+        return name;
+    }
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if name.len() - dot <= MAX_EXTENSION_BYTES => name.split_at(dot),
+        _ => (name.as_str(), ""),
+    };
+    let end = stem.floor_char_boundary(MAX_NAME_BYTES - extension.len());
+    format!("{}{extension}", &stem[..end])
 }
 
 async fn stream_one(
@@ -960,7 +1059,137 @@ mod tests {
         );
         assert_eq!(url_name_hint("http://127.0.0.1:5678/"), "debrid-file");
         assert_eq!(safe_filename("../escape.mkv"), ".._escape.mkv");
+        assert_eq!(safe_filename("C:"), "C_");
         assert_eq!(safe_filename(".."), "debrid-file");
+    }
+
+    /// The file and temporary paths of a torrent's files, as stored paths.
+    fn torbox_paths(files: &Value) -> Vec<(String, String)> {
+        let job = ProviderJob {
+            provider_id: "5".to_owned(),
+            state: JobState::Ready,
+            progress: 100.0,
+            name: "Show".to_owned(),
+            total_bytes: 0,
+            failure_category: None,
+            failure_detail: None,
+            raw: json!({ "files": files }),
+        };
+        let links: Vec<PreparedLink> = super::super::tb_download_urls(&job)
+            .into_iter()
+            .map(PreparedLink::Descriptor)
+            .collect();
+        save_paths(&links)
+            .iter()
+            .map(|path| {
+                (
+                    mydia_core::paths::to_stored(&path.file),
+                    mydia_core::paths::to_stored(&path.part),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn torbox_files_keep_their_paths_inside_the_download_folder() {
+        let saved = |files: Value| -> Vec<String> {
+            torbox_paths(&files)
+                .into_iter()
+                .map(|(file, _)| file)
+                .collect()
+        };
+        // Folders stay, so equal names in two seasons are two files.
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "name": "Show/S01/01.mkv", "short_name": "01.mkv"},
+                {"id": 2, "name": "Show/S02/01.mkv", "short_name": "01.mkv"},
+            ])),
+            ["Show/S01/01.mkv", "Show/S02/01.mkv"]
+        );
+        // The same path twice, whatever its case, replaces nothing.
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "short_name": "Film.mkv"},
+                {"id": 2, "short_name": "film.mkv"},
+            ])),
+            ["Film.mkv", "copy-2/film.mkv"]
+        );
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "name": "../../etc/./a.mkv"},
+                {"id": 2, "name": "/Show\\..\\b.mkv"},
+                {"id": 3, "name": "", "absolute_path": "/data/abc/c.mkv"},
+                {"id": 4},
+                {"id": 5, "name": ".."},
+            ])),
+            [
+                "etc/a.mkv",
+                "Show/b.mkv",
+                "c.mkv",
+                "torbox-5-4.bin",
+                "torbox-5-5.bin"
+            ]
+        );
+    }
+
+    /// Every file can be streamed and renamed in the order of the listing.
+    #[test]
+    fn all_files_of_a_torrent_fit_beside_each_other() {
+        let listings: [&[&str]; 4] = [
+            &["Film.mkv", "film.mkv", "copy-2/film.mkv"],
+            &["Film.mkv", "film.mkv", "copy-2"],
+            &["a:b.mkv", "a_b.mkv", "A_b.mkv/c.mkv"],
+            &["x.mkv", "x.mkv.part/extra.mkv", "x.mkv.2.part"],
+        ];
+        for names in listings {
+            let files: Vec<Value> = names.iter().map(|name| json!({"name": name})).collect();
+            let reversed: Vec<Value> = files.iter().rev().cloned().collect();
+            for files in [files, reversed] {
+                let folder = tempfile::tempdir().unwrap();
+                let paths = torbox_paths(&json!(files));
+                for (index, (file, part)) in paths.iter().enumerate() {
+                    let (file, part) = (folder.path().join(file), folder.path().join(part));
+                    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    assert!(!part.exists(), "{paths:?}");
+                    std::fs::write(&part, index.to_string()).unwrap();
+                    std::fs::rename(&part, &file).unwrap();
+                }
+                for (index, (file, _)) in paths.iter().enumerate() {
+                    let saved = std::fs::read_to_string(folder.path().join(file)).unwrap();
+                    assert_eq!(saved, index.to_string(), "{paths:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_temporary_file_never_takes_the_path_of_a_file() {
+        let path = |file: &str, part: &str| (file.to_owned(), part.to_owned());
+        assert_eq!(
+            torbox_paths(&json!([{"name": "x.mkv.PART"}, {"name": "x.mkv"}])),
+            [
+                path("x.mkv.PART", "x.mkv.PART.part"),
+                path("x.mkv", "x.mkv.2.part"),
+            ]
+        );
+    }
+
+    #[test]
+    fn long_names_are_cut_and_keep_their_extension() {
+        // Two-byte characters, and names that are equal once they are cut.
+        let long = "é".repeat(200);
+        let paths = torbox_paths(&json!([
+            {"name": format!("{long}/{long}1.mkv")},
+            {"name": format!("{long}/{long}2.mkv")},
+        ]));
+        assert_ne!(paths[0].0, paths[1].0);
+        for (file, part) in &paths {
+            assert!(file.ends_with("é.mkv"), "{file}");
+            assert!(part.split('/').all(|name| name.len() <= 255), "{part}");
+        }
+        // Too long to be an extension.
+        let name = format!("a.{}", "b".repeat(300));
+        assert_eq!(safe_filename(&name).len(), MAX_NAME_BYTES);
     }
 
     #[test]
