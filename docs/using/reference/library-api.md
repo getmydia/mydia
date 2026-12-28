@@ -164,7 +164,8 @@ What the contract guarantees:
   held back, in order. Earlier versions of Mydia could skip the unfinished change
   for good, deletions included, and upgrading does not send it again: a client
   that polled a PostgreSQL server before the upgrade should drop its cursor and
-  sync once from the start, removing local items the full pass does not return.
+  sync once from the start. Keep the local items while it does: every deletion
+  arrives again as a tombstone.
 - **Tombstones are retained indefinitely.** This grows by one row per media item
   ever created, not per change, so a consumer that stops polling for months can
   still resume from its last cursor and see every deletion it missed.
