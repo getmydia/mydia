@@ -30,6 +30,7 @@ spec:
           - app: oauth2-proxy
           - app: board
           - app: plausible
+          - app: backup
   template:
     metadata:
       name: "mydia-{{ .app }}"

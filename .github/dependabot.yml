@@ -246,6 +246,7 @@ updates:
       - /infra/kubernetes/apps/oauth2-proxy
       - /infra/kubernetes/apps/board
       - /infra/kubernetes/apps/plausible
+      - /infra/kubernetes/apps/backup
       - /infra/kubernetes/platform/auth
       - /infra/kubernetes/platform/observability
     schedule:

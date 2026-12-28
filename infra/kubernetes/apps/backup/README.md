@@ -1,0 +1,119 @@
+# backup: can-1's data, nightly, to R2
+
+A CronJob runs [`backup.sh`](backup.sh) at 01:00 UTC. It stages a consistent
+copy of each service's data and gives it to restic, which encrypts,
+compresses, deduplicates and prunes. The repository is the private R2 bucket
+`mydia-can1-backups`.
+
+| Backed up | How |
+| --- | --- |
+| metadata-relay's database, vault files, player logs, keypair | `VACUUM INTO` while the relay runs, plus file copies; every vault file the database names must be there |
+| board | Lific's newest hourly archive, unpacked; older than two hours is a failure |
+| Plausible's Postgres | `pg_dump` |
+| Plausible's ClickHouse | each table's definition and rows; dictionaries by definition only |
+
+Not backed up: the relay's Redis (a cache), Prometheus and VictoriaMetrics,
+Grafana (provisioned from this repository), the nix cache's Postgres
+(bookkeeping for a cache CI rebuilds), and Kubernetes Secrets (Bitwarden).
+
+Any failure stops the run before restic, so every snapshot holds every
+service. Grafana emails when no run has succeeded for 36 hours.
+
+**Retention is 30 days, and it is a promise about users' data.** Something a
+user deletes from the relay leaves the backups when the last snapshot holding
+it goes, which is why `prune` runs with `--max-unused 0`.
+
+**The credentials on can-1 can read and delete the backups**, because restic
+needs both to prune. R2's bucket locks would block deletion, but they also
+block restic's own cleanup. OVH's backup of the server is the copy that
+can-1 cannot touch.
+
+## Setting up
+
+1. Create the bucket, with no public access, and an R2 API token with
+   **Object Read & Write** on that bucket only.
+2. Add the Bitwarden item `backup/backup-secrets` to the folder `can-1`, with
+   the keys in [`secret.yaml.example`](secret.yaml.example), and
+   `infra/secrets apply backup/backup-secrets`. Keep a second copy of
+   `RESTIC_PASSWORD` outside Bitwarden: without it no backup can be read.
+3. Create the repository once, from your own machine (below): `restic init`.
+   The job never does it, so a wrong password or bucket fails instead of
+   starting an empty repository.
+
+## Using restic from your machine
+
+```bash
+export RESTIC_REPOSITORY=s3:https://67a60cd5057ea97341c77d16f7cd3100.r2.cloudflarestorage.com/mydia-can1-backups
+export AWS_DEFAULT_REGION=auto
+eval "$(rbw get --folder can-1 --raw backup/backup-secrets | infra/secrets render |
+  jq -r '.data | to_entries[] | "export \(.key)=\(.value | @base64d | @sh)"')"
+restic snapshots
+```
+
+## Running it now
+
+```bash
+kubectl --context k3s-can1 -n backup create job --from=cronjob/backup backup-manual
+kubectl --context k3s-can1 -n backup logs -f job/backup-manual
+```
+
+A failed run retries twice. The staging copy needs about 1 GB of disk.
+
+## Restoring
+
+```bash
+restic restore latest --target restored    # relay/, board/, plausible/
+k="kubectl --context k3s-can1"
+volume() { $k get pv "$($k -n "$1" get pvc "$2" -o jsonpath='{.spec.volumeName}')" -o jsonpath='{.spec.local.path}'; }
+```
+
+`restored/` holds users' data unencrypted. Delete it when you are done.
+
+**metadata-relay** (not an ArgoCD app, so scaling down sticks):
+
+```bash
+dir=$(volume metadata-relay metadata-relay-data)
+$k -n metadata-relay scale deploy/metadata-relay --replicas=0
+$k -n metadata-relay wait --for=delete pod -l app.kubernetes.io/component=relay-service --timeout=60s
+ssh root@can-1 "mkdir $dir/before-restore && cd $dir && mv metadata_relay.db* backup player_logs libp2p_keypair.bin before-restore/"
+scp -r restored/relay/* "root@can-1:$dir/"
+ssh root@can-1 "chown -R 1000:1000 $dir/metadata_relay.db $dir/backup $dir/player_logs $dir/libp2p_keypair.bin"
+$k -n metadata-relay scale deploy/metadata-relay --replicas=1
+```
+
+On a new, empty volume there is nothing for the `mv` to move. Delete
+`before-restore` once the relay is healthy.
+
+**board**: pack the files and use its restore-on-boot (`../board/README.md`):
+
+```bash
+dir=$(volume board board-data)
+tar -czf restore.tar.gz -C restored/board manifest.json lific.db attachments
+scp restore.tar.gz "root@can-1:$dir/lific/restore.tar.gz"
+ssh root@can-1 "chown 65532:65532 $dir/lific/restore.tar.gz"
+$k -n board rollout restart deploy/board
+```
+
+**plausible**: ArgoCD undoes a scale-down within seconds, so replace the data
+while Plausible runs and restart it afterwards. Visits that arrive meanwhile
+are lost.
+
+```bash
+pg() { $k -n plausible exec -i deploy/plausible-db -- psql -q -U plausible "$@"; }
+pg -d postgres -c 'DROP DATABASE plausible WITH (FORCE)' -c 'CREATE DATABASE plausible'
+pg -d plausible < restored/plausible/postgres.sql
+
+ch() { $k -n plausible exec -i deploy/plausible-events-db -- clickhouse-client "$@"; }
+ch -q 'DROP DATABASE plausible_events SYNC'; ch -q 'CREATE DATABASE plausible_events'
+cd restored/plausible/clickhouse
+for f in *.native; do t=${f%.native}; ch < "$t.sql"; ch -q "INSERT INTO plausible_events.$t FORMAT Native" < "$f"; done
+for f in *.sql; do [ -e "${f%.sql}.native" ] || ch < "$f"; done
+
+$k -n plausible rollout restart deploy/plausible
+```
+
+`unrecognized configuration parameter "transaction_timeout"` from psql is
+harmless: the dump comes from a newer `pg_dump` than the server.
+
+Test a restore into throwaway containers every three months, and after
+changing `backup.sh`.

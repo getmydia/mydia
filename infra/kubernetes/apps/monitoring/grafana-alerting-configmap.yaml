@@ -14,6 +14,8 @@
 # node-exporter is scraped twice (job node-exporter and kubernetes-pods), so
 # every expression aggregates with max() to fire once.
 #
+# can-1-backups watches the nightly backup (../backup) the same way.
+#
 # datasourceUid is VictoriaMetrics' uid, which Grafana derived from its name
 # when grafana-datasources first provisioned it.
 apiVersion: v1
@@ -189,3 +191,39 @@ data:
               description: >-
                 `kubectl -n system-upgrade get plans,jobs,pods` and the failed
                 pod's logs.
+
+      - orgId: 1
+        name: can-1-backups
+        folder: Infrastructure
+        interval: 5m
+        rules:
+          - uid: can1-backup-stale
+            title: can-1 has not been backed up for 36 hours
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: P4169E866C3094E38
+                model:
+                  refId: A
+                  instant: true
+                  expr: time() - max(kube_cronjob_status_last_successful_time{namespace="backup", cronjob="backup"})
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator: { type: gt, params: [129600] }
+            for: 1h
+            # Missing means the CronJob is gone or has never succeeded.
+            noDataState: Alerting
+            execErrState: Error
+            labels: { severity: warning }
+            annotations:
+              summary: The nightly restic backup of can-1 to R2 has not succeeded for 36 hours.
+              description: >-
+                `kubectl -n backup get cronjobs,jobs,pods` and the failed pod's
+                logs. infra/kubernetes/apps/backup/README.md covers running it
+                by hand.
