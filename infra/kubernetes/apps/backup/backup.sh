@@ -32,6 +32,30 @@ copy_dir() {
   die "could not copy $1"
 }
 
+# Copies the relay's live SQLite database from a read-only mount.
+#
+# The relay closes idle connections, and the last one to close folds the WAL
+# into the database and removes it, so a quiet relay has no WAL file. SQLite
+# then opens the database from a read-only mount only as immutable, which takes
+# no locks. The copy is good if the file is still the same afterwards: every
+# write reaches the WAL first and the database only at a checkpoint. A WAL that
+# appears or goes away meanwhile fails the attempt; go again.
+copy_relay_db() {
+  for _ in 1 2 3 4 5; do
+    rm -f "$2"
+    before=$(stat -c '%i %s %y %z' "$1")
+    if [ -e "$1-wal" ]; then
+      if sqlite3 "file:$1?mode=ro" ".timeout 30000" "VACUUM INTO '$2'"; then return; fi
+    elif sqlite3 "file:$1?mode=ro&immutable=1" "VACUUM INTO '$2'" &&
+      [ "$(stat -c '%i %s %y %z' "$1")" = "$before" ]; then
+      return
+    fi
+    log "the relay database changed during the copy, trying again"
+    sleep 5
+  done
+  die "could not copy $1"
+}
+
 mkdir -p "$data/relay" "$data/board" "$data/plausible/clickhouse"
 
 # --- metadata-relay -------------------------------------------------------
@@ -42,12 +66,7 @@ relay=$(volume metadata-relay metadata-relay-data)
 copy_dir "$relay/backup" "$data/relay/backup"
 # VACUUM INTO reads one snapshot of the database while the relay keeps writing.
 # `.backup` starts over on every write and may never finish.
-# With no WAL file the relay is stopped, and SQLite cannot open the database
-# from a read-only mount except as immutable, which would read a torn copy if
-# the relay started meanwhile.
-[ -e "$relay/metadata_relay.db-wal" ] || die "the relay is not running (no WAL file)"
-sqlite3 "file:$relay/metadata_relay.db?mode=ro" \
-  ".timeout 30000" "VACUUM INTO '$data/relay/metadata_relay.db'"
+copy_relay_db "$relay/metadata_relay.db" "$data/relay/metadata_relay.db"
 copy_dir "$relay/backup" "$data/relay/backup"
 copy_dir "$relay/player_logs" "$data/relay/player_logs"
 cp -a "$relay/libp2p_keypair.bin" "$data/relay/"
