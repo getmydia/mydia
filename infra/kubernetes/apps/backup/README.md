@@ -143,8 +143,15 @@ grep -v '^SET transaction_timeout = 0;$' restored/plausible/postgres.sql | pg -d
 ch() { $k -n plausible exec -i deploy/plausible-events-db -- clickhouse-client "$@"; }
 ch -q 'DROP DATABASE IF EXISTS plausible_events SYNC'; ch -q 'CREATE DATABASE plausible_events'
 cd restored/plausible/clickhouse
-for f in *.native; do t=${f%.native}; ch < "$t.sql"; ch -q "INSERT INTO plausible_events.$t FORMAT Native" < "$f"; done
-for f in *.sql; do if [ ! -e "${f%.sql}.native" ]; then ch < "$f"; fi; done
+# Dictionaries read from tables, and some tables use dictionaries.
+dictionaries=$(grep -l '^CREATE DICTIONARY' -- *.sql)
+users=$(grep -l dictGet -- *.sql)
+tables=$(printf '%s\n' *.sql | grep -vxF -e "$dictionaries" -e "$users")
+for f in $tables $dictionaries $users; do
+  t=${f%.sql}; ch < "$f"
+  # An empty table has an empty file, which ClickHouse refuses to insert.
+  if [ -s "$t.native" ]; then ch -q "INSERT INTO plausible_events.$t FORMAT Native" < "$t.native"; fi
+done
 
 $k -n plausible rollout restart deploy/plausible
 ```
