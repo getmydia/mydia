@@ -888,7 +888,7 @@ function ClientForm({
                       "Where Mydia saves the files it fetches from the seedbox before importing them.",
                     )
                   : t(
-                      "The shared folder this client saves all its downloads in. Mydia uses it only to avoid importing that whole folder. It does not change where the client saves files. If Mydia sees the folder at another path, add a path mapping.",
+                      "The shared folder this client saves all its downloads in. Set it so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. It does not change where the client saves files. If Mydia sees the folder at another path, add a path mapping.",
                     )}
               </p>
             </div>
@@ -1163,7 +1163,7 @@ function ClientForm({
               <span className="block text-sm font-medium">{t("Remove After Import")}</span>
               <span className="block text-xs text-base-content/50">
                 {t(
-                  "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. qBittorrent torrents without a seeding limit are removed right away, unless they are private or force-started. Usenet and similar clients remove immediately.",
+                  "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. qBittorrent torrents without a seeding limit are removed right away, unless they are force-started, or may be private and the tracker's rules are unknown. Usenet and similar clients remove immediately.",
                 )}
               </span>
             </span>

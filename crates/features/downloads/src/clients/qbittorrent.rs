@@ -205,6 +205,28 @@ fn seeds_without_limit(torrent: &Value) -> bool {
         && unlimited("max_inactive_seeding_time") != Some(false)
 }
 
+/// Whether a torrent is private, from its properties: the torrent list only
+/// says so since 5.0, the properties since 4.5. `None` when unknown.
+async fn is_private(config: &AdapterConfig, client_id: &str) -> Option<bool> {
+    let request = http::request(Method::Get, endpoint(config, "/api/v2/torrents/properties"))
+        .query("hash", client_id);
+    let answer = match send_authed(config, request).await {
+        Ok(reply) if (200..300).contains(&reply.status) => http::json_body(&reply),
+        Ok(reply) => Err(http::status_error(
+            &reply,
+            "Failed to read torrent properties",
+        )),
+        Err(error) => Err(error),
+    };
+    match answer {
+        Ok(body) => body.get("is_private").and_then(Value::as_bool),
+        Err(error) => {
+            tracing::warn!(client_id, %error, "Could not tell whether a torrent is private");
+            None
+        }
+    }
+}
+
 fn parse_torrent_status(torrent: &Value) -> DownloadStatus {
     let save_path = torrent
         .get("save_path")
@@ -569,6 +591,9 @@ impl DownloadClient for QBittorrent {
                 let mut status = parse_torrent_status(torrent);
                 if status.files.is_none() && !status.save_path.is_empty() {
                     status.files = own_files(config, client_id, &status.save_path).await;
+                }
+                if status.seeds_without_limit && status.private.is_none() {
+                    status.private = is_private(config, client_id).await;
                 }
                 Ok(status)
             }

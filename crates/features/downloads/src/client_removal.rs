@@ -61,11 +61,11 @@ fn terms_met(
 }
 
 /// Whether waiting for the client to stop this torrent would keep it forever.
-/// One the client knows is private is still kept when no tracker terms were
-/// recorded for it (`guarded`): its rules are unknown, and removing it early
-/// can count as a hit and run.
+/// Without recorded tracker terms (`guarded` has them, met by now) only a
+/// torrent the client says is public counts: a private one, or one that may be,
+/// has rules Mydia does not know, and removing it early can be a hit and run.
 fn never_stops(status: &DownloadStatus, guarded: bool) -> bool {
-    status.seeds_without_limit && (guarded || status.private != Some(true))
+    status.seeds_without_limit && (guarded || status.private == Some(false))
 }
 
 async fn stamp_removed(

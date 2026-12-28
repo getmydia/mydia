@@ -12826,7 +12826,7 @@ msgid "Remove device"
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
-msgid "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. qBittorrent torrents without a seeding limit are removed right away, unless they are private or force-started. Usenet and similar clients remove immediately."
+msgid "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. qBittorrent torrents without a seeding limit are removed right away, unless they are force-started, or may be private and the tracker's rules are unknown. Usenet and similar clients remove immediately."
 msgstr ""
 
 #: web/src/features/downloads/QueueParts.tsx
@@ -16164,7 +16164,7 @@ msgid "The settings could not be saved. Nothing was changed."
 msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
-msgid "The shared folder this client saves all its downloads in. Mydia uses it only to avoid importing that whole folder. It does not change where the client saves files. If Mydia sees the folder at another path, add a path mapping."
+msgid "The shared folder this client saves all its downloads in. Set it so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. It does not change where the client saves files. If Mydia sees the folder at another path, add a path mapping."
 msgstr ""
 
 #: web/src/features/indexers/manualSearch/FileChoiceDialog.tsx

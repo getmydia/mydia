@@ -598,12 +598,15 @@ async fn history_stale_snapshot_adds_only_growth_beyond_the_stored_session() {
 #[derive(Clone)]
 struct QbitState {
     torrent: Arc<Mutex<Value>>,
+    properties: Value,
     deleted: Arc<Mutex<Vec<String>>>,
 }
 
-async fn spawn_qbit(torrent: Value) -> (String, QbitState) {
+async fn spawn_qbit(mut torrent: Value) -> (String, QbitState) {
+    let properties = torrent["properties"].take();
     let state = QbitState {
         torrent: Arc::new(Mutex::new(torrent)),
+        properties,
         deleted: Arc::default(),
     };
     let app = Router::new()
@@ -612,6 +615,10 @@ async fn spawn_qbit(torrent: Value) -> (String, QbitState) {
             get(|State(state): State<QbitState>| async move {
                 Json(json!([state.torrent.lock().unwrap().clone()]))
             }),
+        )
+        .route(
+            "/api/v2/torrents/properties",
+            get(|State(state): State<QbitState>| async move { Json(state.properties) }),
         )
         .route(
             "/api/v2/torrents/delete",
@@ -624,7 +631,8 @@ async fn spawn_qbit(torrent: Value) -> (String, QbitState) {
     (spawn_router(app).await, state)
 }
 
-/// A finished torrent in `state` with no share limit, changed by `over`.
+/// A finished torrent in `state` with no share limit, changed by `over`
+/// (`properties` is its answer to `/torrents/properties`).
 fn qbit_torrent(state: &str, over: &Value) -> Value {
     let mut torrent = json!({
         "hash": HASH,
@@ -656,6 +664,27 @@ async fn qbittorrent_torrent_without_share_limits_is_removed_after_import() {
     let terms = json!({"tracker_terms": {"private": true, "minimum_seed_time": 300}});
     let unmet = json!({"tracker_terms": {"private": true, "minimum_seed_time": 900}});
     let cases = [
+        (
+            "public before 5.0",
+            "stalledUP",
+            json!({"private": "absent", "properties": {"is_private": false}}),
+            &none,
+            true,
+        ),
+        (
+            "private before 5.0",
+            "stalledUP",
+            json!({"private": "absent", "properties": {"is_private": true}}),
+            &none,
+            false,
+        ),
+        (
+            "before 4.5, which does not say",
+            "stalledUP",
+            json!({"private": "absent", "properties": {}}),
+            &none,
+            false,
+        ),
         ("no limit", "stalledUP", json!({}), &none, true),
         ("uploading", "uploading", json!({}), &none, true),
         ("queued", "queuedUP", json!({}), &none, true),
