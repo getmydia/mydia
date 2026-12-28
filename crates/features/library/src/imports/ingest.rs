@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::queue_errors;
+use super::run_files;
 use super::runs::require_editor;
 use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
 use crate::fix_match::content_rating_age;
@@ -567,11 +568,13 @@ impl Library {
 
     /// Match results to ingest: updates candidate rows, promotes confident
     /// matches under `:unattended`, and returns how many candidates were
-    /// promoted. `BatchMatcher`/scan/import-run share this path.
+    /// promoted. `BatchMatcher`/scan/import-run share this path; an import run
+    /// passes its id so that the files it adds are recorded as its own.
     pub async fn ingest_candidate_matches(
         &self,
         outcomes: &HashMap<Uuid, CandidateMatchOutcome>,
         policy: IngestPolicy,
+        import_run: Option<Uuid>,
     ) -> Result<usize, LibraryError> {
         let mut ids: Vec<Uuid> = outcomes.keys().copied().collect();
         ids.sort_unstable();
@@ -590,7 +593,10 @@ impl Library {
                 CandidateMatchOutcome::Matched(m) => Some(m.clone()),
                 CandidateMatchOutcome::NoMatch | CandidateMatchOutcome::Error(_) => None,
             };
-            match self.ingest_candidate_match(&row, matched, policy).await {
+            match self
+                .ingest_candidate_match(&row, matched, policy, import_run)
+                .await
+            {
                 Ok(IngestOutcome::Promoted { .. }) => promoted += 1,
                 Ok(_) => {}
                 Err(error) => {
@@ -619,7 +625,8 @@ impl Library {
             CandidateMatchOutcome::Matched(m) => Some(m.clone()),
             CandidateMatchOutcome::NoMatch | CandidateMatchOutcome::Error(_) => None,
         };
-        self.ingest_candidate_match(&row, matched, policy).await
+        self.ingest_candidate_match(&row, matched, policy, None)
+            .await
     }
 
     async fn ingest_candidate_match(
@@ -627,6 +634,7 @@ impl Library {
         candidate: &import_candidates::Model,
         matched: Option<CandidateMatchResult>,
         policy: IngestPolicy,
+        import_run: Option<Uuid>,
     ) -> Result<IngestOutcome, LibraryError> {
         let Some(m) = matched else {
             return match self.record_candidate_failure(candidate, "no_match").await {
@@ -652,7 +660,7 @@ impl Library {
         }
 
         match self
-            .promote_group(std::slice::from_ref(candidate), Some(m), true)
+            .promote_group(std::slice::from_ref(candidate), Some(m), true, import_run)
             .await
         {
             Ok(success) => Ok(IngestOutcome::Promoted {
@@ -820,12 +828,14 @@ impl Library {
     }
 
     /// `CandidatePromotion.promote_group/3`: promotes one anchor group.
+    /// `import_run` is the run that does it on its own, if any.
     #[expect(clippy::too_many_lines, reason = "one ownership transaction port")]
     pub async fn promote_group(
         &self,
         candidates: &[import_candidates::Model],
         match_result: Option<CandidateMatchResult>,
         allow_episode_creation: bool,
+        import_run: Option<Uuid>,
     ) -> Result<PromotionSuccess, PromotionError> {
         let Some(first) = candidates.first() else {
             return Err(PromotionError::EmptyGroup);
@@ -924,6 +934,9 @@ impl Library {
                         return Err(promo_db(PromotionError::NoFileImported(
                             entries.into_iter().map(|(id, r)| (id.0, r)).collect(),
                         )));
+                    }
+                    if let Some(run_id) = import_run {
+                        run_files::record(txn, run_id, &media_files).await?;
                     }
                     for (id, reason) in &skipped {
                         let Some(candidate) = locked.iter().find(|c| c.id.0 == *id) else {

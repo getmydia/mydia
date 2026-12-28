@@ -31,6 +31,7 @@ use mydia_library::hooks::{
 use mydia_library::imports::ingest::PromotionError;
 use mydia_library::imports::jobs::{ApplyImportCandidatesWorker, ImportRunWorker};
 use mydia_library::imports::review::{BulkSelection, CandidateStatus, QueueApplyResult};
+use mydia_library::imports::run_files;
 use mydia_library::imports::runs::{ImportMode, ImportPhaseOutcome};
 use mydia_library::scan::OutstandingCandidate;
 use sea_orm::{ConnectionTrait as _, Statement};
@@ -472,6 +473,9 @@ async fn env(
 ) -> Env {
     let test_db = TestDb::migrated(backend).await;
     let db = test_db.db().clone();
+    mydia_db::migrate(&db, run_files::migrations())
+        .await
+        .unwrap();
     let clock = Arc::new(FixedClock::new(now()));
     let root = tempfile::tempdir().unwrap();
     for relative in files {
@@ -660,6 +664,15 @@ async fn unattended_import_promotes_a_confident_movie_end_to_end() {
         assert_eq!(files[0]["relative_path"], "The.Matrix.1999.1080p.mkv");
         assert!(e.query("SELECT id FROM import_candidates").await.is_empty());
 
+        let page = e
+            .lib
+            .import_run_titles(&admin(), run.id, 0, None)
+            .await
+            .unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.titles[0].title, "The Matrix");
+        assert_eq!(page.titles[0].files, 1);
+
         let states: Vec<String> = e
             .query("SELECT CAST(state AS TEXT) AS state FROM oban_jobs")
             .await
@@ -806,6 +819,76 @@ async fn scan_promotion_of_a_movie_sets_its_rating_age_and_never_pins_a_provider
         assert_eq!(items.len(), 1, "{backend:?}");
         assert_eq!(items[0]["age"], "17", "{backend:?}");
         assert_eq!(items[0]["pinned"], "no", "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn import_run_titles_group_files_and_follow_the_library() {
+    for backend in backends() {
+        let e = env(
+            backend,
+            "mixed",
+            None,
+            &[
+                "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E01.mkv",
+                "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E02.mkv",
+                "The.Matrix.1999.1080p.mkv",
+            ],
+        )
+        .await;
+        let p = admin();
+        let run = e
+            .lib
+            .start_import_run(&p, e.lp_id, ImportMode::Unattended, Some(&e.jobs))
+            .await
+            .unwrap();
+        e.run_import_job().await;
+
+        let page = e.lib.import_run_titles(&p, run.id, 0, None).await.unwrap();
+        let listed: Vec<_> = page
+            .titles
+            .iter()
+            .map(|t| (t.title.as_str(), t.media_type.as_str(), t.files))
+            .collect();
+        assert_eq!(
+            listed,
+            [("Breaking Bad", "tv_show", 2), ("The Matrix", "movie", 1)]
+        );
+        let second = e
+            .lib
+            .import_run_titles(&p, run.id, 1, Some(1))
+            .await
+            .unwrap();
+        assert_eq!(second.total, 2);
+        assert_eq!(second.titles, page.titles[1..]);
+
+        // Titles the caller may not see are left out.
+        let mut limited = admin();
+        limited.role = Role::User;
+        limited.restrictions.allowed_categories = Some(vec!["movie".into()]);
+        let seen = e
+            .lib
+            .import_run_titles(&limited, run.id, 0, None)
+            .await
+            .unwrap();
+        assert_eq!(seen.total, 1);
+        assert_eq!(seen.titles[0].title, "The Matrix");
+
+        // A removed file goes with its row, and clearing the results with the run.
+        execute_all(
+            &e.db,
+            &["DELETE FROM media_files WHERE media_item_id IS NOT NULL"],
+        )
+        .await;
+        let page = e.lib.import_run_titles(&p, run.id, 0, None).await.unwrap();
+        assert_eq!(page.total, 1);
+        e.lib.clear_library_import_state(&p, e.lp_id).await.unwrap();
+        assert!(
+            e.query("SELECT media_file_id FROM import_run_files")
+                .await
+                .is_empty()
+        );
+        assert_eq!(e.query("SELECT id FROM media_files").await.len(), 2);
     }
 }
 

@@ -1054,7 +1054,11 @@ impl CandidateMatcher for MetadataCandidateMatcher {
             .clone()
             .with_library_paths(Arc::new(SinglePath(library_path.clone())));
         library
-            .ingest_candidate_matches(&outcomes, mydia_library::imports::IngestPolicy::Unattended)
+            .ingest_candidate_matches(
+                &outcomes,
+                mydia_library::imports::IngestPolicy::Unattended,
+                None,
+            )
             .await
             .map_err(|e| e.to_string())
     }

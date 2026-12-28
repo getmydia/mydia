@@ -52,7 +52,10 @@ The **Automatically import confident matches in this run** checkbox on the scan
 form controls what a scan does with a high-confidence match:
 
 - **Checked** (the default): the scan matches and imports confident results on
-  its own, leaving only uncertain or unmatched files for you to review.
+  its own, leaving only uncertain or unmatched files for you to review. When it
+  finishes, **Imported automatically** on the same page shows how many files it
+  added and to which movies and shows. **Clear** removes this summary along with
+  the scan results, and the next scan replaces it.
 - **Unchecked**: the scan discovers and matches files but leaves every result,
   confident or not, for you to review and accept by hand.
 

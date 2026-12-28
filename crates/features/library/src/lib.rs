@@ -116,6 +116,7 @@ impl Feature for LibraryFeature {
     fn migrations(&self) -> Vec<mydia_db::Migration> {
         let mut migrations = age_column::migrations();
         migrations.extend(candidate_ids::migrations());
+        migrations.extend(imports::run_files::migrations());
         migrations
     }
 

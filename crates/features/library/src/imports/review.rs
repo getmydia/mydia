@@ -2161,7 +2161,12 @@ impl Library {
                     } else {
                         let match_result = candidate_match_result(&members[0]);
                         let result = self
-                            .promote_group(&members, Some(match_result), allow_episode_creation)
+                            .promote_group(
+                                &members,
+                                Some(match_result),
+                                allow_episode_creation,
+                                None,
+                            )
                             .await;
                         match result {
                             Ok(_) => Ok(()),
