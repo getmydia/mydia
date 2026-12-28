@@ -215,7 +215,8 @@ data:
                   type: threshold
                   expression: A
                   conditions:
-                    - evaluator: { type: gt, params: [129600] }
+                    - evaluator: { type: gt, params: [126000] }
+            # 35 hours plus this hour, which rides out a gap in the metrics.
             for: 1h
             # Missing means the CronJob is gone or has never succeeded.
             noDataState: Alerting

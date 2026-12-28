@@ -21,7 +21,11 @@ service. Grafana emails when no run has succeeded for 36 hours.
 
 **Retention is 30 days, and it is a promise about users' data.** Something a
 user deletes from the relay leaves the backups when the last snapshot holding
-it goes, which is why `prune` runs with `--max-unused 0`.
+it goes, which is why `prune` runs with `--max-unused 0`. Old snapshots expire
+only when a new one succeeds: restic counts the 30 days back from the newest
+snapshot, so while backups fail nothing expires. Fix a failing job promptly;
+if it will stay broken, or backups stop for good, delete the old snapshots by
+hand (`restic forget --prune --max-unused 0 <id>...`).
 
 **The credentials on can-1 can read and delete the backups**, because restic
 needs both to prune. R2's bucket locks would block deletion, but they also
@@ -53,16 +57,37 @@ restic snapshots
 ## Running it now
 
 ```bash
-kubectl --context k3s-can1 -n backup create job --from=cronjob/backup backup-manual
-kubectl --context k3s-can1 -n backup logs -f job/backup-manual
+job=backup-manual-$(date +%s)
+kubectl --context k3s-can1 -n backup create job --from=cronjob/backup "$job"
+kubectl --context k3s-can1 -n backup wait --for=create pod -l job-name="$job" --timeout=60s
+kubectl --context k3s-can1 -n backup logs -f "job/$job" --pod-running-timeout=2m
 ```
 
 A failed run retries twice. The staging copy needs about 1 GB of disk.
 
-## Restoring
+## Stopping it
+
+Removing the app from Git leaves the CronJob running, because ArgoCD does not
+prune here. After the removal has synced:
 
 ```bash
-restic restore latest --target restored    # relay/, board/, plausible/
+kubectl --context k3s-can1 -n backup delete cronjob backup   # and its running jobs
+kubectl --context k3s-can1 -n backup get jobs,pods
+```
+
+Then revoke the R2 token.
+
+## Restoring
+
+Pick the snapshot yourself. `latest` may be one the job took after the data
+was already lost, or from a rebuilt, still empty server. When rebuilding
+can-1, apply `backup/backup-secrets` only after the data is restored: without
+it the job cannot start.
+
+```bash
+restic snapshots
+restic check
+restic restore <id> --target restored    # relay/, board/, plausible/
 k="kubectl --context k3s-can1"
 volume() { $k get pv "$($k -n "$1" get pvc "$2" -o jsonpath='{.spec.volumeName}')" -o jsonpath='{.spec.local.path}'; }
 ```
@@ -96,24 +121,24 @@ $k -n board rollout restart deploy/board
 
 **plausible**: ArgoCD undoes a scale-down within seconds, so replace the data
 while Plausible runs and restart it afterwards. Visits that arrive meanwhile
-are lost.
+are lost. Run it as a script, so that it stops at the first error; it can be
+run again from the start.
 
 ```bash
-pg() { $k -n plausible exec -i deploy/plausible-db -- psql -q -U plausible "$@"; }
+set -euo pipefail
+pg() { $k -n plausible exec -i deploy/plausible-db -- psql -q -v ON_ERROR_STOP=1 -U plausible "$@"; }
 pg -d postgres -c 'DROP DATABASE plausible WITH (FORCE)' -c 'CREATE DATABASE plausible'
-pg -d plausible < restored/plausible/postgres.sql
+# The dump comes from a newer pg_dump than the server, which rejects this setting.
+grep -v '^SET transaction_timeout = 0;$' restored/plausible/postgres.sql | pg -d plausible
 
 ch() { $k -n plausible exec -i deploy/plausible-events-db -- clickhouse-client "$@"; }
 ch -q 'DROP DATABASE plausible_events SYNC'; ch -q 'CREATE DATABASE plausible_events'
 cd restored/plausible/clickhouse
 for f in *.native; do t=${f%.native}; ch < "$t.sql"; ch -q "INSERT INTO plausible_events.$t FORMAT Native" < "$f"; done
-for f in *.sql; do [ -e "${f%.sql}.native" ] || ch < "$f"; done
+for f in *.sql; do if [ ! -e "${f%.sql}.native" ]; then ch < "$f"; fi; done
 
 $k -n plausible rollout restart deploy/plausible
 ```
-
-`unrecognized configuration parameter "transaction_timeout"` from psql is
-harmless: the dump comes from a newer `pg_dump` than the server.
 
 Test a restore into throwaway containers every three months, and after
 changing `backup.sh`.

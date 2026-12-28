@@ -42,10 +42,11 @@ relay=$(volume metadata-relay metadata-relay-data)
 copy_dir "$relay/backup" "$data/relay/backup"
 # VACUUM INTO reads one snapshot of the database while the relay keeps writing.
 # `.backup` starts over on every write and may never finish.
-# With no WAL file nothing has the database open, and SQLite cannot open one in
-# WAL mode from a read-only mount except as immutable.
-if [ -e "$relay/metadata_relay.db-wal" ]; then mode=mode=ro; else mode=immutable=1; fi
-sqlite3 "file:$relay/metadata_relay.db?$mode" \
+# With no WAL file the relay is stopped, and SQLite cannot open the database
+# from a read-only mount except as immutable, which would read a torn copy if
+# the relay started meanwhile.
+[ -e "$relay/metadata_relay.db-wal" ] || die "the relay is not running (no WAL file)"
+sqlite3 "file:$relay/metadata_relay.db?mode=ro" \
   ".timeout 30000" "VACUUM INTO '$data/relay/metadata_relay.db'"
 copy_dir "$relay/backup" "$data/relay/backup"
 copy_dir "$relay/player_logs" "$data/relay/player_logs"

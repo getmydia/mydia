@@ -89,7 +89,9 @@ The three Secrets that used to be SOPS files in the old platform repo
   needed.
 
 Grafana alerts on stalled updates, by email to ops@mydia.dev
-(`kubernetes/apps/monitoring/grafana-alerting-configmap.yaml`).
+(`kubernetes/apps/monitoring/grafana-alerting-configmap.yaml`). Grafana reads
+that file only when it starts: after changing it, run
+`kubectl --context k3s-can1 -n monitoring rollout restart deploy/grafana`.
 
 ## Access
 
@@ -156,7 +158,9 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
 
 Persistent data lives on local-path volumes on the host. The relay, the board
 and Plausible come back from the nightly backup: bring the workloads up empty
-with the steps above, then follow "Restoring" in
+with the steps above, delete the backup job's Secret so that it cannot back up
+the empty services (`kubectl --context k3s-can1 -n backup delete secret
+backup-secrets`), then follow "Restoring" in
 [`kubernetes/apps/backup/README.md`](kubernetes/apps/backup/README.md). Metrics
 history and the nix cache's Postgres are not backed up and start empty; empty
 the `mydia-nix-cache` bucket too, since nothing would ever clean up its old
