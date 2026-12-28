@@ -32,29 +32,27 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
 
   Through `kubectl port-forward`, check that it logs in to TVDB, that TMDB, TVDB and subtitle answers equal production's, that the dashboards show the copied data, that a pairing claim round trip works and that a test `POST /feedback` arrives by mail. Then delete the pod and its copy.
 - [ ] Keep the last Elixir image tag (`metadata-relay-v0.25.0`, image `ghcr.io/getmydia/mydia/metadata-relay:0.25.0`) at hand for rollback.
-- [ ] **Decide how 1.0.0 goes live.** The Deployment carries `keel.sh/policy: major`, `keel.sh/trigger: poll` and `keel.sh/pollSchedule: "@every 5m"`. Keel's semver policy treats `1.0.0` as an upgrade over any `0.25.x`, so **Keel deploys the Rust relay by itself within about 5 minutes of the tag push.** Every checkbox above must be done before the tag. Two ways:
-  - *Automatic:* push the tag and let Keel roll it (next section, as is).
-  - *Controlled (recommended):* take Keel out of the loop first, so you choose the moment and can watch the rollout:
-    ```sh
-    kubectl -n metadata-relay annotate deploy/metadata-relay keel.sh/policy=never --overwrite
-    ```
-    then push the tag, wait for `relay-release.yml` to publish `1.0.0`, and deploy by hand, with the final snapshot in between:
-    ```sh
-    kubectl -n metadata-relay scale deploy/metadata-relay --replicas=0
-    kubectl -n metadata-relay get pods   # wait until the relay pod is gone
-    # on can-1: repeat the snapshot commands above into a new directory
-    kubectl -n metadata-relay set image deploy/metadata-relay \
-      metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:1.0.0
-    kubectl -n metadata-relay scale deploy/metadata-relay --replicas=1
-    kubectl -n metadata-relay rollout status deploy/metadata-relay
-    ```
-    Restore `keel.sh/policy=major` once the smoke check passes (see "Restoring Keel" below).
+- [ ] **Take Keel out of the loop.** The Deployment carries `keel.sh/policy: major`, `keel.sh/trigger: poll` and `keel.sh/pollSchedule: "@every 5m"`. Keel's semver policy treats `1.0.0` as an upgrade over any `0.25.x`, so while the policy stands **Keel deploys the Rust relay by itself within about 5 minutes of the tag push**, with no chance to take the final snapshot. Stop it before the tag:
+  ```sh
+  kubectl -n metadata-relay annotate deploy/metadata-relay keel.sh/policy=never --overwrite
+  ```
+  then push the tag, wait for `relay-release.yml` to publish `1.0.0`, and deploy by hand, with the final snapshot in between:
+  ```sh
+  kubectl -n metadata-relay scale deploy/metadata-relay --replicas=0
+  kubectl -n metadata-relay get pods   # wait until the relay pod is gone
+  # on can-1: repeat the snapshot commands above into a new directory
+  kubectl -n metadata-relay set image deploy/metadata-relay \
+    metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:1.0.0
+  kubectl -n metadata-relay scale deploy/metadata-relay --replicas=1
+  kubectl -n metadata-relay rollout status deploy/metadata-relay
+  ```
+  Restore `keel.sh/policy=major` once the smoke check passes (see "Restoring Keel" below).
 - [ ] Never `kubectl apply -k` the `mydia` manifests during cutover: the Deployment there pins an old Elixir tag, so an apply rolls production back to it (the manifest says so too). Use `kubectl annotate`, `set image` or `patch`.
 
 ## Tag and deploy
 
 - [ ] Check `crates/relay/Cargo.toml` is `1.0.0`, then tag: `git tag relay-v1.0.0 && git push origin relay-v1.0.0`. `relay-release.yml` pushes `1.0.0`, `1.0`, `1` and `latest`, for amd64 and arm64, with provenance.
-- [ ] With the automatic path, Keel rolls the Deployment within about 5 minutes of the image push; with the controlled path, run the commands above. Either way it runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` and `RENDEZVOUS_MASTER_PEPPER`.
+- [ ] Deploy with the commands above. The relay runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` and `RENDEZVOUS_MASTER_PEPPER`.
 - [ ] `kubectl logs` shows no `RELAY_UPSTREAM_... is set in prod` warning. Those test-only overrides send the TMDB, TVDB and SubDL keys to another host; remove any from the ConfigMap.
 - [ ] `kubectl logs` shows the schema adopted (the Elixir database is taken over without changes) and `Running MetadataRelayWeb.Endpoint on 0.0.0.0:4000` (the ConfigMap sets `PORT`; the image's default is 4001).
 
