@@ -101,8 +101,11 @@ not remember the username, `docker exec mydia mydia-cli user list --role=admin`
 lists the admins.
 
 Without Docker, run `mydia user reset-password <username>` as the account that
-runs the server, with the same environment variables, so that it opens the same
-database. On NixOS it is `sudo mydia-cli user reset-password <username>`.
+runs the server, from the same working directory and with the same environment
+variables and `--config` or `--data-dir` options, so that it opens the same
+database. On NixOS it is `sudo mydia-cli user reset-password <username>`. If you
+set the database in a systemd `EnvironmentFile`, pass the same variables to this
+command, which does not read that file.
 
 This does not turn off [two-factor authentication](#two-factor-authentication).
 Accounts that only sign in through SSO have no password in Mydia: reset it with
