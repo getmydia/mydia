@@ -423,3 +423,51 @@ async fn serves_an_upgraded_0_6_0_database() {
         serves("0.6.0", Backend::Postgres).await;
     }
 }
+
+/// The media page lists what Elixir stored about a file's subtitles, also on a
+/// server whose player is off (`ENABLE_PLAYER=false`).
+#[tokio::test]
+async fn lists_the_subtitles_elixir_stored_with_the_player_off() {
+    const FILE: &str = "5eed0000-0000-4000-8000-000000000041";
+    const SIDECAR: &str = "5eed0000-0000-4000-8000-0000000000d1";
+    for backend in backends() {
+        let db: TestDb = elixir_release("0.20.0", backend).await;
+        // As `FileMetadata.to_map/1` and `Subtitle.changeset/2` write them.
+        execute(
+            &db,
+            &format!(
+                r#"UPDATE media_files SET analyzed_at = '2026-10-01 12:00:00', metadata =
+                   '{{"container":"mkv","width":1920,"height":1080,"streams":[
+                      {{"index":0,"type":"video","codec":"h264","is_default":true}},
+                      {{"index":2,"type":"subtitle","codec":"subrip","language":"eng",
+                        "is_default":false,"is_forced":false}}]}}'
+                   WHERE id = '{FILE}'"#
+            ),
+        )
+        .await;
+        execute(
+            &db,
+            &format!(
+                "INSERT INTO subtitles (id, media_file_id, language, provider, subtitle_hash, \
+                 file_path, format, rating, download_count, inserted_at, updated_at) VALUES \
+                 ('{SIDECAR}', '{FILE}', 'fr', 'relay', 'abc', '/seed/movies/a.fr.srt', 'srt', \
+                 9, 12, '2026-10-01 12:00:00', '2026-10-01 12:00:00')"
+            ),
+        )
+        .await;
+        let data = tempfile::tempdir().unwrap();
+        let env = [("MYDIA_DATA_DIR", data.path().to_str().unwrap())];
+        let (server, stop) = start_with(&db, &env).await;
+        let admin = Admin::sign_in(&server, "0.20.0").await;
+        for player in [true, false] {
+            mydia_streaming::player_switch::set_for_test(player);
+            let tracks = admin
+                .get(&format!("/api/v1/subtitles/files/{FILE}/tracks"))
+                .await;
+            assert_eq!(values(&tracks, "language"), ["eng", "fr"], "{tracks}");
+            assert_eq!(values(&tracks, "origin"), ["embedded", "provider"]);
+        }
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}

@@ -47,7 +47,7 @@ pub(crate) struct LegacyDoc;
 /// `{"data": [...]}`.
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct TrackList {
-    data: Vec<Track>,
+    pub(crate) data: Vec<Track>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

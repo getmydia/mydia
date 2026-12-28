@@ -4611,6 +4611,10 @@ msgstr ""
 msgid "Could not load the services for this country."
 msgstr ""
 
+#: web/src/features/subtitles/SubtitleManager.tsx
+msgid "Could not load the subtitle tracks."
+msgstr ""
+
 #: web/src/features/library/home/Regional.tsx
 msgid "Could not load these titles right now."
 msgstr ""

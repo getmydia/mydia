@@ -1,4 +1,5 @@
-//! Subtitle management REST under `/api/v1/subtitles`: search candidates,
+//! Subtitle management REST under `/api/v1/subtitles`: list a file's tracks,
+//! search candidates,
 //! download a result, upload a file, delete a subtitle, set a track offset,
 //! re-sync, rescan sidecars and fetch a season's subtitles. Thin: every
 //! operation goes through [`Subtitles`], [`SubtitleSearch`] or [`Library`].
@@ -15,7 +16,7 @@
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use base64::Engine as _;
 use mydia_core::error::ErrorKind;
@@ -28,6 +29,7 @@ use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::Subtitles;
+use crate::api::TrackList;
 use crate::candidate::{self, VerifyError};
 use crate::jobs::SUBTITLE_SEARCH;
 use crate::search::{DownloadError, SearchError, SubtitleSearch};
@@ -36,6 +38,7 @@ use crate::uploader::UploadOptions;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
+        .route("/files/{media_file_id}/tracks", get(list_tracks))
         .route("/search", post(search))
         .route("/download", post(download))
         .route("/upload", post(upload))
@@ -49,6 +52,7 @@ pub(crate) fn routes() -> Router<AppState> {
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        list_tracks,
         search,
         download,
         upload,
@@ -72,6 +76,7 @@ pub(crate) fn routes() -> Router<AppState> {
         RescanResponse,
         SeasonFetchRequest,
         JobEnqueued,
+        TrackList,
         Track
     )),
     tags((name = "subtitles", description = "Subtitles"))
@@ -319,6 +324,33 @@ fn download_error(err: &DownloadError) -> ApiError {
 }
 
 // -------------------------------------------------------------- handlers
+
+/// List a media file's subtitle tracks, as the media pages show them.
+///
+/// Unlike the player's `/api/player/v1/subtitles/file/{id}` this answers with
+/// the player off (`ENABLE_PLAYER=false`) and for an extra, both of which
+/// Elixir's media page lists (`Loaders.load_media_file_subtitle_tracks/1`).
+#[utoipa::path(
+    get,
+    path = "/files/{media_file_id}/tracks",
+    operation_id = "subtitles_list_tracks",
+    tag = "subtitles",
+    params(("media_file_id" = String, Path, description = "Media file id")),
+    responses(
+        (status = 200, description = "Embedded tracks, then sidecars", body = TrackList),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "Media file not found, or hidden from the caller")
+    )
+)]
+pub(crate) async fn list_tracks(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(media_file_id): Path<String>,
+) -> Result<Json<TrackList>, ApiError> {
+    let file = visible_file(&state, &p, &media_file_id).await?;
+    let data = Subtitles::from_state(&state).try_tracks(&file).await?;
+    Ok(Json(TrackList { data }))
+}
 
 /// Search every enabled subtitle provider for a media file.
 #[utoipa::path(
