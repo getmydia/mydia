@@ -6,7 +6,6 @@
 mod fetcher;
 mod rate_limiter;
 
-use std::collections::HashSet;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -1351,26 +1350,18 @@ fn tb_download_urls(job: &ProviderJob) -> Vec<Value> {
     } else {
         json!(job.provider_id)
     };
-    // Lowercased: names that differ only in case are one file on some disks.
-    let mut taken = HashSet::new();
     job.raw
         .get("files")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .map(|file| {
-            let file_id = file.get("id").cloned().unwrap_or(Value::Null);
             let mut descriptor = json!({
                 "provider": "torbox",
                 "torrent_id": torrent_id,
-                "file_id": file_id,
+                "file_id": file.get("id").cloned().unwrap_or(Value::Null),
             });
-            if let Some(mut name) = tb_file_name(file) {
-                if !taken.insert(name.to_lowercase()) {
-                    // A folder of its own, so it does not replace the first.
-                    let folder = value_text(&file_id).unwrap_or_else(|| "unknown".to_owned());
-                    name = format!("torbox-{folder}/{name}");
-                }
+            if let Some(name) = tb_file_name(file) {
                 descriptor["name"] = Value::String(name);
             }
             descriptor
