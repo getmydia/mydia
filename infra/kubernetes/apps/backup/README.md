@@ -30,7 +30,9 @@ hand (`restic forget --prune --max-unused 0 <id>...`).
 **The credentials on can-1 can read and delete the backups**, because restic
 needs both to prune. R2's bucket locks would block deletion, but they also
 block restic's own cleanup. OVH's backup of the server is the copy that
-can-1 cannot touch.
+can-1 cannot touch. The job can also read every volume on can-1, not only the
+ones it backs up: a claim cannot be mounted from another namespace, and the
+volumes' directory names change with each new claim.
 
 ## Setting up
 
@@ -126,6 +128,7 @@ run again from the start.
 
 ```bash
 set -euo pipefail
+k="kubectl --context k3s-can1"
 pg() { $k -n plausible exec -i deploy/plausible-db -- psql -q -v ON_ERROR_STOP=1 -U plausible "$@"; }
 pg -d postgres -c 'DROP DATABASE plausible WITH (FORCE)' -c 'CREATE DATABASE plausible'
 # The dump comes from a newer pg_dump than the server, which rejects this setting.

@@ -139,9 +139,12 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    kubectl --context k3s-can1 apply -f infra/argocd/root.yaml
    ```
 4. Secrets, once ArgoCD has created the namespaces (`kubectl get ns` lists
-   every namespace in `infra/secrets diff`'s output):
+   every namespace in `infra/secrets diff`'s output). Leave out the backup
+   job's until the data is restored: a backup of the empty services would
+   expire old snapshots, perhaps the one to restore.
    ```bash
-   infra/secrets apply
+   infra/secrets apply $(rbw list --raw |
+     jq -r '.[] | select(.folder == "can-1") | .name' | grep -v '^backup/')
    ```
    Pods that started without their Secret need a `rollout restart`.
 5. metadata-relay, by hand:
@@ -158,10 +161,9 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
 
 Persistent data lives on local-path volumes on the host. The relay, the board
 and Plausible come back from the nightly backup: bring the workloads up empty
-with the steps above, delete the backup job's Secret so that it cannot back up
-the empty services (`kubectl --context k3s-can1 -n backup delete secret
-backup-secrets`), then follow "Restoring" in
-[`kubernetes/apps/backup/README.md`](kubernetes/apps/backup/README.md). Metrics
+with the steps above, follow "Restoring" in
+[`kubernetes/apps/backup/README.md`](kubernetes/apps/backup/README.md), then
+run `infra/secrets apply backup/backup-secrets`. Metrics
 history and the nix cache's Postgres are not backed up and start empty; empty
 the `mydia-nix-cache` bucket too, since nothing would ever clean up its old
 objects.
