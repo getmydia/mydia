@@ -22,7 +22,7 @@ Click **Start scan**. Mydia scans the folder and searches for a metadata match f
 
 ## Step 3: Watch It Get Matched and Imported
 
-Because the filename parsed cleanly, the match is confident, and automatic import is on, Mydia imports it on its own once the scan finishes -- there is nothing left to review for this file.
+Because the filename parsed cleanly, the match is confident, and automatic import is on, Mydia imports it on its own once the scan finishes -- there is nothing left to review for this file. **Imported automatically** on the same page lists it.
 
 ## Step 4: See the Result
 

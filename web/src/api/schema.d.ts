@@ -3968,6 +3968,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/import/runs/{id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The movies and shows an import run added files to on its own, by title. */
+        get: operations["library_list_import_run_titles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/items": {
         parameters: {
             query?: never;
@@ -11315,6 +11332,27 @@ export interface components {
         LibraryImportUpdated: {
             /** Format: int64 */
             updated: number;
+        };
+        /** @description A movie or show an import run added files to. */
+        LibraryImportedTitle: {
+            /**
+             * Format: int64
+             * @description Files this run added to it that are still in the library.
+             */
+            files: number;
+            /** Format: uuid */
+            media_item_id: string;
+            /** @description `movie` or `tv_show`. */
+            media_type: string;
+            title: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description A page of the titles an import run added files to, by title. */
+        LibraryImportedTitles: {
+            titles: components["schemas"]["LibraryImportedTitle"][];
+            /** @description Titles on every page. */
+            total: number;
         };
         /** @description What the detail page's pickers offer for an item. */
         LibraryItemOptions: {
@@ -24805,6 +24843,54 @@ export interface operations {
             };
             /** @description The run is not running */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_import_run_titles: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /** @description 20 by default, at most 200. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Import run id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of titles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportedTitles"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such run */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

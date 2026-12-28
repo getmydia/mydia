@@ -679,6 +679,73 @@ test("import_shows_persisted_failed_and_stopped_outcomes", async () => {
   expect(screen.getByText("Interrupted by restart")).toBeInTheDocument();
 });
 
+test("import_summarizes_what_an_unattended_run_imported", async () => {
+  const titles = Array.from({ length: 21 }, (_, i) => ({
+    media_item_id: `30000000-0000-4000-8000-0000000000${String(i).padStart(2, "0")}`,
+    media_type: i === 0 ? "tv_show" : "movie",
+    title: `Title ${i}`,
+    year: i === 0 ? 2008 : null,
+    files: i === 0 ? 4 : 1,
+  }));
+  const calls = stubApi(
+    base({
+      "GET /api/v1/library/import/runs/last": {
+        body: run({ mode: "unattended", status: "done", files_matched: 26, files_linked: 24 }),
+      },
+      [`GET /api/v1/library/import/runs/${RUN}/titles`]: [
+        { body: { titles: titles.slice(0, 20), total: 21 } },
+        { body: { titles: titles.slice(20), total: 21 } },
+      ],
+    }),
+  );
+  renderApp("/import");
+  const summary = await screen.findByRole("region", { name: "Imported automatically" });
+  expect(summary).toHaveTextContent(
+    "The last scan imported 24 files. 2 files were left for review.",
+  );
+  const show = await within(summary).findByRole("link", { name: "Title 0 (2008)" });
+  expect(show).toHaveAttribute("href", `/media/${titles[0]?.media_item_id}`);
+  expect(show.closest("li")).toHaveTextContent("4 files");
+  expect(within(summary).queryByText("Title 20")).toBeNull();
+  fireEvent.click(within(summary).getByRole("button", { name: "Show more" }));
+  expect(await within(summary).findByText("Title 20")).toBeInTheDocument();
+  expect(calls.at(-1)?.path).toContain("offset=20");
+  expect(within(summary).queryByRole("button", { name: "Show more" })).toBeNull();
+});
+
+test("import_summary_says_when_nothing_was_new", async () => {
+  const last = { body: run({ mode: "unattended", status: "done" }) };
+  stubApi(base({ "GET /api/v1/library/import/runs/last": last }));
+  renderApp("/import");
+  expect(await screen.findByText("The last scan found no new files.")).toBeInTheDocument();
+});
+
+test("import_summary_does_not_count_the_files_a_stopped_run_left", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/library/import/runs/last": {
+        body: run({ mode: "unattended", status: "stopped", files_matched: 50, files_linked: 40 }),
+      },
+      [`GET /api/v1/library/import/runs/${RUN}/titles`]: { body: { titles: [], total: 0 } },
+    }),
+  );
+  renderApp("/import");
+  const summary = await screen.findByRole("region", { name: "Imported automatically" });
+  expect(summary).toHaveTextContent("The last scan imported 40 files.");
+  expect(summary).not.toHaveTextContent("left for review");
+});
+
+test("import_summary_is_hidden_after_a_review_run", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/library/import/runs/last": { body: run({ status: "done", files_matched: 3 }) },
+    }),
+  );
+  renderApp("/import");
+  await screen.findByText("Nothing to review");
+  expect(screen.queryByText("Imported automatically")).toBeNull();
+});
+
 test("import_clear_results_and_import_all_payloads", async () => {
   const calls = stubApi(
     base({

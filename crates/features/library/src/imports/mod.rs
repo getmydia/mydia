@@ -11,6 +11,7 @@ pub mod media_rematch;
 pub mod queue_errors;
 pub mod return_to_review;
 pub mod review;
+pub mod run_files;
 pub mod runs;
 
 pub use ingest::{IngestOutcome, IngestPolicy, PromotionError};

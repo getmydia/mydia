@@ -184,6 +184,7 @@ msgstr[1] ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
 #: web/src/features/library/ImportPage.tsx
+#: web/src/features/library/ImportSummary.tsx
 #: web/src/features/library/deleteUi.tsx
 msgid "%{count} file"
 msgid_plural "%{count} files"
@@ -253,6 +254,12 @@ msgstr[1] ""
 #: web/src/features/library/AdminTrashPage.tsx
 msgid "%{count} file tracked, using %{size}."
 msgid_plural "%{count} files tracked, using %{size}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/library/ImportSummary.tsx
+msgid "%{count} file was left for review."
+msgid_plural "%{count} files were left for review."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4603,6 +4610,10 @@ msgstr ""
 msgid "Could not load posters from the metadata provider."
 msgstr ""
 
+#: web/src/features/library/ImportSummary.tsx
+msgid "Could not load the list of imported titles."
+msgstr ""
+
 #: web/src/features/plugins/AvailablePlugins.tsx
 msgid "Could not load the plugin store."
 msgstr ""
@@ -7990,6 +8001,10 @@ msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Imported (oldest)"
+msgstr ""
+
+#: web/src/features/library/ImportSummary.tsx
+msgid "Imported automatically"
 msgstr ""
 
 #: web/src/features/downloads/DownloadsPage.tsx
@@ -14748,6 +14763,10 @@ msgstr ""
 msgid "Show less"
 msgstr ""
 
+#: web/src/features/library/ImportSummary.tsx
+msgid "Show more"
+msgstr ""
+
 #: web/src/features/library/ListingPage.tsx
 msgid "Show on posters"
 msgstr ""
@@ -16034,6 +16053,16 @@ msgstr ""
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "The last removal attempt is still finishing. Try again shortly."
 msgstr ""
+
+#: web/src/features/library/ImportSummary.tsx
+msgid "The last scan found no new files."
+msgstr ""
+
+#: web/src/features/library/ImportSummary.tsx
+msgid "The last scan imported %{count} file."
+msgid_plural "The last scan imported %{count} files."
+msgstr[0] ""
+msgstr[1] ""
 
 #: web/src/features/settings/LibraryMaintenance.tsx
 msgid "The library is unavailable. Check that its storage is reachable."

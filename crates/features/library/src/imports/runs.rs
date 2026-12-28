@@ -994,7 +994,7 @@ impl Library {
                 .await
                 .map_err(ImportPhaseError::Message)?;
             let promoted = self
-                .ingest_candidate_matches(&outcomes, policy)
+                .ingest_candidate_matches(&outcomes, policy, Some(run_id))
                 .await
                 .map_err(ImportPhaseError::from_library)?;
             self.apply_run_mutation(

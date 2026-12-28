@@ -40,6 +40,12 @@ struct App {
 impl App {
     async fn new(backend: mydia_db::Backend) -> App {
         let test_db = TestDb::migrated(backend).await;
+        mydia_db::migrate(
+            test_db.db(),
+            mydia_library::imports::run_files::migrations(),
+        )
+        .await
+        .unwrap();
         let env = HashMap::from([
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
@@ -332,6 +338,16 @@ async fn import_api_runs_lifecycle_and_auth() {
             .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(got["id"], run_id);
+
+        let titles = format!("{IMPORT}/runs/{run_id}/titles");
+        let (status, _) = app.call("GET", &titles, None, &readonly).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, body) = app.call("GET", &titles, None, &user).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, json!({"titles": [], "total": 0}));
+        let missing = format!("{IMPORT}/runs/{}/titles", Uuid::new_v4());
+        let (status, _) = app.call("GET", &missing, None, &user).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
 
         let (status, stopping) = app
             .call("POST", &format!("{IMPORT}/runs/{run_id}/stop"), None, &user)

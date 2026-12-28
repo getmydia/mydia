@@ -6,6 +6,7 @@
 
 pub mod episodes;
 pub mod import_candidates;
+pub mod import_run_files;
 pub mod import_runs;
 pub mod media_file_episodes;
 pub mod media_files;
