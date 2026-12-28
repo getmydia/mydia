@@ -381,7 +381,7 @@ evidence = [
     "mydia-downloads::integration::service::invalid_declared_path_mapping_fails_config_load",
     "mydia-downloads::integration::service::invalid_declared_path_mapping_in_env_fails_config_load",
 ]
-notes = "Loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix); invalid declarations fail config load with the changeset errors."
+notes = "Loaded from the YAML path_mappings list, PATH_MAPPING_<N>_* env declarations and DB rows (DB rows shadow runtime entries by remote prefix); invalid declarations fail config load with the changeset errors. Deliberate deviation: a single folder such as /downloads is accepted; Elixir asks for two segments."
 
 [[entry]]
 id = "cron:*/2 * * * * Mydia.Jobs.DownloadMonitor"
@@ -525,6 +525,7 @@ evidence = [
     "mydia-downloads::integration::monitor::download_monitor_soft_stalls_then_rejects_escalated_download",
     "mydia-downloads::integration::monitor::download_monitor_stall_escalation_emits_only_download_failed",
     "mydia-downloads::integration::monitor::download_monitor_removes_imported_download_when_remove_completed",
+    "mydia-downloads::integration::client_removal::qbittorrent_torrent_without_share_limits_is_removed_after_import",
     "mydia-downloads::integration::monitor::download_monitor_rejects_bad_content_before_completion_and_records_cap",
     "mydia-downloads::integration::monitor::download_monitor_suppresses_auto_reject_at_cap_and_leaves_download_alone",
     "mydia-downloads::integration::monitor::download_monitor_sweeps_completed_junk_downloads",

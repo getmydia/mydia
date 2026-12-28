@@ -189,6 +189,44 @@ fn parse_state(state: &str) -> DownloadState {
     }
 }
 
+/// Whether the torrent is seeding and no share limit will ever stop it. The
+/// `max_*` fields are the limits in effect, the global ones included, and `-1`
+/// is "no limit". A limit an older qBittorrent does not report is unknown and
+/// counts as set, except `max_inactive_seeding_time`, which came with 4.6. A
+/// force-started torrent (`forcedUP`) was told to ignore limits, so it is left
+/// to the user.
+fn seeds_without_limit(torrent: &Value) -> bool {
+    let unlimited = |key: &str| torrent.get(key).map(|v| v.as_f64() == Some(-1.0));
+    matches!(
+        torrent.get("state").and_then(Value::as_str),
+        Some("uploading" | "stalledUP" | "queuedUP")
+    ) && unlimited("max_ratio") == Some(true)
+        && unlimited("max_seeding_time") == Some(true)
+        && unlimited("max_inactive_seeding_time") != Some(false)
+}
+
+/// Whether a torrent is private, from its properties: the torrent list only
+/// says so since 5.0, the properties since 4.5.1. `None` when unknown.
+async fn is_private(config: &AdapterConfig, client_id: &str) -> Option<bool> {
+    let request = http::request(Method::Get, endpoint(config, "/api/v2/torrents/properties"))
+        .query("hash", client_id);
+    let answer = match send_authed(config, request).await {
+        Ok(reply) if (200..300).contains(&reply.status) => http::json_body(&reply),
+        Ok(reply) => Err(http::status_error(
+            &reply,
+            "Failed to read torrent properties",
+        )),
+        Err(error) => Err(error),
+    };
+    match answer {
+        Ok(body) => body.get("is_private").and_then(Value::as_bool),
+        Err(error) => {
+            tracing::warn!(client_id, %error, "Could not tell whether a torrent is private");
+            None
+        }
+    }
+}
+
 fn parse_torrent_status(torrent: &Value) -> DownloadStatus {
     let save_path = torrent
         .get("save_path")
@@ -240,6 +278,8 @@ fn parse_torrent_status(torrent: &Value) -> DownloadStatus {
     status.completed_at = parse_timestamp_unix(torrent.get("completion_on"));
     status.seeding_time = parse_non_negative_i64(torrent.get("seeding_time"));
     status.categories = category;
+    status.seeds_without_limit = seeds_without_limit(torrent);
+    status.private = torrent.get("private").and_then(Value::as_bool);
     status
 }
 
@@ -551,6 +591,9 @@ impl DownloadClient for QBittorrent {
                 let mut status = parse_torrent_status(torrent);
                 if status.files.is_none() && !status.save_path.is_empty() {
                     status.files = own_files(config, client_id, &status.save_path).await;
+                }
+                if status.seeds_without_limit && status.private.is_none() {
+                    status.private = is_private(config, client_id).await;
                 }
                 Ok(status)
             }
