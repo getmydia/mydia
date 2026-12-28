@@ -40,6 +40,10 @@ Feature slice `library_api` (package `mydia-library-api`), serving Elixir's Libr
 
 Postgres allocates revisions outside commit order. `20261228010000_retry_late_library_revisions` replaces Elixir's `mydia_library_revision_apply`, which dropped a write (deletions included) older than the item's committed marker, with one that takes a newer revision and retries. A deliberate deviation. A late change to an item whose deletion has committed is still dropped. SQLite needs none of it.
 
+## Uncommitted revisions (`src/uncommitted_revisions.rs`)
+
+For the same reason, a newer revision can be committed while the transaction of an older one is still open, and a client that polled in between would never be sent the older one. `20261228020000_track_uncommitted_library_revisions` makes each transaction hold a shared advisory lock, whose key carries a revision below all of its own, and `revisions::list` stops at the lowest one it finds in `pg_locks`. A deliberate deviation. Nothing waits for these locks; an open transaction delays the changes recorded after its first one until it ends. Every revision must be allocated through `mydia_mark_media_item_changed`, which takes the lock, and the reader's two statements must stay separate and in order. SQLite needs none of it.
+
 ## Revision clock (`src/revisions.rs`)
 
 `catch_up(db, library, today)` marks items whose episode air date or movie release date fell in `(watermark, today]` and moves the `library_revision_clock` watermark in one transaction. It runs via `Mydia.Jobs.LibraryRevisionClock` (`maintenance`, `max_attempts: 5`, cron `5 0 * * *`) and once at startup in `after_start`. The Rust baseline does not seed the singleton row; the first sweep inserts it with today.
@@ -58,6 +62,7 @@ Postgres allocates revisions outside commit order. `20261228010000_retry_late_li
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-library-api`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `tests/revisions.rs`: trigger-written `changed_at` reads back.
 - `tests/late_revisions.rs`: on Postgres, a change or deletion that commits after a newer one for the same item is still delivered.
+- `tests/uncommitted_revisions.rs`: on Postgres, the feed stops before an open transaction's changes and delivers them once it commits.
 - `tests/clock.rs`: the revision clock sweep. `tests/sdl.rs`: the SDL gates. `tests/upgrade_finalize.rs`: the `UpgradeFinalize` provider is registered by `provide`, refuses before `start`, and delegates to `Library::finalize_upgrade` after `start`.
 - `crates/server/tests/library_graphql.rs`: the endpoint through the full app (auth, queries, feeds, mutations, complexity).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

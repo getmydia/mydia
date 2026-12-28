@@ -156,6 +156,9 @@ What the contract guarantees:
   change again while you are reading it, so one `mediaItemId` may arrive more than
   once, sometimes with the same state. Apply changes idempotently and treat
   omission (not repetition) as the only failure mode.
+- **An unfinished change holds back later ones.** On PostgreSQL, a poll can leave
+  out a change that is already visible elsewhere in the API while an earlier one
+  is still being written. A later poll delivers both, in order.
 - **Tombstones are retained indefinitely.** This grows by one row per media item
   ever created, not per change, so a consumer that stops polling for months can
   still resume from its last cursor and see every deletion it missed.

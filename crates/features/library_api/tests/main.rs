@@ -37,3 +37,6 @@ mod search;
 
 #[path = "upgrade_finalize.rs"]
 mod upgrade_finalize;
+
+#[path = "uncommitted_revisions.rs"]
+mod uncommitted_revisions;
