@@ -204,21 +204,21 @@
       "dependency": "direct main",
       "description": {
         "name": "cached_network_image",
-        "sha256": "0becf4bda824759d5e1a0b3b6a7cdd5e195fa22ddd44a0ec4aa6665059f5928c",
+        "sha256": "b7791a38ad1ad9ff36f8fb732f7a2c27068639996de5f81f94af090defa102b7",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "4.1.1"
+      "version": "4.1.2"
     },
     "cached_network_image_platform_interface": {
       "dependency": "direct main",
       "description": {
         "name": "cached_network_image_platform_interface",
-        "sha256": "fc48eb93237498afdb88fb2273867e32ec27b01c365e5a19ccc0de5bb11dbccb",
+        "sha256": "46c2c90161aa1103994aaf34d85f41847ede7b26b7f284f737adbc14acb67943",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "5.0.4"
+      "version": "5.0.5"
     },
     "cached_network_image_web": {
       "dependency": "transitive",
@@ -1156,11 +1156,11 @@
       "dependency": "direct main",
       "description": {
         "name": "local_auth",
-        "sha256": "ecf24edf2283c509ecd217e3595f6f71034b68888d28ad1dae6bfa0857b816ac",
+        "sha256": "7086d17207bf055ffeccaa2877683507b9a240556aed26993a35461f233bb5fe",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "3.0.2"
+      "version": "3.0.4"
     },
     "local_auth_android": {
       "dependency": "transitive",
@@ -1357,11 +1357,11 @@
       "dependency": "direct dev",
       "description": {
         "name": "mockito",
-        "sha256": "6c1970612452260366064d4df80fdb3eece1ec5e52610ae34a0e51f2f3d8e64f",
+        "sha256": "ed189b76368e6e7a4eab540a06451b4406fe9eade4c2bfe07c3db327eac67b3f",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "5.8.1"
+      "version": "5.9.1"
     },
     "multicast_dns": {
       "dependency": "transitive",
@@ -1486,11 +1486,11 @@
       "dependency": "direct main",
       "description": {
         "name": "path_provider",
-        "sha256": "a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825",
+        "sha256": "0c96a414722bb63f2aa059adef62ff675bb019630b02d45813aedd09669fd413",
         "url": "https://pub.dev"
       },
       "source": "hosted",
-      "version": "2.1.6"
+      "version": "2.1.7"
     },
     "path_provider_android": {
       "dependency": "transitive",
