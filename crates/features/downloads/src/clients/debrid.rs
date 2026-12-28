@@ -6,6 +6,7 @@
 mod fetcher;
 mod rate_limiter;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -1324,24 +1325,55 @@ async fn pm_download_urls(
     Ok(Vec::new())
 }
 
+/// The path a `TorBox` file is saved under, relative to the download's folder:
+/// its path in the torrent (`name`), else its bare `short_name`, else the last
+/// part of `absolute_path`, whose folders are `TorBox`'s own. Empty, `.` and
+/// `..` parts are dropped, so the path never leaves the folder.
+fn tb_file_name(file: &Value) -> Option<String> {
+    let parts = |key: &str| -> Vec<&str> {
+        file.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .split(['/', '\\'])
+            .filter(|part| !matches!(part.trim(), "" | "." | ".."))
+            .collect()
+    };
+    [parts("name"), parts("short_name")]
+        .into_iter()
+        .find(|path| !path.is_empty())
+        .or_else(|| parts("absolute_path").pop().map(|last| vec![last]))
+        .map(|path| path.join("/"))
+}
+
 fn tb_download_urls(job: &ProviderJob) -> Vec<Value> {
     let torrent_id = if let Ok(number) = job.provider_id.parse::<i64>() {
         json!(number)
     } else {
         json!(job.provider_id)
     };
+    // Lowercased: names that differ only in case are one file on some disks.
+    let mut taken = HashSet::new();
     job.raw
         .get("files")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
         .into_iter()
+        .flatten()
         .map(|file| {
-            json!({
+            let file_id = file.get("id").cloned().unwrap_or(Value::Null);
+            let mut descriptor = json!({
                 "provider": "torbox",
                 "torrent_id": torrent_id,
-                "file_id": file.get("id").cloned().unwrap_or(Value::Null),
-            })
+                "file_id": file_id,
+            });
+            if let Some(mut name) = tb_file_name(file) {
+                if !taken.insert(name.to_lowercase()) {
+                    // A folder of its own, so it does not replace the first.
+                    let folder = value_text(&file_id).unwrap_or_else(|| "unknown".to_owned());
+                    name = format!("torbox-{folder}/{name}");
+                }
+                descriptor["name"] = Value::String(name);
+            }
+            descriptor
         })
         .collect()
 }

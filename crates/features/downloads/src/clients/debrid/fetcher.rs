@@ -690,27 +690,39 @@ async fn stream_all(
         if state.cancel.load(Ordering::SeqCst) {
             return Err(StepError::Cancelled);
         }
-        let (raw_url, name_hint) = materialize_link(config, link)?;
+        let (raw_url, relative) = materialize_link(config, link)?;
         let url = validate_download_url(config, &raw_url)
             .await
             .map_err(|error| StepError::Failed(error.message()))?;
-        let filename = safe_filename(&name_hint);
-        let final_path = directory.join(filename);
+        let final_path = directory.join(relative);
+        if let Some(folder) = final_path.parent() {
+            tokio::fs::create_dir_all(folder).await.map_err(|error| {
+                StepError::Failed(format!("create_download_directory_failed: {error}"))
+            })?;
+        }
         let part_path = PathBuf::from(format!("{}.part", final_path.display()));
         stream_one(config, &url, &part_path, &final_path, state, downloads).await?;
     }
     Ok(())
 }
 
+/// A link's URL and the path its file is saved under, relative to the
+/// download's folder.
 fn materialize_link(
     config: &AdapterConfig,
     link: &PreparedLink,
-) -> Result<(String, String), StepError> {
+) -> Result<(String, PathBuf), StepError> {
     match link {
-        PreparedLink::Url(url) => Ok((url.clone(), url_name_hint(url))),
+        PreparedLink::Url(url) => Ok((
+            url.clone(),
+            PathBuf::from(safe_filename(&url_name_hint(url))),
+        )),
         PreparedLink::Descriptor(descriptor) => {
             let url = materialize_descriptor(config, descriptor)
                 .map_err(|error| StepError::Failed(error.message()))?;
+            if let Some(name) = descriptor.get("name").and_then(Value::as_str) {
+                return Ok((url, name.split('/').map(safe_filename).collect()));
+            }
             let torrent_id = descriptor
                 .get("torrent_id")
                 .and_then(super::value_text)
@@ -719,7 +731,8 @@ fn materialize_link(
                 .get("file_id")
                 .and_then(super::value_text)
                 .unwrap_or_else(|| "unknown".to_owned());
-            Ok((url, format!("torbox-{torrent_id}-{file_id}.bin")))
+            let name = format!("torbox-{torrent_id}-{file_id}.bin");
+            Ok((url, PathBuf::from(safe_filename(&name))))
         }
     }
 }
@@ -741,7 +754,11 @@ fn url_name_hint(raw: &str) -> String {
 }
 
 fn safe_filename(name: &str) -> String {
-    let cleaned = name.replace(['/', '\\'], "_");
+    let mut cleaned = name.replace(['/', '\\'], "_");
+    if cfg!(windows) {
+        // `C:` would lead out of the folder the name is joined to.
+        cleaned = cleaned.replace(':', "_");
+    }
     if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
         "debrid-file".to_owned()
     } else {
@@ -961,6 +978,64 @@ mod tests {
         assert_eq!(url_name_hint("http://127.0.0.1:5678/"), "debrid-file");
         assert_eq!(safe_filename("../escape.mkv"), ".._escape.mkv");
         assert_eq!(safe_filename(".."), "debrid-file");
+    }
+
+    #[test]
+    fn torbox_files_keep_their_paths_inside_the_download_folder() {
+        let saved = |files: Value| -> Vec<String> {
+            let job = ProviderJob {
+                provider_id: "5".to_owned(),
+                state: JobState::Ready,
+                progress: 100.0,
+                name: "Show".to_owned(),
+                total_bytes: 0,
+                failure_category: None,
+                failure_detail: None,
+                raw: json!({ "files": files }),
+            };
+            super::super::tb_download_urls(&job)
+                .into_iter()
+                .map(|descriptor| {
+                    let link = PreparedLink::Descriptor(descriptor);
+                    let Ok((_, path)) = materialize_link(&adapter_config(None), &link) else {
+                        panic!("the link is not materialized");
+                    };
+                    mydia_core::paths::to_stored(&path)
+                })
+                .collect()
+        };
+        // Folders stay, so equal names in two seasons are two files.
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "name": "Show/S01/01.mkv", "short_name": "01.mkv"},
+                {"id": 2, "name": "Show/S02/01.mkv", "short_name": "01.mkv"},
+            ])),
+            ["Show/S01/01.mkv", "Show/S02/01.mkv"]
+        );
+        // The same path twice, whatever its case, replaces nothing.
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "short_name": "Film.mkv"},
+                {"id": 2, "short_name": "film.mkv"},
+            ])),
+            ["Film.mkv", "torbox-2/film.mkv"]
+        );
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "name": "../../etc/./a.mkv"},
+                {"id": 2, "name": "/Show\\..\\b.mkv"},
+                {"id": 3, "name": "", "absolute_path": "/data/abc/c.mkv"},
+                {"id": 4},
+                {"id": 5, "name": ".."},
+            ])),
+            [
+                "etc/a.mkv",
+                "Show/b.mkv",
+                "c.mkv",
+                "torbox-5-4.bin",
+                "torbox-5-5.bin"
+            ]
+        );
     }
 
     #[test]

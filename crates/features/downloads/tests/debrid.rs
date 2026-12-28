@@ -330,7 +330,11 @@ async fn tb_list(
         "progress": 1.0,
         "name": "Movie",
         "size": state.payload.len(),
-        "files": [{"id": 5}]
+        "files": [{
+            "id": 5,
+            "name": "Movie.2024.1080p/Movie.2024.1080p.mkv",
+            "short_name": "Movie.2024.1080p.mkv",
+        }]
     });
     if query.contains_key("id") {
         Json(json!({"success": true, "data": torrent}))
@@ -405,7 +409,12 @@ async fn torbox_descriptors_are_persisted_tokenless_and_materialized_at_fetch_ti
         let metadata = row_metadata(&claimed);
         assert_eq!(
             metadata["debrid_urls"],
-            json!([{"provider": "torbox", "torrent_id": 55, "file_id": 5}]),
+            json!([{
+                "provider": "torbox",
+                "torrent_id": 55,
+                "file_id": 5,
+                "name": "Movie.2024.1080p/Movie.2024.1080p.mkv",
+            }]),
             "{backend:?}"
         );
         assert!(
@@ -417,8 +426,18 @@ async fn torbox_descriptors_are_persisted_tokenless_and_materialized_at_fetch_ti
         let staging_dir = staging.path().join(row.id.0.to_string());
         assert_eq!(save_path, mydia_core::paths::to_stored(&staging_dir));
         assert_eq!(
-            std::fs::read(staging_dir.join("torbox-55-5.bin")).unwrap(),
+            std::fs::read(staging_dir.join("Movie.2024.1080p/Movie.2024.1080p.mkv")).unwrap(),
             payload
+        );
+
+        // The importer takes a file by its extension.
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let record = importer.get_download(row.id.0).await.unwrap().unwrap();
+        let files = importer.list_download_files(&record, None).await.unwrap();
+        assert_eq!(files.len(), 1, "{backend:?}: {files:?}");
+        assert!(
+            files[0].path.ends_with("/Movie.2024.1080p.mkv"),
+            "{backend:?}: {files:?}"
         );
     }
 }
