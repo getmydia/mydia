@@ -22,6 +22,7 @@ use sea_orm::{
 use uuid::Uuid;
 
 use crate::entities::{library_revision_clock, media_item_revisions};
+use crate::uncommitted_revisions::{Readable, readable_up_to};
 
 /// One media item's marker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,9 +64,18 @@ pub fn decode_cursor(cursor: &str) -> Option<i64> {
 }
 
 /// Up to `limit` markers strictly after `after`, oldest revision first,
-/// tombstones included (`RevisionFeed.list/1`).
+/// tombstones included (`RevisionFeed.list/1`). On Postgres the page stops
+/// before a revision whose transaction is still open, as Elixir's does not: see
+/// [`crate::uncommitted_revisions`].
 pub async fn list(db: &Db, after: Option<i64>, limit: u64) -> Result<Vec<Marker>, DbError> {
     let mut select = media_item_revisions::Entity::find();
+    match readable_up_to(db).await? {
+        Readable::All => {}
+        Readable::UpTo(revision) => {
+            select = select.filter(media_item_revisions::Column::Revision.lte(revision));
+        }
+        Readable::Nothing => return Ok(Vec::new()),
+    }
     if let Some(after) = after {
         select = select.filter(media_item_revisions::Column::Revision.gt(after));
     }

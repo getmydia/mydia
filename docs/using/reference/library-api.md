@@ -107,7 +107,9 @@ query Poll($after: String) {
 
 The first request omits `after` (or sends `null`). The feed then starts at the
 oldest retained change and pages forward, so a full pass is an initial snapshot:
-by the time `hasNextPage` is false you have seen the latest state of every item.
+when `hasNextPage` is false you have seen every change that can be read now.
+On PostgreSQL that can briefly leave out items behind an unfinished change, so
+keep polling even after the first pass.
 Keep `endCursor` and pass it as `after` on the next poll. An empty page repeats
 the cursor you sent, so a poller that always passes back `endCursor` can never
 fall back to the start of the feed.
@@ -156,6 +158,14 @@ What the contract guarantees:
   change again while you are reading it, so one `mediaItemId` may arrive more than
   once, sometimes with the same state. Apply changes idempotently and treat
   omission (not repetition) as the only failure mode.
+- **An unfinished change holds back later ones.** On PostgreSQL, a poll can leave
+  out a change that is already visible elsewhere in the API while an earlier one
+  is still being written. Once that write ends, a later poll delivers what was
+  held back, in order. Earlier versions of Mydia could skip the unfinished change
+  for good, deletions included, and upgrading does not send it again: a client
+  that polled a PostgreSQL server before the upgrade should drop its cursor and
+  sync once from the start. Keep the local items while it does: every deletion
+  arrives again as a tombstone.
 - **Tombstones are retained indefinitely.** This grows by one row per media item
   ever created, not per change, so a consumer that stops polling for months can
   still resume from its last cursor and see every deletion it missed.

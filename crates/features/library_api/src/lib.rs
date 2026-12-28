@@ -11,6 +11,7 @@ pub mod late_revisions;
 pub mod revisions;
 pub mod schema;
 pub mod search;
+pub mod uncommitted_revisions;
 mod writes;
 
 use std::sync::Arc;
@@ -177,7 +178,9 @@ impl Feature for LibraryApiFeature {
     }
 
     fn migrations(&self) -> Vec<mydia_db::Migration> {
-        late_revisions::migrations()
+        let mut migrations = late_revisions::migrations();
+        migrations.extend(uncommitted_revisions::migrations());
+        migrations
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
