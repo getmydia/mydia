@@ -54,6 +54,10 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
   kubectl -n metadata-relay scale deploy/metadata-relay --replicas=1
   kubectl -n metadata-relay rollout status deploy/metadata-relay
   ```
+  Copy the final snapshot off can-1 before starting `1.0.0`: it shares a disk with the original.
+
+  If the snapshot or the copy fails, go back to Elixir: leave the image as it is, scale to 1 and check that `/health` answers `0.25.0`. Keep Keel at `never` for as long as production stays on Elixir, since `major` would deploy the published `1.0.0`.
+
   Restore `keel.sh/policy=major` once the smoke check passes (see "Restoring Keel" below).
 - [ ] Never `kubectl apply -k` the `mydia` manifests during cutover: the Deployment there pins an old Elixir tag, so an apply rolls production back to it (the manifest says so too). Use `kubectl annotate`, `set image` or `patch`.
 
@@ -128,13 +132,14 @@ Keel must be stopped first. While its policy is `major`, it sees `1.0.0` in the 
     [ ! -e "$SRC/$f" ] || mv "$SRC/$f" "$SRC/before-restore/"
   done
   cp -a "$DEST/metadata_relay.db" "$DEST/player_logs" "$DEST/backup" "$SRC/"
-  chown -R 1000:1000 "$SRC/metadata_relay.db" "$SRC/player_logs" "$SRC/backup"
   test "$(sqlite3 -readonly "$SRC/metadata_relay.db" "PRAGMA quick_check")" = ok
   diff -r "$DEST/player_logs" "$SRC/player_logs"
   diff -r "$DEST/backup" "$SRC/backup"
+  # Last, so that it covers a -wal and -shm the check may have left.
+  chown -R 1000:1000 "$SRC"/metadata_relay.db* "$SRC/player_logs" "$SRC/backup"
   EOF
   ```
-  Scale back to 1 only after `RESTORE OK`. After a failure, keep the relay stopped, fix the cause, and rename `before-restore` (it holds the only copy of the data from before the restore) before trying again. Delete `before-restore` once the data looks right.
+  Scale back to 1 only after `RESTORE OK`. After a failure, keep the relay stopped and fix the cause. Then move everything in `before-restore` back into `$SRC`, replacing any partial copy there, remove the empty directory and run the block again: that keeps the data from before the restore, which has no other copy, in one place. Delete `before-restore` once the data looks right.
 - [ ] Leave `keel.sh/policy=never` in place for as long as production should stay on Elixir.
 
 ### Restoring Keel
