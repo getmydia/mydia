@@ -49,11 +49,12 @@ Send the key as `Authorization: Bearer <key>`.
 Everything is `/data/lific/lific.db` plus `/data/lific/attachments/` on the
 `board-data` local-path volume. Lific writes an hourly archive of both to
 `/data/lific/backups` and keeps 24. Those archives are on the same disk, so
-they cover a bad migration or a mistaken delete, not losing the host.
+they cover a bad migration or a mistaken delete, not losing the host. The
+nightly backup (`../backup`) copies the newest one off the host.
 
-For an off-box copy, take the newest archive from the host. `kubectl cp` does
-not work here (the distroless image has no `tar`), and `lific dump` refuses to
-write to `/dev/stdout`.
+To take a copy by hand, fetch the newest archive from the host. `kubectl cp`
+does not work here (the distroless image has no `tar`), and `lific dump`
+refuses to write to `/dev/stdout`.
 
 ```bash
 dir=$(kubectl --context k3s-can1 get pv \

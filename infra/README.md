@@ -10,7 +10,7 @@ described here, except secret values, which live in Bitwarden.
 | `argocd/root.yaml` | the `can-1` root Application | `kubectl apply`, once |
 | `argocd/apps/` | every Application, and the `mydia-infra` ApplicationSet | the root Application |
 | `kubernetes/platform/` | ArgoCD itself, cert-manager issuers, external-dns, the `auth` sign-in proxy and landing page, the VictoriaMetrics stack, system-upgrade-controller | their Applications |
-| `kubernetes/apps/` | mydia's services: iroh-relay, monitoring (Grafana, Prometheus), nix-cache, oauth2-proxy, board (Lific, at `board.mydia.dev`), plausible | the `mydia-infra` ApplicationSet |
+| `kubernetes/apps/` | mydia's services: iroh-relay, monitoring (Grafana, Prometheus), nix-cache, oauth2-proxy, board (Lific, at `board.mydia.dev`), plausible, backup | the `mydia-infra` ApplicationSet |
 | `kubernetes/apps/metadata-relay/` | the metadata relay | by hand; Keel moves its image (below) |
 | `secrets` | Bitwarden to cluster, for every Secret a person created | you |
 | `host/` | the public-interface firewall, a host file rather than a cluster object | by hand |
@@ -57,10 +57,11 @@ hand survives, and `diff` reports it as "extra". It renders every item before
 writing any, so one malformed item changes nothing.
 
 To add or change a secret, edit the item in the Bitwarden web vault or app,
-then `infra/secrets apply <ns>/<name>` and restart whatever reads it. `rbw`
-cannot create items on our Vaultwarden (1.37.5 rejects ciphers without
-`encryptedFor`, which rbw 1.15 does not send), so `infra/secrets seed`, the
-one-time import from the cluster, writes through the official `bw` CLI.
+then `infra/secrets apply <ns>/<name>` and restart whatever reads it. rbw-ng
+1.20 can also create one, with the `KEY=value` lines on stdin:
+`rbw add --secure-note --folder can-1 <ns>/<name>`. rbw 1.15 cannot (our
+Vaultwarden rejects ciphers without `encryptedFor`), so `infra/secrets seed`,
+the one-time import from the cluster, writes through the official `bw` CLI.
 
 Secrets a controller generates are not in Bitwarden and need nothing on a
 rebuild: cert-manager's CA and ACME account keys, TLS certificates, ArgoCD's
@@ -89,7 +90,14 @@ The three Secrets that used to be SOPS files in the old platform repo
   needed.
 
 Grafana alerts on stalled updates, by email to ops@mydia.dev
-(`kubernetes/apps/monitoring/grafana-alerting-configmap.yaml`).
+(`kubernetes/apps/monitoring/grafana-alerting-configmap.yaml`). Grafana reads
+that file only when it starts: after changing it, wait until ArgoCD has synced
+the merge commit, then restart Grafana.
+
+```bash
+kubectl --context k3s-can1 -n argocd get app mydia-monitoring -o jsonpath='{.status.sync.status} {.status.sync.revision}{"\n"}'
+kubectl --context k3s-can1 -n monitoring rollout restart deploy/grafana
+```
 
 ## Access
 
@@ -137,16 +145,26 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    kubectl --context k3s-can1 apply -f infra/argocd/root.yaml
    ```
 4. Secrets, once ArgoCD has created the namespaces (`kubectl get ns` lists
-   every namespace in `infra/secrets diff`'s output):
+   every namespace in `infra/secrets diff`'s output). Leave out the backup
+   job's until the data is restored: a backup of the empty services would
+   expire old snapshots, perhaps the one to restore.
    ```bash
-   infra/secrets apply
+   names=$(rbw list --raw |
+     jq -r '.[] | select(.folder == "can-1") | .name' | grep -v '^backup/') &&
+     infra/secrets apply $names
    ```
+   The `&&` matters: with no names, `apply` takes every item, the backup
+   job's included, and `grep` fails when the list is empty.
    Pods that started without their Secret need a `rollout restart`.
 5. metadata-relay, by hand:
    ```bash
-   kubectl --context k3s-can1 apply -k infra/kubernetes/apps/metadata-relay
+   kubectl --context k3s-can1 apply -k infra/kubernetes/apps/metadata-relay --dry-run=client -o json |
+     jq '.items |= map(select(.kind != "IngressRoute"))' |
+     kubectl --context k3s-can1 apply -f -
    ```
-   Keel moves it to the newest image within five minutes.
+   This leaves out its two routes, so the relay stays unreachable until its
+   data is restored: anything a user saved in the empty one would be lost to
+   the restore. Keel moves it to the newest image within five minutes.
 6. DNS: external-dns writes the Cloudflare records, but the public address
    `149.56.129.39` is hard-coded as the record target in several manifests
    (`grep -rn 149.56.129.39 infra/`). On a new address, change them all in
@@ -154,10 +172,28 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    name in `kubernetes/platform/auth/oauth2-proxy.yaml`'s `--redirect-url`
    changes only if the Tailscale machine name does.
 
-Persistent data (the relay's SQLite database, Grafana, Plausible's Postgres
-and ClickHouse, the nix cache's Postgres) lives on local-path volumes on the
-host and is not covered by this runbook. Restore it into the PVCs before
-step 3 brings the workloads up, or start empty.
+Persistent data lives on local-path volumes on the host. The relay, the board
+and Plausible come back from the nightly backup: bring the workloads up empty
+with the steps above, follow "Restoring" in
+[`kubernetes/apps/backup/README.md`](kubernetes/apps/backup/README.md), then
+open the relay and turn the backup on:
+
+```bash
+kubectl --context k3s-can1 apply -f infra/kubernetes/apps/metadata-relay/ingress.yaml
+infra/secrets apply backup/backup-secrets
+```
+
+Metrics history and the nix cache's Postgres are not backed up and start empty; empty
+the `mydia-nix-cache` bucket too, since nothing would ever clean up its old
+objects.
+
+## Backups
+
+A CronJob backs up the relay, the board and Plausible to Cloudflare R2 with
+restic every night at 01:00 UTC and keeps 30 days
+([`kubernetes/apps/backup/`](kubernetes/apps/backup/README.md)). Grafana emails
+when none has succeeded for 36 hours. OVH's own backup of the whole server is
+a second layer, which nothing on can-1 can delete.
 
 ## Troubleshooting
 
