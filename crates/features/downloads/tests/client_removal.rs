@@ -665,6 +665,20 @@ async fn qbittorrent_torrent_without_share_limits_is_removed_after_import() {
     let unmet = json!({"tracker_terms": {"private": true, "minimum_seed_time": 900}});
     let cases = [
         (
+            "added before the import",
+            "stalledUP",
+            json!({"added_on": 1}),
+            &none,
+            true,
+        ),
+        (
+            "added again after the import",
+            "stalledUP",
+            json!({"added_on": 4_000_000_000_i64}),
+            &none,
+            false,
+        ),
+        (
             "public before 5.0",
             "stalledUP",
             json!({"private": "absent", "properties": {"is_private": false}}),
@@ -679,7 +693,7 @@ async fn qbittorrent_torrent_without_share_limits_is_removed_after_import() {
             false,
         ),
         (
-            "before 4.5, which does not say",
+            "before 4.5.1, which does not say",
             "stalledUP",
             json!({"private": "absent", "properties": {}}),
             &none,

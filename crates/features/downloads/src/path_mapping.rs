@@ -73,9 +73,11 @@ fn has_traversal(value: &str) -> bool {
 
 /// Whether the prefix is only a root (`/`, or `D:/` on Windows), which would
 /// match every path the client reports. Elixir also refused a single folder,
-/// but `/downloads` is where most containers put their downloads.
+/// but `/downloads` is where most containers put their downloads. A Windows
+/// share (`//nas/share`) is a folder here.
 fn is_root(value: &str) -> bool {
-    paths::split_root(value).is_some_and(|(_, rest)| rest.trim_matches('/').is_empty())
+    let folder = value.trim_matches('/');
+    folder.is_empty() || (cfg!(windows) && folder.len() == 2 && folder.ends_with(':'))
 }
 
 fn validate_prefixes(remote: &str, local: &str) -> Result<(), DownloadsError> {
@@ -983,6 +985,13 @@ tmpfs /tmp tmpfs rw 0 0
             apply_mapping("/downloads/complete/Movie.mkv", "/downloads/complete", "/"),
             "/Movie.mkv"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_share_can_be_mapped_but_not_a_drive() {
+        assert!(validate_prefixes("//nas/share", "D:/media").is_ok());
+        assert!(validate_prefixes("E:/", "D:/media").is_err());
     }
 
     /// A Windows local prefix (typed with backslashes) is stored with `/`

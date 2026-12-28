@@ -96,13 +96,13 @@ Where downloads are saved is set in the download client itself. Mydia must be ab
 - If Mydia sees it at another path, add a mapping under **Admin > Configuration > Path Mappings**. For example, when qBittorrent saves to `/downloads` and Mydia sees the same folder as `/media/downloads`, map `/downloads` to `/media/downloads`. The folder does not need a second volume
 - Keep it on the same filesystem as the library for hardlinks
 
-The **Download Directory** field of a client in Mydia does not change where the client saves files, and it does not map paths. For most clients it names the shared folder all the client's downloads land in, so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. Set it even when the paths already match: without it, Mydia cannot recognise the shared folder. For a debrid client, or a client whose files Mydia fetches from a seedbox, it is the folder Mydia saves the fetched files in.
+The **Download Directory** field of a client in Mydia does not change where the client saves files, and it does not map paths. For most clients it names the shared folder all the client's downloads land in, so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. Set it even when the paths already match: without it, Mydia cannot recognise the shared folder. It covers that one folder, not the subfolders a client may use for each category. For a debrid client, or a client whose files Mydia fetches from a seedbox, it is the folder Mydia saves the fetched files in.
 
 ## Remove After Import
 
 With **Remove After Import** on, Mydia removes a download and its files from the client once it is imported. Usenet downloads are removed right away. qBittorrent, Transmission and rTorrent torrents are removed once the client has stopped them, so the client's own ratio and time limits decide how long they seed.
 
-A qBittorrent torrent with no seeding limit, neither its own nor a global one, would never stop, so Mydia removes it right after import. It is kept if you force-started it, or if Mydia does not know the tracker's rules and the torrent is private. qBittorrent says whether a torrent is private since version 4.5; on an older one, every torrent without known rules waits. When Mydia knows the tracker's seeding rules, it waits until they are met on every torrent client.
+A qBittorrent torrent with no seeding limit, neither its own nor a global one, would never stop, so Mydia removes it right after import. It is kept if you force-started it, if you added it again after the import, or if Mydia does not know the tracker's rules and the torrent is private. qBittorrent says whether a torrent is private since version 4.5.1; on an older one, every torrent without known rules waits. When Mydia knows the tracker's seeding rules, it waits until they are met on every torrent client.
 
 ## Testing Connection
 

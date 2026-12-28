@@ -206,7 +206,7 @@ fn seeds_without_limit(torrent: &Value) -> bool {
 }
 
 /// Whether a torrent is private, from its properties: the torrent list only
-/// says so since 5.0, the properties since 4.5. `None` when unknown.
+/// says so since 5.0, the properties since 4.5.1. `None` when unknown.
 async fn is_private(config: &AdapterConfig, client_id: &str) -> Option<bool> {
     let request = http::request(Method::Get, endpoint(config, "/api/v2/torrents/properties"))
         .query("hash", client_id);
