@@ -49,14 +49,13 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
   kubectl -n metadata-relay scale deploy/metadata-relay --replicas=0
   kubectl -n metadata-relay get pods   # wait until the relay pod is gone
   # on can-1: repeat the snapshot commands above into a new directory, and go on only after SNAPSHOT OK
+  # copy it to another host (it shares a disk with the original), and go on only when the checksums match
   kubectl -n metadata-relay set image deploy/metadata-relay \
     metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:1.0.0
   kubectl -n metadata-relay scale deploy/metadata-relay --replicas=1
   kubectl -n metadata-relay rollout status deploy/metadata-relay
   ```
-  Copy the final snapshot off can-1 before starting `1.0.0`: it shares a disk with the original.
-
-  If the snapshot or the copy fails, go back to Elixir: leave the image as it is, scale to 1 and check that `/health` answers `0.25.0`. Keep Keel at `never` for as long as production stays on Elixir, since `major` would deploy the published `1.0.0`.
+  If the snapshot or the copy fails, stop before `set image` and go back to Elixir: leave the image as it is, scale to 1 and check that `/health` answers `0.25.0`. Keep Keel at `never` for as long as production stays on Elixir, since `major` would deploy the published `1.0.0`.
 
   Restore `keel.sh/policy=major` once the smoke check passes (see "Restoring Keel" below).
 - [ ] Never `kubectl apply -k` the `mydia` manifests during cutover: the Deployment there pins an old Elixir tag, so an apply rolls production back to it (the manifest says so too). Use `kubectl annotate`, `set image` or `patch`.
@@ -126,10 +125,11 @@ Keel must be stopped first. While its policy is `major`, it sees `1.0.0` in the 
   ```sh
   export SRC DEST
   bash -eu <<'EOF' && echo RESTORE OK
-  mkdir "$SRC/before-restore"   # fails if an earlier attempt left one, so it is never overwritten
+  OLD="$SRC/before-restore-$(date -u +%Y%m%dT%H%M%SZ)"   # a new one for each run
+  mkdir "$OLD"
   # The old -wal and -shm must go too: SQLite would replay them into the restored file.
   for f in metadata_relay.db metadata_relay.db-wal metadata_relay.db-shm player_logs backup; do
-    [ ! -e "$SRC/$f" ] || mv "$SRC/$f" "$SRC/before-restore/"
+    [ ! -e "$SRC/$f" ] || mv "$SRC/$f" "$OLD/"
   done
   cp -a "$DEST/metadata_relay.db" "$DEST/player_logs" "$DEST/backup" "$SRC/"
   test "$(sqlite3 -readonly "$SRC/metadata_relay.db" "PRAGMA quick_check")" = ok
@@ -139,7 +139,7 @@ Keel must be stopped first. While its policy is `major`, it sees `1.0.0` in the 
   chown -R 1000:1000 "$SRC"/metadata_relay.db* "$SRC/player_logs" "$SRC/backup"
   EOF
   ```
-  Scale back to 1 only after `RESTORE OK`. After a failure, keep the relay stopped and fix the cause. Then move everything in `before-restore` back into `$SRC`, replacing any partial copy there, remove the empty directory and run the block again: that keeps the data from before the restore, which has no other copy, in one place. Delete `before-restore` once the data looks right.
+  Scale back to 1 only after `RESTORE OK`. After a failure, keep the relay stopped, fix the cause and run the block again. Each run moves what it finds into its own `before-restore-<time>`, so the oldest one from this rollback holds the data from before the restore and later ones only partial copies. That data has no other copy: delete these directories only once the restored data looks right.
 - [ ] Leave `keel.sh/policy=never` in place for as long as production should stay on Elixir.
 
 ### Restoring Keel
