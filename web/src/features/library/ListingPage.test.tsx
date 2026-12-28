@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -340,6 +340,12 @@ test("loading_more_rows_and_letter_jumps_keep_the_scroll_position", async () => 
   );
   const scrollTo = vi.fn();
   vi.stubGlobal("scrollTo", scrollTo);
+  // jsdom has no scrollIntoView.
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  onTestFinished(() => {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
   const TOTAL = 80;
   stubApi(
     base({}, "admin", {
@@ -368,11 +374,18 @@ test("loading_more_rows_and_letter_jumps_keep_the_scroll_position", async () => 
   expect(scrollTo).not.toHaveBeenCalled();
 
   // A jump scrolls to the letter itself; the router must not scroll away from it.
+  // The second M is already cached, so its scroll runs before the router renders.
   const bar = screen.getByRole("navigation", { name: "Jump to letter" });
-  fireEvent.click(within(bar).getByRole("link", { name: "M" }));
-  await waitFor(() => expect(router.state.location.search).toMatchObject({ letter: "m" }));
-  await waitFor(() => expect(router.state.status).toBe("idle"));
-  expect(scrollTo).not.toHaveBeenCalled();
+  for (const letter of ["M", "A", "M"]) {
+    scrollIntoView.mockClear();
+    fireEvent.click(within(bar).getByRole("link", { name: letter }));
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ letter: letter.toLowerCase() }),
+    );
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+    expect(scrollTo).not.toHaveBeenCalled();
+  }
 
   // Another sort is another listing, which starts at the top.
   fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
