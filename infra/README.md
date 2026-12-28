@@ -57,10 +57,11 @@ hand survives, and `diff` reports it as "extra". It renders every item before
 writing any, so one malformed item changes nothing.
 
 To add or change a secret, edit the item in the Bitwarden web vault or app,
-then `infra/secrets apply <ns>/<name>` and restart whatever reads it. `rbw`
-cannot create items on our Vaultwarden (1.37.5 rejects ciphers without
-`encryptedFor`, which rbw 1.15 does not send), so `infra/secrets seed`, the
-one-time import from the cluster, writes through the official `bw` CLI.
+then `infra/secrets apply <ns>/<name>` and restart whatever reads it. rbw-ng
+1.20 can also create one, with the `KEY=value` lines on stdin:
+`rbw add --secure-note --folder can-1 <ns>/<name>`. rbw 1.15 cannot (our
+Vaultwarden rejects ciphers without `encryptedFor`), so `infra/secrets seed`,
+the one-time import from the cluster, writes through the official `bw` CLI.
 
 Secrets a controller generates are not in Bitwarden and need nothing on a
 rebuild: cert-manager's CA and ACME account keys, TLS certificates, ArgoCD's
