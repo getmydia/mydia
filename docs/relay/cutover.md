@@ -10,17 +10,27 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
 - [ ] **Freeze** the Elixir relay: no more `metadata-relay-v*` tags and no merges under `metadata-relay/` on the `elixir` branch until cutover is done.
 - [ ] **Replay is clean.** `devenv shell -- scripts/relay-replay.sh <mydia-repo>` ends with no unexplained difference. It needs Elixir and mix, so it is a manual step, not a CI job.
 - [ ] **Parity.** `cargo nextest run --workspace --profile ci` then `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml`: every `crates/relay` entry is `verified`.
-- [ ] **Snapshot the PVC**: the SQLite file with its `-wal` and `-shm`, `player_logs/` and `backup/`. Confirm the snapshot restores.
-- [ ] **The image makes outbound TLS calls.** Build the release image and call a public, TLS-backed route through it (MusicBrainz needs no key), expecting a 200 with a JSON body. Without this, the image's TLS roots are first exercised in production:
+- [ ] **Snapshot the PVC.** Nothing else backs this data up. As root on can-1, while the relay runs (`SRC` is the volume's directory under `/var/lib/rancher/k3s/storage`, `DEST` a new directory under `/var/backups/metadata-relay`, mode 0700 because the data holds IP addresses and feedback contacts):
+  ```sh
+  sqlite3 -readonly "$SRC/metadata_relay.db" ".timeout 5000" ".backup $DEST/metadata_relay.db"
+  cp -a "$SRC/player_logs" "$SRC/backup" "$DEST/"
+  sqlite3 -readonly "$DEST/metadata_relay.db" "PRAGMA quick_check"   # ok
+  ```
+- [ ] **The image makes outbound TLS calls.** Build the release image and call a public, TLS-backed route through it (Open Library needs no key), expecting a 200 with a JSON body. A 400 means the relay refused the parameters and called nobody. Without this, the image's TLS roots are first exercised in production:
   ```sh
   docker build -f Dockerfile.relay -t mydia-relay:pre-cutover .
   docker run --rm -d --name relay-tls -p 4001:4001 \
     -e MYDIA_RELAY_ENV=dev -e SQLITE_DB_PATH=/data/relay.db mydia-relay:pre-cutover
-  curl -s -o /dev/null -w '%{http_code}\n' 'http://localhost:4001/music/search?query=test'   # 200
+  curl -s -o /dev/null -w '%{http_code}\n' 'http://localhost:4001/openlibrary/search?q=test&limit=1'   # 200
   docker logs relay-tls; docker stop relay-tls
   ```
-  If a staging environment with SMTP credentials exists, also submit a feedback there (`POST /feedback`) and confirm the mail arrives: that is the only check of the SMTP TLS path (lettre with the native roots) before production.
-- [ ] Keep the last Elixir image tag (`metadata-relay-v0.25.x`, image `ghcr.io/getmydia/mydia/metadata-relay:0.25.x`) at hand for rollback.
+- [ ] **Rehearse on can-1.** There is no staging, and the tests and the replay use fake upstreams, so this is the only check of the real TVDB, TMDB, SubDL and SMTP credentials before the switch. Run the image as a separate pod in the `metadata-relay` namespace, with the relay's ConfigMap and Secret, `REDIS_URL` set to empty and a copy of the snapshot (owner 1000:1000) at `/data`:
+  - never mount the live volume: the sweepers delete old vaults and logs;
+  - give it none of the Service's selector labels, or it receives live traffic;
+  - set a memory limit (256Mi is plenty): the host has no swap.
+
+  Through `kubectl port-forward`, check that it logs in to TVDB, that TMDB, TVDB and subtitle answers equal production's, that the dashboards show the copied data, that a pairing claim round trip works and that a test `POST /feedback` arrives by mail. Then delete the pod and its copy.
+- [ ] Keep the last Elixir image tag (`metadata-relay-v0.25.0`, image `ghcr.io/getmydia/mydia/metadata-relay:0.25.0`) at hand for rollback.
 - [ ] **Decide how 1.0.0 goes live.** The Deployment carries `keel.sh/policy: major`, `keel.sh/trigger: poll` and `keel.sh/pollSchedule: "@every 5m"`. Keel's semver policy treats `1.0.0` as an upgrade over any `0.25.x`, so **Keel deploys the Rust relay by itself within about 5 minutes of the tag push.** Every checkbox above must be done before the tag. Two ways:
   - *Automatic:* push the tag and let Keel roll it (next section, as is).
   - *Controlled (recommended):* take Keel out of the loop first, so you choose the moment and can watch the rollout:
@@ -41,7 +51,7 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
 - [ ] Check `crates/relay/Cargo.toml` is `1.0.0`, then tag: `git tag relay-v1.0.0 && git push origin relay-v1.0.0`. `relay-release.yml` pushes `1.0.0`, `1.0`, `1` and `latest`, for amd64 and arm64, with provenance.
 - [ ] With the automatic path, Keel rolls the Deployment within about 5 minutes of the image push; with the controlled path, run the `kubectl set image` above. Either way it runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` and `RENDEZVOUS_MASTER_PEPPER`.
 - [ ] `kubectl logs` shows no `RELAY_UPSTREAM_... is set in prod` warning. Those test-only overrides send the TMDB, TVDB and SubDL keys to another host; remove any from the ConfigMap.
-- [ ] `kubectl logs` shows the schema adopted (the Elixir database is taken over without changes) and `Running MetadataRelayWeb.Endpoint on 0.0.0.0:4001`.
+- [ ] `kubectl logs` shows the schema adopted (the Elixir database is taken over without changes) and `Running MetadataRelayWeb.Endpoint on 0.0.0.0:4000` (the ConfigMap sets `PORT`; the image's default is 4001).
 
 ## Smoke check
 
@@ -94,7 +104,7 @@ Keel must be stopped first. While its policy is `major`, it sees `1.0.0` in the 
 - [ ] Re-point the Deployment at the last Elixir image and wait for it:
   ```sh
   kubectl -n metadata-relay set image deploy/metadata-relay \
-    metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:0.25.x
+    metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:0.25.0
   kubectl -n metadata-relay rollout status deploy/metadata-relay
   ```
 - [ ] If anything looks wrong with the data after running Rust, scale to 0, restore the PVC snapshot, then scale back to 1 (the Deployment uses `Recreate` on a single PVC).
