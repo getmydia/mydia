@@ -720,6 +720,21 @@ test("import_summary_says_when_nothing_was_new", async () => {
   expect(await screen.findByText("The last scan found no new files.")).toBeInTheDocument();
 });
 
+test("import_summary_does_not_count_the_files_a_stopped_run_left", async () => {
+  stubApi(
+    base({
+      "GET /api/v1/library/import/runs/last": {
+        body: run({ mode: "unattended", status: "stopped", files_matched: 50, files_linked: 40 }),
+      },
+      [`GET /api/v1/library/import/runs/${RUN}/titles`]: { body: { titles: [], total: 0 } },
+    }),
+  );
+  renderApp("/import");
+  const summary = await screen.findByRole("region", { name: "Imported automatically" });
+  expect(summary).toHaveTextContent("The last scan imported 40 files.");
+  expect(summary).not.toHaveTextContent("left for review");
+});
+
 test("import_summary_is_hidden_after_a_review_run", async () => {
   stubApi(
     base({

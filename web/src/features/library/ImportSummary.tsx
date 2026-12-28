@@ -11,7 +11,8 @@ const PAGE_SIZE = 20;
 export function ImportSummary({ run }: { run: ImportRun }) {
   const t = useT();
   const imported = run.files_linked;
-  const left = Math.max(0, run.files_matched - imported);
+  // A run that ended early never got to some of its files, and they wait for review too.
+  const left = run.status === "done" ? Math.max(0, run.files_matched - imported) : 0;
   const titlesQuery = useInfiniteQuery({
     queryKey: [...importKey, "runs", run.id, "titles"],
     initialPageParam: 0,
