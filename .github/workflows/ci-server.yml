@@ -128,10 +128,12 @@ jobs:
       - name: Fetch the Cardigann engine
         run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
       # The archive records the checkout's path, which is the same in every job.
+      # offline.sh leaves the tests nothing but this machine and fails when one
+      # looked up or dialed anything else.
       - name: Test
         run: |
           mkdir -p target/tmp
-          cargo nextest run --archive-file "$RUNNER_TEMP/tests/tests.tar.zst" \
+          scripts/ci/offline.sh cargo nextest run --archive-file "$RUNNER_TEMP/tests/tests.tar.zst" \
             --profile ci --partition "slice:$SHARD"
       - name: Upload JUnit report
         if: always()
@@ -170,7 +172,7 @@ jobs:
       - name: Lint and format
         run: pnpm -C web lint
       - run: pnpm -C web build
-      - run: pnpm -C web test
+      - run: scripts/ci/offline.sh pnpm -C web test
       - name: Build the server
         run: |
           cargo build -p mydia-server
@@ -179,7 +181,8 @@ jobs:
         run: |
           pnpm -C web gen:api
           git diff --exit-code web/src/api/schema.d.ts
-      - run: pnpm -C web e2e
+      # The server under test and the browser reach nothing but this machine.
+      - run: scripts/ci/offline.sh pnpm -C web e2e
       - name: Upload e2e JUnit report
         if: always()
         uses: actions/upload-artifact@v7

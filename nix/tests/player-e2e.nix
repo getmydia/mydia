@@ -333,12 +333,13 @@ pkgs.testers.nixosTest {
 
         with subtest("player integration tests"):
             # The app arrives prebuilt (E2E_PREBUILT), so this subtest is
-            # mostly `flutter test` itself, about 2 minutes. run-tests.sh's
-            # watchdog stops the suite at 600 s and prints the app's native
-            # stacks; this limit leaves room for that plus a full native build
-            # in the VM when the prebuilt tree is not reused (run-tests.sh
-            # warns when that happens).
-            rc, _ = client.execute("${clientRunLogged}", timeout=1200)
+            # mostly `flutter test` itself: 90 seconds, or over 10 minutes on a
+            # slow hosted runner. run-tests.sh's watchdog stops a suite that
+            # stopped reporting for 300 s, or runs for 1500 s, and prints the
+            # app's native stacks; this limit leaves room for that plus a full
+            # native build in the VM when the prebuilt tree is not reused
+            # (run-tests.sh warns when that happens).
+            rc, _ = client.execute("${clientRunLogged}", timeout=2100)
             assert rc == 0, f"player integration tests failed (exit {rc})"
     except Exception:
         dump_journals()

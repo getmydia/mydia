@@ -108,7 +108,7 @@ async fn claim_code_alphabet_length_and_ttl() {
 
 #[tokio::test]
 async fn relay_registered_false_when_relay_down() {
-    let env = Env::new(mydia_db::Backend::Sqlite, &closed_port().await).await;
+    let env = Env::new(mydia_db::Backend::Sqlite, &closed_port()).await;
     let user = env.user().await;
     let claim = env.claims().generate(user.user_id).await.unwrap();
     assert!(!claim.relay_registered);
@@ -130,7 +130,7 @@ async fn relay_registered_false_when_relay_down() {
 
 #[tokio::test]
 async fn claims_refused_when_disabled_or_not_ready() {
-    let url = closed_port().await;
+    let url = closed_port();
     let env = Env::with_env(
         mydia_db::Backend::Sqlite,
         &url,
@@ -243,7 +243,7 @@ async fn pairing_issues_tokens_and_consumes_the_claim() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pairing_consumes_claim_once_under_race() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let user = env.user().await;
         let claim = env.claims().generate(user.user_id).await.unwrap();
         let (a, b) = (env.pairing(), env.pairing());
@@ -272,7 +272,7 @@ async fn pairing_consumes_claim_once_under_race() {
 #[tokio::test]
 async fn eleventh_guess_in_window_refused() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let user = env.user().await;
 
         // No live claim: refused without being counted.
@@ -329,7 +329,7 @@ async fn eleventh_guess_in_window_refused() {
 #[tokio::test]
 async fn expired_and_invalid_claims_are_refused() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let user = env.user().await;
         let old = env.claims().generate(user.user_id).await.unwrap();
         env.clock.advance(TimeDelta::seconds(200));

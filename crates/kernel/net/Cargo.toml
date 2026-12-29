@@ -25,6 +25,7 @@ url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+mydia-core = { path = "../core", features = ["test-support"] }
 mydia-db = { path = "../db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "test-util", "time"] }

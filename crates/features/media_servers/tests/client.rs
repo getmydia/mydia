@@ -450,7 +450,7 @@ async fn test_connection_update_library_and_error_classification() {
     let err = client.test_connection(&denied).await.unwrap_err();
     assert_eq!(err.to_string(), "Authentication failed: HTTP 401");
 
-    let closed = common::closed_url().await;
+    let closed = common::closed_url();
     let offline = common::test_config("id", &closed);
     let err = client.test_connection(&offline).await.unwrap_err();
     assert!(

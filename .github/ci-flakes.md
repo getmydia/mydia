@@ -301,6 +301,8 @@ gh api repos/getmydia/mydia/actions/jobs/<job-id> --jq '.steps[] | "\(.conclusio
 same bytes. These hosts use the public relay and discovery, so the dial found
 it and connected. Test keys that touch the network are now random per run: a
 fixed one is shared with every CI job and local run online at that moment.
+Since 2026-12-28 the test hosts use neither the relay nor discovery
+(`Host::new_offline`).
 The `src/lib.rs` test itself timed out on its first dial once (2026-09-13); it
 now also waits for the first client before starting the second under the same
 key.
@@ -312,6 +314,27 @@ key.
 (PR #1732).** Chocolatey's `ffmpeg.exe` is a launcher, and killing it left the real
 ffmpeg holding the session's files for a moment, so Windows refused to remove the
 folder. The removal is now retried, and CI puts the real binaries first on `PATH`.
+
+## Server tests (`Server / test (n)`)
+
+**A test that expects a refused connection gets an answer**, such as
+`prowlarr_adapter::download_returns_bytes_or_a_magnet` or
+`prowlarr_delivery::a_failure_is_told_in_plain_words`. **Fixed 2026-12-28.** Those
+tests bound port 0, dropped the listener and used its port as one nothing answers
+on, while the tests running beside them were handed ports from the same range. Use
+`mydia_core::test_support::refused_addr()` (feature `test-support`), which keeps the
+port for the whole test without listening on it. The same mistake made
+`cache::redis_foreign_values_are_misses` in `mydia-relay` fail: two tests could start
+their Redis on one port.
+
+## Shell checks
+
+**A `grep -q` check that fails although the text is there.** **Fixed 2026-12-28** in
+`scripts/tests/ci-changes-test.sh` (`has code for Windows: add it to ...`, naming
+different files on each run) and `scripts/docker-smoke.sh`. `grep -q` exits at the
+first match; a program still writing to the pipe then dies of SIGPIPE, and
+`pipefail` turns that into a failure. In a script with `pipefail`, read to the end:
+`grep ... >/dev/null`.
 
 ## Player E2E (`Nix / player-e2e`)
 
@@ -354,8 +377,17 @@ and carries the scheduler's lifecycle, `framesEnabled`, `hasScheduledFrame`
 and phase, then the last 20 mpv log lines: read those before rerunning. Not
 seen in CI yet; written down so there is something to look up.
 
-**`flutter test still running after 600s; native stacks of the app`**, then
-gdb backtraces and exit 137. The watchdog in `scripts/e2e/run-tests.sh`: the
+**The subtitle test sees the session change to a transcode.** **Fixed 2026-12-28.** A
+slow runner dropped enough frames for the player to fall back from direct play,
+which is what it should do for a person. The playback tests now set a drop limit no
+runner reaches (`adaptationThresholds` in `playback_rig.dart`).
+
+**`flutter test still running after <n>s, <m>s after its last report; native stacks
+of the app`**, then gdb backtraces and exit 137. The watchdog in
+`scripts/e2e/run-tests.sh`, which waits for 300 s without a new line in the test
+report. Until 2026-12-28 it stopped every run at 600 s, including slow ones that
+were still passing tests. When `<m>` is under 300, the run reached the 1500 s limit
+while still reporting: read it as a slow runner, not a freeze. Otherwise the
 app froze in a way no Dart timeout can catch (a blocked GTK thread stops Dart
 timers too), so it printed every thread of `bundle/mydia-player` and killed
 it. When no stacks are printed and the next line is `flutter test did not

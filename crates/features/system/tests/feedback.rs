@@ -288,9 +288,7 @@ async fn sender_returns_the_relay_id_and_maps_rejections() {
 #[tokio::test]
 async fn sender_reports_connection_failures() {
     let test_db = TestDb::migrated(Backend::Sqlite).await;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
+    let port = mydia_core::test_support::refused_addr().port();
     let cfg = config(
         &test_db,
         &[("METADATA_RELAY_URL", &format!("http://127.0.0.1:{port}"))],

@@ -227,9 +227,7 @@ async fn a_dead_vpn_resolver_fails_without_a_system_lookup() {
         assert_eq!(seen.connects().len(), 1);
     }
 
-    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = closed.local_addr().unwrap().port();
-    drop(closed);
+    let port = mydia_core::test_support::refused_addr().port();
     let client = vpn_client(port, &[]).await;
     assert_tunnel_failed(&resolve(&client, "http://lantern.invalid/").await);
 

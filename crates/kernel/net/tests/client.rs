@@ -444,9 +444,7 @@ async fn the_proxy_test_forces_the_proxy_and_names_it_without_credentials() {
     );
 
     // Nothing listens there.
-    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = closed.local_addr().unwrap().port();
-    drop(closed);
+    let port = mydia_core::test_support::refused_addr().port();
     let answer = test(
         &format!("http://user:secret@127.0.0.1:{port}"),
         "http://relay.example.test/health",

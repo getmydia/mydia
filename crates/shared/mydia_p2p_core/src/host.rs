@@ -454,12 +454,17 @@ async fn bind(
     relays: RelaySetup,
     events: mpsc::Sender<Event>,
 ) -> Result<Node, String> {
-    // The N0 preset resolves peers over pkarr and DNS. The hints are added to
-    // that, and answer first for a peer we were handed directly.
+    // The N0 preset resolves peers over pkarr and DNS, and publishes this host
+    // there. Without relays (tests only) it is left out: those are iroh's public
+    // servers too. The hints answer first for a peer we were handed directly.
     let address_hints = MemoryLookup::new();
-    let mut builder = Endpoint::builder(presets::N0)
-        .secret_key(secret_key)
-        .address_lookup(address_hints.clone());
+    let mut builder = if relays.disabled {
+        Endpoint::builder(presets::Minimal)
+    } else {
+        Endpoint::builder(presets::N0)
+    }
+    .secret_key(secret_key)
+    .address_lookup(address_hints.clone());
 
     if relays.disabled {
         builder = builder.relay_mode(RelayMode::Disabled);
@@ -568,11 +573,12 @@ impl Host {
         )
     }
 
-    /// A host that never touches a relay: relays are disabled and the relay
-    /// wait is skipped, so `Ready` follows the bind at once. Peers reach it
-    /// over the direct addresses in its `EndpointAddr`. Test-only: it keeps
-    /// the tests off iroh's public relays, which a sandboxed build cannot
-    /// reach and where every host would otherwise sit out the full 30s wait.
+    /// A host that never touches a relay or iroh's address lookup: both are
+    /// off and the relay wait is skipped, so `Ready` follows the bind at once.
+    /// Peers reach it over the direct addresses in its `EndpointAddr`.
+    /// Test-only: it keeps the tests off iroh's public servers, which a
+    /// sandboxed build cannot reach and where every host would otherwise sit
+    /// out the full 30s wait.
     #[cfg(any(test, feature = "test-introspection"))]
     pub fn new_offline(config: HostConfig) -> (Self, String) {
         Self::spawn(

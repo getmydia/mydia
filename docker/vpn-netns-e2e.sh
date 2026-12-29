@@ -1,17 +1,18 @@
 #!/bin/sh
 # End-to-end check of the VPN kill switch on a real kernel, with no VPN
-# account. Runs as root inside the vpn-netns-test image, started with host
-# networking, Docker's default seccomp and AppArmor profiles and only
-# NET_ADMIN, SYS_ADMIN, SETUID, SETGID and NET_BIND_SERVICE (see
-# .github/workflows/ci-docker.yml, job vpn-netns-e2e). It prints the AppArmor confinement first, so a run on
-# an AppArmor host shows it was confined. It brings up the VPN namespace, its
-# nft kill switch and pasta through vpn-preflight's own functions, then checks
-# that:
+# account and no internet. Runs as root inside the vpn-netns-test image, which
+# docker/vpn-netns-e2e-run.sh starts with Docker's default seccomp and AppArmor
+# profiles and only NET_ADMIN, SYS_ADMIN, SETUID, SETGID and NET_BIND_SERVICE.
+# It prints the AppArmor confinement first, so a run on an AppArmor host shows
+# it was confined. $OUTSIDE_V4 (and, optionally, $OUTSIDE_V6) is the URL of a
+# server on this machine that stands for the internet: it is off the loopback,
+# behind the default route, and its answer contains `ip=`. The script brings up
+# the VPN namespace, its nft kill switch and pasta through vpn-preflight's own
+# functions, then checks that:
 #
-# - root reaches the internet outside the namespace (outer-v4) and, through
-#   pasta's link, inside it (netns-link, and netns-link-v6 when the outer
-#   namespace has an IPv6 default route), so the link works and a blocked
-#   request below is the kill switch's doing;
+# - root reaches that server outside the namespace (outer-v4) and, through
+#   pasta's link, inside it (netns-link, and netns-link-v6 with $OUTSIDE_V6),
+#   so the link works and a blocked request below is the kill switch's doing;
 # - user mydia, entering through vpn-exec, reaches nothing over IPv4 or IPv6
 #   while no tunnel is up (tunneled-v4-blocked, tunneled-v6-blocked);
 # - pasta's link in the namespace is named mydia0, outside the kill switch's
@@ -24,7 +25,8 @@
 #   gluetun's resolver listens (dns-*), with gluetun's firewall up too
 #   (dns-*-gluetun);
 # - pasta forwards the outer loopback ports into the namespace (forward);
-# - with gluetun running on bogus credentials, so the tunnel never comes up,
+# - with gluetun running against a VPN server that does not exist, so the
+#   tunnel never comes up,
 #   its root HTTP proxy is reachable through pasta with the generated
 #   credentials, refuses a request without them (proxy-auth-required) and
 #   reaches nothing outside (forward-proxy, proxy-no-leak), it tunnels to
@@ -71,8 +73,8 @@ hash=e2e
 dropped=
 invalid=0
 
-trace_v4=https://1.1.1.1/cdn-cgi/trace
-trace_v6='https://[2606:4700:4700::1111]/cdn-cgi/trace'
+trace_v4=${OUTSIDE_V4:?the URL of the server that stands for the internet}
+trace_v6=${OUTSIDE_V6:-}
 failures=0
 
 pass() { echo "PASS $1${2:+ ($2)}"; }
@@ -265,12 +267,12 @@ fi
 
 check_blocked tunneled-v4-blocked -4 "$trace_v4"
 
-if [ -n "$(ip -6 route show default 2>/dev/null)" ]; then
+if [ -n "$trace_v6" ]; then
     st=$(status_of in_netns curl -6 -g -fsS --max-time 10 "$trace_v6")
     if [ "$st" = 0 ]; then pass netns-link-v6; else fail netns-link-v6 "root curl -6 in the namespace exited $st"; fi
     check_blocked tunneled-v6-blocked -6 -g "$trace_v6"
 else
-    skip tunneled-v6-blocked "no IPv6 default route outside"
+    skip tunneled-v6-blocked "no OUTSIDE_V6"
 fi
 
 st=$(status_of su-exec mydia vpn-exec sh -c true)
@@ -304,14 +306,16 @@ check_forward forward "$proxy_port"
 write_auth_toml "$auth_toml" e2e-not-a-key
 write_proxy_auth
 proxy_creds=$(cat "$proxy_auth_file")
+# No real provider: gluetun would dial its servers. 192.0.2.1 (TEST-NET-1) is
+# nobody's, and `custom` has no server list for engine_start to refresh.
 printf '%s\n' \
-    'VPN_SERVICE_PROVIDER=private internet access' \
+    'VPN_SERVICE_PROVIDER=custom' \
     'VPN_TYPE=openvpn' \
     'OPENVPN_USER=x' \
-    'OPENVPN_PASSWORD=x' \
-    'SERVER_REGIONS=Netherlands' > "$snapshot"
-# A fresh stamp, so engine_start does not refresh the provider's server list.
-printf '%s ok private internet access\n' "$(date +%s)" > "$servers_stamp"
+    'OPENVPN_PASSWORD=x' > "$snapshot"
+custom_config=$run/custom.ovpn
+printf '%s\n' client 'dev tun' 'proto udp' 'remote 192.0.2.1 1194' nobind > "$custom_config"
+export MYDIA_VPN_OPENVPN_CUSTOM_CONFIG="$custom_config"
 su-exec mydia touch "$log"
 engine_start
 

@@ -28,14 +28,6 @@ fn has_redis_server() -> bool {
         .is_ok_and(|s| s.success())
 }
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 impl OwnRedis {
     /// A fresh server on a free port, or `None` when `redis-server` is absent.
     pub async fn start() -> Option<OwnRedis> {
@@ -47,7 +39,9 @@ impl OwnRedis {
             return None;
         }
         let mut redis = OwnRedis {
-            port: free_port(),
+            // Reserved for the whole test, also while the server is down:
+            // otherwise another test's server could take it over.
+            port: mydia_core::test_support::refused_addr().port(),
             dir: tempfile::tempdir().unwrap(),
             child: None,
         };

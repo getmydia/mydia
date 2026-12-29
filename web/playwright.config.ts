@@ -48,8 +48,13 @@ export default defineConfig({
   reporter: [["list"], ["junit", { outputFile: "test-results/junit.xml" }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    // Escape hatch for hosts where the downloaded browser cannot run (NixOS).
-    launchOptions: { executablePath: process.env.MYDIA_E2E_CHROMIUM || undefined },
+    launchOptions: {
+      // Escape hatch for hosts where the downloaded browser cannot run (NixOS).
+      executablePath: process.env.MYDIA_E2E_CHROMIUM || undefined,
+      // The pages show posters from TMDB and TVDB: the browser finds no host but
+      // this machine, so a run never asks them.
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+    },
   },
   webServer: [
     {

@@ -18,7 +18,7 @@ if [ "${1:-}" = --install-host-baseline ]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends \
-    xvfb xauth file \
+    xvfb xauth file iproute2 \
     libgl1 libegl1 libgles2 libgl1-mesa-dri libgbm1 libdrm2 libglx0 \
     libx11-6 libx11-xcb1 libxcb1 libxcb-dri2-0 libxcb-dri3-0 \
     libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 libexpat1 \
@@ -33,7 +33,18 @@ trap 'rm -rf "$WORK"' EXIT
 # CI runners and containers have no FUSE.
 export APPIMAGE_EXTRACT_AND_RUN=1
 
-xvfb-run -a --server-args="-screen 0 1280x800x24" "$IMAGE" >"$LOG" 2>&1 &
+# A network namespace of its own, with a loopback only: the player asks the live
+# metadata relay for its relay list at startup. CI's container has the
+# capabilities this takes; any other user gets them inside a user namespace.
+isolate=(unshare --net)
+[ "$(id -u)" = 0 ] || isolate=(unshare --map-root-user --net)
+if ! "${isolate[@]}" true; then
+  echo "::error::Cannot cut the player off from the network (unshare failed)"
+  exit 1
+fi
+
+"${isolate[@]}" sh -c 'ip link set lo up && exec "$@"' sh \
+  xvfb-run -a --server-args="-screen 0 1280x800x24" "$IMAGE" >"$LOG" 2>&1 &
 WRAPPER_PID=$!
 sleep 10
 

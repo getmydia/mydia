@@ -193,10 +193,7 @@ async fn retry_after_is_honoured_for_429_and_503() {
 
 #[tokio::test]
 async fn connection_refused_is_retried_then_reported() {
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
+    let port = mydia_core::test_support::refused_addr().port();
     let c = config(&[
         ("MYDIA_RELAY_ENV", "test"),
         (
