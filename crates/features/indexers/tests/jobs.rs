@@ -3111,53 +3111,57 @@ async fn season_pack_search_falls_back_to_individual_episodes_when_no_packs() {
 #[tokio::test]
 async fn first_episode_show_search_never_takes_a_season_pack() {
     for backend in backends() {
-        let server = FakeServer::start(FakeServer::handler(|_| {
-            common::xml_response(
-                200,
-                torznab_xml(&[
-                    ("Test Show S01E01 1080p WEB-DL x264", "single", 900, None),
-                    ("Test Show S01 1080p WEB-DL x264", "pack", 900, None),
-                ]),
-            )
-        }))
-        .await;
-        let env = common::test_env(backend, &[], "").await;
-        create_jackett(&env, &server.base).await;
-        let show_id = Uuid::new_v4();
-        insert_media_item(env.db.db(), show_id, "tv_show", "Test Show", true).await;
-        let ep1 = Uuid::new_v4();
-        insert_episode_with_air_date(env.db.db(), ep1, show_id, 1, 1, true, Some("2025-01-01"))
+        for with_episode in [true, false] {
+            let server = FakeServer::start(FakeServer::handler(move |_| {
+                let mut items = vec![("Test Show S01 1080p WEB-DL x264", "pack", 900, None)];
+                if with_episode {
+                    items.push(("Test Show S01E01 1080p WEB-DL x264", "single", 900, None));
+                }
+                common::xml_response(200, torznab_xml(&items))
+            }))
             .await;
-        execute_all(
-            env.db.db(),
-            &["UPDATE media_items SET monitor_new_seasons = 'first_episode'"],
-        )
-        .await;
+            let env = common::test_env(backend, &[], "").await;
+            create_jackett(&env, &server.base).await;
+            let show_id = Uuid::new_v4();
+            insert_media_item(env.db.db(), show_id, "tv_show", "Test Show", true).await;
+            let ep1 = Uuid::new_v4();
+            insert_episode_with_air_date(env.db.db(), ep1, show_id, 1, 1, true, Some("2025-01-01"))
+                .await;
+            execute_all(
+                env.db.db(),
+                &["UPDATE media_items SET monitor_new_seasons = 'first_episode'"],
+            )
+            .await;
 
-        let grab = Arc::new(RecordingGrab {
-            calls: Mutex::new(Vec::new()),
-        });
-        let state = build_state(&env, |services| {
-            let hook: Arc<dyn DownloadGrab> = grab.clone();
-            services.insert(hook).unwrap();
-        });
-        let worker = jobs::workers(&state)
-            .into_iter()
-            .find(|w| w.def().name == TV_SHOW_SEARCH.name)
-            .unwrap();
-        assert_eq!(
-            worker
-                .perform(&job(
-                    TV_SHOW_SEARCH.name,
-                    json!({"mode": "show", "media_item_id": show_id}),
-                ))
-                .await,
-            mydia_jobs::Outcome::Ok
-        );
-        let calls = grab.calls.lock().unwrap();
-        assert_eq!(calls.len(), 1, "{calls:?}");
-        assert_eq!(calls[0].0, "Test Show S01E01 1080p WEB-DL x264");
-        assert_eq!(calls[0].1.episode_id, Some(ep1));
+            let grab = Arc::new(RecordingGrab {
+                calls: Mutex::new(Vec::new()),
+            });
+            let state = build_state(&env, |services| {
+                let hook: Arc<dyn DownloadGrab> = grab.clone();
+                services.insert(hook).unwrap();
+            });
+            let worker = jobs::workers(&state)
+                .into_iter()
+                .find(|w| w.def().name == TV_SHOW_SEARCH.name)
+                .unwrap();
+            assert_eq!(
+                worker
+                    .perform(&job(
+                        TV_SHOW_SEARCH.name,
+                        json!({"mode": "show", "media_item_id": show_id}),
+                    ))
+                    .await,
+                mydia_jobs::Outcome::Ok
+            );
+            let calls = grab.calls.lock().unwrap();
+            if !with_episode {
+                assert!(calls.is_empty(), "{calls:?}");
+                continue;
+            }
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert_eq!(calls[0].0, "Test Show S01E01 1080p WEB-DL x264");
+            assert_eq!(calls[0].1.episode_id, Some(ep1));
+        }
     }
 }
 

@@ -848,6 +848,73 @@ async fn future_monitoring_covers_episodes_listed_later() {
     }
 }
 
+/// An episode listed late that aired together with a monitored one is new too;
+/// with an unmonitored one it is back catalogue.
+#[tokio::test]
+async fn future_monitoring_covers_co_aired_episodes_listed_late() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib_on(db, EventBus::new(32));
+        for followed in [true, false] {
+            let show = fx.insert_show(Item::new("Show")).await;
+            fx.insert_episode_with(show, &Episode::new(1, 1).aired("2026-01-01"))
+                .await;
+            l.apply_episode_monitoring(&user(), show, MonitoringPreset::Future)
+                .await
+                .unwrap();
+            if followed {
+                l.upsert_episodes(show, &[listed(1, 2, Some("2026-01-02"))])
+                    .await
+                    .unwrap();
+            }
+            let date = if followed { "2026-01-02" } else { "2026-01-01" };
+            l.upsert_episodes(show, &[listed(1, 3, Some(date))])
+                .await
+                .unwrap();
+            assert_eq!(
+                monitored_flags(db, show).await[&(1, 3)],
+                followed,
+                "{backend:?}"
+            );
+        }
+    }
+}
+
+/// S01E01 takes over from the episode monitored while it was not listed.
+#[tokio::test]
+async fn first_episode_monitoring_moves_to_the_premiere_when_listed() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib_on(db, EventBus::new(32));
+        let show = fx.insert_show(Item::new("Show")).await;
+        l.apply_episode_monitoring(&user(), show, MonitoringPreset::FirstEpisode)
+            .await
+            .unwrap();
+        l.upsert_episodes(show, &[listed(1, 3, None), listed(1, 2, None)])
+            .await
+            .unwrap();
+        let flags = monitored_flags(db, show).await;
+        assert!(flags[&(1, 2)] && !flags[&(1, 3)], "{backend:?}");
+        l.upsert_episodes(show, &[listed(1, 1, None), listed(1, 4, None)])
+            .await
+            .unwrap();
+        assert_eq!(
+            monitored_flags(db, show).await,
+            BTreeMap::from([
+                ((1, 1), true),
+                ((1, 2), false),
+                ((1, 3), false),
+                ((1, 4), false)
+            ]),
+            "{backend:?}"
+        );
+    }
+}
+
 /// `first_episode` takes nothing more, even when its season grows; turning the
 /// season on by hand undoes that.
 #[tokio::test]

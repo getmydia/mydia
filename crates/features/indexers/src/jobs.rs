@@ -777,6 +777,10 @@ async fn search_and_grab(
         }
         results = filtered;
     }
+    // The user asked for one episode of the show, not for a season.
+    if ctx.media.first_episode_only && ctx.episode.is_some() {
+        results.retain(|result| !crate::release_identity::is_season_pack(&result.title));
+    }
     let results = reject_blacklisted(state, results).await?;
     let results_count = results.len();
     let mut grab_failed = false;

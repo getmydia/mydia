@@ -1066,6 +1066,18 @@ impl ErasedMonitoring {
         let by_episode = matches!(mode, NewSeasons::Future | NewSeasons::FirstEpisode);
         let today = now.get().date_naive();
         let aired = Aired::of_provider(seasons.iter().flat_map(|(_, eps)| eps), today);
+        // `first_episode` had no episode to pick from, so it picks one now.
+        let first = (mode == NewSeasons::FirstEpisode
+            && !self.by_episode.keys().any(|(season, _)| *season > 0))
+        .then(|| {
+            seasons
+                .iter()
+                .flat_map(|(_, eps)| eps)
+                .filter(|ep| ep.season_number > 0)
+                .map(|ep| (ep.season_number, ep.episode_number))
+                .min()
+        })
+        .flatten();
         for (season, eps) in seasons {
             if by_episode && *season > 0 {
                 for ep in eps {
@@ -1075,13 +1087,14 @@ impl ErasedMonitoring {
                         .copied()
                         .unwrap_or_else(|| {
                             watched
-                                && mode == NewSeasons::Future
-                                && aired.is_future(
-                                    ep.season_number,
-                                    ep.episode_number,
-                                    ep.air_date,
-                                    today,
-                                )
+                                && (first == Some((ep.season_number, ep.episode_number))
+                                    || (mode == NewSeasons::Future
+                                        && aired.is_future(
+                                            ep.season_number,
+                                            ep.episode_number,
+                                            ep.air_date,
+                                            today,
+                                        )))
                         });
                     let ep = std::slice::from_ref(ep);
                     upsert_episodes_txn(txn, show, ep, now, Some(monitor)).await?;

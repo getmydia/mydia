@@ -934,11 +934,14 @@ fn exact_episode_metadata() -> ProviderMetadata {
 async fn show_adopt_keeps_episode_level_monitoring() {
     use mydia_library::edits::MonitoringPreset;
     for backend in backends() {
-        for (preset, expected) in [
-            (MonitoringPreset::FirstEpisode, vec![(1, 1)]),
+        for (preset, listed, expected) in [
+            (MonitoringPreset::FirstEpisode, true, vec![(1, 1)]),
+            // No episode to pick from before the switch.
+            (MonitoringPreset::FirstEpisode, false, vec![(1, 1)]),
             // The old rows are undated, so all count as upcoming.
             (
                 MonitoringPreset::Future,
+                true,
                 vec![(1, 1), (1, 2), (2, 1), (3, 1)],
             ),
         ] {
@@ -949,6 +952,18 @@ async fn show_adopt_keeps_episode_level_monitoring() {
             lib.apply_episode_monitoring(&admin(), rig.show, preset)
                 .await
                 .unwrap();
+            if !listed {
+                media_files::Entity::delete_many()
+                    .filter(media_files::Column::Id.is_in(rig.files.iter().copied().map(DbUuid)))
+                    .exec(e.db.conn())
+                    .await
+                    .unwrap();
+                episodes::Entity::delete_many()
+                    .filter(episodes::Column::MediaItemId.eq(DbUuid(rig.show)))
+                    .exec(e.db.conn())
+                    .await
+                    .unwrap();
+            }
             e.lookup
                 .with_fetch("tvdb", 81189, "tv_show", show_metadata());
             e.lookup.with_season(

@@ -1897,9 +1897,10 @@ async fn find_or_mint_episode(
         );
         return Err(PromotionError::Implausible);
     }
-    let monitored = NewEpisodes::load(txn, show, &[], now.get().date_naive())
+    let rule = NewEpisodes::load(txn, show, &[], now.get().date_naive())
         .await
-        .map_err(db_promo_from_sea)?
+        .map_err(db_promo_from_sea)?;
+    let monitored = rule
         .monitored(txn, season, number, None)
         .await
         .map_err(db_promo_from_sea)?;
@@ -1928,6 +1929,9 @@ async fn find_or_mint_episode(
     };
     match model.insert(txn).await {
         Ok(saved) => {
+            rule.retire_stand_in(txn, season, number, now)
+                .await
+                .map_err(db_promo_from_sea)?;
             tracing::info!(
                 media_item_id = %show.id.0,
                 season,
