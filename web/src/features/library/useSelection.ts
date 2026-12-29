@@ -9,8 +9,7 @@ export function useSelection(ids: string[]) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const shiftHeld = useRef(false);
   const rangeStart = useRef<string | null>(null);
-  const session = useRef(0);
-  const edits = useRef(0);
+  const revision = useRef(0);
 
   useEffect(() => {
     // Captured on the document, so it is read before any card's or checkbox's own handler.
@@ -23,24 +22,25 @@ export function useSelection(ids: string[]) {
 
   const clear = useCallback(() => {
     rangeStart.current = null;
-    session.current += 1;
+    revision.current += 1;
     setSelected(new Set());
   }, []);
   const end = useCallback(() => {
     setSelecting(false);
     clear();
   }, [clear]);
-  // Taken when a request starts: tells its answer whether that selection was cleared or ended since.
+  // Taken when a request starts: tells its answer whether the selection is still as it was then.
   const track = () => {
-    const started = session.current;
-    return () => session.current === started;
+    const started = revision.current;
+    return () => revision.current === started;
   };
-  // The same for an answer that replaces the selection: a click on an item since is newer too.
-  const trackEdits = () => {
-    const isCurrent = track();
-    const started = edits.current;
-    return () => isCurrent() && edits.current === started;
+  const select = (chosen: Iterable<string>) => {
+    revision.current += 1;
+    setSelected(new Set(chosen));
   };
+  /** Takes items that are gone out of whatever is selected now. */
+  const deselect = (gone: string[]) =>
+    setSelected((s) => new Set([...s].filter((id) => !gone.includes(id))));
   // Esc leaves selection mode, as in Elixir.
   useEffect(() => {
     if (!selecting) {
@@ -60,7 +60,7 @@ export function useSelection(ids: string[]) {
     const to = ids.indexOf(id);
     const range = from < 0 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
     rangeStart.current = id;
-    edits.current += 1;
+    revision.current += 1;
     setSelected((s) => {
       const next = new Set(s);
       for (const each of range) {
@@ -82,12 +82,12 @@ export function useSelection(ids: string[]) {
     selecting,
     setSelecting,
     selected,
-    setSelected,
+    select,
     toggle,
     startWith,
     clear,
     end,
     track,
-    trackEdits,
+    deselect,
   };
 }

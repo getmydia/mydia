@@ -107,13 +107,13 @@ export function CollectionPage() {
     selecting,
     setSelecting,
     selected,
-    setSelected,
+    select,
     toggle,
     startWith,
     clear,
     end,
     track,
-    trackEdits,
+    deselect,
   } = useSelection(rowIds);
   // Another collection has its own items.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only opening another collection ends the selection
@@ -170,24 +170,24 @@ export function CollectionPage() {
 
   const selectAll = useMutation({
     mutationFn: () => fetchMemberIds(id),
-    onMutate: trackEdits,
+    onMutate: track,
     onSuccess: (ids, _, isCurrent) => {
       if (isCurrent()) {
-        setSelected(ids);
+        select(ids);
       }
     },
     onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),
   });
   const removeSelected = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (ids: string[]) => {
       const { data, error, response } = await api.POST("/api/v1/collections/{id}/items/remove", {
         params: { path: { id } },
-        body: { media_item_ids: [...selected] },
+        body: { media_item_ids: ids },
       });
       return checkedData(response, data, error).removed;
     },
     onMutate: track,
-    onSuccess: (count, _, isCurrent) => {
+    onSuccess: (count, ids, isCurrent) => {
       showFlash({
         kind: "info",
         text: t.nt(
@@ -199,6 +199,8 @@ export function CollectionPage() {
       setRemoving(false);
       if (isCurrent()) {
         end();
+      } else {
+        deselect(ids);
       }
       refresh();
     },
@@ -531,7 +533,7 @@ export function CollectionPage() {
                 type="button"
                 className="btn btn-error"
                 disabled={removeSelected.isPending}
-                onClick={() => removeSelected.mutate()}
+                onClick={() => removeSelected.mutate([...selected])}
               >
                 {t("Remove")}
               </button>

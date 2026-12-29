@@ -320,13 +320,13 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     selecting,
     setSelecting,
     selected,
-    setSelected,
+    select,
     toggle: toggleSelect,
     startWith: startSelection,
     clear: clearSelection,
     end: endSelection,
     track: trackSelection,
-    trackEdits: trackSelectionEdits,
+    deselect,
   } = useSelection(rowIds);
   // Ending the selection closes the move dialog, so the next one does not reopen it.
   useEffect(() => {
@@ -676,15 +676,17 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       return { count: removed.length, failed, deleteFiles, removal: mergeRemovals(removed) };
     },
     onMutate: trackSelection,
-    onSuccess: ({ count, failed, deleteFiles, removal }, _, isCurrent) => {
+    onSuccess: ({ count, failed, deleteFiles, removal }, { ids }, isCurrent) => {
       setBatchDeleteOpen(false);
       setBatchDeleteFiles(true);
       const current = isCurrent();
       if (current && failed.length > 0) {
         // What could not be deleted stays selected, to try again.
-        setSelected(new Set(failed));
+        select(failed);
       } else if (current) {
         endSelection();
+      } else {
+        deselect(ids.filter((id) => !failed.includes(id)));
       }
       const deleted = itemsDeletedFlash(t, count, deleteFiles, removal);
       if (failed.length === 0) {
@@ -726,10 +728,10 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return ids;
     },
-    onMutate: trackSelectionEdits,
+    onMutate: trackSelection,
     onSuccess: (ids, _, isCurrent) => {
       if (isCurrent()) {
-        setSelected(new Set(ids));
+        select(ids);
       }
     },
     onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),

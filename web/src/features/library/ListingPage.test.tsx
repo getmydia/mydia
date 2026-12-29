@@ -692,6 +692,32 @@ test("a_failed_delete_leaves_a_newer_selection_alone", async () => {
   expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).not.toBeChecked();
 });
 
+test("a_selection_changed_during_a_delete_only_loses_what_was_deleted", async () => {
+  const deletion = lateReply(500);
+  const calls = stubApi(
+    base({}, "admin", {
+      [`DELETE /api/v1/library/items/${AKIRA}`]: {
+        body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] },
+      },
+      [`DELETE /api/v1/library/items/${MATRIX}`]: deletion.reply,
+    }),
+  );
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select The Matrix" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Everything" }));
+  await waitFor(() => expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select The Matrix" }));
+  deletion.send({ error: { code: "internal", message: "internal error" } });
+  expect(
+    await screen.findByText("1 item deleted from disk. 1 item could not be deleted."),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+});
+
 test("batch_refresh_queues_the_selection_and_says_what_was_skipped", async () => {
   const calls = stubApi(
     base({}, "admin", {
