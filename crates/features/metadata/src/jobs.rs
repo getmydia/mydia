@@ -116,6 +116,10 @@ const ITEM_REFRESH_UNIQUE: Unique =
             JobState::Retryable,
         ]));
 
+/// Unique constraint of a refresh someone asked for. Only another forced one
+/// stands for it: a pending backfill job may skip the seasons.
+const REQUESTED_REFRESH_UNIQUE: Unique = ITEM_REFRESH_UNIQUE.keys(&["media_item_id", "force"]);
+
 const REFRESH_ALL_MAX_STARTUP_DELAY_SECS: u64 = 30 * 60;
 const AIRING_MAX_STARTUP_DELAY_SECS: u64 = 15 * 60;
 const BACKFILL_STAGGER_SECS: i64 = 15;
@@ -2049,7 +2053,7 @@ async fn queue_show_search(jobs: &Jobs, media_item_id: Uuid) {
 }
 
 /// Queues a refresh of each item someone asked for, past the season throttle.
-/// Returns how many jobs were inserted; the other items had one pending.
+/// Returns how many jobs were inserted; the other items had a forced one pending.
 pub(crate) async fn enqueue_requested_refreshes(
     db: &Db,
     jobs: Arc<Jobs>,
@@ -2062,7 +2066,7 @@ pub(crate) async fn enqueue_requested_refreshes(
                 let job = METADATA_REFRESH
                     .new_job(json!({ "media_item_id": id.to_string(), "force": true }))
                     .priority(REQUESTED_REFRESH_PRIORITY)
-                    .unique(ITEM_REFRESH_UNIQUE);
+                    .unique(REQUESTED_REFRESH_UNIQUE);
                 let inserted = jobs.insert_in(txn, job).await.map_err(|e| match e {
                     JobsError::Db(db) => db,
                     other => DbError::Query(sea_orm::DbErr::Custom(other.to_string())),

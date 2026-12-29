@@ -103,7 +103,7 @@ export function CollectionPage() {
   }, [items.data]);
   const total = items.data?.pages[0]?.total ?? collection?.item_count ?? 0;
   const rowIds = useMemo(() => rows.map((item) => item.id), [rows]);
-  const { selecting, setSelecting, selected, setSelected, toggle, startWith, end } =
+  const { selecting, setSelecting, selected, setSelected, toggle, startWith, clear, end, track } =
     useSelection(rowIds);
   // Another collection has its own items.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only opening another collection ends the selection
@@ -154,7 +154,12 @@ export function CollectionPage() {
 
   const selectAll = useMutation({
     mutationFn: () => fetchMemberIds(id),
-    onSuccess: setSelected,
+    onMutate: track,
+    onSuccess: (ids, _, isCurrent) => {
+      if (isCurrent()) {
+        setSelected(ids);
+      }
+    },
     onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),
   });
   const removeSelected = useMutation({
@@ -165,7 +170,8 @@ export function CollectionPage() {
       });
       return checkedData(response, data, error).removed;
     },
-    onSuccess: (count) => {
+    onMutate: track,
+    onSuccess: (count, _, isCurrent) => {
       showFlash({
         kind: "info",
         text: t.nt(
@@ -175,7 +181,9 @@ export function CollectionPage() {
         ),
       });
       setRemoving(false);
-      end();
+      if (isCurrent()) {
+        end();
+      }
       refresh();
     },
     onError: (e) => {
@@ -473,7 +481,7 @@ export function CollectionPage() {
           total={total}
           selectingAll={selectAll.isPending}
           onSelectAll={() => selectAll.mutate()}
-          onClear={() => setSelected(new Set())}
+          onClear={clear}
           onDone={end}
         >
           <button

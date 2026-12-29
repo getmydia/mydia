@@ -723,6 +723,12 @@ test("shift_click_selects_and_clears_a_range", async () => {
   fireEvent.click(within(cards[2]!).getByRole("link"), { shiftKey: true });
   expect(checked()).toEqual([false, true, false, false, false]);
 
+  // Clearing the last selected one still leaves it the start of the next range.
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  expect(checked()).toEqual([false, false, false, false, false]);
+  fireEvent.click(within(cards[3]!).getByRole("checkbox"), { shiftKey: true });
+  expect(checked()).toEqual([false, true, true, true, false]);
+
   // A new selection has no earlier click to start a range from.
   fireEvent.keyDown(document, { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: "Select" }));

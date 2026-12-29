@@ -30,6 +30,7 @@ use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_jobs::{HistoryFilter, Jobs, NewJob};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_metadata::MetadataFeature;
+use mydia_metadata::jobs::METADATA_REFRESH;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -1345,6 +1346,12 @@ async fn refreshing_several_items_queues_one_forced_job_each() {
         ])
         .await;
         let uri = "/api/v1/metadata/items/batch/refresh";
+        // What the backfill queues does not stand for a refresh someone asks for.
+        let jobs = Jobs::new(env.db.db().clone(), Arc::new(FixedClock::new(now())));
+        let backfill = json!({ "media_item_id": movie.to_string(), "fetch_episodes": false });
+        jobs.insert(METADATA_REFRESH.new_job(backfill.clone()))
+            .await
+            .unwrap();
         let body = json!({ "ids": [movie, movie, orphan, hidden, Uuid::new_v4()] });
 
         let (status, _) = env.call(Method::POST, uri, None, Some(body.clone())).await;
@@ -1364,7 +1371,6 @@ async fn refreshing_several_items_queues_one_forced_job_each() {
             json!({ "queued": 0, "already_queued": 1, "skipped": 1 })
         );
 
-        let jobs = Jobs::new(env.db.db().clone(), Arc::new(FixedClock::new(now())));
         let queued = jobs
             .history(&HistoryFilter {
                 worker: Some("Mydia.Jobs.MetadataRefresh".to_owned()),
@@ -1374,12 +1380,16 @@ async fn refreshing_several_items_queues_one_forced_job_each() {
             })
             .await
             .unwrap();
-        assert_eq!(queued.len(), 1);
+        let (requested, others): (Vec<_>, Vec<_>) =
+            queued.iter().partition(|job| job.args["force"] == true);
+        assert_eq!(others.len(), 1);
+        assert_eq!(others[0].args, backfill);
+        assert_eq!(requested.len(), 1);
         assert_eq!(
-            queued[0].args,
+            requested[0].args,
             json!({ "media_item_id": movie.to_string(), "force": true })
         );
-        assert_eq!(queued[0].priority, 5);
+        assert_eq!(requested[0].priority, 5);
     }
 }
 

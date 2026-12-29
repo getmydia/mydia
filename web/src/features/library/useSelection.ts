@@ -9,6 +9,7 @@ export function useSelection(ids: string[]) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const shiftHeld = useRef(false);
   const rangeStart = useRef<string | null>(null);
+  const session = useRef(0);
 
   useEffect(() => {
     // Captured on the document, so it is read before any card's or checkbox's own handler.
@@ -18,16 +19,21 @@ export function useSelection(ids: string[]) {
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, []);
-  useEffect(() => {
-    if (selected.size === 0) {
-      rangeStart.current = null;
-    }
-  }, [selected]);
 
-  const end = useCallback(() => {
-    setSelecting(false);
+  const clear = useCallback(() => {
+    rangeStart.current = null;
+    session.current += 1;
     setSelected(new Set());
   }, []);
+  const end = useCallback(() => {
+    setSelecting(false);
+    clear();
+  }, [clear]);
+  // Taken when a request starts: tells its answer whether that selection was cleared or ended since.
+  const track = () => {
+    const started = session.current;
+    return () => session.current === started;
+  };
   // Esc leaves selection mode, as in Elixir.
   useEffect(() => {
     if (!selecting) {
@@ -64,5 +70,5 @@ export function useSelection(ids: string[]) {
     setSelecting(true);
     setSelected((s) => new Set(s).add(id));
   };
-  return { selecting, setSelecting, selected, setSelected, toggle, startWith, end };
+  return { selecting, setSelecting, selected, setSelected, toggle, startWith, clear, end, track };
 }

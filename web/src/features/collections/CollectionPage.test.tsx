@@ -85,6 +85,60 @@ test("selects_items_and_removes_them_together", async () => {
   expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
 });
 
+test("answers_for_an_ended_selection_leave_the_next_one_alone", async () => {
+  const late = () => {
+    let send = (_: unknown) => {};
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        send = (body) => {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+          controller.close();
+        };
+      },
+    });
+    return { stream, send: (body: unknown) => send(body) };
+  };
+  const members = late();
+  const removal = late();
+  const calls = stubApi(
+    base("user", {
+      [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
+      [`GET /api/v1/collections/${MANUAL}/items`]: [
+        { body: ITEMS },
+        { stream: members.stream },
+        { body: ITEMS },
+      ],
+      [`POST /api/v1/collections/${MANUAL}/items/remove`]: { stream: removal.stream },
+    }),
+  );
+  renderApp(`/collections/${MANUAL}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Select The Matrix" }));
+  const cards = [...document.getElementById("collection-items")!.children] as HTMLElement[];
+  const box = (n: number) => within(cards[n]!).getByRole("checkbox");
+  const reselect = (n: number) => {
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent.click(box(n));
+  };
+
+  fireEvent.click(screen.getByRole("button", { name: "Select all 2" }));
+  await waitFor(() => expect(calls.filter((c) => c.path.includes("/items"))).toHaveLength(2));
+  reselect(0);
+  members.send(ITEMS);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Select all 2" })).toBeEnabled());
+  expect(box(0)).toBeChecked();
+  expect(box(1)).not.toBeChecked();
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/items/remove"))).toBe(true));
+  reselect(1);
+  removal.send({ removed: 1 });
+  expect(await screen.findByText("1 item removed from collection")).toBeInTheDocument();
+  expect(box(1)).toBeChecked();
+});
+
 test("play_all_queues_the_collections_playable_files", async () => {
   const calls = stubApi(
     base("user", {

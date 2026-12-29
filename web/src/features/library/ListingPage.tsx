@@ -323,7 +323,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     setSelected,
     toggle: toggleSelect,
     startWith: startSelection,
+    clear: clearSelection,
     end: endSelection,
+    track: trackSelection,
   } = useSelection(rowIds);
   // Ending the selection closes the move dialog, so the next one does not reopen it.
   useEffect(() => {
@@ -528,14 +530,17 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return { count: data.updated, monitored };
     },
-    onSuccess: ({ count, monitored }) => {
+    onMutate: trackSelection,
+    onSuccess: ({ count, monitored }, _, isCurrent) => {
       showFlash({
         kind: "info",
         text: monitored
           ? t.nt("%{count} item set to monitored", "%{count} items set to monitored", count)
           : t.nt("%{count} item set to unmonitored", "%{count} items set to unmonitored", count),
       });
-      endSelection();
+      if (isCurrent()) {
+        endSelection();
+      }
       void refresh();
     },
     onError: () => showFlash({ kind: "error", text: t("Failed to update items") }),
@@ -560,7 +565,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return data.updated;
     },
-    onSuccess: (count) => {
+    onMutate: trackSelection,
+    onSuccess: (count, _, isCurrent) => {
       showFlash({
         kind: "info",
         text: t.nt(
@@ -570,7 +576,9 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         ),
       });
       setBatchEditOpen(false);
-      endSelection();
+      if (isCurrent()) {
+        endSelection();
+      }
       void refresh();
     },
     onError: () => {
@@ -588,9 +596,12 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return data;
     },
-    onSuccess: (summary) => {
+    onMutate: trackSelection,
+    onSuccess: (summary, _, isCurrent) => {
       showFlash({ kind: "info", text: reclassifyFlash(t, summary) });
-      endSelection();
+      if (isCurrent()) {
+        endSelection();
+      }
       void refresh();
     },
     onError: () => showFlash({ kind: "error", text: t("Failed to update items") }),
@@ -605,9 +616,12 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return data;
     },
-    onSuccess: (result) => {
+    onMutate: trackSelection,
+    onSuccess: (result, _, isCurrent) => {
       showFlash({ kind: "info", text: batchRefreshFlash(t, result) });
-      endSelection();
+      if (isCurrent()) {
+        endSelection();
+      }
     },
     onError: () => showFlash({ kind: "error", text: t("Failed to refresh metadata") }),
   });
@@ -621,10 +635,13 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return data;
     },
-    onSuccess: (result) => {
+    onMutate: trackSelection,
+    onSuccess: (result, _, isCurrent) => {
       showFlash({ kind: "info", text: batchAutoSearchFlash(t, result) });
       setAutoSearchConfirmOpen(false);
-      endSelection();
+      if (isCurrent()) {
+        endSelection();
+      }
       void refresh();
     },
     onError: () => {
@@ -657,12 +674,17 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       await Promise.all(Array.from({ length: DELETE_CONCURRENCY }, work));
       return { count: removed.length, failed, deleteFiles, removal: mergeRemovals(removed) };
     },
-    onSuccess: ({ count, failed, deleteFiles, removal }) => {
+    onMutate: trackSelection,
+    onSuccess: ({ count, failed, deleteFiles, removal }, _, isCurrent) => {
       setBatchDeleteOpen(false);
       setBatchDeleteFiles(true);
       // What could not be deleted stays selected, to try again.
-      setSelecting(failed.length > 0);
-      setSelected(new Set(failed));
+      if (failed.length > 0) {
+        setSelecting(true);
+        setSelected(new Set(failed));
+      } else if (isCurrent()) {
+        endSelection();
+      }
       const deleted = itemsDeletedFlash(t, count, deleteFiles, removal);
       if (failed.length === 0) {
         showFlash(deleted);
@@ -697,13 +719,18 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return ids;
     },
-    onSuccess: (ids) => setSelected(new Set(ids)),
+    onMutate: trackSelection,
+    onSuccess: (ids, _, isCurrent) => {
+      if (isCurrent()) {
+        setSelected(new Set(ids));
+      }
+    },
     onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),
   });
   // A different listing drops the selection's meaning; a letter jump keeps it.
   const filtersKey = JSON.stringify({ ...filters, letter: null });
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different listing (filters key) clears the selection
-  useEffect(() => setSelected(new Set()), [filtersKey]);
+  useEffect(() => clearSelection(), [filtersKey]);
 
   usePageTitle(heading);
   const scanType = kind === "movies" ? "movies" : "series";
@@ -1090,7 +1117,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           total={total}
           selectingAll={selectAllIds.isPending}
           onSelectAll={() => selectAllIds.mutate()}
-          onClear={() => setSelected(new Set())}
+          onClear={clearSelection}
           onDone={endSelection}
           autoSearch={{
             busy: batchAutoSearch.isPending,
