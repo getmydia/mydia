@@ -28,6 +28,20 @@ fn has_redis_server() -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// Reserved for the whole test, also while the server is down: otherwise
+/// another test's server could take it over.
+#[cfg(target_os = "linux")]
+fn free_port() -> u16 {
+    mydia_core::test_support::refused_addr().port()
+}
+
+/// Only Linux lets `redis-server` bind a port that the test keeps reserved.
+#[cfg(not(target_os = "linux"))]
+fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
 impl OwnRedis {
     /// A fresh server on a free port, or `None` when `redis-server` is absent.
     pub async fn start() -> Option<OwnRedis> {
@@ -39,9 +53,7 @@ impl OwnRedis {
             return None;
         }
         let mut redis = OwnRedis {
-            // Reserved for the whole test, also while the server is down:
-            // otherwise another test's server could take it over.
-            port: mydia_core::test_support::refused_addr().port(),
+            port: free_port(),
             dir: tempfile::tempdir().unwrap(),
             child: None,
         };
