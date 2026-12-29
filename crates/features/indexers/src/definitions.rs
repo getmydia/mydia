@@ -390,8 +390,8 @@ impl Definitions {
         }))
     }
 
-    /// The library trackers and the health of the enabled ones.
-    pub async fn health(&self) -> Result<CardigannHealth, IndexerError> {
+    /// The library trackers and the health of the enabled ones, which `engine` serves.
+    pub async fn health(&self, engine: EngineKind) -> Result<CardigannHealth, IndexerError> {
         let rows: Vec<(bool, bool, Option<String>)> = cardigann_definitions::Entity::find()
             .select_only()
             .columns([
@@ -409,7 +409,7 @@ impl Definitions {
             .await?;
         let library = || rows.iter().filter(|(in_library, ..)| *in_library);
         Ok(CardigannHealth {
-            engine: "builtin".to_owned(),
+            engine,
             enabled: library().filter(|(_, enabled, _)| *enabled).count() as u64,
             installed: library().count() as u64,
             trackers: rows

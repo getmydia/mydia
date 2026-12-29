@@ -345,6 +345,9 @@ test("restriction_and_settings_events_refresh_what_they_change", () => {
   es.emit("settings.config_reloaded");
   expect(keys()).toEqual(expect.arrayContaining([["bootstrap"]]));
   spy.mockClear();
+  es.emit("shell.flags_changed");
+  expect(keys()).toEqual([["nav", "flags"]]);
+  spy.mockClear();
   es.emit("settings.library_paths_changed");
   expect(keys()).toEqual(expect.arrayContaining([["library", "library-options"]]));
   stop();
@@ -413,4 +416,166 @@ test("unread_release_notes_show_a_banner_until_dismissed", async () => {
   await waitFor(() => expect(document.getElementById("changelog-banner")).toBeNull());
   expect(document.getElementById("user-menu-changelog")).not.toHaveTextContent("New");
   expect(calls.some((c) => c.path === "/api/v1/system/changelog/seen")).toBe(true);
+});
+
+const FEEDBACK_ON = {
+  body: { player_enabled: true, import_lists_enabled: true, feedback_enabled: true },
+};
+const FEEDBACK = "POST /api/v1/system/feedback";
+
+function stubFeedback(
+  reply: Parameters<typeof stubApi>[0][string],
+  flags: Parameters<typeof stubApi>[0][string] = FEEDBACK_ON,
+) {
+  return stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("guest") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": flags,
+    [FEEDBACK]: reply,
+  });
+}
+
+async function openFeedback() {
+  fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
+  return screen.findByRole("dialog", { name: "Send feedback" });
+}
+
+test("sends_feedback_from_the_account_menu", async () => {
+  const calls = stubFeedback({ status: 204 });
+  renderApp("/");
+  const dialog = await openFeedback();
+  const send = within(dialog).getByRole("button", { name: "Send feedback" });
+  expect(send).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Idea" }));
+  fireEvent.change(within(dialog).getByLabelText("Message"), { target: { value: "Dark mode" } });
+  fireEvent.change(within(dialog).getByLabelText("Contact (optional)"), {
+    target: { value: " me@example.com " },
+  });
+  fireEvent.click(send);
+
+  expect(await screen.findByText("Thanks, feedback sent.")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Send feedback" })).not.toBeInTheDocument();
+  const sent = calls.filter((c) => c.path === "/api/v1/system/feedback");
+  expect(sent.map((c) => c.body)).toEqual([
+    { type: "idea", message: "Dark mode", contact: "me@example.com" },
+  ]);
+});
+
+test("a_failed_feedback_keeps_the_text_and_says_why", async () => {
+  stubFeedback({
+    status: 429,
+    body: { error: { code: "rate_limited", message: "rate limited", retry_after: 3600 } },
+  });
+  renderApp("/");
+  const dialog = await openFeedback();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Bug report" }));
+  const message = within(dialog).getByLabelText("Message");
+  fireEvent.change(message, { target: { value: "It broke" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send feedback" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Feedback is rate limited. Try again in about 60 minutes.",
+  );
+  expect(message).toHaveValue("It broke");
+});
+
+test("feedback_counts_bytes_near_the_limit", async () => {
+  stubFeedback({ status: 204 });
+  renderApp("/");
+  const dialog = await openFeedback();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Question" }));
+  const message = within(dialog).getByLabelText("Message");
+  const send = within(dialog).getByRole("button", { name: "Send feedback" });
+  fireEvent.change(message, { target: { value: "Short" } });
+  expect(within(dialog).queryByText(/4096 bytes/)).not.toBeInTheDocument();
+  fireEvent.change(message, { target: { value: "é".repeat(2048) } });
+  expect(within(dialog).getByText("4096 / 4096 bytes")).toBeInTheDocument();
+  expect(send).toBeEnabled();
+  fireEvent.change(message, { target: { value: "é".repeat(2049) } });
+  expect(within(dialog).getByText("4098 / 4096 bytes")).toBeInTheDocument();
+  expect(send).toBeDisabled();
+});
+
+test("feedback_off_hides_the_menu_item", async () => {
+  stubFeedback(
+    { status: 403 },
+    { body: { player_enabled: false, import_lists_enabled: true, feedback_enabled: false } },
+  );
+  renderApp("/");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByRole("button", { name: "Send feedback" })).not.toBeInTheDocument();
+});
+
+test("feedback_takes_the_focus_and_gives_it_back", async () => {
+  stubFeedback({ status: 204 });
+  renderApp("/");
+  const opener = await screen.findByRole("button", { name: "Send feedback" });
+  const behind = opener.closest(".drawer");
+  const menu = screen.getByRole("button", { name: "Account menu" });
+  const dialog = await openFeedback();
+  expect(within(dialog).getByRole("radio", { name: "Bug report" })).toHaveFocus();
+  expect(behind).toHaveAttribute("inert");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(behind).not.toHaveAttribute("inert");
+  expect(menu).toHaveFocus();
+
+  // With the mouse, focus would open the account menu again.
+  menu.blur();
+  fireEvent.click(opener, { detail: 1 });
+  const again = await screen.findByRole("dialog", { name: "Send feedback" });
+  fireEvent.click(within(again).getByRole("button", { name: "Cancel" }));
+  expect(menu).not.toHaveFocus();
+});
+
+test("feedback_cannot_change_while_it_is_sent", async () => {
+  let answer = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      answer = () => {
+        controller.enqueue(new TextEncoder().encode("{}"));
+        controller.close();
+      };
+    },
+  });
+  stubFeedback({ status: 502, stream, contentType: "application/json" });
+  renderApp("/");
+  const dialog = await openFeedback();
+  const type = within(dialog).getByRole("radio", { name: "Idea" });
+  const message = within(dialog).getByLabelText("Message");
+  const contact = within(dialog).getByLabelText("Contact (optional)");
+  fireEvent.click(type);
+  fireEvent.change(message, { target: { value: "Dark mode" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send feedback" }));
+  await waitFor(() => expect(message).toBeDisabled());
+  expect(type).toBeDisabled();
+  expect(contact).toBeDisabled();
+
+  answer();
+  await waitFor(() => expect(message).toBeEnabled());
+  expect(message).toHaveValue("Dark mode");
+});
+
+test("feedback_button_follows_the_setting_live", async () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  let on = true;
+  stubFeedback({ status: 204 }, () => ({
+    body: { player_enabled: true, import_lists_enabled: true, feedback_enabled: on },
+  }));
+  renderApp("/");
+  await screen.findByRole("button", { name: "Send feedback" });
+  on = false;
+  FakeEventSource.last!.emit("shell.flags_changed");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Send feedback" })).not.toBeInTheDocument(),
+  );
+
+  // A change made while the stream was down is not repeated.
+  on = true;
+  FakeEventSource.last!.emit("error");
+  FakeEventSource.last!.emit("open");
+  expect(await screen.findByRole("button", { name: "Send feedback" })).toBeInTheDocument();
 });

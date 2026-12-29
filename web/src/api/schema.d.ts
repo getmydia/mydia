@@ -1000,6 +1000,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/{id}/items/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Removes several items from a manual collection the caller owns; ones not
+         *     in it are ignored.
+         */
+        post: operations["collections_remove_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/{id}/items/{media_item_id}": {
         parameters: {
             query?: never;
@@ -5319,6 +5339,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/items/batch/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue a metadata refresh of several items
+         * @description Each runs as a background job, so nothing reports how one ended.
+         */
+        post: operations["metadata_refresh_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/items/{id}/episode-fetch": {
         parameters: {
             query?: never;
@@ -7614,6 +7654,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends feedback to the Mydia developer, through the metadata relay. */
+        post: operations["system_send_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health-alerts": {
         parameters: {
             query?: never;
@@ -8431,7 +8488,7 @@ export interface components {
         CardigannHealth: {
             /** Format: int64 */
             enabled: number;
-            engine: string;
+            engine: components["schemas"]["CardigannEngineKind"];
             /** Format: int64 */
             installed: number;
             /** @description `healthy`, `unhealthy` or `unknown`, one per enabled tracker. */
@@ -8711,6 +8768,11 @@ export interface components {
             type: string;
             /** @description `private` or `shared`. */
             visibility: string;
+        };
+        /** @description How many items were removed. */
+        CollectionItemsRemoved: {
+            /** Format: int64 */
+            removed: number;
         };
         /** @description Whether an item is in the caller's favorites. */
         CollectionsFavorite: {
@@ -9493,6 +9555,25 @@ export interface components {
             /** @description The feed URL, shown once. */
             url: string;
         };
+        FeedbackFailure: {
+            error: components["schemas"]["FeedbackFailureDetail"];
+        };
+        /** @enum {string} */
+        FeedbackFailureCode: "disabled" | "invalid" | "rate_limited" | "unavailable" | "failed";
+        FeedbackFailureDetail: {
+            code: components["schemas"]["FeedbackFailureCode"];
+            message: string;
+            /**
+             * Format: int64
+             * @description Seconds to wait, when `rate_limited` and the relay said.
+             */
+            retry_after?: number | null;
+        };
+        /**
+         * @description What a piece of feedback is.
+         * @enum {string}
+         */
+        FeedbackType: "bug" | "idea" | "question";
         /** @description One field of `field_definitions/0`. */
         FieldDef: {
             group: string;
@@ -12531,6 +12612,27 @@ export interface components {
          * @enum {string}
          */
         MediaType: "movie" | "episode";
+        MetadataBatchRefreshBody: {
+            ids: string[];
+        };
+        /**
+         * @description What asking for a refresh of several items did. Items that are gone or
+         *     hidden from the caller are in no count.
+         */
+        MetadataBatchRefreshed: {
+            /**
+             * Format: int64
+             * @description A refresh of the item was already waiting or running.
+             */
+            already_queued: number;
+            /** Format: int64 */
+            queued: number;
+            /**
+             * Format: int64
+             * @description Without a TMDB or TVDB id there is nothing to refresh from.
+             */
+            skipped: number;
+        };
         MetadataEpisodeFetchStatus: {
             pending: boolean;
         };
@@ -14251,6 +14353,13 @@ export interface components {
             target_seeding_time?: number | null;
             tracker?: string | null;
         };
+        SendFeedbackRequest: {
+            /** @description How to reach the sender, in any form they like. */
+            contact?: string | null;
+            /** @description Not blank, at most 4096 bytes. */
+            message: string;
+            type: components["schemas"]["FeedbackType"];
+        };
         SendToReviewOutcome: {
             /**
              * @description Ids skipped on re-verification: `would_leave_no_file`,
@@ -14361,6 +14470,8 @@ export interface components {
         };
         /** @description The process-wide switches the sidebar and account menu depend on. */
         ShellFlags: {
+            /** @description `feedback.enabled` (`Mydia.Feedback.enabled?/0`). */
+            feedback_enabled: boolean;
             /** @description `ENABLE_IMPORT_LISTS` (`Mydia.ImportLists.FeatureFlags.enabled?/0`). */
             import_lists_enabled: boolean;
             /** @description `ENABLE_PLAYER` (`Mydia.Player.enabled?/0`). */
@@ -17666,6 +17777,52 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_remove_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionItemsRemoved"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A smart collection */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28350,6 +28507,37 @@ export interface operations {
             };
         };
     };
+    metadata_refresh_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataBatchRefreshBody"];
+            };
+        };
+        responses: {
+            /** @description What was queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataBatchRefreshed"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     metadata_get_episode_fetch: {
         parameters: {
             query?: never;
@@ -34045,6 +34233,107 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    system_send_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Feedback is turned off; a missing CSRF header is also a 403, with the authentication errors' body */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description Too large a request */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description No JSON content type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description A blank or too long message, or an unknown type */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description Too much feedback sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description The relay failed or did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description The relay takes no feedback now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
             };
         };
     };

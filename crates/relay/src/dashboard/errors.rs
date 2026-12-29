@@ -1,13 +1,11 @@
-//! `ErrorTracker.Web` 0.9.0's dashboard (`Live.Dashboard`, `Live.Show`),
-//! mounted at `/errors` by `error_tracker_dashboard("/errors")`: the list,
-//! an error and one of its occurrences.
-//!
-//! The pages are `ErrorTracker`'s own: its root layout, navbar and Tailwind CSS
-//! ([`CSS`], the `priv/static/app.css` of the pinned release), not the
-//! relay's layout. The `LiveView` events become HTTP (spec section 7):
+//! `/errors`: the error list, an error and one of its occurrences. What they
+//! show and do is `ErrorTracker.Web` 0.9.0's dashboard (`Live.Dashboard`,
+//! `Live.Show`), which Elixir mounted here; the look is the relay dashboard's.
+//! The `LiveView` events become HTTP (spec section 7):
 //!
 //! - `search` is a GET form (`reason`, `source_line`, `source_function`,
-//!   `status` query parameters, as `push_patch` put them in the URL);
+//!   `status` query parameters, as `push_patch` put them in the URL), the
+//!   status also a row of tabs;
 //! - `next-page` and `prev-page` are links with a `page` parameter (the
 //!   `LiveView` kept the page in the socket);
 //! - `occurrence_navigation` is a link or a script to
@@ -32,18 +30,15 @@ use mydia_db::types::UtcMicros;
 use serde_json::Value;
 
 use super::feedback::{pairs, param};
-use super::{error_page, render};
+use super::{Section, Shell, Tab, When, error_page, render};
 use crate::AppState;
 use crate::crashes::{self, CrashError, Occurrence, Search};
-
-/// `ErrorTracker`'s stylesheet, inlined in every page as it does.
-pub const CSS: &str = include_str!("../../assets/error_tracker.css");
 
 /// `Application.fetch_env!(:error_tracker, :otp_app)`.
 const OTP_APP: &str = "metadata_relay";
 
 /// `Helpers.sanitize_module/1`.
-fn sanitize_module(value: &str) -> String {
+pub(super) fn sanitize_module(value: &str) -> String {
     value.strip_prefix("Elixir.").unwrap_or(value).to_owned()
 }
 
@@ -180,13 +175,15 @@ struct SearchForm {
 
 struct Row {
     id: i64,
+    /// `-<id>`, which ends the ids of the row's forms.
+    suffix: String,
     href: String,
     kind: String,
     reason: String,
     has_source: bool,
     source_function: String,
     source_line: String,
-    last: String,
+    last: When,
     total: u64,
     resolved: bool,
     muted: bool,
@@ -195,6 +192,8 @@ struct Row {
 #[derive(Template)]
 #[template(path = "errors.html")]
 struct ListPage {
+    shell: Shell,
+    statuses: Vec<Tab>,
     search: SearchForm,
     rows: Vec<Row>,
     hidden: Vec<(String, String)>,
@@ -211,19 +210,25 @@ pub async fn index(State(state): State<AppState>, RawQuery(query): RawQuery) -> 
         Ok(listed) => listed,
         Err(error) => return crash_response(&error),
     };
+    let counts = match crashes::status_counts(&state.db).await {
+        Ok(counts) => counts,
+        Err(error) => return crash_response(&error),
+    };
+    let now = state.clock.now();
     let base = search_pairs(&search);
     let rows = listed
         .errors
         .iter()
         .map(|(error, total)| Row {
             id: error.id,
+            suffix: format!("-{}", error.id),
             href: with_query(&format!("/errors/{}", error.id), &base),
             kind: sanitize_module(&error.kind),
             reason: error.reason.clone(),
             has_source: has_source_info(&error.source_function, &error.source_line),
             source_function: sanitize_module(&error.source_function),
             source_line: error.source_line.clone(),
-            last: format_datetime(error.last_occurrence_at),
+            last: When::new(now, error.last_occurrence_at.get()),
             total: *total,
             resolved: error.status == "resolved",
             muted: error.muted,
@@ -240,6 +245,14 @@ pub async fn index(State(state): State<AppState>, RawQuery(query): RawQuery) -> 
     render(
         StatusCode::OK,
         &ListPage {
+            shell: Shell::load(
+                &state,
+                Section::Errors,
+                "Errors",
+                "Crash reports from Mydia servers and players.",
+            )
+            .await,
+            statuses: status_tabs(&search, counts),
             hidden: hidden_fields("list", Some(page), None, &search),
             prev_href: (page > 1).then(|| page_href(page - 1)),
             next_href: (page < listed.total_pages).then(|| page_href(page + 1)),
@@ -254,6 +267,40 @@ pub async fn index(State(state): State<AppState>, RawQuery(query): RawQuery) -> 
     )
 }
 
+/// The status tabs, which keep the rest of the search. Their counts are of
+/// every error, so a search hides them.
+fn status_tabs(search: &Search, counts: crashes::StatusCounts) -> Vec<Tab> {
+    let searching = Search {
+        status: None,
+        ..search.clone()
+    } != Search::default();
+    [
+        ("all", "All", None, counts.unresolved + counts.resolved),
+        (
+            "unresolved",
+            "Unresolved",
+            Some("unresolved"),
+            counts.unresolved,
+        ),
+        ("resolved", "Resolved", Some("resolved"), counts.resolved),
+    ]
+    .into_iter()
+    .map(|(id, label, status, count)| Tab {
+        id: format!("errors-status-{id}"),
+        label,
+        href: with_query(
+            "/errors",
+            &search_pairs(&Search {
+                status: status.map(str::to_owned),
+                ..search.clone()
+            }),
+        ),
+        current: search.status.as_deref() == status,
+        count: (!searching).then_some(count),
+    })
+    .collect()
+}
+
 /// `ErrorTracker.Error.has_source_info?/1`.
 fn has_source_info(source_function: &str, source_line: &str) -> bool {
     !(source_function == "-" && source_line == "-")
@@ -264,8 +311,6 @@ fn has_source_info(source_function: &str, source_line: &str) -> bool {
 struct ErrorView {
     id: i64,
     kind: String,
-    /// `String.replace("\n", " ") |> String.trim()`.
-    title: String,
     has_source: bool,
     source_function: String,
     source_line: String,
@@ -298,10 +343,9 @@ struct OptionView {
 #[derive(Template)]
 #[template(path = "error.html")]
 struct ShowPage {
+    shell: Shell,
     error: ErrorView,
     occurrence: OccurrenceView,
-    occurred_at: String,
-    back_href: String,
     total_occurrences: u64,
     occurrences: Vec<OptionView>,
     occurrence_base: String,
@@ -443,13 +487,27 @@ async fn show_with(
         tracing::error!(error_id, "error has no occurrence to show");
         return error_page(StatusCode::INTERNAL_SERVER_ERROR, true);
     };
+    let shell = Shell::load(
+        state,
+        Section::Errors,
+        // `String.replace("\n", " ") |> String.trim()`.
+        error.reason.replace('\n', " ").trim(),
+        format!(
+            "Error #{} · {}",
+            error.id,
+            format_datetime(occurrence.inserted_at)
+        ),
+    )
+    .await
+    .back(with_query("/errors", &search_pairs(&search)), "All errors");
     render(
         StatusCode::OK,
-        &show_page(&error, &occurrence, &related, &search, occurrence_id),
+        &show_page(shell, &error, &occurrence, &related, &search, occurrence_id),
     )
 }
 
 fn show_page(
+    shell: Shell,
     error: &crashes::Error,
     occurrence: &Occurrence,
     related: &crashes::Related,
@@ -460,8 +518,7 @@ fn show_page(
     let occurrence_path = |id: i64| with_query(&format!("/errors/{}/{id}", error.id), &base);
     let query = with_query("", &base);
     ShowPage {
-        occurred_at: format_datetime(occurrence.inserted_at),
-        back_href: with_query("/errors", &base),
+        shell,
         total_occurrences: related.total,
         occurrences: related
             .occurrences
@@ -486,7 +543,6 @@ fn show_page(
         error: ErrorView {
             id: error.id,
             kind: sanitize_module(&error.kind),
-            title: error.reason.replace('\n', " ").trim().to_owned(),
             has_source: has_source_info(&error.source_function, &error.source_line),
             source_function: sanitize_module(&error.source_function),
             source_line: error.source_line.clone(),

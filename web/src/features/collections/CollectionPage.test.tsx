@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { renderApp, stubApi } from "../../test/app";
+import { lateReply, renderApp, stubApi } from "../../test/app";
 import { AKIRA, base, collection, MANUAL, MATRIX, SMART } from "./fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -44,6 +44,116 @@ test("shows_items_and_removes_one", async () => {
   await waitFor(() =>
     expect(document.getElementById("collection-items")!.children).toHaveLength(1),
   );
+});
+
+test("selects_items_and_removes_them_together", async () => {
+  const calls = stubApi(
+    base("user", {
+      [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
+      [`GET /api/v1/collections/${MANUAL}/items`]: [
+        { body: ITEMS },
+        { body: ITEMS },
+        { body: { items: [], total: 0 } },
+      ],
+      [`POST /api/v1/collections/${MANUAL}/items/remove`]: { body: { removed: 2 } },
+    }),
+  );
+  const { router } = renderApp(`/collections/${MANUAL}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Select The Matrix" }));
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).toBeChecked();
+  // The per-card remove button makes room for the selection.
+  expect(screen.getAllByRole("button", { name: "Remove from collection" })).toHaveLength(1);
+
+  // A card's link selects instead of opening the title.
+  const second = document.getElementById("collection-items")!.children[1] as HTMLElement;
+  fireEvent.click(within(second).getByRole("link"));
+  expect(within(second).getByRole("checkbox")).toBeChecked();
+  fireEvent.click(within(second).getByRole("link"));
+  expect(router.state.location.pathname).toBe(`/collections/${MANUAL}`);
+  fireEvent.click(screen.getByRole("button", { name: "Select all 2" }));
+  await waitFor(() => expect(within(second).getByRole("checkbox")).toBeChecked());
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Remove 2 items from this collection?",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  expect(await screen.findByText("2 items removed from collection")).toBeInTheDocument();
+  expect(calls.find((c) => c.path.endsWith("/items/remove"))?.body).toEqual({
+    media_item_ids: ITEMS.items.map((i) => i.id),
+  });
+  expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+});
+
+test("answers_for_an_ended_selection_leave_the_next_one_alone", async () => {
+  const members = lateReply();
+  const removal = lateReply();
+  const calls = stubApi(
+    base("user", {
+      [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
+      [`GET /api/v1/collections/${MANUAL}/items`]: [
+        { body: ITEMS },
+        members.reply,
+        { body: ITEMS },
+      ],
+      [`POST /api/v1/collections/${MANUAL}/items/remove`]: removal.reply,
+    }),
+  );
+  renderApp(`/collections/${MANUAL}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Select The Matrix" }));
+  const cards = [...document.getElementById("collection-items")!.children] as HTMLElement[];
+  const box = (n: number) => within(cards[n]!).getByRole("checkbox");
+  const reselect = (n: number) => {
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent.click(box(n));
+  };
+
+  fireEvent.click(screen.getByRole("button", { name: "Select all 2" }));
+  await waitFor(() => expect(calls.filter((c) => c.path.includes("/items"))).toHaveLength(2));
+  reselect(0);
+  members.send(ITEMS);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Select all 2" })).toBeEnabled());
+  expect(box(0)).toBeChecked();
+  expect(box(1)).not.toBeChecked();
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/items/remove"))).toBe(true));
+  reselect(1);
+  removal.send({ removed: 1 });
+  expect(await screen.findByText("1 item removed from collection")).toBeInTheDocument();
+  expect(box(1)).toBeChecked();
+});
+
+test("a_click_while_selecting_all_wins_and_another_collection_asks_nothing", async () => {
+  const other = "00000000-0000-4000-8000-00000000c0ff";
+  const members = lateReply();
+  const calls = stubApi(
+    base("user", {
+      [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
+      [`GET /api/v1/collections/${MANUAL}/items`]: [{ body: ITEMS }, members.reply],
+      [`GET /api/v1/collections/${other}`]: { body: collection({ id: other, name: "Other" }) },
+      [`GET /api/v1/collections/${other}/items`]: { body: ITEMS },
+    }),
+  );
+  const { router } = renderApp(`/collections/${MANUAL}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select all 2" }));
+  await waitFor(() => expect(calls.filter((c) => c.path.includes("/items"))).toHaveLength(2));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select The Matrix" }));
+  members.send(ITEMS);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Select all 2" })).toBeEnabled());
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  await act(() => router.navigate({ to: "/collections/$id", params: { id: other } }));
+  expect(await screen.findByRole("heading", { name: "Other" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Select Akira" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("play_all_queues_the_collections_playable_files", async () => {

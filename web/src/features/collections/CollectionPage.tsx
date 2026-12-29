@@ -5,6 +5,14 @@ import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
+import { DetailLink } from "../library/PosterCard";
+import {
+  SelectionBar,
+  SelectionCheckbox,
+  StartSelectionButton,
+  selectOnClick,
+} from "../library/selection";
+import { useSelection } from "../library/useSelection";
 import {
   type Collection,
   checkedData,
@@ -43,6 +51,7 @@ export function CollectionPage() {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   const query = useQuery(collectionQuery(id));
   const collection = query.data;
@@ -93,6 +102,28 @@ export function CollectionPage() {
       .filter((i) => !seen.has(i.id) && !!seen.add(i.id));
   }, [items.data]);
   const total = items.data?.pages[0]?.total ?? collection?.item_count ?? 0;
+  const rowIds = useMemo(() => rows.map((item) => item.id), [rows]);
+  const {
+    selecting,
+    setSelecting,
+    selected,
+    select,
+    toggle,
+    startWith,
+    clear,
+    end,
+    track,
+    deselect,
+  } = useSelection(rowIds);
+  // Another collection has its own items.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only opening another collection ends the selection
+  useEffect(() => end(), [id]);
+  // Ending the selection closes the confirmation, so the next one does not reopen it.
+  useEffect(() => {
+    if (!selecting) {
+      setRemoving(false);
+    }
+  }, [selecting]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -135,6 +166,54 @@ export function CollectionPage() {
               ? t("Cannot remove items from smart collections")
               : t("Item not found in collection"),
       }),
+  });
+
+  const selectAll = useMutation({
+    mutationFn: () => fetchMemberIds(id),
+    onMutate: track,
+    onSuccess: (ids, _, isCurrent) => {
+      if (isCurrent()) {
+        select(ids);
+      }
+    },
+    onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),
+  });
+  const removeSelected = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { data, error, response } = await api.POST("/api/v1/collections/{id}/items/remove", {
+        params: { path: { id } },
+        body: { media_item_ids: ids },
+      });
+      return checkedData(response, data, error).removed;
+    },
+    onMutate: track,
+    onSuccess: (count, ids, isCurrent) => {
+      showFlash({
+        kind: "info",
+        text: t.nt(
+          "%{count} item removed from collection",
+          "%{count} items removed from collection",
+          count,
+        ),
+      });
+      setRemoving(false);
+      if (isCurrent()) {
+        end();
+      } else {
+        deselect(ids);
+      }
+      refresh();
+    },
+    onError: (e) => {
+      setRemoving(false);
+      showFlash({
+        kind: "error",
+        text:
+          e instanceof StatusFailure && e.status === 403
+            ? t("You don't have permission to edit this collection")
+            : t("Failed to remove items"),
+      });
+    },
   });
 
   const pin = useMutation({
@@ -250,6 +329,17 @@ export function CollectionPage() {
               <HeroIcon name="play" className="h-4 w-4" /> {t("Play All")}
             </button>
           )}
+          {editable && total > 0 && (
+            <button
+              type="button"
+              className={`btn btn-ghost btn-sm gap-1 ${selecting ? "btn-active" : ""}`}
+              title={selecting ? t("Exit selection mode") : t("Enter selection mode")}
+              onClick={() => (selecting ? end() : setSelecting(true))}
+            >
+              <HeroIcon name="check-circle" className="h-4 w-4" />
+              {selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}
+            </button>
+          )}
           {editable && (
             <button
               type="button"
@@ -327,11 +417,34 @@ export function CollectionPage() {
 
       <div
         id="collection-items"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 xl:grid-cols-6"
+        className={`grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 xl:grid-cols-6 ${selecting ? "select-none" : ""}`}
       >
         {rows.map((item) => (
-          <div key={item.id} className="group relative h-full">
-            {editable && (
+          // biome-ignore lint/a11y/noStaticElementInteractions: the card's checkbox is the accessible control
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the card's checkbox is the accessible control
+          <div
+            key={item.id}
+            className={`group relative h-full rounded-box ${selecting ? "cursor-pointer" : ""} ${selected.has(item.id) ? "ring-2 ring-primary" : ""}`}
+            onClick={selectOnClick(selecting, () => toggle(item.id))}
+          >
+            {selecting ? (
+              <SelectionCheckbox
+                title={item.title}
+                variant="card"
+                checked={selected.has(item.id)}
+                onChange={() => toggle(item.id)}
+                className="absolute top-2 left-2 z-10"
+              />
+            ) : (
+              editable && (
+                <StartSelectionButton
+                  title={item.title}
+                  className="absolute top-2 left-2 z-10"
+                  onClick={() => startWith(item.id)}
+                />
+              )
+            )}
+            {editable && !selecting && (
               <button
                 type="button"
                 className="btn btn-circle btn-error btn-xs absolute top-2 right-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
@@ -341,7 +454,7 @@ export function CollectionPage() {
                 <HeroIcon name="x-mark" className="h-3 w-3" />
               </button>
             )}
-            <ItemCardLink item={item} />
+            <ItemCardLink item={item} onActivate={selecting ? () => toggle(item.id) : undefined} />
           </div>
         ))}
       </div>
@@ -378,6 +491,59 @@ export function CollectionPage() {
             </button>
           )}
         </div>
+      )}
+
+      {selecting && (
+        <SelectionBar
+          count={selected.size}
+          total={total}
+          selectingAll={selectAll.isPending}
+          onSelectAll={() => selectAll.mutate()}
+          onClear={clear}
+          onDone={end}
+        >
+          <button
+            id="remove-selected-items"
+            type="button"
+            className="btn btn-ghost btn-sm gap-1 whitespace-nowrap text-error"
+            disabled={selected.size === 0 || removeSelected.isPending}
+            onClick={() => setRemoving(true)}
+          >
+            <HeroIcon name="x-mark" className="h-4 w-4" /> {t("Remove from collection")}
+          </button>
+        </SelectionBar>
+      )}
+
+      {/* Ending the selection closes the dialog: it never removes what it did not show. */}
+      {removing && selecting && (
+        <Dialog
+          id="remove-items-modal"
+          onClose={() => setRemoving(false)}
+          title={t.nt(
+            "Remove %{count} item from this collection?",
+            "Remove %{count} items from this collection?",
+            selected.size,
+          )}
+          actions={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setRemoving(false)}>
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-error"
+                disabled={removeSelected.isPending}
+                onClick={() => removeSelected.mutate([...selected])}
+              >
+                {t("Remove")}
+              </button>
+            </>
+          }
+        >
+          <p className="text-base-content/70">
+            {t("They stay in your library, with their files.")}
+          </p>
+        </Dialog>
       )}
 
       {editing && (
@@ -428,9 +594,28 @@ export function CollectionPage() {
   );
 }
 
-function ItemCardLink({ item }: { item: ItemCard }) {
+/** Every item of a collection, read page by page. */
+async function fetchMemberIds(collectionId: string): Promise<Set<string>> {
+  const ids = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    const { data, error, response } = await api.GET("/api/v1/collections/{id}/items", {
+      params: { path: { id: collectionId }, query: { offset, limit: 500 } },
+    });
+    const page = checkedData(response, data, error);
+    for (const item of page.items) {
+      ids.add(item.id);
+    }
+    offset += page.items.length;
+    if (page.items.length === 0 || offset >= page.total) {
+      return ids;
+    }
+  }
+}
+
+function ItemCardLink({ item, onActivate }: { item: ItemCard; onActivate?: () => void }) {
   return (
-    <Link to={itemHref(item)} className="block h-full">
+    <DetailLink href={itemHref(item)} className="block h-full" onActivate={onActivate}>
       <div className="card h-full bg-base-100 shadow-lg transition-shadow duration-200 hover:shadow-xl">
         <PosterFigure
           src={item.poster_path ? posterUrl(item.poster_path, "w342") : null}
@@ -446,7 +631,7 @@ function ItemCardLink({ item }: { item: ItemCard }) {
           </div>
         </div>
       </div>
-    </Link>
+    </DetailLink>
   );
 }
 
@@ -480,24 +665,7 @@ function AddItemsDialog({
   // What is in the collection now, so each result shows Add or Added.
   const members = useQuery({
     queryKey: [...collectionsKey, "members", collectionId],
-    queryFn: async () => {
-      const ids = new Set<string>();
-      let offset = 0;
-      for (;;) {
-        const { data, error, response } = await api.GET("/api/v1/collections/{id}/items", {
-          params: { path: { id: collectionId }, query: { offset, limit: 500 } },
-        });
-        const page = checkedData(response, data, error);
-        for (const item of page.items) {
-          ids.add(item.id);
-        }
-        offset += page.items.length;
-        if (page.items.length === 0 || offset >= page.total) {
-          break;
-        }
-      }
-      return ids;
-    },
+    queryFn: () => fetchMemberIds(collectionId),
   });
   const results = useQuery({
     queryKey: ["library", "add-items-search", q],

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
+import { BOOTSTRAP, type Call, lateReply, renderApp, stubApi, user } from "../../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -676,6 +676,142 @@ test("batch_delete_can_choose_remove_from_library_only", async () => {
   expect(
     await screen.findByText("1 item removed from library (files preserved)"),
   ).toBeInTheDocument();
+});
+
+test("batch_delete_keeps_what_failed_selected", async () => {
+  stubApi(
+    base({}, "admin", {
+      [`DELETE /api/v1/library/items/${AKIRA}`]: {
+        body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] },
+      },
+      [`DELETE /api/v1/library/items/${MATRIX}`]: {
+        status: 500,
+        body: { error: { code: "internal", message: "internal error" } },
+      },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Everything" }));
+  expect(
+    await screen.findByText(
+      "1 item deleted from disk. 1 item could not be deleted and is still selected.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+});
+
+test("a_failed_delete_leaves_a_newer_selection_alone", async () => {
+  const deletion = lateReply(500);
+  const calls = stubApi(
+    base({}, "admin", { [`DELETE /api/v1/library/items/${MATRIX}`]: deletion.reply }),
+  );
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select The Matrix" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Everything" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "Select Akira" }));
+  deletion.send({ error: { code: "internal", message: "internal error" } });
+  expect(await screen.findByText("1 item could not be deleted.")).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).not.toBeChecked();
+});
+
+test("a_selection_changed_during_a_delete_only_loses_what_was_deleted", async () => {
+  const deletion = lateReply(500);
+  const calls = stubApi(
+    base({}, "admin", {
+      [`DELETE /api/v1/library/items/${AKIRA}`]: {
+        body: { files_deleted: 1, files_failed: 0, folders_removed: [], folders_kept: [] },
+      },
+      [`DELETE /api/v1/library/items/${MATRIX}`]: deletion.reply,
+    }),
+  );
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select The Matrix" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Everything" }));
+  await waitFor(() => expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select The Matrix" }));
+  deletion.send({ error: { code: "internal", message: "internal error" } });
+  expect(
+    await screen.findByText("1 item deleted from disk. 1 item could not be deleted."),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+});
+
+test("batch_refresh_queues_the_selection_and_says_what_was_skipped", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "POST /api/v1/metadata/items/batch/refresh": [
+        { body: { queued: 1, already_queued: 0, skipped: 1 } },
+        { body: { queued: 0, already_queued: 1, skipped: 0 } },
+        { status: 500, body: { error: { code: "internal", message: "internal error" } } },
+      ],
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  for (const expected of [
+    "Refreshing metadata for 1 item in the background. 1 item has no TMDB or TVDB match.",
+    "These items are already being refreshed.",
+    "Failed to refresh metadata",
+  ]) {
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+    fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh metadata" }));
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  }
+  expect(calls.find((c) => c.path === "/api/v1/metadata/items/batch/refresh")?.body).toEqual({
+    ids: [AKIRA, MATRIX],
+  });
+  // A failure keeps the selection, to try again.
+  expect(within(cards[0]!).getByRole("checkbox")).toBeChecked();
+});
+
+test("shift_click_selects_and_clears_a_range", async () => {
+  const ids = [1, 2, 3, 4, 5].map((n) => `00000000-0000-4000-8000-00000000b00${n}`);
+  stubApi(
+    base({}, "admin", {
+      "GET /api/v1/library/items": {
+        body: page(ids.map((id, i) => row({ id, title: `Movie ${i + 1}` }))),
+      },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  const checked = () =>
+    cards.map((card) => within(card).getByRole<HTMLInputElement>("checkbox").checked);
+  fireEvent.click(within(cards[1]!).getByRole("button", { name: "Select Movie 2" }));
+  fireEvent.click(within(cards[3]!).getByRole("checkbox"), { shiftKey: true });
+  expect(checked()).toEqual([false, true, true, true, false]);
+  // Backwards, from a poster, clearing: the range takes the clicked card's new state.
+  fireEvent.click(within(cards[2]!).getByRole("link"), { shiftKey: true });
+  expect(checked()).toEqual([false, true, false, false, false]);
+
+  // Clearing the last selected one still leaves it the start of the next range.
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  expect(checked()).toEqual([false, false, false, false, false]);
+  fireEvent.click(within(cards[3]!).getByRole("checkbox"), { shiftKey: true });
+  expect(checked()).toEqual([false, true, true, true, false]);
+
+  // A new selection has no earlier click to start a range from.
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[4]!).getByRole("checkbox"), { shiftKey: true });
+  expect(checked()).toEqual([false, false, false, false, true]);
 });
 
 test("batch_auto_search_queues_selected_items_and_flashes_elixir_counts", async () => {

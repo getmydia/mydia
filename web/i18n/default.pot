@@ -358,15 +358,39 @@ msgid_plural "%{count} items"
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/library/ListingPage.tsx
+msgid "%{count} item could not be deleted and is still selected."
+msgid_plural "%{count} items could not be deleted and are still selected."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/library/ListingPage.tsx
+msgid "%{count} item could not be deleted."
+msgid_plural "%{count} items could not be deleted."
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/detail/MoveDialog.tsx
 msgid "%{count} item could not be moved."
 msgid_plural "%{count} items could not be moved."
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/library/autoSearch.ts
+msgid "%{count} item has no TMDB or TVDB match."
+msgid_plural "%{count} items have no TMDB or TVDB match."
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/detail/MoveDialog.tsx
 msgid "%{count} item is already in that library."
 msgid_plural "%{count} items are already in that library."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/collections/CollectionPage.tsx
+msgid "%{count} item removed from collection"
+msgid_plural "%{count} items removed from collection"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1088,6 +1112,10 @@ msgstr ""
 
 #: web/src/features/indexers/IndexerModal.tsx
 msgid "%{selected}/%{total} selected"
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "%{size} / %{limit} bytes"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePage.tsx
@@ -3112,14 +3140,16 @@ msgstr ""
 msgid "Buffering..."
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Bug report"
+msgstr ""
+
 #: web/src/features/collections/NewSectionPage.tsx
 msgid "Build a smart collection with your own rules, then use \"Pin to sidebar\" on it to add it here."
 msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
-#: web/src/features/indexers/manualSearch/IndexerSearchStatus.tsx
 #: web/src/features/indexers/presentation.ts
-#: web/src/features/library/HomePage.tsx
 #: web/src/features/quality/CustomFormatsPage.tsx
 msgid "Built-in"
 msgstr ""
@@ -3279,6 +3309,7 @@ msgstr ""
 #: web/src/features/subtitles/SubtitleProvidersPage.tsx
 #: web/src/features/system/AdminErrorsPage.tsx
 #: web/src/features/system/AdminJobsPage.tsx
+#: web/src/features/system/FeedbackModal.tsx
 msgid "Cancel"
 msgstr ""
 
@@ -4442,6 +4473,10 @@ msgstr ""
 msgid "Connects a media server"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Contact (optional)"
+msgstr ""
+
 #: web/src/features/accounts/ProfilePasskeys.tsx
 #: web/src/features/library/PosterCard.tsx
 #: web/src/features/onboarding/StepFrame.tsx
@@ -4755,6 +4790,10 @@ msgstr ""
 
 #: web/src/features/onboarding/StepFrame.tsx
 msgid "Could not save. Please try again."
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Could not send feedback. Please try again later."
 msgstr ""
 
 #: web/src/features/library/detail/fileMenu.tsx
@@ -6163,6 +6202,10 @@ msgstr[1] ""
 msgid "Email"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Email, GitHub handle, Discord, or anything you prefer"
+msgstr ""
+
 #: web/src/features/subtitles/SubtitleManager.tsx
 msgctxt "subtitle origin"
 msgid "Embedded"
@@ -6293,6 +6336,7 @@ msgstr ""
 msgid "Enter password (min 8 characters)"
 msgstr ""
 
+#: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/library/ListingPage.tsx
 msgid "Enter selection mode"
 msgstr ""
@@ -6572,6 +6616,7 @@ msgstr ""
 msgid "Exists"
 msgstr ""
 
+#: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/library/ListingPage.tsx
 msgid "Exit selection mode"
 msgstr ""
@@ -6862,6 +6907,10 @@ msgstr ""
 msgid "Failed to re-scan series: %{reason}"
 msgstr ""
 
+#: web/src/features/library/ListingPage.tsx
+msgid "Failed to refresh metadata"
+msgstr ""
+
 #: web/src/features/library/detail/useItemActions.ts
 msgid "Failed to refresh metadata: %{reason}"
 msgstr ""
@@ -6892,6 +6941,10 @@ msgstr ""
 
 #: web/src/features/collections/CollectionPage.tsx
 msgid "Failed to remove item"
+msgstr ""
+
+#: web/src/features/collections/CollectionPage.tsx
+msgid "Failed to remove items"
 msgstr ""
 
 #: web/src/features/indexers/TrackerTerms.tsx
@@ -7118,6 +7171,26 @@ msgstr ""
 
 #: web/src/features/settings/SettingsPage.tsx
 msgid "Feedback"
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback is rate limited. Try again in %{count} second."
+msgid_plural "Feedback is rate limited. Try again in %{count} seconds."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback is rate limited. Try again in about %{count} minute."
+msgid_plural "Feedback is rate limited. Try again in about %{count} minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback is rate limited. Try again later."
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Feedback service is temporarily unavailable. Please try again later."
 msgstr ""
 
 #: web/src/features/library/detail/EpisodesFetching.tsx
@@ -7822,6 +7895,10 @@ msgstr ""
 
 #: web/src/features/collections/SectionPage.tsx
 msgid "Icon"
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Idea"
 msgstr ""
 
 #: web/src/features/library/ImportPage.tsx
@@ -9230,6 +9307,7 @@ msgid "Memory"
 msgstr ""
 
 #: web/src/features/system/AdminErrorsPage.tsx
+#: web/src/features/system/FeedbackModal.tsx
 msgid "Message"
 msgstr ""
 
@@ -10846,6 +10924,10 @@ msgstr ""
 msgid "Nothing to download"
 msgstr ""
 
+#: web/src/features/library/autoSearch.ts
+msgid "Nothing to refresh"
+msgstr ""
+
 #: web/src/features/library/ImportPage.tsx
 msgid "Nothing to review"
 msgstr ""
@@ -12127,6 +12209,10 @@ msgstr ""
 msgid "Query:"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Question"
+msgstr ""
+
 #: web/src/features/downloads/DownloadsPage.tsx
 msgid "Queue is empty"
 msgstr ""
@@ -12565,12 +12651,19 @@ msgid "Refresh keeps this show on this provider. Use Fix match to move it."
 msgstr ""
 
 #: web/src/features/library/DetailPage.tsx
+#: web/src/features/library/selection.tsx
 msgid "Refresh metadata"
 msgstr ""
 
 #: web/src/features/system/AdminJobsPage.tsx
 msgid "Refreshed"
 msgstr ""
+
+#: web/src/features/library/autoSearch.ts
+msgid "Refreshing metadata for %{count} item in the background."
+msgid_plural "Refreshing metadata for %{count} items in the background."
+msgstr[0] ""
+msgstr[1] ""
 
 #: web/src/features/library/CalendarPage.tsx
 msgid "Regenerate"
@@ -12769,6 +12862,7 @@ msgid "Remote username"
 msgstr ""
 
 #: web/src/features/accounts/ProfilePasskeys.tsx
+#: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/collections/SmartSpacePage.tsx
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
 #: web/src/features/downloads/DownloadsPage.tsx
@@ -12783,6 +12877,12 @@ msgstr ""
 #: web/src/features/settings/SettingsPage.tsx
 msgid "Remove"
 msgstr ""
+
+#: web/src/features/collections/CollectionPage.tsx
+msgid "Remove %{count} item from this collection?"
+msgid_plural "Remove %{count} items from this collection?"
+msgstr[0] ""
+msgstr[1] ""
 
 #: web/src/features/indexers/CardigannLibrary.tsx
 msgid "Remove %{name}"
@@ -14375,6 +14475,7 @@ msgstr ""
 msgid "Seen it, liked it"
 msgstr ""
 
+#: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/downloads/DownloadsPage.tsx
 #: web/src/features/library/ListingPage.tsx
 #: web/src/features/library/selection.tsx
@@ -14478,6 +14579,7 @@ msgstr ""
 msgid "Selected people"
 msgstr ""
 
+#: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/library/ListingPage.tsx
 msgctxt "selection"
 msgid "Selecting"
@@ -14502,6 +14604,11 @@ msgstr[1] ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "Send %{files} from %{items} to Review?"
+msgstr ""
+
+#: web/src/app/Sidebar.tsx
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Send feedback"
 msgstr ""
 
 #: web/src/features/settings/ProxySection.tsx
@@ -15091,6 +15198,7 @@ msgid "Someone has already requested that title."
 msgstr ""
 
 #: web/src/app/LoadError.tsx
+#: web/src/features/collections/CollectionPage.tsx
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/library/ListingPage.tsx
 msgid "Something went wrong"
@@ -15829,6 +15937,10 @@ msgstr ""
 msgid "Text in the image"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Thanks, feedback sent."
+msgstr ""
+
 #: web/src/features/plugins/PluginActivityPage.tsx
 msgid "That change can no longer be undone."
 msgstr ""
@@ -16284,6 +16396,10 @@ msgstr ""
 msgid "These files will be skipped"
 msgstr ""
 
+#: web/src/features/library/autoSearch.ts
+msgid "These items are already being refreshed."
+msgstr ""
+
 #: web/src/features/settings/SettingsPage.tsx
 msgid "These rows name a setting that no longer exists or can't be changed here, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe."
 msgstr ""
@@ -16294,6 +16410,10 @@ msgstr ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
 msgid "They don't collide with another file, so Needs Attention can't see them. Scanning reads every file in the library and can take a while."
+msgstr ""
+
+#: web/src/features/collections/CollectionPage.tsx
+msgid "They stay in your library, with their files."
 msgstr ""
 
 #: web/src/features/library/AdminDuplicatesPage.tsx
@@ -17116,6 +17236,11 @@ msgstr ""
 
 #: web/src/features/downloads/AdminClientsPage.tsx
 msgctxt "download client"
+msgid "Type"
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgctxt "feedback"
 msgid "Type"
 msgstr ""
 
@@ -17989,6 +18114,10 @@ msgstr ""
 msgid "What happened"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "What happened, what did you expect, or what would make Mydia better?"
+msgstr ""
+
 #: web/src/features/settings/SmartSpaceCard.tsx
 msgid "What to clean up"
 msgstr ""
@@ -18174,6 +18303,10 @@ msgstr ""
 msgid "You can also open it from the sidebar at any time."
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "You can either"
+msgstr ""
+
 #: web/src/features/accounts/SetupPage.tsx
 msgid "You can log in with OIDC - the first user will automatically become an admin."
 msgstr ""
@@ -18283,6 +18416,10 @@ msgstr ""
 
 #: web/src/features/library/HomePage.tsx
 msgid "Your media library is empty. Start by adding movies or TV shows."
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "Your message and optional contact info are sent to the Mydia developer along with this instance's UUID and Mydia version. Your library, file paths, account, and request history are NOT sent."
 msgstr ""
 
 #: web/src/features/accounts/AdminApiKeysPage.tsx
@@ -19006,6 +19143,10 @@ msgstr ""
 msgid "or enter code"
 msgstr ""
 
+#: web/src/features/system/FeedbackModal.tsx
+msgid "or send feedback directly through this form."
+msgstr ""
+
 #: web/src/features/media_servers/LinksModal.tsx
 msgid "owner"
 msgstr ""
@@ -19188,6 +19329,10 @@ msgstr ""
 
 #: web/src/features/collections/labels.ts
 msgid "sort.field '%{value}' is invalid"
+msgstr ""
+
+#: web/src/features/system/FeedbackModal.tsx
+msgid "start a GitHub discussion"
 msgstr ""
 
 #: web/src/features/settings/LibraryPathsPage.tsx

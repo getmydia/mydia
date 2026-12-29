@@ -1,0 +1,12 @@
+{#- The rows of `reports: Vec<ReportRow>`; a report opens as plain text. -#}
+<ul id="logs-reports" class="rows">
+  {% for report in reports %}
+  <li id="log-report-{{ report.code }}" class="row-link sm:flex sm:items-center sm:gap-6">
+    <div class="min-w-0 flex-1">
+      <a href="/logs/raw?code={{ report.code }}" class="row-title">{{ report.device }}</a>
+      {% if !report.note.is_empty() %}<p class="mt-1 text-sm text-base-content/80 whitespace-pre-wrap wrap-anywhere">{{ report.note }}</p>{% endif %}
+    </div>
+    <p class="row-meta sm:mt-0"><span class="font-mono">{{ report.code }}</span> {% call ui::time(report.sent) %}{% endcall %}</p>
+  </li>
+  {% endfor %}
+</ul>

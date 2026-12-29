@@ -3,7 +3,7 @@ import { useT } from "../../../i18n";
 import { serverText } from "../../../i18n/serverMessages";
 import { HeroIcon } from "../../library/HeroIcon";
 import type { ManualIndexerProgress } from "../api";
-import { pausedList, type Translate } from "../presentation";
+import { engineName, pausedList, type Translate } from "../presentation";
 
 export type Cardigann = components["schemas"]["CardigannHealth"];
 
@@ -96,7 +96,7 @@ export function IndexerSearchStatus({
           {cardigann && cardigann.installed > 0 && (
             <span id="indexer-search-cardigann" className="badge badge-ghost badge-sm">
               {t("Cardigann: %{engine} · %{enabled}/%{installed}", {
-                engine: t("Built-in"),
+                engine: engineName(t, cardigann.engine),
                 enabled: cardigann.enabled,
                 installed: cardigann.installed,
               })}

@@ -1,0 +1,176 @@
+@font-face {
+  font-family: Outfit;
+  src: url(/fonts/outfit-latin-wght-normal.woff2);
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: Inter;
+  src: url(/fonts/inter-latin-wght-normal.woff2);
+  font-weight: 100 900;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: #090d18;
+  color: #f8fafc;
+  font-family: Inter;
+}
+#glass {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  opacity: 0.5;
+  filter: blur(7px) saturate(0.9);
+}
+#shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 45%, #090d1866, #090d18ee);
+}
+#root,
+.scene {
+  position: absolute;
+  inset: 0;
+}
+
+.caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50px;
+  text-align: center;
+}
+h1 {
+  font: 600 62px / 1.1 Outfit;
+  letter-spacing: -0.02em;
+}
+p {
+  font: 400 28px / 1.4 Inter;
+  color: #b6c2d6;
+  margin-top: 12px;
+}
+.big h1 {
+  font-size: 104px;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+}
+.big p {
+  font-size: 34px;
+  margin-top: 26px;
+}
+.end h1 {
+  font-size: 54px;
+}
+.end p {
+  font: 600 34px Outfit;
+  color: #7fb0ff;
+  margin-top: 22px;
+}
+.corner {
+  top: 28px;
+  left: 96px;
+  text-align: left;
+}
+.corner h1 {
+  font-size: 46px;
+}
+.credit {
+  position: absolute;
+  right: 96px;
+  top: 36px;
+  font: 500 20px Inter;
+  color: #94a3b8;
+}
+
+.window {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #111827;
+  box-shadow: 0 0 0 1px #ffffff24, 0 50px 120px -20px #000c;
+}
+.window.full {
+  border-radius: 0;
+  box-shadow: none;
+}
+.window img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+}
+.device {
+  position: absolute;
+  overflow: hidden;
+  background: #05070d;
+  box-shadow: 0 0 0 2px #ffffff2e, 0 0 0 11px #0b0f1a, 0 0 0 13px #ffffff26, 0 50px 110px #000d;
+}
+.device img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.cursor {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 3px 5px #0009);
+}
+.ripple {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid #fff;
+}
+
+.wall {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  perspective: 1800px;
+}
+.wall > div,
+.wall > div > div {
+  position: absolute;
+}
+.wall img {
+  position: absolute;
+  width: 252px;
+  height: 378px;
+  border-radius: 14px;
+  box-shadow: 0 20px 40px #0008;
+}
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 62% 56% at 50% 50%,
+    #090d18f2 20%,
+    #090d18b0 60%,
+    #090d1855
+  );
+}
+.pill {
+  position: absolute;
+  top: 706px;
+  width: 300px;
+  height: 96px;
+  border-radius: 20px;
+  background: #111a30;
+  box-shadow: 0 0 0 1px #ffffff24;
+  display: grid;
+  place-items: center;
+  font: 600 34px Outfit;
+}
+.feature {
+  position: absolute;
+  left: 860px;
+}

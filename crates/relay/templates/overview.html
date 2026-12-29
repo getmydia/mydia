@@ -1,0 +1,100 @@
+{#- The home page: the key number of each area, then its latest entries. -#}
+{% extends "layout.html" %}
+{% import "ui.html" as ui %}
+{% block content %}
+<section id="overview" class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  {% for stat in stats %}
+  <a id="stat-{{ stat.id }}" href="{{ stat.href }}" class="panel flex flex-col p-5 transition-colors hover:border-primary">
+    <span class="flex items-center justify-between gap-2 text-sm text-base-content/70">
+      {{ stat.label }} <span class="text-base max-sm:hidden">{% call ui::icon(stat.id) %}{% endcall %}</span>
+    </span>
+    <span class="stat-number">{{ stat.value }}</span>
+    <span class="mt-1 text-xs text-base-content/70">{{ stat.note }}</span>
+  </a>
+  {% endfor %}
+</section>
+
+<section class="grid gap-6 lg:grid-cols-3">
+  <div class="panel lg:col-span-2">
+    <div class="panel-head">
+      <h2>Installs per week</h2>
+      <a href="/installs" class="panel-link">All installs</a>
+    </div>
+    <div class="p-5">
+      {% if let Some(installs) = installs %}
+      {% call ui::chart(installs.chart) %}{% endcall %}
+      {% else %}
+      {% call ui::empty("overview-installs-empty", "installs", "No installs yet", "No install has checked for updates yet.") %}{% endcall %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Versions</h2></div>
+    <div class="p-5">
+      {% if let Some(installs) = installs %}
+      <p class="mb-4 text-xs text-base-content/70">Week of {{ installs.week }}</p>
+      {% call ui::bars(installs.versions) %}{% endcall %}
+      {% else %}
+      <p class="text-sm text-base-content/70">Nothing to show yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="grid gap-6 lg:grid-cols-2">
+  <div class="panel" id="overview-feedback">
+    <div class="panel-head">
+      <h2>Unread feedback</h2>
+      <a href="/feedback" class="panel-link">All feedback</a>
+    </div>
+    {% if feedback.is_empty() %}
+    {% call ui::empty("overview-feedback-empty", "feedback", "Inbox is clear", "New feedback from Mydia servers shows up here.") %}{% endcall %}
+    {% else %}
+    <ul class="rows">
+      {% for item in feedback %}
+      <li class="row-link">
+        <a href="/feedback#feedback-{{ item.id }}" class="row-title">{{ item.message }}</a>
+        <p class="row-meta">{% call ui::chip(item.tone, item.label) %}{% endcall %} {% call ui::time(item.received) %}{% endcall %}</p>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+
+  <div class="panel" id="overview-errors">
+    <div class="panel-head">
+      <h2>Unresolved errors</h2>
+      <a href="/errors?status=unresolved" class="panel-link">All errors</a>
+    </div>
+    {% if errors.is_empty() %}
+    {% call ui::empty("overview-errors-empty", "errors", "No open errors", "Every reported error is resolved.") %}{% endcall %}
+    {% else %}
+    <ul class="rows">
+      {% for error in errors %}
+      <li class="row-link">
+        <a href="/errors/{{ error.id }}" class="row-title">{{ error.reason }}</a>
+        <p class="row-meta">
+          <span class="truncate font-mono">{{ error.kind }}</span>
+          <span class="whitespace-nowrap">{{ error.total }}×</span>
+          {% call ui::time(error.last) %}{% endcall %}
+        </p>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel" id="overview-reports">
+  <div class="panel-head">
+    <h2>Latest log reports</h2>
+    <a href="/logs" class="panel-link">All logs</a>
+  </div>
+  {% if reports.is_empty() %}
+  {% call ui::empty("overview-reports-empty", "logs", "No reports yet", "A report arrives when someone sends their player's logs.") %}{% endcall %}
+  {% else %}
+  {% include "log_reports.html" %}
+  {% endif %}
+</section>
+{% endblock %}

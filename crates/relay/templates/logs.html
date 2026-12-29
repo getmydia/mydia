@@ -1,97 +1,41 @@
-{#- MetadataRelayWeb.LogsLive.Index (index.html.heex). -#}
-{% extends "app.html" %}
+{#- The devices that shared their logs, and the reports sent with a code. -#}
+{% extends "layout.html" %}
+{% import "ui.html" as ui %}
 {% block content %}
-  <section id="logs-dashboard" class="space-y-6">
-    <header class="space-y-2">
-      <div class="badge badge-primary badge-lg">Maintainer dashboard</div>
-      <h1 class="text-4xl font-semibold tracking-tight">Player logs</h1>
-      <p class="text-base leading-7 text-base-content/70">
-        Devices that shared their logs, and reports sent with a code. Every line is also available as plain text at
-        <code>/logs/raw</code>, which <code>./dev relay logs</code> reads.
+<section id="logs-dashboard" class="panel">
+  <div class="panel-head"><h2>Devices</h2></div>
+  {% if devices.is_empty() %}
+  {% call ui::empty("logs-devices-empty", "logs", "No devices yet", "No player has sent logs yet.") %}{% endcall %}
+  {% else %}
+  <ul id="logs-devices" class="rows">
+    {% for device in devices %}
+    <li id="log-device-{{ device.id }}" class="row-link sm:flex sm:items-center sm:gap-6">
+      <div class="min-w-0 flex-1">
+        <a href="/logs/devices/{{ device.id }}" class="row-title">{{ device.name }}</a>
+        <p class="row-meta"><span class="truncate font-mono">{{ device.id }}</span></p>
+      </div>
+      <p class="row-meta sm:mt-0">
+        {% if device.streaming %}{% call ui::chip("status-success", "Streaming") %}{% endcall %}{% endif %}
+        <span>{{ device.platform }}</span>
+        <span>{{ device.app_version }}</span>
+        {% call ui::time(device.last_seen) %}{% endcall %}
       </p>
-    </header>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
 
-    <section class="card border border-base-300 bg-base-100 shadow-sm">
-      <div class="card-body gap-4">
-        <h2 class="card-title text-lg">Devices</h2>
-        {% if devices.is_empty() %}
-        <p id="logs-devices-empty" class="text-sm text-base-content/60">
-          No player has sent logs yet.
-        </p>
-        {% else %}
-        <div class="overflow-x-auto">
-          <table id="logs-devices" class="table">
-            <thead>
-              <tr>
-                <th>Device</th>
-                <th>Platform</th>
-                <th>Version</th>
-                <th>Last seen</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for device in devices %}
-              <tr id="log-device-{{ device.id }}" class="hover">
-                <td>
-                  <a href="/logs/devices/{{ device.id }}" class="link link-hover font-medium">
-                    {{ device.name }}
-                  </a>
-                  <div class="font-mono text-xs text-base-content/50">{{ device.id }}</div>
-                </td>
-                <td>{{ device.platform }}</td>
-                <td>{{ device.app_version }}</td>
-                <td>{{ device.last_seen }}</td>
-                <td>
-                  {% if device.streaming %}
-                  <span class="badge badge-success">
-                    Streaming
-                  </span>
-                  {% endif %}
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% endif %}
-      </div>
-    </section>
+<section class="panel">
+  <div class="panel-head"><h2>Reports</h2></div>
+  {% if reports.is_empty() %}
+  {% call ui::empty("logs-reports-empty", "logs", "No reports yet", "No report has been sent yet.") %}{% endcall %}
+  {% else %}
+  {% include "log_reports.html" %}
+  {% endif %}
+</section>
 
-    <section class="card border border-base-300 bg-base-100 shadow-sm">
-      <div class="card-body gap-4">
-        <h2 class="card-title text-lg">Reports</h2>
-        {% if reports.is_empty() %}
-        <p id="logs-reports-empty" class="text-sm text-base-content/60">
-          No report has been sent yet.
-        </p>
-        {% else %}
-        <div class="overflow-x-auto">
-          <table id="logs-reports" class="table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Device</th>
-                <th>Note</th>
-                <th>Sent</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for report in reports %}
-              <tr id="log-report-{{ report.code }}" class="hover">
-                <td>
-                  <a href="/logs/raw?code={{ report.code }}" class="link link-hover font-mono">{{ report.code }}</a>
-                </td>
-                <td>{{ report.device }}</td>
-                <td class="max-w-md whitespace-pre-wrap">{{ report.note }}</td>
-                <td>{{ report.sent }}</td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        {% endif %}
-      </div>
-    </section>
-  </section>
+<p class="text-sm text-base-content/70">
+  Every line is also available as plain text at <code>/logs/raw</code>, which <code>./dev relay logs</code> reads.
+</p>
 {% endblock %}
