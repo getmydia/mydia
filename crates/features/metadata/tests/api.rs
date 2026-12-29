@@ -27,7 +27,7 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
-use mydia_jobs::{Jobs, NewJob};
+use mydia_jobs::{HistoryFilter, Jobs, NewJob};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_metadata::MetadataFeature;
 use serde_json::{Value, json};
@@ -1322,6 +1322,64 @@ async fn refreshing_an_item_answers_at_once_and_reports_the_outcome_to_the_calle
             env.finished(&mut rx).await.payload["outcome"],
             json!({ "result": "failed", "reason": "Media not found: 990001" })
         );
+    }
+}
+
+#[tokio::test]
+async fn refreshing_several_items_queues_one_forced_job_each() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let user = env
+            .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+            .await;
+        let movie = env.item("movie", "The Matrix", Some(603), None).await;
+        let orphan = env.item("movie", "Paper Lanterns", None, None).await;
+        let hidden = env
+            .item("tv_show", "Harbor Lights", None, Some(81189))
+            .await;
+        env.sql(&[
+            format!(
+                "UPDATE media_items SET category = 'movie' WHERE id IN ('{movie}', '{orphan}')"
+            ),
+            format!("UPDATE media_items SET category = 'tv_show' WHERE id = '{hidden}'"),
+        ])
+        .await;
+        let uri = "/api/v1/metadata/items/batch/refresh";
+        let body = json!({ "ids": [movie, movie, orphan, hidden, Uuid::new_v4()] });
+
+        let (status, _) = env.call(Method::POST, uri, None, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let (status, answer) = env
+            .call(Method::POST, uri, Some(&user), Some(body.clone()))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            answer,
+            json!({ "queued": 1, "already_queued": 0, "skipped": 1 })
+        );
+        let (_, again) = env.call(Method::POST, uri, Some(&user), Some(body)).await;
+        assert_eq!(
+            again,
+            json!({ "queued": 0, "already_queued": 1, "skipped": 1 })
+        );
+
+        let jobs = Jobs::new(env.db.db().clone(), Arc::new(FixedClock::new(now())));
+        let queued = jobs
+            .history(&HistoryFilter {
+                worker: Some("Mydia.Jobs.MetadataRefresh".to_owned()),
+                state: None,
+                limit: 10,
+                offset: 0,
+            })
+            .await
+            .unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(
+            queued[0].args,
+            json!({ "media_item_id": movie.to_string(), "force": true })
+        );
+        assert_eq!(queued[0].priority, 5);
     }
 }
 

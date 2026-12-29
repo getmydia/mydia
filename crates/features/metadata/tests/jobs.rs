@@ -1640,6 +1640,33 @@ async fn episode_fetch_skips_a_show_inside_its_season_refresh_threshold() {
     }
 }
 
+/// A refresh someone asked for (`"force": true`) re-reads the seasons of a show
+/// inside its threshold, which the scheduled refresh leaves alone.
+#[tokio::test]
+async fn a_forced_metadata_refresh_ignores_the_season_refresh_threshold() {
+    for backend in backends() {
+        for (force, season_hits) in [(false, 0), (true, 1)] {
+            let env = Env::new(backend).await;
+            let show_id = throttled_show(&env, None, 1).await;
+            let worker =
+                MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+            let outcome = worker
+                .perform(&dummy_job(
+                    METADATA_REFRESH.name,
+                    json!({"media_item_id": show_id.to_string(), "force": force}),
+                    json!({}),
+                ))
+                .await;
+            assert_eq!(outcome, Outcome::Ok, "{backend:?} {force}");
+            assert_eq!(
+                env.relay.hits("/tvdb/seasons/30272/extended").len(),
+                season_hits,
+                "{backend:?} {force}"
+            );
+        }
+    }
+}
+
 /// `Media.fetch_episodes_for_new_show/2` run inline: the same throttle, and
 /// the count it returns is the existing episodes' when skipped.
 #[tokio::test]

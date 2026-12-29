@@ -1000,6 +1000,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/{id}/items/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Removes several items from a manual collection the caller owns; ones not
+         *     in it are ignored.
+         */
+        post: operations["collections_remove_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/{id}/items/{media_item_id}": {
         parameters: {
             query?: never;
@@ -5318,6 +5338,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/items/batch/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue a metadata refresh of several items
+         * @description Each runs as a background job, so nothing reports how one ended.
+         */
+        post: operations["metadata_refresh_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/items/{id}/episode-fetch": {
         parameters: {
             query?: never;
@@ -8710,6 +8750,11 @@ export interface components {
             type: string;
             /** @description `private` or `shared`. */
             visibility: string;
+        };
+        /** @description How many items were removed. */
+        CollectionItemsRemoved: {
+            /** Format: int64 */
+            removed: number;
         };
         /** @description Whether an item is in the caller's favorites. */
         CollectionsFavorite: {
@@ -12529,6 +12574,27 @@ export interface components {
          * @enum {string}
          */
         MediaType: "movie" | "episode";
+        MetadataBatchRefreshBody: {
+            ids: string[];
+        };
+        /**
+         * @description What asking for a refresh of several items did. Items that are gone or
+         *     hidden from the caller are in no count.
+         */
+        MetadataBatchRefreshed: {
+            /**
+             * Format: int64
+             * @description A refresh of the item was already waiting or running.
+             */
+            already_queued: number;
+            /** Format: int64 */
+            queued: number;
+            /**
+             * Format: int64
+             * @description Without a TMDB or TVDB id there is nothing to refresh from.
+             */
+            skipped: number;
+        };
         MetadataEpisodeFetchStatus: {
             pending: boolean;
         };
@@ -17664,6 +17730,52 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_remove_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionItemsRemoved"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A smart collection */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28341,6 +28453,37 @@ export interface operations {
             };
             /** @description Bad media type or ref */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_refresh_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataBatchRefreshBody"];
+            };
+        };
+        responses: {
+            /** @description What was queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataBatchRefreshed"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

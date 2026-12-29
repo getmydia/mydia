@@ -571,6 +571,36 @@ async fn remove_item_removes_an_item_from_the_collection() {
 }
 
 #[tokio::test]
+async fn remove_items_removes_the_ones_in_the_owners_collection() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let (me, other) = (env.user().await, env.user().await);
+        let svc = env.service();
+        let c = svc.create(&me, manual("Shelf")).await.unwrap();
+        let mut ids = Vec::new();
+        for title in ["Arrival", "Blade", "Cube"] {
+            ids.push(env.item(movie(title)).await);
+        }
+        svc.add_items(&me, c.id, &ids).await.unwrap();
+        assert!(svc.remove_items(&other, c.id, &ids).await.is_err());
+        let removed = svc
+            .remove_items(&me, c.id, &[ids[0], ids[2], Uuid::new_v4()])
+            .await
+            .unwrap();
+        assert_eq!(removed, 2);
+        assert_eq!(svc.items(&me, c.id, 50, 0).await.unwrap(), [ids[1]]);
+        let smart = svc
+            .create(&me, smart("Movies", &movies_only()))
+            .await
+            .unwrap();
+        assert!(matches!(
+            svc.remove_items(&me, smart.id, &ids).await,
+            Err(CollectionsError::SmartCollection)
+        ));
+    }
+}
+
+#[tokio::test]
 async fn remove_item_reports_an_item_not_in_the_collection() {
     for backend in backends() {
         let env = Env::new(backend).await;

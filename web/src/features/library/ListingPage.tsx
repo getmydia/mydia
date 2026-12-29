@@ -17,7 +17,7 @@ import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { HeroIcon } from "../collections/heroIcons";
-import { batchAutoSearchFlash } from "./autoSearch";
+import { batchAutoSearchFlash, batchRefreshFlash } from "./autoSearch";
 import {
   BatchDeleteModal,
   type DiskRemoval,
@@ -59,6 +59,7 @@ import {
 } from "./PosterCard";
 import { SelectionToolbar } from "./selection";
 import { usePageTitle } from "./usePageTitle";
+import { useSelection } from "./useSelection";
 
 type ApiPage = components["schemas"]["ListingPage"];
 type LibraryOption = components["schemas"]["LibraryPathOption"];
@@ -82,6 +83,8 @@ const BASE_PATH = { movies: "/movies", tv: "/tv" } as const;
 const PREVIOUS_BATCH = 48;
 /** `MediaLive.Index.@auto_search_confirm_threshold`. */
 const AUTO_SEARCH_CONFIRM_THRESHOLD = 50;
+/** Deletes sent at once: each may remove a folder from disk. */
+const DELETE_CONCURRENCY = 4;
 
 /** A fetched slice of the listing, with where it starts. `initial` marks the page the letter put first. */
 type Page = ApiPage & { offset: number; initial: boolean };
@@ -233,10 +236,8 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   // A flash carried over a navigation (removing a section lands here).
   const [view, setView] = useState<"grid" | "list">("grid");
   const [density, setDensity] = useGridDensity();
-  const [selecting, setSelecting] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [pickerVersion, setPickerVersion] = useState(0);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [addingToCollection, setAddingToCollection] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
@@ -313,6 +314,23 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     }
     return out;
   }, [items.data]);
+
+  const rowIds = useMemo(() => rows.map(({ row }) => row.id), [rows]);
+  const {
+    selecting,
+    setSelecting,
+    selected,
+    setSelected,
+    toggle: toggleSelect,
+    startWith: startSelection,
+    end: endSelection,
+  } = useSelection(rowIds);
+  // Ending the selection closes the move dialog, so the next one does not reopen it.
+  useEffect(() => {
+    if (!selecting) {
+      setMoveOpen(false);
+    }
+  }, [selecting]);
 
   // `shown` follows the rows loaded from the letter down, so Back and reloads
   // rebuild the same window.
@@ -517,8 +535,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           ? t.nt("%{count} item set to monitored", "%{count} items set to monitored", count)
           : t.nt("%{count} item set to unmonitored", "%{count} items set to unmonitored", count),
       });
-      setSelecting(false);
-      setSelected(new Set());
+      endSelection();
       void refresh();
     },
     onError: () => showFlash({ kind: "error", text: t("Failed to update items") }),
@@ -553,8 +570,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         ),
       });
       setBatchEditOpen(false);
-      setSelecting(false);
-      setSelected(new Set());
+      endSelection();
       void refresh();
     },
     onError: () => {
@@ -574,11 +590,26 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     },
     onSuccess: (summary) => {
       showFlash({ kind: "info", text: reclassifyFlash(t, summary) });
-      setSelecting(false);
-      setSelected(new Set());
+      endSelection();
       void refresh();
     },
     onError: () => showFlash({ kind: "error", text: t("Failed to update items") }),
+  });
+  const batchRefresh = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST("/api/v1/metadata/items/batch/refresh", {
+        body: { ids: [...selected] },
+      });
+      if (error || !data) {
+        throw new Error("could not queue refreshes", { cause: error });
+      }
+      return data;
+    },
+    onSuccess: (result) => {
+      showFlash({ kind: "info", text: batchRefreshFlash(t, result) });
+      endSelection();
+    },
+    onError: () => showFlash({ kind: "error", text: t("Failed to refresh metadata") }),
   });
   const batchAutoSearch = useMutation({
     mutationFn: async (ids: string[]) => {
@@ -593,8 +624,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     onSuccess: (result) => {
       showFlash({ kind: "info", text: batchAutoSearchFlash(t, result) });
       setAutoSearchConfirmOpen(false);
-      setSelecting(false);
-      setSelected(new Set());
+      endSelection();
       void refresh();
     },
     onError: () => {
@@ -604,35 +634,45 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
   });
   const batchDelete = useMutation({
     mutationFn: async ({ ids, deleteFiles }: { ids: string[]; deleteFiles: boolean }) => {
-      const results = await Promise.all(
-        ids.map(async (id) => {
+      const removed: DiskRemoval[] = [];
+      const failed: string[] = [];
+      const waiting = [...ids];
+      const work = async () => {
+        for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
           try {
             const { data, error, response } = await api.DELETE("/api/v1/library/items/{id}", {
               params: { path: { id }, query: { delete_files: deleteFiles } },
             });
-            return response.ok && !error ? (data ?? NO_REMOVAL) : null;
+            if (response.ok && !error) {
+              removed.push(data ?? NO_REMOVAL);
+            } else if (response.status !== 404) {
+              // Something else already deleted an item that is not found.
+              failed.push(id);
+            }
           } catch {
-            return null;
+            failed.push(id);
           }
-        }),
-      );
-      const removed = results.filter((r): r is DiskRemoval => r !== null);
-      return {
-        count: removed.length,
-        failed: results.length - removed.length,
-        deleteFiles,
-        removal: mergeRemovals(removed),
+        }
       };
+      await Promise.all(Array.from({ length: DELETE_CONCURRENCY }, work));
+      return { count: removed.length, failed, deleteFiles, removal: mergeRemovals(removed) };
     },
     onSuccess: ({ count, failed, deleteFiles, removal }) => {
       setBatchDeleteOpen(false);
       setBatchDeleteFiles(true);
-      setSelecting(false);
-      setSelected(new Set());
-      if (failed > 0) {
-        showFlash({ kind: "error", text: t("Failed to delete items") });
+      // What could not be deleted stays selected, to try again.
+      setSelecting(failed.length > 0);
+      setSelected(new Set(failed));
+      const deleted = itemsDeletedFlash(t, count, deleteFiles, removal);
+      if (failed.length === 0) {
+        showFlash(deleted);
       } else {
-        showFlash(itemsDeletedFlash(t, count, deleteFiles, removal));
+        const left = t.nt(
+          "%{count} item could not be deleted and is still selected.",
+          "%{count} items could not be deleted and are still selected.",
+          failed.length,
+        );
+        showFlash({ kind: "error", text: count > 0 ? `${deleted.text} ${left}` : left });
       }
       void refresh();
     },
@@ -644,16 +684,6 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
 
   // Selection: "Select all" means every match, not only the rows loaded.
   const total = summary?.total ?? 0;
-  const toggleSelect = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
   // Every id of the filtered listing, read page by page.
   const selectAllIds = useMutation({
     mutationFn: async () => {
@@ -670,30 +700,6 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     onSuccess: (ids) => setSelected(new Set(ids)),
     onError: () => showFlash({ kind: "error", text: t("Something went wrong") }),
   });
-  const startSelection = (id: string) => {
-    setSelecting(true);
-    setSelected((s) => new Set(s).add(id));
-  };
-  const endSelection = () => {
-    setSelecting(false);
-    setMoveOpen(false);
-    setSelected(new Set());
-  };
-  // Esc leaves selection mode, as in Elixir.
-  useEffect(() => {
-    if (!selecting) {
-      return;
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSelecting(false);
-        setMoveOpen(false);
-        setSelected(new Set());
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [selecting]);
   // A different listing drops the selection's meaning; a letter jump keeps it.
   const filtersKey = JSON.stringify({ ...filters, letter: null });
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different listing (filters key) clears the selection
@@ -1033,7 +1039,11 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
         </div>
       )}
 
-      <div ref={listRef} className={`max-lg:scroll-mt-16 ${showLetters ? "lg:pr-8" : ""}`}>
+      <div
+        ref={listRef}
+        // Shift-click would otherwise also select the titles' text.
+        className={`max-lg:scroll-mt-16 ${showLetters ? "lg:pr-8" : ""} ${selecting ? "select-none" : ""}`}
+      >
         {!loading && !empty && view === "grid" && (
           <ul
             aria-label={t("Media items")}
@@ -1093,6 +1103,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
           unmonitor={{ busy: batchMonitored.isPending, run: () => batchMonitored.mutate(false) }}
           edit={{ run: () => setBatchEditOpen(true) }}
           addToCollection={{ run: () => setAddingToCollection(true) }}
+          refresh={{ busy: batchRefresh.isPending, run: () => batchRefresh.mutate() }}
           reclassify={{ busy: batchReclassify.isPending, run: () => batchReclassify.mutate() }}
           move={{ run: () => setMoveOpen(true) }}
           remove={{

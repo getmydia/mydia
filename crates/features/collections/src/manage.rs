@@ -634,6 +634,36 @@ impl Collections {
         Ok(())
     }
 
+    /// Removes several items at once and answers how many were in the
+    /// collection; the others are ignored. Elixir removes one at a time.
+    pub async fn remove_items(
+        &self,
+        p: &Principal,
+        id: Uuid,
+        media_item_ids: &[Uuid],
+    ) -> Result<u64, CollectionsError> {
+        let collections = self.clone();
+        let p_owned = p.clone();
+        let ids: Vec<DbUuid> = media_item_ids.iter().copied().map(DbUuid).collect();
+        self.db
+            .write_txn_with(move |txn| {
+                Box::pin(async move {
+                    let row = collections.owned_manual_on(txn, &p_owned, id).await?;
+                    let mut removed = 0;
+                    for chunk in ids.chunks(500) {
+                        removed += collection_items::Entity::delete_many()
+                            .filter(collection_items::Column::CollectionId.eq(row.id))
+                            .filter(collection_items::Column::MediaItemId.is_in(chunk.to_vec()))
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    Ok(removed)
+                })
+            })
+            .await
+    }
+
     /// `reorder_items/2`: each id's position becomes its index.
     pub async fn reorder(
         &self,

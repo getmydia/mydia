@@ -46,6 +46,45 @@ test("shows_items_and_removes_one", async () => {
   );
 });
 
+test("selects_items_and_removes_them_together", async () => {
+  const calls = stubApi(
+    base("user", {
+      [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
+      [`GET /api/v1/collections/${MANUAL}/items`]: [
+        { body: ITEMS },
+        { body: ITEMS },
+        { body: { items: [], total: 0 } },
+      ],
+      [`POST /api/v1/collections/${MANUAL}/items/remove`]: { body: { removed: 2 } },
+    }),
+  );
+  const { router } = renderApp(`/collections/${MANUAL}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Select The Matrix" }));
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).toBeChecked();
+  // The per-card remove button makes room for the selection.
+  expect(screen.getAllByRole("button", { name: "Remove from collection" })).toHaveLength(1);
+
+  // A card's link selects instead of opening the title.
+  const second = document.getElementById("collection-items")!.children[1] as HTMLElement;
+  fireEvent.click(within(second).getByRole("link"));
+  expect(within(second).getByRole("checkbox")).toBeChecked();
+  fireEvent.click(within(second).getByRole("link"));
+  expect(router.state.location.pathname).toBe(`/collections/${MANUAL}`);
+  fireEvent.click(screen.getByRole("button", { name: "Select all 2" }));
+  await waitFor(() => expect(within(second).getByRole("checkbox")).toBeChecked());
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Remove 2 items from this collection?",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  expect(await screen.findByText("2 items removed from collection")).toBeInTheDocument();
+  expect(calls.find((c) => c.path.endsWith("/items/remove"))?.body).toEqual({
+    media_item_ids: ITEMS.items.map((i) => i.id),
+  });
+  expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+});
+
 test("play_all_queues_the_collections_playable_files", async () => {
   const calls = stubApi(
     base("user", {

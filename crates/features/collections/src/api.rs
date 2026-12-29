@@ -47,6 +47,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/{id}", get(show).patch(update).delete(destroy))
         .route("/{id}/items", get(items).post(add_items))
         .route("/{id}/items/order", put(reorder))
+        .route("/{id}/items/remove", post(remove_items))
         .route("/{id}/playable", get(playable))
         .route(
             "/{id}/items/{media_item_id}",
@@ -68,6 +69,7 @@ pub(crate) fn routes() -> Router<AppState> {
         playable,
         add_items,
         remove_item,
+        remove_items,
         reorder,
         pin,
         unpin,
@@ -97,6 +99,7 @@ pub(crate) fn routes() -> Router<AppState> {
         PlayableQueue,
         IdsBody,
         Added,
+        Removed,
         PinBody,
         PresetCard,
         PresetCatalog,
@@ -539,6 +542,31 @@ pub(crate) async fn remove_item(
         .remove_item(&p, parse_id(&id)?, item)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// How many items were removed.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = CollectionItemsRemoved)]
+pub struct Removed {
+    pub removed: u64,
+}
+
+/// Removes several items from a manual collection the caller owns; ones not
+/// in it are ignored.
+#[utoipa::path(post, path = "/{id}/items/remove", operation_id = "collections_remove_items", tag = "collections",
+    params(("id" = String, Path)), request_body = IdsBody,
+    responses((status = 200, body = Removed), (status = 403, description = "Not the owner"),
+        (status = 404, description = "Not found"), (status = 422, description = "A smart collection")))]
+pub(crate) async fn remove_items(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<IdsBody>,
+) -> Result<Json<Removed>, ApiError> {
+    let removed = service(&state)
+        .remove_items(&p, parse_id(&id)?, &body.media_item_ids)
+        .await?;
+    Ok(Json(Removed { removed }))
 }
 
 /// Reorders a manual collection: each id's position becomes its index.

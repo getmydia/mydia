@@ -15,6 +15,7 @@ use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::Clock;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_core::error_report::{ErrorReport, ErrorReporter, StackFrame, catch_panic};
+use mydia_db::{Db, DbError};
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
@@ -104,7 +105,7 @@ pub const EPISODE_FETCH: WorkerDef = WorkerDef::new("Mydia.Jobs.EpisodeFetch")
 
 /// Unique constraint applied by [`MetadataBackfillWorker`] when staggering
 /// individual `MetadataRefresh` jobs.
-const BACKFILL_REFRESH_UNIQUE: Unique =
+const ITEM_REFRESH_UNIQUE: Unique =
     Unique::new()
         .infinity()
         .keys(&["media_item_id"])
@@ -118,6 +119,9 @@ const BACKFILL_REFRESH_UNIQUE: Unique =
 const REFRESH_ALL_MAX_STARTUP_DELAY_SECS: u64 = 30 * 60;
 const AIRING_MAX_STARTUP_DELAY_SECS: u64 = 15 * 60;
 const BACKFILL_STAGGER_SECS: i64 = 15;
+/// Below the queue's other jobs, so refreshing a whole library does not hold
+/// up the episodes of a show added meanwhile.
+const REQUESTED_REFRESH_PRIORITY: i32 = 5;
 const CONTENT_RATING_FETCH_VERSION: i64 = 1;
 const CONTENT_RATING_DEFAULT_DELAY_MS: u64 = 500;
 const CONTENT_RATING_JITTER_MS: u64 = 250;
@@ -1170,14 +1174,14 @@ impl MetadataRefreshWorker {
         Ok(episode_count)
     }
 
-    async fn run_one(&self, id_str: &str, fetch_episodes: bool) -> Outcome {
+    async fn run_one(&self, id_str: &str, fetch_episodes: bool, force: bool) -> Outcome {
         let Ok(id) = Uuid::parse_str(id_str) else {
             return Outcome::Error("not_found".to_owned());
         };
         let Ok(item) = self.library.item_for(&system_admin(), id).await else {
             return Outcome::Error("not_found".to_owned());
         };
-        match self.refresh_one(&item, fetch_episodes, true, false).await {
+        match self.refresh_one(&item, fetch_episodes, true, force).await {
             Ok(_) => Outcome::Ok,
             Err(error) => error.into(),
         }
@@ -1243,7 +1247,12 @@ impl Worker for MetadataRefreshWorker {
                 .get("fetch_episodes")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            return self.run_one(id, fetch_episodes).await;
+            let force = job
+                .args
+                .get("force")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            return self.run_one(id, fetch_episodes, force).await;
         }
         if job.args.get("refresh_all").and_then(Value::as_bool) == Some(true) {
             let skip_delay = job
@@ -1374,7 +1383,7 @@ impl Worker for MetadataBackfillWorker {
                 let job = METADATA_REFRESH
                     .new_job(args)
                     .schedule_in(delay)
-                    .unique(BACKFILL_REFRESH_UNIQUE);
+                    .unique(ITEM_REFRESH_UNIQUE);
                 if let Err(error) = jobs.insert(job).await {
                     tracing::warn!(
                         media_item_id = %id,
@@ -2037,6 +2046,33 @@ async fn queue_show_search(jobs: &Jobs, media_item_id: Uuid) {
             "EpisodeFetch failed to queue the show search"
         );
     }
+}
+
+/// Queues a refresh of each item someone asked for, past the season throttle.
+/// Returns how many jobs were inserted; the other items had one pending.
+pub(crate) async fn enqueue_requested_refreshes(
+    db: &Db,
+    jobs: Arc<Jobs>,
+    ids: Vec<Uuid>,
+) -> Result<u64, DbError> {
+    db.write_txn(move |txn| {
+        Box::pin(async move {
+            let mut queued = 0;
+            for id in ids {
+                let job = METADATA_REFRESH
+                    .new_job(json!({ "media_item_id": id.to_string(), "force": true }))
+                    .priority(REQUESTED_REFRESH_PRIORITY)
+                    .unique(ITEM_REFRESH_UNIQUE);
+                let inserted = jobs.insert_in(txn, job).await.map_err(|e| match e {
+                    JobsError::Db(db) => db,
+                    other => DbError::Query(sea_orm::DbErr::Custom(other.to_string())),
+                })?;
+                queued += u64::from(!inserted.conflict);
+            }
+            Ok(queued)
+        })
+    })
+    .await
 }
 
 /// `Mydia.Jobs.EpisodeFetch.enqueue/2`: inserts a unique episode fetch job for
