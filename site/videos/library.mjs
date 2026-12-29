@@ -8,6 +8,9 @@ const IMAGE = "https://ghcr.io/v2/getmydia/mydia";
 
 /** The server binary of the `tag` image, with the web UI and player embedded. */
 export async function fetchBinary(tag) {
+  if (process.platform !== "linux") {
+    throw new Error("The image's binary only runs on Linux: pass your own build with --server <path>.");
+  }
   const token = JSON.parse(
     await run("curl", ["-fsS", "https://ghcr.io/token?service=ghcr.io&scope=repository:getmydia/mydia:pull"]),
   ).token;
@@ -199,7 +202,10 @@ async function savePosters(rows) {
   }));
 }
 
+/** Builds everything; the file `library-ready` says that it is complete. */
 export async function buildLibrary(binary) {
+  rmSync(work.path("library-ready"), { force: true });
   await makeMedia();
   await makeSnapshots(binary);
+  writeFileSync(work.path("library-ready"), "");
 }

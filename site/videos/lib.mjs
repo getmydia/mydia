@@ -103,6 +103,7 @@ export async function startServer(binary, name, snapshot) {
     },
   });
   servers.add(child);
+  const gone = new Promise((done) => child.once("exit", done));
   const origin = `http://127.0.0.1:${port}`;
   let cookie = "";
   const api = async (path, body, method = body ? "POST" : "GET") => {
@@ -135,10 +136,13 @@ export async function startServer(binary, name, snapshot) {
     signIn: () => api("/accounts/session", ACCOUNT),
     cookie: () => cookie.slice("mydia_session=".length),
     stop: async (saveAs) => {
-      const gone = new Promise((done) => child.once("exit", done));
+      const crashed = child.exitCode !== null || child.signalCode !== null;
       child.kill("SIGTERM");
       await gone;
       servers.delete(child);
+      if (crashed) {
+        throw new Error(`Mydia stopped by itself: see ${work.path("run", `${name}.log`)}`);
+      }
       if (saveAs) {
         rmSync(work.path("snapshots", saveAs), { recursive: true, force: true });
         cpSync(dir, work.path("snapshots", saveAs), { recursive: true });

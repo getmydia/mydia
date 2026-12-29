@@ -13,11 +13,13 @@ const STEP = 1000 / FPS;
  *
  * Options: `player` for the Flutter player (it draws on a canvas), `viewport`
  * and `scale`, `warm` milliseconds to load before recording, and `cursor`, where
- * the pointer starts.
+ * the pointer starts. What must be closed afterwards, also when the scene fails,
+ * is added to `cleanup`.
  */
-export async function open(binary, name, url, options = {}) {
+export async function open(binary, name, cleanup, url, options = {}) {
   const { snapshot = "imported", player = false, viewport = DESKTOP, warm = 7000, cursor = [900, 560] } = options;
   const server = await startServer(binary, name, snapshot);
+  cleanup.push(() => server.stop());
   // The player shows its server's host name, so it is served as "mydia".
   const origin = `http://mydia:${server.port}`;
   const browser = await launch([
@@ -25,6 +27,7 @@ export async function open(binary, name, url, options = {}) {
     "--host-resolver-rules=MAP mydia 127.0.0.1",
     `--unsafely-treat-insecure-origin-as-secure=${origin}`,
   ]);
+  cleanup.unshift(() => browser.close());
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: options.scale ?? (player ? 1.5 : 2),
@@ -123,10 +126,9 @@ export async function open(binary, name, url, options = {}) {
     },
     /** A still picture, for scenes that show one instead of a recording. */
     still: (key) => page.screenshot({ path: `${dir}/${key}.jpg`, type: "jpeg", quality: 93 }),
-    end: async () => {
+    /** Marks the recording as complete. */
+    end: () => {
       writeFileSync(`${dir}/meta.json`, JSON.stringify({ n: cursors.length, cursors, clicks, marks }));
-      await browser.close();
-      await server.stop();
     },
   };
   return scene;

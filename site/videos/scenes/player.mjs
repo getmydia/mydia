@@ -27,7 +27,7 @@ export default {
     await s.run(1.1);
     await s.wheel(560, 2.4);
     await s.run(0.9);
-    await s.end();
+    s.end();
   },
 
   async player_show(open) {
@@ -46,7 +46,7 @@ export default {
     await s.run(1.2);
     await s.wheel(820, 2.1);
     await s.run(0.8);
-    await s.end();
+    s.end();
   },
 
   // Real playback, but stepped: the video never plays on its own, it is moved
@@ -113,7 +113,7 @@ export default {
       await s.page.mouse.move(720 + 20 * t, 520 + 20 * t); // shows the controls
     });
     await s.run(3.5, step);
-    await s.end();
+    s.end();
   },
 
   async player_phone(open) {
@@ -125,7 +125,7 @@ export default {
     await s.run(0.8);
     await s.wheel(620, 2.4);
     await s.run(0.6);
-    await s.end();
+    s.end();
   },
 
   async player_phone_title(open) {
@@ -137,13 +137,13 @@ export default {
     if (title.equals(home)) {
       throw new Error("The title's page did not open: check the positions in scenes/player.mjs");
     }
-    await s.end();
+    s.end();
   },
 
   async player_tablet(open) {
     const s = await open("/player", { player: true, warm: 10_000, viewport: { width: 1112, height: 834 }, scale: 1.8 });
     await s.still("home");
-    await s.end();
+    s.end();
   },
 
   async player_themes(open) {
@@ -167,6 +167,6 @@ export default {
     if (seen.size < Object.keys(AT.themes).length) {
       throw new Error("The theme did not change: check the positions in scenes/player.mjs");
     }
-    await s.end();
+    s.end();
   },
 };

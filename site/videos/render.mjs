@@ -34,9 +34,9 @@ export const python = () =>
     () => run("uv", ["--version"]).then(() => ["uv", "run", "--no-project", "--with", "numpy", "python"]),
   );
 
-export async function render(film, workers) {
+export async function render(film, scenes, workers) {
   const recordings = {};
-  for (const name of readdirSync(work.path("recordings"))) {
+  for (const name of scenes) {
     recordings[name] = readJson(work.path("recordings", name, "meta.json"));
   }
   const posters = readdirSync(work.path("posters")).sort();

@@ -22,6 +22,9 @@ has the first three (after `pnpm -C web install`); add the rest with `nix-shell
 image, the metadata and one film, and uses about 5 GB of disk. The media files
 look like 150 GB, but they are mostly holes.
 
+On macOS the image's binary does not run, so pass a release build of your own with
+`--server`.
+
 ## After a UI change
 
 Everything is kept between runs, so repeat only what changed:

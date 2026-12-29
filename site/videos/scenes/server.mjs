@@ -21,7 +21,7 @@ export default {
     await s.run(1.9);
     await s.scroll(0, 360, 1.8);
     await s.run(1);
-    await s.end();
+    s.end();
   },
 
   async home(open) {
@@ -42,7 +42,7 @@ export default {
       }
     }
     await s.run(0.4);
-    await s.end();
+    s.end();
   },
 
   async movies(open) {
@@ -61,7 +61,7 @@ export default {
     const [x, y] = await s.centre(s.page.getByText("Project Hail Mary", { exact: true }).first());
     await s.move(x, y - 130, 0.7); // the poster above the title
     await s.run(0.6);
-    await s.end();
+    s.end();
   },
 
   async show(open) {
@@ -70,7 +70,7 @@ export default {
     await s.run(1.2);
     await s.scroll(0, 430, 2.6);
     await s.run(1.2);
-    await s.end();
+    s.end();
   },
 
   async add(open) {
@@ -112,7 +112,7 @@ export default {
     await s.page.getByText(`${title} has been added`).waitFor();
     await sleep(1500);
     await s.run(2.2);
-    await s.end();
+    s.end();
   },
 
   async calendar(open) {
@@ -124,7 +124,7 @@ export default {
     await s.run(0.8);
     await s.scroll(0, 520, 3);
     await s.run(0.6);
-    await s.end();
+    s.end();
   },
 
   async themes(open) {
@@ -136,6 +136,6 @@ export default {
       await sleep(500);
       await s.still(theme);
     }
-    await s.end();
+    s.end();
   },
 };

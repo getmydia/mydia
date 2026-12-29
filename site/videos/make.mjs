@@ -81,8 +81,15 @@ async function record(binary) {
   }
   const failed = [];
   await pool(Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2))), names.map((name) => async () => {
+    const cleanup = [];
     try {
-      await all[name]((url, options) => open(binary, name, url, options));
+      try {
+        await all[name]((url, options) => open(binary, name, cleanup, url, options));
+      } finally {
+        for (const close of cleanup) {
+          await close();
+        }
+      }
       log(`recorded ${name}`);
     } catch (error) {
       failed.push(name);
@@ -99,7 +106,7 @@ const binary = step === "render" ? null : values.server ? resolve(values.server)
 if (binary) {
   log(`server: ${(await run(binary, ["--version"])).trim()}`);
 }
-if (step === "library" || (binary && !existsSync(work.path("snapshots/calendar")))) {
+if (step === "library" || (binary && !existsSync(work.path("library-ready")))) {
   await buildLibrary(binary);
   log("built the demo library");
 }
@@ -112,7 +119,7 @@ if (step === "all" || step === "render") {
     fail(`Not recorded yet: ${missing.join(", ")}`);
   }
   for (const film of films) {
-    const { out, seconds } = await render(film, Math.max(1, Math.min(8, availableParallelism())));
+    const { out, seconds } = await render(film, Object.keys(SCENES[film]), Math.max(1, Math.min(8, availableParallelism())));
     log(`${out} (${seconds.toFixed(1)} s)`);
   }
   if (values.out) {
