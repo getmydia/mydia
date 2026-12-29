@@ -63,7 +63,7 @@ Runbook for spec section 9.2 (https://board.mydia.dev/NEXT/pages/171). The Rust 
 ## Tag and deploy
 
 - [ ] Check `crates/relay/Cargo.toml` is `1.0.0`, then tag: `git tag relay-v1.0.0 && git push origin relay-v1.0.0`. `relay-release.yml` pushes `1.0.0`, `1.0`, `1` and `latest`, for amd64 and arm64, with provenance.
-- [ ] Deploy with the commands above. The relay runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` and `RENDEZVOUS_MASTER_PEPPER`.
+- [ ] Deploy with the commands above. The relay runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `RENDEZVOUS_MASTER_PEPPER` (and, up to 1.0.0, `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD`; see "Dashboard sign-in" below).
 - [ ] `kubectl logs` shows no `RELAY_UPSTREAM_... is set in prod` warning. Those test-only overrides send the TMDB, TVDB and SubDL keys to another host; remove any from the ConfigMap.
 - [ ] `kubectl logs` shows the schema adopted (the Elixir database is taken over without changes) and `Running MetadataRelayWeb.Endpoint on 0.0.0.0:4000` (the ConfigMap sets `PORT`; the image's default is 4001).
 
@@ -94,16 +94,32 @@ curl -si $RELAY/pairing/v2/claim/$KEY
 curl -si -X POST $RELAY/backup/v1/lookup -H 'content-type: application/vnd.mydia.backup' \
   -d '{"handle":"bm8gc3VjaCBoYW5kbGU"}'
 
-# 6. Each dashboard with basic auth: expect 200 and HTML
+# 6. Each dashboard without a session, from 1.1.0 on: 401 for curl, 303 to auth.mydia.dev for a browser
+for p in /feedback /installs /logs /errors /logs/raw; do
+  curl -s -o /dev/null -w "$p %{http_code}\n" $RELAY$p
+  curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'accept: text/html' $RELAY$p
+done
+# On 1.0.0, the dashboards take basic auth instead: expect 200, and 401 without it
 for p in /feedback /installs /logs /errors; do
   curl -s -o /dev/null -w "$p %{http_code}\n" -u "$DASHBOARD_USERNAME:$DASHBOARD_PASSWORD" $RELAY$p
 done
-curl -s -o /dev/null -w '/feedback without auth %{http_code}\n' $RELAY/feedback   # 401
 ```
 
-- [ ] Open the dashboards in a browser once (styling, resolve and mute buttons on `/errors`).
+- [ ] Sign in to the dashboards in a browser once (styling, resolve and mute buttons on `/errors`).
 - [ ] Point a real Mydia server at the relay: a metadata search, a pairing, a feedback post.
 - [ ] Watch error logs and the 5xx rate for an hour.
+
+## Dashboard sign-in
+
+Since 1.1.0 the dashboards take a GitHub sign-in, for members of the `getmydia` organization, instead of `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD`. The relay asks the `oauth2-proxy` app, the one in front of Grafana, whether a request's cookies are a live session, so it needs no OAuth app or secret of its own.
+
+- [ ] Before 1.1.0 runs (Keel may be the one to start it), apply the two URLs. The relay reads them at boot, and 1.0.0 ignores them:
+  ```sh
+  kubectl --context k3s-can1 apply -f infra/kubernetes/apps/metadata-relay/configmap.yaml
+  ```
+  Without them 1.1.0 still boots and serves everything else, but its dashboards answer 503 and the log says `Dashboards are off`. Apply them and `rollout restart` the Deployment.
+- [ ] After it: the log says `Dashboards require a GitHub sign-in`, and step 6 of the smoke check passes.
+- [ ] Once no rollback to 1.0.0 or Elixir is planned (both refuse to boot without them), remove `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` from the Bitwarden item `metadata-relay/metadata-relay-secrets` and run `infra/secrets apply metadata-relay/metadata-relay-secrets`.
 
 ## Rollback
 

@@ -2,7 +2,7 @@
 
 use tracing::Level;
 
-use crate::config::{Config, RelayEnv, UPSTREAM_OVERRIDES, get_non_blank};
+use crate::config::{Config, DashboardAuth, RelayEnv, UPSTREAM_OVERRIDES, get_non_blank};
 
 /// `Application.log_subtitle_support/0`.
 pub fn subtitle_support_line(config: &Config) -> (Level, &'static str) {
@@ -37,6 +37,22 @@ pub fn tvdb_line(config: &Config) -> (Level, &'static str) {
             Level::WARN,
             "TVDB API key not configured or invalid, TVDB support disabled",
         )
+    }
+}
+
+/// Who can open the dashboards (no Elixir counterpart).
+pub fn dashboard_auth_line(config: &Config) -> (Level, &'static str) {
+    match config.dashboard_auth {
+        DashboardAuth::Proxy { .. } => (Level::INFO, "Dashboards require a GitHub sign-in"),
+        DashboardAuth::Open => (
+            Level::WARN,
+            "Dashboards are open to everyone: a dev relay without DASHBOARD_AUTH_URL and \
+             DASHBOARD_SIGN_IN_URL",
+        ),
+        DashboardAuth::Closed => (
+            Level::WARN,
+            "Dashboards are off: DASHBOARD_AUTH_URL and DASHBOARD_SIGN_IN_URL must both be URLs",
+        ),
     }
 }
 

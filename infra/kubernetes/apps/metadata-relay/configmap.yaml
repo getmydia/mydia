@@ -12,6 +12,12 @@ data:
   PHX_HOST: "relay.mydia.dev"
   MIX_ENV: "prod"
 
+  # Dashboards (/feedback, /installs, /logs, /errors): GitHub sign-in for
+  # members of getmydia, through the oauth2-proxy app. The relay asks the first
+  # URL about each request and sends browsers to the second.
+  DASHBOARD_AUTH_URL: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth"
+  DASHBOARD_SIGN_IN_URL: "https://auth.mydia.dev/oauth2/start"
+
   # Database configuration
   SQLITE_DB_PATH: "/data/metadata_relay.db"
 

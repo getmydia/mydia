@@ -23,6 +23,7 @@ use http_body_util::BodyExt;
 use mydia_core::clock::SystemClock;
 use mydia_relay::cache::Cache;
 use mydia_relay::config::Config;
+use mydia_relay::dashboard::auth::Gate;
 use mydia_relay::feedback::notifier::{Mail, RecordingNotifier};
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
@@ -216,6 +217,17 @@ impl TestRelay {
         ] {
             env.insert(name.into(), stub.clone());
         }
+        // The sign-in proxy: 202 for a member's session, 401 for anyone else.
+        env.insert("DASHBOARD_AUTH_URL".into(), format!("{stub}/oauth2/auth"));
+        env.insert("DASHBOARD_SIGN_IN_URL".into(), SIGN_IN_URL.into());
+        upstream.on_fn("GET", "/oauth2/auth", |req| {
+            let member = req
+                .headers
+                .get("cookie")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.split("; ").any(|c| c == MEMBER_COOKIE));
+            (if member { 202 } else { 401 }, Vec::new(), Bytes::new())
+        });
         for (k, v) in vars {
             env.insert((*k).into(), (*v).into());
         }
@@ -230,6 +242,7 @@ impl TestRelay {
         ));
         let report_budget = Arc::new(ReportBudget::new(config.player_logs_report_budget_bytes));
         let notifier = Arc::new(RecordingNotifier::new());
+        let dashboard_gate = Arc::new(Gate::new(&config.dashboard_auth));
         let state = AppState {
             config: Arc::new(config),
             db,
@@ -244,6 +257,7 @@ impl TestRelay {
             report_budget,
             notifier: notifier.clone(),
             releases: Arc::new(Releases::new()),
+            dashboard_gate,
         };
         let app = build_app_with_api_routes(state.clone(), routes);
         TestRelay {
@@ -275,12 +289,11 @@ impl TestRelay {
         self.app.clone()
     }
 
-    /// `GET path` with the dashboard credentials of the test config
-    /// (`admin`/`admin`, as Elixir's `config/config.exs`).
+    /// `GET path` as a signed-in maintainer.
     pub async fn dashboard_get(&self, path: &str) -> TestResponse {
         self.request(
             Request::get(path)
-                .header("authorization", admin_auth())
+                .header("cookie", MEMBER_COOKIE)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -293,10 +306,10 @@ impl TestRelay {
     }
 }
 
-/// The `authorization` header for the test dashboard credentials.
-pub fn admin_auth() -> String {
-    mydia_relay::dashboard::auth::encode_basic_auth("admin", "admin")
-}
+/// The cookie the stubbed sign-in proxy takes for a member's session.
+pub const MEMBER_COOKIE: &str = "_oauth2_proxy=member";
+/// `DASHBOARD_SIGN_IN_URL` in tests.
+pub const SIGN_IN_URL: &str = "https://auth.example.test/oauth2/start";
 
 /// Runs `fut` next to a ticker task and returns its output, how long it took
 /// and the longest the ticker went unscheduled. On the default

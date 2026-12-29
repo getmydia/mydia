@@ -1,6 +1,10 @@
 # Parity ledger for the metadata relay (spec: https://board.mydia.dev/NEXT/pages/171).
 # Not generated: `parity sync` never touches it. `parity check` validates it
 # against parity/relay/routes.txt and parity/relay/COMMIT.
+#
+# Deliberate deviation on every dashboard route (/feedback, /installs, /logs,
+# /errors and what is under them): Elixir's basic auth is replaced by a GitHub
+# sign-in for members of getmydia (src/dashboard/auth.rs).
 
 [meta]
 tracked_mydia_commit = "870a9ecb0cb0cb7f12e7ce36cb91b835d1080051"
@@ -326,8 +330,8 @@ evidence = [
     "mydia-relay::integration::dashboard::logs_raw_refuses_non_string_parameters_as_query_parse_does",
     "mydia-relay::integration::dashboard::logs_raw_streams_in_batches",
     "mydia-relay::integration::dashboard::logs_raw_is_compressed_as_a_chunked_response",
-    "mydia-relay::integration::dashboard::the_401_is_plug_basic_auth_s",
-    "mydia-relay::integration::dashboard::credentials_are_parsed_as_plug_does",
+    "mydia-relay::integration::dashboard::every_dashboard_is_a_401_without_a_session",
+    "mydia-relay::integration::dashboard::only_the_proxy_s_202_lets_a_request_in",
     "mydia-relay::integration::dashboard::an_unmatched_method_on_a_dashboard_path_goes_to_the_api_router",
 ]
 notes = "The maximum line count is the default 200,000 (Elixir reads raw_max_lines from app config, never set at the pin); the cap test sets it on the query. A log file that fails mid-read aborts the chunked response, as the Elixir raise does."

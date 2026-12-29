@@ -30,7 +30,8 @@
 #
 # Both relays run as production: MIX_ENV=prod for Elixir (`mix phx.server`),
 # MYDIA_RELAY_ENV=prod for Rust, with dummy keys (TMDB_API_KEY=replay-tmdb,
-# ...), dashboard credentials replay:replay-pass and a pepper. No request
+# ...), dashboard credentials replay:replay-pass (Elixir), a stand-in for the
+# dashboards' sign-in proxy (Rust) and a pepper. No request
 # leaves the machine: every upstream is the fake one.
 #
 # Environment:
@@ -64,6 +65,7 @@ wt="$work/mydia"
 pids=()
 cleanup() {
   set +e
+  [ -z "${auth_pid:-}" ] || pids+=("$auth_pid")
   for pid in "${pids[@]}"; do
     kill -TERM -- "-$pid" 2>/dev/null
   done
@@ -150,6 +152,26 @@ done
   --counts-file "$work/counts.json") >"$work/upstream.log" 2>&1 &
 pids+=($!)
 
+# Rust's dashboards take a GitHub sign-in instead of basic auth. A stand-in for
+# its proxy, on a free port, counts any cookie as a session.
+(exec setsid python3 -I -c '
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(202 if self.headers["cookie"] else 401)
+        self.end_headers()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1], "w") as f:
+    print(server.server_port, file=f)
+server.serve_forever()
+' "$work/auth.port") >"$work/auth.log" 2>&1 &
+auth_pid=$!
+for _ in $(seq 1 100); do
+  [ -s "$work/auth.port" ] && break
+  sleep 0.1
+done
+auth_port=$(cat "$work/auth.port") || { cat "$work/auth.log" >&2; exit 1; }
+
 upstream_env() {
   local u="http://127.0.0.1:$1"
   echo RELAY_UPSTREAM_TMDB_URL="$u/tmdb" RELAY_UPSTREAM_TVDB_URL="$u/tvdb" \
@@ -180,6 +202,8 @@ done
 pids+=($!)
 # shellcheck disable=SC2046
 (cd "$work/right" && exec setsid env "${common[@]}" MYDIA_RELAY_ENV=prod \
+  DASHBOARD_AUTH_URL="http://127.0.0.1:$auth_port/oauth2/auth" \
+  DASHBOARD_SIGN_IN_URL=http://auth.replay.test/oauth2/start \
   $(side_env right "$right_port" $((up_port + 1)) "$redis_right") "$root/target/debug/mydia-relay") \
   >"$work/rust.log" 2>&1 &
 pids+=($!)

@@ -169,8 +169,8 @@ ${YELLOW}Metadata Relay:${NC}
                        docs/relay/cutover.md)
   relay logs <device|LOG-code> [--since 1h] [--until T] [--level warn]
                        [--tag X] [--session S] [--grep text]
-                       Print a player's uploaded logs (MYDIA_RELAY_DASHBOARD_USER,
-                       MYDIA_RELAY_DASHBOARD_PASSWORD, optional MYDIA_RELAY_URL)
+                       Print a player's uploaded logs (MYDIA_RELAY_COOKIE,
+                       optional MYDIA_RELAY_URL)
 
 ${YELLOW}Examples:${NC}
   ./dev up -d                    # Start the stack in the background
@@ -866,11 +866,11 @@ case "$COMMAND" in
                     exit 1
                 fi
                 shift
-                if [ -z "${MYDIA_RELAY_DASHBOARD_USER:-}" ] || [ -z "${MYDIA_RELAY_DASHBOARD_PASSWORD:-}" ]; then
-                    echo -e "${RED}Set MYDIA_RELAY_DASHBOARD_USER and MYDIA_RELAY_DASHBOARD_PASSWORD to the relay's DASHBOARD_USERNAME and DASHBOARD_PASSWORD.${NC}"
+                relay_url="${MYDIA_RELAY_URL:-https://relay.mydia.dev}"
+                if [ -z "${MYDIA_RELAY_COOKIE:-}" ]; then
+                    echo -e "${RED}Set MYDIA_RELAY_COOKIE to your sign-in session: open $relay_url/logs in a browser, sign in with GitHub, and copy the value of the _oauth2_proxy cookie. If there are several (_oauth2_proxy_0, _oauth2_proxy_1, ...), copy the whole Cookie request header. It lasts a week.${NC}"
                     exit 1
                 fi
-                relay_url="${MYDIA_RELAY_URL:-https://relay.mydia.dev}"
                 query=()
                 case "$target" in
                     LOG-*) query+=(--data-urlencode "code=$target") ;;
@@ -904,8 +904,14 @@ case "$COMMAND" in
                 if [ -n "$tags" ]; then
                     query+=(--data-urlencode "tag=$tags")
                 fi
+                # A bare value is the one cookie; a long session is split over numbered ones.
+                case "$MYDIA_RELAY_COOKIE" in
+                    *_oauth2_proxy*=*) cookie="$MYDIA_RELAY_COOKIE" ;;
+                    *) cookie="_oauth2_proxy=$MYDIA_RELAY_COOKIE" ;;
+                esac
+                # The header goes in as a file, so the session is not in the process list.
                 exec curl --fail-with-body --silent --show-error --no-buffer --get \
-                    --user "$MYDIA_RELAY_DASHBOARD_USER:$MYDIA_RELAY_DASHBOARD_PASSWORD" \
+                    --header @<(printf 'Cookie: %s\n' "$cookie") \
                     "${query[@]}" "$relay_url/logs/raw"
                 ;;
             *)
