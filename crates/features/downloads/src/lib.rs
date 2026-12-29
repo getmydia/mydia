@@ -33,6 +33,7 @@ mod grab_counts;
 mod grab_recency;
 pub mod health;
 pub mod history;
+mod import_jobs;
 pub mod importer;
 mod item_downloads;
 pub mod jobs;
@@ -40,6 +41,7 @@ pub mod manual_search;
 pub mod match_files;
 mod matching_api;
 mod metadata_key;
+mod metrics;
 pub mod model;
 mod observed_seed_time;
 mod observed_upload;
@@ -175,6 +177,7 @@ impl Feature for DownloadsFeature {
         services
             .insert::<dyn mydia_system::hooks::DownloadClientHealthSource>(downloads.clone())?;
         services.insert::<dyn mydia_system::hooks::BuiltInHealthSource>(downloads.clone())?;
+        services.insert::<dyn mydia_system::hooks::DownloadMetricsSource>(downloads.clone())?;
         services.insert(downloads)
     }
 

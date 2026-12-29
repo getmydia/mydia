@@ -204,11 +204,7 @@ async fn fetch_client_torrents(config: &ClientConfig) -> Vec<UntrackedTorrent> {
     {
         Ok(torrents) => adoptable_torrents(config, &torrents),
         Err(error) => {
-            tracing::warn!(
-                client = %config.name,
-                %error,
-                "Failed to list downloads from client"
-            );
+            config.log_failed_listing(&error);
             Vec::new()
         }
     }

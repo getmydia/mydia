@@ -12,10 +12,10 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::built_in_engine::{fixture, until};
-use crate::common::{Ctx, ctx_with_env};
+use crate::common::{Ctx, capture_logs, ctx_with_env};
 use mydia_config::SettingsRegistry;
 use mydia_db::harness::backends;
 use mydia_downloads::Downloads;
@@ -28,8 +28,9 @@ use mydia_downloads::built_in::settings::{DisruptiveChange, SaveOutcome, check_f
 use mydia_downloads::built_in::status::{BlockReason, EngineState};
 use mydia_downloads::built_in::vpn_gate::{Decision, decide};
 use mydia_downloads::clients::adapter_for;
-use mydia_downloads::history::NewDownload;
+use mydia_downloads::history::{ListDownloads, NewDownload};
 use mydia_downloads::model::{ClientConfigInput, ClientType};
+use mydia_downloads::untracked::find_and_match_untracked;
 use mydia_events::vpn::VpnStatusChanged;
 use mydia_settings::Settings;
 use mydia_system::hooks::{BuiltInHealthSource, BuiltInObservations};
@@ -554,6 +555,47 @@ async fn a_blocked_client_raises_its_health_observation() {
     rig.put_vpn(up("10.2.0.2"));
     until("the engine", || rig.engine() == EngineState::Running).await;
     assert_eq!(observe().await.blocked, None);
+    rig.service().stop_built_in().await;
+}
+
+/// Every start passes through this: the client is listed before the VPN is up.
+#[tokio::test]
+async fn a_client_waiting_for_the_vpn_to_start_is_no_warning() {
+    let rig = Rig::new(mydia_db::Backend::Sqlite, &[VPN]).await;
+    rig.start().await;
+    let list = || async {
+        let service = rig.service();
+        let ((), logs) = capture_logs(async {
+            service
+                .list_downloads_with_status(&ListDownloads::default())
+                .await
+                .unwrap();
+            service.scan_external_torrents(None).await;
+            find_and_match_untracked(service, None).await;
+        })
+        .await;
+        let refused = logs
+            .lines()
+            .filter(|line| line.contains("The VPN tunnel is down"))
+            .count();
+        let warnings = logs.lines().filter(|line| line.contains(" WARN ")).count();
+        (refused, warnings)
+    };
+
+    rig.put_vpn(StatusSnapshot {
+        expected_up_by: Some(Instant::now() + Duration::from_mins(1)),
+        ..down()
+    });
+    assert_eq!(list().await, (3, 0), "still starting");
+
+    rig.put_vpn(StatusSnapshot {
+        expected_up_by: Some(Instant::now()),
+        ..down()
+    });
+    assert_eq!(list().await, (3, 3), "not up in time");
+
+    rig.put_vpn(down());
+    assert_eq!(list().await, (3, 3), "dropped later");
     rig.service().stop_built_in().await;
 }
 

@@ -61,11 +61,8 @@ impl Reply {
 }
 
 /// A base URL nothing listens on (the metadata relay is down).
-async fn closed_port() -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    format!("http://127.0.0.1:{port}")
+fn closed_port() -> String {
+    format!("http://{}", mydia_core::test_support::refused_addr())
 }
 
 impl App {
@@ -79,7 +76,7 @@ impl App {
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
             ("DATABASE_URL".to_owned(), test_db.url().to_owned()),
             ("PUBLIC_IP_ENABLED".to_owned(), "false".to_owned()),
-            ("METADATA_RELAY_URL".to_owned(), closed_port().await),
+            ("METADATA_RELAY_URL".to_owned(), closed_port()),
         ]);
         for (k, v) in extra {
             env.insert((*k).to_owned(), (*v).to_owned());

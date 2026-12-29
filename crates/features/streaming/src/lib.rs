@@ -12,6 +12,7 @@ pub mod error;
 pub mod graphql;
 pub mod hls;
 pub mod hooks_impl;
+mod metrics;
 pub mod playback;
 pub mod player_switch;
 pub mod player_web;
@@ -32,12 +33,14 @@ use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use utoipa::OpenApi as _;
 
 use mydia_library::hooks::{MediaPreferences, WatchState};
+use mydia_system::hooks::StreamingMetricsSource;
 
 use crate::direct::DirectSessions;
 use crate::downloads::TranscodeJobs;
 use crate::hls::hwaccel::{HwAccel, ProbeConfig, SystemRunner, spawn_tool_watcher};
 use crate::hls::manager::HlsManager;
 use crate::hooks_impl::StreamingHooks;
+use crate::metrics::StreamingMetrics;
 use crate::playback::Playback;
 use crate::prefs::Preferences;
 
@@ -115,17 +118,15 @@ impl Feature for StreamingFeature {
         });
         services.insert::<dyn WatchState>(hooks.clone())?;
         services.insert::<dyn MediaPreferences>(hooks)?;
-        services.insert(Arc::new(DirectSessions::new(
-            ctx.db.clone(),
-            ctx.clock.clone(),
-        )))?;
+        let direct = Arc::new(DirectSessions::new(ctx.db.clone(), ctx.clock.clone()));
+        services.insert(direct.clone())?;
         let hwaccel = HwAccel::new();
         services.insert(Arc::new(hwaccel.clone()))?;
         services.insert(Arc::new(
             TranscodeJobs::new(ctx.db.clone(), ctx.events.clone(), ctx.clock.clone())
                 .with_hwaccel(hwaccel.clone()),
         ))?;
-        services.insert(Arc::new(
+        let hls = Arc::new(
             HlsManager::new(
                 ctx.db.clone(),
                 ctx.events.clone(),
@@ -133,7 +134,9 @@ impl Feature for StreamingFeature {
                 ctx.clock.clone(),
             )
             .with_hwaccel(hwaccel),
-        ))
+        );
+        services.insert(hls.clone())?;
+        services.insert::<dyn StreamingMetricsSource>(Arc::new(StreamingMetrics { hls, direct }))
     }
 
     fn start(&self, state: &AppState) {

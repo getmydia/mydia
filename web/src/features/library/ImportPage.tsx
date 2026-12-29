@@ -10,6 +10,7 @@ import { Modal } from "../accounts/adminUi";
 import { errorMessage } from "../accounts/messages";
 import { ImportMatchModal } from "./ImportMatchModal";
 import { GroupMembers } from "./ImportMembers";
+import { ImportSummary } from "./ImportSummary";
 import { Icon } from "./icons";
 import {
   type BandKey,
@@ -265,6 +266,12 @@ export function ImportPage() {
   const outcomeRun =
     lastRunQuery.data &&
     (lastRunQuery.data.status === "failed" || lastRunQuery.data.status === "stopped")
+      ? lastRunQuery.data
+      : null;
+
+  const summaryRun =
+    lastRunQuery.data?.mode === "unattended" &&
+    (lastRunQuery.data.status === "done" || lastRunQuery.data.files_matched > 0)
       ? lastRunQuery.data
       : null;
 
@@ -966,6 +973,10 @@ export function ImportPage() {
               </div>
             )}
           </section>
+
+          {!activeRunForSelected && summaryRun && (
+            <ImportSummary key={summaryRun.id} run={summaryRun} />
+          )}
 
           {!activeRunForSelected && (
             <section id="review-section" className="mt-2 flex flex-col gap-4">

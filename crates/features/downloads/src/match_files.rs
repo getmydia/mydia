@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::importer::{list_files_recursive, shared_download_root};
+use crate::importer::list_files_recursive;
 use crate::service::Downloads;
 
 /// Where a listing comes from.
@@ -170,12 +170,13 @@ fn merge(
     listed: Vec<DownloadSourceFile>,
     recorded: Vec<MatchFile>,
     library_type: &str,
+    folder: &str,
 ) -> Vec<MatchFile> {
     let mut known: HashMap<String, MatchFile> = recorded
         .into_iter()
         .map(|file| (file.path.clone(), file))
         .collect();
-    list_import_candidates(listed, library_type)
+    list_import_candidates(listed, library_type, folder)
         .iter()
         .filter_map(|row| file_from(row, true))
         .map(|mut file| {
@@ -265,9 +266,8 @@ impl Downloads {
             .await?;
         let (source, files) = tokio::task::spawn_blocking(move || {
             let recorded = recorded(&metadata);
-            let listed = folder
-                .map(|folder| list_folder(&folder))
-                .unwrap_or_default();
+            let folder = folder.unwrap_or_default();
+            let listed = list_folder(&folder);
             if listed.is_empty() {
                 let files = recorded
                     .into_iter()
@@ -280,7 +280,7 @@ impl Downloads {
             }
             (
                 MatchFilesSource::Live,
-                merge(listed, recorded, library_type),
+                merge(listed, recorded, library_type, &folder),
             )
         })
         .await
@@ -312,11 +312,7 @@ impl Downloads {
         else {
             return Ok(None);
         };
-        let shared = shared_download_root(save_path, Some(&root))
-            || shared_download_root(
-                &self.rewrite_path(save_path).await?,
-                Some(&self.rewrite_path(&root).await?),
-            );
+        let shared = self.is_download_root(save_path, Some(&root)).await?;
         Ok((!shared).then(|| save_path.to_owned()))
     }
 
@@ -354,12 +350,13 @@ impl Downloads {
         if choices.is_empty() {
             return Err(DownloadsError::invalid("no_files"));
         }
-        self.jobs
-            .insert(MEDIA_IMPORT.new_job(json!({
-                "download_id": row.id.0,
-                "target_files": choices,
-                "use_hardlinks": true,
-            })))
+        let args = json!({
+            "download_id": row.id.0,
+            "target_files": choices,
+            "use_hardlinks": true,
+            "partial": false,
+        });
+        self.replace_download_job(row.clone(), &MEDIA_IMPORT, args, |_| {})
             .await?;
         Ok(choices.len())
     }

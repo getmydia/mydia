@@ -10,8 +10,10 @@ import 'dart:async';
 import '../../domain/models/download.dart';
 import '../../domain/models/download_plan.dart';
 import '../../domain/models/download_request.dart';
+import '../../domain/models/storage_settings.dart';
 import '../../domain/sources/item.dart';
 import '../sources/source.dart';
+import 'storage_policy.dart';
 import 'download_service_stub.dart'
     if (dart.library.html) 'download_service_web.dart'
     if (dart.library.io) 'download_service_native.dart'
@@ -61,6 +63,9 @@ typedef ArtworkFetcher =
       String art,
     );
 
+/// What one cleanup deleted: items, and the bytes they took.
+typedef StorageCleanup = ({int count, int bytes});
+
 /// Abstract interface for the download service/manager.
 abstract class DownloadService {
   /// Initialize the service with a database.
@@ -84,6 +89,49 @@ abstract class DownloadService {
     required int maxConcurrentDownloads,
     required bool autoStartQueued,
   });
+
+  /// Apply the viewer's storage limit and cleanup choice. Every start, resume
+  /// and queued download is held to them from then on.
+  void applyStorageSettings(StorageSettings settings);
+
+  /// Install which synced collections are still synced, by sync key. Their
+  /// downloads are never cleaned up, since the next sync would fetch them
+  /// again.
+  void setSyncedCollections(bool Function(String syncKey) isActive);
+
+  /// Install which sources the Downloads screen lists. Watched downloads of
+  /// any other, such as a hidden one while the app is locked, are never
+  /// cleaned up: the viewer could not tell what went.
+  void setListedSources(bool Function(SourceId source) isListed);
+
+  /// Every cleanup the service made by itself, so the viewer can be told.
+  Stream<StorageCleanup> get cleanups;
+
+  /// What the downloads take up now and will still need.
+  Future<StorageUsage> storageUsage();
+
+  /// Deletes the downloads watched to the end, except synced and playing
+  /// ones.
+  Future<StorageCleanup> removeWatchedDownloads();
+
+  /// Deletes every finished download.
+  Future<StorageCleanup> deleteAllDownloads();
+
+  /// The player means to use the local copy of [ref]: it cannot be cleaned up
+  /// until the matching [endPlayback].
+  void beginPlayback(ItemRef ref);
+
+  /// The local copy of [ref] is being played, so it counts as unwatched until
+  /// [markWatched].
+  Future<void> markOpened(ItemRef ref);
+
+  /// The local copy of [ref] was watched to the end, so it may be cleaned up.
+  Future<void> markWatched(ItemRef ref);
+  void endPlayback(ItemRef ref);
+
+  /// Marks the download of [ref] as part of the synced collection [syncKey],
+  /// besides any it already belongs to.
+  Future<void> keepForCollection(ItemRef ref, String syncKey);
 
   /// Find tasks that claim to be active but have no loop driving them, and
   /// recover them. Safe to call repeatedly; overlapping calls collapse.

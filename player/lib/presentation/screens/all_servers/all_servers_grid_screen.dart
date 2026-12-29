@@ -11,6 +11,7 @@ import '../../../domain/sources/library.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/browse_grid.dart';
 import '../../widgets/browse_scaffold.dart';
+import '../../widgets/load_more_listener.dart';
 import '../sources/source_error_view.dart';
 import 'all_servers_banner.dart';
 import 'all_servers_cards.dart';
@@ -100,11 +101,10 @@ class AllServersGridScreen extends ConsumerWidget {
               _ when state == null => const Center(
                 child: CircularProgressIndicator(),
               ),
-              _ => NotificationListener<ScrollNotification>(
-                onNotification: (n) {
-                  if (n.metrics.extentAfter < 800) notifier.loadMore();
-                  return false;
-                },
+              _ => LoadMoreListener(
+                // Every load answers a new list, a failed one too.
+                revision: (items.length, state.sort, grid.isLoading),
+                onLoadMore: notifier.loadMore,
                 child: BrowseGrid(
                   // The Column above already reserved the bar's height.
                   scrollTopPadding: 0,

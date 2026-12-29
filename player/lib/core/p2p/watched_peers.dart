@@ -48,8 +48,6 @@ class WatchedPeers {
 
   bool isWatched(String nodeId) => _peers.containsKey(nodeId);
 
-  void resetAttempts(String nodeId) => _peers[nodeId]?.attempts = 0;
-
   void onConnected(String nodeId) {
     final peer = _peers[nodeId];
     if (peer == null) return;

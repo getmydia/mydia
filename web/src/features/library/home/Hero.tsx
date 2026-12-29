@@ -46,14 +46,27 @@ function trailerUrl(key: string): string {
   return `${NOCOOKIE_ORIGIN}/embed/${encodeURIComponent(key)}?${params}`;
 }
 
+/**
+ * The veil between a slide's picture and its text, strongest behind the text at the bottom. It takes
+ * the page's colour, which washes a picture out more on a light theme, so it is thinner there, and
+ * thinner again over a trailer. `HALO` keeps the text readable where the veil is thin; it is a
+ * filter because the clamped title clips a text shadow.
+ */
+const VEIL =
+  "pointer-events-none absolute inset-0 bg-gradient-to-t from-base-300 to-transparent transition-opacity duration-700 via-base-300/45 dark:via-base-300/50";
+const HALO =
+  "[filter:drop-shadow(0_0_2px_var(--color-base-300))_drop-shadow(0_0_8px_var(--color-base-300))]";
+
 /** The muted trailer that plays behind a slide while the pointer rests on it. */
 function HoverTrailer({
   videoKey,
   title,
+  onLoaded,
   onUnmuted,
 }: {
   videoKey: string;
   title: string;
+  onLoaded: () => void;
   onUnmuted: () => void;
 }) {
   const t = useT();
@@ -68,7 +81,10 @@ function HoverTrailer({
         title={title}
         allow="autoplay; encrypted-media"
         tabIndex={-1}
-        onLoad={() => setLoaded(true)}
+        onLoad={() => {
+          setLoaded(true);
+          onLoaded();
+        }}
         className={`pointer-events-none absolute inset-0 h-full w-full scale-[1.35] transition-opacity duration-700 ${loaded ? "opacity-100" : "opacity-0"}`}
       />
       {/* Only once the player has loaded, so the command reaches a player that listens. */}
@@ -120,7 +136,9 @@ function Carousel({
   const [hovered, setHovered] = useState(false);
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [trailer, setTrailer] = useState<{ slide: string; key: string } | null>(null);
+  const [trailer, setTrailer] = useState<{ slide: string; key: string; loaded: boolean } | null>(
+    null,
+  );
   const [still] = useState(() => matches("(prefers-reduced-motion: reduce)"));
   const [trailers] = useState(() => !still && matches("(hover: hover) and (pointer: fine)"));
   const count = slides.length;
@@ -170,7 +188,7 @@ function Carousel({
       const details = await queryClient.fetchQuery(detailsQuery(latest.current)).catch(() => null);
       const key = pickTrailer(details?.videos);
       if (key && !left) {
-        setTrailer({ slide: slideKey, key });
+        setTrailer({ slide: slideKey, key, loaded: false });
       }
     }, TRAILER_DELAY_MS);
     return () => {
@@ -216,6 +234,7 @@ function Carousel({
           typeof item.vote_average === "number" && item.vote_average > 0
             ? item.vote_average.toFixed(1)
             : null;
+        const playing = i === active && trailer?.slide === item.provider_id ? trailer : null;
         const meta = [...(item.year == null ? [] : [String(item.year)]), ...genreNames(item)];
         return (
           <article
@@ -233,17 +252,20 @@ function Carousel({
               className="absolute inset-0 h-full w-full object-cover"
             />
             <div data-hero-trailer className="absolute inset-0 overflow-hidden">
-              {i === active && trailer?.slide === item.provider_id && (
+              {playing && (
                 <HoverTrailer
-                  key={trailer.key}
-                  videoKey={trailer.key}
+                  key={playing.key}
+                  videoKey={playing.key}
                   title={titleOf(item)}
+                  onLoaded={() => setTrailer((t) => t && { ...t, loaded: true })}
                   // A removed button sends no blur in Firefox, which would leave the slides stopped.
                   onUnmuted={() => setFocused(false)}
                 />
               )}
             </div>
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-base-300 via-base-300/60 to-transparent" />
+            <div
+              className={`${VEIL} ${playing?.loaded ? "opacity-85 dark:opacity-90" : "opacity-100"}`}
+            />
             {rating && (
               <span
                 data-role="hero-rating"
@@ -257,11 +279,11 @@ function Carousel({
               <span className="badge badge-primary badge-sm font-semibold tracking-wider uppercase">
                 {label}
               </span>
-              <h3 className="line-clamp-2 text-2xl leading-tight font-bold xl:text-3xl">
+              <h3 className={`line-clamp-2 text-2xl leading-tight font-bold xl:text-3xl ${HALO}`}>
                 {titleOf(item)}
               </h3>
               {meta.length > 0 && (
-                <p data-role="hero-meta" className="text-sm text-base-content/70">
+                <p data-role="hero-meta" className={`text-sm text-base-content/90 ${HALO}`}>
                   {meta.join(" · ")}
                 </p>
               )}

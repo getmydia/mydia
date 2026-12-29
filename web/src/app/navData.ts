@@ -33,8 +33,8 @@ const DEFAULT_FLAGS: ShellFlags = {
   feedback_enabled: true,
 };
 
-// "Show Send feedback button" is a setting.
-registerEventInvalidations("settings.config_reloaded", [shellFlagsQuery.queryKey]);
+// "Show Send feedback button" is a setting, and `settings.config_reloaded` reaches admins only.
+registerEventInvalidations("shell.flags_changed", [shellFlagsQuery.queryKey]);
 
 export function useShellFlags(): ShellFlags {
   return useQuery(shellFlagsQuery).data ?? DEFAULT_FLAGS;

@@ -12,3 +12,5 @@
 mod json;
 #[path = "plug_crypto.rs"]
 mod plug_crypto;
+#[path = "test_support.rs"]
+mod test_support;

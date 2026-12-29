@@ -25,6 +25,7 @@ uuid.workspace = true
 [dev-dependencies]
 mydia-db = { path = "../db", features = ["harness"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "time", "macros"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 [lints]
 workspace = true

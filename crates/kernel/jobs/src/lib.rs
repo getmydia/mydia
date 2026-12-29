@@ -37,9 +37,10 @@ pub use engine::{
 };
 pub use error::JobsError;
 pub use job::{ErrorEntry, Job, NewJob};
-pub use jobs::{Inserted, Jobs};
+pub use jobs::{Inserted, Jobs, Replaced};
 pub use metrics::{
-    JOB_DURATION_BUCKETS_MS, JobDurationSeries, JobFailureSeries, JobMetrics, JobMetricsSnapshot,
+    JOB_DURATION_BUCKETS_MS, JobDurationSeries, JobFailureSeries, JobHistogram, JobMetrics,
+    JobMetricsSnapshot,
 };
 pub use queues::QUEUES;
 pub use settings::{JobsConfig, settings};

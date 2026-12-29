@@ -13,7 +13,7 @@ This guide covers the automatic pre-migration backup, the manual backup and rest
 
 | Database | Pre-migration backup |
 |---|---|
-| SQLite | Yes. A snapshot is written before pending migrations run, in every deployment: Docker, NixOS, and the dev shell. |
+| SQLite | Yes. A snapshot is written before pending migrations run, in every deployment: Docker, NixOS, the downloadable server, and the dev shell. |
 | PostgreSQL | None. Mydia logs a warning instead. |
 
 On SQLite, Mydia checks for pending migrations at startup, before the migrator
@@ -84,7 +84,31 @@ See [Updating Mydia](update-mydia.md) for the upgrade itself.
 
 ## Manual Backup and Restore
 
+### The secret keys
+
+Unless you set `SECRET_KEY` and `JWT_SECRET_KEY` yourself, Mydia generated them and
+keeps them in `secrets.json` in the config folder. Without Docker, that is the data
+folder, such as `/var/lib/mydia` on Linux, `~/Library/Application Support/mydia` on
+macOS, or `C:\ProgramData\mydia` on Windows. Back that file up with the database, on
+PostgreSQL too, and keep the copy private: whoever has it can sign in as anyone.
+See [Secret Keys](../reference/environment-variables.md#secret-keys).
+
+Always restore the file together with the database, over any `secrets.json` that is
+already there: a fresh install writes its own. With other keys everyone is signed out
+and authenticator codes stop working. With no keys at all, Mydia refuses to start on a
+database that has users.
+
+If the keys are lost for good, set both variables to
+[new values](../reference/environment-variables.md#secret-keys). Everyone then signs
+in again, and accounts with two-factor authentication need a recovery code or
+[a reset](manage-users.md#two-factor-authentication).
+
 ### SQLite
+
+These commands are for Docker Compose. Without Docker, stop and start Mydia as in
+[Install without Docker](install-binary.md#update) and use your own paths. On macOS
+and Windows the database file is `mydia_dev.db`, so its automatic backups start with
+`mydia_dev_backup_`.
 
 **Backup:**
 
@@ -94,6 +118,9 @@ docker compose stop mydia
 
 # Copy the database file, with a timestamp so backups don't overwrite each other
 cp /path/to/config/mydia.db /path/to/backup/mydia_$(date +%Y%m%d).db
+
+# Copy the secret keys Mydia generated. There is no such file if you set them yourself
+cp -p /path/to/config/secrets.json /path/to/backup/
 
 # Start the container
 docker compose start mydia
@@ -113,6 +140,9 @@ docker compose stop mydia
 
 # Replace the database file with the backup
 cp /path/to/backup/mydia_20240101.db /path/to/config/mydia.db
+
+# Replace the secret keys too. Skip this if your backup has no such file
+cp -p /path/to/backup/secrets.json /path/to/config/
 
 # Remove any leftover write-ahead log, or SQLite will replay it over your restore
 rm -f /path/to/config/mydia.db-wal /path/to/config/mydia.db-shm
@@ -142,6 +172,9 @@ Restoring an older database under a newer Mydia just replays the migration you
 were trying to undo.
 
 ### PostgreSQL
+
+Copy `secrets.json` from the config folder as well, and put it back when you restore,
+replacing the one that is there (see [The secret keys](#the-secret-keys)).
 
 ```bash
 # Backup

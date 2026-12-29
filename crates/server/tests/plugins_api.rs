@@ -136,6 +136,11 @@ impl App {
         let test_db = TestDb::migrated(backend).await;
         let mut env = HashMap::from([
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+            (
+                "METADATA_RELAY_URL".to_owned(),
+                "http://127.0.0.1:9".to_owned(),
+            ),
+            ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
         ]);
@@ -290,6 +295,47 @@ fn wasm_b64() -> String {
 }
 
 #[tokio::test]
+async fn plugin_reports_what_it_still_needs() {
+    for backend in backends() {
+        let slug = "page-plugin";
+        let app = App::new(backend).await;
+        let admin = app.session("plugin-admin", Role::Admin).await;
+        let mut manifest = page_plugin_manifest(slug);
+        manifest["settings_schema"][0]["required"] = json!(true);
+        manifest["summary"] = json!("Shows a page");
+        let body = json!({"manifest": manifest, "wasm_base64": wasm_b64(), "approve": false});
+        let res = app
+            .call("POST", "/api/v1/plugins/sideload", Some(body), &admin)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+        let path = format!("/api/v1/plugins/{slug}");
+        let res = app.call("GET", &path, None, &admin).await;
+        assert_eq!(res.body["needs_setup"], json!(false), "not approved yet");
+        assert_eq!(res.body["summary"], json!("Shows a page"));
+        assert_eq!(res.body["icon"], json!("hero-film"));
+        assert_eq!(res.body["adds"], json!(["page"]));
+
+        let approve = format!("{path}/approve");
+        let res = app.call("POST", &approve, None, &admin).await;
+        assert_eq!(res.body["needs_setup"], json!(true), "{}", res.body);
+
+        let settings = format!("{path}/settings");
+        for (url, needed) in [("https://self.example.net", false), ("", true)] {
+            let body = json!({"settings": {"url": url}});
+            let res = app.call("PATCH", &settings, Some(body), &admin).await;
+            assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+            assert_eq!(res.body["needs_setup"], json!(needed), "{url:?}");
+        }
+
+        let enabled = format!("{path}/enabled");
+        let body = json!({"enabled": false});
+        let res = app.call("PATCH", &enabled, Some(body), &admin).await;
+        assert_eq!(res.body["needs_setup"], json!(false), "off: {}", res.body);
+    }
+}
+
+#[tokio::test]
 async fn plugins_api_settings_declared_in_the_environment_are_read_only() {
     for backend in backends() {
         let slug = "page-plugin";
@@ -306,6 +352,7 @@ async fn plugins_api_settings_declared_in_the_environment_are_read_only() {
         .await;
         let admin = app.session("plugin-admin", Role::Admin).await;
         let mut manifest = page_plugin_manifest(slug);
+        manifest["settings_schema"][0]["required"] = json!(true);
         manifest["settings_schema"]
             .as_array_mut()
             .unwrap()
@@ -314,7 +361,7 @@ async fn plugins_api_settings_declared_in_the_environment_are_read_only() {
             .call(
                 "POST",
                 "/api/v1/plugins/sideload",
-                Some(json!({"manifest": manifest, "wasm_base64": wasm_b64()})),
+                Some(json!({"manifest": manifest, "wasm_base64": wasm_b64(), "approve": true})),
                 &admin,
             )
             .await;
@@ -322,6 +369,8 @@ async fn plugins_api_settings_declared_in_the_environment_are_read_only() {
 
         let res = app.call("GET", "/api/v1/plugins", None, &admin).await;
         assert_eq!(res.body[0]["env_keys"], json!(["url"]), "{}", res.body);
+        assert_eq!(res.body[0]["enabled"], json!(true));
+        assert_eq!(res.body[0]["needs_setup"], json!(false));
         assert_eq!(
             res.body[0]["settings"]["url"],
             json!("https://env.example.net/api")

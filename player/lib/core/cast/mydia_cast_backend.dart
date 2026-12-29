@@ -459,6 +459,11 @@ class MydiaCastBackend
       );
     }
 
+    // The previous item's: between polls the position is projected from it,
+    // and would be taken for the new item's.
+    _lastSnapshot = null;
+    _lastSnapshotAt = null;
+
     await _sendCommand(
       FlutterRemoteControlRequest.loadContent(
         FlutterLoadContentRequest(

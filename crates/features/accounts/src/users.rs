@@ -18,7 +18,7 @@ use sea_orm::sea_query::{Expr, ExprTrait as _, Func, LikeExpr};
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, Condition, ConnectionTrait,
     DatabaseTransaction, DbErr, EntityTrait as _, IntoActiveModel as _, PaginatorTrait as _,
-    QueryFilter as _, QueryOrder as _, QuerySelect as _, SqlErr,
+    QueryFilter as _, QueryOrder as _, QuerySelect as _, SqlErr, Statement,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -29,6 +29,19 @@ use crate::crypto::password;
 use crate::entities::{user_passkeys, user_recovery_codes, users};
 use crate::hooks::PluginUserData;
 use crate::prefs::insert_pending;
+
+/// Whether `db` has any user. It may be asked before the migrations: a
+/// database without a `users` table has none.
+pub async fn any_user(db: &Db) -> Result<bool, DbError> {
+    if !db.has_table("users").await? {
+        return Ok(false);
+    }
+    let conn = db.conn();
+    let statement =
+        Statement::from_string(conn.get_database_backend(), "SELECT 1 FROM users LIMIT 1");
+    let row = conn.query_one_raw(statement).await;
+    Ok(row.map_err(DbError::Query)?.is_some())
+}
 
 const SETUP_DONE: &str = "setup already completed";
 /// `AdminUsersLive.role_update_error/1`.

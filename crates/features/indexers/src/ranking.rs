@@ -241,7 +241,8 @@ fn dedup_key(result: &SearchResult) -> Key {
     }
 }
 
-fn extract_hash(url: &str) -> Option<String> {
+/// The info hash a magnet link, or the id of a withheld one, names.
+pub(crate) fn extract_hash(url: &str) -> Option<String> {
     let re = HASH_RE.as_ref()?;
     re.captures(url)
         .and_then(|caps| caps.get(1))
@@ -665,7 +666,7 @@ fn reject_invalid_releases(results: Vec<SearchResult>) -> Vec<SearchResult> {
         .filter(|result| match validate_release(&result.title) {
             Ok(()) => true,
             Err(reason) => {
-                tracing::warn!(
+                tracing::info!(
                     title = %result.title,
                     reason,
                     "[ReleaseRanker] Filtered out (invalid release)"

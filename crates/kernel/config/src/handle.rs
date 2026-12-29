@@ -21,6 +21,7 @@ struct Inner {
     validators: Vec<ConfigValidator>,
     /// Serializes reloads, so a slower, older read never replaces a newer one.
     reload: tokio::sync::Mutex<()>,
+    writes: tokio::sync::Mutex<()>,
 }
 
 impl ConfigHandle {
@@ -39,6 +40,7 @@ impl ConfigHandle {
                 opts,
                 validators,
                 reload: tokio::sync::Mutex::new(()),
+                writes: tokio::sync::Mutex::new(()),
             }),
         }
     }
@@ -47,13 +49,22 @@ impl ConfigHandle {
         self.inner.config.load_full()
     }
 
+    /// Held by a settings write from before it changes a stored row until the
+    /// reload that follows, and the undo when that fails, are done: an undo
+    /// must not erase another write. [`reload`](Self::reload) does not take it.
+    pub async fn lock_writes(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.inner.writes.lock().await
+    }
+
     /// Re-reads every layer and swaps the result in. The kernel `server`
     /// section and every slice validator must still pass; on any error the
-    /// previous config stays. Reloads run one at a time.
+    /// previous config stays. The port stays the one bound at boot, which a
+    /// changed YAML file does not move. Reloads run one at a time.
     pub async fn reload(&self, db: &Db) -> Result<(), ConfigError> {
         let _guard = self.inner.reload.lock().await;
-        let config = load_with_validators(&self.inner.opts, db, &self.inner.validators).await?;
+        let mut config = load_with_validators(&self.inner.opts, db, &self.inner.validators).await?;
         config.section::<ServerConfig>()?;
+        config.keep_boot_keys::<ServerConfig>(&self.current());
         self.inner.config.store(Arc::new(config));
         Ok(())
     }

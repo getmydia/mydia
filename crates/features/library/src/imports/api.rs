@@ -27,6 +27,7 @@ use super::review::{
     GroupMatchInput, ImportCandidateGroupView, ImportCandidateView, ImportMembers,
     LibraryImportCounts, QueueApplyResult, QueueDeleteResult, QueueRematchResult, ReviewBand,
 };
+use super::run_files::{ImportedTitle, ImportedTitles};
 use super::runs::{ImportMode, ImportPhase, ImportRunView, ImportStatus};
 use crate::{Library, LibraryError};
 
@@ -37,6 +38,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/import/runs/last", get(last_run))
         .route("/import/runs/{id}", get(get_run))
         .route("/import/runs/{id}/stop", post(stop_run))
+        .route("/import/runs/{id}/titles", get(run_titles))
         .route("/import/clear", post(clear))
         .route("/import/libraries", get(library_counts))
         .route("/import/pending", get(pending_count))
@@ -73,6 +75,7 @@ pub(crate) fn routes() -> Router<AppState> {
         active_runs,
         last_run,
         get_run,
+        run_titles,
         start_run,
         stop_run,
         clear,
@@ -102,6 +105,8 @@ pub(crate) fn routes() -> Router<AppState> {
         ImportMode,
         ImportStatus,
         ImportPhase,
+        ImportedTitle,
+        ImportedTitles,
         ImportCandidateView,
         ImportCandidateGroupView,
         CandidatePage,
@@ -212,6 +217,14 @@ pub(crate) struct RunsParams {
 #[into_params(parameter_in = Query)]
 pub(crate) struct RunListParams {
     library_path_id: String,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct RunTitlesParams {
+    offset: Option<usize>,
+    /// 20 by default, at most 200.
+    limit: Option<usize>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -377,6 +390,33 @@ pub(crate) async fn get_run(
 ) -> Result<Json<ImportRunView>, ApiError> {
     let id = parse_uuid_param(&id, "id")?;
     Ok(Json(library(&state).get_import_run(&p, id).await?))
+}
+
+/// The movies and shows an import run added files to on its own, by title.
+#[utoipa::path(
+    get,
+    path = "/import/runs/{id}/titles",
+    operation_id = "library_list_import_run_titles",
+    tag = "library",
+    params(("id" = String, Path, description = "Import run id"), RunTitlesParams),
+    responses(
+        (status = 200, description = "A page of titles", body = ImportedTitles),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "May not import media"),
+        (status = 404, description = "No such run")
+    )
+)]
+pub(crate) async fn run_titles(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+    Query(params): Query<RunTitlesParams>,
+) -> Result<Json<ImportedTitles>, ApiError> {
+    let id = parse_uuid_param(&id, "id")?;
+    let page = library(&state)
+        .import_run_titles(&p, id, params.offset.unwrap_or(0), params.limit)
+        .await?;
+    Ok(Json(page))
 }
 
 /// Starts an import run for a library path and enqueues `Mydia.Jobs.ImportRun`.

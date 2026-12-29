@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { ApiFailure } from "../accounts/adminUi";
@@ -202,6 +203,12 @@ export function listInstalled() {
   return unwrap(api.GET(BASE));
 }
 
+/** The installed plugins; admins only. */
+export const installedPluginsQuery = queryOptions({
+  queryKey: pluginsKeys.installed,
+  queryFn: listInstalled,
+});
+
 export function getInstalled(slug: string) {
   return unwrap(api.GET(`${BASE}/{slug}`, { params: { path: { slug } } }));
 }
@@ -236,9 +243,20 @@ export function putCeilings(slug: string, ceilings: Record<string, unknown>) {
   );
 }
 
-export function browseStore() {
+function browseStore() {
   return unwrap(api.GET(`${BASE}/store`));
 }
+
+/**
+ * What the sources offer. Every read makes the server contact each source, so
+ * an answer is kept for a while and coming back to the window asks nothing.
+ */
+export const storeQuery = queryOptions({
+  queryKey: pluginsKeys.store,
+  queryFn: browseStore,
+  staleTime: 5 * 60_000,
+  refetchOnWindowFocus: false,
+});
 
 export function listSources() {
   return unwrap(api.GET(`${BASE}/sources`));

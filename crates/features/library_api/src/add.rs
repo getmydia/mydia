@@ -13,7 +13,10 @@ use mydia_http::AppState;
 use mydia_jobs::Jobs;
 use mydia_library::add::{AddFieldError, AddMediaError, AddMediaInput, AddMediaOutcome};
 use mydia_library::add_defaults::AddDefaultsOptions;
+use mydia_library::maintenance::reclassify::classify;
 use mydia_library::{Library, LibraryError};
+use mydia_metadata::content_rating::min_age;
+use mydia_metadata::remote_filter;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -131,6 +134,9 @@ pub struct AddTvShowRequest {
     pub episodes_inline: bool,
 }
 
+/// Elixir's refusal of a title outside the caller's content restrictions.
+pub(crate) const RESTRICTED: &str = "This title is outside what your account is allowed to access.";
+
 /// What an add did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddOutcome {
@@ -138,6 +144,8 @@ pub enum AddOutcome {
     Created(Uuid),
     /// An item with one of the same provider ids already existed.
     AlreadyInLibrary(Uuid),
+    /// The title is outside the caller's content restrictions.
+    Restricted,
     /// Expected failures, reported as `userErrors` in the payload.
     Failed(Vec<AddUserError>),
 }
@@ -218,6 +226,31 @@ fn content_rating_for(input: &AddMediaInput) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// `Media.ItemWrites.authorize_write/2`: a restricted account may not pull a
+/// title it is not allowed to see into the library.
+fn may_add(principal: &Principal, input: &AddMediaInput) -> bool {
+    if principal.is_admin() || principal.restrictions.is_unrestricted() {
+        return true;
+    }
+    let category = classify(&input.media_type, input.metadata_json.as_deref());
+    let age = min_age(content_rating_for(input).as_deref());
+    remote_filter::allowed(Some(category), age, &principal.restrictions)
+}
+
+/// The answer for a title the library has already. One the caller may not see
+/// (its stored category or rating differs from the provider's) is not named.
+async fn already_in(
+    library: &Library,
+    principal: &Principal,
+    id: Uuid,
+) -> Result<AddOutcome, LibraryError> {
+    match library.item_for(principal, id).await {
+        Ok(_) => Ok(AddOutcome::AlreadyInLibrary(id)),
+        Err(LibraryError::NotFound) => Ok(AddOutcome::Restricted),
+        Err(error) => Err(error),
+    }
+}
+
 /// `id` when it is a library path `media_type` may be filed in.
 async fn usable_library_path(
     library: &Library,
@@ -286,6 +319,9 @@ pub async fn add_movie(
             .as_deref()
             .and_then(|id| Uuid::parse_str(id).ok());
     }
+    if !may_add(principal, &resolved) {
+        return Ok(AddOutcome::Restricted);
+    }
     let rating = content_rating_for(&resolved);
     let search_now = defaults.search_on_add;
     match library.add_media(resolved).await {
@@ -300,7 +336,7 @@ pub async fn add_movie(
             }
             Ok(AddOutcome::Created(id))
         }
-        Ok(AddMediaOutcome::AlreadyInLibrary(id)) => Ok(AddOutcome::AlreadyInLibrary(id)),
+        Ok(AddMediaOutcome::AlreadyInLibrary(id)) => already_in(&library, principal, id).await,
         Err(AddMediaError::Validation(errors)) => Ok(AddOutcome::Failed(add_field_errors(errors))),
         Err(AddMediaError::Library(error)) => Err(error),
     }
@@ -379,6 +415,9 @@ pub async fn add_tv_show(
             .as_deref()
             .and_then(|id| Uuid::parse_str(id).ok());
     }
+    if !may_add(principal, &resolved) {
+        return Ok(AddOutcome::Restricted);
+    }
     let rating = content_rating_for(&resolved);
     let search_now = defaults.search_on_add;
     let season_mode = defaults.season_monitoring.clone();
@@ -395,7 +434,7 @@ pub async fn add_tv_show(
             queue_episode_fetch(state, &library, id, &season_mode, search_now).await;
             Ok(AddOutcome::Created(id))
         }
-        Ok(AddMediaOutcome::AlreadyInLibrary(id)) => Ok(AddOutcome::AlreadyInLibrary(id)),
+        Ok(AddMediaOutcome::AlreadyInLibrary(id)) => already_in(&library, principal, id).await,
         Err(AddMediaError::Validation(errors)) => Ok(AddOutcome::Failed(add_field_errors(errors))),
         Err(AddMediaError::Library(error)) => Err(error),
     }
@@ -449,11 +488,7 @@ async fn store_content_rating(library: &Library, id: Uuid, rating: Option<&str>,
         return;
     };
     if let Err(error) = library
-        .set_content_rating(
-            id,
-            rating,
-            mydia_metadata::content_rating::min_age(Some(rating)),
-        )
+        .set_content_rating(id, rating, min_age(Some(rating)))
         .await
     {
         tracing::warn!(

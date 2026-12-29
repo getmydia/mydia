@@ -15,7 +15,7 @@ use chrono::TimeDelta;
 use common::{Env, closed_port};
 use mydia_core::auth::{MediaPermission, Principal};
 use mydia_db::harness::backends;
-use mydia_http::auth::{Authenticator, Credentials};
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_remote_access::{DeviceError, Devices, Paired};
 use serde_json::json;
@@ -45,7 +45,7 @@ const NODE_ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef012345678
 #[tokio::test]
 async fn register_node_requires_device_claim() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let (alice, bob) = (env.user().await, env.user().await);
         let device = pair(&env, &alice, "Phone").await.device_id;
 
@@ -103,7 +103,7 @@ async fn register_node_requires_device_claim() {
 #[tokio::test]
 async fn list_revoke_delete_and_clear_inactive() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let (alice, bob) = (env.user().await, env.user().await);
         let old = pair(&env, &alice, "Old").await.device_id;
         env.clock.advance(TimeDelta::seconds(1000));
@@ -159,7 +159,7 @@ async fn list_revoke_delete_and_clear_inactive() {
 #[tokio::test]
 async fn revoked_device_tokens_refused() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let alice = env.user().await;
         let paired = pair(&env, &alice, "Phone").await;
         let auth: Arc<dyn Authenticator> = env.state.services.get::<dyn Authenticator>().unwrap();
@@ -190,6 +190,18 @@ async fn revoked_device_tokens_refused() {
             auth.media_token(&paired.media_token, MediaPermission::Stream)
                 .await,
             Err(MediaAuthFailure::DeviceRevoked)
+        ));
+        assert!(matches!(
+            auth.authenticate(&creds).await,
+            Err(AuthFailure::InvalidToken)
+        ));
+        devices(&env)
+            .delete(&alice, paired.device_id)
+            .await
+            .unwrap();
+        assert!(matches!(
+            auth.authenticate(&creds).await,
+            Err(AuthFailure::InvalidToken)
         ));
     }
 }

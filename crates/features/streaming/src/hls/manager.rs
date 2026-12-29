@@ -29,6 +29,7 @@ use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
 };
 use serde::Serialize;
+use tokio::sync::oneshot;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
@@ -206,6 +207,11 @@ impl Event for SessionEnded {
     }
 }
 
+/// HLS sessions one user may have at once. Each runs an ffmpeg, and an idle
+/// one lives for 30 minutes, so without a limit one account (or one media
+/// token) could start an encoder for every file it can see.
+pub const MAX_USER_SESSIONS: usize = 8;
+
 type Key = (Uuid, Uuid);
 type Gate = tokio::sync::Mutex<()>;
 
@@ -228,7 +234,7 @@ pub struct HlsManager {
     timeouts: Timeouts,
     registry: Mutex<Registry>,
     gates: Mutex<HashMap<Key, Weak<Gate>>>,
-    /// Revoked sessions still being torn down.
+    /// Revoked, refused and excess sessions still being torn down.
     teardowns: Mutex<JoinSet<()>>,
 }
 
@@ -308,8 +314,21 @@ impl HlsManager {
         file: &PlayableFile,
         opts: SessionOpts,
     ) -> Result<SessionInfo, StreamingError> {
+        self.start_if(p, file, opts, std::future::ready(true)).await
+    }
+
+    /// [`Self::start`], ending the session again when `allowed`, awaited once
+    /// it is registered, is false. That happens even when the caller has gone
+    /// away, and before the start ends any other session of the user.
+    pub(crate) async fn start_if(
+        self: &Arc<Self>,
+        p: &Principal,
+        file: &PlayableFile,
+        opts: SessionOpts,
+        allowed: impl Future<Output = bool> + Send + 'static,
+    ) -> Result<SessionInfo, StreamingError> {
         let (this, user_id, file) = (Arc::clone(self), p.user_id, file.clone());
-        detached(async move { this.start_or_reuse(user_id, file, opts).await }).await?
+        detached(async move { this.start_or_reuse(user_id, file, opts, allowed).await }).await?
     }
 
     async fn start_or_reuse(
@@ -317,6 +336,7 @@ impl HlsManager {
         user_id: Uuid,
         file: PlayableFile,
         opts: SessionOpts,
+        allowed: impl Future<Output = bool> + Send,
     ) -> Result<SessionInfo, StreamingError> {
         let key = (file.id, user_id);
         let gate = self.gate(key);
@@ -332,20 +352,66 @@ impl HlsManager {
         if let Some(existing) = existing {
             if !existing.closed() && matches(&existing, &opts) {
                 existing.touch();
+                self.end_unless(&existing, allowed).await?;
                 return Ok(info(&existing, false));
             }
             tracing::info!(session_id = %existing.id, "replacing an HLS session that cannot serve the request");
             self.end_session(&existing).await;
         }
+        // One new session per user at a time (always taken after the file's
+        // gate), so a burst of starts cannot run more encoders than the limit
+        // allows before the first excess one is ended.
+        let user_gate = self.gate((Uuid::nil(), user_id));
+        let _starting = user_gate.lock().await;
         let session = self.launch(user_id, file, opts).await?;
         {
             let mut registry = lock(&self.registry);
             registry.by_key.insert(key, session.id);
             registry.by_id.insert(session.id, Arc::clone(&session));
         }
+        self.end_unless(&session, allowed).await?;
+        self.end_excess(user_id, session.id).await;
         self.events.publish(SessionStarted { id: session.id });
         crate::playback::publish_started(&self.events, user_id, &session.file);
         Ok(info(&session, true))
+    }
+
+    /// Ends `session` and refuses the start when `allowed` is false.
+    async fn end_unless(
+        self: &Arc<Self>,
+        session: &Arc<HlsSession>,
+        allowed: impl Future<Output = bool> + Send,
+    ) -> Result<(), StreamingError> {
+        if allowed.await {
+            return Ok(());
+        }
+        let _ = self.spawn_teardown(session).await;
+        Err(StreamingError::MediaFileNotFound)
+    }
+
+    /// Ends the user's least recently used sessions over
+    /// [`MAX_USER_SESSIONS`], never `newest`.
+    async fn end_excess(self: &Arc<Self>, user_id: Uuid, newest: Uuid) {
+        let mut others: Vec<Arc<HlsSession>> = lock(&self.registry)
+            .by_id
+            .values()
+            .filter(|s| s.user_id == user_id && s.id != newest)
+            .cloned()
+            .collect();
+        others.sort_by_key(|s| s.idle_for());
+        let excess = others.split_off(others.len().min(MAX_USER_SESSIONS - 1));
+        // Unregistered before the first teardown is awaited, so no request
+        // is handed a session that is about to end.
+        let ending: Vec<_> = excess
+            .iter()
+            .map(|session| {
+                tracing::info!(session_id = %session.id, %user_id, "ending an HLS session: the user has too many");
+                self.spawn_teardown(session)
+            })
+            .collect();
+        for ended in ending {
+            let _ = ended.await;
+        }
     }
 
     /// Builds a session: its directory, plan, job row and first encoder.
@@ -558,6 +624,13 @@ impl HlsManager {
         out
     }
 
+    /// How many sessions run in `mode`, for the metrics.
+    pub(crate) fn count(&self, mode: HlsMode) -> u64 {
+        let registry = lock(&self.registry);
+        let running = registry.by_id.values().filter(|s| s.opts.mode == mode);
+        running.map(|_| 1).sum()
+    }
+
     /// What `name` means inside the caller's session `sid`
     /// (`SessionFiles.resolve/3`), heartbeating it. `index.m3u8` is the
     /// FULL playlist, or ffmpeg's once it exists (waiting up to `wait`);
@@ -729,16 +802,27 @@ impl HlsManager {
         for session in &sessions {
             if !keep(session.file.id).await {
                 tracing::info!(session_id = %session.id, "HLS session no longer allowed, terminating");
-                // Locked first: `stop_all` finds the session in the registry or
-                // its teardown here, never neither.
-                let mut teardowns = lock(&self.teardowns);
-                self.unregister(session);
-                let (this, session) = (Arc::clone(self), Arc::clone(session));
-                while teardowns.try_join_next().is_some() {}
-                teardowns.spawn(async move { this.end_session(&session).await });
+                drop(self.spawn_teardown(session));
                 ended += 1;
             }
         }
+        ended
+    }
+
+    /// Unregisters `session` and ends it in a task that [`Self::stop_all`]
+    /// waits for. The receiver resolves once it has ended.
+    fn spawn_teardown(self: &Arc<Self>, session: &Arc<HlsSession>) -> oneshot::Receiver<()> {
+        let (done, ended) = oneshot::channel();
+        // Locked first: `stop_all` finds the session in the registry or its
+        // teardown here, never neither.
+        let mut teardowns = lock(&self.teardowns);
+        self.unregister(session);
+        let (this, session) = (Arc::clone(self), Arc::clone(session));
+        while teardowns.try_join_next().is_some() {}
+        teardowns.spawn(async move {
+            this.end_session(&session).await;
+            let _ = done.send(());
+        });
         ended
     }
 

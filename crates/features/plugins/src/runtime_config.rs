@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use mydia_config::Config;
+use mydia_config::{Config, ConfigError, Source};
 use mydia_media_servers::settings::{DeclaredMediaServer, declared_servers};
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -169,6 +169,47 @@ fn string_map(value: &Value) -> Option<Map<String, Value>> {
     value
         .as_object()
         .map(|map| map.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+}
+
+/// Refuses unusable plugin declarations at config load, as Elixir does: a
+/// plugin source without a key or over plain http, and an index URL whose key
+/// is missing or malformed (`PluginsChangeset`).
+pub fn validate_declarations(config: &Config) -> Result<(), ConfigError> {
+    let refuse = |message: String| ConfigError::Section {
+        section: "plugins".to_owned(),
+        message,
+    };
+    load_declared(config).map_err(|error| refuse(error.to_string()))?;
+    let declared = |def| {
+        let resolved = config.resolve_def(def);
+        matches!(resolved.source, Source::Env | Source::Yaml)
+    };
+    let text = |def| {
+        config
+            .resolve_def(def)
+            .value
+            .and_then(|value| value.as_str().map(|s| s.trim().to_owned()))
+            .filter(|value| !value.is_empty())
+    };
+    match text(&settings::INDEX_PUBLIC_KEY) {
+        Some(key) if declared(&settings::INDEX_PUBLIC_KEY) => {
+            crate::signature::parse_public_key(&key)
+                .map(|_| ())
+                .map_err(|_| {
+                    refuse("`plugins.index_public_key` is not a minisign public key".to_owned())
+                })
+        }
+        None if declared(&settings::INDEX_URL)
+            && text(&settings::INDEX_URL)
+                .is_some_and(|url| settings::INDEX_URL.default != Some(url.as_str())) =>
+        {
+            Err(refuse(
+                "`plugins.index_public_key` is required when `plugins.index_url` is overridden"
+                    .to_owned(),
+            ))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Reads every plugin declaration from `config` (YAML then env, env appending

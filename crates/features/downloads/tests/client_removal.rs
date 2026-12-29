@@ -24,7 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::Duration;
-use common::{ctx, make_job, spawn_router};
+use common::{ctx, make_job, rtorrent_multicall, spawn_router};
 use mydia_core::clock::Clock as _;
 use mydia_db::harness::backends;
 use mydia_db::types::UtcSeconds;
@@ -98,14 +98,6 @@ fn rtorrent_xml(inner: &str) -> Response {
         .into_response()
 }
 
-fn rtorrent_value(text: &str) -> String {
-    if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
-        format!("<value><i8>{text}</i8></value>")
-    } else {
-        format!("<value><string>{text}</string></value>")
-    }
-}
-
 async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Response {
     let text = String::from_utf8_lossy(&body).into_owned();
     let method = text
@@ -116,28 +108,34 @@ async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Respon
     match method {
         "d.multicall2" => {
             let torrent = *state.torrent.lock().unwrap();
-            let fields = [
-                "abc123".to_owned(),
-                "Movie".to_owned(),
-                torrent.state.to_string(),
-                torrent.active.to_string(),
-                torrent.complete.to_string(),
-                "0".to_owned(),
-                torrent.size_bytes.to_string(),
-                torrent.size_bytes.to_string(),
-                "0".to_owned(),
-                "0".to_owned(),
-                torrent.uploaded.to_string(),
-                torrent.ratio_milli.to_string(),
-                "/downloads".to_owned(),
-                "/downloads/Movie.mkv".to_owned(),
-                "0".to_owned(),
-                "0".to_owned(),
+            let state = torrent.state.to_string();
+            let active = torrent.active.to_string();
+            let complete = torrent.complete.to_string();
+            let size = torrent.size_bytes.to_string();
+            let uploaded = torrent.uploaded.to_string();
+            let ratio = torrent.ratio_milli.to_string();
+            let other = [
+                ("d.hash", "0F0F0F"),
+                ("d.name", "Other"),
+                ("d.state", "1"),
+                ("d.size_bytes", "9000"),
+                ("d.directory", "/downloads"),
+                ("d.base_path", "/downloads/Other"),
             ];
-            let values: String = fields.iter().map(|field| rtorrent_value(field)).collect();
-            rtorrent_xml(&format!(
-                "<array><data><value><array><data>{values}</data></array></value></data></array>"
-            ))
+            let torrent = [
+                ("d.hash", "abc123"),
+                ("d.name", "Movie"),
+                ("d.state", state.as_str()),
+                ("d.is_active", active.as_str()),
+                ("d.complete", complete.as_str()),
+                ("d.bytes_done", size.as_str()),
+                ("d.size_bytes", size.as_str()),
+                ("d.up.total", uploaded.as_str()),
+                ("d.ratio", ratio.as_str()),
+                ("d.directory", "/downloads"),
+                ("d.base_path", "/downloads/Movie.mkv"),
+            ];
+            rtorrent_xml(&rtorrent_multicall(&text, &[&other, &torrent]))
         }
         "d.erase" => {
             let id = text
@@ -592,5 +590,237 @@ async fn history_stale_snapshot_adds_only_growth_beyond_the_stored_session() {
         assert!(view.status_as_of.is_some(), "{backend:?}");
         assert_eq!(view.uploaded, 2000, "{backend:?}");
         assert_eq!(view.ratio, 2.0);
+    }
+}
+
+// ── qBittorrent share limits ───────────────────────────────────────────────
+
+#[derive(Clone)]
+struct QbitState {
+    torrent: Arc<Mutex<Value>>,
+    properties: Value,
+    deleted: Arc<Mutex<Vec<String>>>,
+}
+
+async fn spawn_qbit(mut torrent: Value) -> (String, QbitState) {
+    let properties = torrent["properties"].take();
+    let state = QbitState {
+        torrent: Arc::new(Mutex::new(torrent)),
+        properties,
+        deleted: Arc::default(),
+    };
+    let app = Router::new()
+        .route(
+            "/api/v2/torrents/info",
+            get(|State(state): State<QbitState>| async move {
+                Json(json!([state.torrent.lock().unwrap().clone()]))
+            }),
+        )
+        .route(
+            "/api/v2/torrents/properties",
+            get(|State(state): State<QbitState>| async move { Json(state.properties) }),
+        )
+        .route(
+            "/api/v2/torrents/delete",
+            post(|State(state): State<QbitState>, body: String| async move {
+                state.deleted.lock().unwrap().push(body);
+                StatusCode::OK
+            }),
+        )
+        .with_state(state.clone());
+    (spawn_router(app).await, state)
+}
+
+/// A finished torrent in `state` with no share limit, changed by `over`
+/// (`properties` is its answer to `/torrents/properties`).
+fn qbit_torrent(state: &str, over: &Value) -> Value {
+    let mut torrent = json!({
+        "hash": HASH,
+        "name": "Movie",
+        "state": state,
+        "progress": 1.0,
+        "ratio": 0.1,
+        "save_path": "/downloads",
+        "content_path": "/downloads/Movie",
+        "seeding_time": 600,
+        "max_ratio": -1,
+        "max_seeding_time": -1,
+        "max_inactive_seeding_time": -1,
+        "private": false
+    });
+    for (key, value) in over.as_object().unwrap() {
+        if value == "absent" {
+            torrent.as_object_mut().unwrap().remove(key);
+        } else {
+            torrent[key] = value.clone();
+        }
+    }
+    torrent
+}
+
+#[tokio::test]
+async fn qbittorrent_torrent_without_share_limits_is_removed_after_import() {
+    let none = json!({});
+    let terms = json!({"tracker_terms": {"private": true, "minimum_seed_time": 300}});
+    let unmet = json!({"tracker_terms": {"private": true, "minimum_seed_time": 900}});
+    let cases = [
+        (
+            "added before the import",
+            "stalledUP",
+            json!({"added_on": 1}),
+            &none,
+            true,
+        ),
+        (
+            "added again after the import",
+            "stalledUP",
+            json!({"added_on": 4_000_000_000_i64}),
+            &none,
+            false,
+        ),
+        (
+            "public before 5.0",
+            "stalledUP",
+            json!({"private": "absent", "properties": {"is_private": false}}),
+            &none,
+            true,
+        ),
+        (
+            "private before 5.0",
+            "stalledUP",
+            json!({"private": "absent", "properties": {"is_private": true}}),
+            &none,
+            false,
+        ),
+        (
+            "before 4.5.1, which does not say",
+            "stalledUP",
+            json!({"private": "absent", "properties": {}}),
+            &none,
+            false,
+        ),
+        ("no limit", "stalledUP", json!({}), &none, true),
+        ("uploading", "uploading", json!({}), &none, true),
+        ("queued", "queuedUP", json!({}), &none, true),
+        (
+            "before 4.6, without the inactive limit",
+            "stalledUP",
+            json!({"max_inactive_seeding_time": "absent"}),
+            &none,
+            true,
+        ),
+        (
+            "ratio limit",
+            "stalledUP",
+            json!({"max_ratio": 2.0}),
+            &none,
+            false,
+        ),
+        (
+            "zero ratio limit",
+            "stalledUP",
+            json!({"max_ratio": 0}),
+            &none,
+            false,
+        ),
+        (
+            "time limit",
+            "stalledUP",
+            json!({"max_seeding_time": 1440}),
+            &none,
+            false,
+        ),
+        (
+            "inactive limit",
+            "stalledUP",
+            json!({"max_inactive_seeding_time": 60}),
+            &none,
+            false,
+        ),
+        (
+            "unknown limits",
+            "stalledUP",
+            json!({"max_ratio": "absent"}),
+            &none,
+            false,
+        ),
+        ("force-started", "forcedUP", json!({}), &none, false),
+        ("checking", "checkingUP", json!({}), &none, false),
+        (
+            "private, rules unknown",
+            "stalledUP",
+            json!({"private": true}),
+            &none,
+            false,
+        ),
+        (
+            "private, rules met",
+            "stalledUP",
+            json!({"private": true}),
+            &terms,
+            true,
+        ),
+        (
+            "private, rules not met",
+            "stalledUP",
+            json!({"private": true}),
+            &unmet,
+            false,
+        ),
+        (
+            "stopped at its limit",
+            "stoppedUP",
+            json!({"max_ratio": 0.1}),
+            &none,
+            true,
+        ),
+    ];
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        for (index, (case, state, over, metadata, removed)) in cases.iter().enumerate() {
+            let (url, mock) = spawn_qbit(qbit_torrent(state, over)).await;
+            let parsed = url::Url::parse(&url).unwrap();
+            let client = service
+                .create_client_config(ClientConfigInput {
+                    name: Some(format!("qbit-{index}")),
+                    client_type: Some("qbittorrent".to_owned()),
+                    host: Some(parsed.host_str().unwrap().to_owned()),
+                    port: Some(i32::from(parsed.port().unwrap())),
+                    api_key: Some("test-key".to_owned()),
+                    remove_completed: Some(true),
+                    ..ClientConfigInput::default()
+                })
+                .await
+                .unwrap()
+                .name;
+            let row = create_download(
+                service,
+                &client,
+                &format!("{HASH}{index}"),
+                (*metadata).clone(),
+                Some(UtcSeconds::new(ctx.clock.now())),
+            )
+            .await;
+
+            let result = service.maybe_remove_after_import(&row).await.unwrap();
+            assert_eq!(
+                result == RemovalResult::Removed,
+                *removed,
+                "{case}, {backend:?}: {result:?}"
+            );
+            // The monitor's later passes decide the same.
+            if !removed {
+                assert_eq!(
+                    finish(service, &row).await,
+                    RemovalResult::StillSeeding,
+                    "{case}, {backend:?}"
+                );
+            }
+            let deleted = mock.deleted.lock().unwrap().clone();
+            assert_eq!(deleted.len(), usize::from(*removed), "{case}, {backend:?}");
+            let stored = service.get_download(row.id.0).await.unwrap().unwrap();
+            assert_eq!(stored.client_removed_at.is_some(), *removed, "{case}");
+        }
     }
 }

@@ -50,6 +50,11 @@ impl App {
         let test_db = TestDb::migrated(backend).await;
         let mut env = HashMap::from([
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+            (
+                "METADATA_RELAY_URL".to_owned(),
+                "http://127.0.0.1:9".to_owned(),
+            ),
+            ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
         ]);

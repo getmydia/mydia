@@ -26,7 +26,7 @@ when PostgreSQL is worth the extra moving part, see
 
 ## PostgreSQL
 
-For deployments requiring higher concurrency or existing PostgreSQL infrastructure. See [PostgreSQL Support](../how-to/postgresql.md) for image selection, configuration, and a Docker Compose example.
+For deployments requiring higher concurrency or existing PostgreSQL infrastructure. See [PostgreSQL Support](../how-to/postgresql.md) for configuration and a Docker Compose example.
 
 ### Version Requirements
 
@@ -35,8 +35,10 @@ For deployments requiring higher concurrency or existing PostgreSQL infrastructu
 
 ## Database Schema
 
-Mydia uses Ecto, and its migrations are the authoritative schema
-(`priv/repo/migrations/`). The tables you are most likely to care about:
+The authoritative schema is the baseline in
+[`crates/kernel/db/baseline/`](https://github.com/getmydia/mydia/tree/master/crates/kernel/db/baseline)
+plus the migrations Mydia applies at startup. The tables you are most likely to
+care about:
 
 | Table | Holds |
 |---|---|
@@ -65,7 +67,7 @@ SQLite performance is generally excellent for personal use. For very large libra
 
 - Ensure database is on fast storage (SSD)
 - Run `VACUUM` yourself if the file has grown after large deletions. Mydia never
-  vacuums, on a schedule or otherwise. Stop the container, run
+  vacuums the database file itself. Stop the container, run
   `sqlite3 /config/mydia.db 'VACUUM;'`, and start it again.
 
 See [PostgreSQL Support](../how-to/postgresql.md#performance-tuning) for PostgreSQL tuning and connection pool settings.

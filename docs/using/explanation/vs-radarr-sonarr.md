@@ -47,8 +47,8 @@ connect to a few trackers without running an indexer manager. Prowlarr and
 Jackett remain fully supported, and for most people they remain the better
 choice; see the caveat below.
 
-**Configuration is layered.** Mydia's settings come from schema defaults, a YAML
-file, environment variables, and a runtime-editable database overlay, with the
+**Configuration is layered.** Mydia's settings come from built-in defaults, a YAML
+file, a runtime-editable database overlay, and environment variables, with the
 source of each value shown in the interface. The *arr applications keep
 configuration in their own database, editable in their UI, and that is all: you
 cannot declare an instance's download clients in a Compose file and have them
@@ -83,8 +83,7 @@ matching a TRaSH setup here means writing most of the patterns yourself.
 The gap reaches partway into upgrades too. A sweep's candidate search does
 resolve custom formats and uses them to choose between several qualifying
 results, the same as any other search. But the test that decides whether a
-replacement is accepted at all, `Mydia.Upgrades.Comparator`, does not look at
-them: it scores both files through the same ordered preference lists
+replacement is accepted at all does not look at them: it scores both files through the same ordered preference lists
 everything else uses, on a single 0 to 100 quality score. An *arr upgrade
 decision can be driven by custom format scores alone; a Mydia one still
 cannot.
@@ -125,7 +124,7 @@ Useful as a summary, but the sections above are where the actual argument is.
 | **Built-in indexers** | Cardigann (experimental) | Requires Prowlarr or Jackett | Requires Prowlarr or Jackett |
 | **Multi-user and requests** | Built in (admin and guest roles) | Requires Ombi or Overseerr | Requires Ombi or Overseerr |
 | **Authentication** | Local plus OIDC/SSO built in | Local only | Local only |
-| **Layered configuration** | Defaults, YAML, env, and DB overlay | Database only | Database only |
+| **Layered configuration** | Defaults, YAML, DB overlay, and env | Database only | Database only |
 | **Library management** | Yes | Yes | Yes |
 | **Download automation** | Yes | Yes | Yes |
 | **Quality profiles** | Yes | Advanced | Advanced |
@@ -135,7 +134,7 @@ Useful as a summary, but the sections above are where the actual argument is.
 | **List import** | Experimental | Yes | Yes |
 | **Native playback** | Experimental (player app) | No | No |
 | **Remote access (p2p)** | Experimental | No | No |
-| **Technology** | Elixir, Phoenix LiveView | .NET, React | .NET, React |
+| **Technology** | Rust, React | .NET, React | .NET, React |
 | **Maturity** | Early development | Production-ready | Production-ready |
 
 ## Choosing

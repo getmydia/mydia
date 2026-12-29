@@ -8,7 +8,7 @@
 //! only boots offline when no server is up.
 
 use std::fmt;
-use std::io::{BufRead as _, Write as _};
+use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -27,6 +27,7 @@ use uuid::Uuid;
 
 use crate::admin_channel::{ChannelInstall, ChannelResult, try_install};
 use crate::database::prepare_database;
+use crate::secret_keys::{self, Missing};
 
 const VALID_ROLES: &[&str] = &["admin", "user", "readonly", "guest"];
 
@@ -114,8 +115,9 @@ fn err(args: fmt::Arguments<'_>) {
 }
 
 async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
+    let mut opts = opts.clone();
     let fail = |message: String| CliFailure::Message(message);
-    let bootstrap = load_bootstrap(opts).map_err(|e| fail(e.to_string()))?;
+    let bootstrap = load_bootstrap(&opts).map_err(|e| fail(e.to_string()))?;
     let data_root = mydia_config::data_root(&opts.env);
     mydia_config::ensure_data_root(&data_root).map_err(|error| {
         fail(format!(
@@ -126,6 +128,17 @@ async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
     let db = connect(&bootstrap.db)
         .await
         .map_err(|e| fail(e.to_string()))?;
+    // A user added before the first start needs the keys the server will use;
+    // without them the server would find a user and refuse to generate any.
+    secret_keys::prepare(
+        &db,
+        &bootstrap.server,
+        &mut opts.env,
+        &data_root,
+        Missing::Leave,
+    )
+    .await
+    .map_err(|e| fail(e.to_string()))?;
     let migrations: Vec<mydia_db::Migration> = crate::features()
         .iter()
         .flat_map(|feature| feature.migrations())
@@ -134,8 +147,8 @@ async fn boot(opts: &LoadOptions) -> Result<(Db, ConfigHandle), CliFailure> {
     prepare_database(&db, &location, &opts.env, &data_root, migrations)
         .await
         .map_err(|e| fail(e.to_string()))?;
-    let config = load(opts, &db).await.map_err(|e| fail(e.to_string()))?;
-    Ok((db, ConfigHandle::new(config, opts.clone())))
+    let config = load(&opts, &db).await.map_err(|e| fail(e.to_string()))?;
+    Ok((db, ConfigHandle::new(config, opts)))
 }
 
 /// The accounts service with the hooks the server installs: the plugin
@@ -217,10 +230,19 @@ fn print_errors(error: &mydia_accounts::AccountsError) {
     }
 }
 
+/// Reads a password without showing it when typed in a terminal, or a line of
+/// piped input.
 fn prompt_password(prompt: &str) -> Result<String, CliFailure> {
     out(format_args!("{prompt}"));
-    let mut line = String::new();
-    let _ = std::io::stdin().lock().read_line(&mut line);
+    let stdin = std::io::stdin();
+    let line = if stdin.is_terminal() {
+        rpassword::read_password()
+            .map_err(|e| CliFailure::Message(format!("cannot read the password: {e}")))?
+    } else {
+        let mut line = String::new();
+        let _ = stdin.lock().read_line(&mut line);
+        line
+    };
     let password = line.trim().to_owned();
     if password.is_empty() {
         err(format_args!("✗ Password cannot be empty"));
@@ -288,9 +310,14 @@ pub(crate) fn absolute_path(path: &Path) -> PathBuf {
 /// Runs one `mydia user` subcommand.
 pub async fn run_user_command(opts: LoadOptions, command: UserCommand) -> Result<(), CliFailure> {
     let (db, _config) = boot(&opts).await?;
-    let accounts = accounts(&db);
+    let result = user_command(&accounts(&db), command).await;
+    db.close().await;
+    result
+}
+
+async fn user_command(accounts: &Accounts, command: UserCommand) -> Result<(), CliFailure> {
     match command {
-        UserCommand::List { role } => list_users(&accounts, role).await,
+        UserCommand::List { role } => list_users(accounts, role).await,
         UserCommand::Add {
             first,
             username,
@@ -308,15 +335,15 @@ pub async fn run_user_command(opts: LoadOptions, command: UserCommand) -> Result
                 }
                 None => (None, first),
             };
-            add_user(&accounts, email, username, password, role, display_name).await
+            add_user(accounts, email, username, password, role, display_name).await
         }
-        UserCommand::Delete { identifier } => delete_user(&accounts, &identifier).await,
+        UserCommand::Delete { identifier } => delete_user(accounts, &identifier).await,
         UserCommand::ResetPassword {
             identifier,
             password,
-        } => reset_password(&accounts, &identifier, password).await,
-        UserCommand::SetRole { identifier, role } => set_role(&accounts, &identifier, &role).await,
-        UserCommand::Reset2fa { identifier } => reset_2fa(&accounts, &identifier).await,
+        } => reset_password(accounts, &identifier, password).await,
+        UserCommand::SetRole { identifier, role } => set_role(accounts, &identifier, &role).await,
+        UserCommand::Reset2fa { identifier } => reset_2fa(accounts, &identifier).await,
     }
 }
 
@@ -597,9 +624,21 @@ async fn install_plugin(
         clock: Arc::new(SystemClock),
         config,
     };
+    let result = install_offline(&ctx, manifest_map, wasm, approve, source_url).await;
+    ctx.db.close().await;
+    result
+}
+
+async fn install_offline(
+    ctx: &ProvideCtx,
+    manifest_map: serde_json::Value,
+    wasm: Vec<u8>,
+    approve: bool,
+    source_url: Option<String>,
+) -> Result<(), CliFailure> {
     let mut services = ServicesBuilder::default();
     PluginsFeature
-        .provide(&ctx, &mut services)
+        .provide(ctx, &mut services)
         .map_err(CliFailure::Message)?;
     let built = services.build();
     let service = built

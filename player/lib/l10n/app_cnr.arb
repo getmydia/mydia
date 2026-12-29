@@ -1955,10 +1955,6 @@
             }
         }
     },
-    "navAddServer": "Dodaj server",
-    "@navAddServer": {
-        "description": "Entry in the server picker that connects another server."
-    },
     "navManageServers": "Upravljaj serverima",
     "@navManageServers": {
         "description": "Entry in the server picker that opens the list of servers in Settings."
@@ -2570,14 +2566,6 @@
     "@connectionRelayDetail": {
         "description": "One-sentence detail under the Connected through a relay status in Diagnostics."
     },
-    "connectionMixedLabel": "Djelimično preko releja",
-    "@connectionMixedLabel": {
-        "description": "Short connection status: some network paths are direct and some go through a relay."
-    },
-    "connectionMixedDetail": "Neke putanje su direktne, a neke idu preko releja",
-    "@connectionMixedDetail": {
-        "description": "One-sentence detail under the Partly relayed status in Diagnostics."
-    },
     "connectionReconnectingLabel": "Ponovno povezivanje",
     "@connectionReconnectingLabel": {
         "description": "Short connection status: the peer-to-peer link dropped and the app is trying to bring it back."
@@ -2816,34 +2804,6 @@
     "commonOffline": "Van mreže",
     "@commonOffline": {
         "description": "Short status for a server that cannot be reached right now."
-    },
-    "sourcesAddTitle": "Dodaj server",
-    "@sourcesAddTitle": {
-        "description": "Title of the screen that lists the kinds of server the viewer can add."
-    },
-    "sourcesAddPlexSubtitle": "Prijavite se putem Plex naloga",
-    "@sourcesAddPlexSubtitle": {
-        "description": "Subtitle under Plex in the list of server kinds to add. Plex is a product name."
-    },
-    "sourcesAddJellyfinSubtitle": "Prijavite se pomoću Quick Connect-a ili lozinke",
-    "@sourcesAddJellyfinSubtitle": {
-        "description": "Subtitle under Jellyfin in the list of server kinds to add. Quick Connect is Jellyfin's feature for approving a sign-in from another device."
-    },
-    "sourcesAddStashSubtitle": "Povežite se pomoću adrese servera",
-    "@sourcesAddStashSubtitle": {
-        "description": "Subtitle under Stash in the list of server kinds to add. Stash is a product name."
-    },
-    "sourcesAddMydiaShared": "Dodajte server prijatelja ili člana porodice",
-    "@sourcesAddMydiaShared": {
-        "description": "Subtitle under Mydia when the viewer already has a Mydia server and can add somebody else's."
-    },
-    "sourcesAddMydiaSignIn": "Prijavite se na Mydia server",
-    "@sourcesAddMydiaSignIn": {
-        "description": "Subtitle under Mydia when the viewer has no Mydia server yet."
-    },
-    "sourcesConnectOtherServer": "Umjesto toga povežite drugi server",
-    "@sourcesConnectOtherServer": {
-        "description": "Button under the Mydia login form for someone who has no Mydia server but has a Plex, Jellyfin or Stash one."
     },
     "sourcesRemoveAccountTitle": "Ukloniti ovaj nalog?",
     "@sourcesRemoveAccountTitle": {
@@ -3090,14 +3050,6 @@
     "@sourcesAddFolderTitle": {
         "description": "Title of the Add server entry that adds a folder on this computer as a files library."
     },
-    "sourcesAddFolderSubtitle": "Filmovi i serije u fascikli na ovom računaru",
-    "@sourcesAddFolderSubtitle": {
-        "description": "Subtitle of the Folder entry on the Add server screen."
-    },
-    "sourcesAddWebDavSubtitle": "Dijeljena fascikla na NAS uređaju ili fajl serveru",
-    "@sourcesAddWebDavSubtitle": {
-        "description": "Subtitle of the WebDAV entry on the Add server screen. WebDAV is a protocol name and is not translated."
-    },
     "filesExperimentalNotice": "Biblioteke zasnovane na fasciklama i WebDAV-u su u veoma eksperimentalnoj fazi. Očekujte sitne nedostatke prilikom skeniranja, uparivanja i reprodukcije i prijavite sve što ne radi kako treba.",
     "@filesExperimentalNotice": {
         "description": "Notice at the top of the Add folder and Add WebDAV screens, warning that files libraries are an experimental feature. WebDAV is a protocol name and is not translated."
@@ -3194,10 +3146,6 @@
     "@filesWebDavSaveFailed": {
         "description": "Error shown when the WebDAV share answered but could not be saved on this device."
     },
-    "sourcesAddSmbSubtitle": "Dijeljena fascikla na NAS uređaju, PC-u ili Mac-u na vašoj mreži",
-    "@sourcesAddSmbSubtitle": {
-        "description": "Subtitle of the SMB entry on the Add server screen. SMB is a protocol name and is not translated."
-    },
     "filesSmbTitle": "Poveži SMB dijeljeni resurs",
     "@filesSmbTitle": {
         "description": "Title of the screen that connects an SMB share as a files library. SMB is a protocol name and is not translated."
@@ -3285,10 +3233,6 @@
     "filesSmbSaveFailed": "Nije moguće sačuvati ovaj dijeljeni resurs na ovom uređaju.",
     "@filesSmbSaveFailed": {
         "description": "Error shown when the SMB share answered but could not be saved on this device."
-    },
-    "sourcesAddS3Subtitle": "Amazon S3, Backblaze B2, Cloudflare R2, Wasabi ili sopstveni server",
-    "@sourcesAddS3Subtitle": {
-        "description": "Subtitle of the S3 entry on the Add server screen. S3 and the provider names are brand names and are not translated."
     },
     "filesS3Title": "Poveži S3 bucket",
     "@filesS3Title": {
@@ -4184,10 +4128,6 @@
     "downloadsSettingsCleanupPolicy": "Pravila čišćenja",
     "@downloadsSettingsCleanupPolicy": {
         "description": "Label of the dropdown that picks which downloads auto cleanup deletes first."
-    },
-    "downloadsSettingsCleanUpNow": "Očisti odmah",
-    "@downloadsSettingsCleanUpNow": {
-        "description": "Button in storage settings that deletes all downloaded media after a confirmation."
     },
     "playerLoadFailed": "Učitavanje videa nije uspjelo",
     "@playerLoadFailed": {
@@ -5425,33 +5365,9 @@
             }
         }
     },
-    "pairedDevicesShowCodeButton": "Prikaži kod za uparivanje",
-    "@pairedDevicesShowCodeButton": {
-        "description": "Button to generate and display a pairing code."
-    },
     "pairedDevicesCancelOfferButton": "Otkaži",
     "@pairedDevicesCancelOfferButton": {
         "description": "Button to cancel an active pairing offer."
-    },
-    "pairedDevicesActiveOfferInstructions": "Unesite ovaj kod na drugom uređaju ili skenirajte QR kod:",
-    "@pairedDevicesActiveOfferInstructions": {
-        "description": "Instructions shown above active pairing code and QR code."
-    },
-    "pairedDevicesCodeInputLabel": "Kod za uparivanje",
-    "@pairedDevicesCodeInputLabel": {
-        "description": "Label for the pairing code input field."
-    },
-    "pairedDevicesSubmitCodeButton": "Sinhronizacija",
-    "@pairedDevicesSubmitCodeButton": {
-        "description": "Button beside the code field that submits the code and joins this device to the other device's sync group."
-    },
-    "pairedDevicesShowSteps": "Otvorite Mydia plejer na drugom uređaju, idite na Serveri i uređaji i izaberite Unesi kod sa drugog uređaja.",
-    "@pairedDevicesShowSteps": {
-        "description": "Instruction at the top of the sheet that shows this device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Enter code from other device' is the button label (connectionsEnterCode); use the same words as those translations."
-    },
-    "pairedDevicesEnterSteps": "Na drugom uređaju otvorite Serveri i uređaji i izaberite Prikaži kod na ovom uređaju. Zatim unesite taj kod ovdje.",
-    "@pairedDevicesEnterSteps": {
-        "description": "Instruction at the top of the sheet where the viewer types or scans another device's code. 'Servers & devices' is the screen title (connectionsTitle) and 'Show code on this device' is the button label (connectionsShowCode); use the same words as those translations."
     },
     "pairedDevicesScanQrButton": "Skeniraj QR kod",
     "@pairedDevicesScanQrButton": {
@@ -5460,51 +5376,6 @@
     "pairedDevicesSyncNowButton": "Sinhronizuj odmah",
     "@pairedDevicesSyncNowButton": {
         "description": "Button to trigger immediate sync with paired devices."
-    },
-    "pairedDevicesLeaveGroupButton": "Napusti grupu za sinhronizaciju",
-    "@pairedDevicesLeaveGroupButton": {
-        "description": "Button to leave the current peer sync group."
-    },
-    "pairedDevicesLeaveGroupConfirmTitle": "Napustiti grupu za sinhronizaciju?",
-    "@pairedDevicesLeaveGroupConfirmTitle": {
-        "description": "Title of the dialog confirming leaving the sync group."
-    },
-    "pairedDevicesLeaveGroupConfirmBody": "Ovaj uređaj će prestati da sinhronizuje status gledanja i PIN kodove sa drugim uparenim uređajima.",
-    "@pairedDevicesLeaveGroupConfirmBody": {
-        "description": "Body text of the dialog confirming leaving the sync group."
-    },
-    "pairedDevicesRemovePeerButton": "Ukloni",
-    "@pairedDevicesRemovePeerButton": {
-        "description": "Tooltip or label for removing a paired peer device."
-    },
-    "pairedDevicesConnectedToast": "Sinhronizovano sa {deviceName}",
-    "@pairedDevicesConnectedToast": {
-        "description": "Toast when another Mydia Player joins this device's sync group, or this device joins another's.",
-        "placeholders": {
-            "deviceName": {
-                "type": "String"
-            }
-        }
-    },
-    "pairedDevicesPairedToast": "Uređaj je sinhronizovan",
-    "@pairedDevicesPairedToast": {
-        "description": "Toast on the joining device when pairing succeeds before the other device's name is known."
-    },
-    "pairedDevicesPairingFailed": "Uparivanje nije uspjelo",
-    "@pairedDevicesPairingFailed": {
-        "description": "Error message when pairing with a code or QR fails."
-    },
-    "pairedDevicesOfferFailed": "Nije moguće pokrenuti uparivanje. Provjerite vezu i pokušajte ponovo.",
-    "@pairedDevicesOfferFailed": {
-        "description": "Error message when this device cannot start offering a pairing code and QR code."
-    },
-    "pairedDevicesQrOnlyInstructions": "Kod za uparivanje trenutno nije dostupan. Skenirajte ovaj QR kod na drugom uređaju:",
-    "@pairedDevicesQrOnlyInstructions": {
-        "description": "Instructions shown above the QR code alone, when the pairing code could not be published and can only be used through the QR code."
-    },
-    "pairedDevicesListSection": "Upareni uređaji",
-    "@pairedDevicesListSection": {
-        "description": "Section header for the list of paired devices."
     },
     "connectionsEyebrow": "Vaše podešavanje",
     "@connectionsEyebrow": {
@@ -5526,19 +5397,6 @@
             }
         }
     },
-    "connectionsSyncedWith": "{count, plural, one{Sinhronizovano sa {count} uređajem} few{Sinhronizovano sa {count} uređaja} other{Sinhronizovano sa {count} uređaja}}",
-    "@connectionsSyncedWith": {
-        "description": "Footer of the Servers & devices card: how many other devices this one syncs watch progress with.",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "connectionsNotPaired": "Nije upareno",
-    "@connectionsNotPaired": {
-        "description": "Footer of the Servers & devices card when this device is not paired with any other device."
-    },
     "connectionsShowCode": "Prikaži kod na ovom uređaju",
     "@connectionsShowCode": {
         "description": "Button that opens the pair device sheet in show mode, to display this device's pairing code and QR code."
@@ -5546,18 +5404,6 @@
     "connectionsEnterCode": "Unesi kod sa drugog uređaja",
     "@connectionsEnterCode": {
         "description": "Button that opens the pair device sheet in enter mode, to type or scan the code another device shows."
-    },
-    "connectionsEmptyFooter": "Dodajte svoje ostale servere i sinhronizujte napredak između uređaja",
-    "@connectionsEmptyFooter": {
-        "description": "Footer of the Servers & devices card when there are no servers and no paired devices."
-    },
-    "connectionsAddServerGhost": "Dodaj server",
-    "@connectionsAddServerGhost": {
-        "description": "Label under the dashed placeholder node in the Servers & devices diagram when no server is saved."
-    },
-    "connectionsPairDeviceGhost": "Sinhronizuj uređaj",
-    "@connectionsPairDeviceGhost": {
-        "description": "Label under the dashed placeholder node in the Servers & devices diagram when no device is paired."
     },
     "connectionsMoreNodes": "+{count}",
     "@connectionsMoreNodes": {
@@ -5641,30 +5487,6 @@
             }
         }
     },
-    "connectionsDevicesHint": "Napredak gledanja se sinhronizuje između ovih uređaja",
-    "@connectionsDevicesHint": {
-        "description": "Hint beside the Paired devices header on the Servers & devices screen."
-    },
-    "connectionsPairCta": "Sinhronizuj drugi Mydia plejer",
-    "@connectionsPairCta": {
-        "description": "Title of the card on the Servers & devices screen that invites the viewer to link Mydia Player on another phone, TV or computer, so watch progress and pins sync between them. Also the title of the sheet those buttons open. Not casting, and not adding a server."
-    },
-    "connectionsPairCtaBody": "Održava napredak gledanja i PIN kodove usklađenim na vašem telefonu, TV-u i računaru za Plex, Jellyfin, Stash i Fajlove. Nije potrebno za Mydia servere jer oni to rade samostalno.",
-    "@connectionsPairCtaBody": {
-        "description": "Body of the Sync another Mydia Player card, above its two buttons (show a code on this device, or enter the code another device shows). Says pairing is only for servers other than Mydia, because a Mydia server already keeps progress in step across devices."
-    },
-    "connectionsMydiaServers": "Mydia serveri",
-    "@connectionsMydiaServers": {
-        "description": "Header of the first section on the Servers & devices screen, listing the saved Mydia servers. Mydia is a product name and stays untranslated."
-    },
-    "connectionsMydiaServersHint": "Preporučeno. Vaš napredak vas prati na svakom uređaju na koji se prijavite.",
-    "@connectionsMydiaServersHint": {
-        "description": "Hint under the Mydia servers header on the Servers & devices screen: a Mydia server is the preferred way to use the player, because it keeps watch progress in step across devices without pairing."
-    },
-    "connectionsOtherServers": "Ostali serveri",
-    "@connectionsOtherServers": {
-        "description": "Header of the section on the Servers & devices screen listing saved servers that are not Mydia (Plex, Jellyfin, Stash, Files)."
-    },
     "connectionsAddMydiaServerGhost": "Dodaj Mydia server",
     "@connectionsAddMydiaServerGhost": {
         "description": "Placeholder card in the Mydia servers section of the Servers & devices screen when no Mydia server is saved. Tapping it opens the Mydia sign-in form."
@@ -5693,14 +5515,6 @@
                 "type": "int"
             }
         }
-    },
-    "connectionsLeaveGroup": "Napusti grupu za sinhronizaciju",
-    "@connectionsLeaveGroup": {
-        "description": "Footer link on the Servers & devices screen that stops syncing watch progress with the paired devices, after a confirmation."
-    },
-    "backupSectionTitle": "Rezervna kopija i sinhronizacija",
-    "@backupSectionTitle": {
-        "description": "Header of the end-to-end encrypted cloud backup section on the Servers & devices screen."
     },
     "backupSectionHint": "Šifrovano na ovom uređaju. Samo vaši uređaji i vaš ključ za oporavak mogu da pročitaju ove podatke.",
     "@backupSectionHint": {
@@ -5750,10 +5564,6 @@
     "backupRemoved": "Ovaj uređaj je uklonjen iz rezervne kopije. Njegovi podaci su i dalje ovdje.",
     "@backupRemoved": {
         "description": "Shown when another device removed this one from the cloud backup or deleted the backup."
-    },
-    "backupJoinedNotice": "Rezervna kopija ovog uređaja je sada povezana sa vašom grupom",
-    "@backupJoinedNotice": {
-        "description": "One-time notice after pairing added this device to the group's cloud backup."
     },
     "backupJoinedNoticeOpen": "Prikaži",
     "@backupJoinedNoticeOpen": {
@@ -5831,10 +5641,6 @@
     "@backupRegenerateConfirmBody": {
         "description": "Body of the confirmation before replacing the backup recovery key."
     },
-    "backupNoKeyOnDevice": "Ovaj uređaj se pridružio putem uparivanja, pa ne čuva ključ za oporavak. Ako ste ga izgubili, generišite novi ovdje.",
-    "@backupNoKeyOnDevice": {
-        "description": "Shown instead of 'Show recovery key' on a device that joined the backup by pairing."
-    },
     "backupKeyMismatch": "Ključ za oporavak na ovom uređaju više ne važi. Zamijenjen je na drugom uređaju.",
     "@backupKeyMismatch": {
         "description": "Warning that the recovery key this device keeps is no longer the backup's key."
@@ -5883,17 +5689,9 @@
     "@backupVaultChoiceTitle": {
         "description": "Title of the dialog shown when a device that already had its own backup joins a group with another one."
     },
-    "backupVaultChoiceBody": "Ovaj uređaj je imao sopstvenu rezervnu kopiju kada se pridružio vašoj grupi. Njegovi podaci u svakom slučaju ostaju na njemu.",
-    "@backupVaultChoiceBody": {
-        "description": "Body of the dialog that asks which of two backups this device keeps."
-    },
     "backupVaultChoiceKeepCurrent": "Zadrži rezervnu kopiju ovog uređaja",
     "@backupVaultChoiceKeepCurrent": {
         "description": "Choice that keeps the backup this device already had."
-    },
-    "backupVaultChoiceSwitch": "Prebaci se na rezervnu kopiju grupe",
-    "@backupVaultChoiceSwitch": {
-        "description": "Choice that moves this device into its group's backup."
     },
     "backupVaultChoicePending": "Ovaj uređaj se nalazi u dvije rezervne kopije",
     "@backupVaultChoicePending": {
@@ -5938,10 +5736,6 @@
     "backupRestoreTitle": "Vrati iz rezervne kopije",
     "@backupRestoreTitle": {
         "description": "Title of the restore screen, and of the entries on the add-server screens that open it."
-    },
-    "backupRestoreSubtitle": "Vratite svoje servere i istoriju gledanja pomoću ključa za oporavak",
-    "@backupRestoreSubtitle": {
-        "description": "Subtitle of the 'Restore from backup' entry on the add-server screen."
     },
     "backupRestoreIntro": "Unesite ključ za oporavak koji ste sačuvali kada ste uključili rezervnu kopiju.",
     "@backupRestoreIntro": {
@@ -5993,10 +5787,6 @@
                 "type": "int"
             }
         }
-    },
-    "backupRestoreMergeNote": "Spaja se sa onim što se već nalazi na ovom uređaju i uređaj se pridružuje rezervnoj kopiji. Da biste se ponovo direktno sinhronizovali sa drugim uređajima, uparite ga sa njima.",
-    "@backupRestoreMergeNote": {
-        "description": "Explains what confirming a restore does."
     },
     "backupRestoreConfirm": "Vrati",
     "@backupRestoreConfirm": {
@@ -6335,10 +6125,6 @@
     "@sourcesAddSectionServers": {
         "description": "Section label on the Add server screen above Plex, Jellyfin and Stash."
     },
-    "sourcesAddSectionFiles": "Fajlovi i skladište · Eksperimentalno",
-    "@sourcesAddSectionFiles": {
-        "description": "Section label on the Add server screen above the local folder, WebDAV, SMB and S3 entries. Experimental warns that files libraries are an experimental feature, so the viewer expects rough edges."
-    },
     "sourcesAddSectionBackup": "Rezervna kopija",
     "@sourcesAddSectionBackup": {
         "description": "Section label on the Add server screen above the entry that restores servers and watch history from an encrypted backup."
@@ -6366,10 +6152,6 @@
     "settingsAutoSkipFooter": "Kad je isključeno, umjesto toga se pojavljuje dugme za preskakanje.",
     "@settingsAutoSkipFooter": {
         "description": "Note under the skipping switches: when a switch is off, the player shows a skip button instead."
-    },
-    "settingsBackupDescription": "Šifrovana rezervna kopija vaših servera i podešavanja.",
-    "@settingsBackupDescription": {
-        "description": "One-line description under the Backup title in the desktop settings dialog."
     },
     "settingsPlaybackDescription": "Kako se titlovi reprodukuju na ovom uređaju.",
     "@settingsPlaybackDescription": {

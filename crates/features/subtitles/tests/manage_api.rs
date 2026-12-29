@@ -708,3 +708,47 @@ async fn rescan_req(
     )
     .await
 }
+
+/// The media page's track list: embedded and sidecar tracks, for an extra too
+/// (the player's route serves versions only), and nothing for a hidden file.
+#[tokio::test]
+async fn tracks_are_listed_for_versions_and_extras() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let ann = env.user(None).await;
+        let movie = env.movie("movie").await;
+        let streams = json!({"streams": [
+            {"index": 0, "type": "video", "codec": "h264"},
+            {"index": 2, "type": "subtitle", "codec": "subrip", "language": "eng"},
+        ]});
+        let file = env.file(movie, None, &streams.to_string()).await;
+        let sidecar = env.sidecar(file, "srt", SRT).await;
+        let path = format!("/api/v1/subtitles/files/{file}/tracks");
+        let refs = json!([2, sidecar.to_string()]);
+
+        let version = env.get(&path, Some(&ann)).await;
+        env.sql(&[format!(
+            "UPDATE media_files SET extra_kind = 'other' WHERE id = '{file}'"
+        )])
+        .await;
+        let extra = env.get(&path, Some(&ann)).await;
+        for reply in [version, extra] {
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+            let data = reply.json()["data"].clone();
+            let ids: Vec<&Value> = data
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| &t["track_id"])
+                .collect();
+            assert_eq!(json!(ids), refs);
+        }
+
+        assert_eq!(env.get(&path, None).await.status, StatusCode::UNAUTHORIZED);
+        let kid = env.user(Some(&["cartoon_movie"])).await;
+        assert_eq!(
+            env.get(&path, Some(&kid)).await.status,
+            StatusCode::NOT_FOUND
+        );
+    }
+}

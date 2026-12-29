@@ -28,7 +28,7 @@ explains the trust rules.
 -   **New to plugins**
 
     Follow the [tutorial](tutorial/write-your-first-plugin.md) and have a
-    working plugin logging on `media_item.added` in about 10 minutes.
+    working plugin logging on `media_item.added` in about 15 minutes.
 
 -   **Have a specific task**
 

@@ -40,7 +40,7 @@ Use these connection values when adding rqbit:
 - Port: `3030` by default
 - Username/password: optional, only when rqbit HTTP basic auth is enabled
 
-rqbit supports torrents only. It does not support categories, labels, tags, or Usenet downloads, so Mydia ignores category settings for rqbit clients. Final organization still happens during import when Mydia moves or links completed files into the configured library.
+rqbit supports torrents only. It does not support categories, labels, tags, or Usenet downloads, so Mydia ignores category settings for rqbit clients. Final organization still happens during import, when Mydia hardlinks or copies completed files into the configured library.
 
 ## Debrid
 
@@ -50,7 +50,7 @@ Use these values when adding a debrid client:
 
 - Type: `debrid`
 - API Key: your account API key from the provider
-- Provider: one of `real_debrid`, `all_debrid`, `premiumize`, `tor_box`
+- Provider: one of `real_debrid`, `all_debrid`, `premiumize`, `tor_box`. In `config.yml`, `provider` goes under the client's `connection_settings`.
 
 Debrid clients use a 24-hour stall-detection grace period by default (other clients use 60 minutes), because remote caching can take longer to resolve a download before it begins transferring. The provider's API endpoint is built in, so `Host`/`Port` are ignored.
 
@@ -58,15 +58,19 @@ A debrid provider can accept one release and still fail to fetch another: a subm
 
 ## Blackhole
 
-A blackhole client writes `.torrent` files into a watched folder for a separate torrent client to pick up, then detects finished downloads in a completed folder. It uses no host or port, only the two folder paths.
+A blackhole client writes `.torrent` files into a watched folder for a separate torrent client to pick up, then detects finished downloads in a completed folder. It uses no host or port, only the two folder paths, and it handles torrents only.
+
+A magnet link is written as a `.magnet` text file instead, so the external client must be able to read those too. Mydia recognises a finished download by a folder in the completed folder whose name contains the torrent's info hash. A download saved under any other name is not picked up.
 
 Use these values when adding a blackhole client:
 
 - Type: `blackhole`
-- Watch Folder: where Mydia drops `.torrent` files (`WATCH_FOLDER`)
+- Watch Folder: where Mydia drops `.torrent` and `.magnet` files (`WATCH_FOLDER`)
 - Completed Folder: where the external client places finished downloads (`COMPLETED_FOLDER`)
 
-Both folders must be readable and writable by Mydia. Final organization still happens during import when Mydia moves or links completed files into the configured library.
+In the environment these are `DOWNLOAD_CLIENT_<N>_WATCH_FOLDER` and `DOWNLOAD_CLIENT_<N>_COMPLETED_FOLDER`. In `config.yml`, put `watch_folder` and `completed_folder` under the client's `connection_settings`.
+
+Both folders must exist, and Mydia must be able to read and write them. Final organization still happens during import, when Mydia hardlinks or copies completed files into the configured library.
 
 ## Client Priority
 
@@ -79,18 +83,26 @@ Only clients that support the release's protocol are considered, and Mydia hands
 Categories help organize downloads:
 
 - Configure a category in your download client
-- Set the same category in Mydia
-- Downloads are tagged with this category
+- Set the same category in Mydia, under **Categories** in the client's form. Movies, TV shows and music each have their own field
+- Downloads are tagged with the category for their type
 
 rqbit does not have categories or labels. For rqbit clients, leave category fields empty and use the download directory plus Mydia's import step for final organization.
 
 ## Download Directory
 
-Configure where downloads are saved:
+Where downloads are saved is set in the download client itself. Mydia must be able to read that folder:
 
-- Set in download client settings
-- Ensure Mydia can access this directory
-- Use same filesystem as library for hardlinks
+- If Mydia sees it at the path the client reports, nothing else is needed
+- If Mydia sees it at another path, add a mapping under **Admin > Configuration > Path Mappings**. For example, when qBittorrent saves to `/downloads` and Mydia sees the same folder as `/media/downloads`, map `/downloads` to `/media/downloads`. The folder does not need a second volume
+- Keep it on the same filesystem as the library for hardlinks
+
+The **Download Directory** field of a client in Mydia does not change where the client saves files, and it does not map paths. For most clients it names the shared folder all the client's downloads land in, so that Mydia never imports that whole folder as one download, and can list a download's files when you match them by hand. Set it even when the paths already match: without it, Mydia cannot recognise the shared folder. It covers that one folder, not the subfolders a client may use for each category. For a debrid client, or a client whose files Mydia fetches from a seedbox, it is the folder Mydia saves the fetched files in.
+
+## Remove After Import
+
+With **Remove After Import** on, Mydia removes a download and its files from the client once it is imported. Usenet downloads are removed right away. qBittorrent, Transmission and rTorrent torrents are removed once the client has stopped them, so the client's own ratio and time limits decide how long they seed.
+
+A qBittorrent torrent with no seeding limit, neither its own nor a global one, would never stop, so Mydia removes it right after import. It is kept if you force-started it, if you added it again after the import, or if Mydia does not know the tracker's rules and the torrent is private. qBittorrent says whether a torrent is private since version 4.5.1; on an older one, every torrent without known rules waits. When Mydia knows the tracker's seeding rules, it waits until they are met on every torrent client.
 
 ## Testing Connection
 

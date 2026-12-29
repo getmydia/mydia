@@ -444,9 +444,7 @@ async fn the_proxy_test_forces_the_proxy_and_names_it_without_credentials() {
     );
 
     // Nothing listens there.
-    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = closed.local_addr().unwrap().port();
-    drop(closed);
+    let port = mydia_core::test_support::refused_addr().port();
     let answer = test(
         &format!("http://user:secret@127.0.0.1:{port}"),
         "http://relay.example.test/health",
@@ -544,4 +542,20 @@ async fn a_metered_client_counts_a_request_that_fails() {
     let request = RawRequest::get(format!("http://127.0.0.1:{port}/"), limit);
     assert!(client.raw(request).await.is_err());
     assert!(meter.elapsed() >= limit, "{:?}", meter.elapsed());
+}
+
+#[tokio::test]
+async fn a_raw_request_carries_utf8_header_values() {
+    let port = serve(Router::new().fallback(any(|req: Request| async move {
+        String::from_utf8(req.headers()["title"].as_bytes().to_vec()).unwrap()
+    })))
+    .await;
+    let request = RawRequest::method(
+        mydia_net::Method::Get,
+        format!("http://127.0.0.1:{port}/"),
+        TIMEOUT,
+    )
+    .header("title".to_owned(), "Caf\u{e9}".to_owned());
+    let reply = Client::direct().raw(request).await.unwrap();
+    assert_eq!(reply.body, "Caf\u{e9}".as_bytes());
 }

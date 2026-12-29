@@ -121,7 +121,12 @@ ItemSummary? plexSummary(SourceId sourceId, Map<String, dynamic> m) {
   return ItemSummary(
     ref: ItemRef(sourceId: sourceId, kind: kind, externalId: id),
     title: m['title'] as String? ?? '',
-    subtitle: episode ? episodeSubtitle(parentIndex, index) : null,
+    subtitle: switch (kind) {
+      ItemKind.episode => episodeSubtitle(parentIndex, index),
+      // "Season 1" alone says nothing in a rail.
+      ItemKind.season => m['parentTitle'] as String?,
+      _ => null,
+    },
     showTitle: episode ? m['grandparentTitle'] as String? : null,
     year: m['year'] as int?,
     // An episode's own thumb is a landscape still: the show's poster suits a

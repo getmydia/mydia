@@ -20,7 +20,7 @@ the build and install steps, see [Test and iterate](test-and-iterate.md).
   "slug": "tallyho",
   "name": "Tallyho",
   "version": "0.1.0",
-  "min_host_version": "0.16.0",
+  "min_host_version": "0.18.0",
   "multi_instance": true,
   "category": "media_server",
   "setup": true,
@@ -63,7 +63,7 @@ In `Cargo.toml`:
 
 ```toml
 [dependencies]
-mydia-plugin-sdk = { git = "https://github.com/getmydia/mydia", tag = "v0.16.0-beta.2" }
+mydia-plugin-sdk = { git = "https://github.com/getmydia/mydia", tag = "v1.0.0-beta.1" }
 serde_json = "1"
 ```
 
@@ -235,13 +235,23 @@ Mydia users. Their records are under [Screens](../reference/guest-exports.md#scr
 
 ## 5. Build and install
 
-Build the component and install it with the manifest from step 1. The
-[Test and iterate](test-and-iterate.md) guide covers this loop in full:
+Build the component in the crate directory:
 
 ```bash
 cargo build --release --target wasm32-wasip2
-./dev plugin install target/wasm32-wasip2/release/tallyho.wasm manifest.json --approve
 ```
+
+Then install it with the manifest from step 1. Run this from your Mydia checkout,
+with absolute paths to the two files:
+
+```bash
+./dev plugin install \
+  /path/to/tallyho/target/wasm32-wasip2/release/tallyho.wasm \
+  /path/to/tallyho/manifest.json \
+  --approve
+```
+
+The [Test and iterate](test-and-iterate.md) guide covers this loop in full.
 
 ## 6. Add an instance
 

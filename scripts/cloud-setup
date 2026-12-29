@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# cloud-setup <root> <baseline>
+#
+# Installs the dev environment in a Claude Code cloud session, whose container
+# has Nix but not devenv. scripts/agent-env starts it in the background, so the
+# session is usable at once; the environment loads by itself in the first Bash
+# command after this finishes. <baseline> is the session's own environment (see
+# scripts/devenv-exports).
+#
+# agent-env takes the lock and passes it on as descriptor 9, held until this exits.
+# Log: .devenv/cloud-setup.log. Wait for it: flock .devenv/cloud-setup.lock true
+set -uo pipefail
+
+root="$1" baseline="$2"
+cd "$root" || exit 1
+
+# The binary caches CI uses (.github/actions/nix-shell/action.yml).
+conf=/etc/nix/nix.custom.conf
+if ! grep -qs cache.mydia.dev "$conf"; then
+  cat >>"$conf" <<'CONF'
+extra-substituters = https://cache.mydia.dev https://devenv.cachix.org
+extra-trusted-public-keys = cache.mydia.dev-1:5zkoQR4Gcrx1EEQ1GvHRPQ7EoHm8gNrrVoeAqX3ioFg=
+extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dvvhaXAsEqJBf2jvG3lOivBMXrVa1V2iupGM=
+CONF
+fi
+
+pnpm -C web install --frozen-lockfile 9>&- &
+web=$!
+
+# devenv at the nixpkgs revision devenv.lock pins. It goes on PATH only once the
+# exports are built: until then scripts/devenv-exports fails at once instead of
+# making a Bash command wait for the build.
+rev="$(jq -r .nodes.nixpkgs.locked.rev devenv.lock)"
+status=0
+if nix build "github:NixOS/nixpkgs/$rev#devenv" --out-link /opt/devenv 9>&-; then
+  sed -z 's|^PATH=|PATH=/opt/devenv/bin:|' "$baseline" >.devenv/cloud-setup.env
+  if PATH="/opt/devenv/bin:$PATH" scripts/devenv-exports "$root" "$root/.devenv/cloud-setup.env" 9>&-; then
+    ln -sf /opt/devenv/bin/devenv /usr/local/bin/devenv
+  else
+    status=1
+  fi
+  rm -f .devenv/cloud-setup.env
+else
+  status=1
+fi
+wait "$web" || status=1
+[ "$status" = 0 ] && echo "cloud-setup: done" || echo "cloud-setup: FAILED"
+exit "$status"

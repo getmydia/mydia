@@ -4,6 +4,8 @@ The recommended way to run Mydia is its Docker image. This guide covers the
 container options: architectures, database variants, volumes, and a full stack you
 can copy.
 
+[Portainer](install-portainer.md), [TrueNAS](install-truenas.md),
+[Unraid](install-unraid.md) and [Synology](install-synology.md) have their own guides.
 To run it without Docker, see [Install without Docker](install-binary.md).
 
 Building and running from a source checkout is a development workflow, covered in
@@ -28,20 +30,25 @@ right build for your machine, so you should not need to name an architecture.
 | arm64 (Apple Silicon, Raspberry Pi 4/5) | Yes |
 
 Per-architecture tags exist as build inputs to the multi-arch manifest, in the form
-`<version>[-pg]-<arch>`, for example `1.4.0-arm64` or `1.4.0-pg-amd64`. They are
-pinned to one exact version and are not the tags you want for a normal install.
+`<version>-<arch>`, for example `1.4.0-arm64`. They are pinned to one exact version
+and are not the tags you want for a normal install.
 There is no `amd64-latest` or `arm64-latest`.
 
 ## Database Variants
 
-| Image Tag | Database | Use Case |
+| Image Tag | Default database | Use Case |
 |-----------|----------|----------|
-| `latest` | SQLite | Default, simpler setup, single-file database |
-| `latest-pg` | PostgreSQL | Scalability, existing PostgreSQL infrastructure |
+| `latest` | SQLite | Simpler setup, single-file database |
+| `latest-pg` | PostgreSQL | Existing PostgreSQL infrastructure |
 
-Every release tag comes in both flavours: the plain tag is SQLite and the `-pg`
-suffix is PostgreSQL. So `latest`/`latest-pg`, `1.4`/`1.4-pg`, `1.4.0`/`1.4.0-pg`.
-Pre-releases publish `beta` and `beta-pg` instead of moving `latest`.
+Every release tag comes in both flavours: `latest`/`latest-pg`, `1.4`/`1.4-pg`,
+`1.4.0`/`1.4.0-pg`. Pre-releases publish `beta` and `beta-pg` instead of moving
+`latest`.
+
+After 0.21 both tags are the same image, which supports both databases: `-pg` only
+makes `DATABASE_TYPE=postgres` the default, and you can set that variable yourself
+on the plain tag. Up to 0.21 the database is built into the image, so PostgreSQL
+needs the `-pg` tag. See [PostgreSQL support](postgresql.md).
 
 ## Docker Compose (Recommended)
 
@@ -49,7 +56,11 @@ See [Get Mydia Running](../tutorials/get-mydia-running.md) for a minimal Docker 
 
 ## Complete Stack Example
 
-A production-ready setup with Mydia, Transmission (torrent client), and Prowlarr (indexer manager):
+A production-ready setup with Mydia, Transmission (torrent client), and Prowlarr (indexer manager).
+
+Mydia 1.0 and later create their own secret keys on the first start. Version 0.21
+needs them [set by you](../reference/environment-variables.md#deprecated-names), as
+`SECRET_KEY_BASE` and `GUARDIAN_SECRET_KEY`.
 
 ```yaml
 services:
@@ -60,17 +71,13 @@ services:
     image: ghcr.io/getmydia/mydia:latest
     container_name: mydia
     environment:
-      # --- Required Secrets (generate with: openssl rand -base64 48) ---
-      - SECRET_KEY_BASE=your-64-character-secret-key-base-here
-      - GUARDIAN_SECRET_KEY=your-64-character-guardian-secret-here
-
       # --- Container Settings ---
       - PUID=1000
       - PGID=1000
       - TZ=America/New_York
 
       # --- Server Settings ---
-      - PHX_HOST=mydia.local
+      - URL_HOST=mydia.local
       - PORT=4000
 
       # --- Media Library Paths ---
@@ -147,7 +154,7 @@ services:
     2. Access Prowlarr at `http://localhost:9696`
     3. Go to **Settings → General** and copy the **API Key**
     4. Update `INDEXER_1_API_KEY` in your compose file
-    5. Restart Mydia: `docker compose restart mydia`
+    5. Apply the change: `docker compose up -d mydia` (`docker compose restart` keeps the old value)
 
 ## Docker CLI
 
@@ -157,9 +164,7 @@ docker run -d \
   -e PUID=1000 \
   -e PGID=1000 \
   -e TZ=America/New_York \
-  -e SECRET_KEY_BASE=your-secret-key-base-here \
-  -e GUARDIAN_SECRET_KEY=your-guardian-secret-key-here \
-  -e PHX_HOST=localhost \
+  -e URL_HOST=localhost \
   -e PORT=4000 \
   -e MOVIES_PATH=/media/library/movies \
   -e TV_PATH=/media/library/tv \
@@ -174,8 +179,13 @@ docker run -d \
 
 | Volume | Function |
 |:------:|----------|
-| `/config` | Application data, database, and configuration files |
+| `/config` | Application data, database, secret keys, and configuration files |
 | `/media` | Your media tree, mounted as a single volume |
+| `/data` | Optional. Downloads of the built-in torrent client (`/data/downloads`), and generated files such as thumbnails and uploaded posters (`/data/generated`) |
+
+Without a `/data` mount Docker keeps those files in an anonymous volume, which
+`docker compose` carries over to a new container but `docker rm` followed by
+`docker run` does not. Mount it if you want to keep them.
 
 Mount `/media` once and lay your libraries out underneath it, which is what makes
 hardlinking work (see below). The paths in the examples on this page are:
@@ -241,7 +251,7 @@ Use these values for `PUID` and `PGID` in your container configuration.
 ### Container Won't Start
 
 1. Check logs: `docker compose logs mydia`
-2. Verify required environment variables are set
+2. If the log names a missing secret key, restore `secrets.json`: see [Secret Keys](../reference/environment-variables.md#secret-keys)
 3. Check volume permissions
 
 ## Next Steps

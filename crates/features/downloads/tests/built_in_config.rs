@@ -386,6 +386,8 @@ fn secrets_are_recognised_by_name() {
     for name in [
         "MYDIA_VPN_WIREGUARD_PRIVATE_KEY",
         "MYDIA_VPN_SERVER_REGIONS",
+        "SECRET_KEY",
+        "JWT_SECRET_KEY",
         "SECRET_KEY_BASE",
         "DATABASE_URL",
         "GUARDIAN_SECRET_KEY",

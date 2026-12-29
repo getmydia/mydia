@@ -35,9 +35,10 @@ use mydia_library::test_support::FakeS3;
 use mydia_library::{FileRef, Library, PlayableFile};
 use mydia_media::synth::{Synth, live_pids, require_ffmpeg, video};
 use mydia_streaming::entities::transcode_jobs;
+use mydia_streaming::hls::access;
 use mydia_streaming::hls::args::PlaylistMode;
 use mydia_streaming::hls::manager::{
-    HlsManager, HlsMode, SEGMENT_WAIT, SessionEnded, SessionOpts, Timeouts,
+    HlsManager, HlsMode, MAX_USER_SESSIONS, SEGMENT_WAIT, SessionEnded, SessionOpts, Timeouts,
 };
 use mydia_streaming::{StreamingError, StreamingFeature};
 use mydia_subtitles::Subtitles;
@@ -966,6 +967,67 @@ async fn restriction_change_ends_sessions_the_new_scope_hides() {
     }
 }
 
+/// A file hidden between its authorization and the end of its start, when no
+/// session is there yet for the watcher to end, is not served.
+#[tokio::test]
+async fn a_start_checks_again_once_its_session_exists() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    let env = Env::new(backends()[0], Timeouts::default()).await;
+    let p = env.user().await;
+    let movie = env.movie_file().await;
+    let file = env.playable(&p, movie).await;
+    let restricted = Principal::new(
+        p.user_id,
+        Role::User,
+        Restrictions::new(Some(vec!["anime_movie".to_owned()]), None),
+        None,
+        AuthMethod::Session,
+    );
+    let as_authorized = env.fake.users.lock().unwrap().insert(p.user_id, restricted);
+    let refused = access::start(&env.state, &env.hls, &p, &file, full(0)).await;
+    assert!(
+        matches!(refused, Err(StreamingError::MediaFileNotFound)),
+        "{refused:?}"
+    );
+    assert!(env.hls.list().await.is_empty());
+
+    // The same when the caller gives up while the session starts: the next
+    // start, which waits for that one, finds no session to reuse.
+    let given_up = access::start(&env.state, &env.hls, &p, &file, full(0));
+    assert!(
+        tokio::time::timeout(Duration::ZERO, given_up)
+            .await
+            .is_err()
+    );
+    let next = env.hls.start(&p, &file, full(0)).await.unwrap();
+    assert!(next.started, "the refused session was left running");
+
+    // Nor does a refused start end another session of a user at the limit.
+    for _ in 1..MAX_USER_SESSIONS {
+        let other = env.movie_file().await;
+        let other = env.playable(&p, other).await;
+        env.hls.start(&p, &other, full(0)).await.unwrap();
+    }
+    let hidden = env.movie_file().await;
+    let hidden = env.playable(&p, hidden).await;
+    let refused = access::start(&env.state, &env.hls, &p, &hidden, full(0)).await;
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(env.hls.list().await.len(), MAX_USER_SESSIONS);
+    assert!(env.hls.get(&p, next.id).is_some());
+
+    env.fake
+        .users
+        .lock()
+        .unwrap()
+        .insert(p.user_id, as_authorized.unwrap());
+    access::start(&env.state, &env.hls, &p, &file, full(0))
+        .await
+        .unwrap();
+    env.hls.stop_all().await;
+}
+
 /// A session whose files cannot be removed yet does not keep the user's other
 /// sessions, or the next revocation, waiting. Shutdown does wait for it.
 #[tokio::test]
@@ -1478,4 +1540,29 @@ fn set_dir_modified(dir: &std::path::Path, time: SystemTime) {
     #[cfg(not(windows))]
     let handle = std::fs::File::open(dir).unwrap();
     handle.set_modified(time).unwrap();
+}
+
+#[tokio::test]
+async fn a_users_oldest_sessions_end_over_the_limit() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    let env = Env::new(backends()[0], Timeouts::default()).await;
+    let (p, other) = (env.user().await, env.user().await);
+    let first_file = env.movie_file().await;
+    let file = env.playable(&p, first_file).await;
+    let theirs = env.hls.start(&other, &file, full(0)).await.unwrap();
+    let first = env.hls.start(&p, &file, full(0)).await.unwrap();
+    let mut started = Vec::new();
+    for _ in 0..MAX_USER_SESSIONS {
+        let next = env.movie_file().await;
+        let file = env.playable(&p, next).await;
+        started.push(env.hls.start(&p, &file, full(0)).await.unwrap().id);
+    }
+    // One over: the least recently used is gone, the rest and the other
+    // user's are not.
+    assert!(env.hls.get(&p, first.id).is_none());
+    assert!(started.iter().all(|id| env.hls.get(&p, *id).is_some()));
+    assert!(env.hls.get(&other, theirs.id).is_some());
+    env.hls.stop_all().await;
 }

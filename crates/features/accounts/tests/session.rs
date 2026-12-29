@@ -1698,3 +1698,33 @@ async fn principal_time_zone_falls_back_to_the_instance_zone() {
         }
     }
 }
+
+/// A borrowed session cannot be used to guess the current password.
+#[tokio::test]
+async fn password_change_is_throttled() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let password = Uuid::new_v4().to_string();
+        app.create_user("alice", Role::User, &password).await;
+        let session = app.session_for("alice", &password).await;
+        let change = async |current: &str| {
+            app.json(
+                "POST",
+                "/api/v1/accounts/me/password",
+                json!({
+                    "current_password": current,
+                    "password": "password2",
+                    "password_confirmation": "password2",
+                }),
+                Some(&session),
+            )
+            .await
+            .status
+        };
+        for _ in 0..10 {
+            assert_eq!(change("wrong").await, StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        // Even the right one, until the window passes.
+        assert_eq!(change(&password).await, StatusCode::TOO_MANY_REQUESTS);
+    }
+}

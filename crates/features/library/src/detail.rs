@@ -339,7 +339,12 @@ pub(crate) fn effective_poster(item: &media_items::Model, meta: &Meta) -> Option
 }
 
 pub(crate) fn genres(meta: &Meta) -> Vec<String> {
-    meta.list("genres")
+    genre_names(meta.list("genres"))
+}
+
+/// The names in a stored `metadata.genres` list: strings or `{name}` objects.
+pub(crate) fn genre_names(genres: &[Value]) -> Vec<String> {
+    genres
         .iter()
         .filter_map(|g| match g {
             Value::String(name) => Some(name.clone()),

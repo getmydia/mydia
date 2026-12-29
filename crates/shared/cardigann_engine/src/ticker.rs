@@ -1,4 +1,4 @@
-//! The clock that lets running guests yield.
+//! The clock that lets running guests yield. The plugin host uses it too.
 
 use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -13,15 +13,16 @@ const TICK: Duration = Duration::from_millis(10);
 ///
 /// A thread rather than a task, because a guest that keeps every runtime worker
 /// busy is exactly what it has to interrupt. It ends when this is dropped.
-pub(crate) struct Ticker(Arc<Shared>);
+#[derive(Debug)]
+pub struct Ticker(Arc<Shared>);
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Shared {
     state: Mutex<State>,
     wake: Condvar,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct State {
     calls: usize,
     closed: bool,
@@ -29,19 +30,21 @@ struct State {
 
 /// Keeps the clock ticking until it is dropped, which also happens when a call
 /// is cancelled or panics.
-pub(crate) struct Ticking(Arc<Shared>);
+#[derive(Debug)]
+#[must_use = "the clock stops when this is dropped"]
+pub struct Ticking(Arc<Shared>);
 
 impl Ticker {
-    pub(crate) fn start(tick: impl Fn() + Send + 'static) -> io::Result<Self> {
+    pub fn start(tick: impl Fn() + Send + 'static) -> io::Result<Self> {
         let shared = Arc::<Shared>::default();
         let ticker = Self(Arc::clone(&shared));
         thread::Builder::new()
-            .name("cardigann-epoch".to_owned())
+            .name("wasm-epoch".to_owned())
             .spawn(move || shared.run(&tick))?;
         Ok(ticker)
     }
 
-    pub(crate) fn call(&self) -> Ticking {
+    pub fn call(&self) -> Ticking {
         self.0.state().calls += 1;
         self.0.wake.notify_one();
         Ticking(Arc::clone(&self.0))

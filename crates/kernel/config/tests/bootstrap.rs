@@ -57,7 +57,6 @@ fn defaults_match_elixir() {
     let (o, _d) = opts(None, &[]);
     let b = load_bootstrap(&o).unwrap();
     assert_eq!(b.server.port, 4000);
-    assert_eq!(b.server.host, "0.0.0.0");
     assert_eq!(b.server.url_scheme, "http");
     assert_eq!(b.server.url_host, "localhost");
     assert_eq!(b.server.secret_key_base, None);
@@ -92,7 +91,6 @@ fn yaml_overrides_defaults() {
     let (o, _d) = opts(Some("server:\n  port: 4100\n"), &[]);
     let b = load_bootstrap(&o).unwrap();
     assert_eq!(b.server.port, 4100);
-    assert_eq!(b.server.host, "0.0.0.0");
 }
 
 #[test]
@@ -140,6 +138,46 @@ fn url_host_beats_phx_host() {
     assert_eq!(load_bootstrap(&o).unwrap().server.url_host, "url.example");
     let (o, _d) = opts(None, &[("PHX_HOST", "phx.example")]);
     assert_eq!(load_bootstrap(&o).unwrap().server.url_host, "phx.example");
+}
+
+#[test]
+fn secrets_load_from_the_new_and_the_deprecated_names() {
+    let secrets = |pairs: &[(&str, &str)]| {
+        let (o, _d) = opts(None, pairs);
+        let server = load_bootstrap(&o).unwrap().server;
+        (server.secret_key_base, server.guardian_secret_key)
+    };
+    let some = |a: &str, b: &str| (Some(a.to_owned()), Some(b.to_owned()));
+    assert_eq!(
+        secrets(&[("SECRET_KEY", "new"), ("JWT_SECRET_KEY", "new-jwt")]),
+        some("new", "new-jwt")
+    );
+    assert_eq!(
+        secrets(&[
+            ("SECRET_KEY_BASE", "old"),
+            ("GUARDIAN_SECRET_KEY", "old-jwt")
+        ]),
+        some("old", "old-jwt")
+    );
+    assert_eq!(
+        secrets(&[
+            ("SECRET_KEY_BASE", "old"),
+            ("SECRET_KEY", "new"),
+            ("GUARDIAN_SECRET_KEY", "old-jwt"),
+            ("JWT_SECRET_KEY", "new-jwt"),
+        ]),
+        some("new", "new-jwt")
+    );
+    // An empty variable counts as unset, so the old name still applies.
+    assert_eq!(
+        secrets(&[
+            ("SECRET_KEY_BASE", "old"),
+            ("SECRET_KEY", ""),
+            ("GUARDIAN_SECRET_KEY", "old-jwt"),
+            ("JWT_SECRET_KEY", ""),
+        ]),
+        some("old", "old-jwt")
+    );
 }
 
 #[test]

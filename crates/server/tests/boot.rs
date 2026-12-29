@@ -50,16 +50,21 @@ fn options_with(db: &TestDb, extra: &[(&str, &str)]) -> LoadOptions {
     let mut env = HashMap::from([
         // No p2p node in tests (Elixir's `start_remote_access: false`).
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        (
+            "METADATA_RELAY_URL".to_owned(),
+            "http://127.0.0.1:9".to_owned(),
+        ),
+        ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
         ("DATABASE_URL".to_owned(), db.url().to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
-        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
         ("HTTPS_PORT".to_owned(), "0".to_owned()),
         (
             "MYDIA_DATA_DIR".to_owned(),
             data_dir().display().to_string(),
         ),
-        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
-        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+        ("JWT_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY".to_owned(), "k".repeat(64)),
     ]);
     for (key, value) in extra {
         env.insert((*key).to_owned(), (*value).to_owned());
@@ -151,12 +156,17 @@ async fn ledger(db: &TestDb) -> Vec<String> {
 fn fresh_install_options(data_root: &Path, database_path: Option<&Path>) -> LoadOptions {
     let mut env = HashMap::from([
         ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+        (
+            "METADATA_RELAY_URL".to_owned(),
+            "http://127.0.0.1:9".to_owned(),
+        ),
+        ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
         ("PORT".to_owned(), "0".to_owned()),
-        ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),
+        ("LISTEN_ADDRESS".to_owned(), "127.0.0.1".to_owned()),
         ("HTTPS_PORT".to_owned(), "0".to_owned()),
         ("MYDIA_DATA_DIR".to_owned(), data_root.display().to_string()),
-        ("GUARDIAN_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
-        ("SECRET_KEY_BASE".to_owned(), "k".repeat(64)),
+        ("JWT_SECRET_KEY".to_owned(), GUARDIAN_SECRET.to_owned()),
+        ("SECRET_KEY".to_owned(), "k".repeat(64)),
     ]);
     if let Some(path) = database_path {
         env.insert("DATABASE_PATH".to_owned(), path.display().to_string());
@@ -529,11 +539,12 @@ pub(crate) fn backups(db: &TestDb) -> Vec<PathBuf> {
 
 /// Boots on `db`, which must be refused before anything happens to it.
 async fn refused(db: &TestDb) -> BootError {
+    refused_with(db, options(db)).await
+}
+
+async fn refused_with(db: &TestDb, opts: LoadOptions) -> BootError {
     let before = elixir_versions(db.db()).await;
-    let err = run(options(db), std::future::ready(()))
-        .await
-        .err()
-        .unwrap();
+    let err = run(opts, std::future::ready(())).await.err().unwrap();
     let backend = db.db().backend();
     assert_eq!(elixir_versions(db.db()).await, before, "{backend:?}");
     let adopted = db.db().conn();
@@ -914,33 +925,148 @@ async fn boot_runs_provide_then_start_and_mounts_browser_and_legacy_routes() {
 }
 
 #[tokio::test]
-async fn boot_refuses_short_guardian_secret() {
+async fn boot_refuses_short_secrets() {
     let db = TestDb::empty(Backend::Sqlite).await;
-    for secret in [
-        None,
-        Some("x".repeat(31)),
-        Some(format!("  {}  ", "x".repeat(31))),
+    for (variable, deprecated, key) in [
+        (
+            "JWT_SECRET_KEY",
+            "GUARDIAN_SECRET_KEY",
+            "server.guardian_secret_key",
+        ),
+        ("SECRET_KEY", "SECRET_KEY_BASE", "server.secret_key_base"),
     ] {
-        let mut opts = options(&db);
-        match &secret {
-            Some(secret) => opts
-                .env
-                .insert("GUARDIAN_SECRET_KEY".to_owned(), secret.clone()),
-            None => opts.env.remove("GUARDIAN_SECRET_KEY"),
-        };
-        let err = run(opts, std::future::ready(()))
-            .await
-            .expect_err("a short guardian secret must be refused");
-        assert!(matches!(err, BootError::Config(_)), "{err:?}");
-        let message = err.to_string();
-        assert!(message.contains("server.guardian_secret_key"), "{message}");
-        if let Some(secret) = secret {
+        let short = "x".repeat(31);
+        for (set, secret, named) in [
+            (variable, short.clone(), variable),
+            (variable, format!("  {short}  "), variable),
+            // The message names the variable that holds the short value.
+            (deprecated, short.clone(), deprecated),
+        ] {
+            let mut opts = options(&db);
+            opts.env.remove(variable);
+            opts.env.insert(set.to_owned(), secret.clone());
+            let err = run(opts, std::future::ready(()))
+                .await
+                .expect_err("a short secret must be refused");
+            assert!(matches!(err, BootError::Config(_)), "{err:?}");
+            let message = err.to_string();
+            assert!(message.contains(key), "{message}");
             assert!(
-                !message.contains(secret.trim()),
-                "echoes the secret: {message}"
+                message.contains(&format!("environment variable {named})")),
+                "{message}"
             );
+            assert!(!message.contains(&short), "echoes the secret: {message}");
         }
     }
+}
+
+/// An install configured for the Elixir server boots unchanged.
+#[tokio::test]
+async fn boots_with_only_the_deprecated_variables() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let mut opts = options(&db);
+    for (name, deprecated) in [
+        ("LISTEN_ADDRESS", "PHX_IP"),
+        ("SECRET_KEY", "SECRET_KEY_BASE"),
+        ("JWT_SECRET_KEY", "GUARDIAN_SECRET_KEY"),
+    ] {
+        let value = opts.env.remove(name).unwrap();
+        opts.env.insert(deprecated.to_owned(), value);
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async {
+        let _ = rx.await;
+    })
+    .await
+    .unwrap();
+    assert!(server.addr.ip().is_loopback(), "{}", server.addr);
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+}
+
+/// Each would otherwise be dropped with a warning: the proxy's traffic would
+/// go direct, and the plugin catalogs or relays would be missing.
+#[tokio::test]
+async fn boot_refuses_unusable_declarations() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    for (env, expected) in [
+        (
+            vec![("MYDIA_PROXY_URL", "socks5://u:hunter2@proxy.example:1080")],
+            "MYDIA_PROXY_URL",
+        ),
+        (
+            vec![("MYDIA_PROXY_URL", "http://proxy.example:99999")],
+            "proxy.url",
+        ),
+        (
+            vec![("PLUGINS_SOURCE_1_URL", "https://plugins.example/index.json")],
+            "public_key",
+        ),
+        (
+            vec![("IROH_RELAY_URL", "http://u:hunter2@relay.example")],
+            "https URLs",
+        ),
+    ] {
+        let err = run(options_with(&db, &env), std::future::ready(()))
+            .await
+            .expect_err("an unusable declaration must be refused");
+        assert!(matches!(err, BootError::Config(_)), "{err:?}");
+        let message = err.to_string();
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+    }
+}
+
+/// An unusable standard proxy variable is not Mydia's setting.
+#[tokio::test]
+async fn boot_ignores_an_unusable_system_proxy() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    // Nor does a proxy URL matter that the VPN route leaves unused.
+    let unused = [
+        ("MYDIA_PROXY_TARGET", "vpn"),
+        ("MYDIA_PROXY_URL", "socks5://proxy.example:1080"),
+    ];
+    for env in [
+        &[("HTTPS_PROXY", "socks5://proxy.example:1080")][..],
+        &unused[..],
+    ] {
+        let (server, tx) = start_with(&db, env).await;
+        let _ = tx.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+/// The documented backup copies `mydia.db` alone after a stop, so nothing may
+/// be left in the write-ahead log.
+#[tokio::test]
+async fn a_clean_stop_leaves_the_database_in_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("mydia.db");
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(
+        fresh_install_options(dir.path(), Some(&db_path)),
+        async move {
+            let _ = rx.await;
+        },
+    )
+    .await
+    .unwrap();
+    let _ = tx.send(());
+    server.handle.await.unwrap().unwrap();
+
+    let wal = dir.path().join("mydia.db-wal");
+    assert!(
+        std::fs::metadata(&wal).map_or(0, |meta| meta.len()) == 0,
+        "the write-ahead log still holds data"
+    );
+    let copy = dir.path().join("copy.db");
+    std::fs::copy(&db_path, &copy).unwrap();
+    let copied = open_backup(&copy).await;
+    copied
+        .conn()
+        .execute_unprepared("SELECT count(*) FROM users")
+        .await
+        .expect("the copied file holds the schema");
 }
 
 #[tokio::test]
@@ -988,6 +1114,45 @@ async fn boot_refuses_invalid_declared_storage_backend() {
         message.contains("use letters, digits, dot, dash or underscore"),
         "{message}"
     );
+}
+
+/// Every slice feeds the scrape, and the layer times requests by route.
+#[tokio::test]
+async fn metrics_carry_every_slices_series() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (server, stop) = start_with(&db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+        let id = "00000000-0000-0000-0000-000000000001";
+        for path in [
+            &format!("/api/v1/stream/file/{id}"),
+            "/api/v1/nope",
+            "/movies",
+        ] {
+            fetch(server.addr, path).await;
+        }
+        // A made-up method is client text, so it must not become a label.
+        request(server.addr, "XYZZY", "/api/v1/health", &[]).await;
+        let body = fetch(server.addr, "/metrics").await;
+        assert_eq!(status(&body), 200, "{body}");
+        for sample in [
+            "mydia_library_items{type=\"movie\"} 0",
+            "mydia_library_episodes{monitored=\"true\",state=\"missing\"} 0",
+            "mydia_library_media_files 0",
+            "mydia_library_size_bytes 0",
+            "mydia_downloads{state=\"active\"} 0",
+            "mydia_hls_sessions{mode=\"copy\"} 0",
+            "mydia_direct_play_sessions{kind=\"direct\"} 0",
+            "mydia_http_request_duration_milliseconds_count\
+             {method=\"GET\",route=\"/api/v1/stream/file/:id\",status_class=\"4xx\"} 1",
+        ] {
+            assert!(body.contains(sample), "{backend:?}: {sample} in {body}");
+        }
+        for absent in [id, "nope", "/movies", "XYZZY", "__private"] {
+            assert!(!body.contains(absent), "{backend:?}: {absent} in {body}");
+        }
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
 }
 
 #[tokio::test]
@@ -1404,5 +1569,151 @@ async fn boot_starts_the_job_engine_with_feature_workers() {
             .unwrap();
         let state: String = row.try_get_by_index(0).unwrap();
         assert_eq!(state, "completed", "{backend:?}");
+    }
+}
+
+/// A value of the wrong shape must not pass as a missing one.
+#[tokio::test]
+async fn boot_refuses_declarations_of_the_wrong_type() {
+    let db = TestDb::empty(Backend::Sqlite).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    for (yaml, expected) in [
+        (
+            "proxy:\n  url: [\"http://u:hunter2@proxy.example:1\"]\n",
+            "proxy.url",
+        ),
+        (
+            "remote_access:\n  relay_urls:\n    - url: https://relay.example\n",
+            "relay_urls",
+        ),
+    ] {
+        std::fs::write(&file, yaml).unwrap();
+        let mut opts = options_with(&db, &[]);
+        opts.config_file.clone_from(&file);
+        let err = run(opts, std::future::ready(()))
+            .await
+            .expect_err("a declaration of the wrong type must be refused");
+        let message = err.to_string();
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+    }
+}
+
+/// Options without either secret key, on their own data root.
+fn keyless_options(db: &TestDb, data_root: &Path) -> LoadOptions {
+    let root = data_root.display().to_string();
+    let mut opts = options_with(db, &[("MYDIA_DATA_DIR", &root)]);
+    opts.env.remove("SECRET_KEY");
+    opts.env.remove("JWT_SECRET_KEY");
+    opts
+}
+
+pub(crate) async fn start_options(
+    opts: LoadOptions,
+) -> (BoundServer, tokio::sync::oneshot::Sender<()>) {
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = run(opts, async move {
+        let _ = rx.await;
+    })
+    .await
+    .unwrap();
+    (server, tx)
+}
+
+/// Sends a JSON body with the signed-in user's cookie, if any.
+async fn send_json(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    cookie: &str,
+    body: &serde_json::Value,
+) -> String {
+    let body = body.to_string();
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nX-Mydia-Csrf: 1\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(body.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.unwrap();
+    response
+}
+
+pub(crate) async fn sign_in_status(addr: SocketAddr, username: &str) -> u16 {
+    let body = serde_json::json!({ "username": username, "password": "password-1" });
+    status(&send_json(addr, "POST", "/api/v1/accounts/session", "", &body).await)
+}
+
+#[tokio::test]
+async fn a_new_install_starts_without_keys_and_keeps_them() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let root = tempfile::tempdir().unwrap();
+        let (server, stop) = start_options(keyless_options(&db, root.path())).await;
+        let body = serde_json::json!({
+            "username": "ann", "password_mode": "custom", "password": "password-1",
+        });
+        let created = send_json(server.addr, "POST", "/api/v1/accounts/setup", "", &body).await;
+        assert_eq!(status(&created), 201, "{backend:?}: {created}");
+        let cookie = header_value(&created, "set-cookie").unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_owned();
+
+        // Saving a setting reloads the config, which must not lose the keys.
+        let body = serde_json::json!({ "value": "false" });
+        let saved = send_json(
+            server.addr,
+            "PUT",
+            "/api/v1/config/flaresolverr.enabled",
+            &cookie,
+            &body,
+        )
+        .await;
+        assert_eq!(status(&saved), 200, "{backend:?}: {saved}");
+        assert_eq!(sign_in_status(server.addr, "ann").await, 200, "{backend:?}");
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+
+        let (server, stop) = start_options(keyless_options(&db, root.path())).await;
+        let me = request(
+            server.addr,
+            "GET",
+            "/api/v1/accounts/me",
+            &[("Cookie", &cookie)],
+        )
+        .await;
+        assert_eq!(
+            status(&me),
+            200,
+            "{backend:?}: signed out by a restart: {me}"
+        );
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+    }
+}
+
+/// A new key would sign everyone out or break their authenticator codes, so a
+/// database restored without its keys must not get one.
+#[tokio::test]
+async fn a_database_with_users_needs_its_keys() {
+    for backend in backends() {
+        for unset in ["SECRET_KEY", "JWT_SECRET_KEY"] {
+            let db = elixir_0_14(backend).await;
+            let root = tempfile::tempdir().unwrap();
+            let mut opts = options(&db);
+            opts.env.remove(unset);
+            let root_path = root.path().display().to_string();
+            opts.env.insert("MYDIA_DATA_DIR".to_owned(), root_path);
+            let err = refused_with(&db, opts).await;
+            assert!(matches!(err, BootError::SecretKeys(_)), "{err:?}");
+            assert!(
+                err.to_string().contains(&format!("{unset} is not set")),
+                "{err}"
+            );
+            assert!(!root.path().join("secrets.json").exists(), "{backend:?}");
+        }
     }
 }

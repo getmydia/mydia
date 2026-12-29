@@ -1,10 +1,12 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'mac_window_channel.dart';
 import 'native_window_host.dart';
 import 'window_controller.dart';
+import 'window_fullscreen.dart';
 
 /// The real window's controller for this platform: [MacWindowChannelController]
 /// on macOS, where nativeapi cannot reach the window from Dart's thread, and
@@ -35,7 +37,16 @@ class WindowManagerController implements WindowController {
   Future<bool> isMaximized() async => _window.isMaximized;
 
   @override
-  Future<bool> isFullScreen() async => _window.isFullScreen;
+  Future<bool> isFullScreen() async {
+    // On Windows media_kit fullscreens through its own Win32 channel, which
+    // nativeapi never sees. Without the signal, the next episode's window
+    // sizer would take a fullscreen window for a windowed one and resize it.
+    if (defaultTargetPlatform == TargetPlatform.windows &&
+        windowFullscreenSignal.value) {
+      return true;
+    }
+    return _window.isFullScreen;
+  }
 
   @override
   Future<void> maximize() async => _window.maximize();

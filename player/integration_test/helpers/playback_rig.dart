@@ -24,6 +24,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:player/core/playback/adaptation_thresholds.dart';
 import 'package:player/core/playback/loading_step.dart';
 import 'package:player/core/playback/playback_controller.dart';
 import 'package:player/core/playback/playback_plan.dart';
@@ -316,6 +317,12 @@ Future<PlaybackRig> pumpPlayerScreen(WidgetTester tester, String clip) async {
             title: 'The Lantern Field',
             session: _LocalSession(clipPath(clip)),
             createPlayer: rig._create,
+            // Software rendering on a busy hosted runner drops frames by the
+            // hundred. The screen would then ask for a transcode, which this
+            // rig cannot serve, and end the playback under test.
+            adaptationThresholds: const AdaptationThresholds(
+              maxDropsPerSecond: 1000,
+            ),
           ),
         ),
       ),

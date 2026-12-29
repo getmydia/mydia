@@ -124,6 +124,13 @@ pub(super) async fn rename(from: &Path, to: &Path) -> Result<(), StorageError> {
     match tokio::fs::rename(from, to).await {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+            tracing::warn!(
+                from = %from.display(),
+                to = %to.display(),
+                "The destination is on a different filesystem, so the file is copied instead of \
+                 renamed: slow for large media, and it takes the space twice while it runs. If \
+                 this is the trash, point MYDIA_TRASH_DIR at a folder on the library's filesystem"
+            );
             copy_file(from, to).await?;
             if let Err(e) = tokio::fs::remove_file(from).await {
                 if e.kind() == std::io::ErrorKind::NotFound {

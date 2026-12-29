@@ -28,7 +28,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use serde_json::{Map, Value};
 
-use super::{CrashReport, Frame, report};
+use super::{CrashReport, Frame, report, stacktrace_bytes};
 use crate::AppState;
 use crate::ingest_rejection::{self, Caller, Detail, Reason};
 use crate::ops::body::{BodyParams, RequestPath, parse_urlencoded};
@@ -42,6 +42,17 @@ use crate::{inspect, jason};
 /// `RateLimiter`'s defaults.
 const LIMIT: u32 = 10;
 const WINDOW: Duration = Duration::from_mins(1);
+
+/// The largest report stored ([`stored_bytes`]). Elixir has no limit of
+/// its own, so anyone could write the 8 MB of a JSON body several times over
+/// into the volume that pairing and backups share.
+const MAX_REPORT_BYTES: usize = 256 * 1024;
+
+/// The text of `report` that is stored. The kind and the stack trace count on
+/// their own: the context, which repeats them, may have failed to encode.
+fn stored_bytes(report: &CrashReport) -> usize {
+    report.kind.len() + report.reason.len() + report.context.len() + stacktrace_bytes(report)
+}
 
 /// What `ErrorTracker.Occurrence` stores when the context does not encode.
 const UNSERIALIZABLE: &str =
@@ -93,6 +104,12 @@ pub async fn post_crash_report(State(state): State<AppState>, req: Request) -> R
     let Ok(input) = crash_report(params, Some(&request)) else {
         return internal_server_error();
     };
+    if stored_bytes(&input) > MAX_REPORT_BYTES {
+        return json_response(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            r#"{"error":"Payload too large","message":"The crash report is too large."}"#,
+        );
+    }
     match report(&state.db, &input, state.clock.now()).await {
         Ok(_) => {
             state.metrics.inc("metadata_relay_crash_reports_total", &[]);

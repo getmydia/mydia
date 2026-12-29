@@ -784,6 +784,9 @@ impl PluginsService {
         Ok(())
     }
 
+    /// Every declaration. Config load and reload already refused an unusable
+    /// one (`runtime_config::validate_declarations`), so the fallback only
+    /// covers a config loaded without the validators.
     fn declared(&self) -> runtime_config::PluginsRuntime {
         match runtime_config::load_declared(&self.config.current()) {
             Ok(decl) => decl,
@@ -1326,7 +1329,10 @@ impl PluginsService {
             }
             _ => LockMode::Wait,
         };
-        self.runtime.call_with_key(&lock_key, mode, call).await
+        let pool_size = usize::try_from(settings.pool_size.max(1)).unwrap_or(usize::MAX);
+        self.runtime
+            .call_with_key(&lock_key, mode, pool_size, call)
+            .await
     }
 
     /// Invokes one instance for an event.

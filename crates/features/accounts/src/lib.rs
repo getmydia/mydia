@@ -34,7 +34,7 @@ pub use passkeys::Passkey;
 pub use prefs::{LOCALES, default_preferences};
 pub use restrictions::{CATEGORIES, CONTENT_AGES, RestrictionsChanged};
 pub use themes::{CustomTheme, ParsedTheme, color_to_hex, export_theme, parse_theme};
-pub use users::{Accounts, AuthType, NewUser, ProfileUpdate, User, UserSummary};
+pub use users::{Accounts, AuthType, NewUser, ProfileUpdate, User, UserSummary, any_user};
 
 use std::sync::Arc;
 
@@ -95,6 +95,10 @@ impl Feature for AccountsFeature {
     /// Picks up the `DeviceDirectory` hook and starts the rate limiter's
     /// sweep.
     fn start(&self, state: &AppState) {
+        let config = state.config.current();
+        if let Ok(server) = config.section::<mydia_config::ServerConfig>() {
+            oidc::OidcConfig::from_config(&config).log(&server);
+        }
         if let Some(authenticator) = state.services.get::<AccountsAuthenticator>() {
             authenticator.set_devices(state.services.get::<dyn DeviceDirectory>());
             authenticator.set_oidc_transport(state.services.get::<dyn OidcTransport>());

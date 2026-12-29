@@ -218,28 +218,40 @@ test_exit=0
 #
 # Every wait inside the suite has a deadline, but those are Dart timers, and a
 # frozen GTK thread stops them along with the rest of the app (the media_kit
-# software redraw that once locked a freed mutex did exactly that). So the run
-# itself gets one: past it, the app's native stacks are printed and the app is
+# software redraw that once locked a freed mutex did exactly that). So a
+# watchdog follows the report the tests write: once it has not grown for
+# stall_limit seconds, the app's native stacks are printed and the app is
 # killed, which fails the run with something to read instead of a silent
-# timeout of the whole VM test. The suite takes a few minutes; this leaves the
-# VM test's own limit room for the app build before it.
+# timeout of the whole VM test. It watches for progress, not the clock, because
+# the suite takes 90 seconds on a good hosted runner and over ten minutes on a
+# bad one; the slowest single test took two minutes there. suite_limit only ends
+# a run that keeps reporting without finishing.
 #
 # `flutter test` exits once its app dies. If it does not (it hung before
 # launching the app, or after losing it), the watchdog ends the whole run:
 # setsid puts xvfb-run, Xvfb, openbox, the flutter tool and the app in one
 # process group whose id is the background job's pid, since a background job
 # of a script is never a group leader and setsid then runs it in place.
-suite_limit=600
+stall_limit=300
+suite_limit=1500
 setsid xvfb-run -a -s "-screen 0 1920x1080x24" \
     sh -c 'openbox & exec "$@"' sh "${flutter_cmd[@]}" &
 test_pid=$!
 (
     waited=0
-    while [ "$waited" -lt "$suite_limit" ]; do
+    quiet=0
+    reported=0
+    while [ "$waited" -lt "$suite_limit" ] && [ "$quiet" -lt "$stall_limit" ]; do
         sleep 5 </dev/null >/dev/null 2>&1
         waited=$((waited + 5))
+        quiet=$((quiet + 5))
+        size=$(stat -c %s "$REPORT_FILE" 2>/dev/null || echo 0)
+        if [ "$size" != "$reported" ]; then
+            reported=$size
+            quiet=0
+        fi
     done
-    echo "ERROR: flutter test still running after ${suite_limit}s; native stacks of the app:" >&2
+    echo "ERROR: flutter test still running after ${waited}s, ${quiet}s after its last report; native stacks of the app:" >&2
     for pid in $(pgrep -f 'bundle/mydia-player' || true); do
         timeout 90 gdb -p "$pid" -batch -ex "thread apply all bt 40" 2>&1 \
             | grep -v '^\[New LWP' >&2 || true

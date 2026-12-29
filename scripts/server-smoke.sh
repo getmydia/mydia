@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run a release build of the server the way a user does: it starts on an empty
 # data directory and serves the admin UI and the web player it embeds. Runs on
-# Linux, macOS and Windows (Git Bash).
+# Linux, macOS and Windows (Git Bash). The server gets a closed port for the
+# metadata relay and as its proxy, so it reaches no live service.
 #
 # Usage: scripts/server-smoke.sh <binary>
 set -euo pipefail
@@ -40,8 +41,9 @@ cd "$work"
 env -u MYDIA_PLAYER_WEB_DIR -u MYDIA_GENERATED_DIR -u DATABASE_URL -u DATABASE_TYPE \
   PORT="$port" HTTPS_PORT="$((port + 1))" DATABASE_PATH="$data/mydia.db" \
   ENABLE_REMOTE_ACCESS=false \
-  SECRET_KEY_BASE="$(secret)" \
-  GUARDIAN_SECRET_KEY="$(secret)" \
+  METADATA_RELAY_URL="http://127.0.0.1:9" MYDIA_PROXY_URL="http://127.0.0.1:9" \
+  SECRET_KEY="$(secret)" \
+  JWT_SECRET_KEY="$(secret)" \
   "$server" --data-dir "$data" serve >"$work/server.log" 2>&1 &
 pid=$!
 

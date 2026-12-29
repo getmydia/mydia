@@ -15,6 +15,6 @@ pub use client::{BodyStream, Client, JsonReply, NetError, NetworkMeter, user_age
 pub use proxy::{
     Egress, ProxyOverview, ProxyRule, ProxyTest, ProxyUrlError, masked_url as masked_proxy_url,
     overview as proxy_overview, settings as proxy_settings, test_connection as test_proxy,
-    unmask_url as unmask_proxy_url,
+    unmask_url as unmask_proxy_url, validate_declared as validate_proxy,
 };
 pub use raw::{Method, RawReply, RawRequest};

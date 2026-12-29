@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { flash } from "../../components/Flash";
@@ -61,6 +61,9 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
   const [contact, setContact] = useState("");
   const size = new TextEncoder().encode(message).length;
   const tooLong = size > MESSAGE_LIMIT;
+
+  const firstType = useRef<HTMLInputElement>(null);
+  useEffect(() => firstType.current?.focus(), []);
 
   const send = useMutation({
     mutationFn: async (body: components["schemas"]["SendFeedbackRequest"]) => {
@@ -126,58 +129,64 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
       </p>
 
       <form id="feedback-form" onSubmit={submit} className="space-y-4">
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium">{t.pt("feedback", "Type")}</legend>
-          <div className="join flex w-full">
-            {types.map(({ value, label }) => (
-              <input
-                key={value}
-                type="radio"
-                name="feedback-type"
-                className="btn join-item flex-1 px-2"
-                aria-label={label}
-                checked={type === value}
-                onChange={() => setType(value)}
-              />
-            ))}
+        {/* What is being sent cannot change until the answer is in. */}
+        <fieldset disabled={send.isPending} className="min-w-0 space-y-4">
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium">{t.pt("feedback", "Type")}</legend>
+            <div className="join flex w-full">
+              {types.map(({ value, label }, i) => (
+                <input
+                  key={value}
+                  ref={i === 0 ? firstType : undefined}
+                  type="radio"
+                  name="feedback-type"
+                  className="btn join-item flex-1 px-2"
+                  aria-label={label}
+                  checked={type === value}
+                  onChange={() => setType(value)}
+                />
+              ))}
+            </div>
+          </fieldset>
+
+          <div>
+            <label htmlFor="feedback-message" className="mb-1.5 block text-sm font-medium">
+              {t("Message")}
+            </label>
+            <textarea
+              id="feedback-message"
+              rows={6}
+              className={`textarea w-full ${tooLong ? "textarea-error" : ""}`}
+              placeholder={t(
+                "What happened, what did you expect, or what would make Mydia better?",
+              )}
+              aria-invalid={tooLong}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+            {size >= SHOW_SIZE_FROM && (
+              <div
+                className={`mt-1 text-right text-xs ${tooLong ? "text-error" : "text-base-content/60"}`}
+              >
+                {t("%{size} / %{limit} bytes", { size, limit: MESSAGE_LIMIT })}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="feedback-contact" className="mb-1.5 block text-sm font-medium">
+              {t("Contact (optional)")}
+            </label>
+            <input
+              id="feedback-contact"
+              type="text"
+              className="input w-full"
+              placeholder={t("Email, GitHub handle, Discord, or anything you prefer")}
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+            />
           </div>
         </fieldset>
-
-        <div>
-          <label htmlFor="feedback-message" className="mb-1.5 block text-sm font-medium">
-            {t("Message")}
-          </label>
-          <textarea
-            id="feedback-message"
-            rows={6}
-            className={`textarea w-full ${tooLong ? "textarea-error" : ""}`}
-            placeholder={t("What happened, what did you expect, or what would make Mydia better?")}
-            aria-invalid={tooLong}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-          {size >= SHOW_SIZE_FROM && (
-            <div
-              className={`mt-1 text-right text-xs ${tooLong ? "text-error" : "text-base-content/60"}`}
-            >
-              {t("%{size} / %{limit} bytes", { size, limit: MESSAGE_LIMIT })}
-            </div>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="feedback-contact" className="mb-1.5 block text-sm font-medium">
-            {t("Contact (optional)")}
-          </label>
-          <input
-            id="feedback-contact"
-            type="text"
-            className="input w-full"
-            placeholder={t("Email, GitHub handle, Discord, or anything you prefer")}
-            value={contact}
-            onChange={(e) => setContact(e.target.value)}
-          />
-        </div>
 
         {send.error && (
           <div role="alert" className="alert alert-error text-sm">

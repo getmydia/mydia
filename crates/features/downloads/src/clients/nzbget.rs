@@ -93,16 +93,39 @@ fn map_priority(atom: Option<&str>, profile: &Value) -> Value {
     helpers::resolve_priority(Some(atom), profile, Some(default.clone())).unwrap_or(default)
 }
 
+fn class(status: &str) -> &str {
+    status.split('/').next().unwrap_or("")
+}
+
+/// The states of `listgroups` and the `TOTAL/DETAIL` ones of `history`, as
+/// `NZBGet`'s API documentation lists them. `Error` blames the release: the
+/// monitor blacklists it and deletes the download. So only what a different
+/// release can fix is one, and a state this list does not know is work in
+/// progress.
 fn parse_state(status: &str) -> DownloadState {
-    let class = status.split('/').next().unwrap_or("");
-    match class {
+    match status {
+        // The files are there; only the user's own script failed.
+        "WARNING/SCRIPT"
+        // Slightly damaged, without archives or repair files: as delivered as
+        // it will get.
+        | "WARNING/HEALTH" => return DownloadState::Completed,
+        // A locked archive, damage NZBGet is set not to repair, and a link
+        // that led to something else than an NZB.
+        "WARNING/PASSWORD" | "WARNING/DAMAGED" | "WARNING/REPAIRABLE" | "WARNING/SKIPPED" => {
+            return DownloadState::Error;
+        }
+        _ => {}
+    }
+    match class(status) {
         "DOWNLOADING" | "FETCHING" | "QUEUED" => DownloadState::Downloading,
         "PAUSED" => DownloadState::Paused,
         "SUCCESS" => DownloadState::Completed,
-        "DELETED" | "FAILURE" | "WARNING" => DownloadState::Error,
-        "PP_QUEUED" | "LOADING_PARS" | "VERIFYING" | "REPAIRING" | "UNPACKING" | "MOVING"
-        | "EXECUTING_SCRIPT" => DownloadState::Checking,
-        _ => DownloadState::Error,
+        "DELETED" | "FAILURE" => DownloadState::Error,
+        // PP_QUEUED, LOADING_PARS, VERIFYING_SOURCES, REPAIRING,
+        // VERIFYING_REPAIRED, RENAMING, UNPACKING, MOVING, the *_RENAMING
+        // steps, EXECUTING_SCRIPT and PP_FINISHED; also WARNING/SPACE, a full
+        // disk, which another release would run into too.
+        _ => DownloadState::Checking,
     }
 }
 
@@ -148,7 +171,7 @@ fn parse_item_status(item: &Value) -> DownloadStatus {
         .unwrap_or("")
         .to_owned();
     let added_at = parse_timestamp_unix(item.get("MinPostTime"));
-    let completed_at = if status.split('/').next().unwrap_or("") == "SUCCESS" {
+    let completed_at = if parse_state(status) == DownloadState::Completed {
         parse_timestamp_unix(item.get("HistoryTime"))
     } else {
         None
@@ -295,16 +318,16 @@ impl DownloadClient for Nzbget {
         items.extend(list_history(config).await?);
         let allowed = |item: &Value| -> bool {
             let status = item.get("Status").and_then(Value::as_str).unwrap_or("");
-            let class = status.split('/').next().unwrap_or("");
+            let state = parse_state(status);
             match opts.filter.as_deref() {
                 None | Some("all") => true,
-                Some("downloading") => matches!(status, "DOWNLOADING" | "FETCHING" | "QUEUED"),
-                Some("paused") => status == "PAUSED",
-                Some("completed") => class == "SUCCESS",
-                Some("active") => matches!(
-                    status,
-                    "DOWNLOADING" | "FETCHING" | "VERIFYING" | "REPAIRING" | "UNPACKING"
-                ),
+                Some("downloading") => state == DownloadState::Downloading,
+                Some("paused") => state == DownloadState::Paused,
+                Some("completed") => state == DownloadState::Completed,
+                Some("active") => {
+                    status != "QUEUED"
+                        && matches!(state, DownloadState::Downloading | DownloadState::Checking)
+                }
                 _ => true,
             }
         };
@@ -370,5 +393,56 @@ impl DownloadClient for Nzbget {
                 "Failed to resume download (not in queue)",
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn post_processing_is_not_a_failure() {
+        for status in [
+            "PP_QUEUED",
+            "LOADING_PARS",
+            "VERIFYING_SOURCES",
+            "REPAIRING",
+            "VERIFYING_REPAIRED",
+            "RENAMING",
+            "UNPACKING",
+            "MOVING",
+            "POST_UNPACK_RENAMING",
+            "POST_DOWNLOAD_RENAMING",
+            "EXECUTING_SCRIPT",
+            "PP_FINISHED",
+            "A_STATE_OF_A_LATER_VERSION",
+            "WARNING/SPACE",
+        ] {
+            assert_eq!(parse_state(status), DownloadState::Checking, "{status}");
+        }
+    }
+
+    #[test]
+    fn only_a_release_at_fault_is_an_error() {
+        for status in [
+            "FAILURE/PAR",
+            "FAILURE/UNPACK",
+            "DELETED/HEALTH",
+            "WARNING/PASSWORD",
+            "WARNING/DAMAGED",
+            "WARNING/REPAIRABLE",
+            "WARNING/SKIPPED",
+        ] {
+            assert_eq!(parse_state(status), DownloadState::Error, "{status}");
+        }
+        for status in ["SUCCESS/ALL", "WARNING/SCRIPT", "WARNING/HEALTH"] {
+            assert_eq!(parse_state(status), DownloadState::Completed, "{status}");
+        }
+    }
+
+    #[test]
+    fn a_delivered_download_with_a_failed_script_has_a_completion_time() {
+        let item = json!({"NZBID": 1, "Status": "WARNING/SCRIPT", "HistoryTime": 1_700_000_000});
+        assert!(parse_item_status(&item).completed_at.is_some());
     }
 }

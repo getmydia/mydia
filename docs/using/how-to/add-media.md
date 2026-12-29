@@ -4,22 +4,24 @@ Mydia provides multiple ways to search for and download media you do not already
 
 ## Search and Add
 
-The primary way to add media is through the search interface:
+The primary way to add media is the **Discover** page:
 
-1. Click **Search** in the navigation
-2. Enter the movie or TV show title
-3. Select the correct result from the search results
-4. Choose a quality profile
-5. Click **Add to Library**
+1. Click **Discover** in the sidebar, or **Add Movie** or **Add Series** on the Movies and TV Shows pages
+2. Search for the movie or TV show title
+3. Press **Add to Library** on the correct result
+4. Choose a library and quality profile. For a TV show, also choose which seasons to monitor
+5. Leave **Search on Add** on to look for releases right away, and click **Add to Library**
 
-Mydia will automatically search for releases and download them based on your quality profile settings.
+With **Search on Add** on, Mydia searches for releases and downloads one based on your quality profile settings. With it off, a monitored title is picked up by the next scheduled search.
+
+The **Search** page in the sidebar is different: it searches your indexers for releases by name, and lets you download one directly.
 
 ## Manual Search
 
 For manual control over downloads:
 
 1. Navigate to the media item
-2. Click **Manual Search**
+2. Click **Manual** next to **Search**
 3. Browse available releases
 4. Select and download your preferred release
 

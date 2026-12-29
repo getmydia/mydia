@@ -9,7 +9,7 @@ repository = "https://github.com/getmydia/mydia"
 autoexamples = false
 # Published for external (community-repo) plugin authors. The canonical contract
 # lives in wit/plugin.wit and is the single source of truth shared with the
-# Elixir host. wit-bindgen generation + the #[mydia_plugin_sdk::plugin] macro land in U5/U6.
+# server. wit-bindgen generation + the #[mydia_plugin_sdk::plugin] macro land in U5/U6.
 
 [lib]
 

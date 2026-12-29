@@ -601,6 +601,11 @@ test("downloads_issues_offer_suggestions_and_removal_for_torrents_without_a_matc
   );
 });
 
+const IMPORT_RUNNING =
+  "This download is being imported right now. Try again when the import has finished.";
+const REMATCH_RUNNING =
+  "This download is being moved to its new match right now. Try again when that has finished.";
+
 test("downloads_issue_matches_files_by_hand", async () => {
   const unresolved = download({
     title: "Quiet.Orbit.S01.1080p",
@@ -646,7 +651,10 @@ test("downloads_issue_matches_files_by_hand", async () => {
         { status: 409, body: { error: { code: "conflict", message: "no_listing" } } },
         { body: listing },
       ],
-      [`POST /api/v1/downloads/${D1}/match-files`]: { status: 202, body: { queued: 1 } },
+      [`POST /api/v1/downloads/${D1}/match-files`]: [
+        { status: 409, body: { error: { code: "conflict", message: "import_running" } } },
+        { status: 202, body: { queued: 1 } },
+      ],
     }),
   );
   renderApp("/downloads?tab=issues");
@@ -668,6 +676,9 @@ test("downloads_issue_matches_files_by_hand", async () => {
   // The episode the file name spells out is chosen already; the other file is left out.
   expect(within(dialog).getByLabelText("one.mkv")).toHaveValue("e1");
   expect(within(dialog).getByLabelText("extra.mkv")).toHaveValue("");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Import selected" }));
+  // The choice is kept when an import is running, so it can be sent again.
+  expect(await within(dialog).findByText(IMPORT_RUNNING)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Import selected" }));
   expect(await screen.findByText("Import queued for 1 file")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/match-files"))?.body).toEqual({
@@ -739,6 +750,58 @@ test("downloads_change_match_before_the_import_takes_a_show_or_a_new_title", asy
       { media_item_id: REMATCH_MOVIE, episode_id: null },
     ]),
   );
+});
+
+const refused = (message: string) => ({
+  status: 409,
+  body: { error: { code: "conflict", message } },
+});
+
+test("downloads_retry_says_that_a_rematch_is_running", async () => {
+  const failed = download({
+    title: "Paper.Lanterns.2021.1080p",
+    status: "completed",
+    import_failed_at: "2026-12-16T09:00:00Z",
+    import_last_error: "Permission denied",
+  });
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [failed] } },
+      [`POST /api/v1/downloads/${D1}/retry`]: refused("rematch_running"),
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  fireEvent.click(await screen.findByRole("button", { name: "Retry import" }));
+  expect(await screen.findByText(REMATCH_RUNNING)).toBeInTheDocument();
+});
+
+test("downloads_change_match_says_that_an_import_is_running", async () => {
+  const running = download({ title: "Quiet.Orbit.S01.1080p" });
+  const show = { id: REMATCH_SHOW, title: "Quiet Orbit", year: 2021, category: "tv_show" };
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data: [running] } },
+      "GET /api/v1/library/items": (call: Call) => libraryOf(call, "tv_show", libraryRow(show)),
+      [`POST /api/v1/downloads/${D1}/match`]: refused("import_running"),
+    }),
+  );
+  renderApp("/downloads");
+  fireEvent.click(
+    await waitFor(() => {
+      const el = document.getElementById(`row-change-match-${D1}`);
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    }),
+  );
+  await screen.findByRole("dialog", { name: "Change match" });
+  fireEvent.click(
+    await waitFor(() => {
+      const el = document.getElementById(`match-dialog-result-${REMATCH_SHOW}`);
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    }),
+  );
+  expect(await screen.findByText(IMPORT_RUNNING)).toBeInTheDocument();
 });
 
 const D4 = "00000000-0000-4000-8000-0000000000d4";
@@ -948,12 +1011,238 @@ test("downloads_page_selection_mode_batches_a_delete", async () => {
   fireEvent.click(document.getElementById("downloads-select")!);
   expect(await screen.findByText("2 selected")).toBeInTheDocument();
   fireEvent.click(document.getElementById("downloads-batch-delete")!);
-  expect(confirm).toHaveBeenLastCalledWith("Delete selected downloads?");
+  expect(confirm).toHaveBeenLastCalledWith(
+    "Delete 2 selected downloads? Their files in the download client are deleted too.",
+  );
   await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/remove")).length).toBe(2));
   expect(calls.find((c) => c.path === `/api/v1/downloads/${D1}/remove`)?.body).toEqual({
     kind: "clear",
     delete_files: true,
   });
+  confirm.mockRestore();
+});
+
+test("downloads_page_batch_delete_never_reaches_a_row_the_filters_hide", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": {
+        body: {
+          data: [
+            download({ title: "Lantern.Harbor.2019.1080p" }),
+            download({ id: D2, title: "Copper.Meridian.S01E01.1080p", download_client: "nzb" }),
+            download({
+              id: D3,
+              title: "Quiet.Orchard.2021.1080p",
+              status: "imported",
+              imported_at: "2026-12-15T12:00:00Z",
+            }),
+          ],
+        },
+      },
+      [`POST /api/v1/downloads/${D1}/remove`]: { status: 202, body: { data: download() } },
+    }),
+  );
+  renderApp("/downloads");
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  const bar = () => document.getElementById("downloads-batch-bar");
+  const select = () => fireEvent.click(document.getElementById("downloads-select")!);
+
+  // Another view, a search and another tab each drop the selection, and going back does not restore it.
+  select();
+  expect(await screen.findByText("2 selected")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-view-imported")!);
+  expect(await screen.findByText("Quiet.Orchard.2021.1080p")).toBeInTheDocument();
+  expect(bar()).toBeNull();
+  fireEvent.click(document.getElementById("downloads-view-active")!);
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  expect(bar()).toBeNull();
+
+  select();
+  expect(await screen.findByText("2 selected")).toBeInTheDocument();
+  fireEvent.click(within(await screen.findByRole("main")).getByRole("link", { name: "Issues" }));
+  expect(await screen.findByText("No issues")).toBeInTheDocument();
+  expect(bar()).toBeNull();
+  fireEvent.click(screen.getByRole("link", { name: /^Downloads\s*2$/ }));
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  expect(bar()).toBeNull();
+
+  select();
+  expect(await screen.findByText("2 selected")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "lantern" } });
+  await waitFor(() =>
+    expect(screen.queryByText("Copper.Meridian.S01E01.1080p")).not.toBeInTheDocument(),
+  );
+  expect(bar()).toBeNull();
+
+  select();
+  expect(await screen.findByText("1 selected")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-batch-delete")!);
+  expect(confirm).toHaveBeenLastCalledWith(
+    "Delete 1 selected download? Its files in the download client are deleted too.",
+  );
+  expect(await screen.findByText("Removing 1 download")).toBeInTheDocument();
+  expect(calls.filter((c) => c.path.endsWith("/remove")).map((c) => c.path)).toEqual([
+    `/api/v1/downloads/${D1}/remove`,
+  ]);
+  confirm.mockRestore();
+});
+
+test("downloads_page_selection_drops_a_row_that_left_the_list", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const rows = [
+    download({ title: "Lantern.Harbor.2019.1080p" }),
+    download({ id: D2, title: "Copper.Meridian.S01E01.1080p" }),
+  ];
+  const listing = { data: rows };
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: listing },
+      [`POST /api/v1/downloads/${D1}/remove`]: { status: 202, body: { data: download() } },
+    }),
+  );
+  renderApp("/downloads");
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-select")!);
+  expect(await screen.findByText("2 selected")).toBeInTheDocument();
+
+  // The second download is imported meanwhile and leaves the Active view.
+  listing.data = [
+    rows[0]!,
+    download({
+      id: D2,
+      title: "Copper.Meridian.S01E01.1080p",
+      status: "imported",
+      imported_at: "2026-12-16T12:00:00Z",
+    }),
+  ];
+  fireEvent.click(document.getElementById("downloads-refresh")!);
+  expect(await screen.findByText("1 selected")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-batch-delete")!);
+  expect(await screen.findByText("Removing 1 download")).toBeInTheDocument();
+  expect(calls.filter((c) => c.path.endsWith("/remove")).length).toBe(1);
+  confirm.mockRestore();
+});
+
+test("downloads_page_batch_retry_skips_what_has_no_retry_and_reports_failures", async () => {
+  const D4 = "00000000-0000-4000-8000-0000000000d4";
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": {
+        body: {
+          data: [
+            download({
+              title: "Lantern.Harbor.2019.1080p",
+              status: "completed",
+              import_failed_at: "2026-12-16T11:00:00Z",
+              import_last_error: "Permission denied",
+            }),
+            download({ id: D2, title: "Copper.Meridian.S01E01.1080p", status: "failed" }),
+            download({
+              id: D3,
+              title: "Quiet.Orchard.2021.1080p",
+              status: "completed",
+              match_status: "unresolved_files",
+            }),
+            download({ id: D4, title: "Paper.Comet.2020.1080p", status: "missing" }),
+          ],
+        },
+      },
+      [`POST /api/v1/downloads/${D1}/retry`]: { body: { data: download() } },
+      [`POST /api/v1/downloads/${D2}/retry`]: {
+        status: 422,
+        body: { error: { code: "invalid", message: "no" } },
+      },
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-select")!);
+  expect(await screen.findByText("4 selected")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-batch-retry")!);
+
+  const toast = await screen.findByText("Retried 1 issue, 1 failed, 2 skipped");
+  expect(toast.closest("#flash-error")).not.toBeNull();
+  const retries = calls.filter((c) => c.path.endsWith("/retry"));
+  expect(retries.map((c) => [c.path, c.body])).toEqual([
+    [`/api/v1/downloads/${D1}/retry`, { kind: "import" }],
+    [`/api/v1/downloads/${D2}/retry`, { kind: "regrab" }],
+  ]);
+});
+
+test("downloads_page_batch_retry_retries_an_import_failure_beside_unresolved_files", async () => {
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": {
+        body: {
+          data: [
+            download({
+              title: "Lantern.Harbor.2019.1080p",
+              status: "completed",
+              match_status: "unresolved_files",
+              import_failed_at: "2026-12-16T11:00:00Z",
+            }),
+          ],
+        },
+      },
+      [`POST /api/v1/downloads/${D1}/retry`]: { body: { data: download() } },
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-select")!);
+  fireEvent.click(await waitFor(() => document.getElementById("downloads-batch-retry")!));
+  expect(await screen.findByText("Retried 1 issue")).toBeInTheDocument();
+  expect(calls.find((c) => c.path.endsWith("/retry"))?.body).toEqual({ kind: "import" });
+});
+
+test("downloads_page_batch_delete_and_dismiss_report_failures_and_rows_already_gone", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const gone = {
+    status: 404,
+    body: { error: { code: "not_found", message: "Download not found" } },
+  };
+  const failed = { status: "failed" };
+  let data = [
+    download({ title: "Lantern.Harbor.2019.1080p" }),
+    download({ id: D2, title: "Copper.Meridian.S01E01.1080p" }),
+  ];
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data } },
+      [`POST /api/v1/downloads/${D1}/remove`]: gone,
+      [`POST /api/v1/downloads/${D2}/remove`]: {
+        status: 500,
+        body: { error: { code: "internal", message: "boom" } },
+      },
+    }),
+  );
+  renderApp("/downloads");
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-select")!);
+  fireEvent.click(await waitFor(() => document.getElementById("downloads-batch-delete")!));
+  // A row already gone is what the user asked for; the other one failed.
+  expect(await screen.findByText("Removing 1 download, 1 failed")).toBeInTheDocument();
+  cleanup();
+  vi.unstubAllGlobals();
+
+  data = [
+    download({ title: "Lantern.Harbor.2019.1080p", ...failed }),
+    download({ id: D2, title: "Copper.Meridian.S01E01.1080p", ...failed }),
+  ];
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/downloads/": { body: { data } },
+      [`DELETE /api/v1/downloads/${D1}`]: { status: 204 },
+      [`DELETE /api/v1/downloads/${D2}`]: gone,
+    }),
+  );
+  renderApp("/downloads?tab=issues");
+  expect(await screen.findByText("Lantern.Harbor.2019.1080p")).toBeInTheDocument();
+  fireEvent.click(document.getElementById("downloads-select")!);
+  fireEvent.click(await waitFor(() => document.getElementById("downloads-batch-dismiss")!));
+  const toast = await screen.findByText("Dismissed 1 issue, 1 skipped");
+  expect(toast.closest("#flash-info")).not.toBeNull();
   confirm.mockRestore();
 });
 
@@ -1845,9 +2134,13 @@ test("client_form_keeps_the_legacy_category_tests_and_saves_the_seedbox", async 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test Connection" }));
   expect(await screen.findByText("Connection successful! Version: 5.0")).toBeInTheDocument();
 
+  // The directory's help text follows the seedbox toggle.
+  const directory = within(dialog).getByLabelText("Download Directory");
+  expect(directory).toHaveAccessibleDescription(/does not change where the client saves files/);
   fireEvent.click(
     within(dialog).getByLabelText("Pull completed torrents from this client's host over SFTP"),
   );
+  expect(directory).toHaveAccessibleDescription(/files it fetches from the seedbox/);
   fireEvent.change(within(dialog).getByLabelText("SFTP Host"), {
     target: { value: "box.example" },
   });

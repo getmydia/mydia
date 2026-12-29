@@ -13,7 +13,7 @@ use chrono::{TimeDelta, TimeZone as _, Utc};
 use mydia_accounts::entities::{user_preferences, users};
 use mydia_accounts::hooks::{PluginUserData, UserPluginCleanup};
 use mydia_accounts::{
-    Accounts, AccountsError, AuthType, NewUser, ProfileUpdate, RestrictionsChanged, User,
+    Accounts, AccountsError, AuthType, NewUser, ProfileUpdate, RestrictionsChanged, User, any_user,
 };
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
@@ -99,6 +99,24 @@ fn map(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
         other => panic!("not an object: {other}"),
+    }
+}
+
+#[tokio::test]
+async fn any_user_answers_before_and_after_the_migrations() {
+    for backend in backends() {
+        let empty = TestDb::empty(backend).await;
+        assert!(
+            !any_user(empty.db()).await.unwrap(),
+            "{backend:?}: no table"
+        );
+
+        let test_db = TestDb::migrated(backend).await;
+        assert!(!any_user(test_db.db()).await.unwrap(), "{backend:?}: empty");
+        let (accounts, _, _) = service(test_db.db());
+        let user = new_user("ann", Role::Guest, Some("password-1"));
+        accounts.create_user(user).await.unwrap();
+        assert!(any_user(test_db.db()).await.unwrap(), "{backend:?}");
     }
 }
 
@@ -573,6 +591,63 @@ async fn new_accounts_start_onboarding() {
 }
 
 #[tokio::test]
+async fn new_accounts_start_on_the_first_admins_time_settings() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let admin = accounts
+            .create_first_admin(new_user("admin", Role::Admin, Some("password1")))
+            .await
+            .unwrap();
+        accounts
+            .update_preferences(
+                admin.id,
+                map(json!({
+                    "time_zone": "Europe/Lisbon",
+                    "clock_format": "24",
+                    "week_start": "monday",
+                    "theme": "dark",
+                })),
+            )
+            .await
+            .unwrap();
+        let guest = accounts
+            .create_user(new_user("guest", Role::Guest, None))
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(guest.id).await.unwrap();
+        assert_eq!(prefs["time_zone"], "Europe/Lisbon");
+        assert_eq!(prefs["clock_format"], "24");
+        assert_eq!(prefs["week_start"], "monday");
+        assert_eq!(prefs["theme"], "system", "only the time settings");
+
+        // A copy: the guest's own choice stays when the admin's changes.
+        accounts
+            .update_preferences(guest.id, map(json!({"clock_format": "12"})))
+            .await
+            .unwrap();
+        accounts
+            .update_preferences(
+                admin.id,
+                map(json!({"clock_format": "auto", "time_zone": null})),
+            )
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(guest.id).await.unwrap();
+        assert_eq!(prefs["clock_format"], "12");
+        assert_eq!(prefs["time_zone"], "Europe/Lisbon");
+
+        // An admin on the server's zone hands down none.
+        let later = accounts
+            .create_user(new_user("later", Role::User, None))
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(later.id).await.unwrap();
+        assert!(!prefs.contains_key("time_zone"), "{prefs:?}");
+    }
+}
+
+#[tokio::test]
 async fn onboarding_is_absent_for_older_accounts() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
@@ -614,6 +689,42 @@ async fn onboarding_is_absent_for_older_accounts() {
             .unwrap();
         assert_eq!(merged["onboarding"], "done");
         assert_eq!(merged["setup_checklist_dismissed"], true);
+    }
+}
+
+#[tokio::test]
+async fn dismissed_plugin_suggestions_accepts_known_names() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (accounts, _, _) = service(test_db.db());
+        let user = accounts
+            .create_user(new_user("alice", Role::Admin, None))
+            .await
+            .unwrap();
+        let prefs = accounts.preferences(user.id).await.unwrap();
+        assert!(!prefs.contains_key("dismissed_plugin_suggestions"));
+
+        for (value, shown) in [
+            (json!(["other"]), "[\"other\"]"),
+            (json!("assistant"), "\"assistant\""),
+        ] {
+            assert_invalid(
+                accounts
+                    .update_preferences(
+                        user.id,
+                        map(json!({"dismissed_plugin_suggestions": value})),
+                    )
+                    .await,
+                "preferences",
+                &format!("invalid value for dismissed_plugin_suggestions: {shown}"),
+            );
+        }
+        let both = json!(["assistant", "webhook-notifier"]);
+        let merged = accounts
+            .update_preferences(user.id, map(json!({"dismissed_plugin_suggestions": both})))
+            .await
+            .unwrap();
+        assert_eq!(merged["dismissed_plugin_suggestions"], both);
     }
 }
 

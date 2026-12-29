@@ -226,8 +226,8 @@ fn write_channel_file(path: &Path, addr: SocketAddr, token: &str) -> std::io::Re
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Writes a fresh private temp file and renames it into place, so a reader
-/// never sees a partial file and the umask never widens the token's mode.
-fn atomic_write(target: &Path, content: &[u8]) -> std::io::Result<()> {
+/// never sees a partial file and the umask never widens its mode.
+pub(crate) fn atomic_write(target: &Path, content: &[u8]) -> std::io::Result<()> {
     let nonce = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let tmp = target.with_file_name(format!(
         "{}.{}-{nonce}.tmp",
@@ -250,6 +250,8 @@ fn atomic_write(target: &Path, content: &[u8]) -> std::io::Result<()> {
         // ACL.
         let mut file = options.open(&tmp)?;
         file.write_all(content)?;
+        // The generated secret keys must survive a power cut after the rename.
+        file.sync_all()?;
         drop(file);
         match std::fs::rename(&tmp, target) {
             Ok(()) => Ok(()),

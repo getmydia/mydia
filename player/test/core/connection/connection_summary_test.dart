@@ -63,17 +63,6 @@ void main() {
       expect(summary.tone, ConnectionTone.caution);
     });
 
-    test('a mixed peer link warns and says so plainly', () {
-      final summary = _summary(type: P2pConnectionType.mixed);
-
-      expect(_en.connectionLabel(summary), 'Partly relayed');
-      expect(
-        _en.connectionDetail(summary),
-        'Some paths are direct and some go through a relay',
-      );
-      expect(summary.tone, ConnectionTone.caution);
-    });
-
     test('no connection after initialization reads as reconnecting', () {
       final summary = _summary(
         type: P2pConnectionType.none,

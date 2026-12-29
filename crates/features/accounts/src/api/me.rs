@@ -6,6 +6,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::extract::rejection::BytesRejection;
 use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::{IntoResponse as _, Response};
 use mydia_config::ServerConfig;
 use mydia_http::auth::CurrentUser;
 use mydia_http::{ApiError, AppState};
@@ -14,6 +15,7 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
 use super::{Auth, ErrorBody, UserBody, public_origin};
+use crate::authn::LoginError;
 use crate::{AccountsError, ProfileUpdate};
 
 /// The signed-in user.
@@ -118,22 +120,40 @@ pub(crate) struct PasswordRequest {
     responses(
         (status = 204, description = "Password changed"),
         (status = 422, description = "Wrong current password or invalid new one", body = ErrorBody),
+        (status = 429, description = "Too many attempts", body = ErrorBody),
     )
 )]
 pub(crate) async fn change_password(
     CurrentUser(p): CurrentUser,
     Auth(auth): Auth,
     Json(body): Json<PasswordRequest>,
-) -> Result<StatusCode, ApiError> {
-    auth.accounts()
+) -> Response {
+    let accounts = auth.accounts();
+    let user = match accounts.get_user(p.user_id).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return ApiError::from(AccountsError::NotFound).into_response(),
+        Err(error) => return ApiError::from(error).into_response(),
+    };
+    // Counted like a sign-in, so a borrowed session cannot be used to guess
+    // the current password (Elixir has no limit here).
+    if !auth.reserve_profile_attempt(p.user_id, user.username.as_deref()) {
+        return LoginError::RateLimited.into_response();
+    }
+    match accounts
         .change_own_password(
             p.user_id,
             &body.current_password,
             &body.password,
             &body.password_confirmation,
         )
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
+        .await
+    {
+        Ok(()) => {
+            auth.reset_profile_attempt(p.user_id, user.username.as_deref());
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(error) => ApiError::from(error).into_response(),
+    }
 }
 
 /// Merges a delta into the signed-in user's preferences; returns the merged

@@ -8,6 +8,10 @@ If you are starting from nothing, begin with a
 [tutorial](../tutorials/index.md) instead.
 
 - [Installation](install-docker-compose.md) - install Mydia with Docker Compose or the Docker CLI
+- [Install on Portainer](install-portainer.md) - run Mydia as a stack
+- [Install on TrueNAS](install-truenas.md) - run Mydia as a custom app
+- [Install on Unraid](install-unraid.md) - run Mydia as a Docker container
+- [Install on Synology](install-synology.md) - run Mydia as a Container Manager project
 - [Install without Docker](install-binary.md) - run the downloadable server on Linux, macOS or Windows
 - [Download clients](connect-download-client.md) - connect a torrent, usenet, or debrid client
 - [Indexers](connect-indexer.md) - connect Prowlarr, Jackett, or a Cardigann indexer
@@ -28,6 +32,7 @@ If you are starting from nothing, begin with a
 - [Backup and restore](backup-restore.md) - back up and restore the database and configuration
 - [Updating Mydia](update-mydia.md) - update your installation or track a pre-release build
 - [Monitoring and logs](monitor-and-logs.md) - check health and view logs
+- [Monitoring with Prometheus](monitoring-with-prometheus.md) - scrape Mydia's metrics
 - [NixOS deployment](nixos.md) - deploy Mydia declaratively on NixOS
 - [Installing the player on Linux](install-player-linux.md) - install Mydia Player as a Flatpak or a tarball
 - [Plex, Jellyfin and Stash in the player](connect-other-servers.md) - browse and play from other media servers (experimental)

@@ -4,6 +4,9 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use mydia_core::metrics::Histogram;
 
 /// Histogram upper bounds in milliseconds (`Mydia.Metrics.Buckets.Job`).
 pub const JOB_DURATION_BUCKETS_MS: [u64; 9] = [
@@ -13,6 +16,9 @@ pub const JOB_DURATION_BUCKETS_MS: [u64; 9] = [
 /// `Mydia.Metrics.Tags`'s fallback tag value.
 const UNKNOWN: &str = "unknown";
 
+/// A histogram with the [`JOB_DURATION_BUCKETS_MS`] bounds.
+pub type JobHistogram = Histogram<{ JOB_DURATION_BUCKETS_MS.len() }>;
+
 /// The Oban job metrics recorded in this process, keyed by `(queue, worker)`.
 #[derive(Debug, Default)]
 pub struct JobMetrics {
@@ -21,18 +27,8 @@ pub struct JobMetrics {
 
 #[derive(Debug, Default)]
 struct MetricsState {
-    durations: BTreeMap<(String, String), Histogram>,
+    durations: BTreeMap<(String, String), JobHistogram>,
     failures: BTreeMap<(String, String), u64>,
-}
-
-#[derive(Debug, Default, Clone, Copy)]
-struct Histogram {
-    /// Samples in each finite bucket, in [`JOB_DURATION_BUCKETS_MS`] order.
-    buckets: [u64; JOB_DURATION_BUCKETS_MS.len()],
-    /// Samples at or above the last finite bound.
-    overflow: u64,
-    sum_ms: u64,
-    count: u64,
 }
 
 /// One `mydia_oban_job_duration_milliseconds` series.
@@ -40,13 +36,7 @@ struct Histogram {
 pub struct JobDurationSeries {
     pub queue: String,
     pub worker: String,
-    /// Samples in each finite bucket, in [`JOB_DURATION_BUCKETS_MS`] order,
-    /// unbounded (`le` prefix sums are the exporter's).
-    pub buckets: [u64; JOB_DURATION_BUCKETS_MS.len()],
-    /// Samples at or above the last finite bound (`+Inf`).
-    pub overflow: u64,
-    pub sum_ms: u64,
-    pub count: u64,
+    pub histogram: JobHistogram,
 }
 
 /// One `mydia_oban_job_failures_total` series.
@@ -67,24 +57,12 @@ pub struct JobMetricsSnapshot {
 impl JobMetrics {
     /// Records one non-failing attempt's duration (`[:oban, :job, :stop]`:
     /// completed, snoozed, cancelled or discarded).
-    ///
-    /// As in Peep's `Peep.Buckets.Custom`, a sample goes in the first bucket
-    /// whose upper bound is strictly greater than it, and in `overflow` when
-    /// it is at or above the last bound.
     pub fn record_duration(&self, queue: Option<&str>, worker: Option<&str>, duration_ms: u64) {
-        let mut state = self.lock();
-        let histogram = state.durations.entry(labels(queue, worker)).or_default();
-        match JOB_DURATION_BUCKETS_MS
-            .iter()
-            .position(|bound| duration_ms < *bound)
-        {
-            Some(index) => {
-                histogram.buckets[index] = histogram.buckets[index].saturating_add(1);
-            }
-            None => histogram.overflow = histogram.overflow.saturating_add(1),
-        }
-        histogram.sum_ms = histogram.sum_ms.saturating_add(duration_ms);
-        histogram.count = histogram.count.saturating_add(1);
+        self.lock()
+            .durations
+            .entry(labels(queue, worker))
+            .or_default()
+            .record(&JOB_DURATION_BUCKETS_MS, Duration::from_millis(duration_ms));
     }
 
     /// Records one failed attempt (`[:oban, :job, :exception]`: the attempt
@@ -104,10 +82,7 @@ impl JobMetrics {
                 .map(|((queue, worker), histogram)| JobDurationSeries {
                     queue: queue.clone(),
                     worker: worker.clone(),
-                    buckets: histogram.buckets,
-                    overflow: histogram.overflow,
-                    sum_ms: histogram.sum_ms,
-                    count: histogram.count,
+                    histogram: histogram.clone(),
                 })
                 .collect(),
             failures: state
@@ -155,10 +130,13 @@ mod tests {
         let series = &snapshot.durations[0];
         assert_eq!(series.queue, "default");
         assert_eq!(series.worker, "Mydia.Jobs.X");
-        assert_eq!(series.buckets, [2, 2, 1, 0, 0, 0, 0, 0, 1]);
-        assert_eq!(series.overflow, 1);
-        assert_eq!(series.count, 7);
-        assert_eq!(series.sum_ms, 99 + 100 + 499 + 500 + 3_599_999 + 3_600_000);
+        assert_eq!(series.histogram.buckets, [2, 2, 1, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(series.histogram.overflow, 1);
+        assert_eq!(series.histogram.count, 7);
+        assert_eq!(
+            series.histogram.sum_ms,
+            99 + 100 + 499 + 500 + 3_599_999 + 3_600_000
+        );
     }
 
     #[test]

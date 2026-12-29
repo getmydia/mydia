@@ -277,6 +277,11 @@ async fn outcome_response(state: &AppState, outcome: AddOutcome) -> Result<Respo
             )
                 .into_response())
         }
+        AddOutcome::Restricted => Err(ApiError::new(
+            ErrorKind::Forbidden,
+            "forbidden",
+            crate::add::RESTRICTED,
+        )),
         AddOutcome::Failed(errors) => {
             let status = if errors
                 .iter()
@@ -302,7 +307,7 @@ async fn outcome_response(state: &AppState, outcome: AddOutcome) -> Result<Respo
     responses(
         (status = 201, description = "Created the movie", body = AddMediaResponse),
         (status = 401, description = "Not signed in"),
-        (status = 403, description = "Guest or readonly user, or missing CSRF header"),
+        (status = 403, description = "Guest or readonly user, a title outside the caller's content restrictions, or missing CSRF header"),
         (status = 409, description = "Already in the library (mediaItem is the existing item)", body = AddMediaResponse),
         (status = 422, description = "Invalid input or field validation error", body = AddMediaResponse),
         (status = 503, description = "The metadata relay could not provide the title", body = AddMediaResponse)
@@ -339,7 +344,7 @@ pub(crate) async fn add_movie(
     responses(
         (status = 201, description = "Created the TV show", body = AddMediaResponse),
         (status = 401, description = "Not signed in"),
-        (status = 403, description = "Guest or readonly user, or missing CSRF header"),
+        (status = 403, description = "Guest or readonly user, a title outside the caller's content restrictions, or missing CSRF header"),
         (status = 409, description = "Already in the library (mediaItem is the existing item)", body = AddMediaResponse),
         (status = 422, description = "Invalid input or field validation error", body = AddMediaResponse),
         (status = 503, description = "The metadata relay could not provide the title", body = AddMediaResponse)

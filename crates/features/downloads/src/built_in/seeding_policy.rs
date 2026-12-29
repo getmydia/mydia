@@ -63,7 +63,7 @@ impl Downloads {
             return Err(DownloadsError::not_found("Download client").into());
         };
         adapter
-            .pause_torrent(&config.adapter_config(), client_id)
+            .pause_torrent(&self.adapter_config(&config), client_id)
             .await?;
         self.put_metadata_key(row.id, STAMP, json!(now.to_rfc3339()))
             .await?;

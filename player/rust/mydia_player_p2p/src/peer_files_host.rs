@@ -70,20 +70,20 @@ pub(crate) trait GrantResolver: Send + Sync + 'static {
 }
 
 /// Where a read's response goes: an HLS response stream in the app, a
-/// recorder in tests.
-pub(crate) trait ByteSink: Send + Sync + 'static {
-    fn header(&self, h: HlsResponseHeader) -> impl Future<Output = Result<(), String>> + Send;
+/// recorder in tests. Dropped before it finished, the viewer sees a failed
+/// stream, never a short one that looks complete.
+pub(crate) trait ByteSink: Send + Sized + 'static {
+    fn header(&mut self, h: HlsResponseHeader) -> impl Future<Output = Result<(), String>> + Send;
     /// An `Err` means the viewer is gone, and nothing more should be read.
-    fn chunk(&self, b: Vec<u8>) -> impl Future<Output = Result<(), String>> + Send;
-    fn finish(&self) -> impl Future<Output = ()> + Send;
-    fn abort(&self) -> impl Future<Output = ()> + Send;
+    fn chunk(&mut self, b: &[u8]) -> impl Future<Output = Result<(), String>> + Send;
+    fn finish(self) -> impl Future<Output = ()> + Send;
 
     /// Send `length` bytes of the file at `path` from `offset`, after the
     /// header, and end the stream. An error starting with
     /// `HLS_PEER_STOPPED` means the viewer stopped reading; any other means
     /// the file could not be read.
     fn stream_file(
-        &self,
+        self,
         path: String,
         offset: u64,
         length: u64,
@@ -93,73 +93,58 @@ pub(crate) trait ByteSink: Send + Sync + 'static {
 }
 
 /// The app's sink: one HLS response stream on the p2p host.
-impl ByteSink for (HlsResponder, String) {
-    async fn header(&self, h: HlsResponseHeader) -> Result<(), String> {
-        self.0.send_header(self.1.clone(), h).await
+impl ByteSink for HlsResponder {
+    async fn header(&mut self, h: HlsResponseHeader) -> Result<(), String> {
+        self.send_header(h).await
     }
 
-    async fn chunk(&self, b: Vec<u8>) -> Result<(), String> {
-        self.0.send_chunk(self.1.clone(), b).await
+    async fn chunk(&mut self, b: &[u8]) -> Result<(), String> {
+        self.send_chunk(b).await
     }
 
-    async fn finish(&self) {
-        if let Err(e) = self.0.finish(self.1.clone()).await {
-            tracing::debug!("peer file stream {} did not finish: {e}", self.1);
+    async fn finish(self) {
+        if let Err(e) = Self::finish(self).await {
+            tracing::debug!("peer file stream did not finish: {e}");
         }
-    }
-
-    async fn abort(&self) {
-        // The stream is often already gone (the viewer cancelled), which is
-        // exactly what an abort would have achieved.
-        let _ = self.0.abort(self.1.clone()).await;
     }
 
     /// The core reads the file and writes it to the QUIC stream itself,
     /// which skips a hop per chunk.
-    async fn stream_file(&self, path: String, offset: u64, length: u64) -> Result<(), String> {
-        self.0
-            .stream_file_range(self.1.clone(), path, offset, length)
-            .await
+    async fn stream_file(self, path: String, offset: u64, length: u64) -> Result<(), String> {
+        self.stream_file_range(path, offset, length).await
     }
 }
 
-async fn stream_file_in_chunks<S: ByteSink + ?Sized>(
-    sink: &S,
+async fn stream_file_in_chunks<S: ByteSink>(
+    mut sink: S,
     path: &str,
     offset: u64,
     length: u64,
 ) -> Result<(), String> {
-    let mut file = match tokio::fs::File::open(path).await {
-        Ok(file) => file,
-        Err(e) => {
-            sink.abort().await;
-            return Err(format!("Failed to open {path}: {e}"));
-        }
-    };
-    if let Err(e) = file.seek(SeekFrom::Start(offset)).await {
-        sink.abort().await;
-        return Err(format!("Failed to seek {path}: {e}"));
-    }
+    let mut file = tokio::fs::File::open(path)
+        .await
+        .map_err(|e| format!("Failed to open {path}: {e}"))?;
+    file.seek(SeekFrom::Start(offset))
+        .await
+        .map_err(|e| format!("Failed to seek {path}: {e}"))?;
     let mut remaining = length;
     while remaining > 0 {
         let want = usize::try_from(remaining).map_or(FILE_CHUNK, |r| r.min(FILE_CHUNK));
         let mut buf = vec![0u8; want];
-        if let Err(e) = file.read_exact(&mut buf).await {
-            sink.abort().await;
-            return Err(format!("Failed to read {path}: {e}"));
-        }
+        file.read_exact(&mut buf)
+            .await
+            .map_err(|e| format!("Failed to read {path}: {e}"))?;
         remaining -= want as u64;
-        if let Err(e) = sink.chunk(buf).await {
-            return Err(format!("{HLS_PEER_STOPPED}: {e}"));
-        }
+        sink.chunk(&buf)
+            .await
+            .map_err(|e| format!("{HLS_PEER_STOPPED}: {e}"))?;
     }
     sink.finish().await;
     Ok(())
 }
 
 /// How a read ended, which decides whether its grant is kept.
-#[derive(Debug, PartialEq)]
-enum Outcome {
+enum Outcome<S> {
     Done,
     /// The viewer went away. The grant is fine.
     Cancelled,
@@ -170,7 +155,8 @@ enum Outcome {
     /// expired presigned URL answers. `serve` asks Dart for a fresh grant
     /// once. A 401 is bad credentials, not expiry, and is `Failed`: retrying
     /// it would double the bad-auth attempts a share that throttles counts.
-    Stale,
+    /// Hands the unused sink back.
+    Stale(S),
 }
 
 /// Where a grant points.
@@ -279,7 +265,7 @@ fn content_type_for(path: &str) -> &'static str {
 }
 
 /// A header with no body, then the end of the stream.
-async fn reply_status<S: ByteSink>(sink: &S, status: u16, content_range: Option<String>) {
+async fn reply_status<S: ByteSink>(mut sink: S, status: u16, content_range: Option<String>) {
     let header = HlsResponseHeader {
         status,
         content_type: "text/plain".to_string(),
@@ -448,85 +434,81 @@ impl<R: GrantResolver> PeerFilesHost<R> {
     }
 
     /// Answer one `peerfile:` read on `sink`.
-    pub(crate) async fn serve<S: ByteSink>(&self, peer: String, request: HlsRequest, sink: S) {
+    pub(crate) async fn serve<S: ByteSink>(&self, peer: String, request: HlsRequest, mut sink: S) {
         if !self.is_member(&peer) {
             tracing::info!("peer files: refusing a read from non-member {peer}");
-            reply_status(&sink, 403, None).await;
+            reply_status(sink, 403, None).await;
             return;
         }
         let Some((account_id, path)) = read_target(&request) else {
-            reply_status(&sink, 404, None).await;
+            reply_status(sink, 404, None).await;
             return;
         };
         // Taken before the grant so a peer cannot queue unbounded grant
         // requests into Dart either. Held until this function returns, which
         // is when the stream has ended.
         let Ok(_permit) = self.slots_for(&peer).acquire_owned().await else {
-            // The semaphore is never closed, so this does not happen; end the
-            // stream rather than leave the viewer waiting if it ever does.
-            sink.abort().await;
+            // The semaphore is never closed, so this does not happen.
             return;
         };
         // Membership can change while a read waits for a slot or a grant.
         if !self.is_member(&peer) {
-            reply_status(&sink, 403, None).await;
+            reply_status(sink, 403, None).await;
             return;
         }
-        let mut outcome = Outcome::Stale;
         // One re-grant at most: a second refusal is a real one.
         for attempt in 0..2 {
             let grant = match self.grant(&account_id, &path).await {
                 GrantAnswer::Granted(grant) => grant,
                 GrantAnswer::NotShared => {
-                    reply_status(&sink, 404, None).await;
+                    reply_status(sink, 404, None).await;
                     return;
                 }
                 GrantAnswer::Failed => {
-                    reply_status(&sink, 502, None).await;
+                    reply_status(sink, 502, None).await;
                     return;
                 }
             };
             if !self.is_member(&peer) {
-                reply_status(&sink, 403, None).await;
+                reply_status(sink, 403, None).await;
                 return;
             }
-            outcome = match grant_target(&grant.url) {
-                Some(Target::File(file)) => serve_file(&sink, &file, &request).await,
+            let outcome = match grant_target(&grant.url) {
+                Some(Target::File(file)) => serve_file(sink, &file, &request).await,
                 Some(Target::Http(url)) => {
-                    self.serve_http(&sink, &url, &grant.headers, &path, &request)
+                    self.serve_http(sink, &url, &grant.headers, &path, &request)
                         .await
                 }
                 None => {
                     tracing::warn!("peer files: grant for {account_id} has an unsupported scheme");
-                    reply_status(&sink, 404, None).await;
+                    reply_status(sink, 404, None).await;
                     Outcome::Failed
                 }
             };
-            if outcome != Outcome::Stale {
-                break;
+            match outcome {
+                Outcome::Done | Outcome::Cancelled => return,
+                Outcome::Failed => {
+                    lock(&self.grants).remove(&(account_id, path));
+                    return;
+                }
+                Outcome::Stale(unused) => sink = unused,
             }
             lock(&self.grants).remove(&(account_id.clone(), path.clone()));
             if attempt == 0 {
                 tracing::info!("peer files: grant for {account_id} was refused, asking again");
             }
         }
-        match outcome {
-            Outcome::Stale => reply_status(&sink, 502, None).await,
-            Outcome::Failed => {
-                lock(&self.grants).remove(&(account_id, path));
-            }
-            Outcome::Done | Outcome::Cancelled => {}
-        }
+        reply_status(sink, 502, None).await;
     }
 
     async fn serve_http<S: ByteSink>(
         &self,
-        sink: &S,
+        mut sink: S,
         url: &str,
         headers: &[(String, String)],
         read_path: &str,
         request: &HlsRequest,
-    ) -> Outcome {
+    ) -> Outcome<S> {
         let Some(client) = &self.http else {
             reply_status(sink, 502, None).await;
             return Outcome::Failed;
@@ -545,7 +527,7 @@ impl<R: GrantResolver> PeerFilesHost<R> {
                 let status = response.status();
                 tracing::warn!("peer files: upstream answered {status}");
                 if status.as_u16() == 403 {
-                    return Outcome::Stale;
+                    return Outcome::Stale(sink);
                 }
                 reply_status(sink, 502, None).await;
                 return Outcome::Failed;
@@ -586,10 +568,9 @@ impl<R: GrantResolver> PeerFilesHost<R> {
         loop {
             match response.chunk().await {
                 Ok(Some(bytes)) => {
-                    if sink.chunk(bytes.to_vec()).await.is_err() {
+                    if sink.chunk(&bytes).await.is_err() {
                         // Returning drops `response`, which closes the
                         // upstream connection: nothing more is read.
-                        sink.abort().await;
                         return Outcome::Cancelled;
                     }
                 }
@@ -599,7 +580,6 @@ impl<R: GrantResolver> PeerFilesHost<R> {
                 }
                 Err(e) => {
                     tracing::warn!("peer files: upstream body failed: {}", e.without_url());
-                    sink.abort().await;
                     return Outcome::Failed;
                 }
             }
@@ -607,7 +587,7 @@ impl<R: GrantResolver> PeerFilesHost<R> {
     }
 }
 
-async fn serve_file<S: ByteSink>(sink: &S, path: &str, request: &HlsRequest) -> Outcome {
+async fn serve_file<S: ByteSink>(mut sink: S, path: &str, request: &HlsRequest) -> Outcome<S> {
     let total = match tokio::fs::metadata(path).await {
         Ok(meta) if meta.is_file() => meta.len(),
         Ok(_) | Err(_) => {
@@ -746,7 +726,6 @@ mod tests {
         body: Vec<u8>,
         chunks: usize,
         finished: bool,
-        aborted: bool,
     }
 
     /// Records what `serve` writes. `fail_after` makes `chunk` fail once that
@@ -789,12 +768,12 @@ mod tests {
     }
 
     impl ByteSink for RecordingSink {
-        async fn header(&self, h: HlsResponseHeader) -> Result<(), String> {
+        async fn header(&mut self, h: HlsResponseHeader) -> Result<(), String> {
             self.rec.lock().unwrap().header = Some(h);
             Ok(())
         }
 
-        async fn chunk(&self, b: Vec<u8>) -> Result<(), String> {
+        async fn chunk(&mut self, b: &[u8]) -> Result<(), String> {
             if let Some(gate) = &self.gate {
                 gate.acquire()
                     .await
@@ -806,16 +785,12 @@ mod tests {
                 return Err("peer_stopped: viewer cancelled".to_string());
             }
             rec.chunks += 1;
-            rec.body.extend_from_slice(&b);
+            rec.body.extend_from_slice(b);
             Ok(())
         }
 
-        async fn finish(&self) {
+        async fn finish(self) {
             self.rec.lock().unwrap().finished = true;
-        }
-
-        async fn abort(&self) {
-            self.rec.lock().unwrap().aborted = true;
         }
     }
 
@@ -1383,7 +1358,6 @@ mod tests {
             let file = temp_file();
             let path = file.path().to_str().unwrap().to_string();
             let host = host_with(MapResolver::with(&path, &path));
-            let _guard = runtime::enter();
 
             let mut gates = Vec::new();
             for _ in 0..4 {
@@ -1698,7 +1672,6 @@ mod tests {
                 },
             );
             let host = host_with(resolver);
-            let _guard = runtime::enter();
 
             let mut gates = Vec::new();
             for _ in 0..4 {
@@ -1742,7 +1715,6 @@ mod tests {
             let file = temp_file();
             let path = file.path().to_str().unwrap().to_string();
             let host = host_with(BlockingResolver::new(&path));
-            let _guard = runtime::enter();
             let sink = RecordingSink::default();
             let (h, p, s) = (host.clone(), path.clone(), sink.clone());
             let read = runtime::spawn(async move {
@@ -1764,7 +1736,6 @@ mod tests {
             let file = temp_file();
             let path = file.path().to_str().unwrap().to_string();
             let host = host_with(BlockingResolver::new(&path));
-            let _guard = runtime::enter();
             let sink = RecordingSink::default();
             let (h, p, s) = (host.clone(), path.clone(), sink.clone());
             let read = runtime::spawn(async move {
@@ -1843,7 +1814,6 @@ mod tests {
         runtime::block_on(async {
             let (resolver, mut requests) = DartGrantResolver::new(Duration::from_secs(5));
             let resolver = Arc::new(resolver);
-            let _guard = runtime::enter();
             let r = resolver.clone();
             let answer = runtime::spawn(async move { r.resolve("acct", "/x.mkv").await });
             let req = requests.recv().await.unwrap();
@@ -1863,7 +1833,6 @@ mod tests {
         runtime::block_on(async {
             let (resolver, mut requests) = DartGrantResolver::new(Duration::from_secs(5));
             let resolver = Arc::new(resolver);
-            let _guard = runtime::enter();
             for expected in [GrantAnswer::NotShared, GrantAnswer::Failed] {
                 let r = resolver.clone();
                 let answer = runtime::spawn(async move { r.resolve("acct", "/x.mkv").await });

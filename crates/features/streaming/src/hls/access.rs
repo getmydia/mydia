@@ -8,14 +8,16 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use mydia_core::auth::Principal;
 use mydia_events::access::RestrictionsChanged;
 use mydia_http::AppState;
 use mydia_http::auth::Authenticator;
-use mydia_library::{FileRef, Library};
+use mydia_library::{FileRef, Library, LibraryError, PlayableFile};
 use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
 
-use crate::hls::manager::HlsManager;
+use crate::error::StreamingError;
+use crate::hls::manager::{HlsManager, SessionInfo, SessionOpts};
 
 /// Subscribes now (so no later change is missed) and reacts in a task of
 /// its own for as long as the bus lives. A lagged receiver re-checks every
@@ -79,4 +81,40 @@ pub async fn revoke_stale(state: &AppState, manager: &Arc<HlsManager>, user_id: 
             }
         })
         .await
+}
+
+/// The remux access re-check (`recheck_remux_access/2`): the user as they
+/// are now (a deleted user is gone) against the file with their current
+/// restrictions. A failed lookup keeps the stream running.
+pub(crate) async fn still_allowed(state: &AppState, user_id: Uuid, file_id: Uuid) -> bool {
+    let Some(auth) = state.services.get::<dyn Authenticator>() else {
+        return true;
+    };
+    let principal = match auth.stream_link(user_id).await {
+        Ok(Some(p)) => p,
+        Ok(None) => return false,
+        Err(_) => return true,
+    };
+    match Library::from_state(state)
+        .playable_file(&principal, FileRef::File(file_id))
+        .await
+    {
+        Err(LibraryError::NotFound | LibraryError::NoFiles) => false,
+        Ok(_) | Err(_) => true,
+    }
+}
+
+/// [`HlsManager::start`], for a `file` its caller has just authorized. A
+/// start may wait for others, and a restriction change meanwhile finds no
+/// session to end, so the file is checked again once the session exists.
+pub async fn start(
+    state: &AppState,
+    manager: &Arc<HlsManager>,
+    p: &Principal,
+    file: &PlayableFile,
+    opts: SessionOpts,
+) -> Result<SessionInfo, StreamingError> {
+    let (state, user_id, file_id) = (state.clone(), p.user_id, file.id);
+    let allowed = Box::pin(async move { still_allowed(&state, user_id, file_id).await });
+    manager.start_if(p, file, opts, allowed).await
 }

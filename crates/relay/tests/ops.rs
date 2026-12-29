@@ -829,21 +829,29 @@ fn rate_limiter_refused_requests_are_not_counted() {
 }
 
 #[test]
-fn rate_limiter_cleanup_uses_the_calling_window_for_every_identity() {
-    // As the ETS select_delete: a check with a short window drops every
-    // identity's entries older than that window.
+fn a_check_with_a_short_window_keeps_the_longer_limits() {
+    // Unlike the ETS select_delete, which drops every identity's entries
+    // older than the calling check's window.
     let rl = RateLimiter::new();
     let t0 = Instant::now();
-    assert_eq!(rl.check_at("long", 1, Duration::from_mins(1), t0), Ok(()));
+    let hour = Duration::from_hours(1);
+    assert_eq!(rl.check_at("long", 1, hour, t0), Ok(()));
     let later = t0 + Duration::from_secs(5);
     assert_eq!(
         rl.check_at("short", 1, Duration::from_secs(1), later),
         Ok(())
     );
-    assert_eq!(
-        rl.check_at("long", 1, Duration::from_mins(1), later),
-        Ok(())
-    );
+    assert_eq!(rl.check_at("long", 1, hour, later), Err(RetryAfter(hour)));
+}
+
+#[test]
+fn a_body_of_many_parameters_is_parsed_in_linear_time() {
+    // The most a 1 MB body holds. Quadratic parsing took minutes.
+    let started = Instant::now();
+    let body = "a&".repeat(500_000);
+    let parsed = mydia_relay::ops::body::parse_urlencoded(&body).unwrap();
+    assert_eq!(parsed, serde_json::json!({"a": ""}));
+    assert!(started.elapsed() < Duration::from_secs(20));
 }
 
 // ---------------------------------------------------------------------------

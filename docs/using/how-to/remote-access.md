@@ -52,20 +52,25 @@ when it is closer than yours.
 
 ### Direct URLs
 
-Direct URLs are automatically detected from your instance's network configuration:
-- Local IP addresses (e.g., `https://192.168.1.100:4443`)
-- Public hostname (if configured)
-- Custom domain (if configured)
+Direct URLs let the player connect without the relay. Mydia offers:
+
+- Its local addresses, written as `sslip.io` names that resolve to the address:
+  `http://192-168-1-100.sslip.io:4000` and
+  `https://192-168-1-100.sslip.io:4443`
+- Its public IPv4 address in the same form, unless `PUBLIC_IP_ENABLED=false`
+- `EXTERNAL_URL` and `ADDITIONAL_DIRECT_URLS` (comma-separated), if set
+- URLs you add under **Admin › System › Remote Access › Direct URLs**
 
 ## Pairing a Device
 
 Pairing uses a **claim code**: a short, single-use code (shown as a QR code or as
-eight characters) that you generate on your instance and enter in the player. It
+six characters) that you generate on your instance and enter in the player. It
 stands in for your instance's cryptographic node identity, which is far too long
 to type, and it is valid for **five minutes** and one use only. After pairing,
 the device holds a long-lived device token and the code is no longer involved.
 
-To generate one, open **Devices** from the sidebar and use **Pair a new device**.
+To generate one, open **Devices** from your account menu in the sidebar and use
+**Pair a player**.
 Your paired devices are listed on the same page, where you can revoke them
 individually or clear the inactive ones.
 

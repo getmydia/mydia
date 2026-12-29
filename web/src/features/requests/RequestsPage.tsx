@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTimeDisplay } from "../../app/timeDisplay";
 import { useT } from "../../i18n";
+import { useTitles } from "../metadata/titles";
 import { Hero } from "../small_admin/Hero";
 import { AppLink } from "../small_admin/kit";
 import { type MediaRequestView, myRequestsQuery, type StatusFilter } from "./api";
@@ -9,11 +10,13 @@ import {
   formatRequestDate,
   isDetailable,
   mediaTypeLabel,
-  RequestDetailModal,
+  RequestDetailActions,
+  requestItem,
   requestPosterSrc,
   statusBadgeClass,
   statusLabel,
 } from "./requestUi";
+import { useSeeRequests } from "./updates";
 
 const STATUS_TABS: StatusFilter[] = ["all", "pending", "approved", "rejected"];
 
@@ -35,7 +38,7 @@ export function RequestsPage() {
   const t = useT();
   const display = useTimeDisplay();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [detailRequest, setDetailRequest] = useState<MediaRequestView | null>(null);
+  const titles = useTitles({ recommend: false });
 
   useEffect(() => {
     document.title = `${t("My Requests")} · Mydia`;
@@ -43,6 +46,16 @@ export function RequestsPage() {
 
   const requests = useQuery(myRequestsQuery(statusFilter, "all"));
   const items = requests.data ?? [];
+  const isNew = useSeeRequests(statusFilter === "all" ? requests.data : undefined);
+
+  const showDetails = (request: MediaRequestView) => {
+    const item = requestItem(request);
+    if (item) {
+      titles.openTitleWith(item, (close) => (
+        <RequestDetailActions request={request} onClose={close} />
+      ));
+    }
+  };
 
   const tabLabel = (tab: StatusFilter) =>
     tab === "all"
@@ -118,26 +131,27 @@ export function RequestsPage() {
             <RequestCard
               key={request.id}
               request={request}
-              onSelect={() => setDetailRequest(request)}
+              isNew={isNew(request)}
+              onSelect={() => showDetails(request)}
               display={display}
             />
           ))}
         </div>
       )}
 
-      {detailRequest && (
-        <RequestDetailModal request={detailRequest} onClose={() => setDetailRequest(null)} />
-      )}
+      {titles.dialogs}
     </div>
   );
 }
 
 function RequestCard({
   request,
+  isNew,
   onSelect,
   display,
 }: {
   request: MediaRequestView;
+  isNew: boolean;
   onSelect: () => void;
   display: ReturnType<typeof useTimeDisplay>;
 }) {
@@ -187,6 +201,11 @@ function RequestCard({
               <span className={`badge badge-sm ${statusBadgeClass(request.status)}`}>
                 {statusLabel(t, request.status)}
               </span>
+              {isNew && (
+                <span className="badge badge-sm badge-primary">
+                  {t.pt("request decided since the last visit", "New")}
+                </span>
+              )}
               <span className="badge badge-sm badge-ghost">
                 {mediaTypeLabel(t, request.media_type)}
               </span>

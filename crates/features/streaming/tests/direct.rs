@@ -547,6 +547,11 @@ async fn stream_route_probes_a_never_analyzed_file() {
 
 #[tokio::test]
 async fn stream_file_range_206() {
+    let Some(_) = require_ffmpeg() else {
+        return;
+    };
+    let src = tempfile::TempDir::new().unwrap();
+    let video = std::fs::read(synth::video(src.path(), "in", &Synth::default())).unwrap();
     for backend in backends() {
         let env = Env::new(backend).await;
         let ann = env.user(Restrictions::default()).await;
@@ -617,12 +622,16 @@ async fn stream_file_range_206() {
         assert_eq!(res.body, bytes[0..1]);
 
         // HLS strategies redirect to the viewer's session playlist (one
-        // session for the pair: the mode does not tell sessions apart).
+        // session for the pair: the mode does not tell sessions apart). The
+        // file is a real video, as a session ends once its ffmpeg fails.
+        let playable = env
+            .file(Owner::Movie(movie), FileSpec::on_disk("Real.mkv", &video))
+            .await;
         let mut playlists = Vec::new();
         for (strategy, mode) in [("HLS_COPY", "copy"), ("TRANSCODE", "transcode")] {
             let res = env
                 .get(
-                    &format!("/api/v1/stream/{file}?strategy={strategy}"),
+                    &format!("/api/v1/stream/{playable}?strategy={strategy}"),
                     &ann,
                     &[],
                 )

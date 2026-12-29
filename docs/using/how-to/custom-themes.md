@@ -15,14 +15,14 @@ theme is up to each user.
 
 ## Import It
 
-1. Navigate to **Admin > Settings**, open the **General** tab and scroll to the
-   **Themes** section
+1. Navigate to **Admin > System > Settings** and scroll to the **Themes** section
 2. Click **Import theme**
 3. Paste the CSS into **Theme CSS**, or use **Or upload a .css file** (64 KB at most)
 4. Check the preview, then click **Import**
 
 Mydia accepts the generator's "copy CSS" block (`@plugin "daisyui/theme" { ... }`),
-a bare list of variables, or a `[data-theme="..."] { ... }` block.
+a bare list of variables with a `name: "...";` line, or a
+`[data-theme="..."] { ... }` block.
 
 If a theme with the same name already exists, Mydia asks whether to replace it.
 An instance holds at most 50 custom themes; delete one before importing another.

@@ -142,6 +142,17 @@ pub fn lock_skip_locked(backend: Backend, select: &mut SelectStatement) {
     }
 }
 
+/// Locks the rows `select` returns until the transaction ends, waiting for
+/// other writers (`FOR UPDATE`).
+///
+/// - SQLite: no change; the write transaction already excludes other writers.
+/// - Postgres: `FOR UPDATE`.
+pub fn lock_rows(backend: Backend, select: &mut SelectStatement) {
+    if backend == Backend::Postgres {
+        select.lock(LockType::Update);
+    }
+}
+
 /// `expr` (a timestamp column or bound timestamp value) in a form that
 /// compares chronologically on `backend`.
 ///

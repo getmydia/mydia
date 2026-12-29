@@ -7,6 +7,8 @@ import { useTimeDisplay } from "../../app/timeDisplay";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
 import { check, errorText } from "../accounts/adminUi";
+import { useTitles } from "../metadata/titles";
+import { WebhookLine } from "../plugins/PluginSuggestion";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
 import { AdminPage } from "../small_admin/AdminPage";
 import { Hero } from "../small_admin/Hero";
@@ -34,7 +36,8 @@ import {
   formatRequestDate,
   isDetailable,
   mediaTypeLabel,
-  RequestDetailModal,
+  RequestDetailActions,
+  requestItem,
   requestPosterSrc,
   statusBadgeClass,
   statusLabel,
@@ -87,8 +90,9 @@ export function AdminRequestsPage() {
   const t = useT();
   const display = useTimeDisplay();
   const queryClient = useQueryClient();
+  const me = useMe();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
-  const [detailRequest, setDetailRequest] = useState<MediaRequestView | null>(null);
+  const titles = useTitles({ recommend: false });
   const [approving, setApproving] = useState<MediaRequestView | null>(null);
   const [rejecting, setRejecting] = useState<MediaRequestView | null>(null);
 
@@ -131,8 +135,23 @@ export function AdminRequestsPage() {
 
   const items = requests.data ?? [];
 
+  const showDetails = (request: MediaRequestView) => {
+    const item = requestItem(request);
+    if (item) {
+      titles.openTitleWith(item, (close) => (
+        <RequestDetailActions
+          request={request}
+          onClose={close}
+          onApprove={() => setApproving(request)}
+          onReject={() => setRejecting(request)}
+        />
+      ));
+    }
+  };
+
   return (
     <AdminPage page="requests" count={requests.data ? items.length : undefined}>
+      {me.data && <WebhookLine user={me.data} />}
       <SegmentedControl<StatusFilter>
         id="requests-status-filter"
         value={statusFilter}
@@ -166,7 +185,7 @@ export function AdminRequestsPage() {
               key={request.id}
               request={request}
               display={display}
-              onDetails={() => setDetailRequest(request)}
+              onDetails={() => showDetails(request)}
               onApprove={() => setApproving(request)}
               onReject={() => setRejecting(request)}
             />
@@ -174,40 +193,7 @@ export function AdminRequestsPage() {
         />
       )}
 
-      {detailRequest && (
-        <RequestDetailModal
-          request={detailRequest}
-          onClose={() => setDetailRequest(null)}
-          actions={
-            detailRequest.status === "pending" ? (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-error"
-                  onClick={() => {
-                    const req = detailRequest;
-                    setDetailRequest(null);
-                    setRejecting(req);
-                  }}
-                >
-                  <Hero name="x-mark" className="w-4 h-4" /> {t("Reject")}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-success"
-                  onClick={() => {
-                    const req = detailRequest;
-                    setDetailRequest(null);
-                    setApproving(req);
-                  }}
-                >
-                  <Hero name="check" className="w-4 h-4" /> {t("Approve")}
-                </button>
-              </>
-            ) : undefined
-          }
-        />
-      )}
+      {titles.dialogs}
 
       {approving && (
         <ApproveRequestModal
@@ -420,7 +406,9 @@ function ApproveRequestModal({
   const prefs = (me.data?.preferences ?? {}) as Record<string, unknown>;
   const [libraryPathId, setLibraryPathId] = useState("");
   const [qualityProfileId, setQualityProfileId] = useState("");
-  const [monitored, setMonitored] = useState(true);
+  const [monitored, setMonitored] = useState(() =>
+    typeof prefs.add_monitored === "boolean" ? prefs.add_monitored : true,
+  );
   const [seasonMonitoring, setSeasonMonitoring] = useState<"all" | "first" | "future" | "none">(
     () => {
       const value = prefs.add_season_monitoring;
@@ -447,7 +435,13 @@ function ApproveRequestModal({
     (lp) =>
       lp.type === "mixed" || lp.type === (request.media_type === "movie" ? "movies" : "series"),
   );
+  /** The library's name, else its path; libraries sharing a name show the path too. */
+  const libraryLabel = (lp: (typeof matchingPaths)[number]) =>
+    lp.name && matchingPaths.some((other) => other.id !== lp.id && other.name === lp.name)
+      ? `${lp.name} (${lp.path})`
+      : lp.name || lp.path;
   const profiles = qualityProfiles.data ?? [];
+  const preferredProfileId = prefs.add_quality_profile_id;
 
   const preferredLibraryId =
     me.data?.preferences?.[
@@ -474,12 +468,15 @@ function ApproveRequestModal({
 
   useEffect(() => {
     if (!qualityProfileId && profiles.length > 0) {
-      const def = profiles.find((qp) => qp.is_default) ?? profiles[0];
+      const def =
+        profiles.find((qp) => qp.id === preferredProfileId) ??
+        profiles.find((qp) => qp.is_default) ??
+        profiles[0];
       if (def) {
         setQualityProfileId(def.id);
       }
     }
-  }, [qualityProfileId, profiles]);
+  }, [qualityProfileId, profiles, preferredProfileId]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -532,7 +529,7 @@ function ApproveRequestModal({
               <option value="">{t("Select a library...")}</option>
               {matchingPaths.map((lp) => (
                 <option key={lp.id} value={lp.id}>
-                  {lp.name} ({lp.path})
+                  {libraryLabel(lp)}
                 </option>
               ))}
             </select>

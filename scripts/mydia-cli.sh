@@ -28,9 +28,9 @@ Commands:
 Examples:
     mydia-cli user list
     mydia-cli user list --role=admin
-    mydia-cli user add user@example.com myuser --password=secret --role=admin
+    mydia-cli user add user@example.com myuser --password=a-long-password --role=admin
     mydia-cli user delete user@example.com
-    mydia-cli user reset-password admin --password=newpass
+    mydia-cli user reset-password admin --password=a-new-password
     mydia-cli user set-role admin admin
     mydia-cli user reset-2fa admin
     mydia-cli plugin install /config/assistant.wasm /config/manifest.json

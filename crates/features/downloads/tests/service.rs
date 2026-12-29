@@ -352,7 +352,7 @@ async fn invalid_declared_path_mapping_fails_config_load() {
 path_mappings:
   - remote_prefix: /downloads/complete
     local_prefix: /data/complete
-  - remote_prefix: /downloads
+  - remote_prefix: /
     local_prefix: /data/../etc
   - remote_prefix: /downloads/complete
     local_prefix: /downloads/complete
@@ -373,8 +373,7 @@ path_mappings:
         );
         assert!(
             message.contains("path_mappings[1].remote_prefix")
-                && message
-                    .contains("must be at least two path segments deep (e.g. /downloads/complete)"),
+                && message.contains("must be a folder, not the filesystem root (e.g. /downloads)"),
             "{message}"
         );
         assert!(
@@ -408,7 +407,7 @@ path_mappings:
 #[tokio::test]
 async fn invalid_declared_path_mapping_in_env_fails_config_load() {
     let env = [
-        ("PATH_MAPPING_1_REMOTE", "/downloads"),
+        ("PATH_MAPPING_1_REMOTE", "/"),
         ("PATH_MAPPING_1_LOCAL", "/data/complete"),
         ("PATH_MAPPING_2_REMOTE", "/downloads/complete"),
         ("PATH_MAPPING_2_LOCAL", "downloads/complete"),
@@ -420,8 +419,7 @@ async fn invalid_declared_path_mapping_in_env_fails_config_load() {
     let message = err.to_string();
     assert!(
         message.contains("PATH_MAPPING_1_REMOTE")
-            && message
-                .contains("must be at least two path segments deep (e.g. /downloads/complete)"),
+            && message.contains("must be a folder, not the filesystem root (e.g. /downloads)"),
         "{message}"
     );
     assert!(
@@ -688,7 +686,9 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
             .unwrap();
 
         for (remote, local) in [
-            ("/downloads", "/data"),
+            ("/", "/data"),
+            ("/.", "/data"),
+            ("//./", "/data"),
             ("downloads/complete", "/data"),
             ("/downloads/../etc", "/data"),
             ("/downloads/complete", "/downloads/complete"),
@@ -737,6 +737,22 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
             service.rewrite_path("/elsewhere/file.mkv").await.unwrap(),
             "/elsewhere/file.mkv"
         );
+        // A single folder can be mapped too; a longer prefix still wins.
+        let single = service
+            .create_path_mapping(PathMappingInput {
+                remote_prefix: Some("/downloads".to_owned()),
+                local_prefix: Some("/media/downloads".to_owned()),
+            })
+            .await
+            .unwrap();
+        for (path, mapped) in [
+            ("/downloads/Movie.mkv", "/media/downloads/Movie.mkv"),
+            ("/downloads/complete/Movie.mkv", "/data/torrents/Movie.mkv"),
+            ("/downloads-old/Movie.mkv", "/downloads-old/Movie.mkv"),
+        ] {
+            assert_eq!(service.rewrite_path(path).await.unwrap(), mapped);
+        }
+        service.delete_path_mapping(&single.id).await.unwrap();
 
         let updated = service
             .update_path_mapping(

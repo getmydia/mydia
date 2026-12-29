@@ -132,7 +132,6 @@ const PAGES: readonly NavPage[] = [
   { key: "users", hub: "system", icon: "users", path: "/admin/users" },
   { key: "api_keys", hub: "system", icon: "key", path: "/admin/api-keys" },
   { key: "remote_access", hub: "system", icon: "signal", path: "/admin/remote-access" },
-  { key: "plugins", hub: "system", icon: "puzzle-piece", path: "/admin/plugins" },
 ];
 
 export type AdminPageKey = "library_paths" | "settings" | "users" | "api_keys";
@@ -184,7 +183,6 @@ export function AdminPage({
     users: t("Users"),
     api_keys: t("API Keys"),
     remote_access: t("Remote Access"),
-    plugins: t("Plugins"),
   };
   const descriptions: Record<string, string> = {
     library_paths: t("Library folders for movies and TV"),

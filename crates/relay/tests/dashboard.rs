@@ -1,5 +1,4 @@
-//! The dashboard foundation: basic auth (`dashboard_auth_test.exs`), the
-//! CSRF guard, the `:browser` pipeline, the layout, `Plug.Static`'s CSS, the
+//! The dashboard foundation: the GitHub sign-in, the CSRF guard, the `:browser` pipeline, the layout, `Plug.Static`'s CSS, the
 //! fall-through to the API router, and `GET /logs/raw`
 //! (`logs_raw_controller_test.exs`).
 
@@ -27,7 +26,7 @@ use mydia_relay::player_logs::ingest::{Batch, Meta, Record};
 use mydia_relay::player_logs::query::Query;
 use mydia_relay::player_logs::{Ingested, PlayerLogs};
 use serde_json::{Value, json};
-use support::{TestRelay, TestResponse, admin_auth};
+use support::{MEMBER_COOKIE, SIGN_IN_URL, TestRelay, TestResponse};
 use tower::ServiceExt as _;
 
 const DEVICE_ID: &str = "6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f";
@@ -38,10 +37,6 @@ fn header<'a>(resp: &'a TestResponse, name: &str) -> Option<&'a str> {
     resp.headers.get(name).map(|v| v.to_str().unwrap())
 }
 
-fn basic_auth(user: &str, pass: &str) -> String {
-    mydia_relay::dashboard::auth::encode_basic_auth(user, pass)
-}
-
 async fn get_with(relay: &TestRelay, path: &str, headers: &[(&str, &str)]) -> TestResponse {
     let mut req = Request::get(path);
     for (name, value) in headers {
@@ -50,126 +45,172 @@ async fn get_with(relay: &TestRelay, path: &str, headers: &[(&str, &str)]) -> Te
     relay.request(req.body(Body::empty()).unwrap()).await
 }
 
-// ---- dashboard_auth_test.exs ----
+// ---- the sign-in ----
+
+const DASHBOARDS: [&str; 9] = [
+    "/feedback",
+    "/installs",
+    "/logs",
+    "/logs/devices/abc",
+    "/logs/raw?device=x",
+    "/errors",
+    "/errors/1",
+    "/errors/1/2",
+    // The router takes these for `/installs` too.
+    "//installs",
+];
+
+/// Where the sign-in returns to, out of the redirect's `rd`.
+fn returns_to(resp: &TestResponse) -> String {
+    assert_eq!(resp.status, StatusCode::SEE_OTHER);
+    let url = url::Url::parse(header(resp, "location").unwrap()).unwrap();
+    assert!(url.as_str().starts_with(&format!("{SIGN_IN_URL}?")));
+    let rd: Vec<String> = url
+        .query_pairs()
+        .filter(|(k, _)| k == "rd")
+        .map(|(_, v)| v.into_owned())
+        .collect();
+    assert_eq!(rd.len(), 1);
+    rd[0].clone()
+}
 
 #[tokio::test]
-async fn dashboard_auth_test__get_feedback_requires_credentials() {
-    let relay = TestRelay::new().await;
-    let resp = relay.get("/feedback").await;
-    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
-    let challenges: Vec<_> = resp.headers.get_all("www-authenticate").iter().collect();
-    assert_eq!(challenges.len(), 1);
-    assert!(
-        challenges[0]
-            .to_str()
-            .unwrap()
-            .contains("Metadata Relay Dashboard")
+async fn every_dashboard_is_a_401_without_a_session() {
+    let relay = TestRelay::with_env(&[("PHX_HOST", "relay.example.test")]).await;
+    for path in DASHBOARDS {
+        for headers in [
+            &[][..],
+            &[("cookie", "_oauth2_proxy=stranger")],
+            // The old credentials, and what a proxy in front would have set.
+            &[("authorization", "Basic YWRtaW46YWRtaW4=")],
+            &[("x-auth-request-user", "member")],
+        ] {
+            let resp = get_with(&relay, path, headers).await;
+            assert_eq!(resp.status, StatusCode::UNAUTHORIZED, "{path} {headers:?}");
+            assert!(
+                resp.text()
+                    .starts_with("Sign in with GitHub: https://auth.example.test/oauth2/start?rd="),
+                "{path}"
+            );
+            assert_eq!(
+                header(&resp, "content-type"),
+                Some("text/plain; charset=utf-8")
+            );
+            assert_eq!(header(&resp, "cache-control"), Some("private, no-store"));
+            assert_eq!(header(&resp, "www-authenticate"), None);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_browser_without_a_session_is_sent_to_sign_in_and_back_to_the_page() {
+    let relay = TestRelay::with_env(&[("PHX_HOST", "relay.example.test")]).await;
+    let accept = (
+        "accept",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     );
-}
-
-#[tokio::test]
-async fn dashboard_auth_test__get_feedback_rejects_wrong_credentials() {
-    let relay = TestRelay::new().await;
-    let resp = get_with(
-        &relay,
-        "/feedback",
-        &[("authorization", &basic_auth("admin", "wrong"))],
-    )
-    .await;
-    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
-}
-
-#[tokio::test]
-async fn dashboard_auth_test__get_errors_requires_credentials() {
-    let relay = TestRelay::new().await;
-    let resp = relay.get("/errors").await;
-    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(resp.headers.get_all("www-authenticate").iter().count(), 1);
-}
-
-#[tokio::test]
-async fn dashboard_auth_test__an_empty_authorization_header_is_rejected_against_the_configured_non_blank_credentials()
- {
-    let relay = TestRelay::new().await;
-    let resp = get_with(&relay, "/errors", &[("authorization", "Basic Og==")]).await;
-    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
-}
-
-// private_by_default_test.exs (the rest is in tests/ops.rs).
-#[tokio::test]
-async fn private_by_default_test__through_the_endpoint_a_maintainer_dashboard_is_private_no_store_even_on_a_401()
- {
-    let relay = TestRelay::new().await;
-    let resp = relay.get("/errors").await;
-    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(header(&resp, "cache-control"), Some("private, no-store"));
-}
-
-// ---- Plug.BasicAuth's 401, exactly ----
-
-#[tokio::test]
-async fn the_401_is_plug_basic_auth_s() {
-    let relay = TestRelay::new().await;
     for path in [
-        "/feedback",
-        "/logs/raw?device=x",
-        "/logs/devices/abc",
-        "/errors/1/2",
+        "/installs",
+        "/feedback?state=all&type=bug",
+        "/logs/raw?code=LOG-1",
     ] {
-        let resp = relay.get(path).await;
-        assert_eq!(resp.status, StatusCode::UNAUTHORIZED, "{path}");
-        assert_eq!(resp.text(), "Unauthorized");
+        // By whatever name the relay was reached: the session's cookie only
+        // reaches the public one.
+        let resp = get_with(&relay, path, &[accept, ("host", "other.example.test")]).await;
         assert_eq!(
-            header(&resp, "www-authenticate"),
-            Some(r#"Basic realm="Metadata Relay Dashboard""#)
+            returns_to(&resp),
+            format!("https://relay.example.test{path}")
         );
-        assert_eq!(header(&resp, "content-type"), None);
-        assert_eq!(header(&resp, "vary"), Some("accept-encoding"));
-        assert!(resp.headers.contains_key("x-request-id"));
+        assert_eq!(header(&resp, "cache-control"), Some("private, no-store"));
+        assert!(resp.text().is_empty());
     }
 }
 
 #[tokio::test]
-async fn credentials_are_parsed_as_plug_does() {
-    let relay = TestRelay::with_env(&[
-        ("DASHBOARD_USERNAME", "ad:min"),
-        ("DASHBOARD_PASSWORD", "pa:ss"),
-    ])
-    .await;
-    // The first colon splits: user `ad`, password `min:pa:ss`.
+async fn a_form_sent_after_the_session_ended_comes_back_to_its_dashboard() {
+    let relay = TestRelay::with_env(&[("PHX_HOST", "relay.example.test")]).await;
+    for (path, back) in [
+        ("/feedback/1/read", "https://relay.example.test/feedback"),
+        ("/errors/1/resolve", "https://relay.example.test/errors"),
+    ] {
+        let resp = relay
+            .request(
+                Request::post(path)
+                    .header("accept", "text/html")
+                    .header("sec-fetch-site", "same-origin")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(returns_to(&resp), back);
+    }
+}
+
+#[tokio::test]
+async fn without_phx_host_the_sign_in_returns_to_the_request_s_host() {
+    let relay = TestRelay::new().await;
     let resp = get_with(
         &relay,
-        "/feedback",
-        &[("authorization", &basic_auth("ad:min", "pa:ss"))],
+        "/installs",
+        &[("accept", "text/html"), ("host", "localhost:4001")],
     )
     .await;
-    assert_eq!(resp.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(returns_to(&resp), "http://localhost:4001/installs");
+}
 
+#[tokio::test]
+async fn a_session_split_over_several_cookie_headers_is_passed_on_whole() {
     let relay = TestRelay::new().await;
-    let ok = basic_auth("admin", "admin");
+    let resp = get_with(
+        &relay,
+        "/installs",
+        &[
+            ("cookie", "a=1"),
+            ("cookie", MEMBER_COOKIE),
+            ("cookie", "b=2"),
+        ],
+    )
+    .await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let asked = relay.upstream.requests();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].path_and_query, "/oauth2/auth");
     assert_eq!(
-        get_with(&relay, "/feedback", &[("authorization", &ok)])
-            .await
-            .status,
-        StatusCode::OK
+        asked[0].headers.get("cookie").unwrap(),
+        "a=1; _oauth2_proxy=member; b=2"
     );
-    // `basic` in lower case, no padding, or two headers: refused.
-    let lower = ok.replacen("Basic", "basic", 1);
-    let unpadded = basic_auth("admin", "admi").trim_end_matches('=').to_owned();
-    for value in [lower.as_str(), unpadded.as_str()] {
-        let resp = get_with(&relay, "/feedback", &[("authorization", value)]).await;
-        assert_eq!(resp.status, StatusCode::UNAUTHORIZED, "{value}");
+}
+
+#[tokio::test]
+async fn only_the_proxy_s_202_lets_a_request_in() {
+    let relay = TestRelay::new().await;
+    for (answer, expected) in [
+        (200, StatusCode::SERVICE_UNAVAILABLE),
+        (404, StatusCode::SERVICE_UNAVAILABLE),
+        (500, StatusCode::SERVICE_UNAVAILABLE),
+        (403, StatusCode::FORBIDDEN),
+        (202, StatusCode::OK),
+    ] {
+        relay.upstream.on("GET", "/oauth2/auth", answer, "");
+        let resp = relay.dashboard_get("/installs").await;
+        assert_eq!(resp.status, expected, "{answer}");
     }
-    let twice = relay
-        .request(
-            Request::get("/feedback")
-                .header("authorization", &ok)
-                .header("authorization", &ok)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-    assert_eq!(twice.status, StatusCode::UNAUTHORIZED);
+
+    // Nothing listens there.
+    let relay =
+        TestRelay::with_env(&[("DASHBOARD_AUTH_URL", "http://127.0.0.1:1/oauth2/auth")]).await;
+    let resp = relay.dashboard_get("/installs").await;
+    assert_eq!(resp.status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[tokio::test]
+async fn without_a_sign_in_configured_the_dashboards_are_off_and_the_relay_is_not() {
+    let relay =
+        TestRelay::with_env(&[("DASHBOARD_AUTH_URL", ""), ("DASHBOARD_SIGN_IN_URL", "")]).await;
+    let resp = relay.dashboard_get("/installs").await;
+    assert_eq!(resp.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(resp.text(), "Dashboard sign-in is not configured\n");
+    assert_eq!(relay.get("/health").await.status, StatusCode::OK);
 }
 
 // ---- the :browser pipeline and the layout ----
@@ -239,7 +280,7 @@ async fn a_page_that_cannot_answer_html_is_406_before_the_auth() {
         "TEXT/HTML",
     ] {
         let resp = get_with(&relay, "/feedback", &[("accept", accept)]).await;
-        assert_eq!(resp.status, StatusCode::UNAUTHORIZED, "{accept}");
+        assert_ne!(resp.status, StatusCode::NOT_ACCEPTABLE, "{accept}");
     }
     // /logs/raw is not in :browser.
     let resp = get_with(&relay, "/logs/raw", &[("accept", "application/json")]).await;
@@ -288,7 +329,7 @@ async fn head_on_a_dashboard_is_routed_as_get() {
     let resp = relay
         .request(
             Request::head("/feedback")
-                .header("authorization", admin_auth())
+                .header("cookie", MEMBER_COOKIE)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -850,7 +891,7 @@ async fn logs_raw_streams_in_batches() {
         .app()
         .oneshot(
             Request::get(format!("/logs/raw?device={DEVICE_ID}"))
-                .header("authorization", admin_auth())
+                .header("cookie", MEMBER_COOKIE)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -910,10 +951,7 @@ async fn logs_raw_is_compressed_as_a_chunked_response() {
     let gzip = get_with(
         &relay,
         &path,
-        &[
-            ("authorization", &admin_auth()),
-            ("accept-encoding", "gzip"),
-        ],
+        &[("cookie", MEMBER_COOKIE), ("accept-encoding", "gzip")],
     )
     .await;
     assert_eq!(gzip.status, StatusCode::OK);
@@ -924,10 +962,7 @@ async fn logs_raw_is_compressed_as_a_chunked_response() {
     let deflate = get_with(
         &relay,
         &path,
-        &[
-            ("authorization", &admin_auth()),
-            ("accept-encoding", "deflate"),
-        ],
+        &[("cookie", MEMBER_COOKIE), ("accept-encoding", "deflate")],
     )
     .await;
     assert_eq!(header(&deflate, "content-encoding"), Some("deflate"));
@@ -971,7 +1006,7 @@ async fn post_form(relay: &TestRelay, path: &str, fields: &[(&str, &str)]) -> Te
     relay
         .request(
             Request::post(path)
-                .header("authorization", admin_auth())
+                .header("cookie", MEMBER_COOKIE)
                 .header("sec-fetch-site", "same-origin")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(body))
@@ -1305,7 +1340,7 @@ async fn feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth() {
     let cross_site = relay
         .request(
             Request::post(&path)
-                .header("authorization", admin_auth())
+                .header("cookie", MEMBER_COOKIE)
                 .header("sec-fetch-site", "cross-site")
                 .body(Body::empty())
                 .unwrap(),

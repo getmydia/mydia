@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use mydia_relay::config::{Config, ConfigError, RelayEnv, get_non_blank};
+use mydia_relay::config::{Config, ConfigError, DashboardAuth, RelayEnv, get_non_blank};
 
 fn load(vars: &[(&str, &str)]) -> Result<Config, ConfigError> {
     let map: HashMap<String, String> = vars
@@ -24,8 +24,6 @@ fn load(vars: &[(&str, &str)]) -> Result<Config, ConfigError> {
 fn prod(extra: &[(&str, &str)]) -> Result<Config, ConfigError> {
     let mut vars = vec![
         ("MYDIA_RELAY_ENV", "prod"),
-        ("DASHBOARD_USERNAME", "u"),
-        ("DASHBOARD_PASSWORD", "p"),
         ("RENDEZVOUS_MASTER_PEPPER", "pepper"),
     ];
     vars.extend_from_slice(extra);
@@ -61,56 +59,47 @@ fn config_test__get_non_blank_returns_the_trimmed_value_when_set_to_something_re
     );
 }
 
-// config_test.exs: fetch_credential!/3, exercised through the dashboard credentials
+// The dashboards' sign-in
+
+const AUTH: (&str, &str) = ("DASHBOARD_AUTH_URL", "http://proxy.test:4180/oauth2/auth");
+const SIGN_IN: (&str, &str) = ("DASHBOARD_SIGN_IN_URL", " https://auth.test/oauth2/start ");
 
 #[test]
-fn config_test__fetch_credential_raises_in_prod_when_the_env_var_is_unset() {
-    let err = prod(&[("DASHBOARD_USERNAME", "")]).unwrap_err();
-    assert_eq!(err.to_string(), "DASHBOARD_USERNAME not set");
-    let vars = [
-        ("MYDIA_RELAY_ENV", "prod"),
-        ("DASHBOARD_PASSWORD", "p"),
-        ("RENDEZVOUS_MASTER_PEPPER", "x"),
-    ];
+fn the_dashboard_sign_in_needs_both_urls() {
+    let expected = DashboardAuth::Proxy {
+        check_url: AUTH.1.parse().unwrap(),
+        sign_in_url: SIGN_IN.1.trim().parse().unwrap(),
+    };
+    assert_eq!(prod(&[AUTH, SIGN_IN]).unwrap().dashboard_auth, expected);
+    assert_eq!(dev(&[AUTH, SIGN_IN]).dashboard_auth, expected);
+
+    // Half a configuration, or one that is not a URL, closes the dashboards
+    // (even in dev) and never stops the boot.
+    for vars in [
+        &[AUTH][..],
+        &[SIGN_IN],
+        &[AUTH, ("DASHBOARD_SIGN_IN_URL", "auth.test")],
+        &[
+            ("DASHBOARD_AUTH_URL", "proxy.test:4180/oauth2/auth"),
+            SIGN_IN,
+        ],
+    ] {
+        assert_eq!(prod(vars).unwrap().dashboard_auth, DashboardAuth::Closed);
+        assert_eq!(dev(vars).dashboard_auth, DashboardAuth::Closed);
+    }
+}
+
+#[test]
+fn only_a_dev_relay_opens_its_dashboards_without_a_sign_in() {
+    assert_eq!(dev(&[]).dashboard_auth, DashboardAuth::Open);
     assert_eq!(
-        load(&vars).unwrap_err().to_string(),
-        "DASHBOARD_USERNAME not set"
+        dev(&[("DASHBOARD_AUTH_URL", " ")]).dashboard_auth,
+        DashboardAuth::Open
     );
-}
-
-#[test]
-fn config_test__fetch_credential_raises_in_prod_when_the_env_var_is_set_to_an_empty_string() {
-    let err = prod(&[("DASHBOARD_PASSWORD", "")]).unwrap_err();
-    assert_eq!(err.to_string(), "DASHBOARD_PASSWORD not set");
-}
-
-#[test]
-fn config_test__fetch_credential_raises_in_prod_when_the_env_var_is_whitespace_only() {
-    let err = prod(&[("DASHBOARD_PASSWORD", "   ")]).unwrap_err();
-    assert_eq!(err.to_string(), "DASHBOARD_PASSWORD not set");
-}
-
-#[test]
-fn config_test__fetch_credential_falls_back_to_the_default_outside_prod_when_unset_or_blank() {
-    let config = dev(&[]);
-    assert_eq!(config.dashboard_username, "admin");
-    assert_eq!(config.dashboard_password, "admin");
-    let config = dev(&[("DASHBOARD_USERNAME", ""), ("DASHBOARD_PASSWORD", " ")]);
-    assert_eq!(config.dashboard_username, "admin");
-    assert_eq!(config.dashboard_password, "admin");
-}
-
-#[test]
-fn config_test__fetch_credential_returns_the_real_value_when_genuinely_set_in_any_env() {
-    let creds = [
-        ("DASHBOARD_USERNAME", "hunter"),
-        ("DASHBOARD_PASSWORD", "hunter2"),
-    ];
-    let config = prod(&creds).unwrap();
-    assert_eq!(config.dashboard_username, "hunter");
-    assert_eq!(config.dashboard_password, "hunter2");
-    let config = dev(&creds);
-    assert_eq!(config.dashboard_password, "hunter2");
+    assert_eq!(prod(&[]).unwrap().dashboard_auth, DashboardAuth::Closed);
+    // The Elixir relay's credentials mean nothing here.
+    let old = [("DASHBOARD_USERNAME", "u"), ("DASHBOARD_PASSWORD", "p")];
+    assert_eq!(prod(&old).unwrap().dashboard_auth, DashboardAuth::Closed);
 }
 
 // client_config_env_test.exs: the CLIENT_CONFIG_RELAYS value reaches the config (parsing is the /client-config task's)
@@ -140,22 +129,8 @@ fn client_config_env_test__client_config_relays_keeps_the_trimmed_raw_value() {
 // runtime.exs
 
 #[test]
-fn prod_requires_dashboard_credentials() {
-    let vars = [
-        ("MYDIA_RELAY_ENV", "prod"),
-        ("RENDEZVOUS_MASTER_PEPPER", "x"),
-    ];
-    let err = load(&vars).unwrap_err();
-    assert!(err.to_string().contains("DASHBOARD_USERNAME"));
-}
-
-#[test]
 fn prod_requires_rendezvous_pepper() {
-    let vars = [
-        ("MYDIA_RELAY_ENV", "prod"),
-        ("DASHBOARD_USERNAME", "u"),
-        ("DASHBOARD_PASSWORD", "p"),
-    ];
+    let vars = [("MYDIA_RELAY_ENV", "prod")];
     assert_eq!(
         load(&vars).unwrap_err().to_string(),
         "RENDEZVOUS_MASTER_PEPPER not set"
@@ -211,8 +186,6 @@ fn dev_defaults() {
     assert_eq!(config.env, RelayEnv::Dev);
     assert_eq!(config.port, 4001);
     assert_eq!(config.sqlite_db_path, PathBuf::from("./metadata_relay.db"));
-    assert_eq!(config.dashboard_username, "admin");
-    assert_eq!(config.dashboard_password, "admin");
     assert_eq!(config.player_logs_dir, PathBuf::from("./player_logs"));
     assert_eq!(config.player_logs_max_bytes, 2_147_483_648);
     assert_eq!(config.player_logs_report_budget_bytes, 268_435_456);

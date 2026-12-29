@@ -330,7 +330,11 @@ async fn tb_list(
         "progress": 1.0,
         "name": "Movie",
         "size": state.payload.len(),
-        "files": [{"id": 5}]
+        "files": [{
+            "id": 5,
+            "name": "Movie.2024.1080p/Movie.2024.1080p.mkv",
+            "short_name": "Movie.2024.1080p.mkv",
+        }]
     });
     if query.contains_key("id") {
         Json(json!({"success": true, "data": torrent}))
@@ -405,7 +409,12 @@ async fn torbox_descriptors_are_persisted_tokenless_and_materialized_at_fetch_ti
         let metadata = row_metadata(&claimed);
         assert_eq!(
             metadata["debrid_urls"],
-            json!([{"provider": "torbox", "torrent_id": 55, "file_id": 5}]),
+            json!([{
+                "provider": "torbox",
+                "torrent_id": 55,
+                "file_id": 5,
+                "name": "Movie.2024.1080p/Movie.2024.1080p.mkv",
+            }]),
             "{backend:?}"
         );
         assert!(
@@ -417,8 +426,18 @@ async fn torbox_descriptors_are_persisted_tokenless_and_materialized_at_fetch_ti
         let staging_dir = staging.path().join(row.id.0.to_string());
         assert_eq!(save_path, mydia_core::paths::to_stored(&staging_dir));
         assert_eq!(
-            std::fs::read(staging_dir.join("torbox-55-5.bin")).unwrap(),
+            std::fs::read(staging_dir.join("Movie.2024.1080p/Movie.2024.1080p.mkv")).unwrap(),
             payload
+        );
+
+        // The importer takes a file by its extension.
+        let importer = DownloadsImporter::new(ctx.service.clone());
+        let record = importer.get_download(row.id.0).await.unwrap().unwrap();
+        let files = importer.list_download_files(&record, None).await.unwrap();
+        assert_eq!(files.len(), 1, "{backend:?}: {files:?}");
+        assert!(
+            files[0].path.ends_with("/Movie.2024.1080p.mkv"),
+            "{backend:?}: {files:?}"
         );
     }
 }
@@ -452,6 +471,7 @@ fn rd_error_config(base_url: &str, api_key: String) -> AdapterConfig {
         incomplete_grace_minutes: None,
         built_in: None,
         indexer_client: Some(mydia_net::Client::direct()),
+        other_client: Some(mydia_net::Client::direct()),
     }
 }
 
@@ -502,11 +522,11 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
             r#"{"error":"forbidden"}"#,
             ClientError::AuthenticationFailed("RD access forbidden".to_owned()),
         ),
-        (429, "", ClientError::ApiError("rate-limited".to_owned())),
+        (429, "", ClientError::Limited("rate-limited".to_owned())),
         (
             429,
             r#"{"error_code":34}"#,
-            ClientError::ApiError("rate-limited".to_owned()),
+            ClientError::Limited("rate-limited".to_owned()),
         ),
         (
             404,
@@ -546,17 +566,17 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
         (
             400,
             r#"{"error_code":21}"#,
-            ClientError::ApiError("RD active slot limit".to_owned()),
+            ClientError::Limited("RD active slot limit".to_owned()),
         ),
         (
             400,
             r#"{"error_code":23}"#,
-            ClientError::ApiError("RD quota exhausted".to_owned()),
+            ClientError::Limited("RD quota exhausted".to_owned()),
         ),
         (
             400,
             r#"{"error_code":36}"#,
-            ClientError::ApiError("RD quota exhausted".to_owned()),
+            ClientError::Limited("RD quota exhausted".to_owned()),
         ),
         (
             400,
@@ -571,12 +591,12 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
         (
             400,
             r#"{"error_code":34}"#,
-            ClientError::ApiError("RD rate-limited".to_owned()),
+            ClientError::Limited("RD rate-limited".to_owned()),
         ),
         (
             400,
             r#"{"error_code":5}"#,
-            ClientError::ApiError("RD rate-limited".to_owned()),
+            ClientError::Limited("RD rate-limited".to_owned()),
         ),
         (
             400,
@@ -642,4 +662,86 @@ async fn real_debrid_error_codes_are_classified_before_http_status() {
             .unwrap_err();
         assert_eq!(error, expected, "HTTP {status} body {body:?}");
     }
+}
+
+/// A provider nobody can reach says nothing about its downloads: an empty list
+/// would report every one of them as gone.
+#[tokio::test]
+async fn an_unreachable_real_debrid_fails_the_listing() {
+    let adapter = adapter_for(ClientType::Debrid);
+    let opts = mydia_downloads::model::ListOptions {
+        tracked_ids: vec!["job-1".to_owned()],
+        ..Default::default()
+    };
+    let unreachable = rd_error_config("http://127.0.0.1:9", "unreachable-key".to_owned());
+    let error = adapter
+        .list_torrents(&unreachable, &opts)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ClientError::ConnectionFailed(_)), "{error}");
+
+    for (status, body) in [
+        (StatusCode::UNAUTHORIZED, "{}"),
+        (StatusCode::TOO_MANY_REQUESTS, "{}"),
+        (StatusCode::OK, "<html>maintenance</html>"),
+    ] {
+        let refuses = Router::new().fallback(move || async move { (status, body) });
+        let config = rd_error_config(&spawn_router(refuses).await, format!("refused-{status}"));
+        assert!(
+            adapter.list_torrents(&config, &opts).await.is_err(),
+            "{status}"
+        );
+    }
+
+    let answers = Router::new().fallback(|| async { StatusCode::NOT_FOUND });
+    let known = rd_error_config(&spawn_router(answers).await, "answers-key".to_owned());
+    assert!(
+        adapter
+            .list_torrents(&known, &opts)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// Only the background monitor may wait for the provider's next window.
+#[tokio::test]
+async fn a_listing_over_the_request_budget_gives_up_at_once() {
+    let job = r#"{"id":"job","status":"downloading","progress":10}"#;
+    let answers = Router::new().fallback(move || async move { job });
+    let config = rd_error_config(&spawn_router(answers).await, "busy-key".to_owned());
+    let opts = mydia_downloads::model::ListOptions {
+        tracked_ids: (0..250).map(|n| format!("job-{n}")).collect(),
+        ..Default::default()
+    };
+    let listing = adapter_for(ClientType::Debrid)
+        .list_torrents(&config, &opts)
+        .await;
+    assert!(matches!(listing, Err(ClientError::Timeout(_))));
+}
+
+#[tokio::test]
+async fn a_real_debrid_torrent_that_does_not_start_is_removed() {
+    let deleted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::clone(&deleted);
+    let answers = Router::new().fallback(move |uri: axum::http::Uri| {
+        let seen = Arc::clone(&seen);
+        async move {
+            match uri.path() {
+                "/torrents/addMagnet" => (StatusCode::CREATED, r#"{"id":"job-1"}"#),
+                "/torrents/delete/job-1" => {
+                    seen.store(true, Ordering::SeqCst);
+                    (StatusCode::NO_CONTENT, "")
+                }
+                _ => (StatusCode::SERVICE_UNAVAILABLE, "{}"),
+            }
+        }
+    });
+    let config = rd_error_config(&spawn_router(answers).await, "start-key".to_owned());
+    let input = TorrentInput::Magnet("magnet:?xt=urn:btih:0".to_owned());
+    let added = adapter_for(ClientType::Debrid)
+        .add_torrent(&config, input, &AddOptions::default())
+        .await;
+    assert!(added.is_err());
+    assert!(deleted.load(Ordering::SeqCst));
 }

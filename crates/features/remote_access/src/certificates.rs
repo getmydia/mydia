@@ -211,9 +211,19 @@ fn generate_in_process(cert_path: &Path, key_path: &Path) -> Result<(), String> 
     let (year, month, day) = ymd(until)?;
     params.not_after = rcgen::date_time_ymd(year, month, day);
     let cert = params.self_signed(&key_pair).map_err(|e| e.to_string())?;
-    std::fs::write(key_path, key_pair.serialize_pem()).map_err(|e| e.to_string())?;
+    write_private(key_path, key_pair.serialize_pem().as_bytes()).map_err(|e| e.to_string())?;
     std::fs::write(cert_path, cert.pem()).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Writes a file only its owner can read, from the moment it exists.
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(bytes)
 }
 
 fn ymd(date: chrono::NaiveDate) -> Result<(i32, u8, u8), String> {
@@ -232,6 +242,17 @@ mod tests {
     )]
 
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_key_is_never_readable_by_others() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("key.pem");
+        write_private(&path, b"key").unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
 
     fn openssl_available() -> bool {
         Command::new("openssl")

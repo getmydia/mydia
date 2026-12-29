@@ -8,9 +8,11 @@ import 'dart:async';
 
 import '../../domain/models/download.dart';
 import '../../domain/models/download_request.dart';
+import '../../domain/models/storage_settings.dart';
 import '../../domain/sources/item.dart';
 import '../sources/source.dart';
 import 'download_service.dart';
+import 'storage_policy.dart';
 
 /// Downloads are not supported in stub mode.
 const bool isDownloadSupported = false;
@@ -109,6 +111,42 @@ class _StubDownloadService implements DownloadService {
     required int maxConcurrentDownloads,
     required bool autoStartQueued,
   }) {}
+
+  @override
+  void applyStorageSettings(StorageSettings settings) {}
+
+  @override
+  void setSyncedCollections(bool Function(String syncKey) isActive) {}
+
+  @override
+  void setListedSources(bool Function(SourceId source) isListed) {}
+
+  @override
+  Stream<StorageCleanup> get cleanups => const Stream.empty();
+
+  @override
+  Future<StorageUsage> storageUsage() async => const StorageUsage();
+
+  @override
+  Future<StorageCleanup> removeWatchedDownloads() async => (count: 0, bytes: 0);
+
+  @override
+  Future<StorageCleanup> deleteAllDownloads() async => (count: 0, bytes: 0);
+
+  @override
+  void beginPlayback(ItemRef ref) {}
+
+  @override
+  Future<void> markOpened(ItemRef ref) async {}
+
+  @override
+  Future<void> markWatched(ItemRef ref) async {}
+
+  @override
+  void endPlayback(ItemRef ref) {}
+
+  @override
+  Future<void> keepForCollection(ItemRef ref, String syncKey) async {}
 
   @override
   Future<void> recoverStuckDownloads() async {}

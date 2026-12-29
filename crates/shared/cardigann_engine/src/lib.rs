@@ -9,7 +9,7 @@
 //! instance, so nothing carries over between trackers or users.
 
 mod config;
-mod ticker;
+pub mod ticker;
 
 use std::fmt::{self, Write as _};
 use std::fs::File;

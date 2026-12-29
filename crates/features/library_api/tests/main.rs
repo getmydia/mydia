@@ -20,6 +20,9 @@ mod downloads;
 #[path = "entities.rs"]
 mod entities;
 
+#[path = "late_revisions.rs"]
+mod late_revisions;
+
 #[path = "lookup.rs"]
 mod lookup;
 
@@ -34,3 +37,6 @@ mod search;
 
 #[path = "upgrade_finalize.rs"]
 mod upgrade_finalize;
+
+#[path = "uncommitted_revisions.rs"]
+mod uncommitted_revisions;

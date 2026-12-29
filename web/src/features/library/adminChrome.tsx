@@ -36,8 +36,7 @@ export type AdminKey =
   | "settings"
   | "users"
   | "api_keys"
-  | "remote_access"
-  | "plugins";
+  | "remote_access";
 
 type Hub = "configuration" | "administration" | "system";
 
@@ -101,7 +100,6 @@ const PAGES: Page[] = [
   { key: "users", hub: "system", icon: "hero-users", path: "/admin/users" },
   { key: "api_keys", hub: "system", icon: "hero-key", path: "/admin/api-keys" },
   { key: "remote_access", hub: "system", icon: "hero-signal", path: "/admin/remote-access" },
-  { key: "plugins", hub: "system", icon: "hero-puzzle-piece", path: "/admin/plugins" },
 ];
 
 function hubLabel(t: Translate, hub: Hub): string {
@@ -135,7 +133,6 @@ function pageLabel(t: Translate, key: AdminKey): string {
     users: t("Users"),
     api_keys: t("API Keys"),
     remote_access: t("Remote Access"),
-    plugins: t("Plugins"),
   };
   return labels[key];
 }
@@ -163,7 +160,6 @@ function pageDescription(t: Translate, key: AdminKey): string {
     users: t("Accounts, roles and sign-in"),
     api_keys: t("Keys for the library API and automation"),
     remote_access: t("Reach this server from the player outside your network"),
-    plugins: t("Sandboxed extensions and their capabilities"),
   };
   return text[key];
 }

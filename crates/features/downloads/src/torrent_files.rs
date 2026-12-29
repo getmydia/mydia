@@ -76,7 +76,7 @@ impl Downloads {
         };
         match self.client_for_name(name).await? {
             Some((config, adapter)) if supports_file_selection(config.client_type) => {
-                Ok((config.adapter_config(), adapter, client_id.to_owned()))
+                Ok((self.adapter_config(&config), adapter, client_id.to_owned()))
             }
             _ => Err(TorrentFilesError::Unsupported),
         }

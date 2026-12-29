@@ -38,7 +38,7 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-mydia-plugin-sdk = { git = "https://github.com/getmydia/mydia", tag = "v0.16.0-beta.2" }
+mydia-plugin-sdk = { git = "https://github.com/getmydia/mydia", tag = "v1.0.0-beta.1" }
 serde_json = "1"
 
 [profile.release]
@@ -50,13 +50,14 @@ panic = "abort"
 
 `panic = "abort"` makes a crashing handler trap cleanly instead of timing out.
 
-Add a `rust-toolchain.toml` next to it. The compiler version has to match the
-one the Mydia host runs plugins with, and this file makes `cargo` install it
-and the WebAssembly target on first use:
+Add a `rust-toolchain.toml` next to it. It pins the compiler Mydia builds its own
+plugins with, because a much newer one can produce a component that Mydia cannot
+load yet. It also makes `cargo` install that compiler and the WebAssembly target
+on first use:
 
 ```toml
 [toolchain]
-channel = "1.96.0"
+channel = "1.97.0"
 targets = ["wasm32-wasip2"]
 ```
 
@@ -132,10 +133,11 @@ loads the plugin at once.
 
 ## Step 6: Run it
 
-Sign in to Mydia as an admin and open **Admin > System > Plugins**. **My Plugin**
+Sign in to Mydia as an admin and open **Admin > Plugins**. **My Plugin**
 is listed and enabled. Then:
 
-1. Click **Logs** on the My Plugin row.
+1. Open the **More actions** menu (the three dots) on the My Plugin row and
+   choose **Logs**.
 2. Open the **Test** tab, pick `media_item.added` in the event list, and click
    **Run test**.
 3. Switch to the **Activity** tab.
@@ -176,8 +178,8 @@ cargo build --release --target wasm32-wasip2 \
 Run the test from **Logs > Test** again. The Activity tab now shows `Just added:
 Test Movie`.
 
-That is the whole development loop. To remove the plugin when you're done, click
-the trash icon on its row in **Admin > System > Plugins**.
+That is the whole development loop. To remove the plugin when you're done, choose
+**Remove** in the same menu.
 
 ## Where to go next
 

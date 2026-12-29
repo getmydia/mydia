@@ -7,9 +7,11 @@ pub mod api;
 pub mod entities;
 pub mod event_feed;
 pub mod http;
+pub mod late_revisions;
 pub mod revisions;
 pub mod schema;
 pub mod search;
+pub mod uncommitted_revisions;
 mod writes;
 
 use std::sync::Arc;
@@ -173,6 +175,12 @@ async fn run_clock(state: &AppState, when: &str) {
 impl Feature for LibraryApiFeature {
     fn name(&self) -> &'static str {
         "library-api"
+    }
+
+    fn migrations(&self) -> Vec<mydia_db::Migration> {
+        let mut migrations = late_revisions::migrations();
+        migrations.extend(uncommitted_revisions::migrations());
+        migrations
     }
 
     fn legacy_routes(&self) -> Router<AppState> {

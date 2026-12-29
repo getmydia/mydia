@@ -118,7 +118,7 @@ async fn indexer_configs_crud_and_validation() {
                 &second.id,
                 IndexerConfigInput {
                     enabled: Some(false),
-                    rate_limit: Some(10),
+                    rate_limit: Some(Some(10)),
                     categories: Some(vec!["2000".to_owned(), "5000".to_owned()]),
                     ..Default::default()
                 },
@@ -129,6 +129,29 @@ async fn indexer_configs_crud_and_validation() {
         assert_eq!(updated.rate_limit, Some(10));
         assert_eq!(updated.categories, vec!["2000", "5000"]);
         assert_eq!(updated.name, "Prowlarr");
+
+        // An omitted field keeps its value and a null one clears it.
+        let patch = |body: serde_json::Value| -> IndexerConfigInput {
+            serde_json::from_value(body).unwrap()
+        };
+        let aged = store
+            .update_indexer(
+                &second.id,
+                patch(serde_json::json!({"min_post_age_minutes": 5})),
+            )
+            .await
+            .unwrap();
+        assert_eq!(aged.rate_limit, Some(10));
+        assert_eq!(aged.min_post_age_minutes, Some(5));
+        let cleared = store
+            .update_indexer(
+                &second.id,
+                patch(serde_json::json!({"rate_limit": null, "min_post_age_minutes": null})),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cleared.rate_limit, None);
+        assert_eq!(cleared.min_post_age_minutes, None);
 
         store.delete_indexer(&second.id).await.unwrap();
         assert_eq!(store.list_indexers().await.unwrap().len(), 1);
@@ -722,6 +745,31 @@ async fn declared_indexers_follow_the_stored_ones_and_keep_their_url() {
                 ),
             ],
             "{backend:?}"
+        );
+    }
+}
+
+/// `FLARESOLVERR_URL` alone turns FlareSolverr on; an explicit value wins, and
+/// so does the switch when the URL is saved in the database.
+#[tokio::test]
+async fn a_declared_flaresolverr_url_enables_it() {
+    let url = ("FLARESOLVERR_URL", "http://flaresolverr:8191");
+    for (env, enabled) in [
+        (vec![url], true),
+        (vec![url, ("FLARESOLVERR_ENABLED", "false")], false),
+        (vec![], false),
+    ] {
+        let test = common::test_env(mydia_db::Backend::Sqlite, &env, "").await;
+        let summary = mydia_indexers::admin::flaresolverr_summary(&test.config.current());
+        assert_eq!(summary.enabled, enabled, "{env:?}");
+        let saved = test
+            .config
+            .current()
+            .with_overlay_change("flaresolverr.url", Some("http://saved:8191"));
+        assert_eq!(
+            mydia_indexers::admin::flaresolverr_summary(&saved).enabled,
+            enabled,
+            "{env:?}"
         );
     }
 }

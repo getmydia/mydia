@@ -11,7 +11,7 @@
 //! * the guest's exports are addressed by the detected contract version's
 //!   interface name (`mydia:plugin/handler@1.x.0`, `mydia:plugin/page@1.x.0`).
 //! * each invocation gets a fresh `Store` and component instance, a memory
-//!   limiter (`StoreLimits`), a locked-down WASI preview 2 context (no stdio,
+//!   limiter ([`MemoryBudget`]), a locked-down WASI preview 2 context (no stdio,
 //!   env, preopens, or HTTP), and wall-clock timeout enforced with epoch
 //!   interruption and an outer async timeout.
 //!
@@ -21,15 +21,15 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use mydia_cardigann_engine::ticker::{Ticker, Ticking};
 use serde_json::{Map, Value, json};
 use wasmtime::component::types::ComponentFunc;
 use wasmtime::component::{Component, ResourceTable, Type, Val};
-use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
+use wasmtime::{Config, Engine, ResourceLimiter, Store, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::error::{PluginError, PluginErrorType};
@@ -41,7 +41,6 @@ use crate::runtime::{
 use crate::service::PluginsService;
 
 const HOST_NAMESPACE: &str = "mydia:plugin/host@1.8.0";
-const EPOCH_TICK_MS: u64 = 10;
 
 const HOST_FUNCTIONS: &[&str] = &[
     "http-request",
@@ -82,8 +81,7 @@ pub struct WasmtimeRuntime {
     plugins: RwLock<HashMap<String, RunningPlugin>>,
     service: OnceLock<Weak<PluginsService>>,
     pools: Mutex<HashMap<String, Arc<tokio::sync::Semaphore>>>,
-    ticker: Mutex<Option<tokio::task::JoinHandle<()>>>,
-    ticker_started: AtomicBool,
+    ticker: Ticker,
 }
 
 struct RunningPlugin {
@@ -97,7 +95,56 @@ struct HostState {
     with_origin: bool,
     wasi: WasiCtx,
     table: ResourceTable,
-    limits: StoreLimits,
+    memory: MemoryBudget,
+    /// The epoch clock runs while a store, and so guest code, can.
+    _ticking: Ticking,
+}
+
+/// The memory one call may use, over all its memories and tables together:
+/// `StoreLimits` would allow each of them the whole limit.
+struct MemoryBudget {
+    left: usize,
+}
+
+impl MemoryBudget {
+    fn grant(&mut self, bytes: usize) -> bool {
+        match self.left.checked_sub(bytes) {
+            Some(left) => {
+                self.left = left;
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+impl ResourceLimiter for MemoryBudget {
+    fn memory_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        // wasmtime refuses growth past the declared maximum only after this,
+        // so a request it will refuse must not be charged.
+        if maximum.is_some_and(|max| desired > max) {
+            return Ok(false);
+        }
+        Ok(self.grant(desired.saturating_sub(current)))
+    }
+
+    fn table_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        if maximum.is_some_and(|max| desired > max) {
+            return Ok(false);
+        }
+        let elements = desired.saturating_sub(current);
+        Ok(self.grant(elements.saturating_mul(size_of::<usize>())))
+    }
 }
 
 impl WasiView for HostState {
@@ -112,19 +159,6 @@ impl WasiView for HostState {
 impl HostState {
     fn snapshot(&self) -> (Option<Arc<PluginsService>>, HostContext, bool) {
         (self.service.clone(), self.ctx.clone(), self.with_origin)
-    }
-}
-
-impl Drop for WasmtimeRuntime {
-    fn drop(&mut self) {
-        if let Some(handle) = self
-            .ticker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
-            handle.abort();
-        }
     }
 }
 
@@ -144,34 +178,17 @@ impl WasmtimeRuntime {
         wasmtime_wasi::p2::add_to_linker_async(&mut linker)
             .expect("wasmtime-wasi preview 2 bindings link cleanly");
         define_host_imports(&mut linker).expect("dynamic host imports define cleanly");
+        let ticked = engine.clone();
+        let ticker = Ticker::start(move || ticked.increment_epoch())
+            .expect("the epoch clock's thread starts");
         Arc::new(Self {
             engine,
             linker,
             plugins: RwLock::new(HashMap::new()),
             service: OnceLock::new(),
             pools: Mutex::new(HashMap::new()),
-            ticker: Mutex::new(None),
-            ticker_started: AtomicBool::new(false),
+            ticker,
         })
-    }
-
-    fn ensure_ticker(&self) {
-        if self.ticker_started.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let engine = self.engine.clone();
-        let handle = tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(EPOCH_TICK_MS));
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                interval.tick().await;
-                engine.increment_epoch();
-            }
-        });
-        *self
-            .ticker
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
     }
 
     fn running_plugin(&self, slug: &str) -> Option<(Component, ContractVersion)> {
@@ -229,7 +246,6 @@ impl GuestRuntime for WasmtimeRuntime {
 
     #[expect(clippy::too_many_lines, reason = "one long step-by-step flow")]
     async fn call(&self, call: GuestCall) -> Result<GuestCallResult, PluginError> {
-        self.ensure_ticker();
         let Some((component, contract)) = self.running_plugin(&call.slug) else {
             return Err(PluginError::not_found(format!(
                 "plugin {} is not running",
@@ -281,26 +297,33 @@ impl GuestRuntime for WasmtimeRuntime {
         ctx.session_id = call.session_id.clone();
 
         let memory_limit = usize::try_from(call.memory_limit_bytes).unwrap_or(usize::MAX);
-        let limits = StoreLimitsBuilder::new().memory_size(memory_limit).build();
         let state = HostState {
             service,
             ctx,
             with_origin: contract >= ContractVersion::V15,
             wasi: WasiCtxBuilder::new().build(),
             table: ResourceTable::new(),
-            limits,
+            memory: MemoryBudget { left: memory_limit },
+            _ticking: self.ticker.call(),
         };
         let mut store = Store::new(&self.engine, state);
-        store.limiter(|state: &mut HostState| &mut state.limits);
+        store.limiter(|state: &mut HostState| &mut state.memory);
 
         let timeout = Duration::from_millis(call.timeout_ms.max(1));
         let deadline = Instant::now() + timeout;
         store.set_epoch_deadline(1);
+        // A guest that never calls the host yields here, so it holds neither the
+        // worker thread nor a shutdown. Tokio's yield, not wasmtime's `Yield`:
+        // that one is polled again many times before the runtime looks at timers
+        // and sockets.
         store.epoch_deadline_callback(move |_state| {
             if Instant::now() >= deadline {
                 Ok(UpdateDeadline::Interrupt)
             } else {
-                Ok(UpdateDeadline::Continue(1))
+                Ok(UpdateDeadline::YieldCustom(
+                    1,
+                    Box::pin(tokio::task::yield_now()),
+                ))
             }
         });
         let fuel = if call.fuel_enabled {
@@ -369,7 +392,7 @@ impl GuestRuntime for WasmtimeRuntime {
             }
         };
         if let Err(error) = call_result {
-            if start.elapsed() >= timeout {
+            if Instant::now() >= deadline {
                 return Err(PluginError::new(
                     PluginErrorType::Timeout,
                     format!("invocation timed out after {}ms", call.timeout_ms),
@@ -1312,4 +1335,30 @@ fn host_error_result_default(_ty: &Type) -> Val {
             "unexpected host function result type".to_owned(),
         ))),
     )))))
+}
+
+#[cfg(test)]
+mod memory_budget_tests {
+    use super::{MemoryBudget, ResourceLimiter as _};
+
+    #[test]
+    fn every_memory_and_table_of_a_call_shares_one_limit() {
+        let mut budget = MemoryBudget { left: 100 };
+        assert!(budget.memory_growing(0, 60, None).unwrap());
+        // A second memory, which `StoreLimits` would give its own 100.
+        assert!(!budget.memory_growing(0, 60, None).unwrap());
+        assert!(budget.memory_growing(60, 90, None).unwrap());
+        assert!(!budget.table_growing(0, 2, None).unwrap());
+        assert!(budget.table_growing(0, 1, None).unwrap());
+    }
+
+    #[test]
+    fn growth_past_the_declared_maximum_is_not_charged() {
+        let mut budget = MemoryBudget { left: 100 };
+        assert!(!budget.memory_growing(10, 90, Some(80)).unwrap());
+        assert!(!budget.table_growing(0, 5, Some(4)).unwrap());
+        assert_eq!(budget.left, 100);
+        assert!(budget.memory_growing(10, 80, Some(80)).unwrap());
+        assert_eq!(budget.left, 30);
+    }
 }

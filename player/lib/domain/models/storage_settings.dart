@@ -12,7 +12,7 @@ enum CleanupPolicy {
   /// Clean up oldest downloads first (by download date)
   byDate,
 
-  /// Clean up least recently used downloads first
+  /// Clean up the downloads played longest ago first
   lru,
 }
 
@@ -28,8 +28,12 @@ class StorageSettings {
   @HiveField(1)
   final double warningThreshold;
 
-  /// Whether automatic cleanup is enabled.
-  @HiveField(2)
+  /// Whether watched downloads may be deleted to make room for new ones.
+  ///
+  /// Field 2 held this while nothing acted on it. It is not read any more:
+  /// deleting files on the strength of a switch that never did anything
+  /// would surprise whoever left it on, so they choose again.
+  @HiveField(4)
   final bool autoCleanupEnabled;
 
   /// The cleanup policy to use when auto-cleanup is enabled.
@@ -52,6 +56,9 @@ class StorageSettings {
   static const int gb5 = 5 * 1024 * 1024 * 1024;
   static const int gb10 = 10 * 1024 * 1024 * 1024;
   static const int gb20 = 20 * 1024 * 1024 * 1024;
+  static const int gb50 = 50 * 1024 * 1024 * 1024;
+  static const int gb100 = 100 * 1024 * 1024 * 1024;
+  static const int gb200 = 200 * 1024 * 1024 * 1024;
 
   /// Get the cleanup policy enum value.
   CleanupPolicy get cleanupPolicy {

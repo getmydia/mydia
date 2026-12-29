@@ -264,6 +264,34 @@ async fn resolve_def_uses_the_def_default_and_db_over_env() {
     }
 }
 
+#[tokio::test]
+async fn read_only_ignores_stored_rows_and_env_only_the_yaml_file_too() {
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        insert(t.db(), "x.addr", "stored").await;
+        let read_only = SettingDef::new("x.addr", "general", "Address", SettingKind::String)
+            .env(&["X_ADDR"])
+            .default("fallback")
+            .read_only();
+        let env_only = read_only.clone().env_only();
+
+        let (o, _d) = opts("x:\n  addr: file\n", &[]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve_def(&read_only);
+        assert_eq!((r.value, r.source), (Some(json!("file")), Source::Yaml));
+        let r = cfg.resolve_def(&env_only);
+        assert_eq!(
+            (r.value, r.source),
+            (Some(json!("fallback")), Source::Default)
+        );
+
+        let (o, _d) = opts("x:\n  addr: file\n", &[("X_ADDR", "env")]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve_def(&env_only);
+        assert_eq!((r.value, r.source), (Some(json!("env")), Source::Env));
+    }
+}
+
 #[test]
 fn registry_rejects_duplicate_keys() {
     assert!(SettingsRegistry::new(vec![def("a.b"), def("a.b")]).is_err());
@@ -295,6 +323,16 @@ async fn reload_picks_up_new_overlay_rows_and_keeps_old_config_on_error() {
             handle.current().section::<ServerConfig>().unwrap().port,
             4000
         );
+
+        // The listener keeps the port it bound until a restart, whatever the
+        // file says now; the rest of the file applies.
+        std::fs::write(&yaml_path, "server:\n  port: 4100\n  url_scheme: https\n").unwrap();
+        handle.reload(t.db()).await.unwrap();
+        let server = handle.current().section::<ServerConfig>().unwrap();
+        assert_eq!((server.port, server.url_scheme.as_str()), (4000, "https"));
+        let port = SettingDef::new("server.port", "server", "Port", SettingKind::Int).read_only();
+        let r = handle.current().resolve_def(&port);
+        assert_eq!((r.value, r.source), (Some(json!(4000)), Source::Default));
 
         // A broken YAML file fails the reload and keeps the old config.
         std::fs::write(&yaml_path, "server: [").unwrap();

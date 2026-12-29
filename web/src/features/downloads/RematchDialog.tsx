@@ -16,7 +16,7 @@ import {
   StatusFailure,
   searchLibraryQuery,
 } from "./api";
-import type { Translate } from "./format";
+import { busyText, type Translate } from "./format";
 
 type Provider = components["schemas"]["DiscoverItem"];
 type Episode = components["schemas"]["LibraryEpisode"];
@@ -80,7 +80,7 @@ export function friendlyRematchError(t: Translate, code: string | null | undefin
     case "library_type_mismatch":
       return t("That title's type doesn't match an available library.");
     default:
-      return t("Re-match failed.");
+      return busyText(t, code) ?? t("Re-match failed.");
   }
 }
 
@@ -170,13 +170,14 @@ export function RematchDialog({
       );
       onRefresh();
     } catch (e) {
+      const code = e instanceof StatusFailure ? e.message : null;
       onClose();
       if (e instanceof StatusFailure && e.status === 404) {
         onFlash("info", t("That download no longer exists."));
       } else if (mode === "inflight") {
-        onFlash("error", t("Failed to update the match."));
+        onFlash("error", busyText(t, code) ?? t("Failed to update the match."));
       } else {
-        onFlash("error", friendlyRematchError(t, e instanceof StatusFailure ? e.message : null));
+        onFlash("error", friendlyRematchError(t, code));
       }
       onRefresh();
     } finally {

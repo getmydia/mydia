@@ -258,10 +258,7 @@ mod tests {
     #[tokio::test]
     async fn a_connection_failure_is_a_request_failure() {
         let test_db = TestDb::migrated(Backend::Sqlite).await;
-        // Bind then drop the listener so the port has nothing listening.
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
+        let port = mydia_core::test_support::refused_addr().port();
         let cfg = config(
             &test_db,
             &[("METADATA_RELAY_URL", &format!("http://127.0.0.1:{port}"))],

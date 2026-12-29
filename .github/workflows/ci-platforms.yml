@@ -386,6 +386,9 @@ jobs:
       - name: Fetch the Cardigann engine
         if: matrix.task == 'test'
         run: crates/shared/cardigann_guest/scripts/fetch-cwasm.sh
+      - name: Keep the tests off live services
+        if: matrix.task == 'test'
+        run: scripts/ci/block-live-services.sh
       - name: Test
         if: matrix.task == 'test'
         run: cargo nextest run --workspace --exclude mydia-relay --profile ci

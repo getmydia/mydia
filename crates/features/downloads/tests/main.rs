@@ -56,11 +56,17 @@ mod health;
 #[path = "history.rs"]
 mod history;
 
+#[path = "import_jobs.rs"]
+mod import_jobs;
+
 #[path = "importer.rs"]
 mod importer;
 
 #[path = "manual.rs"]
 mod manual;
+
+#[path = "metrics.rs"]
+mod metrics;
 
 #[path = "monitor.rs"]
 mod monitor;
@@ -85,3 +91,6 @@ mod untracked;
 
 #[path = "upgrades.rs"]
 mod upgrades;
+
+#[path = "settled_releases.rs"]
+mod settled_releases;

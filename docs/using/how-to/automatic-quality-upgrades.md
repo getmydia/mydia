@@ -30,7 +30,7 @@ whole season at a fraction of the indexer cost.
 
 Automatic upgrades are controlled per quality profile, not globally. Open
 **Admin > Configuration > Quality**, edit a profile, and look for **Allow automatic
-quality upgrades** on the Basic tab. This is checked by default on new
+quality upgrades** on the **Basic Info** tab. This is checked by default on new
 profiles, but the built-in profiles Mydia ships with are not all the same:
 only **Any** and **SD** have it on out of the box. The other six
 (**HD-720p**, **HD-1080p**, **Full HD**, **Remux-1080p**, **4K/UHD**, and
@@ -92,14 +92,14 @@ Activity records which of the two decided.
 ## Pacing the sweep
 
 Two settings control the sweep itself. Neither one has an Admin UI control
-yet, so set them through an environment variable or `config/config.yml`:
+yet, so set them through an environment variable or `config.yml`:
 
 | Environment variable | Default | What it does |
 |----------------------|---------|--------------|
 | `UPGRADE_SWEEP_ENABLED` | `true` | Master switch for the daily sweep. Set to `false` to stop automatic upgrades from running at all, without having to disable the checkbox on every profile. |
 | `UPGRADE_SWEEP_BATCH_SIZE` | `50` | The maximum number of indexer searches a single sweep run may cost. |
 
-The same two settings can be set in `config/config.yml` instead, nested
+The same two settings can be set in `config.yml` instead, nested
 under `upgrades:`:
 
 ```yaml
@@ -127,7 +127,7 @@ replacement simultaneously.
 Once Mydia decides the new file wins, the old one is not deleted right
 away. It is moved to trash: the file leaves your library folder for a trash
 directory, and stays there for the retention window configured by
-`trash_retention_days` (30 days by default). When that window expires, the
+`TRASH_RETENTION_DAYS` (30 days by default). When that window expires, the
 daily trash cleanup job deletes it for real and the space comes back.
 
 So an upgrade costs you the size of the replaced file for the length of the
@@ -137,10 +137,16 @@ rise for about a month and then level off.
 
 Lowering `upgrades.sweep_batch_size` (`UPGRADE_SWEEP_BATCH_SIZE`) spreads the
 upgrades out over more days instead of letting one large first sweep replace
-everything at once. The retention window itself is not adjustable from a
-container: `trash_retention_days` is compile-time configuration and is not part
-of the runtime config schema, so it cannot be set through `config.yml` or an
-environment variable.
+everything at once. Shortening the retention window brings the space back
+sooner. Set the `TRASH_RETENTION_DAYS` environment variable, or in
+`config.yml`:
+
+```yaml
+media:
+  trash_retention_days: 14
+```
+
+It applies to everything in the trash, not only to files an upgrade replaced.
 
 Nothing is deleted the moment it is replaced. For the full retention window
 the original is sitting in the trash directory, out of your library listings

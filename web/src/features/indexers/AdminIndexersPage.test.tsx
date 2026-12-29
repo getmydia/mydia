@@ -899,3 +899,35 @@ test("admin_indexers_asks_for_a_flaresolverr_url_before_testing", async () => {
   ).toBeInTheDocument();
   expect(callsTo(calls, "POST", "/api/v1/indexers/flaresolverr/test")).toHaveLength(0);
 });
+
+test("admin_indexers_reopened_form_starts_from_the_saved_values", async () => {
+  const saved = { id: INDEXER_ID, name: "Existing", type: "newznab", enabled: true, priority: 1 };
+  const calls = stubApi(
+    baseRoutes({
+      "GET /api/v1/indexers/": {
+        body: { data: [listItem({ id: INDEXER_ID, name: "Existing" })] },
+      },
+      [`GET /api/v1/indexers/${INDEXER_ID}`]: [
+        { body: { data: detail({ type: "newznab", min_post_age_minutes: null }) } },
+        { body: { data: detail({ type: "newznab", min_post_age_minutes: 5 }) } },
+      ],
+      [`PATCH /api/v1/indexers/${INDEXER_ID}`]: { body: { ...saved, runtime: false } },
+    }),
+  );
+  renderApp("/admin/indexers");
+  await screen.findByText("Existing");
+  const edit = async () => {
+    const row = document.getElementById(`indexer-${INDEXER_ID}`)!;
+    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    return screen.findByLabelText("Min post age (minutes)");
+  };
+  fireEvent.change(await edit(), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Indexer" }));
+  await waitFor(() => {
+    expect(callsTo(calls, "PATCH", `/api/v1/indexers/${INDEXER_ID}`)).toHaveLength(1);
+  });
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Edit Indexer" })).toBeNull();
+  });
+  expect(await edit()).toHaveValue(5);
+});

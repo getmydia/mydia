@@ -21,7 +21,7 @@ Future<void> showVaultChoiceDialog(
     context: context,
     builder: (dialogContext) => GlassDialog(
       title: Text(l10n.backupVaultChoiceTitle),
-      content: Text(l10n.backupVaultChoiceBody),
+      content: Text(l10n.backupVaultChoiceLinkedBody),
       actions: [
         TextButton(
           key: const Key('backup-vault-keep-current'),
@@ -31,7 +31,7 @@ Future<void> showVaultChoiceDialog(
         FilledButton(
           key: const Key('backup-vault-switch'),
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(l10n.backupVaultChoiceSwitch),
+          child: Text(l10n.backupVaultChoiceSwitchLinked),
         ),
       ],
     ),

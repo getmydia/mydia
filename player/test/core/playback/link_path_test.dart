@@ -18,10 +18,6 @@ void main() {
       linkPathFor(isP2P: true, type: P2pConnectionType.relay),
       LinkPath.relay,
     );
-    expect(
-      linkPathFor(isP2P: true, type: P2pConnectionType.mixed),
-      LinkPath.mixed,
-    );
   });
 
   test('p2p with no peer path yet is unknown', () {

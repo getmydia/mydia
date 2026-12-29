@@ -56,6 +56,10 @@ impl Feature for RemoteAccessFeature {
         api::routes()
     }
 
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        vec![settings::validate_relay_urls]
+    }
+
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         api::Doc::openapi()
     }

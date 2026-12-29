@@ -1519,6 +1519,7 @@ fn shipped_definitions_parse_and_run_their_fixtures() {
 
     let minimums: &[(&str, usize)] = &[
         ("acgrip", 2),
+        ("bitsearch", 5),
         ("byrutor", 2),
         ("internetarchive", 2),
         ("magnetdownload", 1),
@@ -1560,6 +1561,55 @@ fn shipped_definitions_parse_and_run_their_fixtures() {
                 "{id} produced an empty download URL"
             );
         }
+    }
+}
+
+/// A definition may give its categories as a `caps.categories` map of site
+/// name to Torznab category instead of a `categorymappings` list.
+#[test]
+fn a_caps_categories_map_gives_releases_their_category() {
+    let results = run_fixture(&fixture_root().join("bitsearch"), "Copper Lantern", None)
+        .unwrap()
+        .unwrap();
+    let categories: Vec<_> = results.iter().map(|result| result.category).collect();
+    assert_eq!(
+        categories,
+        // The last row's section is in no mapping, so it stays unmapped.
+        [Some(2000), Some(5000), Some(5070), Some(2000), Some(0)]
+    );
+
+    let mut mapped = definition(rows(".row"), &[]);
+    mapped.caps = cardigann::parse_definition(
+        "{id: a, name: a, links: [https://lantern.invalid/], caps: {categories: {Other: Other, \
+         2040: Movies/HD, 2045: Movies/UHD}, categorymappings: [{id: 7, cat: TV/HD}], modes: {}}, \
+         search: {paths: [{path: /}], rows: {selector: .row}, fields: {title: {selector: a}}}}",
+    )
+    .unwrap()
+    .caps;
+    mapped.search.fields = BTreeMap::from([
+        ("category".to_owned(), field("i")),
+        ("title".to_owned(), field("a")),
+        ("download".to_owned(), text_field("/get/1.torrent")),
+    ]);
+    for (site, expected) in [
+        // Prowlarr compares without regard to case and splits on commas.
+        ("other", 8000),
+        (",2045,2040", 2045),
+        ("7", 5040),
+        ("nothing", 0),
+    ] {
+        let body = format!("<div class='row'><i>{site}</i><a>Copper Lantern</a></div>");
+        let path = mapped.search.paths[0].clone();
+        let results = parse_results(
+            &mapped,
+            &body,
+            "Lantern",
+            BASE,
+            &path,
+            &TemplateContext::default(),
+        )
+        .unwrap();
+        assert_eq!(results[0].category, Some(expected), "{site}");
     }
 }
 

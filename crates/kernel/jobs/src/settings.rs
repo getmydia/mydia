@@ -19,7 +19,7 @@ pub const POLL_INTERVAL: SettingDef = SettingDef::new(
     "oban.poll_interval",
     SettingKind::Int,
 )
-.env(&["OBAN_POLL_INTERVAL"])
+.env(&["JOBS_POLL_INTERVAL", "OBAN_POLL_INTERVAL"])
 .default("1000");
 
 /// `oban.max_age_days`: the pruner deletes `completed`, `cancelled` and
@@ -30,7 +30,7 @@ pub const MAX_AGE_DAYS: SettingDef = SettingDef::new(
     "oban.max_age_days",
     SettingKind::Int,
 )
-.env(&["OBAN_MAX_AGE_DAYS"])
+.env(&["JOBS_MAX_AGE_DAYS", "OBAN_MAX_AGE_DAYS"])
 .default("7");
 
 /// The jobs kernel's setting definitions.

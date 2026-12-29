@@ -93,43 +93,50 @@ impl PluginsService {
                 if !due {
                     continue;
                 }
-                match self.invoke_plugin_schedule(&config.slug, instance.id).await {
-                    Err(error) if error.kind == crate::error::PluginErrorType::Busy => {
-                        // Already in flight; leave bookkeeping untouched.
-                    }
-                    Ok(GuestCallResult::Json(result)) => {
-                        if let Some(ids) =
-                            result.get("connections_invalid").and_then(Value::as_array)
-                        {
-                            let user_ids: Vec<Uuid> = ids
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .filter_map(|s| Uuid::parse_str(s).ok())
-                                .collect();
-                            if !user_ids.is_empty() {
-                                let _ =
-                                    account_links::mark_errored(&self.db, instance.id, &user_ids)
-                                        .await;
-                            }
-                        }
-                        self.mark_scheduled(&instance, now, true).await;
-                    }
-                    Ok(_) => {
-                        self.mark_scheduled(&instance, now, true).await;
-                    }
-                    Err(error) => {
-                        tracing::warn!(
-                            slug = %config.slug,
-                            instance = %instance.id,
-                            %error,
-                            "plugin schedule failed"
-                        );
-                        self.mark_scheduled(&instance, now, false).await;
-                    }
-                }
+                self.run_instance_schedule(&config.slug, &instance, now)
+                    .await;
             }
         }
         Ok(())
+    }
+
+    /// Runs one instance's schedule and applies what it reports: links the
+    /// guest found invalid need reconnecting, and the run's time and result
+    /// drive the next one. A run already in flight leaves everything as it is.
+    pub(crate) async fn run_instance_schedule(
+        &self,
+        slug: &str,
+        instance: &instances::InstanceRecord,
+        now: DateTime<Utc>,
+    ) {
+        let result = match self.invoke_plugin_schedule(slug, instance.id).await {
+            Err(error) if error.kind == crate::error::PluginErrorType::Busy => return,
+            Err(error) => {
+                tracing::warn!(slug, instance = %instance.id, %error, "plugin schedule failed");
+                self.mark_scheduled(instance, now, false).await;
+                return;
+            }
+            Ok(result) => result,
+        };
+        if let GuestCallResult::Json(result) = &result
+            && let Some(ids) = result.get("connections_invalid").and_then(Value::as_array)
+        {
+            let user_ids: Vec<Uuid> = ids
+                .iter()
+                .filter_map(Value::as_str)
+                .filter_map(|s| Uuid::parse_str(s).ok())
+                .collect();
+            let granted = self
+                .registry
+                .lookup(slug)
+                .is_ok_and(|plugin| plugin.granted("users:connections"));
+            if granted {
+                let _ = account_links::mark_errored(&self.db, instance.id, &user_ids).await;
+            } else if !user_ids.is_empty() {
+                tracing::warn!(slug, "plugin reported user links without users:connections");
+            }
+        }
+        self.mark_scheduled(instance, now, true).await;
     }
 
     async fn mark_scheduled(
@@ -186,11 +193,13 @@ impl PluginsService {
             },
         };
         let config = instance.config_for();
+        // Only a plugin that has a `webhook_url` setting needs one. Elixir asked
+        // it of every durable plugin, so no event ever reached Plex.
         let configured = config
             .get("webhook_url")
             .and_then(Value::as_str)
             .is_some_and(|url| !url.trim().is_empty());
-        if !configured {
+        if !configured && self.has_setting(slug, "webhook_url").await {
             return Outcome::Cancel("no webhook_url configured".to_owned());
         }
         let mut full = payload;
@@ -209,14 +218,27 @@ impl PluginsService {
             )
             .await
         {
-            Ok(GuestCallResult::Json(result))
-                if result.get("delivered").and_then(Value::as_bool) == Some(true) =>
-            {
+            // A result without `delivered` is an event the guest had no use for.
+            Ok(GuestCallResult::Json(result)) if !crate::runtime::undelivered(&result) => {
                 Outcome::Ok
             }
             Ok(result) => Outcome::Error(format!("notifier delivery failed: {result:?}")),
             Err(error) => Outcome::Error(format!("notifier host error: {error}")),
         }
+    }
+}
+
+impl PluginsService {
+    async fn has_setting(&self, slug: &str, key: &str) -> bool {
+        let config = configs::get_by_slug(&self.db, slug).await.ok().flatten();
+        config
+            .as_ref()
+            .and_then(|config| config.manifest.as_ref()?.get("settings_schema")?.as_array())
+            .is_some_and(|fields| {
+                fields
+                    .iter()
+                    .any(|field| field.get("key").and_then(Value::as_str) == Some(key))
+            })
     }
 }
 

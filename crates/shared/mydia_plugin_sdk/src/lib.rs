@@ -1,7 +1,7 @@
 //! Mydia plugin authoring SDK.
 //!
 //! Typed WASM component-model bindings generated from `wit/plugin.wit` — the
-//! single source of truth shared with the Elixir host — plus (U6) the
+//! single source of truth shared with the server — plus (U6) the
 //! `#[mydia_plugin_sdk::plugin]` attribute macro that lets an author write a plain typed
 //! event handler.
 //!

@@ -67,6 +67,11 @@ impl App {
         let mut env = HashMap::from([
             // No p2p node in tests (Elixir's `start_remote_access: false`).
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+            (
+                "METADATA_RELAY_URL".to_owned(),
+                "http://127.0.0.1:9".to_owned(),
+            ),
+            ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
             ("DATABASE_URL".to_owned(), test_db.url().to_owned()),
@@ -410,6 +415,8 @@ async fn invalid_feedback_never_reaches_the_relay() {
             "{}",
             reply.body
         );
+        assert_eq!(reply.json()["error"]["code"], "invalid", "{}", reply.body);
+        assert!(!reply.body.contains("praise"), "{}", reply.body);
     }
     assert!(relay.hits.lock().unwrap().is_empty());
 
@@ -457,6 +464,28 @@ async fn feedback_reports_why_the_relay_refused() {
             retry_after.map_or(Value::Null, |_| json!(90))
         );
     }
+}
+
+#[tokio::test]
+async fn everyone_hears_that_a_shell_switch_changed_but_not_which_setting() {
+    let app = App::new(mydia_db::Backend::Sqlite).await;
+    let mut events = app.state.events.subscribe_all();
+    mydia_settings::Settings::from_state(&app.state)
+        .upsert("feedback.enabled", "false", None)
+        .await
+        .unwrap();
+    let heard = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let event = events.recv().await.unwrap();
+            if event.topic == "shell.flags_changed" {
+                return event;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(heard.audience, mydia_events::Audience::Everyone);
+    assert_eq!(heard.payload, Value::Null);
 }
 
 #[tokio::test]

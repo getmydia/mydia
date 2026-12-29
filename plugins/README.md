@@ -1,9 +1,8 @@
 # Bundled plugin guests
 
-Guests are wasip2 **components** (WIT `mydia:plugin@1.7.0`, built on the
-`mydia-plugin-sdk` crate and the `#[mydia_plugin_sdk::plugin]` macro), which the host runs
-via `Wasmex.Components.*`. They migrated from `wasm32-unknown-unknown` core
-modules.
+Guests are wasip2 **components** (WIT `mydia:plugin@1.8.0`, built on the
+`mydia-plugin-sdk` crate and the `#[mydia_plugin_sdk::plugin]` macro), which the
+host runs with wasmtime (`crates/features/plugins/src/wasm_runtime.rs`).
 
 ## Design rule: the host owns shared nouns, the plugin owns behaviour
 
@@ -29,7 +28,8 @@ than service-named, and the host renders all UI from declarative steps.
 Inside the devenv shell the Rust toolchain already has `wasm32-wasip2` and
 `wasm-tools`. The server embeds the built components from
 `crates/features/plugins/bundled/`, which are committed. After changing a guest,
-build it from the repository root and copy the result there with its manifest:
+build it from the repository root and copy the result there. Its manifest is
+`<name>.json` in the same directory; edit that copy, there is no other:
 
 ```bash
 cargo build --release --target wasm32-wasip2 \
@@ -48,7 +48,7 @@ wasmtime-wasi sync `block_on` panic, so use `panic = "abort"` or
 ## The guest WASI version is pinned to the Rust toolchain
 
 A wasip2 component's imported WASI world version tracks the Rust toolchain
-version. rustc 1.96 emits `wasi 0.2.6` and newer stable emits `0.2.9`. The
+version. rustc 1.96 emits `wasi 0.2.6`, and the pinned 1.97 emits `0.2.9`. The
 runtime host is wasmtime 51, which implements
 `wasi:cli/command@0.2.12`, so both worlds link today.
 
@@ -57,9 +57,9 @@ that the plugin requires a newer Mydia host. The message points at the host and
 manifest rather than at the real cause.
 
 The Rust version is pinned in one place, `rust-toolchain.toml`. devenv, the
-Android nix shell, the `Dockerfile` and cargokit all read it, and the "Guard the
-Rust toolchain pin" step in `.github/workflows/ci.yml` fails the build if another
-file pins a version. The file's header explains what a `channel` bump moves on
+Android nix shell, the `Dockerfile` and cargokit all read it, and the "Rust
+toolchain pin" check in `nix/ci/guards.nix` fails the build if another file pins a
+version. The file's header explains what a `channel` bump moves on
 both the guest and host side. Re-run the plugin tests after any bump.
 
 To diagnose, this shows the emitted WASI version. Run it inside the devenv shell,

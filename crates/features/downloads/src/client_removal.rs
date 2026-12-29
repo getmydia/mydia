@@ -3,7 +3,9 @@
 //!
 //! A download is kept until its tracker's terms and, for the built-in
 //! client, the operator's seeding target are both met
-//! ([`crate::seeding_goal`]).
+//! ([`crate::seeding_goal`]). After that, a seed-aware client's torrent is
+//! kept until the client stops it, unless the client says that no limit ever
+//! will ([`never_stops`]).
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::UtcSeconds;
@@ -58,6 +60,19 @@ fn terms_met(
         && crate::seeding_goal::target_met(target, Some(status.ratio), counted)
 }
 
+/// Whether waiting for the client to stop this torrent would keep it forever.
+/// Without recorded tracker terms (`guarded` has them, met by now) only a
+/// torrent the client says is public counts: a private one, or one that may be,
+/// has rules Mydia does not know, and removing it early can be a hit and run.
+/// A torrent added after the import is not the one that was imported: someone
+/// added it again, to keep it.
+fn never_stops(download: &downloads::Model, status: &DownloadStatus, guarded: bool) -> bool {
+    let imported_at = download.imported_at.as_ref().map(|imported| imported.get());
+    let added_again =
+        matches!((status.added_at, imported_at), (Some(added), Some(imported)) if added > imported);
+    status.seeds_without_limit && !added_again && (guarded || status.private == Some(false))
+}
+
 async fn stamp_removed(
     downloads: &Downloads,
     download: &downloads::Model,
@@ -99,7 +114,7 @@ impl Downloads {
         };
         match adapter
             .remove_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(&config),
                 client_id,
                 crate::model::RemoveOptions { delete_files },
             )
@@ -142,12 +157,9 @@ impl Downloads {
     }
 
     /// `ClientRemoval.finish_pending_removals/0`.
-    pub async fn pending_client_removals(
-        &self,
-    ) -> Result<(Vec<ClientConfig>, Vec<downloads::Model>), DownloadsError> {
+    pub async fn pending_client_removals(&self) -> Result<Vec<downloads::Model>, DownloadsError> {
         let configs = self.list_client_configs().await?;
-        let pending = self.list_pending_client_removals(&configs).await?;
-        Ok((configs, pending))
+        self.list_pending_client_removals(&configs).await
     }
 
     /// `ClientRemoval.finish_pending_removal/2`.
@@ -209,7 +221,7 @@ impl Downloads {
         let read_status = guarded || config.client_type.seed_aware();
         let status = if read_status {
             match adapter
-                .get_status(&config.adapter_config(), client_id)
+                .get_status(&self.adapter_config(config), client_id)
                 .await
             {
                 Ok(status) => Some(status),
@@ -241,6 +253,7 @@ impl Downloads {
                 status.state,
                 DownloadState::Paused | DownloadState::Completed
             )
+            && !never_stops(download, status, guarded)
         {
             return Ok(if after_import {
                 RemovalResult::Deferred
@@ -250,7 +263,7 @@ impl Downloads {
         }
         match adapter
             .remove_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(config),
                 client_id,
                 crate::model::RemoveOptions { delete_files: true },
             )

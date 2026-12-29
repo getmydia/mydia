@@ -37,12 +37,24 @@ pub enum ClientError {
     InvalidTorrent(String),
     #[error("{0}")]
     DuplicateTorrent(String),
+    /// A magnet's file list could not be found in time while the client was
+    /// answering: nobody is sharing the torrent.
+    #[error("{0}")]
+    NoMetadata(String),
+    /// The torrent's files are already on disk and the client does not own
+    /// them.
+    #[error("{0}")]
+    FileExists(String),
     #[error("{0}")]
     InsufficientSpace(String),
     #[error("{0}")]
     InvalidConfig(String),
     #[error("{0}")]
     ApiError(String),
+    /// The client answered but can take nothing at the moment, whatever the
+    /// release: a request, slot or quota limit, or a disk it cannot write to.
+    #[error("{0}")]
+    Limited(String),
     #[error("{0}")]
     NetworkError(String),
     #[error("{0}")]
@@ -66,6 +78,10 @@ impl ClientError {
 
     pub fn api_error(message: impl Into<String>) -> Self {
         Self::ApiError(message.into())
+    }
+
+    pub fn limited(message: impl Into<String>) -> Self {
+        Self::Limited(message.into())
     }
 
     pub fn authentication_failed(message: impl Into<String>) -> Self {
@@ -108,9 +124,11 @@ impl ClientError {
             Self::NotFound(_) => "Not found",
             Self::InvalidTorrent(_) => "Invalid torrent",
             Self::DuplicateTorrent(_) => "Duplicate torrent",
+            Self::NoMetadata(_) => "No metadata",
+            Self::FileExists(_) => "File exists",
             Self::InsufficientSpace(_) => "Insufficient space",
             Self::InvalidConfig(_) => "Invalid config",
-            Self::ApiError(_) => "Api error",
+            Self::ApiError(_) | Self::Limited(_) => "Api error",
             Self::NetworkError(_) => "Network error",
             Self::ParseError(_) => "Parse error",
             Self::Unsupported(_) => "Unsupported",
@@ -124,12 +142,16 @@ impl Classify for ClientError {
         match self {
             Self::NotFound(_) => ErrorKind::NotFound,
             Self::InvalidTorrent(_) | Self::InvalidConfig(_) => ErrorKind::Invalid,
-            Self::DuplicateTorrent(_) | Self::InsufficientSpace(_) => ErrorKind::Conflict,
+            Self::DuplicateTorrent(_) | Self::FileExists(_) | Self::InsufficientSpace(_) => {
+                ErrorKind::Conflict
+            }
             Self::AuthenticationFailed(_)
+            | Self::NoMetadata(_)
             | Self::ConnectionFailed(_)
             | Self::Timeout(_)
             | Self::NetworkError(_)
-            | Self::ApiError(_) => ErrorKind::Unavailable,
+            | Self::ApiError(_)
+            | Self::Limited(_) => ErrorKind::Unavailable,
             Self::ParseError(_) | Self::Unsupported(_) => ErrorKind::Internal,
         }
     }
@@ -154,6 +176,10 @@ pub struct AdapterConfig {
     /// The indexers egress client, attached by the download service for
     /// indexer-side fetches (Elixir `Mydia.Net.Egress` `:indexers`).
     pub indexer_client: Option<mydia_net::Client>,
+    /// The `other` egress client, attached for debrid clients: a provider is
+    /// an internet service, so its API and file downloads follow the
+    /// outbound proxy, unlike a client on the local network.
+    pub other_client: Option<mydia_net::Client>,
     /// The managed built-in client, which refuses calls while it cannot work.
     pub built_in: Option<crate::built_in::BuiltIn>,
 }
@@ -191,6 +217,21 @@ impl AdapterConfig {
         self.indexer_client.clone().ok_or_else(|| {
             ClientError::invalid_config(
                 "no indexers egress client attached to this adapter config; refusing a direct fetch",
+            )
+        })
+    }
+
+    /// The client for a debrid provider's API and file downloads. Without one
+    /// the request is refused rather than sent direct, as in
+    /// [`indexer_net`](Self::indexer_net).
+    ///
+    /// # Errors
+    ///
+    /// [`ClientError::InvalidConfig`] when no `other` client was attached.
+    pub fn other_net(&self) -> Result<mydia_net::Client, ClientError> {
+        self.other_client.clone().ok_or_else(|| {
+            ClientError::invalid_config(
+                "no egress client attached to this adapter config; refusing a direct request",
             )
         })
     }
@@ -306,6 +347,16 @@ pub trait DownloadClient: Send + Sync {
         _client_id: &str,
     ) -> Result<Vec<String>, ClientError> {
         Err(ClientError::unsupported("listing files is not supported"))
+    }
+
+    /// [`Self::list_files`] without the files that are not downloaded, for the
+    /// clients whose list has them.
+    async fn selected_files(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<Vec<String>, ClientError> {
+        self.list_files(config, client_id).await
     }
 
     /// Lists a torrent's files without adding it, so the caller can pick

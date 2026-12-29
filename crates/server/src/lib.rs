@@ -7,10 +7,12 @@ pub mod error_tracker;
 mod features;
 pub mod graphql;
 pub mod logging;
+mod secret_keys;
 pub mod service;
 pub mod shell;
 pub mod spa;
 
+use std::collections::HashMap;
 use std::future::{Future, IntoFuture as _};
 use std::io;
 use std::net::SocketAddr;
@@ -23,13 +25,14 @@ use axum::http::{HeaderName, Method, header};
 use axum::routing::get;
 use axum::serve::{Listener, ListenerExt as _};
 use mydia_config::{
-    ConfigError, ConfigHandle, ConfigValidator, LoadOptions, ServerConfig, SettingsRegistry,
-    load_bootstrap, load_with_validators,
+    ConfigError, ConfigHandle, ConfigValidator, LoadOptions, SettingsRegistry, load_bootstrap,
+    load_with_validators,
 };
 use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect};
 use mydia_events::EventBus;
 use mydia_graphql::GraphqlHandle;
+use mydia_http::metrics::HttpMetrics;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
@@ -41,6 +44,7 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
 
 pub use features::features;
+use secret_keys::{Missing, SecretKeysError};
 
 /// Capacity of each event-bus channel.
 const EVENT_BUS_CAPACITY: usize = 1024;
@@ -52,9 +56,6 @@ pub const JOBS_SHUTDOWN_GRACE: Duration = Duration::from_secs(15);
 /// holds an event stream that never ends by itself, and Docker kills a
 /// container 10 seconds after asking it to stop.
 pub const HTTP_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
-
-/// Shortest accepted `server.guardian_secret_key`, after trimming.
-const MIN_GUARDIAN_SECRET_LEN: usize = 32;
 
 /// Why the server could not start.
 #[derive(Debug, thiserror::Error)]
@@ -74,12 +75,14 @@ pub enum BootError {
     Bind { addr: String, source: io::Error },
     #[error("cannot create data root {}: {source}", path.display())]
     DataRoot { path: PathBuf, source: io::Error },
-    #[error("invalid PHX_IP: {0}")]
+    #[error("invalid listening address: {0}")]
     BindIp(String),
     #[error("HTTPS certificate: {0}")]
     Certificate(String),
     #[error("HTTPS listener: {0}")]
     Tls(String),
+    #[error("secret keys: {0}")]
+    SecretKeys(#[from] SecretKeysError),
 }
 
 /// A running server.
@@ -116,6 +119,7 @@ where
 {
     let graphql = graphql::routes(state.clone(), schema);
     let tracker_state = state.clone();
+    let http_metrics = state.services.get::<HttpMetrics>();
     // Elixir's CORS plug skips plugin page paths: the page controller answers
     // their preflight itself (`MydiaWeb.Plugs.UnlessPluginPage`).
     let (browser, plugin_pages) =
@@ -138,12 +142,13 @@ where
         // answer (404 / 405).
         .route("/auth/login", get(spa::serve))
         .route("/auth/login/totp", get(spa::serve))
+        .route("/service-worker.js", get(spa::retired_service_worker))
         .fallback(spa::serve)
         // Elixir's `Corsica` plug (`endpoint.ex`): any origin, these methods
         // and headers, no credentials (Corsica's default). It sits before the
         // router so OPTIONS preflights answer without authentication.
         .layer(cors_layer());
-    cors_router
+    let router = cors_router
         .merge(plugin_pages)
         // Unhandled internal errors feed the system ErrorTracker; expected 4xx
         // answers and deliberate 503s stay out of it (`MydiaWeb.ErrorTrackerFilter`).
@@ -154,7 +159,15 @@ where
         ))
         // ENABLE_PLAYER=false answers 404 for every player path, whichever
         // slice serves it (`mydia_streaming::player_switch`).
-        .layer(mydia_streaming::player_switch::layer())
+        .layer(mydia_streaming::player_switch::layer());
+    // Outermost, so it times the whole answer and counts caught panics.
+    match http_metrics {
+        Some(metrics) => router.layer(axum::middleware::from_fn_with_state(
+            metrics,
+            mydia_http::metrics::track,
+        )),
+        None => router,
+    }
 }
 
 /// The CORS policy of `MydiaWeb.Endpoint`: origins `*`, allow headers
@@ -200,8 +213,8 @@ pub async fn run(
     run_with(opts, features(), shutdown).await
 }
 
-/// Boots the server with `features`: bootstrap config (refusing a missing or
-/// short guardian secret), database and migrations, full config, settings
+/// Boots the server with `features`: bootstrap config (refusing a short
+/// secret), database, secret keys ([`secret_keys`]), migrations, full config, settings
 /// registry, each feature's `provide`, state, each feature's `start` and
 /// `after_start`, the job engine (every feature's `workers` and `cron`; boot
 /// reset, then the queues), router, bind. Serves until `shutdown` resolves,
@@ -212,7 +225,7 @@ pub async fn run(
     reason = "the boot sequence in order, as Application.start"
 )]
 pub async fn run_with(
-    opts: LoadOptions,
+    mut opts: LoadOptions,
     features: Vec<Arc<dyn Feature>>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<BoundServer, BootError> {
@@ -223,7 +236,8 @@ pub async fn run_with(
     } else {
         tracing::info!(%config_file, "no config file; using the environment and saved settings");
     }
-    check_guardian_secret(&bootstrap.server)?;
+    log_deprecated_env(&opts.env);
+    secret_keys::check_set(&bootstrap.server, &opts.env)?;
     let ip = mydia_config::listen_ip(&opts.env).map_err(BootError::BindIp)?;
     let https_port = https_port(&opts.env)?;
     let player_enabled = match mydia_streaming::player_switch::parse(
@@ -243,6 +257,14 @@ pub async fn run_with(
     })?;
     mydia_config::set_boot_data_root(&data_root);
     let db = connect(&bootstrap.db).await?;
+    secret_keys::prepare(
+        &db,
+        &bootstrap.server,
+        &mut opts.env,
+        &data_root,
+        Missing::Refuse,
+    )
+    .await?;
     let migrations: Vec<Migration> = features.iter().flat_map(|f| f.migrations()).collect();
     let location = bootstrap.db.location();
     let (outcome, applied) =
@@ -252,6 +274,7 @@ pub async fn run_with(
     let validators: Vec<ConfigValidator> = features
         .iter()
         .flat_map(|feature| feature.config_validators())
+        .chain([mydia_net::validate_proxy as ConfigValidator])
         .collect();
     let loaded = load_with_validators(&opts, &db, &validators).await?;
     let config = ConfigHandle::new_with_validators(loaded, opts, validators);
@@ -292,6 +315,15 @@ pub async fn run_with(
             feature: "jobs",
             message,
         })?;
+    // Off, nothing records requests: [`app`] adds the layer when it is here.
+    if mydia_system::metrics::is_enabled(&ctx.config.current()) {
+        services
+            .insert(Arc::new(HttpMetrics::default()))
+            .map_err(|message| BootError::Feature {
+                feature: "metrics",
+                message,
+            })?;
+    }
     // The admin jobs page lists these schedules and triggers them by hand.
     let cron = feature_cron(&features, player_enabled);
     services
@@ -426,6 +458,7 @@ pub async fn run_with(
         if let Some(channel) = admin_channel {
             channel.stop().await;
         }
+        state.db.close().await;
         served
     });
     Ok(BoundServer {
@@ -437,7 +470,7 @@ pub async fn run_with(
 }
 
 /// `HTTPS_PORT`, 4443 when unset (`config/runtime.exs`).
-fn https_port(env: &std::collections::HashMap<String, String>) -> Result<u16, BootError> {
+fn https_port(env: &HashMap<String, String>) -> Result<u16, BootError> {
     match env.get("HTTPS_PORT").map(|raw| raw.trim()) {
         None => Ok(4443),
         Some(raw) => raw.parse::<u16>().map_err(|_| {
@@ -598,23 +631,19 @@ async fn start_jobs(
     Ok(engine)
 }
 
-/// Elixir refuses to start in production without a guardian secret of at
-/// least 32 characters; so do we. The value is never echoed.
-fn check_guardian_secret(server: &ServerConfig) -> Result<(), ConfigError> {
-    let len = server
-        .guardian_secret_key
-        .as_deref()
-        .map_or(0, |s| s.trim().chars().count());
-    if len >= MIN_GUARDIAN_SECRET_LEN {
-        return Ok(());
+/// Names the deprecated variables in use, once per start. They keep working,
+/// so this is information and not a warning.
+fn log_deprecated_env(env: &HashMap<String, String>) {
+    let in_use: Vec<String> = mydia_config::deprecated_env_in_use(env)
+        .into_iter()
+        .map(|(old, new)| format!("{old} (now {new})"))
+        .collect();
+    if !in_use.is_empty() {
+        tracing::info!(
+            "environment variables with deprecated names, which keep working: {}",
+            in_use.join(", ")
+        );
     }
-    Err(ConfigError::Section {
-        section: "server".to_owned(),
-        message: format!(
-            "`server.guardian_secret_key` (environment variable GUARDIAN_SECRET_KEY) must be set \
-             to at least {MIN_GUARDIAN_SECRET_LEN} characters"
-        ),
-    })
 }
 
 fn log_started(

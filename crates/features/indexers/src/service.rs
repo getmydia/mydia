@@ -175,7 +175,7 @@ async fn write_by<T>(until: tokio::time::Instant, indexer: &str, write: impl Fut
     if tokio::time::timeout_at(until, write).await.is_err() {
         tracing::warn!(
             indexer,
-            "The database did not take what a Cardigann search learned in time"
+            "The database did not take what a search learned in time"
         );
     }
 }
@@ -984,9 +984,27 @@ impl IndexersService {
         let settled = match target {
             Target::Config(record) => {
                 let run = self.search_config(record, query, opts, rules);
-                tokio::time::timeout_at(deadline, run)
-                    .await
-                    .map_err(|_| None)
+                match tokio::time::timeout_at(deadline, run).await {
+                    Ok(result) => {
+                        // Outside the deadline: a slow write must neither cost
+                        // the results nor count the search twice.
+                        let event = self.record_search_event(
+                            record,
+                            None,
+                            "search",
+                            result.as_ref().map(|_| ()),
+                            result.as_ref().map_or(0, Vec::len),
+                            start.elapsed(),
+                        );
+                        let until = tokio::time::Instant::now() + BOOKKEEPING_TIMEOUT;
+                        write_by(until, &name, event).await;
+                        Ok(match result {
+                            Ok(results) => (name.clone(), results, None),
+                            Err(error) => (name.clone(), Vec::new(), Some(error)),
+                        })
+                    }
+                    Err(_) => Err(None),
+                }
             }
             // The engines keep the deadline themselves: one that fails right at
             // it can still say what the tracker answered.
@@ -1113,18 +1131,10 @@ impl IndexersService {
         query: &str,
         opts: &SearchAllOptions,
         rules: &[TrackerRuleRecord],
-    ) -> (String, Vec<SearchResult>, Option<IndexerError>) {
-        let start = Instant::now();
+    ) -> Result<Vec<SearchResult>, IndexerError> {
         let name = record.name.clone();
         let id = record.id.clone();
-        let config = match AdapterConfig::from_record(record) {
-            Ok(config) => config,
-            Err(error) => {
-                self.record_search_event(record, None, "search", Err(&error), 0, start.elapsed())
-                    .await;
-                return (name, Vec::new(), Some(error));
-            }
-        };
+        let config = AdapterConfig::from_record(record)?;
         let resolved = AdapterConfig {
             categories: if opts.categories.is_empty() {
                 config.categories.clone()
@@ -1161,21 +1171,8 @@ impl IndexersService {
                 Err(error) => Err(error),
             }
         };
-        let result = result
-            .map(|results| reject_too_fresh_nzbs(results, record.min_post_age_minutes, self.now()));
-        self.record_search_event(
-            record,
-            None,
-            "search",
-            result.as_ref().map(|_| ()),
-            result.as_ref().map_or(0, Vec::len),
-            start.elapsed(),
-        )
-        .await;
-        match result {
-            Ok(results) => (name, results, None),
-            Err(error) => (name, Vec::new(), Some(error)),
-        }
+        result
+            .map(|results| reject_too_fresh_nzbs(results, record.min_post_age_minutes, self.now()))
     }
 
     /// Fails with the engine that was still searching at `deadline`.
@@ -1296,6 +1293,21 @@ impl IndexersService {
         }
     }
 
+    /// Counts one settled search for the metrics and stores its row.
+    async fn record_event(&self, event: SearchEventInput<'_>) {
+        self.runtime.calls.record(
+            event.indexer_name,
+            event.engine,
+            event.kind,
+            event.outcome,
+            Duration::from_millis(event.duration_ms.max(0) as u64),
+        );
+        let (kind, indexer) = (event.indexer_type, event.indexer_name);
+        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
+            tracing::debug!(%error, kind, indexer, "Failed to record indexer search event");
+        }
+    }
+
     async fn record_search_event(
         &self,
         record: &crate::configs::IndexerConfigRecord,
@@ -1322,9 +1334,7 @@ impl IndexersService {
             http_requests: Some(1),
             result_count: result_count as i64,
         };
-        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
-            tracing::debug!(%error, "Failed to record indexer search event");
-        }
+        self.record_event(event).await;
     }
 
     async fn record_cardigann_event(
@@ -1353,12 +1363,10 @@ impl IndexersService {
             http_requests: effort.http_requests,
             result_count: result_count as i64,
         };
-        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
-            tracing::debug!(%error, "Failed to record Cardigann search event");
-        }
+        self.record_event(event).await;
     }
 
-    /// Telemetry for a target killed at the deadline (`outcome: :deadline`,
+    /// The search event of a target killed at the deadline (`outcome: :deadline`,
     /// no `http_requests`, like Elixir's `Task.async_stream` exit branch).
     async fn record_timeout_event(
         &self,
@@ -1388,9 +1396,7 @@ impl IndexersService {
             http_requests: None,
             result_count: 0,
         };
-        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
-            tracing::debug!(%error, "Failed to record indexer deadline event");
-        }
+        self.record_event(event).await;
     }
 
     // ---- Search filters helpers ----

@@ -97,11 +97,11 @@ The server serves the built web player at `/player`. After
 `./dev player build`, restart it with `./dev restart`. Start the code generator
 for GraphQL and Riverpod with `devenv processes start flutter-codegen`.
 
-Android builds use the player's own Nix flake (not devenv):
+Android builds use the root flake's Android shell (not devenv):
 
 ```bash
 ./dev player android build   # Build release APK
-./dev player android shell   # nix develop shell in player/
+./dev player android shell   # Open the Android dev shell
 ```
 
 macOS app builds use the host toolchain (not devenv, not the flake): Xcode and

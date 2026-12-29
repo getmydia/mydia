@@ -61,7 +61,7 @@ impl std::fmt::Debug for Code {
 
 /// Decrypts a stored TOTP secret. Returns `None` for any token that does not
 /// decrypt under `secret_key_base`: malformed, tampered, or encrypted under
-/// another key (Elixir logs that case as a rotated `SECRET_KEY_BASE`).
+/// another key (a changed `SECRET_KEY`).
 pub fn decrypt_secret(token: &str, secret_key_base: &str) -> Option<Vec<u8>> {
     let body = URL_SAFE_NO_PAD
         .decode(token.strip_prefix(TOKEN_PREFIX)?)

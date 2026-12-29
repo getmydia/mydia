@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -79,6 +80,40 @@ void main() {
     final queued = await harness.service.start(_secondRequest);
 
     expect(harness.database.getTask(queued.id)!.status, 'queued');
+  });
+
+  test('retrying every failed download keeps to the limit', () async {
+    harness = await makeHarness(body: Uint8List.fromList(List.filled(10, 7)));
+    harness.service.applySettings(
+      maxConcurrentDownloads: 1,
+      autoStartQueued: true,
+    );
+    for (var i = 0; i < 4; i++) {
+      await harness.database.saveTask(
+        DownloadTask(
+          id: 'f$i',
+          mediaId: 'm$i',
+          title: 'Failed $i',
+          quality: '1080p',
+          status: 'failed',
+          createdAt: DateTime(2026, 1, 1, i),
+        ),
+      );
+    }
+    final gate = harness.resolver.gate = Completer<void>();
+
+    await harness.service.retryAllFailed();
+    expect(harness.database.getAllTasks().map((t) => t.status), [
+      'downloading',
+      'queued',
+      'queued',
+      'queued',
+    ]);
+
+    gate.complete();
+    for (var i = 0; i < 4; i++) {
+      await harness.waitForStatus('f$i', 'completed');
+    }
   });
 
   test('applySettings with a higher limit lets the download start', () async {

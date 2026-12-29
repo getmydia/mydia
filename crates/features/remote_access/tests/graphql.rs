@@ -161,7 +161,7 @@ const DEVICE_FIELDS: &str = "id deviceName platform lastSeenAt online isRevoked 
 #[tokio::test]
 async fn device_fields_match_the_resolvers() {
     for backend in backends() {
-        let env = Env::new(backend, &closed_port().await).await;
+        let env = Env::new(backend, &closed_port()).await;
         let (alice, bob) = (env.user().await, env.user().await);
 
         // generateClaimCode, then pair with it.
@@ -250,7 +250,7 @@ async fn device_fields_match_the_resolvers() {
 async fn generate_claim_code_fails_while_disabled() {
     let env = Env::with_env(
         mydia_db::Backend::Sqlite,
-        &closed_port().await,
+        &closed_port(),
         &[("ENABLE_REMOTE_ACCESS", "false")],
     )
     .await;

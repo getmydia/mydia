@@ -2867,7 +2867,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Searches configured indexers (`/search` page and manual search). */
+        /**
+         * Searches configured indexers (`/search` page and manual search). A caller
+         *     who may not grab a release gets the results without their links, and an
+         *     opaque id in place of `download_url`: the links carry the indexer's API key
+         *     or passkey.
+         */
         get: operations["indexers_search"];
         put?: never;
         post?: never;
@@ -3957,6 +3962,23 @@ export interface paths {
         put?: never;
         /** Requests cooperative stop for a running import run. */
         post: operations["library_stop_import_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/runs/{id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The movies and shows an import run added files to on its own, by title. */
+        get: operations["library_list_import_run_titles"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7151,6 +7173,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subtitles/files/{media_file_id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a media file's subtitle tracks, as the media pages show them.
+         * @description Unlike the player's `/api/player/v1/subtitles/file/{id}` this answers with
+         *     the player off (`ENABLE_PLAYER=false`) and for an extra, both of which
+         *     Elixir's media page lists (`Loaders.load_media_file_subtitle_tracks/1`).
+         */
+        get: operations["subtitles_list_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subtitles/offset": {
         parameters: {
             query?: never;
@@ -10003,7 +10047,6 @@ export interface components {
             /** Format: date-time */
             updated_at?: string | null;
         };
-        /** @description Create/update body for an indexer configuration. */
         IndexerConfigInput: {
             api_key?: string | null;
             base_url?: string | null;
@@ -10012,12 +10055,18 @@ export interface components {
             enabled?: boolean | null;
             env_name?: string | null;
             indexer_ids?: string[] | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Omitted keeps the stored age; `null` clears it.
+             */
             min_post_age_minutes?: number | null;
             name?: string | null;
             /** Format: int32 */
             priority?: number | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Omitted keeps the stored limit; `null` clears it.
+             */
             rate_limit?: number | null;
             type?: string | null;
         };
@@ -10069,6 +10118,8 @@ export interface components {
             health: components["schemas"]["IndexerHealth"];
             id: string;
             indexer_ids: string[];
+            /** Format: int32 */
+            min_post_age_minutes?: number | null;
             name: string;
             /** Format: int32 */
             priority: number;
@@ -11318,6 +11369,27 @@ export interface components {
             /** Format: int64 */
             updated: number;
         };
+        /** @description A movie or show an import run added files to. */
+        LibraryImportedTitle: {
+            /**
+             * Format: int64
+             * @description Files this run added to it that are still in the library.
+             */
+            files: number;
+            /** Format: uuid */
+            media_item_id: string;
+            /** @description `movie` or `tv_show`. */
+            media_type: string;
+            title: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description A page of the titles an import run added files to, by title. */
+        LibraryImportedTitles: {
+            titles: components["schemas"]["LibraryImportedTitle"][];
+            /** @description Titles on every page. */
+            total: number;
+        };
         /** @description What the detail page's pickers offer for an item. */
         LibraryItemOptions: {
             /** @description The server's `media.minimum_availability`. */
@@ -11842,6 +11914,8 @@ export interface components {
             /** @description `metadata.content_rating`. */
             content_rating?: string | null;
             episode_count?: null | components["schemas"]["LibraryEpisodeCount"];
+            /** @description Genre names (`metadata.genres`). */
+            genres: string[];
             /** Format: uuid */
             id: string;
             /**
@@ -11861,6 +11935,11 @@ export interface components {
             progress?: null | components["schemas"]["LibraryProgress"];
             /** @description Distinct resolutions of the item's version files and its episodes'. */
             resolutions: string[];
+            /**
+             * Format: int64
+             * @description `metadata.runtime`, in minutes.
+             */
+            runtime?: number | null;
             show_status?: null | components["schemas"]["ShowStatus"];
             status: components["schemas"]["LibraryAvailability"];
             title: string;
@@ -11869,6 +11948,11 @@ export interface components {
              * @description Bytes on disk (an episode file counts once per linked episode).
              */
             total_size: number;
+            /**
+             * Format: double
+             * @description `metadata.vote_average` (0-10; 0 when nobody voted).
+             */
+            vote_average?: number | null;
             /** Format: int32 */
             year?: number | null;
         };
@@ -12807,6 +12891,8 @@ export interface components {
             };
         };
         PluginConfig: {
+            /** @description What it adds: `page`, `shelf`, `notifications`, `account_sync`, `media_server`. */
+            adds: string[];
             /** @description The newer version the plugin's catalog offers, if any. */
             available_update?: string | null;
             capabilities: unknown;
@@ -12820,6 +12906,8 @@ export interface components {
             env_keys: string[];
             granted_capabilities: unknown;
             has_settings: boolean;
+            /** @description A `hero-*` icon name. */
+            icon?: string | null;
             id: string;
             /** Format: date-time */
             inserted_at: string;
@@ -12827,6 +12915,8 @@ export interface components {
             multi_instance: boolean;
             name: string;
             needs_reapproval: boolean;
+            /** @description On, but missing a setting or a server it cannot work without. */
+            needs_setup: boolean;
             network_hosts: string[];
             origin: string;
             pending_approval: boolean;
@@ -12843,6 +12933,8 @@ export interface components {
             slug: string;
             source_name?: string | null;
             source_url?: string | null;
+            /** @description One line saying what the plugin does. */
+            summary?: string | null;
             ungranted_capabilities: unknown;
             /** Format: date-time */
             updated_at: string;
@@ -13258,8 +13350,12 @@ export interface components {
             status: string;
         };
         PluginStoreItem: {
+            /** @description What it adds, named as in `PluginConfig`. */
+            adds: string[];
             author?: string | null;
             description?: string | null;
+            /** @description A `hero-*` icon name. */
+            icon?: string | null;
             installed_from?: string | null;
             installed_version?: string | null;
             integrity: string;
@@ -13271,6 +13367,8 @@ export interface components {
             source_name?: string | null;
             source_url?: string | null;
             state: string;
+            /** @description One line saying what the plugin does. */
+            summary?: string | null;
             version: string;
         };
         PluginTestInput: {
@@ -16094,6 +16192,15 @@ export interface operations {
             };
             /** @description Wrong current password or invalid new one */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19606,6 +19713,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `import_running`: an import of this download is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The episode belongs to another show */
             422: {
                 headers: {
@@ -19684,7 +19798,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The folder cannot be read and no listing was recorded */
+            /** @description `no_listing`: the folder cannot be read and no listing was recorded; or `import_running` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19817,6 +19931,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `rematch_running`: a re-match of this download is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Re-match refused (error code in message) */
             422: {
                 headers: {
@@ -19936,7 +20057,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Already imported */
+            /** @description `already_imported`, `import_running` or `rematch_running` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22717,7 +22838,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Guest or readonly user, or missing CSRF header */
+            /** @description Guest or readonly user, a title outside the caller's content restrictions, or missing CSRF header */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22782,7 +22903,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Guest or readonly user, or missing CSRF header */
+            /** @description Guest or readonly user, a title outside the caller's content restrictions, or missing CSRF header */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24767,6 +24888,54 @@ export interface operations {
             };
             /** @description The run is not running */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_import_run_titles: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /** @description 20 by default, at most 200. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Import run id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of titles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportedTitles"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such run */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32727,6 +32896,43 @@ export interface operations {
             };
         };
     };
+    subtitles_list_tracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                media_file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Embedded tracks, then sidecars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackList"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media file not found, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     subtitles_set_offset: {
         parameters: {
             query?: never;
@@ -33905,6 +34111,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
             /** @description Not signed in */
             401: {
                 headers: {
@@ -33921,7 +34136,25 @@ export interface operations {
                     "application/json": components["schemas"]["FeedbackFailure"];
                 };
             };
-            /** @description Blank or too long a message */
+            /** @description Too large a request */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description No JSON content type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackFailure"];
+                };
+            };
+            /** @description A blank or too long message, or an unknown type */
             422: {
                 headers: {
                     [name: string]: unknown;

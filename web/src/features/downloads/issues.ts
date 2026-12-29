@@ -1,3 +1,4 @@
+import { serverText } from "../../i18n/serverMessages";
 import type { DownloadView, ExternalTorrent } from "./api";
 import { displayTitle, type Translate } from "./format";
 
@@ -100,7 +101,9 @@ function reasonFor(t: Translate, kind: DownloadIssueKind, download: DownloadView
       });
     case "import_failed":
       return t("Import failed: %{error}", {
-        error: download.import_last_error ?? t("unknown error"),
+        error: download.import_last_error
+          ? serverText(download.import_last_error)
+          : t("unknown error"),
       });
     case "download_failed":
       return t("Download failed: %{error}", {

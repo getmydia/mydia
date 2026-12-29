@@ -360,7 +360,7 @@ class _SourcePickerListState extends ConsumerState<SourcePickerList> {
               key: const ValueKey('source-switcher-add'),
               icon: Icons.add_rounded,
               selectedIcon: Icons.add_rounded,
-              label: context.l10n.navAddServer,
+              label: context.l10n.navAddMedia,
               isSelected: false,
               onTap: () => _pick(const AddServer()),
             ),

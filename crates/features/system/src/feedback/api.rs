@@ -4,6 +4,7 @@
 
 use axum::Json;
 use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use mydia_http::AppState;
@@ -47,34 +48,65 @@ pub(crate) enum FeedbackFailureCode {
     Failed,
 }
 
-impl IntoResponse for FeedbackError {
+/// A refused request: its status and the body that says why.
+#[derive(Debug)]
+pub(crate) struct Refusal {
+    status: StatusCode,
+    error: FeedbackFailureDetail,
+}
+
+impl IntoResponse for Refusal {
     fn into_response(self) -> Response {
-        let (status, code) = match &self {
-            Self::Disabled => (StatusCode::FORBIDDEN, FeedbackFailureCode::Disabled),
-            Self::BlankMessage | Self::MessageTooLong => (
+        let body = FeedbackFailure { error: self.error };
+        (self.status, Json(body)).into_response()
+    }
+}
+
+/// A body that is not the form's: not JSON, or a field is missing or unknown.
+impl From<JsonRejection> for Refusal {
+    fn from(rejection: JsonRejection) -> Self {
+        tracing::debug!(error = %rejection.body_text(), "unreadable feedback request");
+        Self {
+            status: rejection.status(),
+            error: FeedbackFailureDetail {
+                code: FeedbackFailureCode::Invalid,
+                message: "the request is not valid feedback".to_owned(),
+                retry_after: None,
+            },
+        }
+    }
+}
+
+impl From<FeedbackError> for Refusal {
+    fn from(error: FeedbackError) -> Self {
+        let (status, code) = match &error {
+            FeedbackError::Disabled => (StatusCode::FORBIDDEN, FeedbackFailureCode::Disabled),
+            FeedbackError::BlankMessage | FeedbackError::MessageTooLong => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 FeedbackFailureCode::Invalid,
             ),
-            Self::RateLimited { .. } => (
+            FeedbackError::RateLimited { .. } => (
                 StatusCode::TOO_MANY_REQUESTS,
                 FeedbackFailureCode::RateLimited,
             ),
-            Self::Unavailable => (
+            FeedbackError::Unavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 FeedbackFailureCode::Unavailable,
             ),
-            Self::Failed => (StatusCode::BAD_GATEWAY, FeedbackFailureCode::Failed),
+            FeedbackError::Failed => (StatusCode::BAD_GATEWAY, FeedbackFailureCode::Failed),
         };
-        let retry_after = match &self {
-            Self::RateLimited { retry_after } => *retry_after,
+        let retry_after = match &error {
+            FeedbackError::RateLimited { retry_after } => *retry_after,
             _ => None,
         };
-        let error = FeedbackFailureDetail {
-            code,
-            message: self.to_string(),
-            retry_after,
-        };
-        (status, Json(FeedbackFailure { error })).into_response()
+        Self {
+            status,
+            error: FeedbackFailureDetail {
+                code,
+                message: error.to_string(),
+                retry_after,
+            },
+        }
     }
 }
 
@@ -87,9 +119,12 @@ impl IntoResponse for FeedbackError {
     request_body = SendFeedbackRequest,
     responses(
         (status = 204, description = "Sent"),
+        (status = 400, description = "Not JSON", body = FeedbackFailure),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Feedback is turned off", body = FeedbackFailure),
-        (status = 422, description = "Blank or too long a message", body = FeedbackFailure),
+        (status = 413, description = "Too large a request", body = FeedbackFailure),
+        (status = 415, description = "No JSON content type", body = FeedbackFailure),
+        (status = 422, description = "A blank or too long message, or an unknown type", body = FeedbackFailure),
         (status = 429, description = "Too much feedback sent", body = FeedbackFailure),
         (status = 502, description = "The relay failed or did not answer", body = FeedbackFailure),
         (status = 503, description = "The relay takes no feedback now", body = FeedbackFailure)
@@ -98,8 +133,9 @@ impl IntoResponse for FeedbackError {
 pub(crate) async fn send_feedback(
     State(state): State<AppState>,
     CurrentUser(_): CurrentUser,
-    Json(request): Json<SendFeedbackRequest>,
-) -> Result<StatusCode, FeedbackError> {
+    request: Result<Json<SendFeedbackRequest>, JsonRejection>,
+) -> Result<StatusCode, Refusal> {
+    let Json(request) = request?;
     let identity = state.services.get::<dyn InstanceIdentity>();
     submit(
         &state.config.current(),

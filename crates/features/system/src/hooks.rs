@@ -2,7 +2,10 @@
 //! `system` implements one and registers it in `Services`
 //! (`services.insert::<dyn Trait>(Arc)`).
 
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
+use mydia_jobs::JobHistogram;
 use uuid::Uuid;
 
 use crate::health::Observation;
@@ -123,4 +126,79 @@ pub struct BuiltInObservations {
 #[async_trait]
 pub trait BuiltInHealthSource: Send + Sync {
     async fn observations(&self) -> Result<BuiltInObservations, String>;
+}
+
+/// The library gauges of `GET /metrics` (`Mydia.Metrics.Measurements.library/0`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibraryMetrics {
+    pub movies: u64,
+    pub tv_shows: u64,
+    /// Episodes by state (`downloaded`, `missing`, `upcoming`, `tba`) and
+    /// whether they are monitored. A combination with none may be absent.
+    pub episodes: BTreeMap<(String, bool), u64>,
+    /// Files not in the trash, extras included.
+    pub media_files: u64,
+    pub size_bytes: u64,
+}
+
+/// Counts of the whole library, whoever may see it. Implemented by `library`.
+#[async_trait]
+pub trait LibraryMetricsSource: Send + Sync {
+    async fn library_metrics(&self) -> Result<LibraryMetrics, String>;
+}
+
+/// Downloads by derived state (`Downloads.count_by_state/0`). Imported ones
+/// count nowhere.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DownloadCounts {
+    pub active: u64,
+    pub failed: u64,
+    pub awaiting_import: u64,
+}
+
+/// The download gauges of `GET /metrics`. Implemented by `downloads`.
+#[async_trait]
+pub trait DownloadMetricsSource: Send + Sync {
+    async fn download_counts(&self) -> Result<DownloadCounts, String>;
+    /// The configured name of every client whose cached health is known, and
+    /// whether its last check passed. Never contacts a client.
+    async fn clients_up(&self) -> Result<BTreeMap<String, bool>, String>;
+}
+
+/// Running playback sessions (`Streaming.session_counts/0`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StreamingSessionCounts {
+    pub hls_copy: u64,
+    pub hls_transcode: u64,
+    pub direct: u64,
+    pub remux: u64,
+}
+
+/// The session gauges of `GET /metrics`. Implemented by `streaming`.
+#[async_trait]
+pub trait StreamingMetricsSource: Send + Sync {
+    async fn session_counts(&self) -> StreamingSessionCounts;
+}
+
+/// Which indexer calls a series counts (`Tags.indexer_search/1`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IndexerCallLabels {
+    /// `builtin` or `prowlarr` for a library indexer, else `none`.
+    pub engine: String,
+    pub indexer_name: String,
+    /// `search` or `health`.
+    pub kind: String,
+}
+
+/// The indexer calls recorded since the server started.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IndexerCallMetrics {
+    /// Calls by labels and outcome (`ok`, `timeout`, `deadline`, ...).
+    pub totals: BTreeMap<(IndexerCallLabels, String), u64>,
+    pub durations: BTreeMap<IndexerCallLabels, JobHistogram>,
+}
+
+/// The indexer series of `GET /metrics`. Implemented by `indexers`.
+pub trait IndexerMetricsSource: Send + Sync {
+    fn indexer_calls(&self) -> IndexerCallMetrics;
 }

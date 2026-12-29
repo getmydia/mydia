@@ -74,6 +74,11 @@ impl App {
         let env = HashMap::from([
             // No p2p node in tests (Elixir's `start_remote_access: false`).
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+            (
+                "METADATA_RELAY_URL".to_owned(),
+                "http://127.0.0.1:9".to_owned(),
+            ),
+            ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
             ("DATABASE_URL".to_owned(), test_db.url().to_owned()),
@@ -499,35 +504,6 @@ async fn executor_handle_runs_p2p_without_complexity_limit() {
         let app = App::new(backend).await;
         let executor = app.executor();
         let big = aliased_hellos("Big", 201);
-
-        let resp = executor
-            .execute(
-                async_graphql::Request::new(&big),
-                None,
-                Source::P2p {
-                    connection: PeerConnection::Relay,
-                },
-                None,
-            )
-            .await;
-        assert!(resp.errors.is_empty(), "{backend:?}: {:?}", resp.errors);
-
-        let resp = executor
-            .execute(
-                async_graphql::Request::new(&big),
-                None,
-                Source::Http {
-                    ip: "127.0.0.1".parse().unwrap(),
-                },
-                None,
-            )
-            .await;
-        assert_eq!(
-            resp.errors[0].message,
-            "Operation Big is too complex: complexity is 201 and maximum is 200"
-        );
-
-        // The principal it is given is the caller; errors are Absinthe's.
         let user = app.user("alice").await;
         let principal = mydia_core::auth::Principal::new(
             user,
@@ -536,6 +512,38 @@ async fn executor_handle_runs_p2p_without_complexity_limit() {
             None,
             mydia_core::auth::AuthMethod::Bearer,
         );
+
+        let resp = executor
+            .execute(
+                async_graphql::Request::new(&big),
+                Some(principal.clone()),
+                Source::P2p {
+                    connection: PeerConnection::Relay,
+                },
+                None,
+            )
+            .await;
+        assert!(resp.errors.is_empty(), "{backend:?}: {:?}", resp.errors);
+
+        // Everyone else has it, a peer that has not signed in included.
+        for source in [
+            Source::Http {
+                ip: "127.0.0.1".parse().unwrap(),
+            },
+            Source::P2p {
+                connection: PeerConnection::Relay,
+            },
+        ] {
+            let resp = executor
+                .execute(async_graphql::Request::new(&big), None, source, None)
+                .await;
+            assert_eq!(
+                resp.errors[0].message,
+                "Operation Big is too complex: complexity is 201 and maximum is 200"
+            );
+        }
+
+        // The principal it is given is the caller; errors are Absinthe's.
         let resp = executor
             .execute(
                 async_graphql::Request::new("{ secret }"),

@@ -189,17 +189,44 @@ async fn scan_response(
     }))
 }
 
+/// Refuses a title the caller may not see.
+pub(crate) async fn check_visible(
+    state: &AppState,
+    principal: &Principal,
+    media_item_id: Uuid,
+) -> Result<(), DownloadsError> {
+    Library::from_state(state)
+        .item_for(principal, media_item_id)
+        .await
+        .map(|_| ())
+        .map_err(|error| library_error(&error))
+}
+
+/// Refuses an episode of a show the caller may not see. One that does not
+/// exist is left to the caller's own validation.
+pub(crate) async fn check_episode_visible(
+    state: &AppState,
+    principal: &Principal,
+    episode_id: Uuid,
+) -> Result<(), DownloadsError> {
+    let show = Library::from_state(state)
+        .episode_show(episode_id)
+        .await
+        .map_err(|error| library_error(&error))?;
+    match show {
+        Some(show) => check_visible(state, principal, show).await,
+        None => Ok(()),
+    }
+}
+
 /// Refuses a title the caller may not see, and an episode of another show.
 async fn check_target(
     state: &AppState,
     principal: &Principal,
     target: &MatchRequest,
 ) -> Result<(), DownloadsError> {
+    check_visible(state, principal, target.media_item_id).await?;
     let library = Library::from_state(state);
-    library
-        .item_for(principal, target.media_item_id)
-        .await
-        .map_err(|error| library_error(&error))?;
     let Some(episode) = target.episode_id else {
         return Ok(());
     };
@@ -334,6 +361,7 @@ pub(crate) async fn remove_external(
     responses(
         (status = 200, description = "Matched, import queued", body = DownloadResponse),
         (status = 404, description = "No such download or title"),
+        (status = 409, description = "`import_running`: an import of this download is running"),
         (status = 422, description = "The episode belongs to another show")
     )
 )]
@@ -391,7 +419,7 @@ pub(crate) async fn list_match_files(
     responses(
         (status = 202, description = "Import queued", body = ImportMatchFilesResponse),
         (status = 404, description = "Download not found"),
-        (status = 409, description = "The folder cannot be read and no listing was recorded"),
+        (status = 409, description = "`no_listing`: the folder cannot be read and no listing was recorded; or `import_running`"),
         (status = 422, description = "`no_files`, or `invalid_target` for a target this download does not have")
     )
 )]

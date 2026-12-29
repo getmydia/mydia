@@ -43,6 +43,7 @@ pub mod maintenance;
 pub mod match_candidates;
 pub mod match_media;
 pub(crate) mod metadata_changes;
+mod metrics;
 pub mod minimum_availability;
 pub mod nfo;
 pub mod pages;
@@ -115,6 +116,7 @@ impl Feature for LibraryFeature {
     fn migrations(&self) -> Vec<mydia_db::Migration> {
         let mut migrations = age_column::migrations();
         migrations.extend(candidate_ids::migrations());
+        migrations.extend(imports::run_files::migrations());
         migrations
     }
 
@@ -176,7 +178,12 @@ impl Feature for LibraryFeature {
         let roots = Arc::new(health_hooks::LibraryRootHealth::new());
         services.insert::<dyn mydia_system::hooks::LibraryRootHealthSource>(roots.clone())?;
         services.insert(roots)?;
-        Ok(())
+        services.insert::<dyn mydia_system::hooks::LibraryMetricsSource>(Arc::new(
+            metrics::LibraryGauges {
+                db: ctx.db.clone(),
+                clock: ctx.clock.clone(),
+            },
+        ))
     }
 
     /// Wires the local-root probe with this slice's library (`LibraryFeature::

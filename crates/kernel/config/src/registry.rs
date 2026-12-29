@@ -44,7 +44,11 @@ pub struct SettingDef {
     /// Environment variables that set the key; the first one set wins.
     pub env: &'static [&'static str],
     pub secret: bool,
+    /// Whether the admin UI and the API may store the key. A stored row of a
+    /// key they may not is ignored.
     pub editable: bool,
+    /// Only the environment sets the key: the YAML file is not read for it.
+    pub env_only: bool,
     pub placeholder: Option<&'static str>,
     /// The Elixir schema default as a raw string, parsed with `kind`. `None`
     /// means unset. A kernel section's own default takes precedence.
@@ -71,6 +75,11 @@ pub struct SettingDef {
     /// `update_change` in a settings changeset, such as a VPN provider
     /// trimmed and lowercased).
     pub normalize: Option<NormalizeRule>,
+    /// A setting whose value in the environment or the YAML file turns this
+    /// boolean on while no layer sets it (`FLARESOLVERR_URL` alone enables
+    /// `FlareSolverr`). A value saved in the database does not: there the admin
+    /// UI shows both settings and saves what was chosen.
+    pub on_when_declared: Option<&'static SettingDef>,
 }
 
 /// See [`SettingDef::validate`].
@@ -95,6 +104,7 @@ impl SettingDef {
             env: &[],
             secret: false,
             editable: true,
+            env_only: false,
             placeholder: None,
             default: None,
             db_over_env: false,
@@ -102,6 +112,7 @@ impl SettingDef {
             unconsumed: None,
             validate: None,
             normalize: None,
+            on_when_declared: None,
         }
     }
 
@@ -129,10 +140,18 @@ impl SettingDef {
         self
     }
 
-    /// Shown but never written from the admin UI or the API.
+    /// Shown but never written from the admin UI or the API; a row stored
+    /// anyway (by an older release, say) is ignored.
     #[must_use]
     pub const fn read_only(mut self) -> Self {
         self.editable = false;
+        self
+    }
+
+    /// See [`SettingDef::env_only`]. Use with [`read_only`](Self::read_only).
+    #[must_use]
+    pub const fn env_only(mut self) -> Self {
+        self.env_only = true;
         self
     }
 
@@ -172,6 +191,13 @@ impl SettingDef {
     #[must_use]
     pub const fn normalize_with(mut self, rule: fn(&str) -> String) -> Self {
         self.normalize = Some(rule);
+        self
+    }
+
+    /// See [`SettingDef::on_when_declared`].
+    #[must_use]
+    pub const fn on_when_declared(mut self, other: &'static SettingDef) -> Self {
+        self.on_when_declared = Some(other);
         self
     }
 
@@ -372,6 +398,20 @@ impl Config {
     /// Resolves one key across the layers: env (first listed variable that is
     /// set), the overlay, YAML, then the kernel section default.
     pub fn resolve(&self, key: &str, kind: &SettingKind, env: &[&'static str]) -> Resolved {
+        let stored = key.split('.').next() != Some(DatabaseConfig::KEY);
+        self.resolve_in(key, kind, env, stored, true)
+    }
+
+    /// [`resolve`](Self::resolve), reading stored rows only when `stored` and
+    /// the YAML file only when `yaml`.
+    fn resolve_in(
+        &self,
+        key: &str,
+        kind: &SettingKind,
+        env: &[&'static str],
+        stored: bool,
+        yaml: bool,
+    ) -> Resolved {
         let layers = &self.layers;
         let found = |value, source, env_var| Resolved {
             value: Some(value),
@@ -383,16 +423,14 @@ impl Config {
                 return found(raw_json(kind, raw), Source::Env, Some(var));
             }
         }
-        if key.split('.').next() != Some(DatabaseConfig::KEY)
-            && let Some(raw) = layers.overlay.get(key)
-        {
+        if stored && let Some(raw) = layers.overlay.get(key) {
             return Resolved {
                 value: overlay_json(kind, raw),
                 source: Source::Database,
                 env_var: None,
             };
         }
-        if let Some(value) = yaml_at(&layers.yaml, key) {
+        if yaml && let Some(value) = yaml_at(&layers.yaml, key) {
             return found(value, Source::Yaml, None);
         }
         Resolved {
@@ -415,11 +453,28 @@ impl Config {
                 env_var: None,
             };
         }
-        let mut resolved = self.resolve(def.key, &def.kind, def.env);
+        let mut resolved =
+            self.resolve_in(def.key, &def.kind, def.env, def.editable, !def.env_only);
+        if resolved.source == Source::Default
+            && def
+                .on_when_declared
+                .is_some_and(|other| self.declared(other))
+        {
+            resolved.value = Some(Json::Bool(true));
+        }
         if resolved.source == Source::Default && resolved.value.is_none() {
             resolved.value = def.default_value();
         }
         resolved
+    }
+
+    /// Whether the environment or the YAML file gives `def` a non-empty value.
+    fn declared(&self, def: &SettingDef) -> bool {
+        let resolved = self.resolve_def(def);
+        matches!(resolved.source, Source::Env | Source::Yaml)
+            && resolved
+                .value
+                .is_some_and(|value| value.as_str().is_none_or(|text| !text.trim().is_empty()))
     }
 
     /// The effective value of a registered setting with its kind's shape: an

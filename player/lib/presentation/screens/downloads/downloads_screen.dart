@@ -19,6 +19,7 @@ import '../../widgets/toast/toaster.dart';
 import '../../widgets/window_chrome/window_title_row.dart';
 import '../../../core/downloads/download_providers.dart';
 import '../../../core/downloads/download_queue_providers.dart';
+import '../../../core/downloads/download_service.dart';
 import '../../../core/downloads/storage_quota_providers.dart';
 import '../../../core/sources/source.dart';
 import '../../../core/sources/sources_providers.dart';
@@ -984,8 +985,9 @@ class DownloadsScreen extends ConsumerWidget {
 
     if (confirmed == true && context.mounted) {
       final manager = await ref.read(downloadManagerProvider.future);
-      for (final media in group.downloads) {
-        await manager.deleteDownload(media.itemRef);
+      // Deleting an item removes every copy of it.
+      for (final item in {for (final d in group.downloads) d.itemRef}) {
+        await manager.deleteDownload(item);
       }
     }
   }
@@ -1244,6 +1246,15 @@ class DownloadsScreen extends ConsumerWidget {
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
+                    if (status.freeDisplay case final free?) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        context.l10n.downloadsStorageFree(free),
+                        key: const Key('downloads-storage-free'),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: palette.textSecondary),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1274,6 +1285,15 @@ class DownloadsScreen extends ConsumerWidget {
               status: status,
               completedColor: progressColor,
               remainingColor: palette.surfaceVariant,
+            ),
+          ],
+          if (status.waitingCount > 0) ...[
+            const SizedBox(height: 12),
+            Text(
+              context.l10n.downloadsWaitingForSpace(status.waitingCount),
+              key: const Key('downloads-storage-waiting'),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: iconColor, fontWeight: FontWeight.w600),
             ),
           ],
           // Breakdown of in-progress and queued downloads
@@ -1404,6 +1424,7 @@ class DownloadsScreen extends ConsumerWidget {
       builder: (context) => _StorageSettingsSheet(
         currentSettings: status.settings,
         currentUsage: status.usedBytes,
+        watchedBytes: status.watchedBytes,
       ),
     );
   }
@@ -1592,9 +1613,13 @@ class _StorageSettingsSheet extends ConsumerStatefulWidget {
   final StorageSettings currentSettings;
   final int currentUsage;
 
+  /// What removing the watched downloads would free.
+  final int watchedBytes;
+
   const _StorageSettingsSheet({
     required this.currentSettings,
     required this.currentUsage,
+    required this.watchedBytes,
   });
 
   @override
@@ -1617,6 +1642,9 @@ class _StorageSettingsSheetState extends ConsumerState<_StorageSettingsSheet> {
     StorageSettings.gb5,
     StorageSettings.gb10,
     StorageSettings.gb20,
+    StorageSettings.gb50,
+    StorageSettings.gb100,
+    StorageSettings.gb200,
   ];
 
   static const List<int> _concurrentOptions = [1, 2, 3, 4, 5];
@@ -1672,28 +1700,49 @@ class _StorageSettingsSheetState extends ConsumerState<_StorageSettingsSheet> {
     }
   }
 
-  Future<void> _cleanupNow() async {
-    final cleanupService = await ref.read(storageCleanupServiceProvider.future);
-    if (!mounted) return;
-    final totalCleanable = cleanupService.getTotalCleanableBytes();
+  Future<void> _removeWatched() async {
+    final l10n = context.l10n;
+    await _confirmAndDelete(
+      title: l10n.downloadsRemoveWatchedTitle,
+      body: l10n.downloadsRemoveWatchedBody(
+        StorageSettings.formatBytes(widget.watchedBytes),
+      ),
+      action: l10n.downloadsRemoveWatchedAction,
+      delete: (manager) => manager.removeWatchedDownloads(),
+    );
+  }
 
-    if (totalCleanable == 0) {
-      showToast(context, context.l10n.downloadsCleanupNothing);
+  Future<void> _deleteAll() async {
+    final l10n = context.l10n;
+    final manager = await ref.read(downloadManagerProvider.future);
+    if (!mounted) return;
+    final total = manager.getTotalStorageUsed();
+    if (total == 0) {
+      showToast(context, l10n.downloadsCleanupNothing);
       return;
     }
+    await _confirmAndDelete(
+      title: l10n.downloadsCleanupTitle,
+      body: l10n.downloadsCleanupBody(StorageSettings.formatBytes(total)),
+      action: l10n.downloadsDeleteAllAction,
+      delete: (manager) => manager.deleteAllDownloads(),
+    );
+  }
 
+  Future<void> _confirmAndDelete({
+    required String title,
+    required String body,
+    required String action,
+    required Future<StorageCleanup> Function(DownloadService) delete,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => GlassDialog(
         backgroundColor: context.palette.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         destructive: true,
-        title: Text(context.l10n.downloadsCleanupTitle),
-        content: Text(
-          context.l10n.downloadsCleanupBody(
-            StorageSettings.formatBytes(totalCleanable),
-          ),
-        ),
+        title: Text(title),
+        content: Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -1708,34 +1757,30 @@ class _StorageSettingsSheetState extends ConsumerState<_StorageSettingsSheet> {
               context,
               FilledButton.styleFrom(backgroundColor: AppColors.error),
             ),
-            child: Text(context.l10n.downloadsDeleteAllAction),
+            child: Text(action),
           ),
         ],
       ),
     );
+    if (confirmed != true || !mounted) return;
 
-    if (confirmed == true) {
-      final freedBytes = await cleanupService.cleanup(
-        targetBytes: totalCleanable,
-        policy: _cleanupPolicy,
-      );
-      if (mounted) {
-        showToast(
-          context,
-          context.l10n.downloadsCleanupFreed(
-            StorageSettings.formatBytes(freedBytes),
-          ),
-          kind: ToastKind.success,
-        );
-        Navigator.of(context).pop();
-      }
-    }
+    final manager = await ref.read(downloadManagerProvider.future);
+    final removed = await delete(manager);
+    if (!mounted) return;
+    showToast(
+      context,
+      context.l10n.downloadsCleanupFreed(
+        StorageSettings.formatBytes(removed.bytes),
+      ),
+      kind: ToastKind.success,
+    );
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
@@ -1861,6 +1906,13 @@ class _StorageSettingsSheetState extends ConsumerState<_StorageSettingsSheet> {
             ],
           ),
 
+          const SizedBox(height: 4),
+          Text(
+            context.l10n.downloadsSettingsAutoCleanupHint,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: palette.textSecondary),
+          ),
+
           if (_autoCleanupEnabled) ...[
             const SizedBox(height: 16),
             Text(
@@ -1888,43 +1940,60 @@ class _StorageSettingsSheetState extends ConsumerState<_StorageSettingsSheet> {
 
           const SizedBox(height: 24),
 
-          // Actions
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _cleanupNow,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    side: const BorderSide(color: AppColors.error),
-                    foregroundColor: AppColors.error,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+          if (widget.watchedBytes > 0) ...[
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                key: const Key('downloads-remove-watched'),
+                onPressed: _removeWatched,
+                style: _actionStyle,
+                child: Text(
+                  context.l10n.downloadsSettingsRemoveWatched(
+                    StorageSettings.formatBytes(widget.watchedBytes),
                   ),
-                  child: Text(context.l10n.downloadsSettingsCleanUpNow),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _saveSettings,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    backgroundColor: palette.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: Text(context.l10n.commonSave),
+            ),
+            const SizedBox(height: 12),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              key: const Key('downloads-delete-all'),
+              onPressed: _deleteAll,
+              style: _actionStyle.copyWith(
+                foregroundColor: const WidgetStatePropertyAll(AppColors.error),
+                side: const WidgetStatePropertyAll(
+                  BorderSide(color: AppColors.error),
                 ),
               ),
-            ],
+              child: Text(context.l10n.downloadsSettingsDeleteAll),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _saveSettings,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                backgroundColor: palette.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(context.l10n.commonSave),
+            ),
           ),
         ],
       ),
     );
   }
+
+  static final _actionStyle = OutlinedButton.styleFrom(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  );
 }
 
 // Group Types

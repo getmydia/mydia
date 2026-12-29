@@ -110,6 +110,9 @@ let
   };
 
   remoteNode = {
+    # A deprecated name still overrides the listenAddress option.
+    systemd.services.mydia.serviceConfig.EnvironmentFile =
+      "${pkgs.writeText "mydia-legacy-env" "PHX_IP=0.0.0.0\n"}";
     security.pki.certificateFiles = [ "${tls}/ca.pem" ];
     # Below the state directory, but not the one systemd creates.
     services.mydia.dataDir = "/var/lib/mydia/custom";
@@ -174,6 +177,7 @@ pkgs.testers.nixosTest {
     with subtest("the CLI creates a user who can sign in"):
         create_user_and_sign_in(machine)
         machine.fail("sudo -u nobody mydia-cli user list")
+        machine.fail("find /var/lib/mydia -name secrets.json | grep .")
 
     with subtest("the web player is served to a signed-in user"):
         machine.succeed(
@@ -237,6 +241,9 @@ pkgs.testers.nixosTest {
           remote.wait_for_unit("multi-user.target")
           remote.succeed("systemctl start mydia.service")
           remote.wait_until_succeeds(f"curl -sf {api}/health", timeout=60)
+          # PHX_IP from the EnvironmentFile, not the listenAddress default.
+          remote.succeed("ss -Hltn 'sport = :4000' | grep -F 0.0.0.0:4000")
+          machine.succeed("ss -Hltn 'sport = :4000' | grep -F 127.0.0.1:4000")
           create_user_and_sign_in(remote)
           machine.succeed(
               "sudo -u postgres psql -tAc 'SELECT DISTINCT ssl FROM pg_stat_ssl JOIN pg_stat_activity"

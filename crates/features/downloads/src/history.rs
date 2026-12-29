@@ -8,6 +8,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_library::Library;
+use mydia_library::imports::MEDIA_IMPORT;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
@@ -17,9 +18,12 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::clients::adapter_for;
+use crate::clients::debrid::WhenLimited;
+use crate::clients::helpers::redact_url;
+use crate::clients::{ClientError, adapter_for};
 use crate::entities::downloads;
 use crate::error::DownloadsError;
+use crate::import_jobs::is_for_download;
 use crate::model::{
     ClientConfig, ClientType, DownloadStatus, DownloadView, ListOptions, PathMappingSuggestion,
 };
@@ -48,6 +52,10 @@ pub struct ListDownloads {
     /// `client_status_wait` (~2 s) per client and fall back to its last
     /// cached status. Pages pass it; jobs acting on status must not.
     pub bounded: bool,
+    /// Waits, for minutes if need be, while a debrid provider's request
+    /// budget is used up. Without it a listing that does not fit falls back
+    /// to the last cached status. Only a job may set it, never a request.
+    pub background: bool,
 }
 
 /// Fields for creating a tracked download record.
@@ -90,7 +98,7 @@ enum ClientState {
 enum PollOutcome {
     Reachable(HashMap<String, DownloadStatus>),
     Debrid(Vec<crate::clients::debrid::ProviderJob>),
-    Error(crate::clients::ClientError),
+    Error(ClientError),
     TimedOut,
     Unreachable,
 }
@@ -101,18 +109,27 @@ async fn poll_client(
     adapter_config: &crate::clients::AdapterConfig,
     tracked_ids: Vec<String>,
     limit: Option<Duration>,
+    background: bool,
 ) -> PollOutcome {
     if client_type == ClientType::Debrid {
-        let call = crate::clients::debrid::list_provider_jobs(adapter_config, &tracked_ids);
+        let limited = if background {
+            WhenLimited::Wait
+        } else {
+            WhenLimited::GiveUp
+        };
+        let call =
+            crate::clients::debrid::list_provider_jobs(adapter_config, &tracked_ids, limited);
         return if let Some(wait) = limit {
             match tokio::time::timeout(wait, call).await {
                 Ok(Ok(jobs)) => PollOutcome::Debrid(jobs),
+                Ok(Err(ClientError::Timeout(_))) => PollOutcome::TimedOut,
                 Ok(Err(error)) => PollOutcome::Error(error),
                 Err(_elapsed) => PollOutcome::TimedOut,
             }
         } else {
             match call.await {
                 Ok(jobs) => PollOutcome::Debrid(jobs),
+                Err(ClientError::Timeout(_)) if !background => PollOutcome::TimedOut,
                 Err(error) => PollOutcome::Error(error),
             }
         };
@@ -175,6 +192,33 @@ pub(crate) fn basic_view(download: &downloads::Model) -> DownloadView {
     view
 }
 
+/// A release link as every signed-in user may read it. A magnet's trackers are
+/// left out: a private tracker's announce URL holds the passkey.
+pub(crate) fn public_link(link: &str) -> String {
+    match link.split_once('?') {
+        Some((scheme, query)) if scheme.eq_ignore_ascii_case("magnet:") => {
+            let shown: Vec<&str> = query
+                .split('&')
+                .filter(|pair| pair.starts_with("xt=") || pair.starts_with("dn="))
+                .collect();
+            format!("{scheme}?{}", shown.join("&"))
+        }
+        _ => redact_url(link),
+    }
+}
+
+/// The metadata as every signed-in user may read it: an indexer's guid is
+/// often its download link, API key or passkey included.
+pub(crate) fn public_metadata(metadata: &Value) -> Value {
+    let mut metadata = metadata.clone();
+    if let Some(guid) = metadata.get_mut("guid")
+        && let Some(raw) = guid.as_str()
+    {
+        *guid = Value::String(public_link(raw));
+    }
+    metadata
+}
+
 fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
     let path_mapping_suggestion =
         if download.import_failure_reason.as_deref() == Some("path_mapping_mismatch") {
@@ -197,10 +241,10 @@ fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
         episode_id: download.episode_id.as_ref().map(|id| id.0),
         title: download.title.clone(),
         indexer: download.indexer.clone(),
-        download_url: download.download_url.clone(),
+        download_url: download.download_url.as_deref().map(public_link),
         download_client: download.download_client.clone(),
         download_client_id: download.download_client_id.clone(),
-        metadata: metadata.clone(),
+        metadata: public_metadata(metadata),
         match_status: download.match_status.clone(),
         inserted_at: download.inserted_at.get(),
         updated_at: download.updated_at.get(),
@@ -652,7 +696,10 @@ impl Downloads {
             .collect())
     }
 
-    /// `History.list_stuck_downloads/1`.
+    /// `History.list_stuck_downloads/1`: completed downloads whose import never
+    /// ran, and (not in Elixir) failed ones whose retry is long overdue. A
+    /// failure without a retry time is final. A download whose import still
+    /// waits or runs is not stuck.
     pub async fn list_stuck_downloads(
         &self,
         threshold_minutes: i64,
@@ -661,17 +708,21 @@ impl Downloads {
         let rows = downloads::Entity::find()
             .filter(downloads::Column::CompletedAt.is_not_null())
             .filter(downloads::Column::ImportedAt.is_null())
-            .filter(downloads::Column::ImportFailedAt.is_null())
             .filter(downloads::Column::RemovalRequestedAt.is_null())
             .all(self.db.conn())
             .await?;
+        let live = self.jobs.live_jobs(MEDIA_IMPORT.name).await?;
         Ok(rows
             .into_iter()
             .filter(|row| {
-                row.completed_at
-                    .as_ref()
-                    .is_some_and(|completed| completed.get() < threshold)
+                let due = if row.import_failed_at.is_some() {
+                    row.import_next_retry_at.as_ref()
+                } else {
+                    row.completed_at.as_ref()
+                };
+                due.is_some_and(|due| due.get() < threshold)
             })
+            .filter(|row| !live.iter().any(|job| is_for_download(job, row.id.0)))
             .collect())
     }
 
@@ -729,8 +780,9 @@ impl Downloads {
         &self,
         configs: &[ClientConfig],
         downloads: &[downloads::Model],
-        bounded: bool,
+        options: &ListDownloads,
     ) -> HashMap<String, ClientPoll> {
+        let background = options.background;
         let permits = Arc::new(Semaphore::new(MAX_CLIENT_POLL_CONCURRENCY));
         let mut tasks = JoinSet::new();
         for config in configs.iter().filter(|c| c.enabled) {
@@ -741,14 +793,15 @@ impl Downloads {
                 .filter_map(|d| d.download_client_id.clone())
                 .collect();
             let client_type = config.client_type;
-            let adapter_config = config.adapter_config();
-            let limit = bounded.then_some(self.status_wait);
+            let adapter_config = self.adapter_config(config);
+            let limit = options.bounded.then_some(self.status_wait);
             let permits = Arc::clone(&permits);
             tasks.spawn(async move {
                 let Ok(_permit) = permits.acquire_owned().await else {
                     return (name, PollOutcome::Unreachable);
                 };
-                let outcome = poll_client(client_type, &adapter_config, tracked_ids, limit).await;
+                let outcome =
+                    poll_client(client_type, &adapter_config, tracked_ids, limit, background).await;
                 (name, outcome)
             });
         }
@@ -791,11 +844,7 @@ impl Downloads {
                     results.insert(name, ClientPoll::Reachable(torrents));
                 }
                 Some(PollOutcome::Error(error)) => {
-                    tracing::warn!(
-                        client = %name,
-                        %error,
-                        "Failed to list downloads from client"
-                    );
+                    config.log_failed_listing(&error);
                     results.insert(name, ClientPoll::Unreachable);
                 }
                 Some(PollOutcome::TimedOut) => {
@@ -1019,7 +1068,7 @@ impl Downloads {
             return Ok(filter_download_views(views, options.filter.as_deref()));
         }
 
-        let polls = self.poll_clients(&enabled, &rows, options.bounded).await;
+        let polls = self.poll_clients(&enabled, &rows, options).await;
         let mut views = Vec::with_capacity(rows.len());
         for row in &rows {
             let metadata = parse_metadata(row.metadata.as_deref());

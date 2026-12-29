@@ -119,6 +119,10 @@ test("home_trending_rail_adds_titles_and_skips_the_hero_slides", async () => {
   expect(within(rail).queryByText("Harbour Lights")).toBeNull();
   const card = document.getElementById("trending-movies-rail-item-3") as HTMLElement;
   expect(within(card).getByText("Paper Moons")).toBeTruthy();
+  // daisyUI's `hover-3d` reads the pointer from exactly eight zones after the figure.
+  const tilt = card.querySelector("button.hover-3d");
+  expect(tilt?.firstElementChild?.tagName).toBe("FIGURE");
+  expect(tilt?.children).toHaveLength(9);
   fireEvent.click(within(card).getByRole("button", { name: "Add to Library" }));
   await waitFor(() =>
     expect(calls.some((c) => c.method === "POST" && c.path.startsWith("/api/v1/library"))).toBe(

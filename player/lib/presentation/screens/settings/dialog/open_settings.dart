@@ -82,7 +82,7 @@ bool openSettingsFromShortcut() =>
 /// Servers & devices leads the dialog, so the plain settings route (Ctrl+,
 /// and the Settings nav entry) opens on it.
 SettingsCategory? _categoryFor(String route) {
-  // Backup & sync requests carry a per-request value (backupRequestLocation).
+  // Backup requests carry a per-request value (backupRequestLocation).
   final uri = Uri.tryParse(route);
   if (uri != null && uri.path == '/settings' && backupRequestOf(uri) != null) {
     return SettingsCategory.backup;

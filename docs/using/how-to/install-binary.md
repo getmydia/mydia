@@ -13,8 +13,9 @@ normal program on your desktop machine.
 | Windows, x86-64 | [`mydia-server-windows-x64.zip`](https://github.com/getmydia/mydia/releases/latest/download/mydia-server-windows-x64.zip) |
 
 These links point at the newest stable release. For a beta, open its page under
-[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier
-have no server downloads.
+[Releases](https://github.com/getmydia/mydia/releases). Mydia 0.21 and earlier,
+and `1.0.0-beta.1`, have no server downloads, so the links work once the first
+stable release after 0.21 is out.
 
 Each archive holds a single program, with the admin UI and the web player built
 in.
@@ -40,18 +41,7 @@ sudo mv "/opt/mydia-server-linux-$ARCH" /opt/mydia
 sudo useradd --system --home-dir /var/lib/mydia --shell /usr/sbin/nologin mydia
 ```
 
-Generate the two secrets Mydia needs. Keep this file: new secrets sign everyone
-out.
-
-```bash
-sudo tee /etc/mydia.env >/dev/null <<EOF
-SECRET_KEY_BASE=$(openssl rand -hex 64)
-GUARDIAN_SECRET_KEY=$(openssl rand -hex 32)
-EOF
-sudo chmod 600 /etc/mydia.env
-```
-
-Then create `/etc/systemd/system/mydia.service`:
+Create `/etc/systemd/system/mydia.service`:
 
 ```ini
 [Unit]
@@ -66,7 +56,6 @@ WorkingDirectory=/var/lib/mydia
 Environment=MYDIA_DATA_DIR=/var/lib/mydia
 Environment=MYDIA_GENERATED_DIR=/var/lib/mydia/generated
 Environment=DATABASE_PATH=/var/lib/mydia/mydia.db
-EnvironmentFile=/etc/mydia.env
 ExecStart=/opt/mydia/mydia serve
 Restart=on-failure
 
@@ -80,23 +69,18 @@ Start it, and give the `mydia` user access to your media folders:
 sudo systemctl enable --now mydia
 ```
 
+The database and the secret keys Mydia creates on the first start are in
+`/var/lib/mydia`.
+
 ## macOS
 
-Unpack the archive somewhere it can stay, and write the two secrets to a
-configuration file beside it:
+Unpack the archive somewhere it can stay:
 
 ```bash
 mkdir -p ~/Applications
 curl -L https://github.com/getmydia/mydia/releases/latest/download/mydia-server-macos-arm64.tar.gz \
   | tar -xz -C ~/Applications
 cd ~/Applications/mydia-server-macos-arm64
-mkdir -p config
-cat > config/config.yml <<EOF
-server:
-  secret_key_base: "$(openssl rand -hex 64)"
-  guardian_secret_key: "$(openssl rand -hex 32)"
-EOF
-chmod 600 config/config.yml
 ```
 
 Run `./mydia serve` to try it, or install it as a service that starts when you
@@ -107,7 +91,8 @@ log in:
 ```
 
 The database and everything else Mydia stores go to
-`~/Library/Application Support/mydia`, with the service's logs in `logs` there.
+`~/Library/Application Support/mydia`, with the service's logs in `logs` there. The
+database file is `mydia_dev.db`.
 
 ## Windows
 
@@ -118,7 +103,8 @@ may warn you the first time you run it.
 
 Open PowerShell as an administrator in the unpacked folder and write the two
 secrets to a configuration file. The `icacls` line lets only administrators and
-the service read it:
+the service read it. Without this file Mydia would create the secrets itself, in
+`C:\ProgramData\mydia`, where other users of the computer can read them:
 
 ```powershell
 function New-Secret($bytes) {
@@ -141,7 +127,8 @@ Run `.\mydia.exe serve` to try it, or install it as a Windows service:
 .\mydia.exe service install
 ```
 
-The database and everything else Mydia stores go to `C:\ProgramData\mydia`.
+The database and everything else Mydia stores go to `C:\ProgramData\mydia`. The
+database file is `mydia_dev.db`.
 
 ## First visit
 
@@ -150,8 +137,8 @@ first administrator, as in
 [Get Mydia Running](../tutorials/get-mydia-running.md#step-4-create-your-admin-account).
 Until you do, anyone on your network who opens Mydia can create that account.
 
-Other settings go in the same places as the secrets: environment variables on
-Linux, `config/config.yml` on macOS and Windows. See
+Other settings go in `Environment=` lines of the unit file on Linux, and in
+`config/config.yml` in the program's folder on macOS and Windows. See
 [Environment variables](../reference/environment-variables.md) and
 [Configuration](../reference/configuration.md).
 
@@ -169,7 +156,7 @@ gh attestation verify mydia-server-linux-x64.tar.gz --repo getmydia/mydia
 ## Update
 
 [Back up](backup-restore.md) first. Stop Mydia, replace the program with the one
-from the new archive, and start it again. Leave the configuration file where it is.
+from the new archive, and start it again. Leave the configuration file, if you have one, where it is.
 
 | System | Stop | Start |
 | --- | --- | --- |

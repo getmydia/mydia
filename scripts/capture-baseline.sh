@@ -35,11 +35,13 @@
 #   # Copies to break later (before mydia-rs adopts the original):
 #   docker exec mydia-exitcheck-pg psql -U postgres \
 #     -c 'CREATE DATABASE mydia_exitcheck_old TEMPLATE mydia_exitcheck'
-#   # `mydia serve` refuses to start without a GUARDIAN_SECRET_KEY of at
-#   # least 32 characters (scripts/replay.sh generates one the same way):
+#   # `mydia serve` refuses to start without a SECRET_KEY_BASE and a
+#   # GUARDIAN_SECRET_KEY of at least 32 characters each (scripts/replay.sh
+#   # generates them the same way):
+#   key() { head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64; }
 #   DATABASE_TYPE=postgres DATABASE_HOST=localhost DATABASE_PORT=55439 \
 #     DATABASE_USER=postgres DATABASE_PASSWORD=pw DATABASE_NAME=mydia_exitcheck \
-#     GUARDIAN_SECRET_KEY="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64)" \
+#     SECRET_KEY_BASE="$(key)" GUARDIAN_SECRET_KEY="$(key)" \
 #     HOST=127.0.0.1 PORT=4471 cargo run -p mydia-server -- serve
 #   # expect "outcome=Adopted { elixir_version: <baseline> }", and
 #   # `curl http://127.0.0.1:4471/api/v1/health` -> 200. Then delete the max

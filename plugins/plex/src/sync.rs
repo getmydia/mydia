@@ -1107,6 +1107,38 @@ mod tests {
     }
 
     #[test]
+    fn a_watched_item_is_scrobbled_without_its_resume_position() {
+        let mut host = crawled();
+        empty_movies(&mut host);
+        host.respond(
+            "GET",
+            &format!("{B}/library/metadata/100?includeGuids=1"),
+            200,
+            r#"{"MediaContainer":{"Metadata":[{"ratingKey":"100","type":"movie","viewCount":0,"viewOffset":60000}]}}"#,
+        );
+        let scrobble = format!("{B}/:/scrobble?identifier=com.plexapp.plugins.library&key=100");
+        host.respond("GET", &scrobble, 200, "");
+        let mut row = progress_row("movie");
+        row.tmdb_id = Some(4001);
+        row.watched = true;
+        row.position_seconds = Some(5700);
+        row.origin = Some("player".into());
+        with_progress(&mut host, vec![row]);
+
+        let out = tick(&mut host);
+        assert_eq!((out.counts.pushed, out.counts.errors), (1, 0));
+        let writes: Vec<&str> = host
+            .sent
+            .iter()
+            .filter(|s| s.url.contains("/:/"))
+            .map(|s| s.url.as_str())
+            .collect();
+        assert_eq!(writes, vec![scrobble.as_str()]);
+        let snap: Snapshot = serde_json::from_str(&host.kv["link/L1/state/100"]).unwrap();
+        assert_eq!((snap.watched, snap.position), (true, None));
+    }
+
+    #[test]
     fn rows_this_instance_wrote_are_not_pushed_back() {
         let mut host = crawled();
         empty_movies(&mut host);

@@ -2,26 +2,43 @@
 
 Plugins add features to Mydia, such as a media server connection, a watch-history
 sync, or suggestions on Home. Each one runs in a sandbox and can only do what you
-approve. You manage them in **Admin > System > Plugins**.
+approve. You manage them in **Admin > Plugins**.
 
-## Install a plugin from the store
+## Find your way around
 
-1. Open **Admin > System > Plugins** and click **Browse store**.
-2. Find the plugin and click **Install**. Entries from a source you added
-   yourself carry a **Third-party** badge. Entries already on your server show
-   **Installed** or **Bundled** instead of a button.
-3. Read the approval window. It lists what the plugin asks for in plain groups:
-   **Talks to** (the hosts it may contact, highlighted because that data leaves
-   your server), **Can see**, **Can change** and **Adds to Mydia**, followed by an
-   "Also:" line for background behavior. For a plugin from a third-party source
-   the window also warns that Mydia has not reviewed it.
-4. Click **Approve & activate**, or **Decline** to stop. Approval is
+The page lists plugins in three groups, and leaves out the first two when they
+are empty:
+
+- **Ready to set up**: plugins that are on but still need something from you,
+  such as a web address or a server. Click **Set up**. If you do not want one,
+  choose **Disable** in its **More actions** menu (the three dots), and it moves
+  to **Installed**.
+- **Installed**: everything else on your server.
+- **Available**: plugins from your sources that you can add. Each card says what
+  the plugin adds, such as a page or notifications.
+
+## Install a plugin
+
+1. Open **Admin > Plugins**, find the plugin under **Available** and click
+   **Install**. A plugin from a source you added yourself carries a
+   **Third-party** badge with the source's name.
+2. Read the window. Below the description it lists what the plugin asks for in
+   plain groups: **Talks to** (the hosts it may contact, highlighted because that
+   data leaves your server), **Can see**, **Can change** and **Adds to Mydia**,
+   followed by an "Also:" line for background behavior. For a plugin from a
+   third-party source the window also warns that Mydia has not reviewed it.
+3. Click **Approve & install**, or **Decline** to stop. Approval is
    all-or-nothing: the plugin cannot run until you approve, and you cannot
    approve part of the list.
+4. If the plugin needs settings or a server, that window opens next. You can
+   close it and come back later: the plugin waits under **Ready to set up**.
+5. A plugin that adds a page then offers a button to open it. The page is also
+   in the sidebar.
 
-An approved plugin appears in the list as **active**. If a plugin shows
-**Review & approve** instead, it was installed without approval (for example
-with `mydia-cli`, see below); that button opens the same window.
+If the install fails, the window says why and you can try again.
+
+If a plugin shows **Review & approve**, it was installed without approval (for
+example with `mydia-cli`, see below); that button opens the same window.
 
 Only the official Mydia plugin index is listed by default. To browse a
 third-party catalog, [add it as a plugin source](plugin-sources.md).
@@ -29,24 +46,32 @@ third-party catalog, [add it as a plugin source](plugin-sources.md).
 ## Install a plugin someone sent you as files
 
 If you were given a `.wasm` file and a `manifest.json` rather than a store
-listing, copy both somewhere the container can read, such as the `/config`
-volume, and run:
+listing, click **Install from file** beside **Plugin sources**. Paste the text of
+`manifest.json` under **Manifest JSON**, choose the `.wasm` file and click
+**Install**.
+
+To do the same from a terminal, copy both files somewhere the container can read,
+such as the `/config` volume, and run:
 
 ```bash
 docker exec mydia mydia-cli plugin install \
   /config/my_plugin.wasm /config/manifest.json
 ```
 
-The plugin installs inactive. Approve it from its **Review & approve** button as
-above. Adding `--approve` grants everything the manifest declares on the spot,
-so use it only for a plugin you wrote or fully trust. Only install files from
-people you trust: Mydia cannot check where a sideloaded file came from.
+Either way the plugin installs inactive. Approve it from its **Review & approve**
+button as above. Adding `--approve`, or ticking **Approve the declared
+capabilities now** in the window, grants everything the manifest declares on the
+spot, so use it only for a plugin you wrote or fully trust. Only install files
+from people you trust: Mydia cannot check where a sideloaded file came from.
 
 ## Configure a plugin
 
 Click **Settings** on the plugin's row. The fields are the plugin's own, so
 they differ from plugin to plugin.
 
+- Fields marked with `*` have to be filled in before you can save. A secret you
+  left empty can still be saved; if the plugin needs it, the plugin stays under
+  **Ready to set up**.
 - Some fields only appear once another field has a certain value. Choose the
   controlling option first.
 - A field that shows "Set in the environment or config file. Change it there."
@@ -78,14 +103,13 @@ allowed on their own **Integrations** page, under **Plugin permissions**.
 
 ## Update a plugin
 
-Mydia checks every source for newer versions once a day at 07:00 UTC. A
-plugin with a newer version gets an **update available** badge.
+A plugin with a newer version shows **Update to v**_x.y.z_ on its row. Click it,
+then review and approve in the window that opens, as for a new install.
 
-1. Click **Browse store** and find the plugin.
-2. Click **Update to v**_x.y.z_. A plugin installed from the official index
-   that is now also offered by a third-party source shows **Replace**, which
-   switches its future updates to that source.
-3. Review and approve in the window that opens, as for a new install.
+If a source other than the one you installed a plugin from offers it too, its
+**More actions** menu has **Replace with v**_x.y.z_ **from** that source. A plugin
+you installed from files has **Install store version** there. Both switch its
+future updates to that source.
 
 ### When a plugin asks for more than you approved
 
@@ -98,7 +122,7 @@ grant them, or leave it as is to keep the plugin limited.
 
 ## Check what a plugin is doing
 
-Click **Logs** on the plugin's row. The window has three tabs.
+Choose **Logs** in the plugin's **More actions** menu. The window has three tabs.
 
 - **Activity** is a live log of what the plugin reports. You can search it and
   filter by level.
@@ -122,22 +146,22 @@ it requests but was not granted.
 
 - **Disable** turns the plugin off and keeps its approval and settings.
   **Enable** turns it back on.
-- **Details**, then **Revoke capabilities**, takes away everything you approved
+- **Details** in the **More actions** menu, then **Revoke**, takes away everything you approved
   and deactivates the plugin. It stays listed and needs approval again before it
   runs.
-- The trash icon removes the plugin and its settings entirely.
+- **Remove** in the same menu removes the plugin and its settings entirely.
+  Plugins that ship with Mydia do not have it.
 
 Revoking or removing a plugin also deletes the suggestions it filled for your
 users, along with their dismissals. Disabling only hides them, and enabling the
 plugin shows them again.
 
-!!! note "Bundled plugins come back"
-    Some plugins ship inside Mydia and are marked **Bundled** in the store.
-    Because Mydia itself is their source, removing one is not permanent: the
-    next time Mydia starts, or someone opens the Plugins page, it is added again
-    with its shipped permissions, approved and enabled. Revoked permissions are
-    restored the same way. **Disable** is the control that sticks, and Mydia
-    keeps your choice across updates.
+!!! note "Bundled plugins"
+    Some plugins ship inside Mydia and are marked **Bundled**. They
+    cannot be removed. If you revoke one's permissions, it stops and stays off,
+    but Mydia gives it back its shipped permissions the next time it starts, so
+    turning it on again needs no new approval. To keep one off, **Disable** it.
+    Mydia keeps your choice across restarts and updates.
 
 ## Media server plugins
 
@@ -147,14 +171,15 @@ a plugin once it is installed, approved and enabled, next to **Jellyfin**, which
 is built in.
 
 1. Install and approve the plugin as above.
-2. On **Media Servers**, click **Add server** and choose the plugin.
+2. On **Media Servers**, click **Add server** and choose the plugin. For the
+   first server, **Set up** on the Plugins page opens the same window.
 3. Follow the steps in the window. Each plugin asks for what it needs, such as
    an address and a sign-in.
 4. Repeat for each server. Every server is its own instance with its own
    settings.
 
 On the **Plugins** page such a plugin's **Settings** button is greyed out with
-"Configured per server on Media Servers". You can also declare servers in your
+"Configured per server on Media servers". You can also declare servers in your
 configuration; see [Media Servers](../reference/environment-variables.md#media-servers).
 
 ## Link your account to a plugin

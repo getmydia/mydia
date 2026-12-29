@@ -46,6 +46,12 @@ test("sidebar_shows_admin_hubs_for_admin", async () => {
     "href",
     "/admin/status",
   );
+  const plugins = within(nav).getByRole("link", { name: "Plugins" });
+  expect(plugins).toHaveAttribute("href", "/admin/plugins");
+  // The last of the Admin section.
+  expect(document.getElementById("admin-nav-system")?.compareDocumentPosition(plugins)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
   const administration = await within(nav).findByRole("link", { name: "Administration 2" });
   expect(administration).toHaveAttribute("href", "/admin/requests");
   // The hub holding the current page is active.
@@ -83,6 +89,24 @@ test("player_off_hides_player_entry_points", async () => {
   expect(within(nav).queryByRole("link", { name: "Import Lists" })).not.toBeInTheDocument();
 });
 
+test("hide_player_preference_hides_the_player_shortcuts", async () => {
+  const me = user("user");
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": {
+      body: { ...me, preferences: { ...me.preferences, hide_player: true } },
+    },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/shell/flags": { body: { player_enabled: true, import_lists_enabled: true } },
+  });
+  renderApp("/");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pair a player" })).not.toBeInTheDocument();
+  // Paired devices can still be managed.
+  expect(screen.getByRole("link", { name: "Devices" })).toBeInTheDocument();
+});
+
 test("guest_sees_my_requests_and_request_dock", async () => {
   stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
@@ -98,6 +122,55 @@ test("guest_sees_my_requests_and_request_dock", async () => {
   const dock = document.getElementById("mobile-dock")!;
   expect(within(dock).getByRole("link", { name: "Requests" })).toHaveAttribute("href", "/requests");
   expect(within(dock).queryByRole("link", { name: "Movies" })).not.toBeInTheDocument();
+});
+
+test("guest_sees_decided_requests_until_opening_them", async () => {
+  const request = (id: string, status: string, at: string | null) => ({
+    id,
+    title: `Title ${id}`,
+    media_type: "movie",
+    status,
+    year: 2020,
+    tmdb_id: null,
+    tvdb_id: null,
+    inserted_at: "2026-12-01T00:00:00Z",
+    approved_at: status === "approved" ? at : null,
+    rejected_at: status === "rejected" ? at : null,
+  });
+  const me = user("guest");
+  const preferences = { ...me.preferences, requests_seen_at: "2026-12-10T00:00:00Z" };
+  const calls = stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: { ...me, preferences } },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/requests/me": {
+      body: [
+        request("a", "approved", "2026-12-12T08:00:00Z"),
+        request("b", "rejected", "2026-12-11T08:00:00Z"),
+        request("c", "approved", "2026-12-09T08:00:00Z"),
+        request("d", "pending", null),
+      ],
+    },
+    "PATCH /api/v1/accounts/me/preferences": {
+      body: { ...preferences, requests_seen_at: "2026-12-12T08:00:00.000Z" },
+    },
+  });
+  const { router } = renderApp("/");
+  await waitFor(() =>
+    expect(document.getElementById("nav-my-requests-badge")).toHaveTextContent("2"),
+  );
+  const dock = document.getElementById("mobile-dock")!;
+  expect(within(dock).getByRole("link", { name: "Requests 2" })).toBeInTheDocument();
+
+  await router.navigate({ to: "/requests" });
+  await waitFor(() => expect(document.getElementById("nav-my-requests-badge")).toBeNull());
+  expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+    { requests_seen_at: "2026-12-12T08:00:00.000Z" },
+  ]);
+  // The ones that were new stay marked for this visit.
+  const isNew = (id: string) =>
+    within(document.getElementById(`request-${id}`)!).queryByText("New") !== null;
+  expect(["a", "b", "c", "d"].map(isNew)).toEqual([true, true, false, false]);
 });
 
 test("sets_the_route_title_as_elixir", async () => {
@@ -124,6 +197,40 @@ test("readonly_user_has_no_activity_link", async () => {
   expect(within(nav).getByRole("link", { name: /^Movies/ })).toBeInTheDocument();
   expect(within(nav).queryByRole("link", { name: "Activity" })).not.toBeInTheDocument();
 });
+
+const adminServer = () =>
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+    "GET /api/v1/plugins": { body: [] },
+    "GET /api/v1/plugins/sources": { body: [] },
+  });
+
+test("plugins_page_has_no_tabs", async () => {
+  adminServer();
+  renderApp("/admin/plugins");
+  expect(await screen.findByRole("heading", { level: 1, name: "Plugins" })).toBeInTheDocument();
+  expect(document.getElementById("admin-nav-plugins")).toHaveClass("menu-active");
+  expect(document.getElementById("admin-page-tabs")).toBeNull();
+  expect(document.getElementById("admin-page-switcher")).toBeNull();
+  expect(document.title).toBe("Plugins · Mydia");
+});
+
+// Each of these pages still draws its tabs from its own copy of the page list.
+test.each(["/admin/status", "/admin/users", "/admin/settings", "/admin/api-keys"])(
+  "%s_has_no_plugins_tab",
+  async (path) => {
+    adminServer();
+    renderApp(path);
+    expect(await screen.findByRole("heading", { level: 1, name: "System" })).toBeInTheDocument();
+    const tabs = [
+      ...document.querySelectorAll('nav:not([aria-label="Sidebar"]) a[href^="/admin/"]'),
+    ].map((a) => a.getAttribute("href"));
+    expect(tabs).toContain("/admin/users");
+    expect(tabs).not.toContain("/admin/plugins");
+  },
+);
 
 test("admin_route_redirects_lower_roles_home", async () => {
   stubApi({
@@ -236,7 +343,10 @@ test("restriction_and_settings_events_refresh_what_they_change", () => {
   expect(keys()).toEqual(expect.arrayContaining([["library"], ["me"], ["admin", "users"]]));
   spy.mockClear();
   es.emit("settings.config_reloaded");
-  expect(keys()).toEqual(expect.arrayContaining([["bootstrap"], ["nav", "flags"]]));
+  expect(keys()).toEqual(expect.arrayContaining([["bootstrap"]]));
+  spy.mockClear();
+  es.emit("shell.flags_changed");
+  expect(keys()).toEqual([["nav", "flags"]]);
   spy.mockClear();
   es.emit("settings.library_paths_changed");
   expect(keys()).toEqual(expect.arrayContaining([["library", "library-options"]]));
@@ -314,8 +424,8 @@ const FEEDBACK_ON = {
 const FEEDBACK = "POST /api/v1/system/feedback";
 
 function stubFeedback(
-  reply: { status: number; body?: unknown },
-  flags: { body: unknown } = FEEDBACK_ON,
+  reply: Parameters<typeof stubApi>[0][string],
+  flags: Parameters<typeof stubApi>[0][string] = FEEDBACK_ON,
 ) {
   return stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
@@ -398,4 +508,68 @@ test("feedback_off_hides_the_menu_item", async () => {
     expect(screen.queryByRole("link", { name: "Player" })).not.toBeInTheDocument(),
   );
   expect(screen.queryByRole("button", { name: "Send feedback" })).not.toBeInTheDocument();
+});
+
+test("feedback_takes_the_focus_and_gives_it_back", async () => {
+  stubFeedback({ status: 204 });
+  renderApp("/");
+  const opener = await screen.findByRole("button", { name: "Send feedback" });
+  const behind = opener.closest(".drawer");
+  const menu = screen.getByRole("button", { name: "Account menu" });
+  const dialog = await openFeedback();
+  expect(within(dialog).getByRole("radio", { name: "Bug report" })).toHaveFocus();
+  expect(behind).toHaveAttribute("inert");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(behind).not.toHaveAttribute("inert");
+  expect(menu).toHaveFocus();
+
+  // With the mouse, focus would open the account menu again.
+  menu.blur();
+  fireEvent.click(opener, { detail: 1 });
+  const again = await screen.findByRole("dialog", { name: "Send feedback" });
+  fireEvent.click(within(again).getByRole("button", { name: "Cancel" }));
+  expect(menu).not.toHaveFocus();
+});
+
+test("feedback_cannot_change_while_it_is_sent", async () => {
+  let answer = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      answer = () => {
+        controller.enqueue(new TextEncoder().encode("{}"));
+        controller.close();
+      };
+    },
+  });
+  stubFeedback({ status: 502, stream, contentType: "application/json" });
+  renderApp("/");
+  const dialog = await openFeedback();
+  const type = within(dialog).getByRole("radio", { name: "Idea" });
+  const message = within(dialog).getByLabelText("Message");
+  const contact = within(dialog).getByLabelText("Contact (optional)");
+  fireEvent.click(type);
+  fireEvent.change(message, { target: { value: "Dark mode" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send feedback" }));
+  await waitFor(() => expect(message).toBeDisabled());
+  expect(type).toBeDisabled();
+  expect(contact).toBeDisabled();
+
+  answer();
+  await waitFor(() => expect(message).toBeEnabled());
+  expect(message).toHaveValue("Dark mode");
+});
+
+test("feedback_button_follows_the_setting_live", async () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  let on = true;
+  stubFeedback({ status: 204 }, () => ({
+    body: { player_enabled: true, import_lists_enabled: true, feedback_enabled: on },
+  }));
+  renderApp("/");
+  await screen.findByRole("button", { name: "Send feedback" });
+  on = false;
+  FakeEventSource.last!.emit("shell.flags_changed");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Send feedback" })).not.toBeInTheDocument(),
+  );
 });

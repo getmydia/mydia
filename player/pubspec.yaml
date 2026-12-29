@@ -47,10 +47,10 @@ dependencies:
   # usesDataProtectionKeychain was ignored and every keychain call failed with
   # -34018 on an app signed without a keychain access group.
   flutter_secure_storage: ^11.2.0
-  cached_network_image: ^4.1.1
+  cached_network_image: ^4.1.2
   # ImageRenderMethodForWeb lives here, not in cached_network_image's exports.
   # core/cache/artwork_decode.dart picks HttpGet so web decodes honour a size.
-  cached_network_image_platform_interface: ^5.0.4
+  cached_network_image_platform_interface: ^5.0.5
   # ArtworkImage builds on this directly; it is what CachedNetworkImage wraps.
   octo_image: ^2.3.0
   flutter_cache_manager: ^3.6.0
@@ -78,7 +78,8 @@ dependencies:
   # itself. Plain Dart rather than a Flutter plugin, so it adds no platform
   # channel and no build step, and it is only constructed inside the sandbox.
   dbus: ^0.8.1
-  path_provider: ^2.1.6
+  ffi: ^2.1.0
+  path_provider: ^2.1.7
   dart_cast: 0.8.1
   bonsoir: ^7.1.6
   web: ^1.1.2
@@ -87,7 +88,7 @@ dependencies:
   uuid: ^4.7.0
   connectivity_plus: ^7.3.2
   device_info_plus: ^13.3.0
-  local_auth: ^3.0.2
+  local_auth: ^3.0.4
   package_info_plus: ^10.2.2
   # Parses crash stack traces into frames for core/crash_reporting. Already
   # resolved transitively; declared so the import is not an undeclared
@@ -157,7 +158,7 @@ dev_dependencies:
   # resolved transitively through build_runner; declared so the import is not
   # an undeclared dependency.
   analyzer: ^14.4.0
-  mockito: ^5.8.1
+  mockito: ^5.9.1
   # Used directly by five test files to drive Timer.periodic without real
   # waits. It already arrived transitively via flutter_test, so declaring it
   # pins the same resolved version and only stops the analyzer flagging every

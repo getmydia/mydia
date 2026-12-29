@@ -74,10 +74,14 @@ class PlaybackSource {
 /// Completes when [positions] reports a value past the first one it reports.
 ///
 /// A seek lands the first value; anything above it means frames are flowing.
+///
+/// Time during which [isPaused] is true does not count toward [timeout]: a
+/// paused player never advances, however healthy its source.
 Future<void> awaitFirstAdvance(
   Stream<Duration> positions, {
   required Duration timeout,
-}) => _awaitFirstAdvance(positions, timeout: timeout);
+  bool Function()? isPaused,
+}) => _awaitFirstAdvance(positions, timeout: timeout, isPaused: isPaused);
 
 Future<T> _untilEnded<T>(Future<T> pending, Future<void>? ended) {
   if (ended == null) return pending;
@@ -87,9 +91,12 @@ Future<T> _untilEnded<T>(Future<T> pending, Future<void>? ended) {
   ]);
 }
 
+const _timeoutSteps = 60;
+
 Future<void> _awaitFirstAdvance(
   Stream<Duration> positions, {
   required Duration timeout,
+  bool Function()? isPaused,
   Future<void>? ended,
 }) async {
   final iterator = StreamIterator(positions);
@@ -103,10 +110,22 @@ Future<void> _awaitFirstAdvance(
     throw StateError('Position stream ended before playback advanced');
   }
 
+  final expired = Completer<void>();
+  var unpausedSteps = 0;
+  final deadline = Timer.periodic(timeout ~/ _timeoutSteps, (timer) {
+    if (isPaused?.call() ?? false) return;
+    if (++unpausedSteps < _timeoutSteps) return;
+    timer.cancel();
+    expired.completeError(
+      TimeoutException('Playback did not advance', timeout),
+    );
+  });
+
   try {
-    await _untilEnded(waitForAdvance().timeout(timeout), ended);
+    await _untilEnded(Future.any([waitForAdvance(), expired.future]), ended);
   } finally {
-    // Future.timeout does not cancel its input. Explicitly release the
+    deadline.cancel();
+    // Future.any does not cancel the loser. Explicitly release the
     // position listener when a failed source never sends another event.
     await iterator.cancel();
   }
@@ -414,7 +433,8 @@ class PlaybackController implements PlaybackTransport {
   /// [attach] opens the source on the player and returns its position
   /// stream. The old session is ended only after that stream advances, so
   /// the frames still on screen are never cut. If the new source fails to
-  /// open or never advances within [firstAdvanceTimeout], its session is
+  /// open or never advances within [firstAdvanceTimeout] (time spent paused,
+  /// per [isPaused], not counted), its session is
   /// ended, the old one is kept, and the error is rethrown.
   @override
   Future<PlaybackSource> replaceSource(
@@ -423,6 +443,7 @@ class PlaybackController implements PlaybackTransport {
     required Duration realPosition,
     Duration? totalDuration,
     required Future<Stream<Duration>> Function(PlaybackSource source) attach,
+    bool Function()? isPaused,
     void Function(LoadingStep step)? onProgress,
   }) async {
     if (_switching) throw StateError('a source switch is already in flight');
@@ -445,6 +466,7 @@ class PlaybackController implements PlaybackTransport {
       await _awaitFirstAdvance(
         positions,
         timeout: firstAdvanceTimeout,
+        isPaused: isPaused,
         ended: lifetime.future,
       );
       _requireActive(lifetime);

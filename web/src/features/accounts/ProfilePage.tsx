@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
-import { meQuery, type User, useBootstrap, useMe } from "../../app/auth";
+import { canEditMedia, meQuery, type User, useBootstrap, useMe } from "../../app/auth";
 import { useShellFlags } from "../../app/navData";
 import { useTimePrefs } from "../../app/timeDisplay";
 import { type Flash, showFlash } from "../../components/Flash";
@@ -768,7 +768,10 @@ export function ProfilePage() {
             )}
           </Card>
 
-          <AddDefaultsCard prefs={prefs} save={(delta, failure) => save(delta, failure)} />
+          {/* Only these roles can add media; the others have nothing to set defaults for. */}
+          {canEditMedia(user.role) && (
+            <AddDefaultsCard prefs={prefs} save={(delta, failure) => save(delta, failure)} />
+          )}
 
           <Card title={t("Security")} icon="shield-check">
             {hasPassword ? (

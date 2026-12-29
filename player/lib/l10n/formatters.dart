@@ -139,6 +139,9 @@ extension AppFormatters on AppLocalizations {
       DownloadFailureCode.jobGone => downloadsFailureJobGone,
       DownloadFailureCode.signInExpired => sourceErrorUnauthorized,
       DownloadFailureCode.itemGone => sourceErrorNotFound,
+      DownloadFailureCode.storageLimit => downloadsWaitingLimit,
+      DownloadFailureCode.storageTooLarge => downloadsWaitingTooLarge,
+      DownloadFailureCode.deviceFull => downloadsWaitingDevice,
       DownloadFailureCode.unknown => failure.detail ?? downloadsFailedFallback,
     };
   }
@@ -681,7 +684,6 @@ extension AppFormatters on AppLocalizations {
     ConnectionKind.server => connectionServerLabel,
     ConnectionKind.direct => connectionDirectLabel,
     ConnectionKind.relay => connectionRelayLabel,
-    ConnectionKind.mixed => connectionMixedLabel,
     ConnectionKind.reconnecting => connectionReconnectingLabel,
     ConnectionKind.connecting => connectionConnectingLabel,
   };
@@ -691,7 +693,6 @@ extension AppFormatters on AppLocalizations {
     ConnectionKind.server => connectionServerDetail,
     ConnectionKind.direct => connectionDirectDetail,
     ConnectionKind.relay => connectionRelayDetail,
-    ConnectionKind.mixed => connectionMixedDetail,
     ConnectionKind.reconnecting => connectionReconnectingDetail,
     ConnectionKind.connecting => connectionConnectingDetail,
   };

@@ -43,6 +43,11 @@ impl App {
         let mut env = HashMap::from([
             // No p2p node in tests (Elixir's `start_remote_access: false`).
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
+            (
+                "METADATA_RELAY_URL".to_owned(),
+                "http://127.0.0.1:9".to_owned(),
+            ),
+            ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
         ]);
@@ -666,6 +671,30 @@ async fn smart_space_lists_upcoming_and_manages_keeps() {
             )
             .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
+
+        // An editor who may not see the show can neither read nor change it.
+        let kid = app
+            .restricted_session("kid", Role::User, Some(&["movie"]))
+            .await;
+        let show_url = format!("/api/v1/collections/smart-space/shows/{show}");
+        for (method, url, body, expected) in [
+            ("GET", show_url.clone(), None, StatusCode::NOT_FOUND),
+            (
+                "PUT",
+                format!("{show_url}/override"),
+                Some(json!({"mode": "off"})),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                "POST",
+                "/api/v1/collections/smart-space/keeps".to_owned(),
+                Some(json!({"media_item_id": show, "unit": "show"})),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+        ] {
+            let (status, body, _) = app.call(method, &url, body, &kid).await;
+            assert_eq!(status, expected, "{method} {url}: {body}");
+        }
 
         // A show override turns it off for this show.
         let (status, body, _) = app

@@ -46,7 +46,7 @@ async fn slow_or_unreachable_dial_does_not_block_local_queries() {
     // Concurrent local queries should complete immediately without blocking on the dial
     let start = Instant::now();
     let node_addr = host.get_node_addr().await;
-    let stats = host.get_network_stats().await;
+    let stats = host.get_network_stats();
     let elapsed = start.elapsed();
 
     assert!(!node_addr.is_empty(), "get_node_addr returned empty");
@@ -97,7 +97,7 @@ async fn concurrent_dials_to_valid_peers_both_succeed() {
     res1.unwrap().expect("dial 1 should succeed");
     res2.unwrap().expect("dial 2 should succeed");
 
-    let stats = c.get_network_stats().await;
+    let stats = c.get_network_stats();
     assert_eq!(stats.connected_peers, 2);
 
     let reply_a = c

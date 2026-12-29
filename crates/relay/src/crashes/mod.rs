@@ -213,6 +213,12 @@ fn stacktrace_json(lines: &[StoredFrame]) -> String {
     format!(r#"{{"lines":[{}]}}"#, items.join(","))
 }
 
+/// The size of the `stacktrace` column `report` would be stored with.
+fn stacktrace_bytes(report: &CrashReport) -> usize {
+    let lines: Vec<StoredFrame> = report.frames.iter().map(Frame::cast).collect();
+    stacktrace_json(&lines).len()
+}
+
 /// The `breadcrumbs` column: a JSON array of strings.
 fn breadcrumbs_json(breadcrumbs: &[String]) -> String {
     let items: Vec<String> = breadcrumbs.iter().map(|b| json_string(b)).collect();

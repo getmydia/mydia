@@ -92,6 +92,23 @@ class FakeDownloadService extends Fake implements DownloadService {
 
   @override
   DownloadedMedia? getDownloaded(ItemRef ref) => downloaded;
+
+  /// Every hold, watched mark and release, in order.
+  final playback = <String>[];
+
+  @override
+  void beginPlayback(ItemRef ref) => playback.add('begin ${ref.externalId}');
+
+  @override
+  Future<void> markOpened(ItemRef ref) async =>
+      playback.add('opened ${ref.externalId}');
+
+  @override
+  Future<void> markWatched(ItemRef ref) async =>
+      playback.add('watched ${ref.externalId}');
+
+  @override
+  void endPlayback(ItemRef ref) => playback.add('end ${ref.externalId}');
 }
 
 /// Captures the [CastLaunchRequest] handed to `startCast` instead of routing
@@ -818,6 +835,7 @@ Future<void> pumpPlayerScreen(
   PlayerWindowSizer Function()? createWindowSizer,
   HdrSurfacePlatform? surface,
   VideoOutputPath Function()? outputPath,
+  Key? screenKey,
 }) async {
   session ??= MydiaPlaybackSession(
     source:
@@ -840,6 +858,7 @@ Future<void> pumpPlayerScreen(
         supportedLocales: AppLocalizations.supportedLocales,
         builder: toastLayerBuilder,
         home: PlayerScreen(
+          key: screenKey,
           mediaId: mediaId,
           mediaType: mediaType,
           fileId: fileId,

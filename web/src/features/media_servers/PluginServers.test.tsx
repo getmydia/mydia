@@ -142,6 +142,18 @@ test("without_plugin_servers_the_empty_state_shows_and_the_menu_offers_the_plugi
   ).toEqual(["Plex", "Jellyfin"]);
 });
 
+test("empty_media_servers_offers_plex", async () => {
+  setup([]);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Plex" }));
+  expect(document.getElementById("plugin-setup-modal")).not.toBeNull();
+});
+
+test("empty_media_servers_without_the_plex_plugin_offers_only_jellyfin", async () => {
+  setup([], {}, { plugins: [] });
+  expect(await screen.findByRole("button", { name: "Connect a server" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect Plex" })).not.toBeInTheDocument();
+});
+
 test("a_plugin_without_setup_has_no_accounts_or_reconnect", async () => {
   setup([instance({ setup: false, enabled: false, last_run: null, links: [] })]);
   const attic = await row();

@@ -106,6 +106,11 @@ in
     pkgs.wasm-tools
     pkgs.wasm-pack
     pkgs.binaryen
+    # Regenerates the player's Rust-Dart bridge. Its version must be the one
+    # player/rust/mydia_player_p2p/Cargo.toml pins (checked on shell entry).
+    # It runs `cargo expand`.
+    pkgs.flutter_rust_bridge_codegen
+    pkgs.cargo-expand
     # nativeapi's build hook asks pkg-config for GTK 3, X11 and Xi, and Flutter
     # strips PKG_CONFIG_PATH, so this one carries their search path itself.
     (lib.hiPrio (import ./player/nativeapi-pkg-config.nix { inherit pkgs; }))
@@ -121,6 +126,8 @@ in
     # (scripts/test-postgres-url) and says so, or warns that they run on SQLite
     # only; MYDIA_REQUIRE_POSTGRES=1 makes a missing server a failure.
     MYDIA_TEST_POSTGRES_URL = "postgres://postgres@127.0.0.1:${toString pgPort}/postgres";
+    # A missing ffmpeg fails the tests that need it instead of skipping them.
+    MYDIA_REQUIRE_FFMPEG = "1";
     # Bare `psql` opens the dev database (devenv sets PGHOST and PGPORT).
     PGUSER = "postgres";
     PGDATABASE = "mydia_dev";
@@ -143,7 +150,8 @@ in
     AR_wasm32_unknown_unknown = "${pkgs.llvmPackages.llvm}/bin/llvm-ar";
   } // lib.optionalAttrs withPlayer {
     PUB_CACHE = "${builtins.getEnv "HOME"}/.cache/mydia-devenv/pub-cache";
-    # Where player/tool/build_web.sh looks for flutter_rust_bridge_codegen.
+    # Where player/tool/build_web.sh looks for a cargo-installed
+    # flutter_rust_bridge_codegen, before the one on PATH.
     CARGO_INSTALL_ROOT = "${config.devenv.state}/cargo-install";
   } // lib.optionalAttrs (!isCI) {
     # Every worktree of this project shares one kache store (in ~/.cache/kache),
@@ -186,8 +194,12 @@ in
       secrets="$DEVENV_STATE/mydia-secrets"
       if [ ! -s "$secrets" ]; then
         rand() { head -c 96 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64; }
-        (umask 077 && printf 'SECRET_KEY_BASE=%s\nGUARDIAN_SECRET_KEY=%s\n' "$(rand)" "$(rand)" >"$secrets")
+        (umask 077 && printf 'SECRET_KEY=%s\nJWT_SECRET_KEY=%s\n' "$(rand)" "$(rand)" >"$secrets")
       fi
+      # Not over a secret the environment sets under its deprecated name.
+      SECRET_KEY="''${SECRET_KEY:-''${SECRET_KEY_BASE-}}"
+      JWT_SECRET_KEY="''${JWT_SECRET_KEY:-''${GUARDIAN_SECRET_KEY-}}"
+      export SECRET_KEY JWT_SECRET_KEY
       while IFS='=' read -r k v; do
         [ -n "''${!k-}" ] || export "$k=$v"
       done <"$secrets"
@@ -366,19 +378,30 @@ in
     # it answers, otherwise another worktree's answering server, otherwise a
     # loud warning that they will run on SQLite only. scripts/test-postgres-url
     # makes the choice (an explicit non-worktree URL is never replaced).
+    # Postgres refuses to run as root, as cloud sessions do.
+    __mydia_start="devenv up -d postgres"
+    [ "$(id -u)" != 0 ] || __mydia_start="scripts/cloud-postgres"
     __mydia_pg="$("$DEVENV_ROOT/scripts/test-postgres-url" 2>/dev/null || true)"
     if [ -n "$__mydia_pg" ] && [ "$__mydia_pg" != "$MYDIA_TEST_POSTGRES_URL" ]; then
-      echo "mydia: no Postgres on this worktree's port $MYDIA_PG_PORT; using $__mydia_pg (start this worktree's with: devenv up -d postgres)" >&2
+      echo "mydia: no Postgres on this worktree's port $MYDIA_PG_PORT; using $__mydia_pg (start this worktree's with: $__mydia_start)" >&2
       export MYDIA_TEST_POSTGRES_URL="$__mydia_pg"
     elif [ -z "$__mydia_pg" ]; then
-      echo "mydia: WARNING: no Postgres answers at $MYDIA_TEST_POSTGRES_URL; database tests will run on SQLite only (start one with: devenv up -d postgres)" >&2
+      echo "mydia: WARNING: no Postgres answers at $MYDIA_TEST_POSTGRES_URL; database tests will run on SQLite only (start one with: $__mydia_start)" >&2
     fi
-    unset __mydia_pg
+    unset __mydia_pg __mydia_start
     # @playwright/test must match nixpkgs' browsers exactly.
     __locked="$(grep -oE "'@playwright/test@[^']+'" "$DEVENV_ROOT/web/pnpm-lock.yaml" 2>/dev/null | head -n1 | sed -E "s/.*@([^']+)'/\1/")"
     if [ -n "$__locked" ] && [ "$__locked" != "$MYDIA_NIX_PLAYWRIGHT_VERSION" ]; then
       echo "mydia: web/pnpm-lock.yaml has @playwright/test $__locked but the shell's browsers are for $MYDIA_NIX_PLAYWRIGHT_VERSION; pin @playwright/test to $MYDIA_NIX_PLAYWRIGHT_VERSION" >&2
     fi
     unset __locked
+    ${lib.optionalString withPlayer ''
+      # Another version would silently regenerate every binding at that version.
+      __frb="$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"$/\1/p' "$DEVENV_ROOT/player/rust/mydia_player_p2p/Cargo.toml" 2>/dev/null || true)"
+      if [ -n "$__frb" ] && [ "$__frb" != "${pkgs.flutter_rust_bridge_codegen.version}" ]; then
+        echo "mydia: the player pins flutter_rust_bridge $__frb but the shell's codegen is ${pkgs.flutter_rust_bridge_codegen.version}; do not regenerate the bridge with it" >&2
+      fi
+      unset __frb
+    ''}
   '';
 }

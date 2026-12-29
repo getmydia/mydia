@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppLink, cx, navActive } from "../components/AppLink";
 import { FlashGroup, flash } from "../components/Flash";
 import { HeroIcon } from "../components/HeroIcon";
 import { Wordmark } from "../components/Wordmark";
 import { PairingModal } from "../features/remote_access/PairingModal";
 import { PairingContext } from "../features/remote_access/pairing";
+import { useRequestUpdateCount } from "../features/requests/updates";
 import { FeedbackModal } from "../features/system/FeedbackModal";
 import { useT } from "../i18n";
 import { type User, useMe } from "./auth";
@@ -24,12 +25,14 @@ function DockLink({
   icon,
   label,
   exact = false,
+  badge = 0,
 }: {
   path: string;
   current: string;
   icon: string;
   label: string;
   exact?: boolean;
+  badge?: number;
 }) {
   const active = navActive(current, path, exact);
   return (
@@ -44,7 +47,10 @@ function DockLink({
       )}
     >
       <HeroIcon name={icon} className="size-5" />{" "}
-      <span className="text-xs mt-0.5 max-w-full truncate">{label}</span>
+      <span className="text-xs mt-0.5 max-w-full truncate">{label}</span>{" "}
+      {badge > 0 && (
+        <span className="badge badge-primary badge-xs absolute top-0.5 left-1/2 ml-1">{badge}</span>
+      )}
     </AppLink>
   );
 }
@@ -56,6 +62,7 @@ function DockLink({
  */
 function MobileDock({ me, current }: { me: User; current: string }) {
   const t = useT();
+  const requestUpdates = useRequestUpdateCount();
   const nav = useRef<HTMLElement>(null);
   const indicator = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
@@ -118,7 +125,13 @@ function MobileDock({ me, current }: { me: User; current: string }) {
       <DockLink path="/" current={current} icon="hero-home" label={t("Home")} exact />
       <DockLink path="/discover" current={current} icon="hero-sparkles" label={t("Discover")} />
       {me.role === "guest" ? (
-        <DockLink path="/requests" current={current} icon="hero-queue-list" label={t("Requests")} />
+        <DockLink
+          path="/requests"
+          current={current}
+          icon="hero-queue-list"
+          label={t("Requests")}
+          badge={requestUpdates}
+        />
       ) : (
         <>
           <DockLink path="/movies" current={current} icon="hero-film" label={t("Movies")} />
@@ -191,17 +204,25 @@ export function Shell() {
   }, []);
   const closePairing = useCallback(() => setPairing(false), []);
   const [feedback, setFeedback] = useState(false);
-  const openFeedback = useCallback(() => {
+  const refocusMenu = useRef(false);
+  const openFeedback = useCallback((e: MouseEvent) => {
     if (drawer.current) {
       drawer.current.checked = false;
     }
-    // The account menu stays open while it holds the focus.
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+    // Focus on the account menu opens it, so it returns there only for someone
+    // who opened the dialog with the keyboard (a click without a count).
+    refocusMenu.current = e.detail === 0;
     setFeedback(true);
   }, []);
   const closeFeedback = useCallback(() => setFeedback(false), []);
+  // The page behind the dialog is inert, so this waits until it no longer is.
+  // The menu's own items cannot take the focus while it is closed.
+  useEffect(() => {
+    if (!feedback && refocusMenu.current) {
+      refocusMenu.current = false;
+      document.getElementById("sidebar-user-menu")?.focus();
+    }
+  }, [feedback]);
   const pairingNotice = useCallback((text: string) => flash("info", text), []);
 
   // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
@@ -226,7 +247,7 @@ export function Shell() {
   }
   return (
     <PairingContext value={openPairing}>
-      <div className="drawer lg:drawer-open">
+      <div className="drawer lg:drawer-open" inert={feedback}>
         <input id="main-drawer" ref={drawer} type="checkbox" className="drawer-toggle" />
 
         <div className="drawer-content flex flex-col">

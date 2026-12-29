@@ -65,10 +65,11 @@ is just a string, so you build whatever the target expects.
     Discord webhooks take a JSON payload with `content` and optional `embeds`:
 
     ```rust
-    let payload = format!(
-        r#"{{"content":"{title} was added","embeds":[{{"title":"{title}"}}]}}"#,
-        title = title
-    );
+    let payload = serde_json::json!({
+        "content": format!("{title} was added"),
+        "embeds": [{ "title": title }],
+    })
+    .to_string();
 
     host::http_request(&OutboundRequest {
         url: webhook_url,

@@ -28,12 +28,18 @@ fn has_redis_server() -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// Reserved for the whole test, also while the server is down: otherwise
+/// another test's server could take it over.
+#[cfg(target_os = "linux")]
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    mydia_core::test_support::refused_addr().port()
+}
+
+/// Only Linux lets `redis-server` bind a port that the test keeps reserved.
+#[cfg(not(target_os = "linux"))]
+fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
 }
 
 impl OwnRedis {

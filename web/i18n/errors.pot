@@ -9,6 +9,10 @@ msgid "%{key} has an unsupported value: %{value}."
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "%{key}: set via the %{env} environment variable, not the database"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "A link for this user already exists on this server"
 msgstr ""
 
@@ -645,6 +649,10 @@ msgid "must be a TMDB list ID or URL"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
+msgid "must be a folder, not the filesystem root (e.g. /downloads)"
+msgstr ""
+
+#: web/src/i18n/serverMessageList.ts
 msgid "must be a path"
 msgstr ""
 
@@ -670,10 +678,6 @@ msgstr ""
 
 #: web/src/i18n/serverMessageList.ts
 msgid "must be an http:// or https:// address"
-msgstr ""
-
-#: web/src/i18n/serverMessageList.ts
-msgid "must be at least two path segments deep (e.g. /downloads/complete)"
 msgstr ""
 
 #: web/src/i18n/serverMessageList.ts

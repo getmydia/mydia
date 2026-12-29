@@ -33,8 +33,9 @@ use mydia_media::synth::{Synth, require_ffmpeg, video};
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::direct::DirectSessions;
 use mydia_streaming::entities::transcode_jobs;
-use mydia_streaming::hls::manager::{HlsManager, SessionOpts};
+use mydia_streaming::hls::manager::{HlsManager, HlsMode, SessionOpts};
 use mydia_streaming::hls::plan::StreamPlan;
+use mydia_system::hooks::{StreamingMetricsSource, StreamingSessionCounts};
 use sea_orm::EntityTrait as _;
 use serde_json::Value;
 use tower::ServiceExt as _;
@@ -779,4 +780,76 @@ async fn dashboard_names_recent_plays_and_drops_deleted_titles() {
         assert_eq!(plays[1]["poster_path"], "/harbor.jpg");
         assert_eq!(plays[1]["played_at"], "2026-08-18T21:01:00Z");
     }
+}
+
+#[tokio::test]
+async fn session_metrics_count_direct_and_remux_sessions() {
+    let env = Env::new(Backend::Sqlite).await;
+    let metrics = env.state.services.get::<dyn StreamingMetricsSource>();
+    let metrics = metrics.unwrap();
+    assert_eq!(
+        metrics.session_counts().await,
+        StreamingSessionCounts::default()
+    );
+    let user = env.user(Role::User).await.user_id;
+    let direct = env.state.services.get::<DirectSessions>().unwrap();
+    for _ in 0..2 {
+        let file = env.file("movie", None, None).await;
+        direct.touch(file, user).await.unwrap();
+        // A heartbeat is not another session.
+        direct.touch(file, user).await.unwrap();
+    }
+    let file = env.file("movie", None, None).await;
+    direct.touch_kind(file, user, "remux").await.unwrap();
+    assert_eq!(
+        metrics.session_counts().await,
+        StreamingSessionCounts {
+            direct: 2,
+            remux: 1,
+            ..StreamingSessionCounts::default()
+        }
+    );
+    direct.stop_all().await;
+    assert_eq!(
+        metrics.session_counts().await,
+        StreamingSessionCounts::default()
+    );
+}
+
+#[tokio::test]
+async fn session_metrics_count_hls_sessions_by_mode() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    let env = Env::new(Backend::Sqlite).await;
+    let file_id = env.movie_file().await;
+    let library = Library::from_state(&env.state);
+    let hls = env.state.services.get::<HlsManager>().unwrap();
+    for mode in [HlsMode::Copy, HlsMode::Transcode, HlsMode::Transcode] {
+        let user = env.user(Role::User).await;
+        let file = library
+            .playable_file(&user, FileRef::File(file_id))
+            .await
+            .unwrap();
+        let opts = SessionOpts {
+            mode,
+            ..SessionOpts::default()
+        };
+        hls.start(&user, &file, opts).await.unwrap();
+    }
+    let metrics = env.state.services.get::<dyn StreamingMetricsSource>();
+    let metrics = metrics.unwrap();
+    assert_eq!(
+        metrics.session_counts().await,
+        StreamingSessionCounts {
+            hls_copy: 1,
+            hls_transcode: 2,
+            ..StreamingSessionCounts::default()
+        }
+    );
+    hls.stop_all().await;
+    assert_eq!(
+        metrics.session_counts().await,
+        StreamingSessionCounts::default()
+    );
 }

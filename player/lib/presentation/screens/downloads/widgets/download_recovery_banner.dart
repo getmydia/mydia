@@ -5,9 +5,13 @@ import '../../../../core/theme/palette.dart';
 import '../../../../domain/models/download.dart';
 import '../../../../l10n/l10n.dart';
 
-/// A short line describing a task that is recovering, or empty when the task is
-/// progressing normally.
+/// A short line describing a task that is recovering or waiting for space, or
+/// empty when the task is progressing normally.
 String downloadStateLabel(AppLocalizations l10n, DownloadTask task) {
+  final failure = task.failure;
+  if (task.isWaitingForStorage && failure != null) {
+    return l10n.downloadFailureText(failure);
+  }
   switch (task.status) {
     case 'interrupted':
       return l10n.downloadsStateInterrupted;
@@ -21,8 +25,8 @@ String downloadStateLabel(AppLocalizations l10n, DownloadTask task) {
   }
 }
 
-/// Shown on a card whose download is interrupted or stalled, so recovery is
-/// visible and can be forced with one tap.
+/// Shown on a card whose download is interrupted, stalled or waiting for
+/// space, so that is visible and another try is one tap away.
 ///
 /// Lives in its own file rather than in `downloads_screen.dart` because both
 /// that screen and `download_queue_row.dart` render it, and the queue row is

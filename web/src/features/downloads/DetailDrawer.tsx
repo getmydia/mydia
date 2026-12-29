@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect } from "react";
 import { formatDisplay, useTimeDisplay } from "../../app/timeDisplay";
 import { cx } from "../../components/AppLink";
 import { useT } from "../../i18n";
+import { serverText } from "../../i18n/serverMessages";
 import type { DownloadView } from "./api";
 import { FilesPanel } from "./FilesPanel";
 import {
@@ -117,7 +118,7 @@ export function DetailDrawer({
                       : t("Import failed")}
                   </p>
                   <pre className="mt-1 whitespace-pre-wrap break-words text-xs">
-                    {download.import_last_error}
+                    {serverText(download.import_last_error)}
                   </pre>
                 </div>
               </div>

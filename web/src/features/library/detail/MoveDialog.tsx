@@ -59,7 +59,16 @@ function refusal(t: T, { reason, count }: Refusal, library: string): string {
 }
 
 /** `LibraryMoveComponent`: pick another library for the items and see what moving them would do. */
-export function MoveDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+export function MoveDialog({
+  ids,
+  onClose,
+  onMoving,
+}: {
+  ids: string[];
+  onClose: () => void;
+  /** At least one item started moving. */
+  onMoving?: () => void;
+}) {
   const t = useT();
   const refresh = useRefreshLibrary();
   const select = useId();
@@ -103,6 +112,9 @@ export function MoveDialog({ ids, onClose }: { ids: string[]; onClose: () => voi
       }
       refresh();
       onClose();
+      if (moving > 0) {
+        onMoving?.();
+      }
     },
     onError: () => {
       flash("error", t("The move could not be prepared. Try again."));

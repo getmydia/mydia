@@ -66,6 +66,7 @@ pub mod kv;
 pub mod logs;
 pub mod manifest;
 pub mod media_servers;
+pub mod needs_setup;
 pub mod net_gate;
 pub mod page;
 pub mod page_api;
@@ -129,6 +130,10 @@ impl Feature for PluginsFeature {
 
     fn routes(&self) -> Router<AppState> {
         api::routes()
+    }
+
+    fn config_validators(&self) -> Vec<mydia_config::ConfigValidator> {
+        vec![runtime_config::validate_declarations]
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {

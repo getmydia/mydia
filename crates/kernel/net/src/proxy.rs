@@ -12,7 +12,7 @@
 
 use std::time::{Duration, Instant};
 
-use mydia_config::{Config, SettingDef, SettingKind};
+use mydia_config::{Config, ConfigError, SettingDef, SettingKind, Source};
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
 use url::Url;
@@ -131,6 +131,11 @@ fn present(value: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Whether the built-in VPN is the proxy, which leaves `proxy.url` unused.
+fn routes_to_vpn(config: &Config) -> bool {
+    layered(config, &TARGET).is_some_and(|target| target.trim().eq_ignore_ascii_case("vpn"))
+}
+
 fn layered(config: &Config, def: &SettingDef) -> Option<String> {
     present(
         config
@@ -165,6 +170,34 @@ fn category_enabled(config: &Config, category: Egress) -> bool {
     }
 }
 
+/// Refuses a `proxy.url` from the environment or the YAML file that cannot be
+/// used: ignoring it would send the traffic it was meant to carry direct. The
+/// message never carries the URL, which may hold credentials. A stored row was
+/// checked when it was saved, and a standard proxy variable is another
+/// program's setting, so neither stops the server.
+pub fn validate_declared(config: &Config) -> Result<(), ConfigError> {
+    let resolved = config.resolve_def(&URL);
+    if !matches!(resolved.source, Source::Env | Source::Yaml) || routes_to_vpn(config) {
+        return Ok(());
+    }
+    let reason = match &resolved.value {
+        None | Some(Value::Null) => return Ok(()),
+        Some(Value::String(raw)) => match present(Some(raw)).map(|raw| parse_url(&raw)) {
+            Some(Err(error)) => error.reason(),
+            _ => return Ok(()),
+        },
+        Some(_) => "must be one URL".to_owned(),
+    };
+    let variable = resolved
+        .env_var
+        .map(|var| format!(" (environment variable {var})"))
+        .unwrap_or_default();
+    Err(ConfigError::Section {
+        section: "proxy".to_owned(),
+        message: format!("`proxy.url`{variable} {reason}"),
+    })
+}
+
 impl ProxyRule {
     /// The rule for outbound traffic, or `None` when no proxy is configured
     /// or only an unusable proxy URL is (logged; Elixir ignores it the same
@@ -180,8 +213,7 @@ impl ProxyRule {
             .as_deref()
             .map(bypass::parse)
             .unwrap_or_default();
-        let target = layered(config, &TARGET).map(|t| t.trim().to_ascii_lowercase());
-        if Some("vpn") == target.as_deref() {
+        if routes_to_vpn(config) {
             let settings = vpn::vpn_proxy_settings(config);
             return Some(Self {
                 target: Target::Vpn {

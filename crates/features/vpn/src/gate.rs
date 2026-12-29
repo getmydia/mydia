@@ -31,6 +31,14 @@ use crate::status::{
 const REVERIFY: Duration = Duration::from_mins(1);
 const UNREACHABLE_LIMIT: u32 = 3;
 const APPLY_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a fresh gate waits for the tunnel before reporting that it is not
+/// up as an error. Gluetun starts with Mydia and has to apply the settings and
+/// connect first, so until then "not answering" and "not connected" are the
+/// normal course of a start.
+const STARTUP_GRACE: Duration = Duration::from_mins(1);
+/// What a VPN that is still starting looks like. The detail does not matter:
+/// it is the last error in gluetun's log, which outlives a restart.
+const STARTING_REASONS: [&str; 2] = ["vpn_unreachable", "vpn_down"];
 const POLL_INTERVAL: Duration = Duration::from_secs(10);
 const NETNS_LINK: &str = "/run/mydia-netns/vpn";
 const LOG_TAIL_BYTES: u64 = 65_536;
@@ -55,6 +63,7 @@ pub struct GateOptions {
     pub reverify: Duration,
     pub unreachable_limit: u32,
     pub apply_timeout: Duration,
+    pub startup_grace: Duration,
     pub netns_link: PathBuf,
     pub metadata_relay_url: String,
     pub tunnel_ip: Option<TunnelIpFn>,
@@ -72,6 +81,7 @@ impl GateOptions {
             reverify: REVERIFY,
             unreachable_limit: UNREACHABLE_LIMIT,
             apply_timeout: APPLY_TIMEOUT,
+            startup_grace: STARTUP_GRACE,
             netns_link: PathBuf::from(NETNS_LINK),
             metadata_relay_url: DEFAULT_RELAY_URL.to_owned(),
             tunnel_ip: None,
@@ -95,6 +105,18 @@ pub struct Gate {
     last_leak: LeakStatus,
     last_port: Option<PortState>,
     netns: Option<NetnsId>,
+    /// No tunnel yet, and nothing worse than that to report.
+    starting: bool,
+}
+
+/// How a tunnel that is not up is logged.
+#[derive(Debug, PartialEq, Eq)]
+enum DownLog {
+    /// Expected this early.
+    Starting(Reason),
+    /// It did not come up within the startup grace period.
+    NotUpInTime(Reason),
+    Down(Reason),
 }
 
 impl Gate {
@@ -152,6 +174,7 @@ impl Gate {
             last_leak: LeakStatus::default(),
             last_port: None,
             netns: None,
+            starting: true,
         }
     }
 
@@ -163,6 +186,7 @@ impl Gate {
             status.leak = LeakStatus::default();
             status.port = None;
             status.warnings.clone_from(&self.options.config.warnings);
+            status.expected_up_by = self.expected_up_by();
         });
     }
 
@@ -517,16 +541,63 @@ impl Gate {
         self.verified = None;
     }
 
+    fn expected_up_by(&self) -> Option<Instant> {
+        self.starting
+            .then(|| self.started_at + self.options.startup_grace)
+    }
+
+    /// What to log about the tunnel for `vpn_state`, which may be the state it
+    /// was already in: the end of the grace period is an error of its own.
+    fn down_log(&mut self, vpn_state: &VpnState) -> Option<DownLog> {
+        let reason = match vpn_state {
+            VpnState::Off | VpnState::Up { .. } => {
+                self.starting = false;
+                return None;
+            }
+            VpnState::Connecting => Reason::new("vpn_connecting"),
+            VpnState::Down(reason) => reason.clone(),
+        };
+        let changed = self.last_vpn != *vpn_state;
+        let is_down = matches!(vpn_state, VpnState::Down(_));
+        if !self.starting {
+            return (changed && is_down).then_some(DownLog::Down(reason));
+        }
+        if is_down && !STARTING_REASONS.contains(&reason.code.as_str()) {
+            self.starting = false;
+            return Some(DownLog::Down(reason));
+        }
+        if self.started_at.elapsed() >= self.options.startup_grace {
+            self.starting = false;
+            return Some(DownLog::NotUpInTime(reason));
+        }
+        (changed && is_down).then_some(DownLog::Starting(reason))
+    }
+
     fn put_tunnel(&mut self, vpn_state: VpnState, leak: LeakStatus) {
+        match self.down_log(&vpn_state) {
+            Some(DownLog::Starting(reason)) => {
+                tracing::info!("VPN not up yet: {}", status::describe(&reason));
+            }
+            Some(DownLog::NotUpInTime(reason)) => tracing::error!(
+                "VPN still not up after {} seconds: {}",
+                self.started_at.elapsed().as_secs(),
+                status::describe(&reason)
+            ),
+            Some(DownLog::Down(reason)) => {
+                tracing::error!("VPN down: {}", status::describe(&reason));
+            }
+            None => {}
+        }
         if self.last_vpn == vpn_state && self.last_leak == leak {
             return;
         }
-        self.log_transition(&vpn_state, &leak);
+        self.log_leak_check(&leak);
         let status = {
             let mut status = status::current();
             status.vpn = vpn_state.clone();
             status.leak = leak.clone();
             status.warnings.clone_from(&self.options.config.warnings);
+            status.expected_up_by = self.expected_up_by();
             status
         };
         status::publish(&status);
@@ -534,12 +605,7 @@ impl Gate {
         self.last_leak = leak;
     }
 
-    fn log_transition(&self, vpn_state: &VpnState, leak: &LeakStatus) {
-        if let VpnState::Down(reason) = vpn_state
-            && self.last_vpn != *vpn_state
-        {
-            tracing::error!("VPN down: {}", status::describe(reason));
-        }
+    fn log_leak_check(&self, leak: &LeakStatus) {
         for (side, result, old) in [
             ("torrent", &leak.torrent, &self.last_leak.torrent),
             ("proxy", &leak.proxy, &self.last_leak.proxy),
@@ -917,6 +983,7 @@ mod tests {
                 since: snapshot_port_since(&snapshot),
             })
         );
+        assert!(!snapshot.starting());
         assert!(vpn::proxy_ready());
         assert_eq!(
             vpn::proxy_headers()[0],
@@ -1030,6 +1097,120 @@ mod tests {
             snapshot.vpn,
             VpnState::Down(Reason::new("vpn_apply_timeout"))
         );
+    }
+
+    fn down_state(code: &str) -> VpnState {
+        VpnState::Down(Reason::new(code))
+    }
+
+    /// Runs `state` through the log decision and makes it the current state,
+    /// as `put_tunnel` does.
+    fn observe(gate: &mut Gate, state: VpnState) -> Option<DownLog> {
+        let log = gate.down_log(&state);
+        gate.last_vpn = state;
+        log
+    }
+
+    fn test_gate() -> (Gate, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let options = GateOptions::new(test_config(dir.path()), None);
+        (Gate::new(options), dir)
+    }
+
+    #[test]
+    fn a_starting_vpn_is_an_error_only_once_the_grace_period_is_over() {
+        let (mut gate, _dir) = test_gate();
+        let unreachable = Reason::new("vpn_unreachable");
+        assert_eq!(
+            observe(&mut gate, down_state("vpn_unreachable")),
+            Some(DownLog::Starting(unreachable.clone()))
+        );
+        assert_eq!(observe(&mut gate, down_state("vpn_unreachable")), None);
+        assert_eq!(observe(&mut gate, VpnState::Connecting), None);
+        assert_eq!(
+            observe(
+                &mut gate,
+                VpnState::Down(Reason::with_detail("vpn_down", "ERROR last week"))
+            ),
+            Some(DownLog::Starting(Reason::with_detail(
+                "vpn_down",
+                "ERROR last week"
+            )))
+        );
+        assert_eq!(
+            observe(&mut gate, down_state("vpn_unreachable")),
+            Some(DownLog::Starting(unreachable.clone()))
+        );
+        // The state does not change, the time does.
+        gate.options.startup_grace = Duration::ZERO;
+        assert_eq!(
+            observe(&mut gate, down_state("vpn_unreachable")),
+            Some(DownLog::NotUpInTime(unreachable))
+        );
+        assert_eq!(observe(&mut gate, down_state("vpn_unreachable")), None);
+        assert_eq!(
+            observe(&mut gate, down_state("vpn_down")),
+            Some(DownLog::Down(Reason::new("vpn_down")))
+        );
+    }
+
+    #[test]
+    fn a_vpn_stuck_connecting_is_an_error_after_the_grace_period() {
+        let (mut gate, _dir) = test_gate();
+        assert_eq!(observe(&mut gate, VpnState::Connecting), None);
+        gate.options.startup_grace = Duration::ZERO;
+        assert_eq!(
+            observe(&mut gate, VpnState::Connecting),
+            Some(DownLog::NotUpInTime(Reason::new("vpn_connecting")))
+        );
+        assert_eq!(observe(&mut gate, VpnState::Connecting), None);
+    }
+
+    #[test]
+    fn a_vpn_that_was_up_or_cannot_start_is_an_error_at_once() {
+        let (mut gate, _dir) = test_gate();
+        let up = VpnState::Up {
+            provider: None,
+            public_ip: "203.0.113.9".to_owned(),
+            tunnel_ip: "10.0.0.2".to_owned(),
+            netns: None,
+        };
+        assert_eq!(observe(&mut gate, up), None);
+        assert_eq!(
+            observe(&mut gate, down_state("vpn_unreachable")),
+            Some(DownLog::Down(Reason::new("vpn_unreachable")))
+        );
+
+        let (mut gate, _dir) = test_gate();
+        assert_eq!(
+            observe(&mut gate, down_state("missing_tun")),
+            Some(DownLog::Down(Reason::new("missing_tun")))
+        );
+    }
+
+    /// Quiet is all the grace period is: the VPN blocks torrents and requests
+    /// from the first moment.
+    #[tokio::test]
+    #[cfg(target_os = "linux")]
+    async fn a_starting_vpn_still_blocks_everything() {
+        vpn::reset();
+        status::reset();
+        let (mut gate, _dir) = test_gate();
+        gate.initialize();
+        assert!(status::current().starting());
+        gate.poll().await;
+        let snapshot = status::current();
+        assert_eq!(snapshot.vpn, down_state("vpn_unreachable"));
+        assert!(snapshot.starting());
+        assert!(!vpn::proxy_ready());
+        assert!(vpn::blocking_message().is_some());
+        assert!(snapshot.torrent_blocking_reason().is_some());
+
+        gate.options.startup_grace = Duration::ZERO;
+        gate.poll().await;
+        assert!(!gate.starting);
+        status::reset();
+        vpn::reset();
     }
 
     #[test]

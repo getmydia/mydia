@@ -42,6 +42,7 @@ SourceAccountRecord hubRecord(
   String name,
   SourceKind kind, {
   bool kidProfile = false,
+  bool hidden = false,
 }) => SourceAccountRecord(
   account: ProviderAccount(
     id: id,
@@ -72,6 +73,7 @@ SourceAccountRecord hubRecord(
         presence: true,
       ),
   ],
+  serverLocks: {if (hidden) 'srv': SourceLock.hidden},
   addedAtMs: 0,
 );
 
@@ -84,8 +86,9 @@ ConnectionServer hubServer(
   bool locked = false,
   bool inAllServers = false,
   bool kidProfile = false,
+  bool hidden = false,
 }) => ConnectionServer(
-  record: hubRecord(id, name, kind, kidProfile: kidProfile),
+  record: hubRecord(id, name, kind, kidProfile: kidProfile, hidden: hidden),
   kind: kind,
   name: name,
   host: host,
@@ -100,13 +103,18 @@ ConnectionServer hubServer(
 /// built while tests are declared (a top-level `final`, a `main()` local, a
 /// parameter list) is minutes old by the time CI's single shared isolate
 /// runs the test, and its line no longer reads "5 minutes ago".
-ConnectionDevice hubDevice(String id, String name, String platform) =>
-    ConnectionDevice(
-      nodeId: id,
-      name: name,
-      platform: platform,
-      lastSyncedAt: DateTime.now().subtract(const Duration(minutes: 5)),
-    );
+ConnectionDevice hubDevice(
+  String id,
+  String name,
+  String platform, {
+  List<SharedLibrary> shares = const [],
+}) => ConnectionDevice(
+  nodeId: id,
+  name: name,
+  platform: platform,
+  lastSyncedAt: DateTime.now().subtract(const Duration(minutes: 5)),
+  sharedLibraries: shares,
+);
 
 ConnectionsOverview hubOverview({
   List<ConnectionServer> servers = const [],

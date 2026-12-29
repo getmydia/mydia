@@ -51,7 +51,7 @@ enum SettingsCategory {
   /// The sidebar label, which is also the category's root page title.
   String label(AppLocalizations l10n) => switch (this) {
     connections => l10n.connectionsTitle,
-    backup => l10n.backupSectionTitle,
+    backup => l10n.backupTitle,
     playback => l10n.settingsPlayback,
     appearance => l10n.settingsAppearanceSection,
     diagnostics => l10n.settingsDiagnostics,
@@ -62,7 +62,7 @@ enum SettingsCategory {
   /// opens with its own constellation.
   String? description(AppLocalizations l10n) => switch (this) {
     connections => null,
-    backup => l10n.settingsBackupDescription,
+    backup => l10n.settingsBackupSummary,
     playback => l10n.settingsPlaybackDescription,
     appearance => l10n.settingsAppearanceDescription,
     diagnostics => l10n.settingsDiagnosticsDescription,

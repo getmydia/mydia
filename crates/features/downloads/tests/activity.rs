@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 const TS: &str = "2026-08-18T21:01:36Z";
 
-async fn item(db: &mydia_db::Db, kind: &str) -> Uuid {
+pub(crate) async fn item(db: &mydia_db::Db, kind: &str) -> Uuid {
     let id = Uuid::new_v4();
     execute_all(
         db,
@@ -42,7 +42,12 @@ async fn episode(db: &mydia_db::Db, show: Uuid, n: i32) -> Uuid {
 
 /// A download row; `set` lists extra `column = TS` timestamps and
 /// `error_message` (any value given is written as text).
-async fn download(db: &mydia_db::Db, item: Option<Uuid>, episode: Option<Uuid>, set: &[&str]) {
+pub(crate) async fn download(
+    db: &mydia_db::Db,
+    item: Option<Uuid>,
+    episode: Option<Uuid>,
+    set: &[&str],
+) {
     let mut cols = vec![
         "id",
         "media_item_id",

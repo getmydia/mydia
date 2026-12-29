@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -14,6 +14,9 @@ const row = (over: Record<string, unknown>) => ({
   year: 1999,
   category: "movie",
   content_rating: "R",
+  vote_average: 8.2,
+  runtime: 136,
+  genres: ["Action", "Science Fiction"],
   monitored: true,
   poster_path: "/matrix.jpg",
   resolutions: ["720p", "1080p"],
@@ -224,6 +227,64 @@ test("poster_fields_preference_controls_card_fields", async () => {
   expect(within(cards[0]!).queryByText("Anime")).toBeNull();
 });
 
+test("extra_poster_fields_are_off_by_default", async () => {
+  stubApi(base());
+  renderApp("/movies");
+  const card = within((await findCards())[1]!);
+  for (const text of ["8.2", "2h 16m", "Action, Science Fiction", "Added Aug 18, 2026"]) {
+    expect(card.queryByText(text)).toBeNull();
+  }
+});
+
+test("extra_poster_fields_show_what_the_title_has", async () => {
+  const rows = [
+    row({ next_air_date: "2026-10-04" }),
+    row({ id: AKIRA, title: "Akira", vote_average: 0, runtime: null, genres: [], total_size: 0 }),
+  ];
+  stubApi(
+    base(
+      { poster_fields: ["rating", "runtime", "genres", "size", "next_airing", "added"] },
+      "admin",
+      {
+        "GET /api/v1/library/items": { body: page(rows) },
+      },
+    ),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  const full = within(cards[0]!);
+  for (const text of [
+    "8.2",
+    "2h 16m",
+    "8.0 GB",
+    "Action, Science Fiction",
+    "Airs Oct 4, 2026",
+    "Added Aug 18, 2026",
+  ]) {
+    expect(full.getByText(text)).toBeInTheDocument();
+  }
+  const bare = within(cards[1]!);
+  expect(bare.getByText("Added Aug 18, 2026")).toBeInTheDocument();
+  expect(bare.queryByTitle("Rating")).toBeNull();
+  expect(bare.queryByTitle("Runtime")).toBeNull();
+  expect(bare.queryByTitle("Size on disk")).toBeNull();
+  expect(bare.queryByText(/^Airs/)).toBeNull();
+});
+
+test("poster_menu_saves_an_extra_field", async () => {
+  const calls = stubApi(
+    base({}, "admin", { "PATCH /api/v1/accounts/me/preferences": { body: {} } }),
+  );
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Genres" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
+      poster_fields: ["playback", "quality", "status", "category", "year", "episodes", "genres"],
+    }),
+  );
+});
+
 test("list_view_shows_rows", async () => {
   stubApi(base());
   renderApp("/movies");
@@ -254,6 +315,83 @@ test("letter_jump_starts_at_letter_offset", async () => {
   fireEvent.click(within(bar).getByRole("link", { name: "M" }));
   await waitFor(() => expect(router.state.location.search).toMatchObject({ letter: "m" }));
   await waitFor(() => expect(itemCalls(calls).some((c) => c.path.includes("offset=1"))).toBe(true));
+});
+
+test("loading_more_rows_and_letter_jumps_keep_the_scroll_position", async () => {
+  // The bottom sentinel is visible once `reached` is set, as after scrolling to it.
+  let reached = false;
+  const observers = new Set<() => void>();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      check = () => {
+        if (reached) {
+          this.cb([{ isIntersecting: true }]);
+        }
+      };
+      constructor(private cb: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        observers.add(this.check);
+      }
+      disconnect() {
+        observers.delete(this.check);
+      }
+    },
+  );
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  // jsdom has no scrollIntoView.
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  onTestFinished(() => {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+  const TOTAL = 80;
+  stubApi(
+    base({}, "admin", {
+      "GET /api/v1/library/items": (call: Call) => {
+        const q = new URL(call.path, "http://x").searchParams;
+        const offset = Number(q.get("offset"));
+        const count = Math.min(Number(q.get("limit")), TOTAL - offset);
+        const rows = Array.from({ length: count }, (_, i) =>
+          row({ id: `movie-${offset + i}`, title: `Movie ${offset + i}` }),
+        );
+        return { body: page(rows, { total: TOTAL, letter_offsets: { a: 0, m: 60 } }) };
+      },
+    }),
+  );
+  const { router } = renderApp("/movies");
+  expect(await findCards()).toHaveLength(50);
+  scrollTo.mockClear();
+
+  reached = true;
+  for (const check of [...observers]) {
+    check();
+  }
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ shown: 80 }));
+  await waitFor(async () => expect(await findCards()).toHaveLength(80));
+  await waitFor(() => expect(router.state.status).toBe("idle"));
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  // A jump scrolls to the letter itself; the router must not scroll away from it.
+  // The second M is already cached, so its scroll runs before the router renders.
+  const bar = screen.getByRole("navigation", { name: "Jump to letter" });
+  for (const letter of ["M", "A", "M"]) {
+    scrollIntoView.mockClear();
+    fireEvent.click(within(bar).getByRole("link", { name: letter }));
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ letter: letter.toLowerCase() }),
+    );
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+    expect(scrollTo).not.toHaveBeenCalled();
+  }
+
+  // Another sort is another listing, which starts at the top.
+  fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+    target: { value: "year_desc" },
+  });
+  await waitFor(() => expect(scrollTo).toHaveBeenCalled());
 });
 
 test("select_all_failure_is_flashed", async () => {
@@ -589,4 +727,106 @@ test("batch_auto_search_reports_nothing_to_search_and_skipped_counts", async () 
   expect(
     calls.filter((c) => c.method === "POST" && c.path === "/api/v1/library/items/batch/search"),
   ).toHaveLength(3);
+});
+
+test("a_card_or_row_starts_selecting_with_itself_selected", async () => {
+  stubApi(base());
+  const { router } = renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(within(cards[0]!).getByRole("button", { name: "Select Akira" }));
+  expect(within(cards[0]!).getByRole("checkbox", { name: "Select Akira" })).toBeChecked();
+  expect(within(cards[1]!).getByRole("checkbox")).not.toBeChecked();
+  // The badges and the hover button make room for the selection.
+  expect(within(cards[1]!).queryByText("1080p")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Select (Akira|The Matrix)$/ })).toBeNull();
+
+  // Anywhere on the card toggles it, once.
+  fireEvent.click(within(cards[1]!).getByRole("heading"));
+  expect(within(cards[1]!).getByRole("checkbox")).toBeChecked();
+  fireEvent.click(within(cards[1]!).getByRole("link"));
+  expect(within(cards[1]!).getByRole("checkbox")).not.toBeChecked();
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  expect(within(cards[1]!).getByRole("checkbox")).toBeChecked();
+  expect(router.state.location.pathname).toBe("/movies");
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("radio", { name: "List" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Select The Matrix" }));
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+  fireEvent.click(screen.getByText("1988"));
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).toBeChecked();
+});
+
+test("a_viewer_who_cannot_edit_gets_no_hover_selection", async () => {
+  stubApi(base({}, "readonly"));
+  renderApp("/movies");
+  await findCards();
+  expect(screen.queryByRole("button", { name: "Select Akira" })).toBeNull();
+});
+
+test("batch_move_sends_the_selection_and_ends_it_once_items_move", async () => {
+  const batch = "/api/v1/library/items/batch/move";
+  const calls = stubApi(
+    base({}, "admin", {
+      [`POST ${batch}/targets`]: { body: { libraries: [{ id: "b", name: "Films B" }] } },
+      [`POST ${batch}/preview`]: {
+        body: { files: 2, bytes: 1024, hardlinked: 2, copied: 0, skipped: 0, examples: [] },
+      },
+      [`POST ${batch}`]: [
+        {
+          body: {
+            library: "Films B",
+            moving: 0,
+            refusals: [{ reason: "move_in_progress", count: 2 }],
+          },
+        },
+        { body: { library: "Films B", moving: 2, refusals: [] } },
+      ],
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  expect(screen.getByRole("button", { name: "Move to library" })).toBeDisabled();
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+
+  const move = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Move to library" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to library" });
+    expect(await within(dialog).findByText("2 hardlinked, 0 copied")).toBeInTheDocument();
+    fireEvent.submit(dialog.querySelector("form")!);
+  };
+  await move();
+  expect(
+    await screen.findByText("2 items were not moved: a move is already running."),
+  ).toBeInTheDocument();
+  // Nothing moved, so the selection stays for another try.
+  expect(within(cards[0]!).getByRole("checkbox")).toBeChecked();
+  await move();
+  expect(await screen.findByText("Moving 2 items to Films B")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(calls.filter((c) => c.path === batch).map((c) => c.body)).toEqual([
+    { ids: [AKIRA, MATRIX], library_path_id: "b" },
+    { ids: [AKIRA, MATRIX], library_path_id: "b" },
+  ]);
+});
+
+test("escape_closes_the_move_dialog_with_the_selection", async () => {
+  stubApi(
+    base({}, "admin", {
+      "POST /api/v1/library/items/batch/move/targets": { body: { libraries: [] } },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(within(cards[0]!).getByRole("button", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("button", { name: "Move to library" }));
+  expect(await screen.findByText("No other library can hold this.")).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(within(cards[0]!).getByRole("button", { name: "Select Akira" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

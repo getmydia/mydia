@@ -288,6 +288,13 @@ pub struct DownloadStatus {
     pub uploaded_session_only: bool,
     pub observed_at: Option<DateTime<Utc>>,
     pub categories: Vec<String>,
+    /// The torrent is seeding and the client has no limit that would ever stop
+    /// it. Only qBittorrent reports this.
+    #[serde(default)]
+    pub seeds_without_limit: bool,
+    /// Whether the torrent is private, when the client says.
+    #[serde(default)]
+    pub private: Option<bool>,
 }
 
 impl DownloadStatus {
@@ -315,6 +322,8 @@ impl DownloadStatus {
             uploaded_session_only: false,
             observed_at: None,
             categories: Vec::new(),
+            seeds_without_limit: false,
+            private: None,
         }
     }
 }
@@ -428,8 +437,41 @@ impl ClientConfig {
             download_directory: self.download_directory.clone(),
             incomplete_grace_minutes: Some(self.incomplete_grace_minutes),
             indexer_client: None,
+            other_client: None,
             built_in: self.built_in.clone(),
         }
+    }
+
+    /// Logs that the client's downloads could not be listed. The built-in
+    /// client refuses every call until the VPN is up, so while that is still
+    /// starting it is nothing to warn about.
+    pub(crate) fn log_failed_listing(&self, error: &crate::clients::ClientError) {
+        if self.refused_by_starting_vpn(error) {
+            tracing::debug!(
+                client = %self.name,
+                %error,
+                "Download client is waiting for the VPN to start"
+            );
+        } else {
+            tracing::warn!(
+                client = %self.name,
+                %error,
+                "Failed to list downloads from client"
+            );
+        }
+    }
+
+    /// Whether `error` is the built-in client's own refusal
+    /// ([`BuiltIn::guard`]) because of a VPN still starting. The VPN's state
+    /// alone does not tell: a call it let through can fail for another reason
+    /// just before the VPN restarts.
+    fn refused_by_starting_vpn(&self, error: &crate::clients::ClientError) -> bool {
+        self.built_in.as_ref().is_some_and(|built_in| {
+            built_in.vpn_status().starting()
+                && built_in
+                    .vpn_blocking_reason()
+                    .is_some_and(|reason| reason.describe() == error.message())
+        })
     }
 
     /// Whether this is the managed built-in torrent client
@@ -849,4 +891,50 @@ pub enum RetryKind {
     Import,
     /// Delete the row and grab the same release again.
     Regrab,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::time::{Duration, Instant};
+
+    use mydia_vpn::status::{StatusSnapshot, VpnState};
+
+    use super::*;
+    use crate::built_in::Runtime;
+    use crate::built_in::config::{BuiltInConfig, OtherClients, Section, SystemProbe};
+    use crate::built_in::engine::Credentials;
+    use crate::clients::ClientError;
+
+    #[test]
+    fn only_the_refusal_of_a_starting_vpn_is_expected() {
+        let status = StatusSnapshot {
+            vpn: VpnState::Connecting,
+            expected_up_by: Some(Instant::now() + Duration::from_mins(1)),
+            ..StatusSnapshot::default()
+        };
+        let built_in =
+            BuiltIn::new(mydia_events::EventBus::new(1)).with_vpn_status(move || status.clone());
+        let mut config = BuiltInConfig::from_section(
+            &Section::default(),
+            &HashMap::new(),
+            OtherClients::NONE,
+            None,
+            &SystemProbe {
+                rqbit_path: "rqbit".to_owned(),
+            },
+        );
+        config.tunnel = Some("tun0".to_owned());
+        built_in.put_runtime(Some(Runtime {
+            credentials: Credentials {
+                username: "mydia".to_owned(),
+                password: "secret".to_owned(),
+            },
+            config: std::sync::Arc::new(config),
+        }));
+        let client = built_in.client_config().unwrap();
+
+        assert!(client.refused_by_starting_vpn(&built_in.guard().unwrap_err()));
+        assert!(!client.refused_by_starting_vpn(&ClientError::api_error("HTTP 500")));
+    }
 }

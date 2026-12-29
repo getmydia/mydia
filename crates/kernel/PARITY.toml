@@ -127,13 +127,13 @@ evidence = [
     "mydia-net::integration::client::proxy_rules_bypass_and_category_switch",
     "mydia-server::features::tests::registers_every_phase_1_setting",
 ]
-notes = "proxy.url (MYDIA_PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. An unusable URL is logged and ignored, leaving requests direct, as Elixir."
+notes = "proxy.url (MYDIA_PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. Deviation: a declared (environment or YAML) URL that is unusable refuses to start, where Elixir logs it and connects directly; an unusable stored one is still logged and ignored."
 
 [[entry]]
 id = "config:server.guardian_secret_key"
 status = "verified"
 evidence = [
-    "mydia-server::integration::boot::boot_refuses_short_guardian_secret",
+    "mydia-server::integration::boot::boot_refuses_short_secrets",
     "mydia-accounts::integration::crypto::verifies_elixir_guardian_token",
 ]
 notes = "Boot refuses an unset key or one shorter than 32 characters after trimming (Elixir's production check); the raw, untrimmed bytes sign tokens."
@@ -142,11 +142,10 @@ notes = "Boot refuses an unset key or one shorter than 32 characters after trimm
 id = "config:server.host"
 status = "verified"
 evidence = [
-    "mydia-config::integration::bootstrap::defaults_match_elixir",
-    "mydia-config::integration::bootstrap::server_defaults_type",
     "mydia-config::sections::tests::listen_ip_reads_phx_ip_like_runtime_exs",
+    "mydia-server::integration::settings_api::listener_settings_are_read_only_and_ignore_stored_rows",
 ]
-notes = "The schema field and HOST env; the TCP listener binds on PHX_IP like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot)."
+notes = "The TCP listener binds on LISTEN_ADDRESS, or its deprecated name PHX_IP, like config/runtime.exs (unset or 0.0.0.0 -> IPv4 wildcard, :: -> IPv6 wildcard, otherwise a dotted IPv4 address; an invalid value fails boot). Deviation: Elixir's schema field, which nothing there binds, is dropped. The setting shows that address read-only, and HOST, server.host in the YAML file and a stored row are ignored."
 
 [[entry]]
 id = "config:server.port"
@@ -154,7 +153,9 @@ status = "verified"
 evidence = [
     "mydia-config::integration::bootstrap::defaults_match_elixir",
     "mydia-config::integration::bootstrap::invalid_port_names_key_and_source",
+    "mydia-server::integration::settings_api::listener_settings_are_read_only_and_ignore_stored_rows",
 ]
+notes = "Deviation: read-only in the admin UI and the API, and a stored row is ignored. Elixir stores one that never moves the listener."
 
 [[entry]]
 id = "config:server.secret_key_base"

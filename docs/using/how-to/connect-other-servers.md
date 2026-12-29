@@ -15,16 +15,15 @@ switcher, and you can move between them at any time.
 - Use the desktop or mobile app. The web player at `/player` cannot add
   these servers.
 - You do not need a Mydia server. If the player opens on the Mydia login
-  screen, tap **Connect another server instead**.
+  screen, tap **I don't have a Mydia server**.
 
 ## Add a server
 
-Open **Add a server** in any of these ways:
+Open **Add media** in any of these ways:
 
-- **Add server** in the source switcher.
-- Settings, **Plex, Jellyfin and Stash** (under Other servers), then
-  **Add server**.
-- **Connect another server instead** on the login screen.
+- **Add media** in the source switcher.
+- Settings, **Servers & devices**, then **Add media**.
+- **I don't have a Mydia server** on the login screen.
 
 Then pick the kind of server.
 
@@ -63,17 +62,47 @@ Servers other Plex users share with you can be added too.
 
 ## Switch Plex Home users
 
-If your Plex account has Home users, open Settings, **Plex, Jellyfin and
-Stash**, find the Plex account and choose **Switch user**. A user protected
+If your Plex account has Home users, open Settings, **Servers & devices**,
+open the Plex account and choose **Switch user**. A user protected
 by a PIN is asked for it every time; the player never stores it. Each user
 sees the servers Plex shares with them.
 
 ## Manage or remove servers
 
-Settings, **Plex, Jellyfin and Stash** lists every account you have added,
-with its servers. From there you can add or remove servers, sign in again,
-or remove the account. Removing an account only forgets it on this device.
+Settings, **Servers & devices** lists every server you have added, under
+**Media servers**. Open one to see its servers. From there you can add or
+remove servers, sign in again, or remove the account. Removing an account only forgets it on this device.
 Nothing changes on the server.
+
+## Servers, folders and your other players
+
+**Servers & devices** has three parts, which keep your watch progress in
+different places:
+
+| Part | What it is | Where progress is kept |
+| --- | --- | --- |
+| **Media servers** | Mydia, Plex, Jellyfin and Stash hold the library and stream it | On the server, so it follows you to every device you sign in on |
+| **Folders & network shares** | Local folders, SMB, WebDAV and S3 storage that Mydia Player organizes itself (experimental) | On this device, unless you link your other players or they use the same backup |
+| **Your other players** | Mydia Player on your other devices | Shared between linked players, for folders and network shares only |
+
+You do not need to link players to keep progress in step on a media server.
+
+### Link another player
+
+1. On one device, open Settings, **Servers & devices** and choose **Show code** under **Link another Mydia Player**.
+2. On the other device, open the same screen, choose **Enter code** and type the code or scan the QR code.
+
+Linked players:
+
+- browse and stream each other's folders and network shares, while the device
+  that has them is on with Mydia Player open. The videos are not
+  copied, only the library's name and file list, and a hidden library is
+  never shared.
+- share watch progress and match fixes for those files.
+- can control what plays on each other.
+
+To stop, choose **Unlink this device**, or **Unlink player** in another
+player's menu.
 
 ## What works
 
@@ -86,11 +115,13 @@ Nothing changes on the server.
 - Playback, with your position saved back to the server as you watch.
 - Watched status: an item is marked watched on the server once you reach
   90%.
+- Downloads for offline viewing, in the original quality.
+- Casting to Chromecast and DLNA devices. The TV fetches the video from the
+  server itself, so it must be able to reach it. Casting to another Mydia
+  player does not work for these servers.
 
 ## What doesn't work yet
 
-- Downloads for offline viewing.
-- Casting to another device.
 - Mydia's [remote access](remote-access.md). The player connects to these
   servers directly, trying the local address first, then remote ones, then
   Plex's relay for Plex. A server the player cannot reach directly will not

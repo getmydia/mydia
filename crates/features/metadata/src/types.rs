@@ -399,8 +399,9 @@ pub struct MediaMetadata {
     pub schema_version: u32,
 }
 
-/// `MediaMetadata.schema_version/0`.
-pub const SCHEMA_VERSION: u32 = 3;
+/// `MediaMetadata.schema_version/0`, one past Elixir's 3: version 4 gives a
+/// TVDB show its TMDB score.
+pub const SCHEMA_VERSION: u32 = 4;
 
 impl MediaMetadata {
     /// `MediaMetadata.from_api_response/3` on a TMDB details response (or a

@@ -6,11 +6,11 @@ import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
-import { ShowStatusBadge } from "../library/PosterCard";
-import { RAIL_CARD_FLUID } from "../library/Rails";
+import { formatRuntime, ShowStatusBadge } from "../library/PosterCard";
+import { PosterRail, RAIL_CARD_FLUID } from "../library/Rails";
 import { formatDate } from "../library/SeasonList";
 import { SHOW_STATUS } from "../library/showStatus";
-import { CastPerson } from "./CastPerson";
+import { CastPerson, HEADSHOT_POP } from "./CastPerson";
 import type { PersonStub } from "./PersonModal";
 import { TrailerPlayer } from "./TrailerPlayer";
 import type { IgnoreControls } from "./titles";
@@ -194,31 +194,11 @@ export function GridSkeleton({
   );
 }
 
-/** `poster_rail/1`: the horizontal scroller every poster rail sits in. */
-export function PosterRail({
-  id,
-  children,
-  ...rest
-}: { id: string; children: ReactNode } & Record<string, unknown>) {
-  return (
-    <div className="@container">
-      <div
-        id={id}
-        data-scroll-rail
-        className="-mx-3 -mt-3 -mb-1 flex snap-x scroll-px-3 gap-3 overflow-x-auto scroll-smooth p-3"
-        {...rest}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** `poster_card_rail_skeleton/1`. */
 export function RailSkeleton({ id, count = 10 }: { id: string; count?: number }) {
   const t = useT();
   return (
-    <PosterRail id={id} role="status" aria-label={t("Loading titles")}>
+    <PosterRail id={id} role="status" label={t("Loading titles")}>
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder skeletons; the position is their only identity
         <div key={i} data-skeleton-card className="w-36 flex-shrink-0">
@@ -500,24 +480,6 @@ export function FoldingRailHeading({
   );
 }
 
-function formatRuntime(
-  t: ReturnType<typeof useT>,
-  minutes: number | null | undefined,
-): string | null {
-  if (!minutes || minutes <= 0) {
-    return null;
-  }
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours > 0 && mins > 0) {
-    return t.pt("runtime", "%{hours}h %{mins}m", { hours, mins });
-  }
-  if (hours > 0) {
-    return t.pt("runtime", "%{hours}h", { hours });
-  }
-  return t.pt("runtime", "%{mins}m", { mins });
-}
-
 /**
  * `TrendingDetailModal`: the Discover detail popup with the item's metadata,
  * artwork, cast, trailer links and the same add/request actions as its card.
@@ -530,6 +492,7 @@ export function DiscoverDetailModal({
   actions,
   ignore,
   extraActions,
+  replaceActions = false,
   recommendations,
   onSelect,
   onOpenPerson,
@@ -543,6 +506,8 @@ export function DiscoverDetailModal({
   ignore?: IgnoreControls;
   /** Buttons after the add and ignore ones, for the list the title was opened from. */
   extraActions?: ReactNode;
+  /** Whether `extraActions` stand in for the add and ignore buttons (`TrendingDetailModal`'s `:actions` slot). */
+  replaceActions?: boolean;
   recommendations: Item[];
   /** Moves the dialog on to a recommended title. */
   onSelect: (item: Item) => void;
@@ -657,16 +622,18 @@ export function DiscoverDetailModal({
                 id="trending-detail-modal-actions"
                 className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto"
               >
-                <ItemActions
-                  item={item}
-                  actions={actions}
-                  ignored={ignored}
-                  onUnignore={() => ignore?.onUnignore(item)}
-                  unignoreId="detail-unignore"
-                  className=""
-                  large
-                />
-                {ignore && !item.library_item_id && !ignored && (
+                {!replaceActions && (
+                  <ItemActions
+                    item={item}
+                    actions={actions}
+                    ignored={ignored}
+                    onUnignore={() => ignore?.onUnignore(item)}
+                    unignoreId="detail-unignore"
+                    className=""
+                    large
+                  />
+                )}
+                {!replaceActions && ignore && !item.library_item_id && !ignored && (
                   <button
                     id="detail-ignore"
                     type="button"
@@ -855,7 +822,7 @@ export function PeopleResults({
   return (
     <div
       id="discover-people-results"
-      className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8"
+      className="grid grid-cols-3 gap-x-4 gap-y-10 pt-4 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8"
     >
       {people.map((person) => {
         const knownFor =
@@ -879,10 +846,12 @@ export function PeopleResults({
                 src={profileUrl(person.profile_path) ?? undefined}
                 alt={person.name}
                 loading="lazy"
-                className="mx-auto mb-2 h-20 w-20 rounded-full object-cover transition group-hover:ring-2 group-hover:ring-primary md:h-24 md:w-24"
+                className={`mx-auto mb-2 h-20 w-20 rounded-full object-cover md:h-24 md:w-24 ${HEADSHOT_POP}`}
               />
             ) : (
-              <div className="mx-auto mb-2 flex h-20 w-20 items-center justify-center rounded-full bg-base-300 transition group-hover:ring-2 group-hover:ring-primary md:h-24 md:w-24">
+              <div
+                className={`mx-auto mb-2 flex h-20 w-20 items-center justify-center rounded-full bg-base-300 md:h-24 md:w-24 ${HEADSHOT_POP}`}
+              >
                 <HeroIcon name="user" className="h-10 w-10 text-base-content/30" />
               </div>
             )}

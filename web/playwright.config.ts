@@ -30,6 +30,9 @@ const relayPort = process.env.MYDIA_E2E_RELAY_PORT;
 
 export default defineConfig({
   testDir: "./e2e",
+  // On a pull request Playwright would fetch the base commit from GitHub, for a
+  // diff only its HTML report shows.
+  captureGitInfo: { commit: false, diff: false },
   // One server and one database: `setup` creates the admin, `seed` loads the
   // library fixture into MYDIA_E2E_DB, then `app` runs signed in as the
   // admin, one test at a time.
@@ -48,8 +51,13 @@ export default defineConfig({
   reporter: [["list"], ["junit", { outputFile: "test-results/junit.xml" }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    // Escape hatch for hosts where the downloaded browser cannot run (NixOS).
-    launchOptions: { executablePath: process.env.MYDIA_E2E_CHROMIUM || undefined },
+    launchOptions: {
+      // Escape hatch for hosts where the downloaded browser cannot run (NixOS).
+      executablePath: process.env.MYDIA_E2E_CHROMIUM || undefined,
+      // The pages show posters from TMDB and TVDB: the browser finds no host but
+      // this machine, so a run never asks them.
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+    },
   },
   webServer: [
     {
@@ -69,13 +77,15 @@ export default defineConfig({
         PORT: port,
         HOST: "127.0.0.1",
         DATABASE_PATH: process.env.MYDIA_E2E_DB ?? "",
-        GUARDIAN_SECRET_KEY: "e2e-secret-key-that-is-at-least-32-chars",
-        SECRET_KEY_BASE: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
+        JWT_SECRET_KEY: "e2e-secret-key-that-is-at-least-32-chars",
+        SECRET_KEY: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
         // Server state (the p2p keypair, the relay cache) goes to the temp dir,
         // never `priv/data` under the repo, and no p2p node reaches the network.
         MYDIA_DATA_DIR: dirname(process.env.MYDIA_E2E_DB ?? tmpdir()),
         ENABLE_REMOTE_ACCESS: "false",
         METADATA_RELAY_URL: `http://127.0.0.1:${relayPort}`,
+        // On a machine without fpcalc the server would download it from GitHub.
+        MYDIA_TOOLS_AUTO_PROVISION: "false",
       },
     },
   ],

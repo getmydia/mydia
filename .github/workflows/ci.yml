@@ -220,6 +220,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./scripts/tests/ci-android-stamp-test.sh
 
+      - name: Assert when a release moves the floating image tags
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/release-float-tags-test.sh
+
+      - name: Assert a release reaches nobody before it is published
+        if: ${{ !cancelled() }}
+        run: ./scripts/tests/release-publish-order-test.sh
+
       # Here and not in the server's lint job, which a change to player/ skips:
       # the budget covers the player's and the plugins' crates too.
       - name: No new oversized Rust functions
@@ -310,7 +318,7 @@ jobs:
 
       - name: Docs / Build documentation in strict mode
         if: ${{ !cancelled() && needs.changes.outputs.docs == 'true' }}
-        run: uv run --project docs mkdocs build --strict
+        run: scripts/ci/offline.sh uv run --project docs mkdocs build --strict
 
       - name: Docs / Check for em dashes in published prose
         if: ${{ !cancelled() && needs.changes.outputs.docs == 'true' }}
@@ -345,7 +353,7 @@ jobs:
       - name: Site / Test
         if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
         working-directory: site
-        run: npm test
+        run: ../scripts/ci/offline.sh npm test
 
       # astro build type-checks every page and renders the whole site. It is
       # the substantive signal here: site/ has one test file against 23 source
@@ -354,7 +362,7 @@ jobs:
       - name: Site / Build
         if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
         working-directory: site
-        run: npm run build
+        run: ../scripts/ci/offline.sh npm run build
 
       - name: Site / Check SEO
         if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
@@ -419,7 +427,7 @@ jobs:
       - name: Appcast / Test the dev build index publisher
         if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
         working-directory: scripts/appcast
-        run: ../dev-builds/publish-test.sh
+        run: ../ci/offline.sh ../dev-builds/publish-test.sh
 
       - name: Appcast / Install dependencies
         if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
@@ -429,7 +437,7 @@ jobs:
       - name: Appcast / Run tests
         if: ${{ !cancelled() && needs.changes.outputs.appcast == 'true' }}
         working-directory: scripts/appcast
-        run: npm test
+        run: ../ci/offline.sh npm test
 
       # player/flatpak/test/ holds four script tests and nothing ran any of
       # them, which is how the publish.sh skeleton bug reached v0.13.1. This one
@@ -459,10 +467,11 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
         run: desktop-file-validate player/flatpak/dev.mydia.player.desktop
 
-      # appstreamcli only checks that each screenshot URL answers today. The
-      # ones on mydia.dev stopped answering when the site moved its images,
-      # which failed this job on every branch at once. Serving them from this
-      # repo moves that failure to the change that deletes or renames the file.
+      # The screenshots on mydia.dev stopped answering when the site moved its
+      # images, which failed this job on every branch at once. Serving them from
+      # this repo moves that failure to the change that deletes or renames the
+      # file. The validation below stays offline (--no-net): downloading them
+      # failed the job whenever their server had a bad moment.
       - name: Flatpak / Check the screenshots come from this repo
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
         # An XML parser, so an <image> carrying attributes (type="source",
@@ -491,7 +500,7 @@ jobs:
 
       - name: Flatpak / Validate AppStream metainfo
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
-        run: appstreamcli validate --explain player/flatpak/dev.mydia.player.metainfo.xml
+        run: scripts/ci/offline.sh appstreamcli validate --no-net --explain player/flatpak/dev.mydia.player.metainfo.xml
 
       - name: Flatpak / Validate finish-args
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}

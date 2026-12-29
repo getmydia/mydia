@@ -117,6 +117,7 @@ class CollectionAutoSync {
             manager: manager,
             queue: manager.getActiveDownloads(),
             metadataFor: summaryDownloadMetadata,
+            syncKey: entry.key,
           );
           totalQueued += result.totalQueued;
 

@@ -48,6 +48,7 @@ use mydia_indexers::settings::CARDIGANN_ENGINE;
 use mydia_net::NetworkMeter;
 use mydia_net::gate::AddressPolicy;
 use mydia_settings::Settings;
+use mydia_system::hooks::IndexerMetricsSource as _;
 use sea_orm::{
     ActiveModelTrait as _, ConnectionTrait as _, EntityTrait as _, Set, TransactionTrait as _,
 };
@@ -433,6 +434,18 @@ impl Bench {
             .await
             .unwrap()
     }
+}
+
+/// `(engine, kind, outcome, calls)` of every indexer call the metrics count.
+fn counted(service: &IndexersService) -> Vec<(String, String, String, u64)> {
+    let calls = service.indexer_calls();
+    let durations: u64 = calls.durations.values().map(|series| series.count).sum();
+    assert_eq!(durations, calls.totals.values().sum::<u64>());
+    calls
+        .totals
+        .into_iter()
+        .map(|((labels, outcome), count)| (labels.engine, labels.kind, outcome, count))
+        .collect()
 }
 
 async fn save(env: &Env, config: &ConfigHandle, events: &EventBus, engine: &str) {
@@ -1190,9 +1203,7 @@ async fn an_upgrade_offline_keeps_the_old_file() {
         ("MYDIA_DATA_DIR", data_dir),
     ];
     let bench = Bench::new(Backend::Sqlite, &vars).await;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
+    let base = format!("http://{}", mydia_core::test_support::refused_addr());
     let bench = bench.with_artifact(artifact(&base, "0".repeat(64)));
     let engines = &bench.engines;
     engines.start();
@@ -1324,6 +1335,22 @@ async fn searches_and_probes_use_the_active_engine() {
         assert!(health.success, "{health:?}");
         assert_eq!(health.message, "Search parsed no rows");
         assert_eq!(health.network_ms, Some(420));
+        // A probe counts apart from searches, by the health it found.
+        assert_eq!(
+            counted(&service),
+            [
+                ("prowlarr", "health", "degraded", 1),
+                ("prowlarr", "search", "ok", 1),
+            ]
+            .map(|(engine, kind, outcome, count)| {
+                (
+                    engine.to_owned(),
+                    kind.to_owned(),
+                    outcome.to_owned(),
+                    count,
+                )
+            })
+        );
 
         let seen = seen.lock().unwrap().clone();
         assert_eq!(seen.len(), 2);
@@ -1490,9 +1517,19 @@ async fn a_deadline_is_recorded_for_the_engine_that_ran() {
             deadline_ms: 300,
             ..SearchAllOptions::default()
         };
-        let found = bench.service().search_all("harbor", &opts).await.unwrap();
+        let service = bench.service();
+        let found = service.search_all("harbor", &opts).await.unwrap();
         assert_eq!(found.indexer_errors.len(), 1);
         assert_eq!(found.indexer_errors[0].error_type, "deadline");
+        assert_eq!(
+            counted(&service),
+            [(
+                kind.to_owned(),
+                "search".to_owned(),
+                "deadline".to_owned(),
+                1
+            )]
+        );
         let events = bench.search_events().await;
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].outcome, "deadline");

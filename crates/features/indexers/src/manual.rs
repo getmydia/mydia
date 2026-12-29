@@ -690,6 +690,8 @@ struct ManualSearchStream {
     file_choice: bool,
     cardigann: Option<CardigannHealth>,
     known_results: Vec<SearchResult>,
+    /// Whether the caller may grab a release, and so gets its links.
+    links: bool,
     tx: mpsc::Sender<Result<Bytes, Infallible>>,
 }
 
@@ -782,6 +784,7 @@ pub async fn manual_search_stream(
         file_choice,
         cardigann,
         known_results: request.known_results,
+        links: principal.can_edit_media(),
         tx,
     };
     tokio::spawn(stream.run());
@@ -814,6 +817,7 @@ impl ManualSearchStream {
             file_choice,
             cardigann,
             known_results,
+            links,
             tx,
         } = self;
         let (notice_tx, mut notice_rx) = mpsc::unbounded_channel::<SearchNotice>();
@@ -838,14 +842,19 @@ impl ManualSearchStream {
         };
         let consume = async move {
             let retrying = !known_results.is_empty();
+            // A result found again replaces its known row, which for a caller
+            // who gets no links names the link by its id.
+            let pool_key = |result: &SearchResult| {
+                let link = if links {
+                    result.download_url.clone()
+                } else {
+                    result.withheld_id()
+                };
+                (link, result.indexer.clone())
+            };
             let mut raw_pool: BTreeMap<(String, String), SearchResult> = known_results
                 .into_iter()
-                .map(|result| {
-                    (
-                        (result.download_url.clone(), result.indexer.clone()),
-                        result,
-                    )
-                })
+                .map(|result| (pool_key(&result), result))
                 .collect();
             let mut builder = ManualRowBuilder {
                 state: &state,
@@ -857,6 +866,7 @@ impl ManualSearchStream {
                 caps: &caps,
                 attempts: HashMap::new(),
                 checked: HashSet::new(),
+                links,
             };
             while let Some(notice) = notice_rx.recv().await {
                 match notice {
@@ -879,10 +889,7 @@ impl ManualSearchStream {
                     }
                     SearchNotice::Indexer(progress) => {
                         for result in &progress.results {
-                            raw_pool.insert(
-                                (result.download_url.clone(), result.indexer.clone()),
-                                result.clone(),
-                            );
+                            raw_pool.insert(pool_key(result), result.clone());
                         }
                         let results = builder.streaming_rows(&raw_pool).await;
                         let event = ManualSearchEvent::IndexerResult {
@@ -983,6 +990,7 @@ struct ManualRowBuilder<'a> {
     caps: &'a HashMap<String, (i64, i64)>,
     attempts: HashMap<String, PriorAttempt>,
     checked: HashSet<String>,
+    links: bool,
 }
 
 impl ManualRowBuilder<'_> {
@@ -1012,13 +1020,23 @@ impl ManualRowBuilder<'_> {
             ranking::rank_and_dedupe(pool, self.query, self.min_seeders, self.max_results, true);
         self.ensure_attempts(&deduped).await;
         let ranked = rank_manual(deduped, self.ranking_options);
-        annotate_results(ranked, self.caps, &self.attempts)
+        self.annotate(ranked)
+    }
+
+    fn annotate(&self, ranked: Vec<RankedResult>) -> Vec<ManualSearchResult> {
+        let mut rows = annotate_results(ranked, self.caps, &self.attempts);
+        if !self.links {
+            for row in &mut rows {
+                row.result.withhold_links();
+            }
+        }
+        rows
     }
 
     async fn final_rows(&mut self, results: &[SearchResult]) -> Vec<ManualSearchResult> {
         self.ensure_attempts(results).await;
         let ranked = rank_manual(results.to_vec(), self.ranking_options);
-        annotate_results(ranked, self.caps, &self.attempts)
+        self.annotate(ranked)
     }
 }
 
@@ -1124,6 +1142,14 @@ fn grab_hook(
     })
 }
 
+fn is_download_link(url: &str) -> bool {
+    url.trim().split_once(':').is_some_and(|(scheme, _)| {
+        ["http", "https", "magnet"]
+            .iter()
+            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    })
+}
+
 /// The release and its validated target.
 async fn grab_input(
     state: &AppState,
@@ -1132,6 +1158,12 @@ async fn grab_input(
 ) -> Result<ManualGrabInput, crate::error::IndexerError> {
     if request.result.download_url.trim().is_empty() {
         return Err(invalid("download_url is required"));
+    }
+    // A client reads anything else as a path on its own host.
+    if !is_download_link(&request.result.download_url) {
+        return Err(invalid(
+            "download_url must be an http, https or magnet link",
+        ));
     }
     if let Some(season_number) = request.season_number
         && season_number < 0

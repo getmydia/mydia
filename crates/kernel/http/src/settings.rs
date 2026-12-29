@@ -10,10 +10,15 @@ pub fn kernel_settings() -> Vec<SettingDef> {
     vec![
         SettingDef::new("server.port", "server", "Port", SettingKind::Int)
             .env(&["PORT"])
-            .default("4000"),
+            .default("4000")
+            .read_only(),
+        // The address the listener binds (`mydia_config::listen_ip`), which
+        // only the environment sets.
         SettingDef::new("server.host", "server", "Host", SettingKind::String)
-            .env(&["HOST"])
-            .default("0.0.0.0"),
+            .env(&["LISTEN_ADDRESS", "PHX_IP"])
+            .default("0.0.0.0")
+            .read_only()
+            .env_only(),
         SettingDef::new(
             "server.url_scheme",
             "server",

@@ -223,18 +223,17 @@ impl PluginsService {
         Ok(instance)
     }
 
-    /// Runs one instance's schedule now, in the background: a run can take up
-    /// to a minute. Works for declared instances too.
+    /// Runs one instance's schedule now, in the background, as a scheduled run
+    /// does: a run can take up to a minute. Works for declared instances too.
     pub async fn start_instance_sync(&self, slug: &str, id: Uuid) -> Result<(), PluginError> {
-        instances::get_in_slug(&self.db, slug, id)
+        let instance = instances::get_in_slug(&self.db, slug, id)
             .await?
             .ok_or_else(|| PluginError::not_found("instance not found"))?;
         let service = self.clone();
         let slug = slug.to_owned();
         tokio::spawn(async move {
-            if let Err(error) = service.invoke_plugin_schedule(&slug, id).await {
-                tracing::warn!(%slug, instance = %id, %error, "plugin instance sync failed");
-            }
+            let now = service.clock.now();
+            service.run_instance_schedule(&slug, &instance, now).await;
         });
         Ok(())
     }

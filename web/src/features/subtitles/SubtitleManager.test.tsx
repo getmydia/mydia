@@ -96,7 +96,7 @@ function base(extra: Record<string, unknown> = {}, role: "admin" | "readonly" = 
   } as Parameters<typeof stubApi>[0];
 }
 
-const tracksPath = `GET /api/player/v1/subtitles/file/${FILE}`;
+const tracksPath = `GET /api/v1/subtitles/files/${FILE}/tracks`;
 
 async function openManage() {
   await screen.findByRole("heading", { level: 1, name: "Film" });
@@ -354,4 +354,19 @@ test("subtitle_manage_is_read_only_for_a_readonly_role", async () => {
   expect(document.getElementById(`subtitle-offset-form-${FILE}-1`)).toBeNull();
   expect(document.getElementById(`resync-subtitle-${FILE}-1`)).toBeNull();
   expect(document.getElementById(`delete-subtitle-${FILE}-1`)).toBeNull();
+});
+
+test("a_failed_track_list_is_not_shown_as_no_subtitles", async () => {
+  stubApi(
+    base({
+      [tracksPath]: {
+        status: 404,
+        body: { error: { code: "not_found", message: "Media file not found" } },
+      },
+    }),
+  );
+  renderApp(`/movies/${MOVIE}`);
+  const modal = await openManage();
+  expect(await within(modal).findByRole("alert")).toHaveTextContent("Media file not found");
+  expect(within(modal).queryByText("No subtitle tracks for this file yet.")).toBeNull();
 });

@@ -16,13 +16,13 @@ Use that name exactly. Mydia reads the title and year straight out of the filena
 
 ## Step 2: Trigger a Library Scan
 
-Open Mydia in your browser and click **Import Files** on the dashboard, the page the guided setup ended on. Your **Movies** library tab is already selected.
+Open Mydia in your browser and click **Import Files** on the dashboard, the page the guided setup ended on. Your **movies** library tab is already selected.
 
 Click **Start scan**. Mydia scans the folder and searches for a metadata match for anything it finds, with **Automatically import confident matches in this run** checked by default.
 
 ## Step 3: Watch It Get Matched and Imported
 
-Because the filename parsed cleanly, the match is confident, and automatic import is on, Mydia imports it on its own once the scan finishes -- there is nothing left to review for this file.
+Because the filename parsed cleanly, the match is confident, and automatic import is on, Mydia imports it on its own once the scan finishes -- there is nothing left to review for this file. **Imported automatically** on the same page lists it.
 
 ## Step 4: See the Result
 

@@ -127,6 +127,14 @@ class FakeDownloadJobService implements DownloadJobService {
   DownloadJobStatus status;
   Exception? statusError;
   String downloadUrl;
+
+  /// What prepares and polls answer once the job was cancelled, the way a
+  /// server that dropped the old job makes a new one. Null keeps [status].
+  DownloadJobStatus? statusAfterCancel;
+
+  /// When set, every prepare waits for it, like a slow server.
+  Completer<void>? prepareGate;
+
   int prepareCount = 0;
   int cancelCount = 0;
 
@@ -156,6 +164,7 @@ class FakeDownloadJobService implements DownloadJobService {
     required String resolution,
   }) async {
     prepareCount++;
+    await prepareGate?.future;
     final error = statusError;
     if (error != null) throw error;
     return status;
@@ -164,6 +173,7 @@ class FakeDownloadJobService implements DownloadJobService {
   @override
   Future<void> cancelJob(String jobId) async {
     cancelCount++;
+    status = statusAfterCancel ?? status;
   }
 
   @override
@@ -377,6 +387,7 @@ Future<DownloadHarness> makeHarness({
   DownloadJobStatus? jobStatus,
   bool attachResolver = true,
   List<DownloadTask> seedTasks = const [],
+  int? Function()? freeSpace,
 }) async {
   final hiveDir = await Directory.systemTemp.createTemp('mydia_hive_');
   final downloadDir = await Directory.systemTemp.createTemp('mydia_dl_');
@@ -404,6 +415,8 @@ Future<DownloadHarness> makeHarness({
     httpAdapter: adapter,
     downloadDirectory: () async => downloadDir.path,
     clock: clock.call,
+    // Unknown by default, so the machine's own disk never decides a test.
+    freeSpace: (_) => freeSpace?.call(),
   );
   service.setDatabase(database);
   final resolver = FakeResolver((task) {

@@ -71,9 +71,19 @@ fn has_traversal(value: &str) -> bool {
     value.split('/').any(|part| part == "..")
 }
 
-fn remote_prefix_specific(value: &str) -> bool {
-    let segments = value.split('/').filter(|part| !part.is_empty()).count();
-    segments >= 2
+/// Whether the prefix is only a root (`/`, or `D:/` on Windows), which would
+/// match every path the client reports. Elixir also refused a single folder,
+/// but `/downloads` is where most containers put their downloads. A Windows
+/// share (`//nas/share`) is a folder here; `/.` is still the root.
+fn is_root(value: &str) -> bool {
+    let mut folders = value
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".");
+    match (folders.next(), folders.next()) {
+        (None, _) => true,
+        (Some(only), None) => cfg!(windows) && only.len() == 2 && only.ends_with(':'),
+        _ => false,
+    }
 }
 
 fn validate_prefixes(remote: &str, local: &str) -> Result<(), DownloadsError> {
@@ -95,9 +105,9 @@ fn validate_prefixes(remote: &str, local: &str) -> Result<(), DownloadsError> {
             )));
         }
     }
-    if !remote_prefix_specific(remote) {
+    if is_root(remote) {
         return Err(DownloadsError::invalid(
-            "remote_prefix must be at least two path segments deep (e.g. /downloads/complete)",
+            "remote_prefix must be a folder, not the filesystem root (e.g. /downloads)",
         ));
     }
     if remote == local {
@@ -188,10 +198,10 @@ fn cast_declared_mapping(
         if has_traversal(value) {
             errors.push(("remote_prefix", "must not contain '..' segments".to_owned()));
         }
-        if !remote_prefix_specific(value) {
+        if is_root(value) {
             errors.push((
                 "remote_prefix",
-                "must be at least two path segments deep (e.g. /downloads/complete)".to_owned(),
+                "must be a folder, not the filesystem root (e.g. /downloads)".to_owned(),
             ));
         }
     }
@@ -597,9 +607,15 @@ impl Downloads {
         let rows = self
             .list_path_mapping_mismatches_under_prefix(remote_prefix)
             .await?;
-        let count = rows.len();
+        let mut count = 0;
         for row in rows {
-            let _ = self.requeue_import(row).await;
+            let id = row.id.0;
+            match self.requeue_import(row).await {
+                Ok(_) => count += 1,
+                Err(error) => {
+                    tracing::warn!(download_id = %id, %error, "Could not retry the import");
+                }
+            }
         }
         Ok(count)
     }
@@ -902,7 +918,8 @@ mod tests {
             "/downloads/complete"
         );
         assert!(validate_prefixes("/downloads/complete", "/data").is_ok());
-        assert!(validate_prefixes("/downloads", "/data").is_err());
+        assert!(validate_prefixes("/downloads", "/data").is_ok());
+        assert!(validate_prefixes("/", "/data").is_err());
         assert!(validate_prefixes("/downloads/complete", "/downloads/complete").is_err());
         assert!(validate_prefixes("/downloads/../etc", "/data").is_err());
         assert!(validate_prefixes("downloads/complete", "/data").is_err());
@@ -974,6 +991,13 @@ tmpfs /tmp tmpfs rw 0 0
             apply_mapping("/downloads/complete/Movie.mkv", "/downloads/complete", "/"),
             "/Movie.mkv"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_share_can_be_mapped_but_not_a_drive() {
+        assert!(validate_prefixes("//nas/share", "D:/media").is_ok());
+        assert!(validate_prefixes("E:/", "D:/media").is_err());
     }
 
     /// A Windows local prefix (typed with backslashes) is stored with `/`

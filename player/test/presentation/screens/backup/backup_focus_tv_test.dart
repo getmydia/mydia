@@ -1,5 +1,5 @@
 // On a television the backup controls are reached with the D-pad alone:
-// DOWN from the control above Backup & sync lands on its switch, and on the
+// DOWN from the control above Backup lands on its switch, and on the
 // restore summary focus starts on Back (a stray OK must not restore) with
 // Restore one RIGHT away.
 //

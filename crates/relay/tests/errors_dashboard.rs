@@ -16,7 +16,7 @@ use axum::http::{Request, StatusCode};
 use chrono::{DateTime, Duration, TimeZone as _, Utc};
 use mydia_relay::crashes::{self, CrashReport, Frame};
 use scraper::{Html, Selector};
-use support::{TestRelay, TestResponse, admin_auth};
+use support::{MEMBER_COOKIE, TestRelay, TestResponse};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/elixir.db");
 
@@ -80,7 +80,7 @@ async fn post_form(relay: &TestRelay, path: &str, fields: &[(&str, &str)]) -> Te
     relay
         .request(
             Request::post(path)
-                .header("authorization", admin_auth())
+                .header("cookie", MEMBER_COOKIE)
                 .header("sec-fetch-site", "same-origin")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(body))
@@ -576,7 +576,7 @@ async fn the_actions_are_behind_the_csrf_guard_and_the_dashboard_auth() {
     let cross_site = relay
         .request(
             Request::post("/errors/1/resolve")
-                .header("authorization", admin_auth())
+                .header("cookie", MEMBER_COOKIE)
                 .header("sec-fetch-site", "cross-site")
                 .body(Body::empty())
                 .unwrap(),

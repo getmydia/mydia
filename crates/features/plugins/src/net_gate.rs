@@ -238,7 +238,8 @@ async fn perform_request(
     for (name, value) in &opts.headers {
         reqwest::header::HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| PluginError::invalid_request(format!("invalid header name {name}")))?;
-        reqwest::header::HeaderValue::from_str(value).map_err(|_| {
+        // UTF-8 is allowed, as in Elixir; control characters are not.
+        reqwest::header::HeaderValue::from_bytes(value.as_bytes()).map_err(|_| {
             PluginError::invalid_request(format!("invalid header value for {name}"))
         })?;
         request = request.header(name.clone(), value.clone());

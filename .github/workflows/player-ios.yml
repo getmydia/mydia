@@ -44,8 +44,7 @@ on:
       groups:
         description: >-
           Comma-separated App Store Connect external group names, matched
-          exactly. "Beta,Pre-release" for a stable release, "Pre-release" for a
-          prerelease.
+          exactly. Unused when distribute_external is false.
         type: string
         required: true
       notes:
@@ -62,7 +61,8 @@ on:
       distribute_external:
         description: >-
           Distribute to external TestFlight groups. When false, uploads for
-          internal testers only and skips waiting for Apple Beta App Review.
+          internal testers only and skips Apple's Beta App Review. release.yml
+          passes false and distributes externally after it publishes.
         type: boolean
         required: false
         default: true
@@ -129,15 +129,14 @@ jobs:
     concurrency:
       group: player-ios-testflight
       cancel-in-progress: false
-    # `upload_to_testflight` uses `distribute_external: true`, which cannot skip
-    # waiting for Apple to finish processing the build, so a slow processing
-    # queue parks this job in a poll loop with no upper bound of its own. On
+    # `upload_to_testflight` waits for Apple to finish processing the build, so a
+    # slow processing queue parks this job in a poll loop with no upper bound of its own. On
     # v0.13.0 that ran 5h49m before the 6h default killed it, on a runner billed
     # at 10x. The job normally finishes in 17-20 minutes; this bounds the wait
     # while leaving generous headroom. Hitting it fails the publish gate, which
     # is the correct outcome: re-dispatch with `allow_missing=ios` to ship
-    # without it, since the IPA reaches TestFlight whenever Apple is done
-    # regardless of what this job reports.
+    # without it. The IPA still reaches TestFlight whenever Apple is done, and
+    # its external groups are then added by hand in App Store Connect.
     timeout-minutes: 45
     env:
       PLAYER_PATH: 'player'

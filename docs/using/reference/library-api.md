@@ -63,7 +63,7 @@ See [Environment Variables](environment-variables.md) for the full entry.
 | Field | Returns |
 | --- | --- |
 | `lookup(query, type, year)` | Metadata-provider hits, each saying whether the library already has it |
-| `mediaItem(id \| tmdbId \| tvdbId \| imdbId)` | One item with its availability status and episodes |
+| `mediaItem(id \| tmdbId \| tvdbId \| imdbId, type)` | One item with its availability status and episodes |
 | `mediaItemChanges(first, after)` | A page of media item changes (live items and deletions), oldest revision first (see [Polling for changes](#polling-for-changes)) |
 | `downloads(filter)` | The download queue and history |
 | `events(first, after, types)` | Library activity, oldest first (see [Events](#events)) |
@@ -107,7 +107,9 @@ query Poll($after: String) {
 
 The first request omits `after` (or sends `null`). The feed then starts at the
 oldest retained change and pages forward, so a full pass is an initial snapshot:
-by the time `hasNextPage` is false you have seen the latest state of every item.
+when `hasNextPage` is false you have seen every change that can be read now.
+On PostgreSQL that can briefly leave out items behind an unfinished change, so
+keep polling even after the first pass.
 Keep `endCursor` and pass it as `after` on the next poll. An empty page repeats
 the cursor you sent, so a poller that always passes back `endCursor` can never
 fall back to the start of the feed.
@@ -156,6 +158,14 @@ What the contract guarantees:
   change again while you are reading it, so one `mediaItemId` may arrive more than
   once, sometimes with the same state. Apply changes idempotently and treat
   omission (not repetition) as the only failure mode.
+- **An unfinished change holds back later ones.** On PostgreSQL, a poll can leave
+  out a change that is already visible elsewhere in the API while an earlier one
+  is still being written. Once that write ends, a later poll delivers what was
+  held back, in order. Earlier versions of Mydia could skip the unfinished change
+  for good, deletions included, and upgrading does not send it again: a client
+  that polled a PostgreSQL server before the upgrade should drop its cursor and
+  sync once from the start. Keep the local items while it does: every deletion
+  arrives again as a tombstone.
 - **Tombstones are retained indefinitely.** This grows by one row per media item
   ever created, not per change, so a consumer that stops polling for months can
   still resume from its last cursor and see every deletion it missed.
@@ -258,16 +268,16 @@ are not interchangeable.
 - `downloads` contacts **every** configured download client on each call, so it is
   not paged and is the most expensive query here. For polling a library's changes
   prefer `mediaItemChanges`: it is a plain indexed read and contacts nothing.
-- `mediaItemChanges` prices a page as `first` times the cost of the selection
-  under `edges { node { … } }`, and the endpoint's complexity budget is 2000. What
-  you select inside `node` therefore decides how large a page you can take. A page
-  of `mediaItem { id title updatedAt status { state } }` costs 2200 at
-  `first: 200` and is refused; the same selection costs 550 at the default
-  `first: 50` and passes. Narrowing buys the page size back: `mediaItem { id }`
-  costs 1400 at `first: 200`, and asking only for the change itself
-  (`mediaItemId`, `deleted`, `changedAt`) costs 1000. So keep the default
-  `first: 50`, lower `first`, or select fewer `mediaItem` fields when you need a
-  larger page.
+- `mediaItemChanges` prices a page as `first` times the number of fields selected
+  under it, `edges`, `node` and `pageInfo` included, and the endpoint's
+  complexity budget is 2000. What you select therefore decides how large a page
+  you can take. The `Poll` query [above](#polling-for-changes) selects 15 fields,
+  so it costs 750 at the default `first: 50`, and 3000 at `first: 200`, which is
+  refused; its largest page is `first: 133`. Narrowing buys the page size back:
+  with `mediaItem { id }` alone the same query goes up to `first: 181`, and
+  without `mediaItem` it costs 1800 at `first: 200` and passes. So keep the
+  default `first: 50`, lower `first`, or select fewer `mediaItem` fields when you
+  need a larger page.
 - `mediaItemChanges` takes `first` from 1 to 200 (default 50); a value outside
   that range is rejected with `INVALID_INPUT` rather than clamped to it. The
   complexity refusal is a separate GraphQL error: it names complexity rather than

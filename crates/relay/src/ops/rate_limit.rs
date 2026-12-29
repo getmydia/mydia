@@ -1,9 +1,10 @@
 //! `MetadataRelay.RateLimiter`: a sliding-window request count per identity.
 //!
-//! As the ETS version: every check first drops every identity's entries older
-//! than the calling check's window, then counts the identity's remaining
-//! entries; a refused request is not recorded. State is in memory and starts
-//! empty on boot.
+//! Every check first drops the entries older than their own identity's window,
+//! then counts the caller's remaining ones; a refused request is not recorded.
+//! The ETS version drops them by the calling check's window, so a one-minute
+//! check lifted every hourly limit. State is in memory and starts empty on
+//! boot.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -21,9 +22,16 @@ impl RetryAfter {
     }
 }
 
+/// One identity's counted requests and the window they count in.
+#[derive(Debug, Default)]
+struct Requests {
+    window: Duration,
+    times: Vec<Instant>,
+}
+
 #[derive(Debug, Default)]
 pub struct RateLimiter {
-    entries: Mutex<HashMap<String, Vec<Instant>>>,
+    entries: Mutex<HashMap<String, Requests>>,
 }
 
 impl RateLimiter {
@@ -48,13 +56,13 @@ impl RateLimiter {
             .entries
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(window_start) = now.checked_sub(window) {
-            entries.retain(|_, times| {
-                times.retain(|t| *t >= window_start);
-                !times.is_empty()
-            });
-        }
-        let times = entries.entry(id.to_owned()).or_default();
+        entries.retain(|_, Requests { window, times }| {
+            times.retain(|t| now.saturating_duration_since(*t) <= *window);
+            !times.is_empty()
+        });
+        let requests = entries.entry(id.to_owned()).or_default();
+        requests.window = window;
+        let times = &mut requests.times;
         if times.len() < limit as usize {
             times.push(now);
             Ok(())

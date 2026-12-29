@@ -13,9 +13,10 @@ use mydia_db::assert_entity_round_trip;
 use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbDate, DbFloat, DbUuid, UtcSeconds};
 use mydia_library::entities::{
-    episodes, import_candidates, import_runs, media_file_episodes, media_files, media_items,
-    media_segments, storage_backends,
+    episodes, import_candidates, import_run_files, import_runs, media_file_episodes, media_files,
+    media_items, media_segments, storage_backends,
 };
+use mydia_library::imports::run_files;
 
 fn id(text: &str) -> DbUuid {
     DbUuid(uuid::Uuid::parse_str(text).unwrap())
@@ -39,6 +40,9 @@ async fn entities_load_from_baseline() {
     for backend in backends() {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db();
+        mydia_db::migrate(db, run_files::migrations())
+            .await
+            .unwrap();
         execute_all(db, PARENT_ROWS).await;
         assert_entity_round_trip!(
             db,
@@ -200,6 +204,16 @@ async fn entities_load_from_baseline() {
             }
         );
         assert_unique_keys_are_indexes(db, media_files::Entity).await;
+        assert_entity_round_trip!(
+            db,
+            import_run_files,
+            id("2a2271a7-4891-5917-a109-2444b305b226"),
+            import_run_files::Model {
+                media_file_id: id("2a2271a7-4891-5917-a109-2444b305b226"),
+                import_run_id: id("829eafdf-0268-504e-8b8f-f820fbcd430c"),
+            }
+        );
+        assert_unique_keys_are_indexes(db, import_run_files::Entity).await;
         assert_entity_round_trip!(
             db,
             media_file_episodes,

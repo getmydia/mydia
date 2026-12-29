@@ -162,7 +162,7 @@ impl Downloads {
         }
         match adapter
             .remove_torrent(
-                &config.adapter_config(),
+                &self.adapter_config(&config),
                 client_id,
                 crate::model::RemoveOptions {
                     delete_files: download.removal_delete_files,

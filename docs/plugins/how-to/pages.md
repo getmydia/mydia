@@ -18,7 +18,7 @@ For every field and function, see the [`on-http`](../reference/guest-exports.md#
   "slug": "shelf-notes",
   "name": "Shelf notes",
   "version": "0.1.0",
-  "min_host_version": "0.16.0",
+  "min_host_version": "0.18.0",
   "page": { "title": "Shelf notes", "icon": "hero-bookmark" },
   "capabilities": {
     "surfaces:page": [],
@@ -240,5 +240,5 @@ role, as described in
 
 Build the guest and sideload it as in
 [Test and iterate](test-and-iterate.md). The fixture used by Mydia's own tests,
-`test/support/fixtures/plugins/page_fixture`, shows every page host function in
+`crates/features/plugins/tests/fixture-crates/page_fixture`, shows every page host function in
 a few lines each.

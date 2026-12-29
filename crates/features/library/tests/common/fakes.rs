@@ -22,7 +22,12 @@ pub struct FakeState {
     pub files: Vec<DownloadSourceFile>,
     pub list_error: Option<String>,
     pub consumes: bool,
+    pub consumes_error: Option<String>,
     pub removed_from_client: bool,
+    /// Whether the row was already marked imported when the torrent was removed.
+    pub removed_after_import: bool,
+    /// Recording a finished import fails, as on a locked database.
+    pub fail_import_success: bool,
     pub successes: Vec<DownloadImportComplete>,
     pub failures: Vec<(Uuid, DownloadImportFailure)>,
     pub metadata_updates: Vec<(Uuid, Value)>,
@@ -31,6 +36,9 @@ pub struct FakeState {
     pub rematch_failures: Vec<(Uuid, String)>,
     pub broadcasts: Vec<Uuid>,
     pub fail_rematch_metadata: bool,
+    pub fail_unresolved_files: bool,
+    /// Reading the row fails once its unresolved files are stored.
+    pub fail_reread: bool,
     pub deleted_mid_rematch: bool,
 }
 
@@ -63,6 +71,9 @@ impl FakeImporter {
 impl DownloadImporter for FakeImporter {
     async fn get_download(&self, download_id: Uuid) -> Result<Option<DownloadRecord>, String> {
         let state = self.state.lock().unwrap();
+        if state.fail_reread && !state.unresolved_updates.is_empty() {
+            return Err("busy".into());
+        }
         Ok(state
             .record
             .as_ref()
@@ -82,8 +93,9 @@ impl DownloadImporter for FakeImporter {
         Ok(state.files.clone())
     }
 
-    async fn consumes_source(&self, _download: &DownloadRecord) -> bool {
-        self.state.lock().unwrap().consumes
+    async fn consumes_source(&self, _download: &DownloadRecord) -> Result<bool, String> {
+        let state = self.state.lock().unwrap();
+        state.consumes_error.clone().map_or(Ok(state.consumes), Err)
     }
 
     async fn record_import_success(
@@ -92,6 +104,9 @@ impl DownloadImporter for FakeImporter {
         update: DownloadImportComplete,
     ) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
+        if state.fail_import_success {
+            return Err("database is locked".into());
+        }
         state.successes.push(update.clone());
         if let Some(record) = state.record.as_mut()
             && record.id == download_id
@@ -135,6 +150,9 @@ impl DownloadImporter for FakeImporter {
 
     async fn set_unresolved_files(&self, download_id: Uuid, metadata: Value) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
+        if state.fail_unresolved_files {
+            return Err("busy".into());
+        }
         state
             .unresolved_updates
             .push((download_id, metadata.clone()));
@@ -147,12 +165,17 @@ impl DownloadImporter for FakeImporter {
         Ok(())
     }
 
-    async fn map_path(&self, path: &str) -> String {
-        path.to_owned()
+    async fn map_path(&self, path: &str) -> Result<String, String> {
+        Ok(path.to_owned())
     }
 
     async fn remove_from_client(&self, _download: &DownloadRecord) -> Result<(), String> {
-        self.state.lock().unwrap().removed_from_client = true;
+        let mut state = self.state.lock().unwrap();
+        state.removed_from_client = true;
+        state.removed_after_import = state
+            .record
+            .as_ref()
+            .is_some_and(|record| record.imported_at.is_some());
         Ok(())
     }
 

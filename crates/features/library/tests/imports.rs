@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use chrono::{DateTime, TimeZone as _, Utc};
+use chrono::{DateTime, TimeDelta, TimeZone as _, Utc};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
@@ -31,6 +31,7 @@ use mydia_library::hooks::{
 use mydia_library::imports::ingest::PromotionError;
 use mydia_library::imports::jobs::{ApplyImportCandidatesWorker, ImportRunWorker};
 use mydia_library::imports::review::{BulkSelection, CandidateStatus, QueueApplyResult};
+use mydia_library::imports::run_files;
 use mydia_library::imports::runs::{ImportMode, ImportPhaseOutcome};
 use mydia_library::scan::OutstandingCandidate;
 use sea_orm::{ConnectionTrait as _, Statement};
@@ -105,6 +106,8 @@ struct FakeInner {
     extra_match: bool,
     low_confidence: bool,
     cross_provider_tmdb: bool,
+    /// How long each match call takes on the test clock.
+    slow: Option<(Arc<FixedClock>, TimeDelta)>,
 }
 
 #[derive(Clone, Default)]
@@ -310,6 +313,9 @@ impl MetadataLookup for FakeLookup {
     ) -> Result<HashMap<Uuid, CandidateMatchOutcome>, String> {
         let mut inner = self.inner.lock().unwrap();
         inner.match_calls += 1;
+        if let Some((clock, takes)) = &inner.slow {
+            clock.advance(*takes);
+        }
         let extra = inner.extra_match;
         let low = inner.low_confidence;
         let cross = inner.cross_provider_tmdb;
@@ -456,6 +462,7 @@ struct Env {
     events: EventBus,
     jobs: Arc<Jobs>,
     lookup: FakeLookup,
+    clock: Arc<FixedClock>,
 }
 
 async fn env(
@@ -466,6 +473,9 @@ async fn env(
 ) -> Env {
     let test_db = TestDb::migrated(backend).await;
     let db = test_db.db().clone();
+    mydia_db::migrate(&db, run_files::migrations())
+        .await
+        .unwrap();
     let clock = Arc::new(FixedClock::new(now()));
     let root = tempfile::tempdir().unwrap();
     for relative in files {
@@ -495,7 +505,7 @@ async fn env(
     let lib = Library::new(db.clone(), clock.clone(), events.clone())
         .with_library_paths(dir)
         .with_metadata_lookup(Arc::new(lookup.clone()) as Arc<dyn MetadataLookup>);
-    let jobs = Arc::new(Jobs::new(db.clone(), clock));
+    let jobs = Arc::new(Jobs::new(db.clone(), clock.clone()));
     Env {
         _db: test_db,
         db,
@@ -505,6 +515,7 @@ async fn env(
         events,
         jobs,
         lookup,
+        clock,
     }
 }
 
@@ -652,6 +663,15 @@ async fn unattended_import_promotes_a_confident_movie_end_to_end() {
         assert_eq!(files.len(), 1);
         assert_eq!(files[0]["relative_path"], "The.Matrix.1999.1080p.mkv");
         assert!(e.query("SELECT id FROM import_candidates").await.is_empty());
+
+        let page = e
+            .lib
+            .import_run_titles(&admin(), run.id, 0, None)
+            .await
+            .unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.titles[0].title, "The Matrix");
+        assert_eq!(page.titles[0].files, 1);
 
         let states: Vec<String> = e
             .query("SELECT CAST(state AS TEXT) AS state FROM oban_jobs")
@@ -803,6 +823,76 @@ async fn scan_promotion_of_a_movie_sets_its_rating_age_and_never_pins_a_provider
 }
 
 #[tokio::test]
+async fn import_run_titles_group_files_and_follow_the_library() {
+    for backend in backends() {
+        let e = env(
+            backend,
+            "mixed",
+            None,
+            &[
+                "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E01.mkv",
+                "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E02.mkv",
+                "The.Matrix.1999.1080p.mkv",
+            ],
+        )
+        .await;
+        let p = admin();
+        let run = e
+            .lib
+            .start_import_run(&p, e.lp_id, ImportMode::Unattended, Some(&e.jobs))
+            .await
+            .unwrap();
+        e.run_import_job().await;
+
+        let page = e.lib.import_run_titles(&p, run.id, 0, None).await.unwrap();
+        let listed: Vec<_> = page
+            .titles
+            .iter()
+            .map(|t| (t.title.as_str(), t.media_type.as_str(), t.files))
+            .collect();
+        assert_eq!(
+            listed,
+            [("Breaking Bad", "tv_show", 2), ("The Matrix", "movie", 1)]
+        );
+        let second = e
+            .lib
+            .import_run_titles(&p, run.id, 1, Some(1))
+            .await
+            .unwrap();
+        assert_eq!(second.total, 2);
+        assert_eq!(second.titles, page.titles[1..]);
+
+        // Titles the caller may not see are left out.
+        let mut limited = admin();
+        limited.role = Role::User;
+        limited.restrictions.allowed_categories = Some(vec!["movie".into()]);
+        let seen = e
+            .lib
+            .import_run_titles(&limited, run.id, 0, None)
+            .await
+            .unwrap();
+        assert_eq!(seen.total, 1);
+        assert_eq!(seen.titles[0].title, "The Matrix");
+
+        // A removed file goes with its row, and clearing the results with the run.
+        execute_all(
+            &e.db,
+            &["DELETE FROM media_files WHERE media_item_id IS NOT NULL"],
+        )
+        .await;
+        let page = e.lib.import_run_titles(&p, run.id, 0, None).await.unwrap();
+        assert_eq!(page.total, 1);
+        e.lib.clear_library_import_state(&p, e.lp_id).await.unwrap();
+        assert!(
+            e.query("SELECT media_file_id FROM import_run_files")
+                .await
+                .is_empty()
+        );
+        assert_eq!(e.query("SELECT id FROM media_files").await.len(), 2);
+    }
+}
+
+#[tokio::test]
 async fn review_import_records_matches_then_accept_queue_promotes_episodes() {
     for backend in backends() {
         let e = env(
@@ -934,6 +1024,31 @@ async fn match_failures_record_backoff_and_clear_outstanding() {
             .await
             .unwrap();
         assert_eq!(outstanding, 0);
+    }
+}
+
+/// A long match phase outlives the retry time of the files it failed to match
+/// first. They were looked up, so they are not outstanding.
+#[tokio::test]
+async fn retries_that_fall_due_while_matching_do_not_fail_the_run() {
+    for backend in backends() {
+        // One more than a page, so a second page follows the first failures.
+        let files: Vec<String> = (1..=51)
+            .map(|n| format!("Unknown.Movie.{n:02}.2020.1080p.mkv"))
+            .collect();
+        let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        let e = env(backend, "movies", None, &files).await;
+        e.lookup.inner.lock().unwrap().slow = Some((e.clock.clone(), TimeDelta::days(30)));
+        let run = e
+            .lib
+            .start_import_run(&admin(), e.lp_id, ImportMode::Review, Some(&e.jobs))
+            .await
+            .unwrap();
+        e.run_import_job().await;
+        let done = e.lib.load_import_run(run.id).await.unwrap().unwrap();
+        assert_eq!(done.error, None, "{backend:?}");
+        assert_eq!(done.status, "done", "{backend:?}");
+        assert_eq!(done.files_matched, 51, "{backend:?}");
     }
 }
 
@@ -1147,6 +1262,55 @@ async fn stop_and_boot_reconciliation_release_runs_and_requeue_stranded_drains()
                 "Mydia.Jobs.ApplyImportCandidates",
                 "Mydia.Jobs.DeleteImportCandidates"
             ]
+        );
+    }
+}
+
+/// A recreated container has a new host name, so a row another name was
+/// running is still a row the stopped server left behind.
+#[tokio::test]
+async fn boot_reconciliation_ignores_which_host_left_a_job_executing() {
+    for backend in backends() {
+        let e = env(backend, "movies", None, &[]).await;
+        let p = admin();
+        let run = e
+            .lib
+            .start_import_run(&p, e.lp_id, ImportMode::Review, Some(&e.jobs))
+            .await
+            .unwrap();
+        insert_candidate(
+            &e.db,
+            e.lp_id,
+            "a.mkv",
+            "a",
+            "movie",
+            None,
+            r#"{"type":"movie"}"#,
+            Some("accept"),
+        )
+        .await;
+        let stats = e.lib.requeue_stranded_drains().await.unwrap();
+        assert_eq!(stats.enqueued, 1, "{backend:?}");
+        let node = match backend {
+            mydia_db::Backend::Sqlite => r#"'["old-container"]'"#,
+            mydia_db::Backend::Postgres => "ARRAY['old-container', 'producer']",
+        };
+        let sql = format!("UPDATE oban_jobs SET state = 'executing', attempted_by = {node}");
+        execute_all(&e.db, &[&sql]).await;
+
+        assert_eq!(e.lib.reconcile_interrupted_runs().await.unwrap(), 1);
+        let failed = e.lib.load_import_run(run.id).await.unwrap().unwrap();
+        assert_eq!(failed.status, "failed", "{backend:?}");
+        let stats = e.lib.requeue_stranded_drains().await.unwrap();
+        assert_eq!((stats.retired, stats.enqueued), (1, 1), "{backend:?}");
+        let states = e
+            .query("SELECT CAST(state AS TEXT) AS state FROM oban_jobs ORDER BY id")
+            .await;
+        let states: Vec<&str> = states.iter().map(|row| row["state"].as_str()).collect();
+        assert_eq!(
+            states,
+            ["cancelled", "cancelled", "available"],
+            "{backend:?}"
         );
     }
 }

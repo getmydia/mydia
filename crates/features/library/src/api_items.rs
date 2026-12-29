@@ -371,7 +371,7 @@ impl Library {
     }
 
     /// Of `ids`, the episodes a version file is linked to.
-    async fn episodes_with_version_file(
+    pub(crate) async fn episodes_with_version_file(
         &self,
         ids: &[Uuid],
     ) -> Result<HashSet<Uuid>, LibraryError> {

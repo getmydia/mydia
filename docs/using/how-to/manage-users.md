@@ -19,9 +19,9 @@ another role from your identity provider's claims, or from `OIDC_DEFAULT_ROLE`:
 see [SSO / OIDC](sso-oidc.md#role-assignment).
 
 !!! note "Only guests can submit requests"
-    The request flow is not additive. `can_submit_request?` returns true for
-    guests and false for everyone else, including admins, because a user or admin
-    is expected to add the media directly rather than ask for it. So a Read Only
+    The request flow is not additive. Guests can submit a request and nobody
+    else can, admins included, because a user or admin is expected to add the
+    media directly rather than ask for it. So a Read Only
     user can neither add media nor request it.
 
 ## First User Setup
@@ -62,6 +62,10 @@ The first time someone signs in, Mydia walks them through choosing a theme, thei
 country and what Home shows, and connecting the player. Guests also read how
 requests work. They can skip any of it, and open it again from **Profile**.
 
+A new account starts with the time zone, clock and first day of the week of the
+oldest admin account. Everyone can change their own under **Profile**, and later
+changes by the admin do not affect existing accounts.
+
 The command line creates accounts too, and asks for the password:
 
 ```bash
@@ -78,6 +82,37 @@ pick the account from the command line:
 ```bash
 mydia-cli user set-role <username> admin
 ```
+
+### Forgotten Passwords
+
+An admin can set a new password for anyone from **Admin > System > Users** (the
+key icon on their row).
+
+If the only admin is locked out, reset the password from the command line. Mydia
+can keep running. It asks for the new password, which needs at least 8
+characters:
+
+```bash
+docker exec -it mydia mydia-cli user reset-password <username>
+```
+
+Replace `mydia` after `-it` with your container's name if it differs. If you do
+not remember the username, `docker exec mydia mydia-cli user list --role=admin`
+lists the admins.
+
+Without Docker, run `mydia user reset-password <username>` as the account that
+runs the server, from the same working directory and with the same environment
+variables and `--config` or `--data-dir` options, so that it opens the same
+database.
+
+On NixOS, run `sudo mydia-cli user reset-password <username>`. It uses the
+database of the [module options](nixos.md#database), and does not see one set in
+a systemd `EnvironmentFile`. Those options also cover the password file and TLS
+(`sslMode`, off by default).
+
+This does not turn off [two-factor authentication](#two-factor-authentication).
+Accounts that only sign in through SSO have no password in Mydia: reset it with
+your identity provider.
 
 ### Two-Factor Authentication
 
@@ -106,8 +141,8 @@ shield icon on their row). With no other admin available, use the command line:
 mydia-cli user reset-2fa <username>
 ```
 
-The authenticator secret is encrypted with a key derived from `SECRET_KEY_BASE`.
-Changing `SECRET_KEY_BASE` stops authenticator codes from working; recovery
+The authenticator secret is encrypted with a key derived from `SECRET_KEY`.
+Changing `SECRET_KEY` stops authenticator codes from working; recovery
 codes keep working, and the user can set two-factor authentication up again.
 
 SSO users do not see this option. Their identity provider handles second factors.
@@ -139,7 +174,7 @@ Things to know:
   a passkey, the player cannot sign in: set up an authenticator app (TOTP)
   as well.
 - **Lost your passkey?** An admin can reset two-factor authentication from
-  **Admin → Users**, or run `mydia-cli user reset-2fa <username>`. This
+  **Admin > System > Users**, or run `mydia-cli user reset-2fa <username>`. This
   removes the authenticator app and every passkey for that account.
 
 
@@ -158,13 +193,14 @@ Guest users can request media:
    is already in the library, the request is linked to that existing item
    instead and no search is queued. Otherwise a search starts immediately
    unless the admin turns off **Search on Add**.
-6. **The guest sees the outcome** on their own requests page
+6. **The guest sees the outcome** on their own requests page. Until they open it,
+   **My Requests** shows how many requests were approved or rejected since last time
 
-!!! warning "There are no notifications"
-    Mydia does not email, push, or otherwise notify anyone about requests. Nothing
-    tells an admin that a request arrived, and nothing tells the guest it was
-    approved or rejected. Both sides find out by looking. Admins should check
-    **Admin > Administration > Requests** periodically, and guests can watch **My Requests**.
+!!! warning "There are no emails or push notifications"
+    Mydia does not email or push anything about requests: both sides see a count
+    in the sidebar when they open Mydia. Admins see how many requests are waiting
+    beside **Administration**, and guests see how many were decided beside
+    **My Requests**.
 
 ### Managing Requests
 
@@ -193,6 +229,10 @@ For local/testing environments, you can disable local auth when using OIDC:
 LOCAL_AUTH_ENABLED=false
 OIDC_ENABLED=true
 ```
+
+`OIDC_ENABLED=true` also needs `OIDC_ISSUER` (or `OIDC_DISCOVERY_DOCUMENT_URI`),
+`OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, and Mydia does not start without them. It does not start
+with both kinds of sign-in off either.
 
 ## Next Steps
 

@@ -40,20 +40,18 @@ export const subtitleKeys = {
 };
 
 /**
- * A file's subtitle tracks (embedded, then sidecars), through the player
- * endpoint (`/api/player/v1/subtitles/file/{id}`). A 404 means the file is
- * hidden or the player is off, so the row simply has no tracks to show.
+ * A file's subtitle tracks (embedded, then sidecars). Not the player endpoint
+ * (`/api/player/v1/subtitles/...`): that one answers 404 while the player is off
+ * (`ENABLE_PLAYER=false`), and the media pages list subtitles either way.
  */
 export function subtitleTracksQuery(fileId: string) {
   return queryOptions({
     queryKey: subtitleKeys.tracks(fileId),
     queryFn: async (): Promise<SubtitleTrack[]> => {
-      const { data, error, response } = await api.GET("/api/player/v1/subtitles/{type}/{id}", {
-        params: { path: { type: "file", id: fileId } },
-      });
-      if (response.status === 404) {
-        return [];
-      }
+      const { data, error, response } = await api.GET(
+        "/api/v1/subtitles/files/{media_file_id}/tracks",
+        { params: { path: { media_file_id: fileId } } },
+      );
       if (!response.ok || !data) {
         checkStatus(response, error);
       }

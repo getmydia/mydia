@@ -11,8 +11,8 @@ Prowlarr is an indexer manager that aggregates multiple indexers into a single A
 ### Setup
 
 1. Navigate to **Admin > Configuration > Indexers**
-2. Click **Add Indexer**
-3. Select **Prowlarr**
+2. Click **Add Indexer**, then **Connect to Prowlarr/Jackett**
+3. Set **Type** to **Prowlarr**
 4. Enter connection details:
    - Base URL: `http://prowlarr:9696`
    - API Key: Your Prowlarr API key
@@ -30,8 +30,8 @@ Jackett is an alternative indexer proxy.
 ### Setup
 
 1. Navigate to **Admin > Configuration > Indexers**
-2. Click **Add Indexer**
-3. Select **Jackett**
+2. Click **Add Indexer**, then **Connect to Prowlarr/Jackett**
+3. Set **Type** to **Jackett**
 4. Enter connection details:
    - Base URL: `http://jackett:9117`
    - API Key: Your Jackett API key
@@ -50,8 +50,8 @@ service works here, including meta search aggregators such as NZBHydra2.
 ### Setup
 
 1. Navigate to **Admin > Configuration > Indexers**
-2. Click **Add Indexer**
-3. Select **Newznab**
+2. Click **Add Indexer**, then **Connect to Prowlarr/Jackett**
+3. Set **Type** to **Newznab**
 4. Enter connection details:
    - Base URL: `https://indexer.example`, or the deployment prefix your provider
      publishes, such as `https://indexer.example/proxy`
@@ -82,23 +82,25 @@ To stop an indexer influencing results, disable it. To change which release wins
 
 ## Categories
 
-Restrict an indexer to particular content categories with
-`INDEXER_<N>_CATEGORIES`. There is no field for this in the admin form.
+Give an indexer default categories with the **Categories** field in its form, or
+with `INDEXER_<N>_CATEGORIES`. Both take comma-separated Torznab category IDs,
+such as `2000,5000`. Names such as `movies` are ignored. The default applies to
+searches that do not pick categories of their own.
 
-- `movies` - Movie content
-- `tv` - TV show content
-- `music` - Torznab Audio categories
-- `books` - Torznab Books categories
+- `2000` - Movies
+- `3000` - Audio
+- `5000` - TV
+- `7000` - Books
 
-`music` and `books` still map to the Torznab categories the protocol defines, so
-an indexer can be restricted to them. Mydia no longer has a library to put those
+`3000` and `7000` are still valid Torznab categories, so an indexer can be
+restricted to them. Mydia no longer has a library to put those
 results in, though: a result in an Audio, Books or XXX category does not
 auto-assign a library and prompts you to pick one instead.
 
 ## Rate Limiting
 
-Set `INDEXER_<N>_RATE_LIMIT` to cap how hard Mydia hits an indexer. There is no
-field for this in the admin form either.
+Set **Rate limit** in the indexer's form, or `INDEXER_<N>_RATE_LIMIT`, to cap how
+hard Mydia hits an indexer.
 
 !!! warning "The limit is per minute"
     The number is **requests per minute**, counted in a sliding one-minute window.

@@ -104,8 +104,8 @@ users.users.mydia.extraGroups = [ "media" ];
 
 | Option | Type | Purpose |
 |---|---|---|
-| `secretKeyBaseFile` | path | File containing `SECRET_KEY_BASE`. Required. |
-| `guardianSecretKeyFile` | path | File containing `GUARDIAN_SECRET_KEY`. Defaults to `secretKeyBaseFile`. |
+| `secretKeyBaseFile` | path | File containing `SECRET_KEY`. Required. |
+| `guardianSecretKeyFile` | path | File containing `JWT_SECRET_KEY`. Defaults to `secretKeyBaseFile`. |
 
 Both are read from files rather than set inline, so secrets never land in the Nix
 store.

@@ -74,4 +74,5 @@ first language with that prefix (`pt_BR`).
 To add a language that Weblate has started, add its code to `LOCALES` in
 `crates/features/settings/src/settings.rs`, which the server validates against
 (a test fails until then), and its own name to `NATIVE_NAMES` in
-`src/i18n/languages.ts` if it is missing.
+`src/i18n/languages.ts` if it is missing and to the one in
+`src/features/settings/LanguageSection.tsx`, which lists the default language.

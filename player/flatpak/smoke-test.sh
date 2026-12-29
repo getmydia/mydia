@@ -2,7 +2,8 @@
 # Launches the installed Flatpak under Xvfb and asserts it survives ten
 # seconds, then exits cleanly on SIGTERM. Catches a missing or unresolvable
 # shared library, libmpv above all, which is the failure this package exists
-# to remove.
+# to remove. It runs without a network: the player asks the live metadata relay
+# for its relay list at startup.
 #
 # Usage: player/flatpak/smoke-test.sh <branch>
 set -euo pipefail
@@ -12,7 +13,7 @@ LOG="$(mktemp)"
 
 echo "Launching dev.mydia.player//${BRANCH} under Xvfb"
 xvfb-run -a --server-args="-screen 0 1280x800x24" \
-  flatpak run --branch="$BRANCH" dev.mydia.player >"$LOG" 2>&1 &
+  flatpak run --unshare=network --branch="$BRANCH" dev.mydia.player >"$LOG" 2>&1 &
 WRAPPER_PID=$!
 
 sleep 10

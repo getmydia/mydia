@@ -10,6 +10,7 @@ use async_graphql::extensions::{
     NextValidation,
 };
 use async_graphql::indexmap::IndexMap;
+use async_graphql::parser::parse_query;
 use async_graphql::parser::types::{
     DocumentOperations, ExecutableDocument, FragmentDefinition, OperationDefinition, Selection,
     SelectionSet,
@@ -21,6 +22,7 @@ use async_graphql::{
 use async_trait::async_trait;
 
 use crate::context::{GqlCtx, Source};
+use crate::expansion;
 
 /// `MydiaWeb.Schema.Middleware.RequireAuth`'s message.
 pub const AUTHENTICATION_REQUIRED: &str = "Authentication required";
@@ -224,6 +226,13 @@ impl Extension for ComplexityCheck {
         variables: &Variables,
         next: NextParseQuery<'_>,
     ) -> ServerResult<ExecutableDocument> {
+        // Before `next.run`, whose depth check is what an expanding document
+        // attacks. A document that does not parse gets its error from there.
+        if let Ok(document) = parse_query(query)
+            && let Some(message) = expansion::refusal(&document)
+        {
+            return Err(ServerError::new(message, None));
+        }
         let document = next.run(ctx, query, variables).await?;
         self.with_state(|s| {
             s.document = Some(document.clone());
@@ -238,10 +247,12 @@ impl Extension for ComplexityCheck {
         next: NextValidation<'_>,
     ) -> Result<ValidationResult, Vec<ServerError>> {
         let result = next.run(ctx).await?;
-        let p2p = ctx
+        // Signed-in callers only: a stranger who knows the node id is held to
+        // the limit of `/api/graphql`.
+        let trusted_p2p = ctx
             .data_opt::<GqlCtx>()
-            .is_some_and(|c| matches!(c.source, Source::P2p { .. }));
-        if p2p {
+            .is_some_and(|c| matches!(c.source, Source::P2p { .. }) && c.principal.is_some());
+        if trusted_p2p {
             return Ok(result);
         }
         let errors = self.with_state(|s| {

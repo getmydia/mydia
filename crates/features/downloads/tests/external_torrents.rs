@@ -410,6 +410,7 @@ async fn an_adopted_torrent_is_tracked_and_queued_for_import() {
                 "save_path": found.save_path,
                 "cleanup_client": true,
                 "use_hardlinks": true,
+                "partial": false,
             })
         );
         assert!(ctx.service.find_external_torrent(&found.id).is_none());

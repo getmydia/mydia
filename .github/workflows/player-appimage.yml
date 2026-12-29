@@ -72,7 +72,10 @@ jobs:
     # A fresh 22.04, not the build image: its -dev packages would supply any
     # library the AppImage forgot to bundle. A failure here fails this
     # workflow, which release.yml's publish gate treats as a failed platform.
-    container: ubuntu:22.04
+    container:
+      image: ubuntu:22.04
+      # For the network namespace the smoke test puts the player in.
+      options: --cap-add SYS_ADMIN --cap-add NET_ADMIN --security-opt apparmor=unconfined
     timeout-minutes: 10
     steps:
       - name: Checkout

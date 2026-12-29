@@ -3,7 +3,7 @@
 //! files, persists `debrid_urls`/`save_path` metadata, retries transient
 //! failures and records terminal fetch failures for the import pipeline.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use mydia_db::types::{DbUuid, UtcMicros, UtcSeconds};
+use mydia_net::gate::{AddressPolicy, GateError};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use serde_json::{Value, json};
@@ -28,6 +29,11 @@ const DEFAULT_MAX_RETRIES: u32 = 3;
 const DEFAULT_RETRY_DELAY_BASE_MS: u64 = 5_000;
 const STREAM_TIMEOUT: Duration = Duration::from_hours(24);
 const STREAM_MAX_BYTES: usize = usize::MAX;
+/// Longest file or folder name, in bytes. File systems take 255; the rest is
+/// for the suffix of the temporary file.
+const MAX_NAME_BYTES: usize = 240;
+/// Longest extension, in bytes, that a shortened name keeps.
+const MAX_EXTENSION_BYTES: usize = 16;
 
 /// Registry of running debrid fetchers (`FetcherRegistry`/`FetcherSupervisor`
 /// claim): one per download id, holding its cancel flag and task handle.
@@ -188,6 +194,7 @@ pub(crate) async fn apply_debrid_fetch(
             && let Some(row) = download
             && !downloads.debrid.is_running(row.id.0)
             && metadata_save_path(Some(row)).is_none()
+            && still_unfetched(downloads, row.id.0).await
         {
             claim_debrid_fetch(downloads, config, &adapter_config, job, row).await;
         }
@@ -233,6 +240,19 @@ async fn download_by_client_id(downloads: &Downloads, client_id: &str) -> Option
         Err(error) => {
             tracing::debug!(client_id, %error, "Could not load the debrid download row");
             None
+        }
+    }
+}
+
+/// Reads the row again: a listing can take minutes, and a fetch that finished
+/// meanwhile must not start over.
+async fn still_unfetched(downloads: &Downloads, id: Uuid) -> bool {
+    match downloads.get_download(id).await {
+        Ok(Some(row)) => metadata_save_path(Some(&row)).is_none(),
+        Ok(None) => false,
+        Err(error) => {
+            tracing::warn!(download_id = %id, %error, "Could not reload a download");
+            false
         }
     }
 }
@@ -348,9 +368,19 @@ fn relaxed_url_validation(config: &AdapterConfig) -> bool {
         parsed.host_str().is_some_and(|host| {
             let trimmed = host.trim_start_matches('[').trim_end_matches(']');
             trimmed.eq_ignore_ascii_case("localhost")
-                || trimmed.parse::<IpAddr>().is_ok_and(|ip| !is_public_ip(ip))
+                || trimmed.parse::<IpAddr>().is_ok_and(own_network)
         })
     })
+}
+
+/// Whether `ip` belongs to this machine or its local network, where a
+/// provider can only be the operator's own. Narrower than "not public": a
+/// carrier-grade NAT address, say, keeps the checks on its links.
+fn own_network(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+    }
 }
 
 async fn validate_download_url(config: &AdapterConfig, raw: &str) -> Result<String, ClientError> {
@@ -364,52 +394,35 @@ async fn validate_download_url(config: &AdapterConfig, raw: &str) -> Result<Stri
     if parsed.scheme() != "https" {
         return Err(ClientError::api_error("non-HTTPS URL refused"));
     }
-    let port = parsed.port_or_known_default().unwrap_or(443);
-    if private_host(host, port).await {
-        return Err(ClientError::api_error("private/link-local host refused"));
-    }
+    public_host(&config.other_net()?, &parsed, host).await?;
     Ok(parsed.to_string())
 }
 
-async fn private_host(host: &str, port: u16) -> bool {
+/// Refuses a `host` that is, or resolves to, a private address. The name is
+/// looked up where the download will go (through the VPN when it carries the
+/// request). One that does not resolve here is refused too, since a proxy
+/// could still resolve it to a private address.
+async fn public_host(
+    net: &mydia_net::Client,
+    url: &url::Url,
+    host: &str,
+) -> Result<(), ClientError> {
+    let refused = || ClientError::api_error("private/link-local host refused");
     let trimmed = host.trim_start_matches('[').trim_end_matches(']');
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("localhost") || trimmed == "::1" {
-        return true;
+        return Err(refused());
     }
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
-        return !is_public_ip(ip);
+        return if mydia_net::gate::public_ip(ip) {
+            Ok(())
+        } else {
+            Err(refused())
+        };
     }
-    match tokio::net::lookup_host((trimmed, port)).await {
-        Ok(addrs) => addrs.into_iter().any(|addr| !is_public_ip(addr.ip())),
-        Err(_) => false,
-    }
-}
-
-fn is_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, _, _] = v4.octets();
-            if v4.is_unspecified() || v4.is_broadcast() || v4.is_loopback() || v4.is_link_local() {
-                return false;
-            }
-            if a == 0 || a == 10 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168) {
-                return false;
-            }
-            true
-        }
-        IpAddr::V6(v6) => {
-            if v6.is_unspecified() || v6.is_loopback() {
-                return false;
-            }
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_public_ip(IpAddr::V4(mapped));
-            }
-            let first = v6.segments()[0];
-            if (first & 0xFE00) == 0xFC00 || (first & 0xFFC0) == 0xFE80 {
-                return false;
-            }
-            true
-        }
+    match net.resolve(url, AddressPolicy::PublicOnly).await {
+        Ok(_) => Ok(()),
+        Err(GateError::Blocked(_)) => Err(refused()),
+        Err(error) => Err(ClientError::connection_failed(error.to_string())),
     }
 }
 
@@ -678,41 +691,120 @@ async fn stream_all(
     state: &FetchState,
     downloads: &Downloads,
 ) -> Result<(), StepError> {
-    for link in links {
+    for (link, target) in links.iter().zip(save_paths(links)) {
         if state.cancel.load(Ordering::SeqCst) {
             return Err(StepError::Cancelled);
         }
-        let (raw_url, name_hint) = materialize_link(config, link)?;
+        let raw_url = link_url(config, link)?;
         let url = validate_download_url(config, &raw_url)
             .await
             .map_err(|error| StepError::Failed(error.message()))?;
-        let filename = safe_filename(&name_hint);
-        let final_path = directory.join(filename);
-        let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-        stream_one(&url, &part_path, &final_path, state, downloads).await?;
+        let final_path = directory.join(target.file);
+        if let Some(folder) = final_path.parent() {
+            tokio::fs::create_dir_all(folder).await.map_err(|error| {
+                StepError::Failed(format!("create_download_directory_failed: {error}"))
+            })?;
+        }
+        let part_path = directory.join(target.part);
+        stream_one(config, &url, &part_path, &final_path, state, downloads).await?;
     }
     Ok(())
 }
 
-fn materialize_link(
-    config: &AdapterConfig,
-    link: &PreparedLink,
-) -> Result<(String, String), StepError> {
-    match link {
-        PreparedLink::Url(url) => Ok((url.clone(), url_name_hint(url))),
-        PreparedLink::Descriptor(descriptor) => {
-            let url = materialize_descriptor(config, descriptor)
-                .map_err(|error| StepError::Failed(error.message()))?;
-            let torrent_id = descriptor
-                .get("torrent_id")
-                .and_then(super::value_text)
-                .unwrap_or_else(|| "unknown".to_owned());
-            let file_id = descriptor
-                .get("file_id")
-                .and_then(super::value_text)
-                .unwrap_or_else(|| "unknown".to_owned());
-            Ok((url, format!("torbox-{torrent_id}-{file_id}.bin")))
+/// Where one file of a download is saved, relative to the download's folder.
+struct SavePath {
+    file: PathBuf,
+    /// The file it is streamed into until it is complete.
+    part: PathBuf,
+}
+
+/// The paths of all files of a download, no two of them the same. A file whose
+/// path another one has goes into a folder of its own, and a temporary file
+/// never takes the path of a file (a torrent can hold `a.mkv` and
+/// `a.mkv.part`). The same links give the same paths, so a retry resumes.
+fn save_paths(links: &[PreparedLink]) -> Vec<SavePath> {
+    let mut taken = TakenPaths::default();
+    let files: Vec<String> = links
+        .iter()
+        .map(|link| {
+            let path = link_path(link);
+            taken.free_path(path.clone(), |n| format!("copy-{n}/{path}"))
+        })
+        .collect();
+    files
+        .into_iter()
+        .map(|file| {
+            let part = taken.free_path(format!("{file}.part"), |n| format!("{file}.{n}.part"));
+            SavePath {
+                file: file.split('/').collect(),
+                part: part.split('/').collect(),
+            }
+        })
+        .collect()
+}
+
+/// The paths a download's files use, and the folders those are in. Lowercased:
+/// names that differ only in case are one file on some disks.
+#[derive(Default)]
+struct TakenPaths {
+    files: HashSet<String>,
+    folders: HashSet<String>,
+}
+
+impl TakenPaths {
+    /// Takes `path`, or the first of `other(2)`, `other(3)`, ... that is free.
+    fn free_path(&mut self, mut path: String, other: impl Fn(usize) -> String) -> String {
+        let mut n = 2;
+        while !self.take(&path.to_lowercase()) {
+            path = other(n);
+            n += 1;
         }
+        path
+    }
+
+    /// Whether `path` was free, as a file and with its folders as folders.
+    fn take(&mut self, path: &str) -> bool {
+        let folders = || path.match_indices('/').map(|(end, _)| &path[..end]);
+        if self.files.contains(path)
+            || self.folders.contains(path)
+            || folders().any(|folder| self.files.contains(folder))
+        {
+            return false;
+        }
+        self.folders.extend(folders().map(str::to_owned));
+        self.files.insert(path.to_owned())
+    }
+}
+
+/// The `/`-separated path a link's file asks for.
+fn link_path(link: &PreparedLink) -> String {
+    match link {
+        PreparedLink::Url(url) => safe_filename(&url_name_hint(url)),
+        PreparedLink::Descriptor(descriptor) => {
+            if let Some(name) = descriptor.get("name").and_then(Value::as_str) {
+                let parts: Vec<String> = name.split('/').map(safe_filename).collect();
+                return parts.join("/");
+            }
+            let id = |key: &str| {
+                descriptor
+                    .get(key)
+                    .and_then(super::value_text)
+                    .unwrap_or_else(|| "unknown".to_owned())
+            };
+            safe_filename(&format!(
+                "torbox-{}-{}.bin",
+                id("torrent_id"),
+                id("file_id")
+            ))
+        }
+    }
+}
+
+fn link_url(config: &AdapterConfig, link: &PreparedLink) -> Result<String, StepError> {
+    match link {
+        PreparedLink::Url(url) => Ok(url.clone()),
+        PreparedLink::Descriptor(descriptor) => materialize_descriptor(config, descriptor)
+            .map_err(|error| StepError::Failed(error.message())),
     }
 }
 
@@ -733,15 +825,31 @@ fn url_name_hint(raw: &str) -> String {
 }
 
 fn safe_filename(name: &str) -> String {
-    let cleaned = name.replace(['/', '\\'], "_");
+    // On Windows, `C:` would lead out of the folder the name is joined to.
+    let cleaned = name.replace(['/', '\\', ':'], "_");
     if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
         "debrid-file".to_owned()
     } else {
-        cleaned
+        shorten_name(cleaned)
     }
 }
 
+/// Cuts a name to `MAX_NAME_BYTES`, keeping its extension: an import takes a
+/// file by it.
+fn shorten_name(name: String) -> String {
+    if name.len() <= MAX_NAME_BYTES {
+        return name;
+    }
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if name.len() - dot <= MAX_EXTENSION_BYTES => name.split_at(dot),
+        _ => (name.as_str(), ""),
+    };
+    let end = stem.floor_char_boundary(MAX_NAME_BYTES - extension.len());
+    format!("{}{extension}", &stem[..end])
+}
+
 async fn stream_one(
+    config: &AdapterConfig,
     url: &str,
     part_path: &Path,
     final_path: &Path,
@@ -752,7 +860,9 @@ async fn stream_one(
     if state.cancel.load(Ordering::SeqCst) {
         return Err(StepError::Cancelled);
     }
-    let client = mydia_net::Client::direct();
+    let client = config
+        .other_net()
+        .map_err(|error| StepError::Failed(error.message()))?;
     let total = client
         .download_to_file_resume(url, part_path, offset, STREAM_TIMEOUT, STREAM_MAX_BYTES)
         .await
@@ -849,21 +959,61 @@ mod tests {
             download_directory: None,
             incomplete_grace_minutes: None,
             indexer_client: None,
+            other_client: Some(mydia_net::Client::direct()),
             built_in: None,
         }
+    }
+
+    /// Listed without the folder, the download would finish with files missing.
+    #[tokio::test]
+    async fn a_nested_folder_that_cannot_be_listed_fails_the_lookup() {
+        use axum::extract::RawQuery;
+        let router = axum::Router::new().fallback(|RawQuery(query): RawQuery| async move {
+            axum::Json(if query.is_some_and(|query| query.contains("root")) {
+                json!({"status": "success", "content": [
+                    {"type": "file", "link": "https://files.example.test/a"},
+                    {"type": "folder", "id": "inner"},
+                ]})
+            } else {
+                json!({"status": "error", "message": "try again"})
+            })
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        let mut config = adapter_config(None);
+        config.connection_settings = json!({"provider": "premiumize", "base_url": base});
+        super::super::pm_folder_urls(&config, &json!("root"))
+            .await
+            .unwrap_err();
     }
 
     #[tokio::test]
     async fn validates_download_urls_unless_the_provider_base_is_local() {
         let strict = adapter_config(Some("https://api.real-debrid.com/rest/1.0"));
+        // A proxy might still resolve a name that does not resolve here.
+        validate_download_url(&strict, "https://hoster.invalid/file")
+            .await
+            .unwrap_err();
         let error = validate_download_url(&strict, "http://hoster.example/file")
             .await
             .unwrap_err();
         assert_eq!(error.message(), "non-HTTPS URL refused");
-        let error = validate_download_url(&strict, "https://169.254.169.254/secret")
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), "private/link-local host refused");
+        for url in [
+            "https://169.254.169.254/secret",
+            "https://100.100.100.200/secret",
+            "https://240.0.0.1/secret",
+        ] {
+            let error = validate_download_url(&strict, url).await.unwrap_err();
+            assert_eq!(error.message(), "private/link-local host refused", "{url}");
+        }
+
+        let carrier = adapter_config(Some("http://100.64.0.1:4321"));
+        assert!(
+            validate_download_url(&carrier, "http://127.0.0.1:5678/file.bin")
+                .await
+                .is_err()
+        );
 
         let local = adapter_config(Some("http://127.0.0.1:4321"));
         let url = validate_download_url(&local, "http://127.0.0.1:5678/file.bin")
@@ -909,7 +1059,137 @@ mod tests {
         );
         assert_eq!(url_name_hint("http://127.0.0.1:5678/"), "debrid-file");
         assert_eq!(safe_filename("../escape.mkv"), ".._escape.mkv");
+        assert_eq!(safe_filename("C:"), "C_");
         assert_eq!(safe_filename(".."), "debrid-file");
+    }
+
+    /// The file and temporary paths of a torrent's files, as stored paths.
+    fn torbox_paths(files: &Value) -> Vec<(String, String)> {
+        let job = ProviderJob {
+            provider_id: "5".to_owned(),
+            state: JobState::Ready,
+            progress: 100.0,
+            name: "Show".to_owned(),
+            total_bytes: 0,
+            failure_category: None,
+            failure_detail: None,
+            raw: json!({ "files": files }),
+        };
+        let links: Vec<PreparedLink> = super::super::tb_download_urls(&job)
+            .into_iter()
+            .map(PreparedLink::Descriptor)
+            .collect();
+        save_paths(&links)
+            .iter()
+            .map(|path| {
+                (
+                    mydia_core::paths::to_stored(&path.file),
+                    mydia_core::paths::to_stored(&path.part),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn torbox_files_keep_their_paths_inside_the_download_folder() {
+        let saved = |files: Value| -> Vec<String> {
+            torbox_paths(&files)
+                .into_iter()
+                .map(|(file, _)| file)
+                .collect()
+        };
+        // Folders stay, so equal names in two seasons are two files.
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "name": "Show/S01/01.mkv", "short_name": "01.mkv"},
+                {"id": 2, "name": "Show/S02/01.mkv", "short_name": "01.mkv"},
+            ])),
+            ["Show/S01/01.mkv", "Show/S02/01.mkv"]
+        );
+        // The same path twice, whatever its case, replaces nothing.
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "short_name": "Film.mkv"},
+                {"id": 2, "short_name": "film.mkv"},
+            ])),
+            ["Film.mkv", "copy-2/film.mkv"]
+        );
+        assert_eq!(
+            saved(json!([
+                {"id": 1, "name": "../../etc/./a.mkv"},
+                {"id": 2, "name": "/Show\\..\\b.mkv"},
+                {"id": 3, "name": "", "absolute_path": "/data/abc/c.mkv"},
+                {"id": 4},
+                {"id": 5, "name": ".."},
+            ])),
+            [
+                "etc/a.mkv",
+                "Show/b.mkv",
+                "c.mkv",
+                "torbox-5-4.bin",
+                "torbox-5-5.bin"
+            ]
+        );
+    }
+
+    /// Every file can be streamed and renamed in the order of the listing.
+    #[test]
+    fn all_files_of_a_torrent_fit_beside_each_other() {
+        let listings: [&[&str]; 4] = [
+            &["Film.mkv", "film.mkv", "copy-2/film.mkv"],
+            &["Film.mkv", "film.mkv", "copy-2"],
+            &["a:b.mkv", "a_b.mkv", "A_b.mkv/c.mkv"],
+            &["x.mkv", "x.mkv.part/extra.mkv", "x.mkv.2.part"],
+        ];
+        for names in listings {
+            let files: Vec<Value> = names.iter().map(|name| json!({"name": name})).collect();
+            let reversed: Vec<Value> = files.iter().rev().cloned().collect();
+            for files in [files, reversed] {
+                let folder = tempfile::tempdir().unwrap();
+                let paths = torbox_paths(&json!(files));
+                for (index, (file, part)) in paths.iter().enumerate() {
+                    let (file, part) = (folder.path().join(file), folder.path().join(part));
+                    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    assert!(!part.exists(), "{paths:?}");
+                    std::fs::write(&part, index.to_string()).unwrap();
+                    std::fs::rename(&part, &file).unwrap();
+                }
+                for (index, (file, _)) in paths.iter().enumerate() {
+                    let saved = std::fs::read_to_string(folder.path().join(file)).unwrap();
+                    assert_eq!(saved, index.to_string(), "{paths:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_temporary_file_never_takes_the_path_of_a_file() {
+        let path = |file: &str, part: &str| (file.to_owned(), part.to_owned());
+        assert_eq!(
+            torbox_paths(&json!([{"name": "x.mkv.PART"}, {"name": "x.mkv"}])),
+            [
+                path("x.mkv.PART", "x.mkv.PART.part"),
+                path("x.mkv", "x.mkv.2.part"),
+            ]
+        );
+    }
+
+    #[test]
+    fn long_names_are_cut_and_keep_their_extension() {
+        // Two-byte characters, and names that are equal once they are cut.
+        let long = "é".repeat(200);
+        let paths = torbox_paths(&json!([
+            {"name": format!("{long}/{long}1.mkv")},
+            {"name": format!("{long}/{long}2.mkv")},
+        ]));
+        assert_ne!(paths[0].0, paths[1].0);
+        for (file, part) in &paths {
+            assert!(file.ends_with("é.mkv"), "{file}");
+            assert!(part.split('/').all(|name| name.len() <= 255), "{part}");
+        }
+        // Too long to be an extension.
+        let name = format!("a.{}", "b".repeat(300));
+        assert_eq!(safe_filename(&name).len(), MAX_NAME_BYTES);
     }
 
     #[test]

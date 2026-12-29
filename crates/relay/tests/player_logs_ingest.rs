@@ -1461,3 +1461,54 @@ async fn an_accepted_batch_is_stored_even_when_the_client_goes_away() {
         .unwrap();
     assert_eq!(reports.len(), 1);
 }
+
+#[tokio::test]
+async fn an_oversized_crash_report_is_not_stored() {
+    let relay = TestRelay::new().await;
+    let report = |size: usize| {
+        json!({
+            "error_type": "RuntimeError",
+            "error_message": "x".repeat(size),
+            "stacktrace": [],
+        })
+        .to_string()
+    };
+    let (large, small) = (report(300 * 1024), report(10));
+    let resp = post_json(&relay, "/crashes/report", large).await;
+    assert_eq!(resp.status, StatusCode::PAYLOAD_TOO_LARGE);
+    let resp = post_json(&relay, "/crashes/report", small).await;
+    assert_eq!(resp.status, StatusCode::CREATED);
+}
+
+/// A header that is not UTF-8 keeps the context from encoding, which leaves
+/// the kind and the frames as the only text stored.
+#[tokio::test]
+async fn an_oversized_kind_or_frame_counts_without_a_context() {
+    let relay = TestRelay::new().await;
+    let long = "x".repeat(300 * 1024);
+    let post = async |kind: &str, file: &str, frames: usize| {
+        let frame = json!({"file": file, "line": 1, "function": "main"});
+        let body = json!({
+            "error_type": kind,
+            "error_message": "boom",
+            "stacktrace": vec![frame; frames],
+        });
+        let request = Request::post("/crashes/report")
+            .header("content-type", "application/json")
+            .header(
+                "x-odd",
+                axum::http::HeaderValue::from_bytes(b"\xff").unwrap(),
+            )
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        relay.request(request).await.status
+    };
+    assert_eq!(
+        post(&long, "a.dart", 1).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    assert_eq!(post("Error", &long, 1).await, StatusCode::PAYLOAD_TOO_LARGE);
+    // Short frames are stored with their field names.
+    assert_eq!(post("Error", "", 5000).await, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(post("Error", "a.dart", 1).await, StatusCode::CREATED);
+}

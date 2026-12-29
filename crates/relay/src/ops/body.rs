@@ -217,7 +217,8 @@ fn insert_keys(keys: Vec<(Level, Option<String>)>, value: String, decoder: &mut 
     let mut slot = Slot::Value(value);
     for (level, key) in keys {
         if let Some(entries) = decoder.get_mut(&level) {
-            entries.insert(0, (key, slot));
+            // Plug prepends; appending keeps a body of many parameters linear.
+            entries.push((key, slot));
             return;
         }
         decoder.insert(level.clone(), vec![(key, slot)]);
@@ -229,14 +230,13 @@ fn insert_keys(keys: Vec<(Level, Option<String>)>, value: String, decoder: &mut 
 /// list, otherwise a map.
 fn finalize_pointer(level: &Level, decoder: &Decoder) -> Value {
     let entries = decoder.get(level).map_or(&[][..], Vec::as_slice);
-    if matches!(entries.first(), Some((None, _))) {
+    if matches!(entries.last(), Some((None, _))) {
         // `finalize_list/3`: elements in insertion order; named keys are dropped.
-        let mut list: Vec<Value> = entries
+        let list = entries
             .iter()
             .filter(|(key, _)| key.is_none())
             .map(|(_, slot)| finalize_slot(slot, decoder))
             .collect();
-        list.reverse();
         Value::Array(list)
     } else {
         finalize_map(entries, decoder)
@@ -246,7 +246,7 @@ fn finalize_pointer(level: &Level, decoder: &Decoder) -> Value {
 /// `finalize_map/3`: the newest entry of a key wins; list elements are dropped.
 fn finalize_map(entries: &[(Option<String>, Slot)], decoder: &Decoder) -> Value {
     let mut map = Map::new();
-    for (key, slot) in entries.iter().rev() {
+    for (key, slot) in entries {
         if let Some(key) = key {
             map.insert(key.clone(), finalize_slot(slot, decoder));
         }

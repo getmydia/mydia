@@ -1,5 +1,5 @@
-/// The Servers & devices hub: this device, every saved server, every paired
-/// device, and the ways to add more of either.
+/// The Servers & devices hub: this device, the media servers, the folders and
+/// network shares, the linked players, and the ways to add more of each.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -56,6 +56,9 @@ class _ConnectionsHubBodyState extends ConsumerState<ConnectionsHubBody> {
   /// once they have.
   bool _rescrollWhenLoaded = false;
 
+  /// The viewer opened the quiet link row into its card.
+  bool _linkOpened = false;
+
   @override
   void initState() {
     super.initState();
@@ -98,8 +101,8 @@ class _ConnectionsHubBodyState extends ConsumerState<ConnectionsHubBody> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => GlassDialog(
-        title: Text(l10n.pairedDevicesLeaveGroupConfirmTitle),
-        content: Text(l10n.pairedDevicesLeaveGroupConfirmBody),
+        title: Text(l10n.playersUnlinkTitle),
+        content: Text(l10n.playersUnlinkBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -108,7 +111,7 @@ class _ConnectionsHubBodyState extends ConsumerState<ConnectionsHubBody> {
           FilledButton(
             key: const Key('paired-leave-group-confirm-button'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.pairedDevicesLeaveGroupButton),
+            child: Text(l10n.playersUnlinkButton),
           ),
         ],
       ),
@@ -132,6 +135,20 @@ class _ConnectionsHubBodyState extends ConsumerState<ConnectionsHubBody> {
     final overview = ref.watch(connectionsOverviewProvider);
     final nav = SettingsNavScope.of(context);
     final showServers = !kIsWeb;
+    final l10n = context.l10n;
+    // Linking only shares folder libraries, so it is one quiet row until
+    // there are some, a player is linked, or the viewer asks for it.
+    final promoteLink =
+        _linkOpened ||
+        widget.initialSection == 'devices' ||
+        overview.folders.isNotEmpty ||
+        overview.devices.isNotEmpty;
+    void openLink(PairSheetMode mode) => showPairDeviceSheet(
+      context,
+      mode: mode,
+      sharesHere: overview.lentLibraries,
+      onOpenBackup: nav.openBackup,
+    );
 
     return SingleChildScrollView(
       padding: widget.padding,
@@ -168,6 +185,7 @@ class _ConnectionsHubBodyState extends ConsumerState<ConnectionsHubBody> {
                 key: _devicesKey,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  HubSectionHeader(title: l10n.connectionsPlayers),
                   if (overview.devices.isNotEmpty) ...[
                     _DevicesSection(
                       devices: overview.devices,
@@ -177,19 +195,18 @@ class _ConnectionsHubBodyState extends ConsumerState<ConnectionsHubBody> {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  HubPairCta(
-                    key: const Key('connections-pair-cta'),
-                    onShowCode: () => showPairDeviceSheet(
-                      context,
-                      mode: PairSheetMode.show,
-                      onOpenBackup: nav.openBackup,
+                  if (promoteLink)
+                    HubPairCta(
+                      key: const Key('connections-pair-cta'),
+                      autofocus: _linkOpened,
+                      onShowCode: () => openLink(PairSheetMode.show),
+                      onEnterCode: () => openLink(PairSheetMode.enter),
+                    )
+                  else
+                    HubPairRow(
+                      key: const Key('connections-pair-row'),
+                      onTap: () => setState(() => _linkOpened = true),
                     ),
-                    onEnterCode: () => showPairDeviceSheet(
-                      context,
-                      mode: PairSheetMode.enter,
-                      onOpenBackup: nav.openBackup,
-                    ),
-                  ),
                 ],
               ),
               if (overview.isPaired) ...[
@@ -228,7 +245,7 @@ class _ThisDeviceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
-    final total = overview.servers.length;
+    final total = overview.mediaServers.length;
     final lastSync = overview.devices
         .map((d) => d.lastSyncedAt)
         .whereType<DateTime>()
@@ -305,9 +322,10 @@ class _ThisDeviceCard extends StatelessWidget {
   }
 }
 
-/// Mydia servers first, as the recommended way to use the player, then every
-/// other kind. While loading or after a failed read there is nothing to
-/// split, so one Servers header carries the spinner or the error.
+/// Media servers, Mydia first, then the folders and network shares this
+/// player organizes itself: two kinds that keep watch progress in different
+/// places. While loading or after a failed read there is nothing to split,
+/// so one Media servers header carries the spinner or the error.
 class _ServersSection extends ConsumerWidget {
   const _ServersSection({
     required this.overview,
@@ -325,87 +343,74 @@ class _ServersSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final direct = ref.watch(connectionsDirectSourceProvider);
+    final unknown = overview.serversLoading || overview.serversFailed;
+    final media = overview.mediaServers;
+    final folders = overview.folders;
+    final linked = overview.devices.isNotEmpty;
 
-    Widget cards(Iterable<ConnectionServer> servers) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, server) in servers.indexed) ...[
-          if (i > 0) const SizedBox(height: _cardGap),
-          HubServerCard(
-            key: Key('connections-server-${server.account.id}'),
-            server: server,
-            // Any profile of the account may be the one reached
-            // directly, not only the owner's.
-            direct:
-                server.kind == SourceKind.mydia &&
-                direct != null &&
-                server.record.sources.any((s) => s.id == direct),
-            onTap: () => onOpen(server),
-          ),
-        ],
+    List<Widget> cards(List<ConnectionServer> servers) => [
+      for (final (i, server) in servers.indexed) ...[
+        if (i > 0) const SizedBox(height: _cardGap),
+        HubServerCard(
+          key: Key('connections-server-${server.account.id}'),
+          server: server,
+          linked: linked,
+          // Any profile of the account may be the one reached directly, not
+          // only the owner's.
+          direct:
+              server.kind == SourceKind.mydia &&
+              direct != null &&
+              server.record.sources.any((s) => s.id == direct),
+          onTap: () => onOpen(server),
+        ),
       ],
-    );
+    ];
 
-    final List<Widget> sections;
-    if (overview.serversLoading || overview.serversFailed) {
-      sections = [
-        HubSectionHeader(
-          title: l10n.settingsServers,
-          action: AddServerButton(onPressed: onAdd),
-        ),
-        _unknownBody(context),
-      ];
-    } else {
-      final mydia = overview.servers
-          .where((s) => s.kind == SourceKind.mydia)
-          .toList();
-      final others = overview.servers
-          .where((s) => s.kind != SourceKind.mydia)
-          .toList();
-      // One Add button: on Other servers when that section shows, otherwise
-      // on the Mydia header so a Plex or Jellyfin add stays reachable.
-      final addButton = AddServerButton(onPressed: onAdd);
-      sections = [
-        Column(
-          key: const Key('connections-mydia-servers-section'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            HubSectionHeader(
-              title: l10n.connectionsMydiaServers,
-              hint: l10n.connectionsMydiaServersHint,
-              action: others.isEmpty ? addButton : null,
-            ),
-            if (mydia.isEmpty)
-              HubAddServerGhost(
-                key: const Key('connections-add-mydia-ghost'),
-                label: l10n.connectionsAddMydiaServerGhost,
-                onTap: onAddMydia,
-              )
-            else
-              cards(mydia),
-          ],
-        ),
-        if (others.isNotEmpty) ...[
-          const SizedBox(height: _sectionGap),
-          Column(
-            key: const Key('connections-other-servers-section'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              HubSectionHeader(
-                title: l10n.connectionsOtherServers,
-                action: addButton,
-              ),
-              cards(others),
-            ],
-          ),
-        ],
-      ];
-    }
     return Column(
       key: const Key('connections-servers-section'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ...sections,
+        Column(
+          key: const Key('connections-media-servers-section'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HubSectionHeader(
+              title: l10n.connectionsMediaServers,
+              hint: l10n.connectionsMediaServersHint,
+              action: AddServerButton(onPressed: onAdd),
+            ),
+            if (unknown)
+              _unknownBody(context)
+            else ...[
+              if (!media.any((s) => s.kind == SourceKind.mydia)) ...[
+                HubAddServerGhost(
+                  key: const Key('connections-add-mydia-ghost'),
+                  label: l10n.connectionsAddMydiaServerGhost,
+                  detail: l10n.connectionsRecommended,
+                  onTap: onAddMydia,
+                ),
+                if (media.isNotEmpty) const SizedBox(height: _cardGap),
+              ],
+              ...cards(media),
+            ],
+          ],
+        ),
+        if (!unknown && folders.isNotEmpty) ...[
+          const SizedBox(height: _sectionGap),
+          Column(
+            key: const Key('connections-folders-section'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HubSectionHeader(
+                title: l10n.connectionsFolders,
+                hint: linked
+                    ? l10n.connectionsFoldersHintLinked
+                    : l10n.connectionsFoldersHint,
+              ),
+              ...cards(folders),
+            ],
+          ),
+        ],
         // "Show hidden servers" while locked, "Lock now" while open, in every
         // state, so it says nothing about whether anything is hidden.
         const SizedBox(height: 4),
@@ -451,41 +456,28 @@ class _DevicesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Column(
+    return LayoutBuilder(
       key: const Key('connections-devices-section'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        HubSectionHeader(
-          title: l10n.pairedDevicesListSection,
-          hint: l10n.connectionsDevicesHint,
-        ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = (constraints.maxWidth - _cardGap) / 2;
-            return Wrap(
-              spacing: _cardGap,
-              runSpacing: _cardGap,
-              children: [
-                for (final d in devices)
-                  SizedBox(
-                    key: Key('connections-device-${d.nodeId}'),
-                    width: width,
-                    child: HubDeviceCard(
-                      device: d,
-                      onRemove: () => onRemove(d),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - _cardGap) / 2;
+        return Wrap(
+          spacing: _cardGap,
+          runSpacing: _cardGap,
+          children: [
+            for (final d in devices)
+              SizedBox(
+                key: Key('connections-device-${d.nodeId}'),
+                width: width,
+                child: HubDeviceCard(device: d, onRemove: () => onRemove(d)),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// "Sync now" and "Leave sync group", shown once this device is paired.
+/// "Sync now" and "Unlink this device", shown once this device is linked.
 class _SyncFooter extends ConsumerWidget {
   const _SyncFooter({required this.onLeave});
 
@@ -510,7 +502,7 @@ class _SyncFooter extends ConsumerWidget {
           key: const Key('paired-leave-group-button'),
           style: TextButton.styleFrom(foregroundColor: palette.textSecondary),
           icon: const Icon(Icons.link_off_rounded, size: 18),
-          label: Text(l10n.connectionsLeaveGroup),
+          label: Text(l10n.connectionsUnlinkDevice),
           onPressed: onLeave,
         ),
       ],

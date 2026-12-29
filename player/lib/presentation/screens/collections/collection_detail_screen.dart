@@ -6,10 +6,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../widgets/browse_grid.dart';
 import '../../widgets/freshness_header.dart';
+import '../../widgets/load_more_listener.dart';
 import '../../widgets/quality_download_dialog.dart';
 import '../../widgets/source_artwork.dart';
 import '../../widgets/toast/toaster.dart';
-import '../../../core/cache/watcher_registry.dart';
 import '../../../core/downloads/collection_sync_providers.dart';
 import '../../../core/downloads/collection_sync_service.dart';
 import '../../../core/downloads/download_providers.dart';
@@ -20,7 +20,6 @@ import '../../../core/layout/breakpoints.dart';
 import '../../../core/layout/dock_insets.dart';
 import '../../../core/layout/window_chrome_inset.dart';
 import '../../../core/player/input_capabilities.dart';
-import '../../../core/cache/invalidation_target.dart';
 import '../../../core/sources/capabilities.dart';
 import '../../../core/sources/source.dart';
 import '../../../core/sources/sources_providers.dart';
@@ -177,13 +176,12 @@ class CollectionDetailScreen extends ConsumerWidget {
               children: [
                 FreshnessHeader(
                   queryKeys: [pages.key],
+                  onRefresh: ref.read(provider.notifier).refresh,
                   topInset: freshnessTopInset(context, appBarHeight: barHeight),
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                    onRefresh: () => ref.read(invalidatorProvider).invalidate([
-                      pages.key.target,
-                    ]),
+                    onRefresh: ref.read(provider.notifier).refresh,
                     child: itemsData.when(
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
@@ -196,13 +194,9 @@ class CollectionDetailScreen extends ConsumerWidget {
                         if (items.isEmpty) {
                           return _buildEmptyState(context);
                         }
-                        return NotificationListener<ScrollNotification>(
-                          onNotification: (n) {
-                            if (n.metrics.extentAfter < 800) {
-                              ref.read(provider.notifier).loadMore();
-                            }
-                            return false;
-                          },
+                        return LoadMoreListener(
+                          revision: items,
+                          onLoadMore: ref.read(provider.notifier).loadMore,
                           child: _buildGridView(context, items, gridTop),
                         );
                       },
@@ -453,26 +447,50 @@ class _CollectionDownloadButtonState
     if (source == null) return;
     setState(() => _isSyncing = true);
 
+    final sourceId = widget.sourceId.value;
+    final collectionId = widget.collectionId;
+    final name = _getCollectionName();
+    final save = ref.read(saveCollectionSyncProvider);
+    final remove = ref.read(removeCollectionSyncProvider);
+    final wasSynced = ref.read(
+      isCollectionSyncedProvider(sourceId, collectionId).future,
+    );
+
     try {
       final manager = await ref.read(downloadManagerProvider.future);
-      final items = await allCollectionItems(source, widget.collectionId);
-      final result = await syncCollectionItems(
-        source: source,
-        items: items,
-        optionId: optionId,
+      final items = await allCollectionItems(source, collectionId);
+      final alreadySynced = await wasSynced;
+      final syncKey = collectionSyncKey(sourceId, collectionId);
+      // Before the save, which may replace a config under an older key that
+      // these downloads are still kept by.
+      await keepDownloadedMembers(
         manager: manager,
-        queue: manager.getActiveDownloads(),
-        metadataFor: summaryDownloadMetadata,
+        items: items,
+        syncKey: syncKey,
       );
-
-      // Save sync config
-      final save = ref.read(saveCollectionSyncProvider);
+      // Before the first download: automatic cleanup only spares downloads of
+      // collections that are saved as synced.
       await save(
-        sourceId: widget.sourceId.value,
-        collectionId: widget.collectionId,
-        name: _getCollectionName(),
+        sourceId: sourceId,
+        collectionId: collectionId,
+        name: name,
         resolution: optionId,
       );
+      final CollectionSyncResult result;
+      try {
+        result = await syncCollectionItems(
+          source: source,
+          items: items,
+          optionId: optionId,
+          manager: manager,
+          queue: manager.getActiveDownloads(),
+          metadataFor: summaryDownloadMetadata,
+          syncKey: syncKey,
+        );
+      } catch (_) {
+        if (!alreadySynced) await remove(sourceId, collectionId);
+        rethrow;
+      }
 
       if (!mounted) return;
 

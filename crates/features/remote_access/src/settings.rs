@@ -3,7 +3,7 @@
 //! has no settings-page label for either key, so each is labelled with the
 //! key itself, as `Labels.label/1` falls back.
 
-use mydia_config::{Config, SettingDef, SettingKind, Source};
+use mydia_config::{Config, ConfigError, SettingDef, SettingKind, Source};
 use serde_json::Value;
 use url::Url;
 
@@ -66,11 +66,28 @@ pub fn enabled(config: &Config) -> bool {
 /// with a warning, which leaves the list empty.
 pub fn relay_urls(config: &Config) -> Result<Vec<String>, String> {
     let resolved = config.resolve_def(&RELAY_URLS);
+    let texts = match &resolved.value {
+        None | Some(Value::Null | Value::String(_)) => true,
+        Some(Value::Array(items)) => items.iter().all(|item| item.is_string() || item.is_null()),
+        Some(_) => false,
+    };
+    if !texts && resolved.source != Source::Database {
+        return Err("remote_access.relay_urls must be a list of https URLs".to_owned());
+    }
     let urls = list_of(resolved.value.as_ref());
-    let bad: Vec<&str> = urls
+    // The host alone: a URL can hold a password, and this ends up in the log.
+    let bad: Vec<String> = urls
         .iter()
-        .map(String::as_str)
-        .filter(|u| !relay_url_ok(u))
+        .filter(|url| !relay_url_ok(url))
+        .map(|url| {
+            Url::parse(url)
+                .ok()
+                .and_then(|url| {
+                    url.host_str()
+                        .map(|host| format!("{}://{host}", url.scheme()))
+                })
+                .unwrap_or_else(|| "(not a URL)".to_owned())
+        })
         .collect();
     if bad.is_empty() {
         return Ok(urls);
@@ -85,6 +102,16 @@ pub fn relay_urls(config: &Config) -> Result<Vec<String>, String> {
     } else {
         Err(message)
     }
+}
+
+/// Refuses a declared relay that is not an `https` URL at config load.
+pub fn validate_relay_urls(config: &Config) -> Result<(), ConfigError> {
+    relay_urls(config)
+        .map(|_| ())
+        .map_err(|message| ConfigError::Section {
+            section: "remote_access".to_owned(),
+            message: format!("{message} (IROH_RELAY_URL or the YAML file)"),
+        })
 }
 
 /// The layered `remote_access.relay_urls` as configured, unchecked

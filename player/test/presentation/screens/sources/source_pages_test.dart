@@ -318,13 +318,15 @@ void main() {
   test('the library query is remembered per library', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    final query = libraryQueryProvider(movies);
+    final query = libraryQueryProvider((library: movies, filterId: null));
     container.listen(query, (_, _) {});
     expect(container.read(query), const BrowseQuery());
     container.read(query.notifier).set(const BrowseQuery(sortId: 'added'));
     expect(container.read(query).sortId, 'added');
     expect(
-      container.read(libraryQueryProvider(FakeMediaSource.shows)),
+      container.read(
+        libraryQueryProvider((library: FakeMediaSource.shows, filterId: null)),
+      ),
       const BrowseQuery(),
     );
   });

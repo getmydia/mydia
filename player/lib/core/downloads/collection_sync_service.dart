@@ -34,11 +34,33 @@ class CollectionSyncResult {
   bool get hasNewDownloads => totalQueued > 0;
 }
 
+/// Marks every download that belongs to [items] as part of [syncKey]. Done
+/// before a sync starts any download: making room for the first one must not
+/// delete a later member.
+Future<void> keepDownloadedMembers({
+  required DownloadService manager,
+  required List<ItemSummary> items,
+  required String syncKey,
+}) async {
+  for (final media in manager.getDownloadedMedia()) {
+    final isMember = items.any(
+      (item) => item.ref.kind == ItemKind.show
+          ? media.source == item.ref.sourceId &&
+                media.showId == item.ref.externalId
+          : media.matches(item.ref),
+    );
+    if (isMember) await manager.keepForCollection(media.itemRef, syncKey);
+  }
+}
+
 /// Syncs all items in a collection for offline download.
 ///
 /// A movie is started directly. A show is walked season by season through
 /// the source. [optionId] is one the source offered for these items, and
 /// [queue] is what is already queued, so nothing is queued twice.
+///
+/// Every item, downloaded before or now, is marked as part of [syncKey], so
+/// automatic cleanup does not delete what the next sync would fetch again.
 Future<CollectionSyncResult> syncCollectionItems({
   required MediaSource source,
   required List<ItemSummary> items,
@@ -46,14 +68,17 @@ Future<CollectionSyncResult> syncCollectionItems({
   required DownloadService manager,
   required List<DownloadTask> queue,
   required DownloadMetadata Function(ItemSummary item) metadataFor,
+  required String syncKey,
 }) async {
   var moviesQueued = 0, episodesQueued = 0, skipped = 0, failed = 0;
+  await keepDownloadedMembers(manager: manager, items: items, syncKey: syncKey);
 
   for (final item in items) {
     switch (item.ref.kind) {
       case ItemKind.movie:
         if (manager.isDownloaded(item.ref) ||
             queue.any((t) => t.matches(item.ref))) {
+          await manager.keepForCollection(item.ref, syncKey);
           skipped++;
           continue;
         }
@@ -70,6 +95,7 @@ Future<CollectionSyncResult> syncCollectionItems({
             ),
           );
           moviesQueued++;
+          await manager.keepForCollection(item.ref, syncKey);
         } catch (e) {
           debugPrint('Failed to queue download for movie ${item.title}: $e');
           failed++;
@@ -82,6 +108,7 @@ Future<CollectionSyncResult> syncCollectionItems({
               season: season.ref,
               manager: manager,
               optionId: optionId,
+              syncKey: syncKey,
               metadataFor: (episode) => metadataFor(episode).withShow(
                 showId: item.ref.externalId,
                 showTitle: item.title,

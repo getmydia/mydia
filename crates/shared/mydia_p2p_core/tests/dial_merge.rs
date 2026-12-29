@@ -36,15 +36,8 @@ async fn wait_for_ready(host: &Host) -> String {
     panic!("host never became ready");
 }
 
-/// Drain `host.event_rx` for the rest of the test.
-///
-/// `LOG_TX` is a single process-wide slot the most recently constructed
-/// `Host` in the whole test binary takes over, so a host that stops reading
-/// its events after `wait_for_ready` can still fill up on another test's log
-/// traffic. Once the 100-item channel is full, a blocking `Event::Connected`
-/// send inside `register_connection` has nothing to receive it and the event
-/// loop stalls, which then stalls every `Command` reply the stalled host owes.
-/// Mirrors the helper of the same name in `src/lib.rs`'s test module.
+/// Drain `host.event_rx` for the rest of the test, so that its answers do not
+/// wait behind events nobody reads.
 fn spawn_event_drain(host: &Host) {
     let event_rx = host.event_rx.clone();
     tokio::spawn(async move {
@@ -63,12 +56,10 @@ fn spawn_echo_responder(host: Arc<Host>) {
             match event {
                 Some(Event::RequestReceived {
                     request: MydiaRequest::Custom(payload),
-                    request_id,
+                    reply,
                     ..
                 }) => {
-                    let _ = host
-                        .send_response(request_id, MydiaResponse::Custom(payload))
-                        .await;
+                    reply.send(MydiaResponse::Custom(payload));
                 }
                 Some(_) => {}
                 None => break,
@@ -110,7 +101,7 @@ async fn concurrent_dials_to_one_peer_share_a_connect() {
         c.expect("third dial");
 
         assert_eq!(
-            dialer.debug_dial_count().await,
+            dialer.debug_dial_count(),
             1,
             "three concurrent dials to one peer should share one connect"
         );
@@ -127,7 +118,7 @@ async fn a_dial_to_a_connected_peer_starts_no_connect() {
         dialer.dial(addr).await.expect("second dial");
 
         assert_eq!(
-            dialer.debug_dial_count().await,
+            dialer.debug_dial_count(),
             1,
             "a dial to a peer that is already connected should reuse it"
         );
@@ -153,7 +144,7 @@ async fn a_dial_and_a_send_to_one_peer_share_a_connect() {
         );
 
         assert_eq!(
-            dialer.debug_dial_count().await,
+            dialer.debug_dial_count(),
             1,
             "a send issued while a dial is in flight should wait on that dial"
         );
@@ -178,7 +169,7 @@ async fn a_failed_dial_fails_every_waiter() {
         assert!(a.starts_with("Failed to connect:"), "got: {a}");
         assert!(b.starts_with("Failed to connect:"), "got: {b}");
 
-        assert_eq!(dialer.debug_dial_count().await, 1);
+        assert_eq!(dialer.debug_dial_count(), 1);
     })
     .await;
 }
@@ -208,11 +199,9 @@ async fn a_dial_with_addresses_replaces_an_addressless_dial_in_flight() {
             MydiaResponse::Custom(b"probe".to_vec())
         );
 
-        // The responder also publishes to discovery, so the addressless
-        // connect might succeed on its own via pkarr -- the assertions
-        // above hold either way. Either way two attempts were started: the
-        // addressless one and the address-carrying replacement.
-        assert_eq!(dialer.debug_dial_count().await, 2);
+        // Two attempts were started: the addressless one and the
+        // address-carrying replacement.
+        assert_eq!(dialer.debug_dial_count(), 2);
     })
     .await;
 }
