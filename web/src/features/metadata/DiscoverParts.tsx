@@ -7,7 +7,7 @@ import { useT } from "../../i18n";
 import { HeroIcon } from "../collections/heroIcons";
 import { PosterFigure } from "../collections/PosterFigure";
 import { formatRuntime, ShowStatusBadge } from "../library/PosterCard";
-import { RAIL_CARD_FLUID } from "../library/Rails";
+import { PosterRail, RAIL_CARD_FLUID } from "../library/Rails";
 import { formatDate } from "../library/SeasonList";
 import { SHOW_STATUS } from "../library/showStatus";
 import { CastPerson, HEADSHOT_POP } from "./CastPerson";
@@ -194,31 +194,11 @@ export function GridSkeleton({
   );
 }
 
-/** `poster_rail/1`: the horizontal scroller every poster rail sits in. */
-export function PosterRail({
-  id,
-  children,
-  ...rest
-}: { id: string; children: ReactNode } & Record<string, unknown>) {
-  return (
-    <div className="@container">
-      <div
-        id={id}
-        data-scroll-rail
-        className="-mx-3 -mt-3 -mb-1 flex snap-x scroll-px-3 gap-3 overflow-x-auto scroll-smooth p-3"
-        {...rest}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** `poster_card_rail_skeleton/1`. */
 export function RailSkeleton({ id, count = 10 }: { id: string; count?: number }) {
   const t = useT();
   return (
-    <PosterRail id={id} role="status" aria-label={t("Loading titles")}>
+    <PosterRail id={id} role="status" label={t("Loading titles")}>
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder skeletons; the position is their only identity
         <div key={i} data-skeleton-card className="w-36 flex-shrink-0">

@@ -11,3 +11,10 @@ afterEach(() => {
 
 // jsdom has no scrolling; the router restores scroll on navigation.
 window.scrollTo = () => {};
+
+// jsdom has no layout, so nothing ever resizes.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
