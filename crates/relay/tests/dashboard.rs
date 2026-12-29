@@ -47,7 +47,8 @@ async fn get_with(relay: &TestRelay, path: &str, headers: &[(&str, &str)]) -> Te
 
 // ---- the sign-in ----
 
-const DASHBOARDS: [&str; 9] = [
+const DASHBOARDS: [&str; 10] = [
+    "/",
     "/feedback",
     "/installs",
     "/logs",
@@ -110,6 +111,7 @@ async fn a_browser_without_a_session_is_sent_to_sign_in_and_back_to_the_page() {
         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     );
     for path in [
+        "/",
         "/installs",
         "/feedback?state=all&type=bug",
         "/logs/raw?code=LOG-1",
@@ -240,14 +242,145 @@ async fn a_page_renders_in_the_layout_with_secure_browser_headers() {
     );
     let html = resp.text();
     assert!(html.starts_with("<!DOCTYPE html>"));
-    assert!(html.contains("<title>Feedback Dashboard · Metadata Relay</title>"));
-    assert!(html.contains(r#"<link rel="stylesheet" href="/assets/css/app.css" />"#));
-    assert!(html.contains(r#"<body class="antialiased">"#));
-    assert!(html.contains(
-        r#"<div class="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">"#
-    ));
-    assert!(!html.contains("app.js"));
-    assert!(!html.contains("csrf-token"));
+    assert!(html.contains("<title>Feedback · Mydia Relay</title>"));
+}
+
+#[tokio::test]
+async fn every_page_has_the_same_navigation_with_its_own_section_marked() {
+    let relay = TestRelay::new().await;
+    ingest(
+        &relay,
+        &batch(meta(|_| {}), &[record_map(json!({"t": now_ms()}))]),
+    )
+    .await;
+    submit(&relay, "bug", "Unread", at(1)).await;
+    crash(&relay, "boom").await;
+    let device = format!("/logs/devices/{DEVICE_ID}");
+    for (path, section) in [
+        ("/", "/"),
+        ("/installs", "/installs"),
+        ("/feedback", "/feedback"),
+        ("/errors", "/errors"),
+        ("/errors/1", "/errors"),
+        ("/logs", "/logs"),
+        (device.as_str(), "/logs"),
+    ] {
+        let resp = relay.dashboard_get(path).await;
+        assert_eq!(resp.status, StatusCode::OK, "{path}");
+        let page = html(&resp);
+        for nav in ["#sidebar", "#dock"] {
+            for href in ["/", "/installs", "/feedback", "/errors", "/logs"] {
+                assert!(has(&page, &format!("{nav} a[href='{href}']")), "{path}");
+            }
+            let current: Vec<&str> = page
+                .select(&scraper::Selector::parse(&format!("{nav} [aria-current]")).unwrap())
+                .map(|e| e.value().attr("href").unwrap())
+                .collect();
+            assert_eq!(current, [section], "{path} {nav}");
+        }
+        // What waits there: unread feedback and unresolved errors.
+        assert_eq!(text_of(&page, "#sidebar .nav-count"), "1 1", "{path}");
+        // One stylesheet, by its content's hash.
+        let css = attr_of(&page, "link[rel=stylesheet]", "href").unwrap();
+        assert!(css.starts_with("/assets/css/app.css?vsn="), "{css}");
+        assert!(!has(&page, "style"), "{path}");
+        assert_eq!(relay.get(&css).await.status, StatusCode::OK);
+    }
+}
+
+// ---- the overview ----
+
+async fn crash(relay: &TestRelay, reason: &str) {
+    use mydia_relay::crashes::{CrashReport, report};
+    let input = CrashReport {
+        kind: "RuntimeError".to_owned(),
+        reason: reason.to_owned(),
+        frames: Vec::new(),
+        context: "{}".to_owned(),
+        breadcrumbs: Vec::new(),
+    };
+    report(&relay.state.db, &input, Utc::now()).await.unwrap();
+}
+
+async fn check_in(relay: &TestRelay, install: char, weeks_ago: i64) {
+    mydia_relay::update_check::record(
+        &relay.state.db,
+        &json!({
+            "install_id": install.to_string().repeat(64),
+            "version": "1.0.2",
+            "arch": "x86_64",
+            "db": "sqlite",
+        }),
+        Utc::now() - chrono::Duration::weeks(weeks_ago),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_overview_is_empty_before_anything_was_sent() {
+    let relay = TestRelay::new().await;
+    let resp = relay.dashboard_get("/").await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let page = html(&resp);
+    for area in ["installs", "feedback", "errors", "reports"] {
+        assert!(has(&page, &format!("#overview-{area}-empty")), "{area}");
+    }
+    for stat in ["installs", "feedback", "errors", "logs"] {
+        assert_eq!(
+            text_of(&page, &format!("#stat-{stat} .stat-number")),
+            "0",
+            "{stat}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_overview_shows_each_area_s_number_and_latest_entries() {
+    let relay = TestRelay::new().await;
+    for (install, weeks_ago) in [('a', 2), ('a', 1), ('b', 1), ('c', 1), ('a', 0)] {
+        check_in(&relay, install, weeks_ago).await;
+    }
+    let unread = submit(&relay, "bug", "Unread one", at(1)).await;
+    let read = submit(&relay, "idea", "Read one", at(2)).await;
+    mydia_relay::feedback::set_state(
+        &relay.state.db,
+        at(3),
+        &read.id,
+        mydia_relay::feedback::State::Read,
+    )
+    .await
+    .unwrap();
+    crash(&relay, "boom").await;
+    let records = [record_map(json!({"t": now_ms()}))];
+    ingest(&relay, &batch(meta(|_| {}), &records)).await;
+    let report = batch(meta(|m| m.kind = "report".to_owned()), &records);
+    let Ingested::Report(code) = ingest(&relay, &report).await else {
+        panic!("a report");
+    };
+
+    let page = html(&relay.dashboard_get("/").await);
+    // The last full week, not the one in progress.
+    assert_eq!(text_of(&page, "#stat-installs .stat-number"), "3");
+    assert!(text_of(&page, "#stat-installs").contains("+2 on the one before"));
+    assert_eq!(text_of(&page, "#stat-feedback .stat-number"), "1");
+    assert_eq!(text_of(&page, "#stat-errors .stat-number"), "1");
+    assert_eq!(text_of(&page, "#stat-logs .stat-number"), "1");
+    assert_eq!(
+        page.select(&scraper::Selector::parse(".chart-column").unwrap())
+            .count(),
+        12
+    );
+    assert_eq!(
+        attr_of(&page, "#overview-feedback .row-title", "href"),
+        Some(format!("/feedback#feedback-{}", unread.id))
+    );
+    assert!(!text_of(&page, "#overview-feedback").contains("Read one"));
+    assert_eq!(
+        attr_of(&page, "#overview-errors .row-title", "href").as_deref(),
+        Some("/errors/1")
+    );
+    assert!(has(&page, &format!("#log-report-{code}")));
 }
 
 #[tokio::test]
@@ -484,6 +617,28 @@ async fn the_css_is_served_as_plug_static_serves_it() {
         Some("public, max-age=31536000, immutable")
     );
     assert_eq!(header(&vsn, "etag"), None);
+}
+
+#[tokio::test]
+async fn the_logo_and_the_fonts_the_css_names_are_served() {
+    let relay = TestRelay::new().await;
+    let logo = relay.get(assets::LOGO_PATH).await;
+    assert_eq!(logo.status, StatusCode::OK);
+    assert_eq!(header(&logo, "content-type"), Some("image/svg+xml"));
+    let css = std::str::from_utf8(assets::APP_CSS).unwrap();
+    let fonts: Vec<&str> = css
+        .split("url(")
+        .skip(1)
+        .filter_map(|rest| rest.split(')').next())
+        .map(|url| url.trim_matches('"'))
+        .filter(|url| url.starts_with('/'))
+        .collect();
+    assert_eq!(fonts.len(), 2, "{fonts:?}");
+    for font in fonts {
+        let resp = relay.get(font).await;
+        assert_eq!(resp.status, StatusCode::OK, "{font}");
+        assert_eq!(header(&resp, "content-type"), Some("font/woff2"));
+    }
 }
 
 #[tokio::test]
@@ -1084,27 +1239,22 @@ async fn feedback_live_test__lists_unread_rows_by_default_newest_first() {
         body.find(&format!("feedback-{}", unread_new.id)).unwrap()
             < body.find(&format!("feedback-{}", unread_old.id)).unwrap()
     );
-    // The stats count every submission, whatever the filters.
+    // The tabs count every submission, whatever the state shown.
+    assert_eq!(text_of(&page, "#feedback-state-all .tab-count").trim(), "4");
     assert_eq!(
-        text_of(&page, "#feedback-stat-total .stat-value").trim(),
-        "4"
-    );
-    assert_eq!(
-        text_of(&page, "#feedback-stat-unread .stat-value").trim(),
+        text_of(&page, "#feedback-state-unread .tab-count").trim(),
         "2"
     );
     assert_eq!(
-        text_of(&page, "#feedback-stat-read .stat-value").trim(),
+        text_of(&page, "#feedback-state-read .tab-count").trim(),
         "1"
     );
     assert_eq!(
-        text_of(&page, "#feedback-stat-archived .stat-value").trim(),
+        text_of(&page, "#feedback-state-archived .tab-count").trim(),
         "1"
     );
-    assert!(
-        text_of(&page, "#feedback-filter-summary")
-            .contains("Showing 2 matching submissions - State: unread - Type: all types")
-    );
+    assert!(has(&page, "#feedback-state-unread[aria-current]"));
+    assert!(has(&page, "#feedback-type-all[aria-current]"));
 }
 
 #[tokio::test]
@@ -1127,29 +1277,28 @@ async fn feedback_live_test__switching_state_filter_to_all_surfaces_all_rows() {
     .unwrap();
 
     let resp = relay.dashboard_get("/feedback?state=all&type=all").await;
-    assert!(resp.text().contains("Showing 3 matching submissions"));
     let page = html(&resp);
     for id in [&unread.id, &read.id, &archived.id] {
         assert!(has(&page, &format!("#feedback-{id}")));
     }
-    // The form is a GET that sends the filters back.
+    assert!(has(&page, "#feedback-state-all[aria-current]"));
+    // A tab keeps the other filter.
     assert_eq!(
-        attr_of(&page, "#feedback-filters", "method").as_deref(),
-        Some("get")
+        attr_of(&page, "#feedback-type-idea", "href").as_deref(),
+        Some("/feedback?state=all&type=idea")
     );
-    assert!(has(
-        &page,
-        "#feedback-filter-state option[value='all'][selected]"
-    ));
 
     let by_type = relay.dashboard_get("/feedback?state=all&type=idea").await;
     let page = html(&by_type);
     assert!(has(&page, &format!("#feedback-{}", read.id)));
     assert!(!has(&page, &format!("#feedback-{}", unread.id)));
-    assert!(has(
-        &page,
-        "#feedback-filter-type option[value='idea'][selected]"
-    ));
+    assert!(has(&page, "#feedback-type-idea[aria-current]"));
+    assert_eq!(
+        attr_of(&page, "#feedback-state-unread", "href").as_deref(),
+        Some("/feedback?state=unread&type=idea")
+    );
+    // The counts are of all types, so one type's page leaves them out.
+    assert!(!has(&page, "#feedback-filters .tab-count"));
 }
 
 #[tokio::test]
@@ -1169,10 +1318,9 @@ async fn feedback_live_test__invalid_filter_values_fall_back_to_safe_defaults() 
     let resp = relay
         .dashboard_get("/feedback?state=bogus&type=bogus")
         .await;
-    let body = resp.text();
-    assert!(body.contains("State: all states"));
-    assert!(body.contains("Type: all types"));
     let page = html(&resp);
+    assert!(has(&page, "#feedback-state-all[aria-current]"));
+    assert!(has(&page, "#feedback-type-all[aria-current]"));
     assert!(has(&page, &format!("#feedback-{}", unread.id)));
     assert!(has(&page, &format!("#feedback-{}", read.id)));
 }
@@ -1395,8 +1543,7 @@ async fn an_empty_inbox_says_so() {
     let page = html(&relay.dashboard_get("/feedback?state=read&type=bug").await);
     assert!(has(&page, "#feedback-empty-state"));
     assert!(
-        text_of(&page, "#feedback-empty-state")
-            .contains("No read bug submissions match the current filters.")
+        text_of(&page, "#feedback-empty-state").contains("There is no read feedback of type bug.")
     );
 }
 
@@ -1520,12 +1667,12 @@ async fn logs_live_test__lists_devices_marks_one_that_streamed_recently_and_list
     assert!(has(&page, &format!("#log-device-{DEVICE_ID}")));
     assert!(has(
         &page,
-        &format!("#log-device-{DEVICE_ID} .badge-success")
+        &format!("#log-device-{DEVICE_ID} .status-success")
     ));
     assert!(has(&page, &format!("#log-device-{report_only_id}")));
     assert!(!has(
         &page,
-        &format!("#log-device-{report_only_id} .badge-success")
+        &format!("#log-device-{report_only_id} .status-success")
     ));
     assert!(has(&page, &format!("#log-report-{code}")));
     assert!(has(
@@ -1579,10 +1726,7 @@ async fn logs_live_test__the_device_page_lists_sessions_newest_first() {
         attr_of(&page, "a.btn-primary", "href").unwrap(),
         format!("/logs/raw?device={DEVICE_ID}&since=1h")
     );
-    assert_eq!(
-        text_of(&page, "title").trim(),
-        "Work MacBook · Metadata Relay"
-    );
+    assert_eq!(text_of(&page, "title").trim(), "Work MacBook · Mydia Relay");
 }
 
 #[tokio::test]

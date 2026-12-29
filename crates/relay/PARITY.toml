@@ -4,7 +4,9 @@
 #
 # Deliberate deviation on every dashboard route (/feedback, /installs, /logs,
 # /errors and what is under them): Elixir's basic auth is replaced by a GitHub
-# sign-in for members of getmydia (src/dashboard/auth.rs).
+# sign-in for members of getmydia (src/dashboard/auth.rs). They also share one
+# layout, navigation and stylesheet (src/dashboard/shell.rs), not Elixir's
+# markup, and GET / is an overview of them, where Elixir answers 404.
 
 [meta]
 tracked_mydia_commit = "870a9ecb0cb0cb7f12e7ce36cb91b835d1080051"
@@ -111,6 +113,17 @@ evidence = [
 ]
 
 [[entry]]
+id = "route:GET /"
+status = "verified"
+evidence = [
+    "mydia-relay::integration::dashboard::the_overview_is_empty_before_anything_was_sent",
+    "mydia-relay::integration::dashboard::the_overview_shows_each_area_s_number_and_latest_entries",
+    "mydia-relay::integration::dashboard::every_page_has_the_same_navigation_with_its_own_section_marked",
+    "mydia-relay::integration::dashboard::every_dashboard_is_a_401_without_a_session",
+]
+notes = "Rust-only: the dashboard's overview, with each area's key number and latest entries. Behind the dashboard sign-in. Elixir answers 404."
+
+[[entry]]
 id = "route:GET /api/v1/subtitles/download-url/:id"
 status = "verified"
 evidence = [
@@ -184,14 +197,14 @@ notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with 
 id = "route:GET /errors"
 status = "verified"
 evidence = [
-    "mydia-relay::integration::errors_dashboard::the_list_shows_every_error_newest_first_in_error_trackers_own_layout",
+    "mydia-relay::integration::errors_dashboard::the_list_shows_every_error_newest_first",
     "mydia-relay::integration::errors_dashboard::an_empty_list_says_there_is_nothing_to_show",
     "mydia-relay::integration::errors_dashboard::the_status_filter_selects_resolved_or_unresolved_errors",
     "mydia-relay::integration::errors_dashboard::the_search_filters_on_reason_source_line_and_source_function",
     "mydia-relay::integration::errors_dashboard::the_list_is_paginated_ten_errors_to_a_page",
     "mydia-relay::integration::errors_dashboard::elixir_db_lists_the_fixture_error",
 ]
-notes = "ErrorTracker.Web.Live.Dashboard. ErrorTracker 0.9.0's own layout and Tailwind CSS (assets/error_tracker.css, inlined as it does), its LiveView client replaced by small inline scripts. Search is a GET form (query parameters), Previous/Next page are links with a page parameter, and there is no live update. No status is selected by default, as in ErrorTracker (all errors)."
+notes = "ErrorTracker.Web.Live.Dashboard. What ErrorTracker 0.9.0 shows and does, in the relay dashboard's layout. The status is a row of tabs, the search a GET form (query parameters), Previous/Next page are links with a page parameter, and there is no live update. No status is selected by default, as in ErrorTracker (all errors)."
 
 [[entry]]
 id = "route:GET /errors/:id"
@@ -202,7 +215,7 @@ evidence = [
     "mydia-relay::integration::errors_dashboard::unknown_and_malformed_ids_are_a_404_or_a_400",
     "mydia-relay::integration::errors_dashboard::elixir_db_lists_the_fixture_error",
 ]
-notes = "ErrorTracker.Web.Live.Show (latest occurrence). ErrorTracker 0.9.0's own layout and Tailwind CSS (assets/error_tracker.css, inlined as it does), its LiveView client replaced by small inline scripts. The context JSON is pretty printed by a script, as ErrorTracker's JsonPrettyPrint hook does."
+notes = "ErrorTracker.Web.Live.Show (latest occurrence). What ErrorTracker 0.9.0 shows and does, in the relay dashboard's layout, its LiveView client replaced by a small inline script. The context JSON is pretty printed by a script, as ErrorTracker's JsonPrettyPrint hook does."
 
 [[entry]]
 id = "route:GET /errors/:id/:occurrence_id"
@@ -267,7 +280,7 @@ evidence = [
     "mydia-relay::integration::dashboard::a_long_message_is_cut_and_expands_in_a_details",
     "mydia-relay::integration::dashboard::an_empty_inbox_says_so",
 ]
-notes = "The LiveView events are HTTP: filters are the state and type query parameters, Expand message is a details element, and a failed action redirects with notice=missing or notice=failed, which shows the flash."
+notes = "The LiveView events are HTTP: filters are tabs that set the state and type query parameters, Expand message is a details element, and a failed action redirects with notice=missing or notice=failed, which shows the flash."
 
 [[entry]]
 id = "route:GET /health"

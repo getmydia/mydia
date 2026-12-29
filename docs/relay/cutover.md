@@ -194,7 +194,7 @@ From the ledger rulings; only the abuse limits change the wire contract.
 - **Request bodies.** As Bandit, a request body must arrive at 1 000 000 bytes per 15 s or the request ends with a bare 408. A client that goes away mid-request no longer cancels a player-log ingest or a backup slot write half way: both finish.
 - **Upstream overrides.** `RELAY_UPSTREAM_*` are for tests and the replay. In prod the relay logs a WARN at boot for each one set, naming it without its value.
 - **Own crashes (R29).** Elixir stored its own 500-raising exceptions in ErrorTracker; the Rust relay answers the same 500 but stores nothing (no BEAM stacktraces). Server-side crash entries for the relay itself no longer appear in `/errors`; see the `tracing` logs. Crash reports posted to `/crashes/report` are stored as before.
-- **Dashboard CSS (R33).** `app.css` is the Tailwind/daisyUI build of the pinned Elixir relay; minor styling drift is possible. Regenerate with `scripts/relay-css.sh` if templates gain classes.
+- **Dashboard look (R33).** The dashboards share one layout in the look of the Mydia web app instead of Elixir's pages, and `/` is an overview of them. Regenerate `app.css` with `scripts/relay-css.sh` if templates gain classes.
 - **Versions (R16, R14).** `/health` reports `1.0.0` instead of `0.25.x`, and upstream requests carry `metadata-relay v1.0.0` in the User-Agent.
 - **Image.** Distroless, no shell and no `curl`, so there is no container `HEALTHCHECK` (probe `GET /health`) and no `kubectl exec` shell; no migration entrypoint (the binary adopts or installs the baseline itself).
 

@@ -1,0 +1,123 @@
+{#- The pieces every dashboard page is built from. Import as `ui`:
+    {% import "ui.html" as ui %} ... {% call ui::icon("logs") %}{% endcall %} -#}
+
+{#- An icon of Heroicons 2 (24 px outline, MIT), sized by its text. -#}
+{% macro icon(name) -%}
+<svg class="size-[1.25em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if name == "overview" -%}
+  <path d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
+  {% else if name == "installs" -%}
+  <path d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 1 0 0 6h13.5a3 3 0 1 0 0-6m-16.5-3a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 0a4.5 4.5 0 0 1 .9-2.7L5.737 5.1a3.375 3.375 0 0 1 2.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 0 1 .9 2.7m0 0a3 3 0 0 1-3 3m0 3h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Z" />
+  {% else if name == "feedback" -%}
+  <path d="M20.25 8.511c.884.284 1.5 1.128 1.5 2.097v4.286c0 1.136-.847 2.1-1.98 2.193-.34.027-.68.052-1.02.072v3.091l-3-3c-1.354 0-2.694-.055-4.02-.163a2.115 2.115 0 0 1-.825-.242m9.345-8.334a2.126 2.126 0 0 0-.476-.095 48.64 48.64 0 0 0-8.048 0c-1.131.094-1.976 1.057-1.976 2.192v4.286c0 .837.46 1.58 1.155 1.951m9.345-8.334V6.637c0-1.621-1.152-3.026-2.76-3.235A48.455 48.455 0 0 0 11.25 3c-2.115 0-4.198.137-6.24.402-1.608.209-2.76 1.614-2.76 3.235v6.226c0 1.621 1.152 3.026 2.76 3.235.577.075 1.157.14 1.74.194V21l4.155-4.155" />
+  {% else if name == "errors" -%}
+  <path d="M12 12.75c1.148 0 2.278.08 3.383.237 1.037.146 1.866.966 1.866 2.013 0 3.728-2.35 6.75-5.25 6.75S6.75 18.728 6.75 15c0-1.046.83-1.867 1.866-2.013A24.204 24.204 0 0 1 12 12.75Zm0 0c2.883 0 5.647.508 8.207 1.44a23.91 23.91 0 0 1-1.152 6.06M12 12.75c-2.883 0-5.647.508-8.208 1.44.125 2.104.52 4.136 1.153 6.06M12 12.75a2.25 2.25 0 0 0 2.248-2.354M12 12.75a2.25 2.25 0 0 1-2.248-2.354M12 8.25c.995 0 1.971-.08 2.922-.236.403-.066.74-.358.795-.762a3.778 3.778 0 0 0-.399-2.25M12 8.25c-.995 0-1.97-.08-2.922-.236-.402-.066-.74-.358-.795-.762a3.734 3.734 0 0 1 .4-2.253M12 8.25a2.25 2.25 0 0 0-2.248 2.146M12 8.25a2.25 2.25 0 0 1 2.248 2.146M8.683 5a6.032 6.032 0 0 1-1.155-1.002c.07-.63.27-1.222.574-1.747m.581 2.749A3.75 3.75 0 0 1 15.318 5m0 0c.427-.283.815-.62 1.155-.999a4.471 4.471 0 0 0-.575-1.752M4.921 6a24.048 24.048 0 0 0-.392 3.314c1.668.546 3.416.914 5.223 1.082M19.08 6c.205 1.08.337 2.187.392 3.314a23.882 23.882 0 0 1-5.223 1.082" />
+  {% else if name == "logs" -%}
+  <path d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+  {% else if name == "back" -%}
+  <path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+  {% else if name == "next" -%}
+  <path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+  {% else if name == "unmute" -%}
+  <path d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+  {% else if name == "mute" -%}
+  <path d="M9.143 17.082a24.248 24.248 0 0 0 3.844.148m-3.844-.148a23.856 23.856 0 0 1-5.455-1.31 8.964 8.964 0 0 0 2.3-5.542m3.155 6.852a3 3 0 0 0 5.667 1.97m1.965-2.277L21 21m-4.225-4.225a23.81 23.81 0 0 0 3.536-1.003A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6.53 6.53m10.245 10.245L6.53 6.53M3 3l3.53 3.53" />
+  {% else if name == "open" -%}
+  <path d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+  {% else if name == "done" -%}
+  <path d="m4.5 12.75 6 6 9-13.5" />
+  {% else if name == "undo" -%}
+  <path d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+  {% else if name == "archive" -%}
+  <path d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+  {% else if name == "search" -%}
+  <path d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+  {%- endif %}
+</svg>
+{%- endmacro %}
+
+{#- A state or kind: a dot in `tone` (a `status-*` class) and its name. -#}
+{% macro chip(tone, label) -%}
+<span class="chip"><span class="status {{ tone }}" aria-hidden="true"></span>{{ label }}</span>
+{%- endmacro %}
+
+{#- A `When`: how long ago, with the exact time on hover. -#}
+{% macro time(when) -%}
+<time datetime="{{ when.iso }}" title="{{ when.exact }}">{{ when.ago }}</time>
+{%- endmacro %}
+
+{#- Tabs (`Vec<Tab>`) that filter the list below them; `name` labels them. -#}
+{% macro tabs(name, tabs) -%}
+<nav class="flex shrink-0 gap-1 overflow-x-auto rounded-field border border-base-300 bg-card p-1" aria-label="{{ name }}">
+  {% for tab in tabs %}
+  <a id="{{ tab.id }}" href="{{ tab.href }}" class="tab-link"{% if tab.current %} aria-current="page"{% endif %}>
+    {{ tab.label }}
+    {% if let Some(count) = tab.count %}<span class="tab-count">{{ count }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</nav>
+{%- endmacro %}
+
+{#- What a list shows when it has nothing. -#}
+{% macro empty(id, icon_name, title, text) -%}
+<div id="{{ id }}" class="flex flex-col items-center gap-2 px-6 py-12 text-center">
+  <span class="mb-1 rounded-full bg-base-300/50 p-3 text-xl text-base-content/60">{% call icon(icon_name) %}{% endcall %}</span>
+  <p class="font-medium">{{ title }}</p>
+  <p class="max-w-md text-sm text-base-content/70">{{ text }}</p>
+</div>
+{%- endmacro %}
+
+{#- `Bars`: ranked horizontal bars, one per value. -#}
+{% macro bars(bars) -%}
+<ul class="space-y-3">
+  {% for bar in bars.rows %}
+  <li title="{{ bar.share }}% of {{ bars.total }}">
+    <div class="flex items-baseline justify-between gap-4 text-sm">
+      <span class="truncate{% if !bar.rest %} font-mono{% endif %}">{{ bar.label }}</span>
+      <span class="tabular-nums">{{ bar.count }}</span>
+    </div>
+    <div class="mt-1.5 h-2">
+      <div class="h-full min-w-0.5 rounded-r-sm {% if bar.rest %}bg-base-content/30{% else %}bg-primary{% endif %}" style="width: {{ bar.width }}%"></div>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{#- `Chart`: installs per week as columns, the week in progress paler. -#}
+{% macro chart(chart) -%}
+<div class="flex gap-3 text-xs text-base-content/70" role="group" aria-label="Installs per week">
+  <div class="relative h-56 w-8 shrink-0 text-right tabular-nums" aria-hidden="true">
+    {% for tick in chart.ticks %}
+    <span class="absolute right-0 translate-y-1/2" style="bottom: {{ tick.at }}%">{{ tick.value }}</span>
+    {% endfor %}
+  </div>
+  <div class="min-w-0 flex-1">
+    <div class="relative h-56">
+      {% for tick in chart.ticks %}
+      <div class="absolute inset-x-0 h-px bg-base-300" style="bottom: {{ tick.at }}%"></div>
+      {% endfor %}
+      <ol class="absolute inset-0 flex">
+        {% for column in chart.columns %}
+        <li
+          class="chart-column"
+          tabindex="0"
+          aria-label="Week of {{ column.date }}: {{ column.installs }} installs{% if column.current %}, in progress{% endif %}"
+        >
+          <div class="chart-bar{% if column.current %} opacity-50{% endif %}" style="height: {{ column.height }}%"></div>
+          <div class="chart-tip" style="bottom: calc({{ column.height }}% + 0.5rem)" aria-hidden="true">
+            <strong class="text-sm text-base-content tabular-nums">{{ column.installs }}</strong>
+            <span>week of {{ column.date }}{% if column.current %}, in progress{% endif %}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    <ol class="mt-2 flex" aria-hidden="true">
+      {% for column in chart.columns %}
+      <li class="flex-1 whitespace-nowrap text-center{% if loop.index0 % 2 == 0 %} max-sm:invisible{% endif %}"><span class="-mx-4">{{ column.label }}</span></li>
+      {% endfor %}
+    </ol>
+  </div>
+</div>
+{%- endmacro %}

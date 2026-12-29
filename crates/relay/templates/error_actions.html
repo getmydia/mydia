@@ -1,0 +1,15 @@
+{#- Resolve or unresolve, mute or unmute an error: POSTs that answer 303 back
+    to the page they were sent from. Needs `id`, `resolved`, `muted`, `hidden`
+    and `suffix`, which makes the form ids unique in a list. -#}
+<div class="{% if suffix.is_empty() %}flex{% else %}inline-grid grid-cols-2 lg:grid{% endif %} gap-2">
+  {% if resolved %}{% let action = "unresolve" %}{% let label = "Unresolve" %}{% let icon = "undo" %}
+  {% include "error_action.html" %}
+  {% else %}{% let action = "resolve" %}{% let label = "Resolve" %}{% let icon = "done" %}
+  {% include "error_action.html" %}
+  {% endif %}
+  {% if muted %}{% let action = "unmute" %}{% let label = "Unmute" %}{% let icon = "unmute" %}
+  {% include "error_action.html" %}
+  {% else %}{% let action = "mute" %}{% let label = "Mute" %}{% let icon = "mute" %}
+  {% include "error_action.html" %}
+  {% endif %}
+</div>

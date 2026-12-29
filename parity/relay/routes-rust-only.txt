@@ -1,3 +1,4 @@
+GET /
 POST /errors/:id/mute
 POST /errors/:id/resolve
 POST /errors/:id/unmute

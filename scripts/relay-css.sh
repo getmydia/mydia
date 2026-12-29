@@ -4,14 +4,11 @@
 #   scripts/relay-css.sh
 #
 # Writes crates/relay/assets/app.css (embedded by `mydia-relay`, served at
-# /assets/css/app.css). The committed file is the pinned Elixir relay's own
-# build (`mix assets.deploy`: Tailwind 4.3.3, daisyUI 5.8.3, minified), so the
-# ported markup renders as before; run this only when a template gains classes
-# that CSS lacks, and check the pages afterwards.
+# /assets/css/app.css). Run it after changing a template's classes or the input,
+# crates/relay/assets/app.input.css, and commit the result.
 #
-# Input: crates/relay/assets/app.input.css (Elixir's assets/css/app.css with
-# the templates as its only source). Needs pnpm and network access; the tools
-# are installed into a temporary directory at the versions Elixir used.
+# Needs pnpm and network access; the tools are installed into a temporary
+# directory at the versions pinned here.
 set -euo pipefail
 
 TAILWIND_VERSION=4.3.3
