@@ -4,13 +4,15 @@ import { PosterRail } from "./Rails";
 
 const CARD = 100;
 const WIDTH = 374;
+let width = WIDTH;
 let scrollLeft = 0;
 
 /** Ten 100px cards with 12px gaps in a rail that shows three whole ones: jsdom has no layout. */
 beforeEach(() => {
   scrollLeft = 0;
+  width = WIDTH;
   const isRail = (el: Element) => el.hasAttribute("data-scroll-rail");
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => WIDTH);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
     this: HTMLElement,
   ) {
@@ -19,14 +21,14 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, "scrollLeft", "get").mockImplementation(() => scrollLeft);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (isRail(this)) {
-      return new DOMRect(0, 0, WIDTH, 100);
+      return new DOMRect(0, 0, width, 100);
     }
     const index = [...(this.parentElement?.children ?? [])].indexOf(this);
     return new DOMRect(12 + index * (CARD + 12) - scrollLeft, 0, CARD, 100);
   });
   Element.prototype.scrollBy = function (this: Element, options?: ScrollToOptions | number) {
     const by = typeof options === "object" ? (options.left ?? 0) : 0;
-    const max = 12 + this.children.length * (CARD + 12) - WIDTH;
+    const max = 12 + this.children.length * (CARD + 12) - width;
     scrollLeft = Math.min(max, Math.max(0, scrollLeft + by));
     fireEvent.scroll(this);
   } as typeof Element.prototype.scrollBy;
@@ -56,6 +58,14 @@ test("rail_arrows_turn_pages_of_whole_cards", () => {
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(arrow("Next")).toBeNull();
   expect(arrow("Previous")).not.toBeNull();
+});
+
+test("rail_arrows_show_the_rest_of_a_card_wider_than_the_rail", () => {
+  width = 80;
+  render(<PosterRail id="rail">{cards(1)}</PosterRail>);
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(scrollLeft).toBe(12 + CARD + 12 - 80);
+  expect(arrow("Next")).toBeNull();
 });
 
 test("rail_arrows_follow_the_cards", () => {

@@ -26,6 +26,9 @@ function turnPage(rail: HTMLElement, direction: "previous" | "next") {
   }
   if (target) {
     rail.scrollBy({ left: target.left - start });
+  } else {
+    // Only the rest of a card wider than the rail is left.
+    rail.scrollBy({ left: direction === "next" ? rail.scrollWidth : -rail.scrollWidth });
   }
 }
 
