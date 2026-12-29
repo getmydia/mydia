@@ -9972,6 +9972,7 @@ msgstr ""
 #: web/src/features/library/AdminTrashPage.tsx
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/library/ImportPage.tsx
+#: web/src/features/library/Rails.tsx
 msgid "Next"
 msgstr ""
 
@@ -11860,6 +11861,7 @@ msgstr[1] ""
 #: web/src/features/downloads/AdminReleaseBlacklistPage.tsx
 #: web/src/features/library/CalendarPage.tsx
 #: web/src/features/library/ImportPage.tsx
+#: web/src/features/library/Rails.tsx
 msgid "Previous"
 msgstr ""
 
