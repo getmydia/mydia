@@ -364,6 +364,12 @@ msgid_plural "%{count} items could not be deleted and are still selected."
 msgstr[0] ""
 msgstr[1] ""
 
+#: web/src/features/library/ListingPage.tsx
+msgid "%{count} item could not be deleted."
+msgid_plural "%{count} items could not be deleted."
+msgstr[0] ""
+msgstr[1] ""
+
 #: web/src/features/library/detail/MoveDialog.tsx
 msgid "%{count} item could not be moved."
 msgid_plural "%{count} items could not be moved."

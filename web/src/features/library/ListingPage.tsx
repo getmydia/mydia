@@ -326,6 +326,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     clear: clearSelection,
     end: endSelection,
     track: trackSelection,
+    trackEdits: trackSelectionEdits,
   } = useSelection(rowIds);
   // Ending the selection closes the move dialog, so the next one does not reopen it.
   useEffect(() => {
@@ -678,22 +679,28 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
     onSuccess: ({ count, failed, deleteFiles, removal }, _, isCurrent) => {
       setBatchDeleteOpen(false);
       setBatchDeleteFiles(true);
-      // What could not be deleted stays selected, to try again.
-      if (failed.length > 0) {
-        setSelecting(true);
+      const current = isCurrent();
+      if (current && failed.length > 0) {
+        // What could not be deleted stays selected, to try again.
         setSelected(new Set(failed));
-      } else if (isCurrent()) {
+      } else if (current) {
         endSelection();
       }
       const deleted = itemsDeletedFlash(t, count, deleteFiles, removal);
       if (failed.length === 0) {
         showFlash(deleted);
       } else {
-        const left = t.nt(
-          "%{count} item could not be deleted and is still selected.",
-          "%{count} items could not be deleted and are still selected.",
-          failed.length,
-        );
+        const left = current
+          ? t.nt(
+              "%{count} item could not be deleted and is still selected.",
+              "%{count} items could not be deleted and are still selected.",
+              failed.length,
+            )
+          : t.nt(
+              "%{count} item could not be deleted.",
+              "%{count} items could not be deleted.",
+              failed.length,
+            );
         showFlash({ kind: "error", text: count > 0 ? `${deleted.text} ${left}` : left });
       }
       void refresh();
@@ -719,7 +726,7 @@ export function ListingPage({ kind, section }: { kind: ListingKind; section?: Li
       }
       return ids;
     },
-    onMutate: trackSelection,
+    onMutate: trackSelectionEdits,
     onSuccess: (ids, _, isCurrent) => {
       if (isCurrent()) {
         setSelected(new Set(ids));

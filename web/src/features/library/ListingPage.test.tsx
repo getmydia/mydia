@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
+import { BOOTSTRAP, type Call, lateReply, renderApp, stubApi, user } from "../../test/app";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -671,6 +671,25 @@ test("batch_delete_keeps_what_failed_selected", async () => {
   ).toBeInTheDocument();
   expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+});
+
+test("a_failed_delete_leaves_a_newer_selection_alone", async () => {
+  const deletion = lateReply(500);
+  const calls = stubApi(
+    base({}, "admin", { [`DELETE /api/v1/library/items/${MATRIX}`]: deletion.reply }),
+  );
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select The Matrix" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Everything" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "Select Akira" }));
+  deletion.send({ error: { code: "internal", message: "internal error" } });
+  expect(await screen.findByText("1 item could not be deleted.")).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Select The Matrix" })).not.toBeChecked();
 });
 
 test("batch_refresh_queues_the_selection_and_says_what_was_skipped", async () => {

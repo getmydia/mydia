@@ -10,6 +10,7 @@ export function useSelection(ids: string[]) {
   const shiftHeld = useRef(false);
   const rangeStart = useRef<string | null>(null);
   const session = useRef(0);
+  const edits = useRef(0);
 
   useEffect(() => {
     // Captured on the document, so it is read before any card's or checkbox's own handler.
@@ -34,6 +35,12 @@ export function useSelection(ids: string[]) {
     const started = session.current;
     return () => session.current === started;
   };
+  // The same for an answer that replaces the selection: a click on an item since is newer too.
+  const trackEdits = () => {
+    const isCurrent = track();
+    const started = edits.current;
+    return () => isCurrent() && edits.current === started;
+  };
   // Esc leaves selection mode, as in Elixir.
   useEffect(() => {
     if (!selecting) {
@@ -53,6 +60,7 @@ export function useSelection(ids: string[]) {
     const to = ids.indexOf(id);
     const range = from < 0 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
     rangeStart.current = id;
+    edits.current += 1;
     setSelected((s) => {
       const next = new Set(s);
       for (const each of range) {
@@ -70,5 +78,16 @@ export function useSelection(ids: string[]) {
     setSelecting(true);
     setSelected((s) => new Set(s).add(id));
   };
-  return { selecting, setSelecting, selected, setSelected, toggle, startWith, clear, end, track };
+  return {
+    selecting,
+    setSelecting,
+    selected,
+    setSelected,
+    toggle,
+    startWith,
+    clear,
+    end,
+    track,
+    trackEdits,
+  };
 }

@@ -103,11 +103,27 @@ export function CollectionPage() {
   }, [items.data]);
   const total = items.data?.pages[0]?.total ?? collection?.item_count ?? 0;
   const rowIds = useMemo(() => rows.map((item) => item.id), [rows]);
-  const { selecting, setSelecting, selected, setSelected, toggle, startWith, clear, end, track } =
-    useSelection(rowIds);
+  const {
+    selecting,
+    setSelecting,
+    selected,
+    setSelected,
+    toggle,
+    startWith,
+    clear,
+    end,
+    track,
+    trackEdits,
+  } = useSelection(rowIds);
   // Another collection has its own items.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only opening another collection ends the selection
   useEffect(() => end(), [id]);
+  // Ending the selection closes the confirmation, so the next one does not reopen it.
+  useEffect(() => {
+    if (!selecting) {
+      setRemoving(false);
+    }
+  }, [selecting]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -154,7 +170,7 @@ export function CollectionPage() {
 
   const selectAll = useMutation({
     mutationFn: () => fetchMemberIds(id),
-    onMutate: track,
+    onMutate: trackEdits,
     onSuccess: (ids, _, isCurrent) => {
       if (isCurrent()) {
         setSelected(ids);

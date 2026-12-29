@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { renderApp, stubApi } from "../../test/app";
+import { lateReply, renderApp, stubApi } from "../../test/app";
 import { AKIRA, base, collection, MANUAL, MATRIX, SMART } from "./fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -86,29 +86,17 @@ test("selects_items_and_removes_them_together", async () => {
 });
 
 test("answers_for_an_ended_selection_leave_the_next_one_alone", async () => {
-  const late = () => {
-    let send = (_: unknown) => {};
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        send = (body) => {
-          controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
-          controller.close();
-        };
-      },
-    });
-    return { stream, send: (body: unknown) => send(body) };
-  };
-  const members = late();
-  const removal = late();
+  const members = lateReply();
+  const removal = lateReply();
   const calls = stubApi(
     base("user", {
       [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
       [`GET /api/v1/collections/${MANUAL}/items`]: [
         { body: ITEMS },
-        { stream: members.stream },
+        members.reply,
         { body: ITEMS },
       ],
-      [`POST /api/v1/collections/${MANUAL}/items/remove`]: { stream: removal.stream },
+      [`POST /api/v1/collections/${MANUAL}/items/remove`]: removal.reply,
     }),
   );
   renderApp(`/collections/${MANUAL}`);
@@ -137,6 +125,35 @@ test("answers_for_an_ended_selection_leave_the_next_one_alone", async () => {
   removal.send({ removed: 1 });
   expect(await screen.findByText("1 item removed from collection")).toBeInTheDocument();
   expect(box(1)).toBeChecked();
+});
+
+test("a_click_while_selecting_all_wins_and_another_collection_asks_nothing", async () => {
+  const other = "00000000-0000-4000-8000-00000000c0ff";
+  const members = lateReply();
+  const calls = stubApi(
+    base("user", {
+      [`GET /api/v1/collections/${MANUAL}`]: { body: collection() },
+      [`GET /api/v1/collections/${MANUAL}/items`]: [{ body: ITEMS }, members.reply],
+      [`GET /api/v1/collections/${other}`]: { body: collection({ id: other, name: "Other" }) },
+      [`GET /api/v1/collections/${other}/items`]: { body: ITEMS },
+    }),
+  );
+  const { router } = renderApp(`/collections/${MANUAL}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select all 2" }));
+  await waitFor(() => expect(calls.filter((c) => c.path.includes("/items"))).toHaveLength(2));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Akira" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select The Matrix" }));
+  members.send(ITEMS);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Select all 2" })).toBeEnabled());
+  expect(screen.getByRole("checkbox", { name: "Select Akira" })).not.toBeChecked();
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  await act(() => router.navigate({ to: "/collections/$id", params: { id: other } }));
+  expect(await screen.findByRole("heading", { name: "Other" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Select Akira" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("play_all_queues_the_collections_playable_files", async () => {
