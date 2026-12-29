@@ -196,6 +196,11 @@
     @apply whitespace-nowrap;
   }
 
+  /* Above the row's link, which would keep the pointer from its tooltip. */
+  .row-meta [title] {
+    @apply relative z-10;
+  }
+
   .facts {
     @apply grid gap-4 text-sm;
   }

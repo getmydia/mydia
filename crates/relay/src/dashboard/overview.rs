@@ -11,7 +11,7 @@ use super::logs::{self, ReportRow};
 use super::{Section, Shell, When, error_page, render};
 use crate::AppState;
 use crate::crashes::{self, Search, Status};
-use crate::feedback::{self, State as SubmissionState};
+use crate::feedback;
 use crate::player_logs::PlayerLogs;
 use crate::update_check::{self, Field};
 
@@ -77,7 +77,7 @@ async fn build(state: &AppState) -> Result<OverviewPage, LoadError> {
     let now = state.clock.now();
     let installs = installs::load(state).await?;
     let summary = feedback::submission_summary(&state.db).await?;
-    let unread = feedback::list_submissions(&state.db, Some(SubmissionState::Unread), None).await?;
+    let unread = feedback::latest_unread(&state.db, LATEST as u64).await?;
     let error_counts = crashes::status_counts(&state.db).await?;
     let unresolved = Search {
         status: Some(Status::Unresolved.as_str().to_owned()),
@@ -137,7 +137,6 @@ async fn build(state: &AppState) -> Result<OverviewPage, LoadError> {
         installs,
         feedback: unread
             .into_iter()
-            .take(LATEST)
             .map(|s| FeedbackRow {
                 label: type_label(&s.r#type),
                 tone: type_tone(&s.r#type),
