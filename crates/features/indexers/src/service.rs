@@ -729,7 +729,8 @@ impl IndexersService {
         if !self.cardigann_enabled() {
             return Ok(None);
         }
-        self.definitions().health().await.map(Some)
+        let engine = self.cardigann.active();
+        self.definitions().health(engine).await.map(Some)
     }
 
     pub fn cardigann_enabled(&self) -> bool {

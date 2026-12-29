@@ -8430,7 +8430,7 @@ export interface components {
         CardigannHealth: {
             /** Format: int64 */
             enabled: number;
-            engine: string;
+            engine: components["schemas"]["CardigannEngineKind"];
             /** Format: int64 */
             installed: number;
             /** @description `healthy`, `unhealthy` or `unknown`, one per enabled tracker. */

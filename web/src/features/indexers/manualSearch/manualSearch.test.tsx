@@ -302,13 +302,13 @@ test("manual_search_retries_one_indexer_and_keeps_the_other_results", async () =
           indexer("Amber Tracker"),
           { ...birch, status: "timeout", result_count: 0, error: "Timed out" },
         ],
-        { cardigann: { engine: "builtin", enabled: 2, installed: 3, trackers: [] } },
+        { cardigann: { engine: "prowlarr", enabled: 2, installed: 3, trackers: [] } },
       ),
       searchAnswer([found, { ...kept, stream_position: 1 }], [birch]),
     ],
   });
   await waitFor(() => expect(titles()).toEqual(["Kept"]));
-  expect(within(dialog).getByText("Cardigann: Built-in · 2/3")).toBeInTheDocument();
+  expect(within(dialog).getByText("Cardigann: Prowlarr-based · 2/3")).toBeInTheDocument();
   expect(within(dialog).getByText("1 failed")).toBeInTheDocument();
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));

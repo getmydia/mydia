@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../../../test/app";
+import { FakeEventSource } from "../../../test/events";
 import { pickTrailer } from "./Hero";
 
 afterEach(() => {
@@ -257,6 +258,32 @@ test("home_health_tile_counts_library_trackers", async () => {
   expect(tile.textContent).toContain("FlareSolverr: ok");
   // The server has its player off, so Home does not offer it.
   expect(document.getElementById("player-cta-banner")).toBeNull();
+});
+
+test("home_health_tile_follows_a_switch_of_the_cardigann_engine", async () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  let engine = "builtin";
+  const health = "/api/v1/indexers/cardigann/health";
+  const calls = stubApi(
+    routes(["system_health"], {
+      "GET /api/v1/indexers": { body: { data: [] } },
+      [`GET ${health}`]: () => ({ body: { engine, enabled: 2, installed: 3, trackers: [] } }),
+    }),
+  );
+  renderApp("/");
+  await screen.findByText("Cardigann: Built-in · 2/3");
+  const loads = () => calls.filter((call) => call.path === health).length;
+  const before = loads();
+  const emit = (active: string) =>
+    act(async () => FakeEventSource.last!.emit("indexers.cardigann_engine", { active }));
+
+  // The download's progress, while the built-in engine still serves.
+  await emit("builtin");
+  expect(loads()).toBe(before);
+
+  engine = "prowlarr";
+  await emit("prowlarr");
+  await screen.findByText("Cardigann: Prowlarr-based · 2/3");
 });
 
 test("hero_trailer_prefers_an_official_trailer", () => {

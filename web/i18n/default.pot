@@ -3117,9 +3117,7 @@ msgid "Build a smart collection with your own rules, then use \"Pin to sidebar\"
 msgstr ""
 
 #: web/src/features/indexers/AdminParts.tsx
-#: web/src/features/indexers/manualSearch/IndexerSearchStatus.tsx
 #: web/src/features/indexers/presentation.ts
-#: web/src/features/library/HomePage.tsx
 #: web/src/features/quality/CustomFormatsPage.tsx
 msgid "Built-in"
 msgstr ""

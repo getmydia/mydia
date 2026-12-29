@@ -14,6 +14,7 @@ use mydia_core::clock::Clock as _;
 use mydia_db::Backend;
 use mydia_db::harness::backends;
 use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_indexers::cardigann::prowlarr::EngineKind;
 use mydia_indexers::cardigann::session::SessionManager;
 use mydia_indexers::cardigann::support::EngineSupport;
 use mydia_indexers::definitions::{DEFAULT_CARDIGANN_RATE_LIMIT, Definitions};
@@ -728,7 +729,7 @@ async fn health_summary_counts_library_trackers_and_rolls_up_the_enabled_ones() 
             active.in_library = Set(in_library);
             active.update(env.db.db().conn()).await.unwrap();
         }
-        let health = definitions.health().await.unwrap();
+        let health = definitions.health(EngineKind::Builtin).await.unwrap();
         assert_eq!((health.enabled, health.installed), (3, 4), "{backend:?}");
         let mut trackers = health.trackers;
         trackers.sort();
