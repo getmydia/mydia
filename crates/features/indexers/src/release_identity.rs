@@ -903,6 +903,7 @@ mod tests {
             tvdb_id: None,
             imdb_id: None,
             monitored: true,
+            first_episode_only: false,
             quality_profile_id: None,
             inserted_at: chrono::DateTime::UNIX_EPOCH,
             status: ApiStatus {

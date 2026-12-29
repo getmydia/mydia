@@ -698,18 +698,20 @@ pub(crate) async fn upsert_episodes_txn(
 ) -> Result<(usize, Vec<EpisodeTitleChange>), mydia_db::DbError> {
     let mut written = 0usize;
     let mut changes = Vec::new();
-    let new_episodes = NewEpisodes::load(txn, show, now.get().date_naive()).await?;
+    let new_episodes = match monitor_new {
+        Some(_) => None,
+        None => Some(NewEpisodes::load(txn, show, episodes_data, now.get().date_naive()).await?),
+    };
     for ep in episodes_data {
         let existing = find_existing_episode(txn, show.id, ep).await?;
         match existing {
             None => {
-                let monitored = match monitor_new {
-                    Some(monitored) => monitored,
-                    None => {
-                        new_episodes
-                            .monitored(txn, ep.season_number, ep.episode_number, ep.air_date)
+                let monitored = match &new_episodes {
+                    Some(rule) => {
+                        rule.monitored(txn, ep.season_number, ep.episode_number, ep.air_date)
                             .await?
                     }
+                    None => monitor_new == Some(true),
                 };
                 let model = episodes::ActiveModel {
                     id: Set(DbUuid(Uuid::new_v4())),

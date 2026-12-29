@@ -1873,8 +1873,11 @@ impl TVShowSearchWorker {
                 .filter(|episode| episode.season_number == season_number)
                 .count()
                 .max(missing.len());
-            let prefer_pack =
-                force_season_pack || (missing.len() as f64 / total.max(1) as f64) * 100.0 >= 70.0;
+            // One episode of a season that lists no other yet is not the season
+            // when the user asked for that episode alone.
+            let single = show.first_episode_only && missing.len() == 1;
+            let prefer_pack = force_season_pack
+                || (!single && (missing.len() as f64 / total.max(1) as f64) * 100.0 >= 70.0);
             let mut fallback = !prefer_pack;
             if prefer_pack {
                 match self

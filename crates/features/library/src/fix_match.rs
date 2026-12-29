@@ -32,6 +32,7 @@ use crate::entities::{episodes, import_candidates, media_files, media_items};
 use crate::hooks::{ProviderEpisode, ProviderSearchResult};
 use crate::maintenance::reclassify::classify;
 use crate::match_media::min_age;
+use crate::new_episodes::Aired;
 use crate::{Library, scope};
 
 const TMDB: &str = "tmdb";
@@ -1064,6 +1065,7 @@ impl ErasedMonitoring {
         let watched = show.monitored != Some(false);
         let by_episode = matches!(mode, NewSeasons::Future | NewSeasons::FirstEpisode);
         let today = now.get().date_naive();
+        let aired = Aired::of_provider(seasons.iter().flat_map(|(_, eps)| eps), today);
         for (season, eps) in seasons {
             if by_episode && *season > 0 {
                 for ep in eps {
@@ -1074,7 +1076,12 @@ impl ErasedMonitoring {
                         .unwrap_or_else(|| {
                             watched
                                 && mode == NewSeasons::Future
-                                && ep.air_date.is_none_or(|date| date > today)
+                                && aired.is_future(
+                                    ep.season_number,
+                                    ep.episode_number,
+                                    ep.air_date,
+                                    today,
+                                )
                         });
                     let ep = std::slice::from_ref(ep);
                     upsert_episodes_txn(txn, show, ep, now, Some(monitor)).await?;

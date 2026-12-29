@@ -17,6 +17,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::browse::episodes_as_stored;
+use crate::edits::NewSeasons;
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::files::versions;
 use crate::hooks::ActiveDownloads;
@@ -43,6 +44,8 @@ pub struct ApiItem {
     pub tvdb_id: Option<i32>,
     pub imdb_id: Option<String>,
     pub monitored: bool,
+    /// A show on the `first_episode` mode ([`NewSeasons`]).
+    pub first_episode_only: bool,
     pub quality_profile_id: Option<Uuid>,
     pub inserted_at: DateTime<Utc>,
     pub status: ApiStatus,
@@ -225,6 +228,8 @@ impl Library {
                     tvdb_id: m.tvdb_id,
                     imdb_id: m.imdb_id,
                     monitored,
+                    first_episode_only: NewSeasons::stored(m.monitor_new_seasons.as_deref())
+                        == NewSeasons::FirstEpisode,
                     quality_profile_id: m.quality_profile_id.map(|q| q.0),
                     inserted_at: m.inserted_at.get(),
                     status,

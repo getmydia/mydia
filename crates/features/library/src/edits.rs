@@ -852,7 +852,12 @@ impl Library {
         preset: MonitoringPreset,
     ) -> Result<u64, LibraryError> {
         require_editor(p)?;
-        let ids: Vec<DbUuid> = ids.iter().copied().map(DbUuid).collect();
+        let mut seen = HashSet::new();
+        let ids: Vec<DbUuid> = ids
+            .iter()
+            .filter(|id| seen.insert(**id))
+            .map(|id| DbUuid(*id))
+            .collect();
         let mut shows: Vec<DbUuid> = Vec::new();
         for chunk in ids.chunks(ID_CHUNK) {
             let found: Vec<DbUuid> = scope::restrict(

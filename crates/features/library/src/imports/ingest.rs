@@ -1551,7 +1551,7 @@ async fn upsert_episodes(
     episodes_data: &[ProviderEpisode],
     now: UtcSeconds,
 ) -> Result<(), PromotionError> {
-    let new_episodes = NewEpisodes::load(txn, show, now.get().date_naive())
+    let new_episodes = NewEpisodes::load(txn, show, episodes_data, now.get().date_naive())
         .await
         .map_err(db_promo_from_sea)?;
     for ep in episodes_data {
@@ -1897,7 +1897,7 @@ async fn find_or_mint_episode(
         );
         return Err(PromotionError::Implausible);
     }
-    let monitored = NewEpisodes::load(txn, show, now.get().date_naive())
+    let monitored = NewEpisodes::load(txn, show, &[], now.get().date_naive())
         .await
         .map_err(db_promo_from_sea)?
         .monitored(txn, season, number, None)

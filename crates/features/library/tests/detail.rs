@@ -814,7 +814,7 @@ async fn future_monitoring_covers_episodes_listed_later() {
                 listed(0, 1, Some("2030-01-01")), // a special
                 listed(1, 4, Some("2026-01-22")), // aired since, listed late
                 listed(1, 5, Some("2030-01-01")),
-                listed(1, 6, None),
+                listed(1, 8, None),
                 listed(1, 7, Some("2025-01-01")), // back catalogue
                 listed(2, 1, Some("2030-06-01")),
             ],
@@ -826,7 +826,7 @@ async fn future_monitoring_covers_episodes_listed_later() {
             .into_iter()
             .filter_map(|(k, m)| m.then_some(k))
             .collect();
-        assert_eq!(on, [(1, 4), (1, 5), (1, 6), (2, 1)], "{backend:?}");
+        assert_eq!(on, [(1, 4), (1, 5), (1, 8), (2, 1)], "{backend:?}");
 
         // Turning an old season off changes nothing; turning the newest off
         // stops its later episodes, but not later seasons.
@@ -913,6 +913,51 @@ async fn first_episode_monitoring_takes_no_later_episode() {
     }
 }
 
+/// The order a provider lists episodes in does not matter.
+#[tokio::test]
+async fn later_listed_episodes_do_not_depend_on_their_order() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib_on(db, EventBus::new(32));
+        let p = user();
+
+        // Nothing listed yet: the first episode is the one that counts.
+        let show = fx.insert_show(Item::new("Show")).await;
+        l.apply_episode_monitoring(&p, show, MonitoringPreset::FirstEpisode)
+            .await
+            .unwrap();
+        l.upsert_episodes(show, &[listed(1, 2, None), listed(1, 1, None)])
+            .await
+            .unwrap();
+        assert_eq!(
+            monitored_flags(db, show).await,
+            BTreeMap::from([((1, 1), true), ((1, 2), false)]),
+            "{backend:?}"
+        );
+
+        // An undated episode before an aired one is a gap, not an announcement.
+        let show = fx.insert_show(Item::new("Gap")).await;
+        fx.insert_episode_with(show, &Episode::new(1, 1).aired("2026-01-01"))
+            .await;
+        l.apply_episode_monitoring(&p, show, MonitoringPreset::Future)
+            .await
+            .unwrap();
+        l.upsert_episodes(
+            show,
+            &[listed(1, 2, None), listed(1, 3, Some("2026-01-15"))],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            monitored_flags(db, show).await,
+            BTreeMap::from([((1, 1), false), ((1, 2), false), ((1, 3), true)]),
+            "{backend:?}"
+        );
+    }
+}
+
 /// The batch applies to shows the caller may see and skips movies.
 #[tokio::test]
 async fn episode_monitoring_batch_skips_movies() {
@@ -928,7 +973,9 @@ async fn episode_monitoring_batch_skips_movies() {
             fx.insert_episode_with(show, &Episode::new(1, 1).aired("2026-01-01"))
                 .await;
         }
-        let ids = [a, b, movie, a, Uuid::new_v4()];
+        // One id repeated across two query chunks still counts once.
+        let mut ids = vec![a; 501];
+        ids.extend([b, movie, Uuid::new_v4()]);
         assert_eq!(
             l.apply_episode_monitoring_batch(&user(), &ids, MonitoringPreset::Future)
                 .await
