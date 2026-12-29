@@ -1,0 +1,67 @@
+{
+  "comment": "The demo library. Every title is real: Mydia matches the generated files against TMDB and TVDB and fetches the posters. Lengths are in minutes.",
+  "movies": [
+    ["The Odyssey (2026)", 173],
+    ["Project Hail Mary (2026)", 156],
+    ["Wicked For Good (2025)", 138],
+    ["Superman (2025)", 130],
+    ["Sinners (2025)", 138],
+    ["Oppenheimer (2023)", 181],
+    ["Interstellar (2014)", 169],
+    ["Dune Part One (2021)", 155],
+    ["Dune Part Two (2024)", 167],
+    ["Spider-Man Across the Spider-Verse (2023)", 140],
+    ["The Grand Budapest Hotel (2014)", 100],
+    ["Blade Runner 2049 (2017)", 164],
+    ["Parasite (2019)", 133],
+    ["Everything Everywhere All at Once (2022)", 140],
+    ["Mad Max Fury Road (2015)", 121],
+    ["Arrival (2016)", 116],
+    ["Toy Story 5 (2026)", 102],
+    ["KPop Demon Hunters (2025)", 96],
+    ["Zootopia 2 (2025)", 108],
+    ["F1 (2025)", 156],
+    ["One Battle After Another (2025)", 162],
+    ["Spirited Away (2001)", 125],
+    ["The Wild Robot (2024)", 102],
+    ["Top Gun Maverick (2022)", 131],
+    ["Weapons (2025)", 129],
+    ["Frankenstein (2025)", 150]
+  ],
+  "shows": [
+    ["Severance (2022)", [9, 10], 50],
+    ["The Last of Us (2023)", [9, 7], 55],
+    ["Andor (2022)", [12, 12], 48],
+    ["The Bear (2022)", [8, 10, 10], 34],
+    ["Shogun (2024)", [10], 58],
+    ["Arcane (2021)", [9, 9], 41],
+    ["Foundation (2021)", [10, 10, 10], 55],
+    ["Slow Horses (2022)", [6, 6, 6, 6], 46],
+    ["MobLand (2025)", [10], 50],
+    ["Silo (2023)", [10, 10], 49],
+    ["Fallout (2024)", [8, 8], 60],
+    ["The Pitt (2025)", [15], 52]
+  ],
+  "playable": {
+    "comment": "The one film that really plays: Sintel, (c) Blender Foundation, CC BY 3.0. Keep its credit on screen.",
+    "name": "Sintel (2010)",
+    "url": "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip"
+  },
+  "progress": [
+    { "comment": "Oldest first. The last one is the player's hero, and must be the playable film." },
+    { "show": "The Pitt", "season": 1, "episode": 6, "at": 0.35, "minutes": 52 },
+    { "show": "Andor", "season": 2, "episode": 3, "at": 0.62, "minutes": 48 },
+    { "movie": "Dune: Part Two", "at": 0.43, "minutes": 167 },
+    { "show": "Severance", "season": 2, "episode": 4, "at": 0.5, "minutes": 50 },
+    { "movie": "Sintel", "at": 0.143, "minutes": 14.8 }
+  ],
+  "calendar": {
+    "comment": "TMDB ids of shows with episodes in the next four weeks, added for the calendar scene only. These go stale: replace them when they stop airing.",
+    "shows": [224377, 82596, 259909, 153312, 107113, 296244, 84773]
+  },
+  "add": {
+    "comment": "The search and add scene. The title must not be in the library above.",
+    "query": "dune",
+    "title": "Dune: Part Three"
+  }
+}
