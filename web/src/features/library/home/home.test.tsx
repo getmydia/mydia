@@ -286,6 +286,69 @@ test("home_health_tile_follows_a_switch_of_the_cardigann_engine", async () => {
   await screen.findByText("Cardigann: Prowlarr-based · 2/3");
 });
 
+/** Answers of the health route, each held back until `answer` is called for it. */
+function heldHealth() {
+  const answers: ((engine: string) => void)[] = [];
+  const reply = () => ({
+    stream: new ReadableStream<Uint8Array>({
+      start(stream) {
+        answers.push((engine) => {
+          const body = { engine, enabled: 2, installed: 3, trackers: [] };
+          try {
+            stream.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+            stream.close();
+          } catch {
+            // Nobody waits for this answer any more.
+          }
+        });
+      },
+    }),
+  });
+  const answer = (n: number, engine: string) =>
+    act(async () => {
+      answers[n]!(engine);
+      await new Promise((done) => setTimeout(done, 20));
+    });
+  return { answers, reply, answer };
+}
+
+test.each([
+  ["the_first_load", false],
+  ["a_switch_back", true],
+])("home_engine_label_ignores_an_answer_from_before_%s", async (_name, back) => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const { answers, reply, answer } = heldHealth();
+  stubApi(
+    routes(["system_health"], {
+      "GET /api/v1/indexers": { body: { data: [] } },
+      "GET /api/v1/indexers/cardigann/health": reply,
+    }),
+  );
+  const emit = (active: string) =>
+    act(async () => FakeEventSource.last!.emit("indexers.cardigann_engine", { active }));
+  renderApp("/");
+  await waitFor(() => expect(answers).toHaveLength(1));
+  if (back) {
+    await answer(0, "builtin");
+    await screen.findByText("Cardigann: Built-in · 2/3");
+  }
+
+  await emit("prowlarr");
+  await waitFor(() => expect(answers).toHaveLength(2));
+  if (back) {
+    await emit("builtin");
+    await waitFor(() => expect(answers).toHaveLength(3));
+    await answer(1, "prowlarr");
+    await answer(2, "builtin");
+    await screen.findByText("Cardigann: Built-in · 2/3");
+  } else {
+    await answer(0, "builtin");
+    expect(screen.queryByText(/^Cardigann:/)).toBeNull();
+    await answer(1, "prowlarr");
+    await screen.findByText("Cardigann: Prowlarr-based · 2/3");
+  }
+});
+
 test("hero_trailer_prefers_an_official_trailer", () => {
   const video = (key: string, type: string, official = false, site = "YouTube") => ({
     key,

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { atLeast, useMe } from "../../app/auth";
@@ -396,11 +396,19 @@ function SystemHealth({ compact }: { compact: boolean }) {
   const indexers = useQuery(indexersQuery);
   const trackers = useQuery(trackersQuery);
   const queryClient = useQueryClient();
+  const lastEngine = useRef<CardigannEngineStatus["active"] | null>(null);
   // The topic also carries a download's progress, several times a second.
   useEventPayload("indexers.cardigann_engine", (payload) => {
     const { active } = payload as CardigannEngineStatus;
-    if (trackers.data?.engine !== active) {
-      void queryClient.invalidateQueries({ queryKey: trackersQuery.queryKey });
+    const switched = lastEngine.current !== null && lastEngine.current !== active;
+    lastEngine.current = active;
+    if (switched || trackers.data?.engine !== active) {
+      const { queryKey } = trackersQuery;
+      // A load that is still running may bring the engine from before the
+      // switch, and a first one is not restarted by the invalidation alone.
+      void queryClient
+        .cancelQueries({ queryKey })
+        .then(() => queryClient.invalidateQueries({ queryKey }));
     }
   });
   const flaresolverr = useQuery({
