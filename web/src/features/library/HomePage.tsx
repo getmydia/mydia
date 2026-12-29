@@ -18,6 +18,7 @@ import { Regional } from "./home/Regional";
 import { Shelves, useShelfFeedback } from "./home/Shelves";
 import { TrendingRail } from "./home/TrendingRail";
 import { useHeroIds } from "./home/trending";
+import { moveTo, useRowDrag } from "./home/useRowDrag";
 import {
   cells,
   defaultKeys,
@@ -886,16 +887,24 @@ function EditHomeModal({
   const t = useT();
   const text = widgetText(t);
   const hiddenKeys = hiddenWidgets(role, visible);
+  // The saved order arrives a moment after a drop; until then the rows stay where they were
+  // dropped instead of jumping back.
+  const saved = visible.join();
+  const [dropped, setDropped] = useState<{ over: string; order: WidgetKey[] } | null>(null);
+  if (dropped && dropped.over !== saved) {
+    setDropped(null);
+  }
+  const rows = dropped?.over === saved ? dropped.order : visible;
+  const { listRef, handleProps, rowProps } = useRowDrag(rows, (order) => {
+    setDropped({ over: saved, order });
+    onChange(order);
+  });
   const move = (key: WidgetKey, delta: number) => {
     const i = visible.indexOf(key);
     const j = i + delta;
-    if (j < 0 || j >= visible.length) {
-      return;
+    if (j >= 0 && j < visible.length) {
+      onChange(moveTo(visible, i, j));
     }
-    const next = [...visible];
-    next.splice(i, 1);
-    next.splice(j, 0, key);
-    onChange(next);
   };
   return (
     <dialog
@@ -916,47 +925,52 @@ function EditHomeModal({
             </p>
           </div>
           <div className="space-y-2">
-            <div id="edit-home-visible" className="space-y-2">
-              {visible.map((key) => (
-                <div
-                  key={key}
-                  id={`edit-home-widget-${key}`}
-                  data-key={key}
-                  className="flex items-center gap-3 rounded-lg border border-base-content/10 bg-base-200/50 p-3"
-                >
-                  <button
-                    id={`edit-home-handle-${key}`}
-                    type="button"
-                    className="btn btn-ghost btn-xs btn-square shrink-0 cursor-grab touch-none active:cursor-grabbing"
-                    aria-label={t("Reorder %{widget}. Use arrow keys to move.", {
-                      widget: text[key][0],
-                    })}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowUp") {
-                        e.preventDefault();
-                        move(key, -1);
-                      } else if (e.key === "ArrowDown") {
-                        e.preventDefault();
-                        move(key, 1);
-                      }
-                    }}
+            <div id="edit-home-visible" ref={listRef} className="space-y-2">
+              {rows.map((key, index) => {
+                const row = rowProps(key, index);
+                return (
+                  <div
+                    key={key}
+                    id={`edit-home-widget-${key}`}
+                    data-key={key}
+                    className={`flex items-center gap-3 rounded-lg border border-base-content/10 p-3 ${row.className}`}
+                    style={row.style}
                   >
-                    <HeroIcon name="hero-bars-3" className="h-4 w-4" />
-                  </button>
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked
-                      onChange={() => onChange(toggle(visible, key))}
-                      className="checkbox checkbox-primary checkbox-sm"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{text[key][0]}</p>
-                      <p className="truncate text-xs text-base-content/60">{text[key][1]}</p>
-                    </div>
-                  </label>
-                </div>
-              ))}
+                    <button
+                      id={`edit-home-handle-${key}`}
+                      type="button"
+                      className="btn btn-ghost btn-xs btn-square shrink-0 cursor-grab touch-none active:cursor-grabbing"
+                      aria-label={t("Reorder %{widget}. Use arrow keys to move.", {
+                        widget: text[key][0],
+                      })}
+                      {...handleProps(key)}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          move(key, -1);
+                        } else if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          move(key, 1);
+                        }
+                      }}
+                    >
+                      <HeroIcon name="hero-bars-3" className="h-4 w-4" />
+                    </button>
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked
+                        onChange={() => onChange(toggle(visible, key))}
+                        className="checkbox checkbox-primary checkbox-sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{text[key][0]}</p>
+                        <p className="truncate text-xs text-base-content/60">{text[key][1]}</p>
+                      </div>
+                    </label>
+                  </div>
+                );
+              })}
             </div>
             {hiddenKeys.length > 0 && (
               <>
