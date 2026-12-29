@@ -30,6 +30,9 @@ const relayPort = process.env.MYDIA_E2E_RELAY_PORT;
 
 export default defineConfig({
   testDir: "./e2e",
+  // On a pull request Playwright would fetch the base commit from GitHub, for a
+  // diff only its HTML report shows.
+  captureGitInfo: { commit: false, diff: false },
   // One server and one database: `setup` creates the admin, `seed` loads the
   // library fixture into MYDIA_E2E_DB, then `app` runs signed in as the
   // admin, one test at a time.
