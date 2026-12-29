@@ -82,6 +82,21 @@ libraries. It does not by itself enable automatic scanning, but a library must a
 be Monitored for its automatic scanning schedule to run. Unmonitoring a library
 pauses both its inclusion in scan-all and any automatic schedule you have set for it.
 
+## Changing Many Titles at Once
+
+On the Movies and TV Shows pages, click **Select**, or the check that appears when
+you point at a poster. Click titles to add them, hold **Shift** and click to take
+every title in between, or use **Select all** for everything that matches the
+filters. The toolbar can then search for, monitor, unmonitor or edit the selection,
+or add it to a collection. Its **More actions** menu refreshes metadata,
+re-classifies, moves to another library and deletes.
+
+A metadata refresh runs in the background. Titles without a TMDB or TVDB match are
+skipped. If some titles cannot be deleted, they stay selected so you can try again.
+
+A manual collection you own has the same **Select** button, to remove several
+titles from it together.
+
 ## Path Management
 
 Mydia uses **relative path storage** for media files:

@@ -73,6 +73,21 @@ export function stubApi(routes: Record<string, Reply | Reply[]>) {
   return calls;
 }
 
+/** A reply whose JSON body arrives once `send` is called. */
+export function lateReply(status = 200) {
+  let controller: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  const send = (body: unknown) => {
+    controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+    controller.close();
+  };
+  return { reply: { status, stream }, send };
+}
+
 export const BOOTSTRAP = {
   needs_setup: false,
   local_enabled: true,

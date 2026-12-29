@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useT } from "../../i18n";
 import { HeroIcon } from "./HeroIcon";
 
@@ -126,60 +126,31 @@ function ToolbarButton({
 
 type Action = { run: () => void; busy?: boolean };
 
-/** The floating toolbar of selection mode (`index.html.heex`'s `#selection-toolbar`). */
-export function SelectionToolbar({
-  count,
-  total,
-  selectingAll,
-  onSelectAll,
-  onClear,
-  onDone,
-  autoSearch,
-  monitor,
-  unmonitor,
-  edit,
-  addToCollection,
-  reclassify,
-  move,
-  remove,
-}: {
+type SelectionBarProps = {
   count: number;
   total: number;
   selectingAll: boolean;
   onSelectAll: () => void;
   onClear: () => void;
   onDone: () => void;
-} & Record<
-  | "autoSearch"
-  | "monitor"
-  | "unmonitor"
-  | "edit"
-  | "addToCollection"
-  | "reclassify"
-  | "move"
-  | "remove",
-  Action
->) {
+};
+
+/**
+ * The floating toolbar of selection mode (`index.html.heex`'s `#selection-toolbar`): the count,
+ * the page's own actions (`children`) and Done.
+ */
+export function SelectionBar({
+  count,
+  total,
+  selectingAll,
+  onSelectAll,
+  onClear,
+  onDone,
+  children,
+}: SelectionBarProps & { children: ReactNode }) {
   const t = useT();
   const none = count === 0;
   const allSelected = total > 0 && count === total;
-  const off = (action: Action) => none || !!action.busy;
-  const menuItem = (icon: string, label: string, action: Action, className = "") => (
-    <li>
-      <button
-        type="button"
-        className={`gap-2 ${className}`}
-        disabled={off(action)}
-        onClick={(e) => {
-          // A daisyUI focus dropdown stays open while something inside it has focus.
-          e.currentTarget.blur();
-          action.run();
-        }}
-      >
-        <HeroIcon name={icon} className="h-4 w-4" /> {label}
-      </button>
-    </li>
-  );
   return (
     <div
       id="selection-toolbar"
@@ -224,58 +195,7 @@ export function SelectionToolbar({
           </div>
           <div className="mx-1 hidden h-6 w-px bg-base-300 sm:block" />
           <div className="flex items-center justify-center gap-1 sm:contents">
-            <div className="flex items-center">
-              <ToolbarButton
-                id="batch-auto-search-btn"
-                icon="magnifying-glass"
-                label={t("Auto Search")}
-                disabled={off(autoSearch)}
-                onClick={autoSearch.run}
-              />
-              <ToolbarButton
-                icon="bookmark"
-                label={t.pt("monitoring", "Monitor")}
-                disabled={off(monitor)}
-                onClick={monitor.run}
-              />
-              <ToolbarButton
-                icon="bookmark-slash"
-                label={t.pt("monitoring", "Unmonitor")}
-                disabled={off(unmonitor)}
-                onClick={unmonitor.run}
-              />
-              <ToolbarButton
-                icon="pencil-square"
-                label={t("Edit")}
-                disabled={off(edit)}
-                onClick={edit.run}
-              />
-              <ToolbarButton
-                icon="folder-plus"
-                label={t("Add to Collection")}
-                disabled={off(addToCollection)}
-                onClick={addToCollection.run}
-              />
-              <div
-                className={`dropdown dropdown-end dropdown-top ${none ? "pointer-events-none" : ""}`}
-              >
-                {/* biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
-                <div
-                  tabIndex={none ? -1 : 0}
-                  role="button"
-                  aria-label={t("More actions")}
-                  aria-disabled={none}
-                  className={`btn btn-square btn-ghost btn-sm ${none ? "btn-disabled" : ""}`}
-                >
-                  <HeroIcon name="ellipsis-horizontal" className="h-4 w-4" />
-                </div>
-                <ul className="menu dropdown-content z-[1] mb-2 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
-                  {menuItem("tag", t("Re-classify"), reclassify)}
-                  {menuItem("arrows-right-left", t("Move to library"), move)}
-                  {menuItem("trash", t("Delete"), remove, "text-error")}
-                </ul>
-              </div>
-            </div>
+            <div className="flex items-center">{children}</div>
             <div className="mx-1 h-6 w-px bg-base-300" />
             <button
               type="button"
@@ -289,5 +209,104 @@ export function SelectionToolbar({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The listing's selection toolbar, with every bulk action on library items. */
+export function SelectionToolbar({
+  autoSearch,
+  monitor,
+  unmonitor,
+  edit,
+  addToCollection,
+  refresh,
+  reclassify,
+  move,
+  remove,
+  ...bar
+}: SelectionBarProps &
+  Record<
+    | "autoSearch"
+    | "monitor"
+    | "unmonitor"
+    | "edit"
+    | "addToCollection"
+    | "refresh"
+    | "reclassify"
+    | "move"
+    | "remove",
+    Action
+  >) {
+  const t = useT();
+  const none = bar.count === 0;
+  const off = (action: Action) => none || !!action.busy;
+  const menuItem = (icon: string, label: string, action: Action, className = "") => (
+    <li>
+      <button
+        type="button"
+        className={`gap-2 ${className}`}
+        disabled={off(action)}
+        onClick={(e) => {
+          // A daisyUI focus dropdown stays open while something inside it has focus.
+          e.currentTarget.blur();
+          action.run();
+        }}
+      >
+        <HeroIcon name={icon} className="h-4 w-4" /> {label}
+      </button>
+    </li>
+  );
+  return (
+    <SelectionBar {...bar}>
+      <ToolbarButton
+        id="batch-auto-search-btn"
+        icon="magnifying-glass"
+        label={t("Auto Search")}
+        disabled={off(autoSearch)}
+        onClick={autoSearch.run}
+      />
+      <ToolbarButton
+        icon="bookmark"
+        label={t.pt("monitoring", "Monitor")}
+        disabled={off(monitor)}
+        onClick={monitor.run}
+      />
+      <ToolbarButton
+        icon="bookmark-slash"
+        label={t.pt("monitoring", "Unmonitor")}
+        disabled={off(unmonitor)}
+        onClick={unmonitor.run}
+      />
+      <ToolbarButton
+        icon="pencil-square"
+        label={t("Edit")}
+        disabled={off(edit)}
+        onClick={edit.run}
+      />
+      <ToolbarButton
+        icon="folder-plus"
+        label={t("Add to Collection")}
+        disabled={off(addToCollection)}
+        onClick={addToCollection.run}
+      />
+      <div className={`dropdown dropdown-end dropdown-top ${none ? "pointer-events-none" : ""}`}>
+        {/* biome-ignore lint/a11y/useSemanticElements: mirrors Elixir markup (UI parity) */}
+        <div
+          tabIndex={none ? -1 : 0}
+          role="button"
+          aria-label={t("More actions")}
+          aria-disabled={none}
+          className={`btn btn-square btn-ghost btn-sm ${none ? "btn-disabled" : ""}`}
+        >
+          <HeroIcon name="ellipsis-horizontal" className="h-4 w-4" />
+        </div>
+        <ul className="menu dropdown-content z-[1] mb-2 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+          {menuItem("arrow-path", t("Refresh metadata"), refresh)}
+          {menuItem("tag", t("Re-classify"), reclassify)}
+          {menuItem("arrows-right-left", t("Move to library"), move)}
+          {menuItem("trash", t("Delete"), remove, "text-error")}
+        </ul>
+      </div>
+    </SelectionBar>
   );
 }

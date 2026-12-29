@@ -3,6 +3,7 @@ import type { useT } from "../../i18n";
 
 type T = ReturnType<typeof useT>;
 type BatchSearch = components["schemas"]["LibraryBatchSearchResponse"];
+type BatchRefreshed = components["schemas"]["MetadataBatchRefreshed"];
 type MissingSearchAll = components["schemas"]["LibraryCalendarMissingSearchAllResponse"];
 
 /** The flash Elixir shows when a search job already exists (its 60 s uniqueness window). */
@@ -73,6 +74,27 @@ export function batchAutoSearchFlash(t: T, result: BatchSearch): string {
     result.queued,
     { skipped: result.skipped },
   );
+}
+
+/** What a bulk metadata refresh did; items without a TMDB or TVDB id are skipped. */
+export function batchRefreshFlash(t: T, result: BatchRefreshed): string {
+  const skipped = t.nt(
+    "%{count} item has no TMDB or TVDB match.",
+    "%{count} items have no TMDB or TVDB match.",
+    result.skipped,
+  );
+  if (result.queued === 0 && result.already_queued === 0) {
+    return result.skipped > 0 ? skipped : t("Nothing to refresh");
+  }
+  const text =
+    result.queued > 0
+      ? t.nt(
+          "Refreshing metadata for %{count} item in the background.",
+          "Refreshing metadata for %{count} items in the background.",
+          result.queued,
+        )
+      : t("These items are already being refreshed.");
+  return result.skipped > 0 ? `${text} ${skipped}` : text;
 }
 
 /** `CalendarLive.Index.queue_all_missing/2` and `queue_missing_entry/2`. */

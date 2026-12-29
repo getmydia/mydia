@@ -6,7 +6,7 @@
 //! after the caller leaves; [`ItemActionFinished`] tells them how it ended.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -18,6 +18,7 @@ use mydia_core::error_report::{ErrorReport, ErrorReporter, StackFrame, catch_pan
 use mydia_events::{Audience, Event};
 use mydia_http::auth::EditorUser;
 use mydia_http::{ApiError, AppState};
+use mydia_jobs::Jobs;
 use mydia_library::Library;
 use mydia_library::entities::media_items;
 use mydia_library::fix_match::RefreshDecision;
@@ -26,12 +27,16 @@ use serde::{Deserialize, Serialize};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::jobs::{MetadataRefreshWorker, fetch_episodes_inline, system_admin};
+use crate::jobs::{
+    MetadataRefreshWorker, enqueue_requested_refreshes, fetch_episodes_inline, resolve_provider,
+    system_admin,
+};
 use crate::options::SeasonOrder;
 use crate::service::{Metadata, OrderingEpisode};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
+        .route("/items/batch/refresh", post(refresh_items))
         .route("/items/{id}/refresh", post(refresh))
         .route("/items/{id}/rescan", post(rescan))
         .route(
@@ -42,11 +47,13 @@ pub(crate) fn routes() -> Router<AppState> {
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(refresh, rescan, season_order, set_season_order),
+    paths(refresh, refresh_items, rescan, season_order, set_season_order),
     components(schemas(
         ItemActionFinished,
         ItemAction,
         ItemActionOutcome,
+        BatchRefreshBody,
+        BatchRefreshed,
         RescanBody,
         SeasonOrderInfo,
         SeasonOrderBody,
@@ -107,6 +114,24 @@ impl Event for ItemActionFinished {
     fn audience(&self) -> Audience {
         Audience::UserOrMinRole(self.user_id, Role::Admin)
     }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = MetadataBatchRefreshBody)]
+pub struct BatchRefreshBody {
+    pub ids: Vec<Uuid>,
+}
+
+/// What asking for a refresh of several items did. Items that are gone or
+/// hidden from the caller are in no count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = MetadataBatchRefreshed)]
+pub struct BatchRefreshed {
+    pub queued: u64,
+    /// A refresh of the item was already waiting or running.
+    pub already_queued: u64,
+    /// Without a TMDB or TVDB id there is nothing to refresh from.
+    pub skipped: u64,
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
@@ -296,6 +321,49 @@ async fn refresh(
             }
         },
     )
+}
+
+/// Queue a metadata refresh of several items
+///
+/// Each runs as a background job, so nothing reports how one ended.
+#[utoipa::path(
+    post,
+    path = "/items/batch/refresh",
+    operation_id = "metadata_refresh_items",
+    tag = "metadata",
+    request_body = BatchRefreshBody,
+    responses(
+        (status = 200, description = "What was queued", body = BatchRefreshed),
+        (status = 403, description = "May not edit media")
+    )
+)]
+async fn refresh_items(
+    State(state): State<AppState>,
+    user: EditorUser,
+    Json(body): Json<BatchRefreshBody>,
+) -> Result<Json<BatchRefreshed>, ApiError> {
+    let mut seen = HashSet::new();
+    let ids: Vec<Uuid> = body.ids.into_iter().filter(|id| seen.insert(*id)).collect();
+    let items = Library::from_state(&state)
+        .visible_items(&user.0, &ids)
+        .await?;
+    let found = items.len();
+    let refreshable: Vec<Uuid> = items
+        .iter()
+        .filter(|item| resolve_provider(item).is_some())
+        .map(|item| item.id.0)
+        .collect();
+    let asked = refreshable.len();
+    let jobs = state
+        .services
+        .get::<Jobs>()
+        .unwrap_or_else(|| Arc::new(Jobs::new(state.db.clone(), state.clock.clone())));
+    let queued = enqueue_requested_refreshes(&state.db, jobs, refreshable).await?;
+    Ok(Json(BatchRefreshed {
+        queued,
+        already_queued: (asked as u64).saturating_sub(queued),
+        skipped: (found - asked) as u64,
+    }))
 }
 
 /// Re-scan an item's folder: add new files, trash the rows of missing ones
