@@ -342,6 +342,9 @@ test.each([
     await answer(2, "builtin");
     await screen.findByText("Cardigann: Built-in · 2/3");
   } else {
+    // More events of the same engine leave the new request alone.
+    await emit("prowlarr");
+    expect(answers).toHaveLength(2);
     await answer(0, "builtin");
     expect(screen.queryByText(/^Cardigann:/)).toBeNull();
     await answer(1, "prowlarr");

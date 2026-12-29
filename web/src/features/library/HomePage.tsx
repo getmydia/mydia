@@ -400,9 +400,9 @@ function SystemHealth({ compact }: { compact: boolean }) {
   // The topic also carries a download's progress, several times a second.
   useEventPayload("indexers.cardigann_engine", (payload) => {
     const { active } = payload as CardigannEngineStatus;
-    const switched = lastEngine.current !== null && lastEngine.current !== active;
+    const known = lastEngine.current ?? trackers.data?.engine;
     lastEngine.current = active;
-    if (switched || trackers.data?.engine !== active) {
+    if (known !== active) {
       const { queryKey } = trackersQuery;
       // A load that is still running may bring the engine from before the
       // switch, and a first one is not restarted by the invalidation alone.
