@@ -199,10 +199,8 @@ async fn a_dial_with_addresses_replaces_an_addressless_dial_in_flight() {
             MydiaResponse::Custom(b"probe".to_vec())
         );
 
-        // The responder also publishes to discovery, so the addressless
-        // connect might succeed on its own via pkarr -- the assertions
-        // above hold either way. Either way two attempts were started: the
-        // addressless one and the address-carrying replacement.
+        // Two attempts were started: the addressless one and the
+        // address-carrying replacement.
         assert_eq!(dialer.debug_dial_count(), 2);
     })
     .await;

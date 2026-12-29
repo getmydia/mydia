@@ -80,13 +80,45 @@ table inet $table {
     oifname "lo" accept
     meta l4proto { tcp, udp } add @v4 { ip daddr . meta l4proto . th dport }
     meta l4proto { tcp, udp } add @v6 { ip6 daddr . meta l4proto . th dport }
+    meta l4proto != { tcp, udp } add @v4 { ip daddr . meta l4proto . 0 }
+    meta l4proto != { tcp, udp } add @v6 { ip6 daddr . meta l4proto . 0 }
     meta l4proto tcp reject with tcp reset
     reject with icmpx admin-prohibited
   }
 }
 NFT
 resolver_pid=
+# Processes of the group that are still running, such as a server the command left
+# behind: they would get the network back with the rules.
+leftovers() {
+  "$python" -I - "$group" <<'PY'
+import pathlib, sys
+
+for status in pathlib.Path("/proc").glob("[0-9]*/status"):
+    try:
+        fields = dict(line.split(":", 1) for line in status.read_text().splitlines())
+    except (OSError, ValueError):
+        continue  # it ended meanwhile
+    if fields["Gid"].split()[0] == sys.argv[1] and not fields["State"].strip().startswith("Z"):
+        print(status.parent.name)
+PY
+}
+stop_leftovers() {
+  local signal pids
+  for signal in TERM KILL; do
+    for _ in $(seq 50); do
+      pids="$(leftovers)"
+      [ -n "$pids" ] || return 0
+      # shellcheck disable=SC2086 # one argument per process
+      kill -s "$signal" $pids 2>/dev/null || true
+      sleep 0.1
+    done
+  done
+  echo "offline: still running after SIGKILL: $pids" >&2
+  return 1
+}
 cleanup() {
+  stop_leftovers || true
   nft delete table inet "$table" || true
   [ -z "$resolver_pid" ] || kill "$resolver_pid" 2>/dev/null || true
 }
@@ -155,6 +187,7 @@ status=0
   exec setpriv --reuid "$uid" --regid "$group" --clear-groups \
     env -i "${vars[@]}" "$@"
 ) || status=$?
+stop_leftovers
 
 {
   sort "$state/names" | uniq -c | awk '
@@ -175,7 +208,7 @@ for item in json.load(sys.stdin)["nftables"]:
         ip = ipaddress.ip_address(address)
         if ip.is_multicast or any(ip in net for net in documentation):
             continue
-        print(f"connected to {address} port {port} ({protocol})")'
+        print(f"connected to {address} port {port} ({protocol})" if port else f"sent {protocol} to {address}")'
   done
 } >"$state/report"
 touch "$state/finished"

@@ -62,6 +62,7 @@ fn options(db: &TestDb) -> LoadOptions {
                 "METADATA_RELAY_URL".to_owned(),
                 "http://127.0.0.1:9".to_owned(),
             ),
+            ("MYDIA_TOOLS_AUTO_PROVISION".to_owned(), "false".to_owned()),
             ("DATABASE_URL".to_owned(), db.url().to_owned()),
             ("PORT".to_owned(), "0".to_owned()),
             ("PHX_IP".to_owned(), "127.0.0.1".to_owned()),

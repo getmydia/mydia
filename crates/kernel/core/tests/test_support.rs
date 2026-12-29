@@ -22,7 +22,7 @@ fn a_refused_address_refuses_and_is_given_to_nobody() {
 
 /// As the relay's tests start their own Redis on one. The standard library sets
 /// `SO_REUSEADDR` on a listener.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn a_server_can_take_the_address_and_leaves_it_reserved() {
     let addr = refused_addr();

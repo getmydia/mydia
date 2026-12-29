@@ -301,8 +301,9 @@ gh api repos/getmydia/mydia/actions/jobs/<job-id> --jq '.steps[] | "\(.conclusio
 same bytes. These hosts use the public relay and discovery, so the dial found
 it and connected. Test keys that touch the network are now random per run: a
 fixed one is shared with every CI job and local run online at that moment.
-Since 2026-12-28 the test hosts use neither the relay nor discovery
-(`Host::new_offline`).
+Since 2026-12-28 the test hosts use neither the relay nor discovery when the
+`test-introspection` feature is on, as in CI (`Host::new_offline`). A plain
+`cargo test` of the crate still starts real ones.
 The `src/lib.rs` test itself timed out on its first dial once (2026-09-13); it
 now also waits for the first client before starting the second under the same
 key.

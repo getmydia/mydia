@@ -448,6 +448,31 @@ async fn forward_announcements(
     }
 }
 
+/// Stands in for iroh's address lookup on a host without relays: it finds
+/// nobody, and takes a moment over it as a real lookup does. Without one, a dial
+/// to a peer with no known address fails before a second one can join it.
+#[cfg(any(test, feature = "test-introspection"))]
+#[derive(Debug)]
+struct NobodyFound;
+
+#[cfg(any(test, feature = "test-introspection"))]
+impl iroh::address_lookup::AddressLookup for NobodyFound {
+    fn resolve(
+        &self,
+        _peer: EndpointId,
+    ) -> Option<
+        n0_future::boxed::BoxStream<
+            Result<iroh::address_lookup::Item, iroh::address_lookup::Error>,
+        >,
+    > {
+        let nothing = n0_future::time::sleep(Duration::from_millis(500));
+        Some(Box::pin(futures::StreamExt::filter_map(
+            futures::stream::once(nothing),
+            |()| std::future::ready(None),
+        )))
+    }
+}
+
 async fn bind(
     secret_key: SecretKey,
     config: &HostConfig,
@@ -468,6 +493,10 @@ async fn bind(
 
     if relays.disabled {
         builder = builder.relay_mode(RelayMode::Disabled);
+        #[cfg(any(test, feature = "test-introspection"))]
+        {
+            builder = builder.address_lookup(NobodyFound);
+        }
     } else if let Some(mode) = build_relay_mode(config) {
         builder = builder.relay_mode(mode);
     }

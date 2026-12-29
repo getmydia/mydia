@@ -10,7 +10,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 /// the same time asks for ports. Here the socket stays bound and never listens:
 /// connections are refused, and the system gives the port to nobody else.
 ///
-/// On Unix a server that the test starts on this very port can still take it,
+/// On Linux a server that the test starts on this very port can still take it,
 /// when it sets `SO_REUSEADDR` as servers do, and the port stays reserved while
 /// that server is down.
 ///
@@ -21,7 +21,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 #[expect(clippy::expect_used, reason = "test support")]
 pub fn refused_addr() -> SocketAddr {
     let socket = tokio::net::TcpSocket::new_v4().expect("a socket");
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     socket.set_reuseaddr(true).expect("SO_REUSEADDR");
     socket
         .bind((Ipv4Addr::LOCALHOST, 0).into())
