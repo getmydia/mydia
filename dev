@@ -868,7 +868,7 @@ case "$COMMAND" in
                 shift
                 relay_url="${MYDIA_RELAY_URL:-https://relay.mydia.dev}"
                 if [ -z "${MYDIA_RELAY_COOKIE:-}" ]; then
-                    echo -e "${RED}Set MYDIA_RELAY_COOKIE to your sign-in session: open $relay_url/logs in a browser, sign in with GitHub, and copy the value of the _oauth2_proxy cookie. It lasts a week.${NC}"
+                    echo -e "${RED}Set MYDIA_RELAY_COOKIE to your sign-in session: open $relay_url/logs in a browser, sign in with GitHub, and copy the value of the _oauth2_proxy cookie. If there are several (_oauth2_proxy_0, _oauth2_proxy_1, ...), copy the whole Cookie request header. It lasts a week.${NC}"
                     exit 1
                 fi
                 query=()
@@ -904,9 +904,14 @@ case "$COMMAND" in
                 if [ -n "$tags" ]; then
                     query+=(--data-urlencode "tag=$tags")
                 fi
+                # A bare value is the one cookie; a long session is split over numbered ones.
+                case "$MYDIA_RELAY_COOKIE" in
+                    *_oauth2_proxy*=*) cookie="$MYDIA_RELAY_COOKIE" ;;
+                    *) cookie="_oauth2_proxy=$MYDIA_RELAY_COOKIE" ;;
+                esac
                 # The header goes in as a file, so the session is not in the process list.
                 exec curl --fail-with-body --silent --show-error --no-buffer --get \
-                    --header @<(printf 'Cookie: _oauth2_proxy=%s\n' "$MYDIA_RELAY_COOKIE") \
+                    --header @<(printf 'Cookie: %s\n' "$cookie") \
                     "${query[@]}" "$relay_url/logs/raw"
                 ;;
             *)

@@ -94,10 +94,14 @@ curl -si $RELAY/pairing/v2/claim/$KEY
 curl -si -X POST $RELAY/backup/v1/lookup -H 'content-type: application/vnd.mydia.backup' \
   -d '{"handle":"bm8gc3VjaCBoYW5kbGU"}'
 
-# 6. Each dashboard without a session: 401 for curl, 303 to auth.mydia.dev for a browser
+# 6. Each dashboard without a session, from 1.1.0 on: 401 for curl, 303 to auth.mydia.dev for a browser
 for p in /feedback /installs /logs /errors /logs/raw; do
   curl -s -o /dev/null -w "$p %{http_code}\n" $RELAY$p
   curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'accept: text/html' $RELAY$p
+done
+# On 1.0.0, the dashboards take basic auth instead: expect 200, and 401 without it
+for p in /feedback /installs /logs /errors; do
+  curl -s -o /dev/null -w "$p %{http_code}\n" -u "$DASHBOARD_USERNAME:$DASHBOARD_PASSWORD" $RELAY$p
 done
 ```
 

@@ -12,7 +12,7 @@
 
 ## Dashboard sign-in
 
-`/feedback`, `/installs`, `/logs`, `/logs/raw` and `/errors` take a GitHub sign-in for members of the `getmydia` organization (`src/dashboard/auth.rs`), not Elixir's basic auth. The relay asks the `oauth2-proxy` at `DASHBOARD_AUTH_URL` about the request's cookies (202 lets it in) and sends a browser without a session to `DASHBOARD_SIGN_IN_URL`; other clients get a 401. Both variables must be set: otherwise the dashboards answer 503 and the relay still boots. Only a dev relay (`MYDIA_RELAY_ENV` unset or `dev`) with neither set leaves them open. `./dev relay logs` sends the session in `MYDIA_RELAY_COOKIE`, the browser's `_oauth2_proxy` cookie.
+`/feedback`, `/installs`, `/logs`, `/logs/raw` and `/errors` take a GitHub sign-in for members of the `getmydia` organization (`src/dashboard/auth.rs`), not Elixir's basic auth. The relay asks the `oauth2-proxy` at `DASHBOARD_AUTH_URL` about the request's cookies (202 lets it in) and sends a browser without a session to `DASHBOARD_SIGN_IN_URL`; other clients get a 401. Both variables must be set: otherwise the dashboards answer 503 and the relay still boots. Only a dev relay (`MYDIA_RELAY_ENV` unset or `dev`) with neither set leaves them open. `./dev relay logs` sends the session in `MYDIA_RELAY_COOKIE`, the browser's `_oauth2_proxy` cookie, or its whole `Cookie` header when a long session is split over numbered cookies.
 
 ## Tests
 
