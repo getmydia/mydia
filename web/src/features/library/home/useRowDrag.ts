@@ -3,16 +3,20 @@ import { type PointerEvent, useCallback, useEffect, useRef, useState } from "rea
 /** Where a row sits in its scroll container, measured when the drag starts. */
 export type RowBox = { top: number; height: number };
 
-type Drag = { key: string; from: number; to: number; dy: number; step: number };
+type Drag = { key: string; order: string; from: number; to: number; dy: number; step: number };
 
 type Session = {
   key: string;
+  pointerId: number;
+  /** The keys the boxes were measured for: once they change, the drag no longer counts. */
+  order: string;
   from: number;
   to: number;
   boxes: RowBox[];
   step: number;
   startY: number;
   y: number;
+  moved: boolean;
   scroller: Element | null;
   startScroll: number;
   frame: number;
@@ -54,6 +58,7 @@ function scrollStep(scroller: Element, y: number): number {
  * its pointer capture. Dragging near an edge of the enclosing `.modal-box` scrolls it.
  */
 export function useRowDrag<K extends string>(keys: K[], onDrop: (keys: K[]) => void) {
+  const order = keys.join();
   const listRef = useRef<HTMLDivElement>(null);
   const session = useRef<Session | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -71,7 +76,7 @@ export function useRowDrag<K extends string>(keys: K[], onDrop: (keys: K[]) => v
     const lowest = last.top + last.height - row.height - row.top;
     const dy = Math.max(first.top - row.top, Math.min(lowest, moved));
     s.to = dropIndex(s.boxes, s.from, dy);
-    setDrag({ key: s.key, from: s.from, to: s.to, dy, step: s.step });
+    setDrag({ key: s.key, order: s.order, from: s.from, to: s.to, dy, step: s.step });
   }, []);
 
   const stop = useCallback(() => {
@@ -101,19 +106,22 @@ export function useRowDrag<K extends string>(keys: K[], onDrop: (keys: K[]) => v
     e.currentTarget.setPointerCapture(e.pointerId);
     const s: Session = {
       key,
+      pointerId: e.pointerId,
+      order,
       from,
       to: from,
       boxes,
       step: (boxes[from]?.height ?? 0) + gap,
       startY: e.clientY,
       y: e.clientY,
+      moved: false,
       scroller,
       startScroll,
       frame: 0,
     };
     session.current = s;
     const tick = () => {
-      if (scroller && s.y !== s.startY) {
+      if (scroller && s.moved) {
         const before = scroller.scrollTop;
         scroller.scrollTop += scrollStep(scroller, s.y);
         if (scroller.scrollTop !== before) {
@@ -126,30 +134,41 @@ export function useRowDrag<K extends string>(keys: K[], onDrop: (keys: K[]) => v
     update();
   };
 
+  /** The running drag, when `e` comes from the pointer that started it. */
+  const sessionOf = (e: PointerEvent<HTMLElement>) =>
+    session.current?.pointerId === e.pointerId ? session.current : null;
+  const cancel = (e: PointerEvent<HTMLElement>) => {
+    if (sessionOf(e)) {
+      stop();
+    }
+  };
+
   const handleProps = (key: K) => ({
     onPointerDown: (e: PointerEvent<HTMLElement>) => start(key, e),
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
-      if (session.current?.key === key) {
-        session.current.y = e.clientY;
+      const s = sessionOf(e);
+      if (s) {
+        s.y = e.clientY;
+        s.moved = true;
         update();
       }
     },
-    onPointerUp: () => {
-      const s = session.current;
-      if (s?.key !== key) {
+    onPointerUp: (e: PointerEvent<HTMLElement>) => {
+      const s = sessionOf(e);
+      if (!s) {
         return;
       }
       stop();
-      if (s.to !== s.from) {
+      if (s.to !== s.from && s.order === order) {
         onDrop(moveTo(keys, s.from, s.to));
       }
     },
-    onPointerCancel: stop,
-    onLostPointerCapture: stop,
+    onPointerCancel: cancel,
+    onLostPointerCapture: cancel,
   });
 
   const rowProps = (key: K, index: number) => {
-    if (!drag) {
+    if (drag?.order !== order) {
       return { className: "bg-base-200/50" };
     }
     if (drag.key === key) {

@@ -380,24 +380,26 @@ test("home_sections_reorder_by_dragging_their_handles", async ({ page }) => {
     expect((await saved).ok()).toBe(true);
   };
 
-  await drag(0, 2);
-  const down = [before[1], before[2], before[0], ...before.slice(3)];
-  await expect.poll(order).toEqual(down);
-  await drag(3, 1);
-  const up = [down[0], down[3], down[1], down[2], ...down.slice(4)];
-  await expect.poll(order).toEqual(up);
+  try {
+    await drag(0, 2);
+    const down = [before[1], before[2], before[0], ...before.slice(3)];
+    await expect.poll(order).toEqual(down);
+    await drag(3, 1);
+    const up = [down[0], down[3], down[1], down[2], ...down.slice(4)];
+    await expect.poll(order).toEqual(up);
 
-  // The order is the account's: it survives a reload, on the page as well as in the dialog.
-  await page.reload();
-  const widgets = page.locator("#home-widgets > [id^='home-widget-']");
-  await expect(widgets.first()).toHaveAttribute("id", `home-widget-${up[0]}`);
-  await page.getByRole("button", { name: "Edit Home" }).click();
-  await expect.poll(order).toEqual(up);
-
-  // The admin is shared with the other specs, so put the layout back.
-  const restored = await page.request.patch("/api/v1/accounts/me/preferences", {
-    headers: { "x-mydia-csrf": "1" },
-    data: { home_widgets: before },
-  });
-  expect(restored.ok()).toBe(true);
+    // The order is the account's: it survives a reload, on the page as well as in the dialog.
+    await page.reload();
+    const widgets = page.locator("#home-widgets > [id^='home-widget-']");
+    await expect(widgets.first()).toHaveAttribute("id", `home-widget-${up[0]}`);
+    await page.getByRole("button", { name: "Edit Home" }).click();
+    await expect.poll(order).toEqual(up);
+  } finally {
+    // The admin is shared with the other specs, so put the layout back.
+    const restored = await page.request.patch("/api/v1/accounts/me/preferences", {
+      headers: { "x-mydia-csrf": "1" },
+      data: { home_widgets: before },
+    });
+    expect(restored.ok()).toBe(true);
+  }
 });
