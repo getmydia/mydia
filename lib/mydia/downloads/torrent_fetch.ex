@@ -167,7 +167,13 @@ defmodule Mydia.Downloads.TorrentFetch do
   # This handles URLs with spaces, brackets, and other characters that would
   # otherwise cause Req to fail with :invalid_request_target.
   # Example: "http://host/path/Movie Title (2008).nzb" becomes
-  #          "http://host/path/Movie%20Title%20%282008%29.nzb"
+  #          "http://host/path/Movie%20Title%20(2008).nzb"
+  #
+  # Delimiters RFC 3986 allows in a path segment stay as they are: escaping one
+  # changes the link. Some indexers put their parameters in the path, as in
+  # "/getnzb/<id>.nzb&i=<user>&r=<key>", and answer an escaped "&" or "=" as if
+  # the credentials were missing. "%" stays too, so an escaped link is not
+  # escaped twice.
   defp encode_url(url) when is_binary(url) do
     case URI.parse(url) do
       %URI{path: nil} = uri ->
@@ -181,13 +187,18 @@ defmodule Mydia.Downloads.TorrentFetch do
           path
           |> String.split("/")
           |> Enum.map_join("/", fn segment ->
-            # URI.encode/2 encodes special characters but preserves already-encoded ones
-            URI.encode(segment, &URI.char_unreserved?/1)
+            URI.encode(segment, &path_char?/1)
           end)
 
         URI.to_string(%{uri | path: encoded_path})
     end
   end
+
+  defp path_char?(char), do: URI.char_unreserved?(char) or char in ~c"%!$&'()*+,;=:@"
+
+  # A Location header may be relative ("/login?..."), and a request needs a
+  # full URL.
+  defp redirect_url(url, location), do: url |> URI.merge(location) |> URI.to_string()
 
   # Download directly with cookies
   defp download_direct(url, indexer_name, cookie_header) do
@@ -356,7 +367,7 @@ defmodule Mydia.Downloads.TorrentFetch do
             else
               # Follow the redirect, encoding the location URL to handle special characters
               follow_to_final_url(
-                encode_url(location),
+                url |> redirect_url(location) |> encode_url(),
                 indexer_name,
                 cookie_header,
                 redirects_remaining - 1
@@ -421,7 +432,7 @@ defmodule Mydia.Downloads.TorrentFetch do
             else
               # Follow the redirect, encoding the location URL to handle special characters
               follow_to_final_url(
-                encode_url(location),
+                url |> redirect_url(location) |> encode_url(),
                 indexer_name,
                 cookie_header,
                 redirects_remaining - 1

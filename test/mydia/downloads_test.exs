@@ -295,6 +295,63 @@ defmodule Mydia.DownloadsTest do
       end
     end
 
+    # Some indexers put the user and key in the path, without a "?", and send a
+    # link whose "&" or "=" was escaped to a relative login page.
+    test "leaves link parameters in the path unescaped across a redirect", %{
+      search_result: search_result
+    } do
+      bypass = Bypass.open()
+
+      Bypass.expect(bypass, fn conn ->
+        case conn.request_path do
+          "/1/download" ->
+            conn
+            |> Plug.Conn.put_resp_header(
+              "location",
+              "http://localhost:#{bypass.port}/getnzb/abc%20123.nzb&i=42&r=dummy"
+            )
+            |> Plug.Conn.resp(301, "")
+
+          "/getnzb/abc%20123.nzb&i=42&r=dummy" ->
+            Plug.Conn.resp(conn, 200, "d8:announce0:4:infod6:lengthi42e4:name8:test.binee")
+
+          _ ->
+            conn
+            |> Plug.Conn.put_resp_header("location", "/login")
+            |> Plug.Conn.resp(302, "")
+        end
+      end)
+
+      url_result = %{search_result | download_url: "http://localhost:#{bypass.port}/1/download"}
+
+      assert {:ok, download} = Downloads.initiate_download(url_result)
+      assert download.download_client_id == "mock-file-id"
+    end
+
+    test "a relative redirect to a login page fails the download without raising", %{
+      search_result: search_result
+    } do
+      bypass = Bypass.open()
+
+      Bypass.expect(bypass, fn conn ->
+        case conn.request_path do
+          "/login" ->
+            Plug.Conn.resp(conn, 200, "<html><body>Sign in</body></html>")
+
+          _ ->
+            conn
+            |> Plug.Conn.put_resp_header("location", "/login?redirect=%2Ffile.nzb")
+            |> Plug.Conn.resp(302, "")
+        end
+      end)
+
+      url_result = %{search_result | download_url: "http://localhost:#{bypass.port}/file.nzb"}
+
+      # The page itself is refused, so the redirect was resolved and followed.
+      assert {:error, {:download_failed, reason}} = Downloads.initiate_download(url_result)
+      assert reason =~ "not a torrent"
+    end
+
     test "reports GET's status when both the HEAD probe and GET fail", %{
       search_result: search_result
     } do
