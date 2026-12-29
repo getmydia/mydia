@@ -5,7 +5,6 @@ import { api } from "../../api/client";
 import { posterUrl } from "../../app/media";
 import { showFlash } from "../../components/Flash";
 import { useT } from "../../i18n";
-import { HeroIcon as MaskIcon } from "../library/HeroIcon";
 import { DetailLink } from "../library/PosterCard";
 import {
   SelectionBar,
@@ -311,7 +310,7 @@ export function CollectionPage() {
               title={selecting ? t("Exit selection mode") : t("Enter selection mode")}
               onClick={() => (selecting ? end() : setSelecting(true))}
             >
-              <MaskIcon name="check-circle" className="h-4 w-4" />
+              <HeroIcon name="check-circle" className="h-4 w-4" />
               {selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}
             </button>
           )}
