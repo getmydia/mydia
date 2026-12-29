@@ -337,6 +337,11 @@ first match; a program still writing to the pipe then dies of SIGPIPE, and
 `pipefail` turns that into a failure. In a script with `pipefail`, read to the end:
 `grep ... >/dev/null`.
 
+**`screenshot-image-not-found ... Unexpected status code: 503`** in `Repo checks`.
+**Fixed 2026-12-28.** `appstreamcli validate` downloaded the player's screenshots
+from `raw.githubusercontent.com`. It now runs with `--no-net`; the step before it
+checks that the files are in the repository.
+
 ## Player E2E (`Nix / player-e2e`)
 
 The `player-e2e` VM test is a blocking check, so a flake in it fails `CI`. Its build log carries the client's

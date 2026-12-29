@@ -467,10 +467,11 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
         run: desktop-file-validate player/flatpak/dev.mydia.player.desktop
 
-      # appstreamcli only checks that each screenshot URL answers today. The
-      # ones on mydia.dev stopped answering when the site moved its images,
-      # which failed this job on every branch at once. Serving them from this
-      # repo moves that failure to the change that deletes or renames the file.
+      # The screenshots on mydia.dev stopped answering when the site moved its
+      # images, which failed this job on every branch at once. Serving them from
+      # this repo moves that failure to the change that deletes or renames the
+      # file. The validation below stays offline (--no-net): downloading them
+      # failed the job whenever their server had a bad moment.
       - name: Flatpak / Check the screenshots come from this repo
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
         # An XML parser, so an <image> carrying attributes (type="source",
@@ -499,7 +500,7 @@ jobs:
 
       - name: Flatpak / Validate AppStream metainfo
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
-        run: appstreamcli validate --explain player/flatpak/dev.mydia.player.metainfo.xml
+        run: scripts/ci/offline.sh appstreamcli validate --no-net --explain player/flatpak/dev.mydia.player.metainfo.xml
 
       - name: Flatpak / Validate finish-args
         if: ${{ !cancelled() && needs.changes.outputs.flatpak_meta == 'true' }}
