@@ -141,7 +141,7 @@ const RULES: &[(&str, Rule)] = &[
     ("add_search_on_add", Rule::Bool),
     (
         "add_season_monitoring",
-        Rule::OneOf(&["all", "first", "future", "none"]),
+        Rule::OneOf(&["all", "first", "first_episode", "future", "none"]),
     ),
     ("hide_player", Rule::Bool),
     // Not in Elixir. Neither has a default: an account without `onboarding`

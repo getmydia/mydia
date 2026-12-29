@@ -187,9 +187,9 @@ pub struct ApproveRequestInput {
     pub library_path_id: Option<Uuid>,
     #[serde(default)]
     pub monitored: Option<bool>,
-    /// `AddDefaults.season_monitoring` (`all`, `future`, `latest`, `first` or
-    /// `none`); unset falls back to the admin's preference, then the instance
-    /// setting.
+    /// `AddDefaults.season_monitoring` (`all`, `future`, `latest`, `first`,
+    /// `first_episode` or `none`); unset falls back to the admin's preference,
+    /// then the instance setting.
     #[serde(default)]
     pub season_monitoring: Option<String>,
     /// `AddDefaults.search_on_add`: queue an indexer search for a newly added

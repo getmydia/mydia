@@ -21,11 +21,12 @@ use mydia_core::clock::FixedClock;
 use mydia_core::error::{Classify as _, ErrorKind};
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::types::DbUuid;
 use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_library::edits::{ItemChanges, ItemUpdated, MonitoringPreset, NewSeasons};
 use mydia_library::entities::{episodes, media_items};
-use mydia_library::hooks::{ActiveDownloads, DownloadActivity};
+use mydia_library::hooks::{ActiveDownloads, DownloadActivity, ProviderEpisode};
 use mydia_library::listing::Status;
 use mydia_library::{Library, LibraryError};
 use sea_orm::{EntityTrait as _, QueryOrder as _};
@@ -338,7 +339,7 @@ async fn monitored_flags(db: &Db, show: Uuid) -> BTreeMap<(i32, i32), bool> {
 }
 
 async fn item(db: &Db, id: Uuid) -> media_items::Model {
-    media_items::Entity::find_by_id(mydia_db::types::DbUuid(id))
+    media_items::Entity::find_by_id(DbUuid(id))
         .one(db.conn())
         .await
         .unwrap()
@@ -677,18 +678,19 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
 }
 
 #[tokio::test]
-async fn apply_episode_monitoring_presets_match_elixir() {
+async fn apply_episode_monitoring_presets() {
     // (season, episode): S0E1 aired with file; S1E1 aired with file; S1E2
     // aired, only a trashed file; S1E3 future; S1E4 future with a file;
     // S1E5 no air date.
-    let cases: [(MonitoringPreset, &[(i32, i32)]); 5] = [
+    let cases: [(MonitoringPreset, &[(i32, i32)]); 6] = [
         (
             MonitoringPreset::All,
             &[(1, 1), (1, 2), (1, 3), (1, 4), (1, 5)],
         ),
         (MonitoringPreset::Missing, &[(1, 2), (1, 3), (1, 4), (1, 5)]),
         (MonitoringPreset::Existing, &[(1, 1), (1, 4)]),
-        (MonitoringPreset::Future, &[(1, 3), (1, 4)]),
+        (MonitoringPreset::Future, &[(1, 3), (1, 4), (1, 5)]),
+        (MonitoringPreset::FirstEpisode, &[(1, 1)]),
         (MonitoringPreset::None, &[]),
     ];
     for backend in backends() {
@@ -757,6 +759,185 @@ async fn apply_episode_monitoring_presets_match_elixir() {
             ),
             ErrorKind::Invalid
         );
+    }
+}
+
+async fn new_seasons_mode(db: &Db, show: Uuid) -> Option<String> {
+    media_items::Entity::find_by_id(DbUuid(show))
+        .one(db.conn())
+        .await
+        .unwrap()
+        .unwrap()
+        .monitor_new_seasons
+}
+
+fn listed(season: i32, episode: i32, aired: Option<&str>) -> ProviderEpisode {
+    ProviderEpisode {
+        season_number: season,
+        episode_number: episode,
+        title: None,
+        air_date: aired.map(|d| d.parse().unwrap()),
+        metadata_json: None,
+        absolute_number: None,
+        provider_episode_id: None,
+    }
+}
+
+/// `future` works on a show with nothing announced, and covers every episode
+/// listed afterwards, in a season already listed too.
+#[tokio::test]
+async fn future_monitoring_covers_episodes_listed_later() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib_on(db, EventBus::new(32));
+        let p = user();
+        let show = fx.insert_show(Item::new("Show")).await;
+        for (episode, aired) in [(1, Some("2026-01-01")), (2, None), (3, Some("2026-01-15"))] {
+            let mut e = Episode::new(1, episode);
+            if let Some(aired) = aired {
+                e = e.aired(aired);
+            }
+            fx.insert_episode_with(show, &e).await;
+        }
+        l.apply_episode_monitoring(&p, show, MonitoringPreset::Future)
+            .await
+            .unwrap();
+        // The undated episode sits among aired ones, so it is not upcoming.
+        assert!(monitored_flags(db, show).await.values().all(|m| !m));
+        assert_eq!(new_seasons_mode(db, show).await.as_deref(), Some("future"));
+
+        l.upsert_episodes(
+            show,
+            &[
+                listed(0, 1, Some("2030-01-01")), // a special
+                listed(1, 4, Some("2026-01-22")), // aired since, listed late
+                listed(1, 5, Some("2030-01-01")),
+                listed(1, 6, None),
+                listed(1, 7, Some("2025-01-01")), // back catalogue
+                listed(2, 1, Some("2030-06-01")),
+            ],
+        )
+        .await
+        .unwrap();
+        let on: Vec<(i32, i32)> = monitored_flags(db, show)
+            .await
+            .into_iter()
+            .filter_map(|(k, m)| m.then_some(k))
+            .collect();
+        assert_eq!(on, [(1, 4), (1, 5), (1, 6), (2, 1)], "{backend:?}");
+
+        // Turning an old season off changes nothing; turning the newest off
+        // stops its later episodes, but not later seasons.
+        l.set_season_monitored(&p, show, 1, false).await.unwrap();
+        assert_eq!(new_seasons_mode(db, show).await.as_deref(), Some("future"));
+        l.set_season_monitored(&p, show, 2, false).await.unwrap();
+        assert_eq!(new_seasons_mode(db, show).await.as_deref(), Some("all"));
+        l.upsert_episodes(
+            show,
+            &[
+                listed(2, 2, Some("2030-06-08")),
+                listed(3, 1, Some("2031-01-01")),
+            ],
+        )
+        .await
+        .unwrap();
+        let flags = monitored_flags(db, show).await;
+        assert!(!flags[&(2, 2)] && flags[&(3, 1)], "{backend:?}");
+    }
+}
+
+/// `first_episode` takes nothing more, even when its season grows; turning the
+/// season on by hand undoes that.
+#[tokio::test]
+async fn first_episode_monitoring_takes_no_later_episode() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib_on(db, EventBus::new(32));
+        let p = user();
+        let show = fx.insert_show(Item::new("Show")).await;
+        fx.insert_episode_with(show, &Episode::new(1, 1).aired("2026-01-01"))
+            .await;
+        l.apply_episode_monitoring(&p, show, MonitoringPreset::FirstEpisode)
+            .await
+            .unwrap();
+        l.upsert_episodes(
+            show,
+            &[
+                listed(1, 2, Some("2030-01-01")),
+                listed(2, 1, Some("2031-01-01")),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            monitored_flags(db, show).await,
+            BTreeMap::from([((1, 1), true), ((1, 2), false), ((2, 1), false)]),
+            "{backend:?}"
+        );
+
+        l.set_season_monitored(&p, show, 1, true).await.unwrap();
+        assert_eq!(new_seasons_mode(db, show).await.as_deref(), Some("none"));
+        l.upsert_episodes(show, &[listed(1, 3, None)])
+            .await
+            .unwrap();
+        assert!(monitored_flags(db, show).await[&(1, 3)], "{backend:?}");
+
+        // On add: the same episode, whichever were listed first.
+        l.apply_initial_season_monitoring(show, "first_episode")
+            .await
+            .unwrap();
+        let flags = monitored_flags(db, show).await;
+        assert_eq!(flags.values().filter(|m| **m).count(), 1);
+        assert!(flags[&(1, 1)], "{backend:?}");
+
+        // Leaving a mode through another preset.
+        for (preset, expected) in [
+            (MonitoringPreset::Future, "future"),
+            (MonitoringPreset::All, "all"),
+            (MonitoringPreset::None, "all"),
+            (MonitoringPreset::Future, "future"),
+            (MonitoringPreset::None, "none"),
+            (MonitoringPreset::All, "none"),
+        ] {
+            l.apply_episode_monitoring(&p, show, preset).await.unwrap();
+            assert_eq!(
+                new_seasons_mode(db, show).await.as_deref(),
+                Some(expected),
+                "{backend:?} {preset:?}"
+            );
+        }
+    }
+}
+
+/// The batch applies to shows the caller may see and skips movies.
+#[tokio::test]
+async fn episode_monitoring_batch_skips_movies() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let l = lib_on(db, EventBus::new(32));
+        let a = fx.insert_show(Item::new("A")).await;
+        let b = fx.insert_show(Item::new("B")).await;
+        let movie = fx.insert_movie(Item::new("Film")).await;
+        for show in [a, b] {
+            fx.insert_episode_with(show, &Episode::new(1, 1).aired("2026-01-01"))
+                .await;
+        }
+        let ids = [a, b, movie, a, Uuid::new_v4()];
+        assert_eq!(
+            l.apply_episode_monitoring_batch(&user(), &ids, MonitoringPreset::Future)
+                .await
+                .unwrap(),
+            2
+        );
+        for show in [a, b] {
+            assert!(!monitored_flags(db, show).await[&(1, 1)], "{backend:?}");
+        }
     }
 }
 

@@ -7,18 +7,19 @@ use mydia_events::activity::{ActivityRecord, Severity};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, ConnectionTrait, EntityTrait as _,
-    IntoActiveModel as _, QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
-    TransactionTrait as _, TryIntoModel as _,
+    IntoActiveModel as _, QueryFilter as _, QueryOrder as _, Set, TransactionTrait as _,
+    TryIntoModel as _,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use crate::edits::ItemUpdated;
+use crate::edits::{ItemUpdated, NewSeasons};
 use crate::entities::{episodes, media_items};
 use crate::fix_match::content_rating_age;
 use crate::hooks::ProviderEpisode;
 use crate::maintenance::reclassify::classify;
 use crate::metadata_changes::{same_episode_metadata, same_metadata, updated_record};
+use crate::new_episodes::{Aired, NewEpisodes};
 use crate::{Library, LibraryError};
 
 /// The metadata resolved for a title to add. Built by the caller from the
@@ -345,7 +346,7 @@ impl Library {
             });
         }
         if let Some(mode) = input.monitor_new_seasons.as_deref()
-            && !matches!(mode, "all" | "none")
+            && NewSeasons::parse(mode).is_none()
         {
             errors.push(AddFieldError {
                 field: "monitor_new_seasons".into(),
@@ -613,8 +614,15 @@ impl Library {
             .filter(|n| *n > 0)
             .max()
             .unwrap_or(0);
+        let aired = Aired::of(eps.iter().map(aired_key), today);
+        // `eps` is in order.
+        let first = eps.iter().find(|e| e.season_number > 0).map(|e| e.id);
         let (on, off): (Vec<_>, Vec<_>) = eps.into_iter().partition(|e| match mode {
-            "future" => e.season_number > 0 && e.air_date.is_some_and(|d| d.0 > today),
+            "future" => {
+                let (season, episode, date) = aired_key(e);
+                aired.is_future(season, episode, date, today)
+            }
+            "first_episode" => Some(e.id) == first,
             "none" => false,
             "first" => e.season_number == 1,
             "latest" => e.season_number == latest && e.season_number > 0,
@@ -676,6 +684,11 @@ impl Library {
     }
 }
 
+/// What [`Aired`] compares of an episode.
+pub(crate) fn aired_key(e: &episodes::Model) -> (i32, i32, Option<chrono::NaiveDate>) {
+    (e.season_number, e.episode_number, e.air_date.map(|d| d.0))
+}
+
 pub(crate) async fn upsert_episodes_txn(
     txn: &sea_orm::DatabaseTransaction,
     show: &media_items::Model,
@@ -685,13 +698,18 @@ pub(crate) async fn upsert_episodes_txn(
 ) -> Result<(usize, Vec<EpisodeTitleChange>), mydia_db::DbError> {
     let mut written = 0usize;
     let mut changes = Vec::new();
+    let new_episodes = NewEpisodes::load(txn, show, now.get().date_naive()).await?;
     for ep in episodes_data {
         let existing = find_existing_episode(txn, show.id, ep).await?;
         match existing {
             None => {
                 let monitored = match monitor_new {
                     Some(monitored) => monitored,
-                    None => should_monitor_new_episode(txn, show, ep.season_number).await?,
+                    None => {
+                        new_episodes
+                            .monitored(txn, ep.season_number, ep.episode_number, ep.air_date)
+                            .await?
+                    }
                 };
                 let model = episodes::ActiveModel {
                     id: Set(DbUuid(Uuid::new_v4())),
@@ -823,30 +841,6 @@ async fn find_existing_episode(
         (Some(row), false) => Some(row),
         _ => None,
     })
-}
-
-async fn should_monitor_new_episode(
-    txn: &sea_orm::DatabaseTransaction,
-    show: &media_items::Model,
-    season_number: i32,
-) -> Result<bool, mydia_db::DbError> {
-    if show.monitored == Some(false) {
-        return Ok(false);
-    }
-    let flags: Vec<Option<bool>> = episodes::Entity::find()
-        .select_only()
-        .column(episodes::Column::Monitored)
-        .filter(episodes::Column::MediaItemId.eq(show.id))
-        .filter(episodes::Column::SeasonNumber.eq(season_number))
-        .into_tuple()
-        .all(txn)
-        .await?;
-    if flags.is_empty() {
-        let default = show.monitor_new_seasons.as_deref().unwrap_or("all");
-        Ok(season_number > 0 && default == "all")
-    } else {
-        Ok(flags.into_iter().any(|flag| flag == Some(true)))
-    }
 }
 
 /// One episode title change an upsert wrote (`EpisodeSync.maybe_add_title_change/3`):

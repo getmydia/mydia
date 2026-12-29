@@ -953,7 +953,10 @@ function Detail({ item }: { item: Detail }) {
                             type="checkbox"
                             id="monitor-new-seasons-toggle"
                             className="checkbox checkbox-xs"
-                            checked={item.monitor_new_seasons === "all"}
+                            checked={
+                              item.monitor_new_seasons === "all" ||
+                              item.monitor_new_seasons === "future"
+                            }
                             onChange={(e) =>
                               edits.newSeasons.mutate(e.target.checked ? "all" : "none")
                             }
@@ -966,6 +969,7 @@ function Detail({ item }: { item: Detail }) {
                         line, without the preset actions. */}
                       <EpisodeMonitoringMenu
                         episodes={episodes}
+                        newSeasons={item.monitor_new_seasons}
                         today={today}
                         canEdit={canEdit}
                         onApply={(p) => edits.preset.mutate(p)}

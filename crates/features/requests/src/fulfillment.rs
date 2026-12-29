@@ -16,6 +16,7 @@ use mydia_events::EventBus;
 use mydia_indexers::jobs::{MOVIE_SEARCH, TV_SHOW_SEARCH};
 use mydia_library::Library;
 use mydia_library::add::{AddMediaError, AddMediaInput, AddMediaOutcome};
+use mydia_library::add_defaults::monitor_new_seasons;
 use mydia_library::hooks::{
     LibraryPathDirectory, MetadataLookup, ProviderEpisode, ProviderMetadata,
 };
@@ -28,15 +29,6 @@ use uuid::Uuid;
 use crate::service::{
     FulfillmentContext, FulfillmentOutcome, RequestFulfillmentHook, RequestMediaType,
 };
-
-/// `Add.build_media_item_attrs/3`'s season-monitoring mapping: `first` and
-/// `none` mean new seasons arrive unmonitored.
-fn monitor_new_seasons(season_monitoring: &str) -> &'static str {
-    match season_monitoring {
-        "first" | "none" => "none",
-        _ => "all",
-    }
-}
 
 fn metadata_error(error: impl std::fmt::Display) -> String {
     format!("metadata: {error}")

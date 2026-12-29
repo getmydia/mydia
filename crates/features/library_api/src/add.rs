@@ -182,7 +182,7 @@ fn parse_optional_id(value: Option<String>, field: &str) -> Result<Option<Uuid>,
     }
 }
 
-/// Add and Media take a season-monitoring preset as a string; only the four
+/// Add and Media take a season-monitoring preset as a string; only the
 /// presets `Media.AddDefaults` maps are accepted.
 fn normalize_season_monitoring(value: Option<String>) -> Result<Option<String>, AddUserError> {
     let Some(raw) = value else {
@@ -191,7 +191,7 @@ fn normalize_season_monitoring(value: Option<String>) -> Result<Option<String>, 
     let lowered = raw.to_ascii_lowercase();
     if matches!(
         lowered.as_str(),
-        "all" | "future" | "latest" | "first" | "none"
+        "all" | "future" | "latest" | "first" | "first_episode" | "none"
     ) {
         Ok(Some(lowered))
     } else {

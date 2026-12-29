@@ -29,6 +29,7 @@ use crate::hooks::{
 };
 use crate::imports::runs::ImportCandidatesChanged;
 use crate::metadata_changes::updated_record;
+use crate::new_episodes::NewEpisodes;
 use crate::{Library, LibraryError};
 
 /// Confidence at or above which unattended ingest promotes a match.
@@ -481,30 +482,6 @@ async fn episode_bounds(
     let max_season = rows.iter().map(|(s, _)| *s).max().unwrap_or(0);
     let max_episode = rows.iter().map(|(_, e)| *e).max().unwrap_or(0);
     Ok((max_season, max_episode))
-}
-
-async fn should_monitor_new_episode(
-    conn: &impl ConnectionTrait,
-    show: &media_items::Model,
-    season_number: i32,
-) -> Result<bool, sea_orm::DbErr> {
-    if show.monitored == Some(false) {
-        return Ok(false);
-    }
-    let flags: Vec<Option<bool>> = episodes::Entity::find()
-        .select_only()
-        .column(episodes::Column::Monitored)
-        .filter(episodes::Column::MediaItemId.eq(show.id))
-        .filter(episodes::Column::SeasonNumber.eq(season_number))
-        .into_tuple()
-        .all(conn)
-        .await?;
-    if flags.is_empty() {
-        let default = show.monitor_new_seasons.as_deref().unwrap_or("all");
-        Ok(season_number > 0 && default == "all")
-    } else {
-        Ok(flags.into_iter().any(|f| f == Some(true)))
-    }
 }
 
 async fn ensure_episode_link(
@@ -1574,13 +1551,17 @@ async fn upsert_episodes(
     episodes_data: &[ProviderEpisode],
     now: UtcSeconds,
 ) -> Result<(), PromotionError> {
+    let new_episodes = NewEpisodes::load(txn, show, now.get().date_naive())
+        .await
+        .map_err(db_promo_from_sea)?;
     for ep in episodes_data {
         let season = ep.season_number;
         let number = ep.episode_number;
         let existing = find_existing_episode(txn, show.id, ep).await?;
         match existing {
             None => {
-                let monitored = should_monitor_new_episode(txn, show, season)
+                let monitored = new_episodes
+                    .monitored(txn, season, number, ep.air_date)
                     .await
                     .map_err(db_promo_from_sea)?;
                 let model = episodes::ActiveModel {
@@ -1916,7 +1897,10 @@ async fn find_or_mint_episode(
         );
         return Err(PromotionError::Implausible);
     }
-    let monitored = should_monitor_new_episode(txn, show, season)
+    let monitored = NewEpisodes::load(txn, show, now.get().date_naive())
+        .await
+        .map_err(db_promo_from_sea)?
+        .monitored(txn, season, number, None)
         .await
         .map_err(db_promo_from_sea)?;
     // `CandidatePromotion.find_or_mint_episode/5` passes

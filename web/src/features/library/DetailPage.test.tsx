@@ -196,6 +196,41 @@ test("episode_toggle_and_preset_menu_call_api", async () => {
   });
 });
 
+test("future_and_first_episode_presets_work_on_an_ended_show", async () => {
+  const episodes = [episode(1, 2), episode(1, 1)];
+  const seasons = [{ season_number: 1, available: 0, total: 2, size: 0, episodes }];
+  const calls = stubApi(
+    routes("admin", detail({ seasons }), {
+      [`POST /api/v1/library/items/${SHOW}/episode-monitoring`]: { body: { updated: 2 } },
+    }),
+  );
+  renderApp(`/tv/${SHOW}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Monitoring: All Episodes" }));
+  // Nothing is announced, yet the preset still says what to do from now on.
+  const future = screen.getByRole("menuitem", { name: /Future Episodes/ });
+  expect(future).toBeEnabled();
+  expect(future).toHaveTextContent("(0)");
+  expect(future).toHaveTextContent("Includes episodes announced later");
+  expect(screen.getByRole("menuitem", { name: /First Episode/ })).toBeEnabled();
+  fireEvent.click(future);
+  await waitFor(() =>
+    expect(calls.find((c) => c.path.endsWith("/episode-monitoring"))?.body).toEqual({
+      preset: "future",
+    }),
+  );
+});
+
+test("monitoring_menu_reads_the_stored_mode", async () => {
+  const episodes = [episode(1, 2, { monitored: false }), episode(1, 1, { monitored: false })];
+  const seasons = [{ season_number: 1, available: 0, total: 2, size: 0, episodes }];
+  stubApi(routes("admin", detail({ seasons, monitor_new_seasons: "future" })));
+  renderApp(`/tv/${SHOW}`);
+  expect(
+    await screen.findByRole("button", { name: "Monitoring: Future Episodes" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "New seasons" })).toBeChecked();
+});
+
 test("season_subtitles_fetch_queues_the_season_job", async () => {
   const calls = stubApi(
     routes("admin", detail(), {

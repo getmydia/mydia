@@ -27,6 +27,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::add::{IdentityWrite, upsert_episodes_txn, write_identity_txn};
+use crate::edits::NewSeasons;
 use crate::entities::{episodes, import_candidates, media_files, media_items};
 use crate::hooks::{ProviderEpisode, ProviderSearchResult};
 use crate::maintenance::reclassify::classify;
@@ -1019,6 +1020,78 @@ impl ProviderSwitchRequest {
     }
 }
 
+/// The monitoring the episode rows of a provider switch hold, read before the
+/// switch wipes them, so an unmonitored season stays that way. The `future`
+/// and `first_episode` modes pick episodes within a season, so they need each
+/// episode's flag.
+struct ErasedMonitoring {
+    by_season: HashMap<i32, bool>,
+    by_episode: HashMap<(i32, i32), bool>,
+}
+
+impl ErasedMonitoring {
+    async fn read(txn: &sea_orm::DatabaseTransaction, show: DbUuid) -> Result<Self, DbError> {
+        let flags: Vec<(i32, i32, Option<bool>)> = episodes::Entity::find()
+            .select_only()
+            .column(episodes::Column::SeasonNumber)
+            .column(episodes::Column::EpisodeNumber)
+            .column(episodes::Column::Monitored)
+            .filter(episodes::Column::MediaItemId.eq(show))
+            .into_tuple()
+            .all(txn)
+            .await?;
+        let mut erased = ErasedMonitoring {
+            by_season: HashMap::new(),
+            by_episode: HashMap::new(),
+        };
+        for (season, episode, flag) in flags {
+            let on = flag == Some(true);
+            erased.by_episode.insert((season, episode), on);
+            *erased.by_season.entry(season).or_insert(false) |= on;
+        }
+        Ok(erased)
+    }
+
+    /// Writes the new provider's episodes with the monitoring they had.
+    async fn rebuild(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        show: &media_items::Model,
+        seasons: &[(i32, Vec<ProviderEpisode>)],
+        now: UtcSeconds,
+    ) -> Result<(), DbError> {
+        let mode = NewSeasons::stored(show.monitor_new_seasons.as_deref());
+        let watched = show.monitored != Some(false);
+        let by_episode = matches!(mode, NewSeasons::Future | NewSeasons::FirstEpisode);
+        let today = now.get().date_naive();
+        for (season, eps) in seasons {
+            if by_episode && *season > 0 {
+                for ep in eps {
+                    let monitor = self
+                        .by_episode
+                        .get(&(ep.season_number, ep.episode_number))
+                        .copied()
+                        .unwrap_or_else(|| {
+                            watched
+                                && mode == NewSeasons::Future
+                                && ep.air_date.is_none_or(|date| date > today)
+                        });
+                    let ep = std::slice::from_ref(ep);
+                    upsert_episodes_txn(txn, show, ep, now, Some(monitor)).await?;
+                }
+                continue;
+            }
+            let monitor = self
+                .by_season
+                .get(season)
+                .copied()
+                .unwrap_or(watched && *season > 0 && mode == NewSeasons::All);
+            upsert_episodes_txn(txn, show, eps, now, Some(monitor)).await?;
+        }
+        Ok(())
+    }
+}
+
 async fn run_provider_switch_txn(
     lib: &Library,
     txn: &sea_orm::DatabaseTransaction,
@@ -1031,21 +1104,7 @@ async fn run_provider_switch_txn(
     else {
         return Err(abort_db(abort, FixMatchError::NotFound));
     };
-    // Season monitoring lives in the episode rows the wipe erases; capture
-    // each season's verdict first so an unmonitored season stays that way.
-    let monitored_flags: Vec<(i32, Option<bool>)> = episodes::Entity::find()
-        .select_only()
-        .column(episodes::Column::SeasonNumber)
-        .column(episodes::Column::Monitored)
-        .filter(episodes::Column::MediaItemId.eq(current.id))
-        .into_tuple()
-        .all(txn)
-        .await?;
-    let mut monitored_by_season: HashMap<i32, bool> = HashMap::new();
-    for (season, flag) in monitored_flags {
-        let entry = monitored_by_season.entry(season).or_insert(false);
-        *entry = *entry || flag == Some(true);
-    }
+    let monitoring = ErasedMonitoring::read(txn, current.id).await?;
     let episode_rows = episodes::Entity::find()
         .filter(episodes::Column::MediaItemId.eq(current.id))
         .order_by_asc(episodes::Column::Id)
@@ -1078,17 +1137,9 @@ async fn run_provider_switch_txn(
         }
     };
     let updated = &outcome.saved;
-    for (season_number, eps) in &request.season_episodes {
-        let monitor_new = monitored_by_season
-            .get(season_number)
-            .copied()
-            .unwrap_or_else(|| {
-                updated.monitored != Some(false)
-                    && *season_number > 0
-                    && updated.monitor_new_seasons.as_deref().unwrap_or("all") == "all"
-            });
-        upsert_episodes_txn(txn, updated, eps, now, Some(monitor_new)).await?;
-    }
+    monitoring
+        .rebuild(txn, updated, &request.season_episodes, now)
+        .await?;
     let actual: u64 = episodes::Entity::find()
         .filter(episodes::Column::MediaItemId.eq(updated.id))
         .count(txn)

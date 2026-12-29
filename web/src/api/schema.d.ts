@@ -4016,7 +4016,8 @@ export interface paths {
         put?: never;
         /**
          * Sets `monitored` and/or `quality_profile_id` on several items
-         *     (`BulkWrites.update_media_items_batch/4`), skipping items the caller may
+         *     (`BulkWrites.update_media_items_batch/4`), and applies an episode
+         *     monitoring preset to the shows among them, skipping items the caller may
          *     not see.
          */
         post: operations["library_batch_edit_items"];
@@ -8116,9 +8117,9 @@ export interface components {
              */
             search_on_add?: boolean | null;
             /**
-             * @description `AddDefaults.season_monitoring` (`all`, `future`, `latest`, `first` or
-             *     `none`); unset falls back to the admin's preference, then the instance
-             *     setting.
+             * @description `AddDefaults.season_monitoring` (`all`, `future`, `latest`, `first`,
+             *     `first_episode` or `none`); unset falls back to the admin's preference,
+             *     then the instance setting.
              */
             season_monitoring?: string | null;
         };
@@ -10727,6 +10728,7 @@ export interface components {
             total: number;
         };
         LibraryBatchEditBody: {
+            episode_monitoring?: null | components["schemas"]["LibraryMonitoringPreset"];
             ids: string[];
             monitored?: boolean | null;
             /** Format: uuid */
@@ -11560,10 +11562,10 @@ export interface components {
         };
         /**
          * @description Elixir `Monitoring.@monitoring_presets`. Every preset but `none` leaves
-         *     season 0 (specials) unmonitored.
+         *     season 0 (specials) unmonitored. `FirstEpisode` is not in Elixir.
          * @enum {string}
          */
-        LibraryMonitoringPreset: "all" | "missing" | "existing" | "future" | "none";
+        LibraryMonitoringPreset: "all" | "missing" | "existing" | "future" | "first_episode" | "none";
         /** @description The items to move and where to. */
         LibraryMoveBody: {
             ids: string[];
@@ -11612,11 +11614,11 @@ export interface components {
             libraries: components["schemas"]["LibraryChoice"][];
         };
         /**
-         * @description Whether seasons that do not exist yet arrive monitored
-         *     (`media_items.monitor_new_seasons`).
+         * @description What happens to episodes listed later (`media_items.monitor_new_seasons`).
+         *     `Future` and `FirstEpisode` are not in Elixir.
          * @enum {string}
          */
-        LibraryNewSeasons: "all" | "none";
+        LibraryNewSeasons: "all" | "none" | "future" | "first_episode";
         /** @description A library path as the admin page and library listings show it. */
         LibraryPath: {
             auto_import: boolean;

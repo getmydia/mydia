@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
 
@@ -482,6 +482,39 @@ test("category_override_marker_is_shown_on_rows", async () => {
   const cards = await findCards();
   expect(within(cards[0]!).getByTitle("Anime (Manual override)")).toBeInTheDocument();
   expect(within(cards[1]!).getByTitle("Movie (Auto-detected)")).toBeInTheDocument();
+});
+
+test("batch_edit_applies_episode_monitoring_to_shows_only", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "POST /api/v1/library/items/batch/edit": { body: { updated: 1 } },
+      "GET /api/v1/quality/profiles": { body: [] },
+    }),
+  );
+  renderApp("/tv");
+  let cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(await screen.findByLabelText("Episode Monitoring"), {
+    target: { value: "future" },
+  });
+  fireEvent.submit(document.getElementById("batch-edit-form")!);
+  await waitFor(() =>
+    expect(calls.find((c) => c.path.endsWith("/batch/edit"))?.body).toEqual({
+      ids: [AKIRA],
+      episode_monitoring: "future",
+    }),
+  );
+  cleanup();
+
+  renderApp("/movies");
+  cards = await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await screen.findByLabelText("Monitored Status");
+  expect(screen.queryByLabelText("Episode Monitoring")).toBeNull();
 });
 
 test("batch_edit_and_reclassify_actions_call_the_api_and_flash", async () => {

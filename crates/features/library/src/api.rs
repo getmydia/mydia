@@ -388,6 +388,8 @@ pub(crate) struct BatchEditBody {
     ids: Vec<Uuid>,
     monitored: Option<bool>,
     quality_profile_id: Option<Uuid>,
+    /// Applied to the shows among the items; movies are left alone.
+    episode_monitoring: Option<MonitoringPreset>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -824,7 +826,8 @@ pub(crate) async fn batch_monitored(
 }
 
 /// Sets `monitored` and/or `quality_profile_id` on several items
-/// (`BulkWrites.update_media_items_batch/4`), skipping items the caller may
+/// (`BulkWrites.update_media_items_batch/4`), and applies an episode
+/// monitoring preset to the shows among them, skipping items the caller may
 /// not see.
 #[utoipa::path(
     post,
@@ -843,9 +846,16 @@ pub(crate) async fn batch_edit(
     AtLeast(p): EditorUser,
     Json(body): Json<BatchEditBody>,
 ) -> Result<Json<Updated>, ApiError> {
-    let updated = library(&state)
+    let library = library(&state);
+    let mut updated = library
         .update_items_batch(&p, &body.ids, body.monitored, body.quality_profile_id)
         .await?;
+    if let Some(preset) = body.episode_monitoring {
+        let shows = library
+            .apply_episode_monitoring_batch(&p, &body.ids, preset)
+            .await?;
+        updated = updated.max(shows);
+    }
     Ok(Json(Updated { updated }))
 }
 

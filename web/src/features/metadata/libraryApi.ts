@@ -1,14 +1,31 @@
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { msgid } from "../../i18n";
 import type { Item } from "./DiscoverParts";
 
 export type DiscoverMediaType = "movie" | "tv_show";
+
+/** What an add can monitor of a show, with its label. */
+export const SEASON_MONITORING = [
+  ["all", msgid("Monitor All Seasons")],
+  ["first", msgid("Monitor First Season Only")],
+  ["first_episode", msgid("Monitor First Episode Only")],
+  ["future", msgid("Monitor Future Episodes Only")],
+  ["none", msgid("Don't Monitor Any Seasons")],
+] as const;
+
+export type SeasonMonitoring = (typeof SEASON_MONITORING)[number][0];
+
+/** The choice an `add_season_monitoring` preference opens on. */
+export function seasonMonitoringChoice(preference: unknown): SeasonMonitoring {
+  return SEASON_MONITORING.find(([value]) => value === preference)?.[0] ?? "all";
+}
 
 export type AddMediaConfig = {
   libraryPathId?: string | null;
   qualityProfileId?: string | null;
   monitored?: boolean | null;
-  seasonMonitoring?: "all" | "first" | "future" | "latest" | "none" | null;
+  seasonMonitoring?: SeasonMonitoring | "latest" | null;
   searchNow?: boolean | null;
   /** Have a new show's episodes in place when the add answers. */
   episodesInline?: boolean;
