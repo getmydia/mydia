@@ -14,6 +14,7 @@ use mydia_relay::boot;
 use mydia_relay::cache::{Cache, RedisHandle};
 use mydia_relay::client_config;
 use mydia_relay::config::Config;
+use mydia_relay::dashboard::auth::Gate;
 use mydia_relay::feedback::notifier::{Notifier, NullNotifier, SmtpNotifier};
 use mydia_relay::jobs::Jobs;
 use mydia_relay::ops::metrics::Metrics;
@@ -53,6 +54,8 @@ async fn main() {
     boot::log(level, &line);
     let (level, line) = boot::tvdb_line(&config);
     boot::log(level, line);
+    let (level, line) = boot::dashboard_auth_line(&config);
+    boot::log(level, line);
 
     let db = match db::open(&config).await {
         Ok(db) => db,
@@ -75,6 +78,7 @@ async fn main() {
         Some(smtp) => Arc::new(SmtpNotifier::new(smtp)),
         None => Arc::new(NullNotifier),
     };
+    let dashboard_gate = Arc::new(Gate::new(&config.dashboard_auth));
     let state = AppState {
         config: Arc::new(config),
         db,
@@ -89,6 +93,7 @@ async fn main() {
         report_budget,
         notifier,
         releases: Arc::new(Releases::new()),
+        dashboard_gate,
     };
 
     // `TVDB.Auth` logs in as it starts; a failure stops the application.

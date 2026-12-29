@@ -156,6 +156,18 @@ impl Upstream {
         }
     }
 
+    /// The dashboards' sign-in check: a service next to the relay, asked while
+    /// a page waits, so no retry and a short timeout.
+    pub fn sign_in_check(url: &Url) -> Upstream {
+        Upstream::build(&Spec {
+            base: url.as_str(),
+            user_agent: format!("metadata-relay v{}", env!("CARGO_PKG_VERSION")),
+            headers: &[],
+            receive_timeout: CONNECT_TIMEOUT,
+            retries: 0,
+        })
+    }
+
     /// The base URL requests are resolved against.
     pub fn base_url(&self) -> &str {
         &self.base

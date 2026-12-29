@@ -74,6 +74,11 @@ curl https://relay.mydia.dev/health
 - `PHX_HOST`: Hostname for Phoenix (relay.mydia.dev)
 - `MIX_ENV`: Environment (prod)
 - `SQLITE_DB_PATH`: Path to SQLite database file
+- `DASHBOARD_AUTH_URL`, `DASHBOARD_SIGN_IN_URL`: the GitHub sign-in of the
+  dashboards (`/feedback`, `/installs`, `/logs`, `/errors`), which the
+  [oauth2-proxy app](../oauth2-proxy) runs at `auth.mydia.dev` for members of
+  the `getmydia` organization. A session lasts a week. Without these, or while
+  that app is down, the dashboards answer 503 and the rest of the relay works.
 
 ### Secrets (secret.yaml)
 

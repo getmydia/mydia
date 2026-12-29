@@ -1070,20 +1070,16 @@ path = "/metrics"
 sort_lines = true # series order within a family: Elixir's follows Erlang map order (hashed past 32 keys), Rust's is sorted
 
 # ---- dashboards (HTML compared by status and headers only, spec §8.2) --------
-
-[[request]]
-name = "dashboard without credentials"
-method = "GET"
-path = "/feedback"
-headers = { accept = "text/html" }
-ignore_body = true # dashboard HTML is covered by tests
+# Elixir takes the basic auth, Rust the cookie (a GitHub sign-in replaced the
+# password). How each refuses a request without one differs by design, so that
+# is covered by crates/relay/tests/dashboard.rs instead.
 
 [[request]]
 name = "dashboard feedback"
 method = "GET"
 path = "/feedback"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1091,7 +1087,7 @@ name = "dashboard feedback filtered"
 method = "GET"
 path = "/feedback?state=unread&type=bug"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1099,7 +1095,7 @@ name = "dashboard installs"
 method = "GET"
 path = "/installs"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1107,7 +1103,7 @@ name = "dashboard logs"
 method = "GET"
 path = "/logs"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1115,7 +1111,7 @@ name = "dashboard logs device"
 method = "GET"
 path = "/logs/devices/6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1123,7 +1119,7 @@ name = "dashboard errors"
 method = "GET"
 path = "/errors"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1131,7 +1127,7 @@ name = "dashboard error"
 method = "GET"
 path = "/errors/1"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1139,7 +1135,7 @@ name = "dashboard error occurrence"
 method = "GET"
 path = "/errors/1/1"
 basic_auth = true
-headers = { accept = "text/html" }
+headers = { accept = "text/html", cookie = "session=replay" }
 ignore_body = true # dashboard HTML is covered by tests
 
 [[request]]
@@ -1147,12 +1143,14 @@ name = "logs raw by device"
 method = "GET"
 path = "/logs/raw?device=6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f"
 basic_auth = true
+headers = { cookie = "session=replay" }
 
 [[request]]
 name = "logs raw by report code"
 method = "GET"
 path = "/logs/raw?code={report_code}"
 basic_auth = true
+headers = { cookie = "session=replay" }
 unfill = ["report_code"] # the header line names each side's own random code
 
 [[request]]
@@ -1160,20 +1158,18 @@ name = "logs raw filtered by level"
 method = "GET"
 path = "/logs/raw?device=6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f&level=error"
 basic_auth = true
+headers = { cookie = "session=replay" }
 
 [[request]]
 name = "logs raw without a device"
 method = "GET"
 path = "/logs/raw"
 basic_auth = true
+headers = { cookie = "session=replay" }
 
 [[request]]
 name = "logs raw unknown device"
 method = "GET"
 path = "/logs/raw?device=00000000-0000-0000-0000-000000000000"
 basic_auth = true
-
-[[request]]
-name = "logs raw unauthenticated"
-method = "GET"
-path = "/logs/raw?device=6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f"
+headers = { cookie = "session=replay" }

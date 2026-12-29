@@ -41,7 +41,8 @@ COPY --from=builder /out/mydia-relay /usr/local/bin/mydia-relay
 
 WORKDIR /app
 
-# Enables the production boot checks (dashboard credentials, pairing pepper).
+# Enables the production boot checks (the pairing pepper) and closes
+# the dashboards unless their GitHub sign-in is configured.
 ENV MYDIA_RELAY_ENV=prod
 ENV PORT=4001
 

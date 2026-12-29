@@ -3,12 +3,15 @@
 //!
 //! Every variable keeps its Elixir name, default and blank handling
 //! (`get_non_blank`: unset and blank after trimming are the same). The Mix
-//! environment is `MYDIA_RELAY_ENV`.
+//! environment is `MYDIA_RELAY_ENV`. `DASHBOARD_AUTH_URL` and
+//! `DASHBOARD_SIGN_IN_URL` replace Elixir's `DASHBOARD_USERNAME` and
+//! `DASHBOARD_PASSWORD`, which are no longer read.
 
 use std::path::{Path, PathBuf};
 
 use ipnet::IpNet;
 use mydia_core::error::{Classify, ErrorKind};
+use url::Url;
 
 /// The Mix environment the Elixir relay ran in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,14 +83,29 @@ pub struct UpstreamUrls {
     pub github: String,
 }
 
+/// How the dashboards tell a maintainer (`crate::dashboard::auth`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DashboardAuth {
+    /// An `oauth2-proxy` answers for the caller's cookies.
+    Proxy {
+        /// `DASHBOARD_AUTH_URL`: its `/oauth2/auth`, asked by the relay.
+        check_url: Url,
+        /// `DASHBOARD_SIGN_IN_URL`: its `/oauth2/start`, opened by a browser.
+        sign_in_url: Url,
+    },
+    /// No sign-in: a dev relay with neither variable set.
+    Open,
+    /// The dashboards answer 503: a variable is missing or not a URL.
+    Closed,
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub env: RelayEnv,
     pub port: u16,
     pub sqlite_db_path: PathBuf,
     pub redis_url: Option<String>,
-    pub dashboard_username: String,
-    pub dashboard_password: String,
+    pub dashboard_auth: DashboardAuth,
     pub tmdb_api_key: Option<String>,
     pub tvdb_api_key: Option<String>,
     pub subdl_api_key: Option<String>,
@@ -137,16 +155,26 @@ fn raw(get: &impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     get(name)
 }
 
-/// `fetch_credential!/3`: blank is an error in prod and the default elsewhere.
-fn credential(
-    get: &impl Fn(&str) -> Option<String>,
-    name: &'static str,
-    env: RelayEnv,
-) -> Result<String, ConfigError> {
-    match get_non_blank(get, name) {
-        Some(value) => Ok(value),
-        None if env == RelayEnv::Prod => Err(ConfigError::NotSet(name)),
-        None => Ok("admin".to_string()),
+/// [`DashboardAuth`] from `DASHBOARD_AUTH_URL` and `DASHBOARD_SIGN_IN_URL`.
+/// Never a boot error: metadata, pairing and backups must not go down with
+/// the maintainers' pages.
+fn dashboard_auth(get: &impl Fn(&str) -> Option<String>, env: RelayEnv) -> DashboardAuth {
+    let check = get_non_blank(get, "DASHBOARD_AUTH_URL");
+    let sign_in = get_non_blank(get, "DASHBOARD_SIGN_IN_URL");
+    if env == RelayEnv::Dev && check.is_none() && sign_in.is_none() {
+        return DashboardAuth::Open;
+    }
+    let http_url = |value: Option<String>| {
+        value
+            .and_then(|value| Url::parse(&value).ok())
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+    };
+    match (http_url(check), http_url(sign_in)) {
+        (Some(check_url), Some(sign_in_url)) => DashboardAuth::Proxy {
+            check_url,
+            sign_in_url,
+        },
+        _ => DashboardAuth::Closed,
     }
 }
 
@@ -228,9 +256,6 @@ impl Config {
             Some(other) => return Err(ConfigError::InvalidEnv(other.to_string())),
         };
 
-        let dashboard_username = credential(&get, "DASHBOARD_USERNAME", env)?;
-        let dashboard_password = credential(&get, "DASHBOARD_PASSWORD", env)?;
-
         let sqlite_db_path = PathBuf::from(
             raw(&get, "SQLITE_DB_PATH").unwrap_or_else(|| "./metadata_relay.db".into()),
         );
@@ -253,8 +278,7 @@ impl Config {
             env,
             port,
             redis_url: raw(&get, "REDIS_URL"),
-            dashboard_username,
-            dashboard_password,
+            dashboard_auth: dashboard_auth(&get, env),
             tmdb_api_key: raw(&get, "TMDB_API_KEY"),
             tvdb_api_key: raw(&get, "TVDB_API_KEY"),
             subdl_api_key: get_non_blank(&get, "SUBDL_API_KEY"),

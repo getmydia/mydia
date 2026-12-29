@@ -134,8 +134,6 @@ pkgs.testers.nixosTest {
       environment = {
         PORT = "4001";
         SQLITE_DB_PATH = "/var/lib/relay/relay.db";
-        DASHBOARD_USERNAME = "admin";
-        DASHBOARD_PASSWORD = "admin";
         RENDEZVOUS_MASTER_PEPPER = "test-pepper-not-for-production";
         HOME = "/var/lib/relay";
       };

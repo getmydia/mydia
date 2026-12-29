@@ -7,6 +7,7 @@ use mydia_db::Db;
 
 use crate::cache::{Cache, RedisHandle};
 use crate::config::Config;
+use crate::dashboard::auth::Gate;
 use crate::feedback::notifier::Notifier;
 use crate::ops::metrics::Metrics;
 use crate::ops::rate_limit::RateLimiter;
@@ -36,4 +37,6 @@ pub struct AppState {
     pub notifier: Arc<dyn Notifier>,
     /// `MetadataRelay.UpdateCheck.Releases`.
     pub releases: Arc<Releases>,
+    /// The dashboards' sign-in.
+    pub dashboard_gate: Arc<Gate>,
 }

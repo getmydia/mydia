@@ -1,14 +1,14 @@
 //! `MetadataRelayWeb.Router`'s own routes: the maintainer dashboards and
-//! `GET /logs/raw`, each behind the dashboard's basic auth.
+//! `GET /logs/raw`, each behind the GitHub sign-in ([`auth`]).
 //!
-//! Elixir pipes the pages through `:browser` then `:authed_dashboard`, and
-//! `/logs/raw` through `:authed_dashboard` only. Here, outermost first:
+//! Elixir pipes the pages through `:browser` then `:authed_dashboard` (basic
+//! auth), and `/logs/raw` through `:authed_dashboard` only. Here, outermost first:
 //!
 //! - pages: [`browser::accepts_html`] (`accepts(["html"])`),
 //!   [`csrf::guard`] (in place of `protect_from_forgery`),
 //!   [`browser::secure_headers`] (`put_secure_browser_headers`), then
-//!   [`auth::basic_auth`];
-//! - `/logs/raw`: [`auth::basic_auth`].
+//!   [`auth::require_sign_in`];
+//! - `/logs/raw`: [`auth::require_sign_in`].
 //!
 //! The layers are route layers on each method router, so a request whose
 //! method no dashboard route takes never runs them: `build_app` hands it to
@@ -18,7 +18,7 @@
 //! Pages render askama templates (`crates/relay/templates/`) extending
 //! `app.html` (`Layouts.app/1` inside the root layout `layout.html`), styled by
 //! the Elixir-built Tailwind CSS [`assets`] serves. Not ported: the `LiveView`
-//! client and socket, the session cookie and its CSRF token.
+//! client and socket, the session cookie, its CSRF token and basic auth.
 
 pub mod assets;
 pub mod auth;
@@ -56,11 +56,11 @@ pub struct Flash {
 /// routes behind the auth alone in [`plain`].
 pub fn routes(state: &AppState) -> Router<AppState> {
     let pages = pages()
-        .route_layer(from_fn_with_state(state.clone(), auth::basic_auth))
+        .route_layer(from_fn_with_state(state.clone(), auth::require_sign_in))
         .route_layer(from_fn(browser::secure_headers))
         .route_layer(from_fn(csrf::guard))
         .route_layer(from_fn(browser::accepts_html));
-    let plain = plain().route_layer(from_fn_with_state(state.clone(), auth::basic_auth));
+    let plain = plain().route_layer(from_fn_with_state(state.clone(), auth::require_sign_in));
     pages.merge(plain)
 }
 
